@@ -151,7 +151,7 @@ describe("Ouro check", () => {
     // whole comparison the way the measured-rules test above already leaves it out of its own (#3836).
     assert.deepEqual(spots(steady(merged.findings)), spots(steady(whole.findings)));
     assert.equal(merged.shots.length, whole.shots.length);
-    assert.equal(merged.pages.length, 71);
+    assert.equal(merged.pages.length, 72);
     assert.equal(steady(merged.findings).filter((f) => f.closeUp).length, steady(whole.findings).filter((f) => f.closeUp).length);
     assert.equal(merged.gated.length, merged.findings.length);
     const waived = await merge({ dirs: shards, out: dir("merged"), config: { waive: { "axe-*": { "*": "an axe fixture" }, "/overlap-fail.html": { overlap: "an overlap fixture" } } }, chromium, executablePath: browser });
