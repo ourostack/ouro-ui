@@ -1,0 +1,1 @@
+- Fixed: an outline `Button`'s border now reaches 3:1 against the page in the light and dark themes (`tone="primary"` and the other tones draw at 80%, `secondary` mixes toward the foreground), so it is no longer faint in dark.
