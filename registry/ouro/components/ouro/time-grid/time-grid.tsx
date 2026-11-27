@@ -98,7 +98,11 @@ const markStyle = (tone: TimeGridTone | "away"): CSSProperties => ({ backgroundC
 export interface TimeGridEvent {
   /** Unique among the grid's events. `onEventSelect` gets the event back, and `selectedId` names it. */
   id: string;
-  /** What the event is, shown first and read first: `"Design review"`. */
+  /**
+   * What the event is, shown first and read first: `"Design review"`. It wraps over the lines the event holds, and
+   * no line of an event is ever cut with "…": each is drawn whole or not at all.
+   * @claim "no line of an event is ever cut" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > never cuts an event's text with an ellipsis: each line it draws is whole, and a line that doesn't fit isn't drawn)
+   */
   title: string;
   /**
    * When it starts: a `Date`, an ISO string or a timestamp in milliseconds. A calendar date with
@@ -115,7 +119,11 @@ export interface TimeGridEvent {
    * @claim "24 hours or longer" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > puts a timed event of a day or more in the all-day row, and cuts one across midnight into each day)
    */
   end?: Date | string | number | undefined;
-  /** A second line where there is room: a place, a room, who organised it. Screen readers hear it last. */
+  /**
+   * A second line where there is room: a place, a room, who organised it. It shows only where it fits whole on its
+   * line. Screen readers hear it last.
+   * @claim "only where it fits whole" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > draws an event's description only where it fits whole on its line: a %s view at %ipx)
+   */
   description?: string | undefined;
   /** Its colour, from your theme. @default "primary" */
   tone?: TimeGridTone | (string & { 'danger is "destructive"; accent is "primary"; neutral is "secondary"': never }) | undefined;
@@ -373,7 +381,12 @@ const serverNow = () => 0;
 // An event's time and description: muted text mixed toward the foreground, further than on a
 // plain muted surface, because a dark theme colour tints the fill under it.
 const mutedClass = "text-[color-mix(in_oklab,var(--muted-foreground)_55%,var(--foreground))]";
-const mutedLineClass = "truncate text-[color-mix(in_oklab,var(--muted-foreground)_55%,var(--foreground))]";
+// One line of an event that is drawn whole or not at all, never cut with "…": its pieces never wrap, and a piece that
+// doesn't fit beside the ones before it wraps onto the next line, which the line's height leaves undrawn. The empty
+// first item, as tall as the line (an item with no height doesn't count), makes even the first piece wrap out when it
+// is wider than the line.
+const lineClass = "flex h-4 flex-wrap content-start overflow-hidden whitespace-nowrap before:h-4 before:w-0 before:content-['']";
+const mutedLineClass = `${lineClass} ${mutedClass}`;
 
 // A time range as its start and the rest, so a narrow event can show only the start rather than cut the range
 // mid-word ("11:00 AM –…"); the full range stays in the text.
@@ -383,7 +396,7 @@ function startAndRest(range: string) {
   return (
     <>
       {range.slice(0, split.index)}
-      <span data-slot="time-grid-event-time-end" className="@max-[6rem]/event:hidden">{range.slice(split.index)}</span>
+      <span data-slot="time-grid-event-time-end" className="ms-1">{range.slice(split.index)}</span>
     </>
   );
 }
@@ -1000,33 +1013,36 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const shownTime = !start ? null : lines > 1 || start.getTime() === end!.getTime() ? rangeText(formats.time, start, end!) : `${formats.time.format(start)} – ${formats.time.format(end!)}`;
     const content =
       !placed || lines === 1 ? (
-        <span className="truncate">
-          <span dir="auto" className="font-medium">
+        // One line: the words of the title that fit, then its start where it fits too. The title wraps in its own box,
+        // whose later lines the line's height leaves undrawn; the start never wraps, so it shows whole or not at all.
+        <span className="flex h-4 flex-wrap content-start overflow-hidden">
+          <span dir="auto" className="min-w-0 font-medium">
             {event.title}
           </span>
           {start ? (
             <>
               {" "}
-              <span dir="ltr" data-slot="time-grid-event-time-inline" className={`${mutedClass} [unicode-bidi:isolate]`}>{formats.time.format(start)}</span>
+              <span dir="ltr" data-slot="time-grid-event-time-inline" className={`${mutedClass} ms-1 whitespace-nowrap [unicode-bidi:isolate]`}>{formats.time.format(start)}</span>
             </>
           ) : null}
         </span>
       ) : (
         // A space between the lines, which a column doesn't draw, keeps them separate words in the
         // event's visible text, as its name says them (WCAG 2.5.3, Label in Name). The title is balanced, so one over two
-        // or three lines never ends on a word alone (Ouro check's lone-word).
+        // or three lines never ends on a word alone (Ouro check's lone-word), and it is as tall as the lines the event
+        // holds: a line past them isn't drawn, and none ends in "…".
         <>
-          <span className="line-clamp-(--ouro-lines) font-medium text-balance [unicode-bidi:isolate] @max-[6rem]/event:block @max-[6rem]/event:truncate" style={{ "--ouro-lines": lines } as CSSProperties}>
+          <span className="max-h-[calc(var(--ouro-lines)*1rem)] overflow-hidden font-medium text-balance [unicode-bidi:isolate]" style={{ "--ouro-lines": lines } as CSSProperties}>
             {event.title}
           </span>{" "}
-          <span dir="ltr" data-slot="time-grid-event-time" className={`${mutedLineClass} [unicode-bidi:isolate] rtl:text-end`}>
+          <span dir="ltr" data-slot="time-grid-event-time" className={`${mutedLineClass} [unicode-bidi:isolate] rtl:justify-end`}>
             {startAndRest(rangeText(formats.time, start!, end!))}
           </span>
           {lines >= 3 && event.description ? (
             <>
               {" "}
               <span dir="auto" className={mutedLineClass}>
-                {event.description}
+                <span>{event.description}</span>
               </span>
             </>
           ) : null}
@@ -1178,8 +1194,10 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
             >
               <TouchTarget />
               <span className="@container/text flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden @max-[2rem]/text:*:invisible">
-                <span className="truncate font-medium">{stackLabel(stack.length)}</span>{" "}
-                <span dir="ltr" data-slot="time-grid-stack-time" className={`${mutedLineClass} [unicode-bidi:isolate]`}>{membersRange(members)}</span>
+                <span className={`${lineClass} font-medium`}>
+                  <span>{stackLabel(stack.length)}</span>
+                </span>{" "}
+                <span dir="ltr" data-slot="time-grid-stack-time" className={`${mutedLineClass} [unicode-bidi:isolate]`}>{startAndRest(membersRange(members))}</span>
               </span>
             </button>
           }

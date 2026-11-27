@@ -74,6 +74,40 @@ const warnings = () => warn.mock.calls.map((call: unknown[]) => call[0]);
 const events = () => [...document.querySelectorAll<HTMLElement>('[data-ouro="time-grid"] [data-ouro-event-key]')];
 const named = (name: string) => events().find((element) => plain(element.getAttribute("aria-label")).includes(name))!;
 const titled = (title: string) => events().find((element) => element.getAttribute("aria-label")!.startsWith(`${title}, `))!;
+/**
+ * Each character of an element's text, as its event draws it: drawn whole inside every box that clips it, not drawn
+ * at all (on a line its box leaves out), or cut, partly inside a clipping box as a half line or a clipped word is.
+ */
+const characters = (element: HTMLElement) => {
+  const event = element.closest<HTMLElement>("[data-ouro-event-key]") ?? element;
+  const out: { char: string; drawn: boolean; cut: boolean }[] = [];
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node as Text;
+    const boxes: DOMRect[] = [];
+    for (let box: HTMLElement | null = text.parentElement; box && box !== event.parentElement; box = box.parentElement) {
+      if (getComputedStyle(box).overflow !== "visible") boxes.push(box.getBoundingClientRect());
+    }
+    for (let index = 0; index < text.data.length; index++) {
+      if (!text.data[index]!.trim()) continue;
+      const range = document.createRange();
+      range.setStart(text, index);
+      range.setEnd(text, index + 1);
+      const r = range.getBoundingClientRect();
+      const inside = boxes.every((b) => r.left >= b.left - 0.5 && r.right <= b.right + 0.5 && r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5);
+      const outside = boxes.some((b) => r.right <= b.left + 0.5 || r.left >= b.right - 0.5 || r.top >= b.bottom - 0.5 || r.bottom <= b.top + 0.5);
+      out.push({ char: text.data[index]!, drawn: inside, cut: !inside && !outside });
+    }
+  }
+  return out;
+};
+/** What an element's event draws of its text. */
+const drawnText = (element: HTMLElement) => characters(element).filter((c) => c.drawn).map((c) => c.char).join("");
+/** The events that cut their text: a character partly drawn, or a line ended in "…". */
+const cutEvents = () =>
+  events()
+    .filter((event) => characters(event).some((c) => c.cut) || [...event.querySelectorAll("*")].some((el) => getComputedStyle(el).textOverflow === "ellipsis" || getComputedStyle(el).webkitLineClamp !== "none"))
+    .map((event) => event.getAttribute("aria-label"));
 const dayLists = () => [...document.querySelectorAll<HTMLElement>('[data-ouro-time-grid-body] ul[role="list"]')];
 const viewport = () => document.querySelector<HTMLElement>('[data-ouro="time-grid"] [data-scroll-viewport]')!;
 /** A range as the grid writes one across days, which browsers word differently ("Tuesday, March 10 at 9:00 AM"). */
@@ -1056,6 +1090,38 @@ describe("TimeGrid", () => {
     expect(lines.at(-1)!.split(/\s+/).length).toBeGreaterThan(1);
   });
 
+  it("never cuts an event's text with an ellipsis: each line it draws is whole, and a line that doesn't fit isn't drawn", async () => {
+    const long = "Quarterly planning review with the whole leadership team";
+    await render(
+      {
+        view: "week",
+        events: [
+          { id: "half", title: long, start: at(12, "09:00"), end: at(12, "09:30") },
+          { id: "hour", title: `Hourly ${long}`, start: at(13, "09:00"), end: at(13, "10:00") },
+          { id: "review", title: "Design review", description: "147 people · required · in the main hall", start: at(11, "09:00"), end: at(11, "11:00") },
+          { id: "closed", title: `Closed for ${long}`, start: "2026-03-10" },
+        ],
+      },
+      (grid) => <div style={{ width: "700px" }}>{grid}</div>,
+    );
+    await expect.poll(() => events().length).toBe(4);
+    expect(cutEvents()).toEqual([]);
+    // The title comes first: every event draws the start of its title, and the half hour's one line no more of it.
+    for (const event of events()) expect(drawnText(event).startsWith(event.getAttribute("aria-label")!.split(" ")[0]!)).toBe(true);
+    expect(drawnText(titled(long))).not.toContain("team");
+  });
+
+  it.each([
+    ["day", 900, true],
+    ["week", 700, false],
+  ] as const)("draws an event's description only where it fits whole on its line: a %s view at %ipx", async (view, width, whole) => {
+    const description = "147 people · required · in the main hall";
+    await render({ view, events: [{ id: "review", title: "Design review", description, start: at(12, "09:00"), end: at(12, "11:00") }] }, (grid) => <div style={{ width }}>{grid}</div>);
+    const line = [...titled("Design review").querySelectorAll<HTMLElement>("span")].find((span) => span.textContent === description)!;
+    await expect.poll(() => drawnText(line).length).toBe(whole ? description.replace(/\s/g, "").length : 0);
+    expect(cutEvents()).toEqual([]);
+  });
+
   it("draws the hour hourHeight asks for, and gives a short event the lines it holds", async () => {
     // From the first frame: the lines are measured before it paints, when any day of the week has an event.
     const host = document.createElement("div");
@@ -1071,7 +1137,7 @@ describe("TimeGrid", () => {
     const { grid, rerender } = await render({ view: "day", events: [{ id: "half", title: "Standup", start: at(12, "09:30"), end: at(12, "10:00") }] });
     const body = grid.querySelector<HTMLElement>("[data-ouro-time-grid-body]")!;
     // At the shortest hour a half hour holds one line, the title and its start.
-    expect(titled("Standup").querySelector(":scope > span > .truncate")).not.toBeNull();
+    expect(titled("Standup").querySelector(":scope > span > span > [data-slot='time-grid-event-time-inline']")).not.toBeNull();
     await rerender({ view: "day", hourHeight: 5, events: [{ id: "half", title: "Standup", start: at(12, "09:30"), end: at(12, "10:00") }] });
     expect(body.offsetHeight).toBe(24 * 80);
     await expect.poll(() => titled("Standup").querySelector<HTMLElement>(":scope > span > span[style]")?.style.getPropertyValue("--ouro-lines")).toBe("2");
@@ -1378,15 +1444,16 @@ describe("TimeGrid", () => {
   });
 
   it.each([
-    ["week", 390, "none"],
-    ["day", 900, "inline"],
-  ] as const)("shows an event's whole time range only where it fits: a %s view at %ipx", async (view, width, display) => {
+    ["week", 390, false],
+    ["day", 900, true],
+  ] as const)("shows an event's whole time range only where it fits: a %s view at %ipx", async (view, width, whole) => {
     await render({ view, events: [{ id: "tall", title: "Planning", start: at(12, "10:00"), end: at(12, "12:00") }], locale: "en-US" }, (grid) => (
       <div style={{ width, height: 600 }}>{grid}</div>
     ));
     const time = titled("Planning").querySelector<HTMLElement>("[data-slot='time-grid-event-time']")!;
     const end = time.querySelector<HTMLElement>("[data-slot='time-grid-event-time-end']")!;
-    await expect.poll(() => getComputedStyle(end).display).toBe(display);
+    // The end shares the time's line where it fits, and otherwise wraps onto a line that isn't drawn.
+    await expect.poll(() => end.getBoundingClientRect().top < time.getBoundingClientRect().bottom).toBe(whole);
     expect(time.textContent).toBe("10:00 AM – 12:00 PM");
   });
 
@@ -1404,7 +1471,7 @@ describe("TimeGrid", () => {
     const range = titled("Architecture forum").querySelector<HTMLElement>('span[dir="ltr"]')!;
     expect(range.textContent).toMatch(/^\d+:\d+\s*–\s*\d+:\d+/);
     expect(getComputedStyle(range).unicodeBidi).toBe("isolate");
-    expect(getComputedStyle(range).textAlign).toBe("end");
+    expect(getComputedStyle(range).justifyContent).toMatch(/end$/);
   });
 
   it("keeps the hour labels in reading order in a right-to-left page", async () => {
