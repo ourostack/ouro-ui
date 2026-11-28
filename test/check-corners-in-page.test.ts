@@ -8,10 +8,11 @@ import { findSquirclePaint, type PaintClip } from "@/registry/ouro/check/squircl
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { SegmentedControl } from "@/registry/ouro/components/ouro/segmented-control/segmented-control";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
-import { forceSquircleFallback } from "./squircle-fallback";
+import { forceSquircleFallback as createSquircleFallback } from "./squircle-fallback";
 
 const state = window as unknown as { __ouroPaintCapture?: (clip: PaintClip) => Promise<string>; __ouroCheckRef?: number };
 const paintTimeout = 30_000;
+const fallbackCleanups = new Set<() => void>();
 let host: HTMLDivElement;
 
 beforeAll(() => {
@@ -19,13 +20,29 @@ beforeAll(() => {
 });
 
 afterEach(() => {
+  restoreFallbacks();
   host?.remove();
-  delete state.__ouroCheckRef;
+  state.__ouroPaintCapture = (clip) => commands.squircleCapture(clip);
 });
 
 afterAll(() => {
   delete state.__ouroPaintCapture;
+  delete state.__ouroCheckRef;
 });
+
+function forceSquircleFallback(): () => void {
+  const cleanup = createSquircleFallback();
+  fallbackCleanups.add(cleanup);
+  return () => {
+    cleanup();
+    fallbackCleanups.delete(cleanup);
+  };
+}
+
+function restoreFallbacks(): void {
+  for (const cleanup of fallbackCleanups) cleanup();
+  fallbackCleanups.clear();
+}
 
 function render(content: string): HTMLDivElement {
   host = document.createElement("div");
@@ -34,6 +51,23 @@ function render(content: string): HTMLDivElement {
   document.body.append(host);
   return host;
 }
+
+it("keeps a later forced fallback when an earlier cleanup runs again", () => {
+  const root = render(`<style>
+    @supports (corner-shape: squircle) { .fallback-probe { opacity: .1; } }
+    @supports not (corner-shape: squircle) { .fallback-probe { opacity: .2; } }
+  </style><div class="fallback-probe"></div>`);
+  const surface = root.querySelector(".fallback-probe")!;
+  const first = forceSquircleFallback();
+  restoreFallbacks();
+  const second = forceSquircleFallback();
+  try {
+    first();
+    expect(getComputedStyle(surface).opacity).toBe("0.2");
+  } finally {
+    second();
+  }
+});
 
 it("finds mismatched nested corners in the browser", () => {
   render('<div id="outer" style="width:160px;height:120px;padding:4px;box-sizing:border-box;background:#345;border-radius:24px;corner-shape:squircle"><div id="inner" style="width:100%;height:100%;background:#789;border-radius:6px;corner-shape:squircle"></div></div>');
