@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { Buffer } from "node:buffer";
 import { createServer } from "node:net";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, matchesGlob } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL, URL } from "node:url";
 import { runInNewContext } from "node:vm";
@@ -4032,6 +4032,33 @@ test("install prep caches a base keyed on the runtime files, then adds the shipp
   assert.ok(prep.includes("OURO_DELTA=1 OURO_PREPARE_ONLY=1 OURO_SKIP_CHECKS=1"));
   const script = readFileSync("scripts/install-test.sh", "utf8");
   assert.ok(script.includes("OURO_BASE_ONLY") && script.includes("OURO_DELTA"));
+});
+
+test("install prep keeps its Vite fixture cache when Next or upgrade fixtures change, while retaining safe restores", () => {
+  const block = ciJobs()["install-prep"];
+  assert.match(block, /variant: \[shadcn, ouro\]/);
+  const key = block.match(/key: install-app-[^\n]*/)[0];
+  const restore = block.split("restore-keys: |")[1].split("\n").filter((line) => line.trim().startsWith("install-app-"));
+  const hashes = (line) => [...line.matchAll(/hashFiles\(([^)]*)\)/g)].map(([, args]) => [...args.matchAll(/'([^']+)'/g)].map(([, pattern]) => pattern));
+  const [fixture, delta, content] = hashes(key);
+  const includes = (patterns, path) => patterns.some((pattern) => !pattern.startsWith("!") && matchesGlob(path, pattern));
+
+  for (const patterns of [fixture, content]) {
+    for (const path of ["test/install-fixture/package.json", "test/install-fixture/src/App.tsx", "test/install-fixture-tests/vitest.config.ts"]) {
+      assert.ok(includes(patterns, path), path);
+    }
+    for (const path of ["test/install-fixture-next/src/app/page.tsx", "test/install-fixture-upgrade/test.ts"]) {
+      assert.equal(includes(patterns, path), false, path);
+    }
+  }
+  for (const path of ["scripts/install-test.sh", "scripts/split-items.mjs", "pnpm-lock.yaml"]) assert.ok(includes(fixture, path), path);
+  assert.ok(includes(content, "registry/ouro/theme/ouro-base.css"));
+
+  assert.deepEqual(hashes(restore[0]), [fixture, delta]);
+  assert.deepEqual(hashes(restore[1]), [fixture]);
+  const legacy = ["test/install-fixture*/**", "scripts/install-test.sh", "scripts/split-items.mjs", "pnpm-lock.yaml"];
+  assert.deepEqual(hashes(restore[2]), [legacy, delta]);
+  assert.deepEqual(hashes(restore[3]), [legacy]);
 });
 
 test("install prep refreshes a changed base stylesheet from a checked base before reusing the earlier app", () => {
