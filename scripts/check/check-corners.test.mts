@@ -617,7 +617,7 @@ test("squircle-paint separates a detached divider from an unpainted focus wrappe
         surface.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:-12px;top:-12px;width:8px;height:8px;background:#b44939"></div>');
       });
       assert.equal((await tab.evaluate(findSquirclePaint)).length, 1, `${engine.name()}: a distant square layer remains detectable`);
-      assert.equal(await tab.locator("[data-ouro-paint-divider]").count(), 0, `${engine.name()}: temporary markers are removed`);
+      assert.equal(await tab.locator("[data-ouro-paint-line]").count(), 0, `${engine.name()}: temporary markers are removed`);
     } finally {
       await browser.close();
     }
@@ -646,6 +646,16 @@ test("squircle-paint distinguishes a wrapped underline from square highlight fil
         for (const corner of ["tl", "tr", "br", "bl"]) mark.style.setProperty(`--sq-${corner}`, "8px");
       });
       assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /span\.mark/, `${engine.name()}: square fill remains detectable`);
+      await tab.locator(".mark").evaluate((mark: HTMLElement) => {
+        mark.style.backgroundColor = "rgba(0,102,204,.1)";
+        mark.style.borderRadius = "4.344px";
+        mark.style.textDecorationStyle = "solid";
+        mark.style.textDecorationColor = "#b44939";
+        mark.style.textUnderlineOffset = "0px";
+      });
+      assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /span\.mark/, `${engine.name()}: an underline crossing the curve is paint on the corner`);
+      await tab.locator(".mark").evaluate((mark: HTMLElement) => { mark.style.textDecorationLine = "none"; });
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()}: removing the crossing underline clears the finding`);
     } finally {
       await browser.close();
     }
