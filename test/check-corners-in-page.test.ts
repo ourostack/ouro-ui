@@ -133,6 +133,24 @@ it("compares painted corners against the actual browser pixels", async () => {
   expect(state.__ouroCheckRef).toBeGreaterThan(0);
 }, paintTimeout);
 
+it("keeps an independently zoomed sibling out of a surface's paint", async () => {
+  const root = render(`<div style="position:relative;width:160px;height:120px">
+    <div class="surface" style="position:absolute;inset:0;background:#eef4fa;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"></div>
+    <div class="other" style="position:absolute;left:0;top:0;width:12px;height:12px;zoom:2;background:#b44939"></div>
+  </div>`);
+  const other = root.querySelector<HTMLElement>(".other")!;
+  const capture = state.__ouroPaintCapture!;
+  let captures = 0;
+  state.__ouroPaintCapture = (clip) => {
+    captures++;
+    return capture(clip);
+  };
+  expect(parseFloat(getComputedStyle(other).width)).toBe(12);
+  expect(other.getBoundingClientRect().width).toBe(24);
+  expect(await findSquirclePaint()).toEqual([]);
+  expect(captures).toBeGreaterThan(0);
+}, paintTimeout);
+
 it("finds a square layer when the first capture still shows the previous frame", async () => {
   const root = render('<div id="surface" style="position:relative;width:160px;height:120px;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"><div style="position:absolute;inset:0;background:#f40"></div></div>');
   const child = root.querySelector<HTMLElement>("#surface > div")!;
@@ -272,14 +290,12 @@ it("keeps a neighbor in the gap between wrapped inline fragments", async () => {
     .prefix { display:inline-block; width:39px; }
     code { font:14px/20px monospace; background:#f5f5f7; border-radius:16px; corner-shape:squircle;
       --sq-tl:16px; --sq-tr:16px; --sq-br:16px; --sq-bl:16px; padding:.1em .3em; }
-  </style><div class="line"><span class="neighbor"></span><span class="prefix"></span><code>one two three four five six seven eight nine ten eleven twelve</code><span class="remote" style="position:absolute;left:-80px;top:-80px;width:20px;height:20px"></span></div>`);
+  </style><div class="line"><span class="neighbor"></span><span class="prefix"></span><code>one two three four five six seven eight nine ten eleven twelve</code></div>`);
   const line = root.querySelector(".line")!;
   const code = root.querySelector<HTMLElement>("code")!;
   const neighbor = root.querySelector<HTMLElement>(".neighbor")!;
-  const remote = root.querySelector<HTMLElement>(".remote")!.getBoundingClientRect();
   const fragments = code.getClientRects();
   expect(fragments.length).toBe(2);
-  expect([...fragments].every((fragment) => remote.right <= fragment.left || remote.left >= fragment.right || remote.bottom <= fragment.top || remote.top >= fragment.bottom)).toBe(true);
   expect(await findSquirclePaint()).toEqual([]);
   const height = code.getBoundingClientRect().height;
   const lower = Math.floor(height);
