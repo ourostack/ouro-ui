@@ -360,10 +360,9 @@ describe("Lightbox fit", () => {
       await act(async () => root.render(<Lightbox label="Photos" images={list} open={false} onOpenChange={() => {}} fit />));
       await act(async () => root.render(<Lightbox label="Photos" images={list} open onOpenChange={() => {}} fit />));
       const pics = [...popup()!.querySelectorAll<HTMLImageElement>("[data-ouro-lightbox-figure] > img")];
-      const group = popup()!.querySelector<HTMLElement>("[data-ouro-lightbox-header]")!;
       if (list === images) {
         // In the same task as the viewer opened: the controls are placed before any observer runs.
-        expect(group.style.top).not.toBe("");
+        expect(onCorner(popup()!)).toEqual({ right: true, top: true });
       } else {
         await settled();
         for (const pic of pics) expect([pic.style.width, pic.style.height]).toEqual(["", ""]);
@@ -428,12 +427,12 @@ describe("Lightbox fit", () => {
       expect(Math.abs(viewport.scrollLeft)).toBe(32);
       const width = img.style.width;
       expect(parseFloat(width)).toBeGreaterThan(2);
-      const before = header.style.insetInlineEnd;
+      const before = getComputedStyle(header).insetInlineEnd;
       img.style.width = `${parseFloat(width) - 2}px`;
-      await expect.poll(() => header.style.insetInlineEnd).not.toBe(before);
-      const during = header.style.insetInlineEnd;
+      await expect.poll(() => getComputedStyle(header).insetInlineEnd).not.toBe(before);
+      const during = getComputedStyle(header).insetInlineEnd;
       img.style.width = width;
-      await expect.poll(() => header.style.insetInlineEnd).not.toBe(during);
+      await expect.poll(() => getComputedStyle(header).insetInlineEnd).not.toBe(during);
       viewport.scrollLeft = 0;
       await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
     } finally {
@@ -459,13 +458,27 @@ describe("Lightbox fit", () => {
         const box = dialog.getBoundingClientRect();
         return Math.abs((pic.left + pic.right - box.left - box.right) / 2);
       }).toBeGreaterThan(10);
-      const before = header.style.insetInlineEnd;
+      await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
+      const before = getComputedStyle(header).insetInlineEnd;
       img.style.width = `${parseFloat(img.style.width) - 2}px`;
-      await expect.poll(() => header.style.insetInlineEnd).not.toBe(before);
+      await expect.poll(() => getComputedStyle(header).insetInlineEnd).not.toBe(before);
       await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
     } finally {
       document.documentElement.dir = "";
     }
+  });
+
+  it("keeps the controls on the picture without CSS anchor positioning", async () => {
+    const supports = CSS.supports.bind(CSS);
+    vi.spyOn(CSS, "supports").mockImplementation(((condition: string, value?: string) =>
+      condition.includes("anchor-scope: --ouro-lightbox-viewport") ? false :
+        value === undefined ? supports(condition) : supports(condition, value)) as typeof CSS.supports);
+    const host = await render(true);
+    await userEvent.click(thumbnail(host));
+    await settled();
+    const dialog = popup()!;
+    expect(dialog.querySelector<HTMLElement>("[data-ouro-lightbox-header]")!.style.top).not.toBe("");
+    await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
   });
 
   it("puts the controls on the picture's top-left corner right to left", async () => {
