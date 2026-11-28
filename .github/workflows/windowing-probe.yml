@@ -1,30 +1,30 @@
-name: Corner CSS and size
+name: Compare corner CSS budgets
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  verify:
+  compare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 20
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       env:
         OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [main, candidate]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ matrix.ref == 'main' && '7ba423983c41a5cf8f32d03ff855b2b606fb1edb' || 'f8b542ec5fbba76debeabad7d746275901af5d4d' }}
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: pnpm i --frozen-lockfile
-      - name: Check SegmentedControl in both browsers
-        run: pnpm exec vitest run registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx --project ouro-chromium --project ouro-webkit
-      - name: Check the paint regression
-        run: pnpm exec vitest run test/check-corners-in-page.test.ts --project ouro-chromium --project ouro-webkit -t 'keeps a fractional-width segment thumb and its shadow inside its own corners'
-      - name: Check the unchanged pattern ceilings
-        run: node --test scripts/pattern-size.test.mjs
-      - name: Build the site and check its unchanged CSS ceilings
+      - name: Build and measure before browser tests
         run: pnpm site:build && node scripts/size-budget.mjs site/dist
