@@ -120,7 +120,7 @@ function ReceiptLine({ change, token, accepted, showing, onDismiss, onUndo, dism
   const announced = useRef<{ token: symbol; accepted: boolean } | null>(null);
   const proposed = change.kind === "proposed";
   const text = proposed ? (accepted ? change.acceptedSummary ?? "Turned on by you" : change.reason!) : showing ? showingLabel : change.summary;
-  const detail = proposed && accepted ? (change.acceptedSummary === undefined ? change.summary : null) : change.by;
+  const detail = proposed ? (change.acceptedSummary === undefined ? change.summary : null) : change.by;
   const announcedText = proposed ? text : change.summary;
   const announcement = proposed && !accepted ? `${change.by}: ${announcedText}` : detail === null ? announcedText : `${announcedText} · ${detail}`;
   useEffect(() => {
