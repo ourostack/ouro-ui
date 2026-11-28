@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -488,7 +488,7 @@ test("the Node-only Ouro AX files install under scripts/ouro/ax, and the shared 
   assert.deepEqual(installedAt("@lib/ouro/images/"), []);
   // A file that installs outside src reaches the shared kit as #ouro-ax/<file>; a relative import from it lands on a file that moves too.
   const moved = new Set([...nodeOnly, ...tools]);
-  for (const path of moved) for (const [, specifier] of readFileSync(join(root, path), "utf8").matchAll(/from "(\.[^"]+)"/g)) assert.ok(moved.has(join(dirname(path), specifier)), `${path} imports ${specifier}`);
+  for (const path of moved) for (const [, specifier] of readFileSync(join(root, path), "utf8").matchAll(/from "(\.[^"]+)"/g)) assert.ok(moved.has(posix.join(posix.dirname(path), specifier)), `${path} imports ${specifier}`);
 });
 
 test("a helper's Node script names what it imports as devDependencies without a version, so lib-claims leaves the app's TypeScript alone", () => {
