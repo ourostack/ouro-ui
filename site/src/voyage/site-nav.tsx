@@ -161,7 +161,7 @@ export function NavLink({ page, current, size = "md", label, hint = true, mark =
           )}
         </span>
         {described && (
-          <span id={id} aria-hidden="true" className="text-[0.8125rem] leading-[1.125rem] text-muted-foreground">
+          <span id={id} aria-hidden="true" className="text-muted-foreground" style={{ fontSize: "0.8125rem", lineHeight: "1.125rem" }}>
             {page.hint}
           </span>
         )}
