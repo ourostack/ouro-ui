@@ -13,6 +13,7 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ignoredFolders } from "../../scripts/tree.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const site = join(repo, "site/src");
@@ -47,7 +48,12 @@ function resolveSpecifier(specifier: string, from: string): string | undefined {
 }
 
 const inside = (file: string, dir: string) => file === dir || file.startsWith(`${dir}/`);
-const children = (dir: string) => readdirSync(dir).sort().map((name) => join(dir, name));
+// A folder .gitignore ignores (a test's .tmp scratch) is never part of the source, so it cannot change the lists.
+const children = (dir: string) =>
+  readdirSync(dir)
+    .filter((name) => !ignoredFolders.has(name))
+    .sort()
+    .map((name) => join(dir, name));
 
 /**
  * Every file the voyage's module graph reaches, dynamic imports included: from the client entry
