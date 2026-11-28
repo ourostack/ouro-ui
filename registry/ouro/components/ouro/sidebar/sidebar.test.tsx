@@ -250,6 +250,33 @@ describe("Sidebar", () => {
     expect(getComputedStyle(badge).backgroundColor).toBe(badgeSurface);
   });
 
+  for (const part of ["link", "button", "collapse"] as const) {
+    it(`keeps the ${part} icon inset in the column and centered in a narrow rail`, async () => {
+      const { host, nav } = await render(
+        <Sidebar
+          label="Main"
+          sections={[{ items: [{ label: "Boards", href: "/boards", icon: <Icon /> }, { label: "New board", onClick: () => {}, icon: <Icon /> }] }]}
+        />,
+      );
+      host.style.setProperty("--spacing", "0.4rem");
+      const insets = () => {
+        const control = nav!.querySelector<HTMLElement>(`[data-ouro-part="${part}"]`)!;
+        const row = control.getBoundingClientRect();
+        const icon = control.querySelector<HTMLElement>('[aria-hidden="true"]')!.getBoundingClientRect();
+        return { start: icon.left - row.left, end: row.right - icon.right };
+      };
+      const expanded = insets();
+      expect(expanded.start).toBeGreaterThan(1);
+      expect(expanded.end - expanded.start).toBeGreaterThan(10);
+
+      const toggle = page.getByRole("button", { name: "Collapse sidebar" });
+      await userEvent.click(toggle);
+      await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+      await expect.poll(() => Math.abs(insets().start - insets().end)).toBeLessThanOrEqual(1);
+      expect(insets().start).toBeGreaterThanOrEqual(0);
+    });
+  }
+
   it("keeps its fixed sizes at a compact --spacing: the current bar, a group's chevron and the collapse button's icon", async () => {
     const { host } = await render(
       <Sidebar label="Main" sections={[{ items: [{ label: "Recipes", href: "/recipes" }, { label: "Library", items: [{ label: "Cookbooks", href: "/cookbooks" }] }] }]} currentPath="/recipes" />,
