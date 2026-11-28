@@ -681,7 +681,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               const previous = el.getAttribute(attribute);
               const marker = `p${nextRef()}`;
               const probe = new CSSStyleSheet();
-              probe.replaceSync(`[${attribute}="${marker}"] *, [${attribute}="${marker}"]::before, [${attribute}="${marker}"]::after { opacity: 0 !important; transition: none !important; }`);
+              const selector = `[${attribute}="${marker}"] *, [${attribute}="${marker}"]::before, [${attribute}="${marker}"]::after`;
+              probe.replaceSync(`${selector} { opacity: 0 !important; transition: none !important; }`);
               const originalStyle = el.getAttribute("style");
               const normalizedStyle = el.style.cssText;
               const radii = names.map(({ shape }) => ({ property: `border-${shape}-radius`, saved: save(el, `border-${shape}-radius`) }));
@@ -721,6 +722,19 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 for (const layer of active.slice(1)) layer.el.style.setProperty("opacity", "0", "important");
                 return await capture(clip);
               } finally {
+                // Restore opacity before transitions, or a pseudo-element can animate from the probe's zero.
+                probe.replaceSync(`${selector} { transition: none !important; }`);
+                for (const override of overrides) {
+                  if (override.opacity && override.node.style.getPropertyValue("opacity") === "0" &&
+                    override.node.style.getPropertyPriority("opacity") === "important") {
+                    restore(override.node, "opacity", override.savedOpacity);
+                  }
+                }
+                for (const node of [el, ...el.querySelectorAll("*")]) {
+                  void getComputedStyle(node).opacity;
+                  void getComputedStyle(node, "::before").opacity;
+                  void getComputedStyle(node, "::after").opacity;
+                }
                 document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== probe);
                 if (previous === null) el.removeAttribute(attribute);
                 else el.setAttribute(attribute, previous);
