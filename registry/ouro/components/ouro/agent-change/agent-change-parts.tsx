@@ -117,8 +117,8 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
       "must be inside <AgentChange>",
       process.env.NODE_ENV !== "production"
         ? "<AgentChange change={change} onDismiss={dismiss}><AgentChangeTarget name=\"setting\" before={before} after={after}>{render}</AgentChangeTarget></AgentChange>"
-        // Stryker disable next-line StringLiteral: devThrow ignores its fix in production.
-        : "",
+        : // Stryker disable next-line StringLiteral: devThrow ignores its fix in production.
+          "",
     );
   }
   useAppearanceClassNameCheck(
@@ -126,8 +126,8 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
     className,
     process.env.NODE_ENV !== "production"
       ? "style the setting through its own props; className is for layout"
-      // Stryker disable next-line StringLiteral: appearance checks ignore the hint in production.
-      : "",
+      : // Stryker disable next-line StringLiteral: appearance checks ignore the hint in production.
+        "",
   );
   const { change, token, reduced, registerTarget, completeTarget, accept, invalidate } = context;
   const proposed = change?.kind === "proposed";
