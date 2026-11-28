@@ -154,6 +154,36 @@ describe("findOffThemeIssues: off-theme", () => {
     expect(mine().map(([, element]) => element)).toEqual(['div.unsafe "Unsafe"']);
   });
 
+  it("finds fixed aliases defined in interaction states without losing their scope", () => {
+    render(`<style>
+      .hover-scope > :hover { --t-hover-frame: calc(var(--radius) - 6px); }
+      .hover-radius { border-radius: var(--t-hover-frame); }
+      :hover { --t-any-hover-frame: 13px; }
+      .any-hover-radius { border-radius: var(--t-any-hover-frame); }
+      .hover-negated:not(:hover) { --t-negated-frame: 13px; }
+      .negated-radius { border-radius: var(--t-negated-frame); }
+    </style>
+    <div class="hover-scope"><div class="hover-radius">Scoped hover</div></div>
+    <div class="hover-radius">Outside scope</div>
+    <div class="any-hover-radius">Any hover</div>
+    <div class="hover-negated"><div class="negated-radius">Negated hover</div></div>
+    <div class="negated-radius">Outside negated scope</div>`);
+    expect(mine().map(([, element]) => element)).toEqual([
+      'div.hover-radius "Scoped hover"',
+      'div.any-hover-radius "Any hover"',
+      'div.negated-radius "Negated hover"',
+    ]);
+  });
+
+  it("uses the element's computed corner when a mixed percentage radius cannot be measured by the probe", () => {
+    root.style.setProperty("--radius-lg", "20px");
+    render(`<style>.radius-percentage { border-radius: calc(50% + 3px); }</style>
+      <div class="radius-percentage" style="border-radius: 20px">Mixed percentage</div>`);
+    expect(mine().map(([, , detail]) => detail)).toEqual([
+      expect.stringMatching(/^\.radius-percentage sets border-radius: calc\(.+\), a fixed radius; use var\(--radius-lg\) \(rounded-lg\)$/),
+    ]);
+  });
+
   it("leaves an Ouro component's own utilities, Tailwind's theme and base layers and a drawing's colours alone, and judges an app's utility outside a component", () => {
     render(`<style>
       @layer utilities { .t-u { color: #123456; } }
