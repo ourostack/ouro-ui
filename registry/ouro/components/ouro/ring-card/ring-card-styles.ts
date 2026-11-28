@@ -20,5 +20,5 @@ export const ringCardAx = defineComponentAx({
 /** Entry comes from above, with a fade in place for reduced motion. @internal */
 export const arrival =
   "starting:opacity-0 motion-safe:starting:[transform:translateY(-0.75rem)] " +
-  "motion-safe:[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out),transform_var(--ouro-duration-base)_var(--ouro-ease-out)] " +
-  "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_var(--ouro-ease-out)]";
+  "transition-[opacity,transform] duration-(--ouro-duration-base) ease-(--ouro-ease-out) " +
+  "motion-reduce:transition-opacity motion-reduce:duration-(--ouro-duration-fast)";
