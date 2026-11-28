@@ -105,7 +105,9 @@ try {
           const bounds = row.getBoundingClientRect();
           const visibleTop = Math.max(bounds.top, viewport.top);
           const visibleBottom = Math.min(bounds.bottom, viewport.bottom);
-          return visibleTop < line.bottom - 1 && visibleBottom > line.bottom + 1 ? [label.textContent] : [];
+          const partlyVisible = visibleBottom > visibleTop + 1 && (bounds.top < viewport.top - 1 || bounds.bottom > viewport.bottom + 1);
+          const behindReceipt = visibleTop < line.bottom - 1 && visibleBottom > line.bottom + 1;
+          return partlyVisible || behindReceipt ? [label.textContent] : [];
         });
         return {
           scrollTop: scroller.scrollTop,
