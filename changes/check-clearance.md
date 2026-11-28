@@ -1,0 +1,1 @@
+- New: [Ouro check reports clearance between painted elements and names hover and focus states](scripts/check/check-rules.test.mts "verify:testExists(scripts/check/check-rules.test.mts::Ouro check's design rules > clearance catches the gutter spill, its focus ring and a gap below the theme's smallest step in every state)").

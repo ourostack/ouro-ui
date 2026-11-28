@@ -7,7 +7,7 @@ import { sliced } from "../slice.ts";
 import { cleanupStories, selectedStories } from "../stories.tsx";
 import { applyThemeFixture } from "../theme-fixtures.ts";
 
-// Ouro check's rules over every story under nova, shadcn's default preset, light and dark, at a desktop width and past the
+// Ouro check's rules at rest and in hover and focus states over every story under nova, shadcn's default preset, light and dark, at a desktop width and past the
 // root type step: ouro-base.css steps the root font size up from 2400px wide (112.5%) and again from 3200px (125%), so 2560px
 // is a page whose every rem size and radius is larger, which test/stories.test.tsx (390 and 1280 px, the Ouro theme) never
 // reaches. The entries for nova are the ones whose `theme` is "nova" in check-known.ts, and the Ouro-theme run's entries

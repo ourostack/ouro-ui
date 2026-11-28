@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import { vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { findDesignIssues } from "@/registry/ouro/check/design-check";
 import { findFirstRunIssues } from "@/registry/ouro/check/first-run-check";
 import { findImageFades } from "@/registry/ouro/check/fade-check";
@@ -9,13 +10,16 @@ import { findOverlaps } from "@/registry/ouro/check/overlap-check";
 import { findPanelIssues } from "@/registry/ouro/check/panel-check";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSizeIssues, type PageIssue } from "@/registry/ouro/check/size-check";
+import { finishState, focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, walkStates } from "@/registry/ouro/check/state-check";
 import { findTextIssues } from "@/registry/ouro/check/text-check";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
 import { findWrapIssues } from "@/registry/ouro/check/wrap-check";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { parkPointer } from "./story-axe.ts";
 import { renderStoryPage, settle, type ComposedStory } from "./stories.tsx";
 
-// Ouro check's rules, run in the browser over one story at rest: the same in-page finders `ouro-check` runs on each
+// Ouro check's rules, run in the browser over one story at rest and in its hover and focus states: the same in-page finders `ouro-check` runs on each
 // page of an app (registry/ouro/check/run.ts, `checkPage`), so a component Ouro check would fail fails here first.
 // The story sits in a page's <main> with the frame Storybook gives it: 1rem of padding, unless its layout is
 // fullscreen. Every finding is returned; a story's known findings are waived by the caller, not here.
@@ -28,13 +32,14 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     if (layout !== "fullscreen") frame.style.padding = "1rem";
     await settle();
     await decodeImages();
-    return [
+    const rest = [
       ...(await findOverlaps({})),
+      ...(await findOverlaps({ clearance: true })),
       ...(await findSizeIssues({ measures: [] })),
       ...(await findImageFades()),
       ...(await findDesignIssues({})),
       ...(await findTextIssues()),
-      ...(await findLayoutIssues({})),
+      ...(await findLayoutIssues({ clearance: true })),
       ...(await findThemeIssues({})),
       ...(await findOffThemeIssues({ maxIssues: 100000 })),
       ...(await findInteractionIssues()),
@@ -42,6 +47,49 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       ...(await findPanelIssues({ clip: false })),
       ...(await findFirstRunIssues()),
     ];
+    const signature = (issue: PageIssue) => JSON.stringify([issue.rule, issue.element, issue.detail]);
+    const atRest = new Set(rest.map(signature));
+    const states: PageIssue[] = [];
+    await walkStates({
+      targets: async () => markStateTargets(),
+      remember: async () => rememberState(),
+      point: async (ref) => statePoint(ref),
+      hover: async ({ x, y }) => {
+        const hit = document.elementFromPoint(x, y);
+        if (!hit) throw new Error(`Ouro check: no element at hover point ${x}, ${y}`);
+        const box = hit.getBoundingClientRect();
+        await act(async () => userEvent.hover(hit, { force: true, position: { x: x - box.left, y: y - box.top } }));
+      },
+      focus: async (ref) => {
+        let reached = false;
+        await act(async () => { reached = focusState(ref); });
+        return reached;
+      },
+      capture: async () => { stateChanges(true); },
+      changes: async () => stateChanges(false),
+      finish: async (ref) => finishState(ref),
+      park: parkPointer,
+      restore: async () => { await act(async () => restoreState()); },
+      inspect: async (control, state, changes) => {
+        const current = changes.layout || changes.paint ? [
+          ...findOverlaps({ currentOnly: true }),
+          ...findOverlaps({ clearance: true, currentOnly: true }),
+          ...await findSizeIssues({ measures: [] }),
+          ...await findImageFades(),
+          ...findDesignIssues({}),
+          ...findTextIssues(),
+          ...findLayoutIssues({ clearance: true }),
+          ...findThemeIssues({ maxControls: 0 }),
+          ...findInteractionIssues(),
+          ...findWrapIssues({}),
+          ...findPanelIssues({ clip: false }),
+          ...findFirstRunIssues(),
+        ] : changes.ring && state === "focus" ? findOverlaps({ clearance: true, currentOnly: true, focusOnly: true }) : [];
+        const label = `${state} of ${control.element}`;
+        states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({ ...issue, state: label, detail: `on ${label}: ${issue.detail}` })));
+      },
+    });
+    return [...rest, ...states];
   } finally {
     if (holdIntervals) vi.useRealTimers();
   }

@@ -20,6 +20,7 @@ interface OverlapOptions {
   maxSteps?: number;
   clearance?: boolean;
   currentOnly?: boolean;
+  focusOnly?: boolean;
 }
 
 interface Item {
@@ -32,7 +33,7 @@ interface Item {
   cover: Element | null;
 }
 
-function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly = false }: OverlapOptions = {}): PageIssue[] {
+function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly = false, focusOnly = false }: OverlapOptions = {}): PageIssue[] {
   const ignored = "[hidden], .visually-hidden, .sr-only, template, details:not([open]) > :not(summary)";
   // Whether an element, or one around it, opts out: data-ouro-allow="overlap" (or "all") with a reason, or
   // data-overlap-ignore with its reason as its value. A reason of spaces is no reason; the page is read, never rewritten.
@@ -226,17 +227,30 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     if (!currentOnly) window.scrollTo({ top: y, behavior: "instant" });
     const items = collect().filter((item) => item.rect.bottom > 0 && item.rect.top < innerHeight);
     if (clearance) {
-      for (const item of items) {
+      if (!focusOnly) for (const item of items) {
         if (item.kind !== "text" || item.block === document.body) continue;
         const style = getComputedStyle(item.block);
         const box = item.block.getBoundingClientRect();
         const across = /auto|scroll/.test(style.overflowX) && item.block.scrollWidth > item.block.clientWidth ? 0 : Math.max(box.left - item.raw.left, item.raw.right - box.right);
         const down = /auto|scroll/.test(style.overflowY) && item.block.scrollHeight > item.block.clientHeight ? 0 : Math.max(box.top - item.raw.top, item.raw.bottom - box.bottom);
         const spill = Math.max(across, down);
-        if (spill > 1) addClearance(item.el, null, "spill", `text paints ${Math.round(spill * 10) / 10}px outside its box; increase the box or fit the text`);
+        let scrollX = false;
+        let scrollY = false;
+        let intentional = false;
+        for (let node: Element | null = item.el; node && node !== document.body; node = node.parentElement) {
+          const s = getComputedStyle(node);
+          scrollX ||= /auto|scroll/.test(s.overflowX) && node.scrollWidth > node.clientWidth + 1;
+          scrollY ||= /auto|scroll/.test(s.overflowY) && node.scrollHeight > node.clientHeight + 1;
+          intentional ||= s.textOverflow === "ellipsis" || !["", "none"].includes(s.getPropertyValue("-webkit-line-clamp"));
+        }
+        const clippedX = scrollX ? 0 : Math.max(item.rect.left - item.raw.left, item.raw.right - item.rect.right);
+        const clippedY = scrollY ? 0 : Math.max(item.rect.top - item.raw.top, item.raw.bottom - item.rect.bottom);
+        const clipped = Math.max(clippedX, clippedY);
+        if (!intentional && clipped > 1) addClearance(item.el, null, "clip", `text is clipped by ${Math.round(clipped * 10) / 10}px; increase its clipping box or fit the text`);
+        else if (!intentional && spill > 1) addClearance(item.el, null, "spill", `text paints ${Math.round(spill * 10) / 10}px outside its box; increase the box or fit the text`);
       }
       const groups = '[role=group], [role=radiogroup], [role=toolbar], [role=tablist], [data-ouro="toggle-group"], [data-ouro="button-group"], [data-ouro="segmented-control"], [data-ouro="tabs"], [data-ouro="radio-group"], [data-ouro="checkbox-group"], [data-ouro="pagination"], [data-ouro="otp-field"], [data-ouro="avatar-group"], [data-ouro="toolbar"]';
-      for (let i = 0; i < items.length; i++) {
+      if (!focusOnly) for (let i = 0; i < items.length; i++) {
         for (let j = i + 1; j < items.length; j++) {
           const a = items[i]!;
           const b = items[j]!;
@@ -264,23 +278,59 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         const owners = [active, ...active.querySelectorAll("*")];
         for (let node = active.parentElement; node && node !== document.body; node = node.parentElement) owners.push(node);
         for (const owner of owners) {
-          const style = getComputedStyle(owner);
-          const width = parseFloat(style.outlineWidth);
-          if (style.outlineStyle === "none" || width <= 0 || style.outlineColor === "transparent" || /(?:,|\/)\s*0(?:\.0+)?\)$/.test(style.outlineColor)) continue;
-          const box = owner.getBoundingClientRect();
-          const offset = parseFloat(style.outlineOffset) || 0;
-          const inner = { left: box.left - offset, right: box.right + offset, top: box.top - offset, bottom: box.bottom + offset };
-          const outer = { left: inner.left - width, right: inner.right + width, top: inner.top - width, bottom: inner.bottom + width };
-          const bands = [
-            { left: outer.left, right: outer.right, top: outer.top, bottom: inner.top },
-            { left: outer.left, right: outer.right, top: inner.bottom, bottom: outer.bottom },
-            { left: outer.left, right: inner.left, top: inner.top, bottom: inner.bottom },
-            { left: inner.right, right: outer.right, top: inner.top, bottom: inner.bottom },
-          ];
-          for (const item of items) {
-            if (related(item.el, owner) || item.cover !== coverOf(owner)) continue;
-            const crossing = bands.map((band) => Math.min(band.right, item.rect.right) - Math.max(band.left, item.rect.left) > 0.5 && Math.min(band.bottom, item.rect.bottom) - Math.max(band.top, item.rect.top) > 0.5);
-            if (crossing.some(Boolean)) addClearance(item.el, owner, "ring", `paint crosses the focus ring's ${width}px outline; move it clear of the ring`);
+          const ownerBox = owner.getBoundingClientRect();
+          const checkRing = (inner: Item["rect"], outer: Item["rect"], detail: string) => {
+            const bands = [
+              { left: outer.left, right: outer.right, top: outer.top, bottom: inner.top },
+              { left: outer.left, right: outer.right, top: inner.bottom, bottom: outer.bottom },
+              { left: outer.left, right: inner.left, top: inner.top, bottom: inner.bottom },
+              { left: inner.right, right: outer.right, top: inner.top, bottom: inner.bottom },
+            ];
+            for (const item of items) {
+              if (related(item.el, owner) || item.cover !== coverOf(owner)) continue;
+              if (bands.some((band) => Math.min(band.right, item.rect.right) - Math.max(band.left, item.rect.left) > 0.5 && Math.min(band.bottom, item.rect.bottom) - Math.max(band.top, item.rect.top) > 0.5))
+                addClearance(item.el, owner, "ring", `paint crosses the focus ring's ${detail}; move it clear of the ring`);
+            }
+          };
+          const visibleColor = (color: string) => color !== "transparent" && !/(?:,|\/)\s*0(?:\.0+)?\)$/.test(color);
+          const rings = (style: CSSStyleDeclaration, box: Item["rect"]) => {
+            const width = parseFloat(style.outlineWidth);
+            if (style.outlineStyle !== "none" && width > 0 && visibleColor(style.outlineColor)) {
+              const offset = parseFloat(style.outlineOffset) || 0;
+              const inner = { left: box.left - offset, right: box.right + offset, top: box.top - offset, bottom: box.bottom + offset };
+              checkRing(inner, { left: inner.left - width, right: inner.right + width, top: inner.top - width, bottom: inner.bottom + width }, `${width}px outline`);
+            }
+            for (const shadow of style.boxShadow.split(/,(?![^()]*\))/)) {
+              if (/\binset\b/.test(shadow)) continue;
+              const colors = shadow.match(/(?:rgba?|oklch|oklab|lab|lch|hsla?|color)\([^)]*\)|#[0-9a-f]+/gi) ?? [];
+              if (colors.length && !colors.some(visibleColor)) continue;
+              const lengths = (shadow.replace(/(?:rgba?|oklch|oklab|lab|lch|hsla?|color)\([^)]*\)|#[0-9a-f]+/gi, "").match(/-?(?:\d+\.?\d*|\.\d+)px/g) ?? []).map(parseFloat);
+              const [x = 0, y = 0, blur = 0, spread = 0] = lengths;
+              if (spread <= 0 || blur > 0.5) continue;
+              const inner = { left: box.left + x, right: box.right + x, top: box.top + y, bottom: box.bottom + y };
+              checkRing(inner, { left: inner.left - spread, right: inner.right + spread, top: inner.top - spread, bottom: inner.bottom + spread }, `${spread}px shadow`);
+            }
+          };
+          rings(getComputedStyle(owner), ownerBox);
+          for (const pseudo of ["::before", "::after"]) {
+            const style = getComputedStyle(owner, pseudo);
+            if (style.content === "none" || style.content === "normal" || style.display === "none" || style.visibility === "hidden" || Number(style.opacity) <= 0.05 || style.position !== "absolute") continue;
+            let containing: Element | null = owner;
+            while (containing && getComputedStyle(containing).position === "static") containing = containing.parentElement;
+            if (!containing) continue;
+            const parent = containing.getBoundingClientRect();
+            const left = parent.left + containing.clientLeft + (parseFloat(style.left) || 0);
+            const top = parent.top + containing.clientTop + (parseFloat(style.top) || 0);
+            const extraX = style.boxSizing === "border-box" ? 0 : parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+            const extraY = style.boxSizing === "border-box" ? 0 : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+            const box = { left, top, right: left + parseFloat(style.width) + extraX, bottom: top + parseFloat(style.height) + extraY };
+            if (box.left > ownerBox.left + 1 || box.right < ownerBox.right - 1 || box.top > ownerBox.top + 1 || box.bottom < ownerBox.bottom - 1) continue;
+            rings(style, box);
+            const borders = [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].map(parseFloat);
+            if (borders.every((width) => width > 0) && [style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor].every(visibleColor)) {
+              const [topWidth, rightWidth, bottomWidth, leftWidth] = borders;
+              checkRing({ left: box.left + leftWidth!, right: box.right - rightWidth!, top: box.top + topWidth!, bottom: box.bottom - bottomWidth! }, box, `${Math.min(...borders)}px ${pseudo} border`);
+            }
           }
         }
       }

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
+import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint } from "@/registry/ouro/check/state-check";
 
 let host: HTMLDivElement | undefined;
 const spacing = document.documentElement.style.getPropertyValue("--spacing");
@@ -47,6 +48,34 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("finds text clipped by an ancestor while leaving deliberate truncation and scrollable text alone", () => {
+    render(`
+      <div style="width:32px;overflow:hidden"><span id="cut" style="display:block;width:100px;white-space:nowrap">10:45 am</span></div>
+      <p id="ellipsis" style="width:32px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">10:45 am</p>
+      <div style="width:32px;overflow:auto"><span id="scroll" style="display:block;width:100px;white-space:nowrap">10:45 am</span></div>`);
+    const issues = clearance();
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/cut/), detail: expect.stringMatching(/clipped/) }),
+    ]));
+    expect(issues.filter((issue) => /ellipsis|scroll/.test(issue.element))).toEqual([]);
+  });
+
+  it.each([
+    ["shadow", "box-shadow:0 0 0 4px blue", ""],
+    ["pseudo-element", "", '<style>.pseudo-ring:focus-visible::after{content:"";position:absolute;inset:-4px;border:2px solid blue;pointer-events:none}</style>'],
+  ])("finds text crossing a focus ring drawn with a %s", (_kind, ring, css) => {
+    const page = render(`
+      ${css}
+      <div style="display:flex;align-items:center">
+        <span id="time" style="display:block;width:32px;white-space:nowrap;font:12px/20px monospace">10:45 am</span>
+        <button id="bubble" class="pseudo-ring" style="position:relative;width:100px;height:40px;margin-left:4px;outline:none;${ring}">Message</button>
+      </div>`);
+    page.querySelector("button")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/time/), detail: expect.stringMatching(/focus ring/) }),
+    ]));
+  });
+
   it("uses the theme's smallest spacing step for separate surfaces", () => {
     document.documentElement.style.setProperty("--spacing", "8px");
     render('<div style="display:flex;gap:1px"><div id="first" style="width:40px;height:24px;background:#ddd"></div><div id="second" style="width:40px;height:24px;background:#ddd"></div></div>');
@@ -71,5 +100,42 @@ describe("Ouro check clearance", () => {
         <div role="dialog" style="position:absolute;top:0;left:0;width:160px;height:60px;background:white">Popup words</div>
       </section>`);
     expect(clearance()).toEqual([]);
+  });
+
+  it("restores keyboard focus, modality and a scroller after judging another control", () => {
+    const root = document.documentElement;
+    const modality = root.getAttribute("data-ouro-modality");
+    const page = render(`
+      <div id="scroller" style="height:60px;overflow:auto">
+        <button id="first">First</button><div style="height:400px"></div><button id="last">Last</button>
+      </div>`);
+    const scroller = page.querySelector<HTMLElement>("#scroller")!;
+    const first = page.querySelector<HTMLElement>("#first")!;
+    const last = page.querySelector<HTMLElement>("#last")!;
+    root.setAttribute("data-ouro-modality", "pointer");
+    first.focus({ preventScroll: true });
+    first.setAttribute("data-ouro-pressed-focus", "");
+    scroller.setAttribute("data-ouro-pressed-within", "");
+    scroller.scrollTop = 10;
+    const target = markStateTargets().find(({ element }) => element.includes("#last"))!;
+    try {
+      rememberState();
+      statePoint(target.ref);
+      stateChanges(true);
+      expect(focusState(target.ref)).toBe(true);
+      expect(document.activeElement).toBe(last);
+      expect(scroller.scrollTop).toBeGreaterThan(10);
+      expect(stateChanges(false).ring).toBe(true);
+      restoreState();
+      expect(document.activeElement).toBe(first);
+      expect(scroller.scrollTop).toBe(10);
+      expect(root.getAttribute("data-ouro-modality")).toBe("pointer");
+      expect(first.hasAttribute("data-ouro-pressed-focus")).toBe(true);
+      expect(scroller.hasAttribute("data-ouro-pressed-within")).toBe(true);
+    } finally {
+      restoreState();
+      if (modality === null) root.removeAttribute("data-ouro-modality");
+      else root.setAttribute("data-ouro-modality", modality);
+    }
   });
 });

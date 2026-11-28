@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commands, page } from "vitest/browser";
 import { menuItemClass, menuSheetPopupClass, menuSheetPositionerClass } from "@/registry/ouro/components/ouro/menu/menu-styles";
 import { knownFindings, knownFor } from "./check-known.ts";
+import { checkStory } from "./check-story.ts";
 import { sweepStoryCheck } from "./check-sweep.ts";
 import { describeFindings, parkPointer, scan, scanStory, scanStoryViolations, storyScanTimeout } from "./story-axe.ts";
 import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, selectedStories, setScheme, settle, stories, story, storyFiles } from "./stories.tsx";
@@ -146,6 +147,28 @@ it("still reports a genuine offscreen skip link with no target", async () => {
   expect((await scan(host)).map((finding) => finding.rule)).toContain("skip-link");
 });
 
+it("checks a row's revealed time on hover and across the bubble's focus ring", async () => {
+  const found = await checkStory(() => (
+    <>
+      <style>{`
+        .clearance-row { display: flex; align-items: center }
+        .clearance-time { display: block; width: 32px; white-space: nowrap; visibility: hidden; font: 12px/20px monospace }
+        .clearance-row:hover .clearance-time, .clearance-row:focus-within .clearance-time { visibility: visible }
+        .clearance-bubble { margin-left: 4px; background: gray }
+        .clearance-bubble:focus-visible { outline: 2px solid blue; outline-offset: 2px }
+      `}</style>
+      <div className="clearance-row">
+        <span className="clearance-time">10:45 am</span>
+        <button className="clearance-bubble">A message</button>
+      </div>
+    </>
+  ));
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of .*clearance-row/), element: expect.stringMatching(/clearance-time/) }),
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of .*clearance-bubble/), detail: expect.stringMatching(/focus ring/) }),
+  ]));
+}, storyScanTimeout);
+
 describe.each([
   { width: 390, height: 844 },
   { width: 1280, height: 800 },
@@ -183,7 +206,7 @@ describe("component roots leave their margin to the app", () => {
   });
 });
 
-// Ouro check's rules (registry/ouro/check) at rest over every story, at a phone and a desktop width, light and dark, in the
+// Ouro check's rules (registry/ouro/check) at rest and in hover and focus states over every story, at a phone and a desktop width, light and dark, in the
 // browser the check runs in (test/check-sweep.ts). A component Ouro check would fail fails here first. The Ouro theme's
 // entries are the ones with no theme in check-known.ts; the nova run (test/themes/nova-check.test.tsx) has its own.
 describe("stories pass Ouro check's rules", () => {

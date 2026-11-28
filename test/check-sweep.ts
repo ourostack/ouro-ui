@@ -6,7 +6,7 @@ import { judgedOn, sweepVerdict, type KnownFinding } from "./check-known.ts";
 import { parkPointer } from "./story-axe.ts";
 import { cleanupStories, setScheme, type ComposedStory } from "./stories.tsx";
 
-// Ouro check's rules (registry/ouro/check) at rest over one story, at each size and scheme, in the browser Ouro check runs
+// Ouro check's rules (registry/ouro/check) at rest and in hover and focus over one story, at each size and scheme, in the browser Ouro check runs
 // in. test/stories.test.tsx sweeps every story under the Ouro theme, and test/themes/nova-check.test.tsx sweeps every story
 // under nova. A finding the story is known to show (`known`, the entries for this run) is waived with its reason; any other
 // finding fails, and so does a known one that no longer shows, so the list only shrinks. The text-wrap rules are judged on
@@ -20,6 +20,7 @@ export interface SweepFinding {
   scheme: "light" | "dark";
   element: string;
   detail: string;
+  state?: string;
   hovered: string;
   focused: string;
 }
@@ -60,8 +61,8 @@ export async function sweepStoryCheck({ id, Story, sizes, schemes, known, inheri
       for (const scheme of schemes) {
         setScheme(scheme);
         const layout = (Story as ComposedStory).parameters?.layout;
-        for (const { rule, element, detail } of await checkStory(Story, layout)) {
-          if (judgedOn(rule, platform)) found.push({ story: id, rule, size: `${width}x${height}`, scheme, element, detail, ...pageState() });
+        for (const { rule, element, detail, state } of await checkStory(Story, layout)) {
+          if (judgedOn(rule, platform)) found.push({ story: id, rule, size: `${width}x${height}`, scheme, element, detail, ...(state ? { state } : {}), ...pageState() });
         }
         await cleanupStories();
         await parkPointer();
@@ -71,7 +72,8 @@ export async function sweepStoryCheck({ id, Story, sizes, schemes, known, inheri
     await page.viewport(restore[0], restore[1]);
   }
   const judged = (entries: readonly KnownFinding[]) => entries.filter((entry) => judgedOn(entry.rule, platform));
-  const { unknown, stale } = sweepVerdict(found, judged(known), judged(inherited));
+  const { unknown, stale } = sweepVerdict(found.filter((finding) => !finding.state), judged(known), judged(inherited));
+  unknown.push(...found.filter((finding) => finding.state));
   if (unknown.length > 0) throw new Error(`findings not in check-known.ts, as JSON:\n${JSON.stringify(unknown, null, 2)}`);
   if (stale.length > 0) throw new Error(`known findings that no longer show: remove them from check-known.ts, as JSON:\n${JSON.stringify(stale, null, 2)}`);
 }

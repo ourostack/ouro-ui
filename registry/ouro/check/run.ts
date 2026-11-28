@@ -20,6 +20,7 @@ import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion, 
 import { findOverlaps } from "./overlap-check.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
+import { finishState, focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, walkStates } from "./state-check.ts";
 import { findTextIssues } from "./text-check.ts";
 import { findLayoutIssues } from "./layout-check.ts";
 import { findThemeIssues } from "./theme-check.ts";
@@ -55,6 +56,7 @@ interface Finding {
   rule: string;
   element: string;
   detail: string;
+  state?: string;
   gated: boolean;
   // A measured rule's number, its budget and their unit ("ms", or "" for a score): the record a later run compares.
   value?: number;
@@ -256,6 +258,7 @@ const SIZES: [number, number][] = [
 const AXE_SIZES = ["390x844", "1440x900"];
 const LABELS: Record<string, string> = {
   overlap: "overlap",
+  clearance: "not enough clearance",
   "sideways-scroll": "sideways scroll",
   "clipped-text": "clipped text",
   "long-lines": "long lines",
@@ -341,6 +344,7 @@ const RULES = Object.keys(LABELS);
 const EXIT = Object.freeze({ ok: 0, error: 1, usage: 2, findings: 3 });
 // What usually causes a finding, for the person who fixes it.
 const HINTS: Record<string, string> = {
+  clearance: "give painted elements the theme's smallest spacing step, fit text within its box, and keep focus rings clear",
   "blurry-image": "often a wrong `sizes` on a cropped, height-driven image",
   "stretched-image": "give it a width and a height in its own ratio (one of them auto), or let object-fit: cover crop it",
   "image-fade": "end the picture on a hard edge, or put it on a solid band",
@@ -467,7 +471,7 @@ const lowerOfTwoLoads = (first: PageIssue, again: PageIssue | undefined): PageIs
   const best = Math.min(first.value!, again.value!);
   return { ...first, value: best, samples: [first.value!, again.value!], detail: `${best} ms to its largest content at best of two loads (${first.value} ms, then ${again.value} ms), over the budget of ${first.budget} ms` };
 };
-const keyOf = (f: Finding) => `${f.site}\u0000${f.page}\u0000${f.rule}\u0000${f.element}`;
+const keyOf = (f: Finding) => `${f.site}\u0000${f.page}\u0000${f.rule}\u0000${f.element}\u0000${f.state ?? ""}`;
 const spotOf = (f: Finding) => `${keyOf(f)}\u0000${f.width}x${f.height}\u0000${f.theme}`;
 const pageOf = (f: { site: string; page: string }) => `${f.site} ${f.page}`;
 // The sweep's order (size, then theme, then page), which a report keeps whichever page of the few checked at once
@@ -494,11 +498,11 @@ const raw = (file: string) => file.replace(/\.png$/, "-raw.png");
 // the box it took. Never a full-page shot: its size is the root scroller's, which a clipped overflow, a scroll lock or
 // an app shell's own scroller makes smaller than the page, and a box outside it fails. An element above or left of the
 // page, or a fix that made the page smaller, gives the nearest part of the screen instead.
-async function shoot(page: Page, path: string, box: Box): Promise<Box> {
+async function shoot(page: Page, path: string, box: Box, current = false): Promise<Box> {
   // The element in the middle of the screen, clear of a bar fixed to its top or side, and at once: a page that scrolls
   // smoothly would still be on its way.
   const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  const at = (await page.evaluate(`scrollTo({ left: ${middle.x} - innerWidth / 2, top: ${middle.y} - innerHeight / 2, behavior: "instant" }), { sx: scrollX, sy: scrollY, vw: innerWidth, vh: innerHeight }`)) as { sx: number; sy: number; vw: number; vh: number };
+  const at = (await page.evaluate(`(${current ? "" : `scrollTo({ left: ${middle.x} - innerWidth / 2, top: ${middle.y} - innerHeight / 2, behavior: "instant" }), `}{ sx: scrollX, sy: scrollY, vw: innerWidth, vh: innerHeight })`)) as { sx: number; sy: number; vw: number; vh: number };
   const x = Math.max(0, Math.min(box.x - at.sx, at.vw - 1));
   const y = Math.max(0, Math.min(box.y - at.sy, at.vh - 1));
   const clip = { x, y, width: Math.max(1, Math.min(box.x + box.width - at.sx, at.vw) - x), height: Math.max(1, Math.min(box.y + box.height - at.sy, at.vh) - y) };
@@ -806,19 +810,19 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   // A finding, recorded, and photographed with its element outlined unless the page already has one of it or 40.
   const record = async (page: Page, target: Target, issue: PageIssue, width: number, height: number, theme: string) => {
-    const { ref, rule, element, detail, value, budget, unit, samples, image, swap } = issue;
+    const { ref, rule, element, detail, state, value, budget, unit, samples, image, swap } = issue;
     const measured = value === undefined ? {} : { value, budget: budget!, unit: unit!, ...(samples ? { samples } : {}) };
-    const f: Finding = { site: target.site, page: target.page, width, height, theme, rule, element, detail, ...measured, gated: isGated(config, target.page, rule, detail), dpr: dprAt(width), ...(image ? { image: { ...image, ...placeOf(target, image.src) } } : {}), ...(swap ? { swap } : {}) };
+    const f: Finding = { site: target.site, page: target.page, width, height, theme, rule, element, detail, ...(state ? { state } : {}), ...measured, gated: isGated(config, target.page, rule, detail), dpr: dprAt(width), ...(image ? { image: { ...image, ...placeOf(target, image.src) } } : {}), ...(swap ? { swap } : {}) };
     findings.push(f);
     const key = keyOf(f);
     if (pictured.has(key) || closeUps.get(target)! >= MAX_CLOSE_UPS) return;
     pictured.add(key);
     closeUps.set(target, closeUps.get(target)! + 1);
-    const box = await page.evaluate(boxOf, { ref, width, height });
-    await page.evaluate(outline, { ref, on: true });
+    const box = await page.evaluate(boxOf, { ref, width, height, current: Boolean(state) });
+    if (!state) await page.evaluate(outline, { ref, on: true });
     f.closeUp = `findings/${target.name}-${closeUps.get(target)}.png`;
-    f.box = await shoot(page, join(out, raw(f.closeUp)), box);
-    await page.evaluate(outline, { ref, on: false });
+    f.box = await shoot(page, join(out, raw(f.closeUp)), box, Boolean(state));
+    if (!state) await page.evaluate(outline, { ref, on: false });
   };
   // inp: presses each listed control in turn, a few times, and Escape after each press, to close what it opened. A
   // press that starts a navigation counts as leaving the page, even before the address changes: the page opens again
@@ -1108,6 +1112,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     const runtime = listenForRuntime(page, target.url);
     const { failed, ready } = await reach(page, target);
     const issues: PageIssue[] = [];
+    let statesFound = 0;
     // Counted once a rule here, whether or not it finds anything, so scanned.rules says what ran even when
     // scanned.rules * 0 findings looks like an empty report: the always-run rules below, plus the loading budgets
     // (when measured), axe (at its sizes) and off-theme/fragment-focus (at inp's size and theme).
@@ -1143,12 +1148,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       // reach and laid out for the modal (its scroll locked), so its findings are left to the page's own run.
       const shown: typeof issues = [];
       shown.push(...(await page.evaluate(findOverlaps, {})));
+      shown.push(...(await page.evaluate(findOverlaps, { clearance: true })));
       await page.evaluate(decodeImages);
       shown.push(...(await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) })));
       shown.push(...(await page.evaluate(findImageFades)));
       shown.push(...(await page.evaluate(findDesignIssues, {})));
       shown.push(...(await page.evaluate(findTextIssues)));
-      shown.push(...(await page.evaluate(findLayoutIssues, {})));
+      shown.push(...(await page.evaluate(findLayoutIssues, { clearance: true })));
       shown.push(...(await page.evaluate(findThemeIssues, {})));
       // off-theme and off-scale read the page's style rules, the same at every size and theme: at one, inp's. Every one
       // is reported, not the first 40 (close-ups have their own limit), so the findings an update records as known are
@@ -1169,6 +1175,50 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const shownRefs = [...new Set(shown.map((issue) => issue.ref))];
       const behind = new Set([...(await page.evaluate(behindModal, shownRefs)), ...(await page.evaluate(veiled, shownRefs))]);
       issues.push(...shown.filter((issue) => !behind.has(issue.ref)));
+      const signature = (issue: PageIssue) => JSON.stringify([issue.rule, issue.element, issue.detail]);
+      const atRest = new Set(shown.map(signature));
+      await walkStates({
+        targets: () => page.evaluate(markStateTargets),
+        remember: () => page.evaluate(rememberState),
+        point: (ref) => page.evaluate(statePoint, ref),
+        hover: ({ x, y }) => page.mouse.move(x, y),
+        focus: (ref) => page.evaluate(focusState, ref),
+        capture: async () => { await page.evaluate(stateChanges, true); },
+        changes: () => page.evaluate(stateChanges, false),
+        finish: (ref) => page.evaluate(finishState, ref),
+        park: () => page.mouse.move(-1, -1),
+        restore: () => page.evaluate(restoreState),
+        inspect: async (control, state, changes) => {
+          const current: PageIssue[] = [];
+          if (changes.layout || changes.paint) {
+            current.push(...await page.evaluate(findOverlaps, { currentOnly: true }));
+            current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true }));
+            current.push(...await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) }));
+            current.push(...await page.evaluate(findImageFades));
+            current.push(...await page.evaluate(findDesignIssues, {}));
+            current.push(...await page.evaluate(findTextIssues));
+            current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
+            current.push(...await page.evaluate(findThemeIssues, { maxControls: 0 }));
+            current.push(...await page.evaluate(findInteractionIssues));
+            current.push(...await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width)));
+            current.push(...await page.evaluate(findWrapIssues, {}));
+            current.push(...await page.evaluate(findPanelIssues, { clip: false }));
+            current.push(...await page.evaluate(findFirstRunIssues, config.firstRun ?? {}));
+          } else if (changes.ring && state === "focus") {
+            current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true, focusOnly: true }));
+          }
+          if (!current.length) return;
+          const candidates = current.filter((issue) => !atRest.has(signature(issue)));
+          const refs = [...new Set(candidates.map((issue) => issue.ref))];
+          const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
+          for (const issue of candidates) {
+            if (hidden.has(issue.ref)) continue;
+            const label = `${state} of ${control.element}`;
+            await record(page, target, { ...issue, state: label, detail: `on ${label}: ${issue.detail}` }, width, height, theme);
+            statesFound++;
+          }
+        },
+      });
       // dark-art: light runs before dark at each size, so the dark run compares with the light run's hero art.
       const art = await page.evaluate(readHeroArt, {});
       const artKey = `${target.site}\u0000${target.page}\u0000${width}x${height}`;
@@ -1221,7 +1271,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       walked += await walk(tab, target, width, height, theme);
       await own.close();
     }
-    const count = issues.length + pressed + walked;
+    const count = issues.length + statesFound + pressed + walked;
     log(`${count ? "✗" : "✓"} ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}${count ? `: ${count}` : ""}`);
     shots.push({ site: target.site, page: target.page, file, width, height, theme, count, ready, elements, rules: rulesRun });
   };
