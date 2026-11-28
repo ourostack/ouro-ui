@@ -435,7 +435,7 @@ function dividerBefore(all: readonly ReactNode[], index: number, gap: number): J
       ? new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(-days, "day")
       : date.toLocaleDateString(undefined, days > 1 && days < 7 ? { weekday: "long" } : { weekday: "short", month: "short", day: "numeric", year: date.getFullYear() === now.getFullYear() ? undefined : "numeric" });
   return (
-    <time dateTime={date.toISOString()} data-slot="message-list-divider" className="-mb-2 block pt-2 text-center text-xs text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
+    <time dateTime={date.toISOString()} data-slot="message-list-divider" className="-mb-4 block py-2 text-center text-xs text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
       <span data-slot="message-list-divider-day" className="font-semibold">
         {day[0]!.toLocaleUpperCase() + day.slice(1)}
       </span>{" "}
