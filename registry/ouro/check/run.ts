@@ -20,7 +20,7 @@ import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion, 
 import { findOverlaps } from "./overlap-check.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
-import { captureStateAnimations, finishState, focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates } from "./state-check.ts";
+import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates } from "./state-check.ts";
 import { findTextIssues } from "./text-check.ts";
 import { findLayoutIssues } from "./layout-check.ts";
 import { findThemeIssues } from "./theme-check.ts";
@@ -1004,8 +1004,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const point = await page.evaluate(statePoint, control.ref);
         if (state === "hover" && !point) return { point, focused: false };
         if (state !== "focus") return { point, focused: false };
-        if (await page.evaluate(stateScrolled)) await page.evaluate(stateChanges, true);
-        else await page.evaluate(captureStateAnimations);
+        if (await page.evaluate(stateScrolled, true)) await page.evaluate(stateChanges, true);
         await page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true });
         return { point, focused: await page.evaluate(focusState, control.ref) };
       },
@@ -1024,8 +1023,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       park: () => page.mouse.move(-1, -1),
       restore: () => page.evaluate(restoreState),
       inspect: async (control, state, context) => {
-        await page.evaluate(finishState, control.ref);
-        const changes = await page.evaluate(stateChanges, false);
+        const changes = await page.evaluate(stateChanges, { finish: control.ref });
         const current: PageIssue[] = [];
         if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
         if (changes.layout || changes.paint) {

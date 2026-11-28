@@ -357,6 +357,31 @@ describe("Ouro check clearance", () => {
     await userEvent.unhover(page.querySelector<HTMLElement>("#surface")!);
   });
 
+  it.each([
+    ["transforms", "text-transform:uppercase"],
+    ["aligns", "text-align:right"],
+  ])("notices a hover that %s text ink inside an unchanged box", async (_name, declaration) => {
+    const page = render(`
+      <style>#text-ink:hover { ${declaration} }</style>
+      <div id="text-ink" style="width:160px;height:40px;font:16px Arial">hello</div>`);
+    const target = page.querySelector<HTMLElement>("#text-ink")!;
+    stateChanges(true);
+    await userEvent.hover(target);
+    expect(stateChanges(false).layout).toBe(true);
+    await userEvent.unhover(target);
+  });
+
+  it("notices a hover that changes a vector's paint", async () => {
+    const page = render(`
+      <style>#vector-paint:hover circle { fill:red }</style>
+      <div id="vector-paint" style="width:50px;height:50px"><svg width="50" height="50"><circle cx="25" cy="25" r="20" fill="black"></circle></svg></div>`);
+    const target = page.querySelector<HTMLElement>("#vector-paint")!;
+    stateChanges(true);
+    await userEvent.hover(target);
+    expect(stateChanges(false).paint).toBe(true);
+    await userEvent.unhover(target);
+  });
+
   it("only rescans theme rules when an attribute used by a fixed rule changes", () => {
     const page = render('<style>.watch-theme[data-active] { color:#ff00ff }</style><div class="watch-theme">Ready</div>');
     const target = page.querySelector<HTMLElement>(".watch-theme")!;
@@ -674,6 +699,36 @@ describe("Ouro check clearance", () => {
     expect(window.scrollY).toBe(before);
     restoreState();
     page.querySelector("button")!.blur();
+  });
+
+  it("keeps an unrelated animation started before focus running when the page did not scroll", () => {
+    const page = render('<div id="animated"></div><button id="animation-target">Action</button>');
+    const target = markStateTargets().find(({ element }) => element.includes("#animation-target"))!;
+    rememberState();
+    stateChanges(true);
+    const animation = page.querySelector("#animated")!.animate([{ opacity: 0 }, { opacity: 1 }], 100_000);
+    try {
+      statePoint(target.ref);
+      expect(stateScrolled(true)).toBe(false);
+      stateChanges({ finish: target.ref });
+      expect(animation.playState).toBe("running");
+    } finally {
+      animation.cancel();
+      restoreState();
+    }
+  });
+
+  it("finishes newly started animations before comparing the state", () => {
+    const page = render('<div id="animated"></div><button id="animation-target">Action</button>');
+    const target = markStateTargets().find(({ element }) => element.includes("#animation-target"))!;
+    stateChanges(true);
+    const animation = page.querySelector("#animated")!.animate([{ opacity: 0 }, { opacity: 1 }], 100_000);
+    try {
+      stateChanges({ finish: target.ref });
+      expect(animation.playState).toBe("finished");
+    } finally {
+      animation.cancel();
+    }
   });
 
   it("compares an already focused control against its unfocused appearance without losing focus", () => {

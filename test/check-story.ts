@@ -11,7 +11,7 @@ import { findPanelIssues } from "@/registry/ouro/check/panel-check";
 import { findDeadZones } from "@/registry/ouro/check/reach-check";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSizeIssues, type PageIssue } from "@/registry/ouro/check/size-check";
-import { captureStateAnimations, finishState, focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates } from "@/registry/ouro/check/state-check";
+import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates } from "@/registry/ouro/check/state-check";
 import { findTextIssues } from "@/registry/ouro/check/text-check";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
@@ -60,8 +60,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         const point = statePoint(control.ref);
         if (state === "hover" && !point) return { point, focused: false };
         if (state !== "focus") return { point, focused: false };
-        if (stateScrolled()) stateChanges(true);
-        else captureStateAnimations();
+        if (stateScrolled(true)) stateChanges(true);
         findThemeIssues({ focusRef: control.ref, captureFocus: true });
         let focused = false;
         await act(async () => { focused = focusState(control.ref); });
@@ -83,8 +82,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       restore: async () => act(async () => restoreState()),
       inspect: async (control, state, context) => {
         await act(async () => {});
-        finishState(control.ref);
-        const changes = stateChanges(false);
+        const changes = stateChanges({ finish: control.ref });
         const current: PageIssue[] = [];
         if (changes.layout || changes.paint) {
           current.push(

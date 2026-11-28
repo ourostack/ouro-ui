@@ -170,6 +170,21 @@ it("checks a row's revealed time on hover and across the bubble's focus ring", a
   ]));
 }, storyScanTimeout);
 
+it("checks text that grows into a neighbor only on hover", async () => {
+  const found = await checkStory(() => (
+    <>
+      <style>{"#ink-row:hover #ink-word { text-transform: uppercase }"}</style>
+      <div id="ink-row" style={{ display: "flex", alignItems: "center" }}>
+        <span id="ink-word" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px Arial" }}>hello</span>
+        <div id="ink-neighbor" style={{ width: 80, height: 32, marginLeft: 4, background: "gray" }} />
+      </div>
+    </>
+  ));
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of div#ink-row/), element: expect.stringMatching(/ink-word/) }),
+  ]));
+}, storyScanTimeout);
+
 it("checks a time mounted by a row's React hover handler", async () => {
   function Row() {
     const [hovered, setHovered] = useState(false);
@@ -221,6 +236,26 @@ it("checks a later focus after an earlier focus changes and scrolls the page", a
   const found = await checkStory(Controls);
   expect(found).toEqual(expect.arrayContaining([
     expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#later-focus/), element: expect.stringMatching(/later-time/) }),
+  ]));
+}, storyScanTimeout);
+
+it("checks a later focus after an earlier focus changes the page without scrolling", async () => {
+  function Controls() {
+    const [expanded, setExpanded] = useState(false);
+    const [focused, setFocused] = useState(false);
+    return (
+      <div>
+        <button id="first-persistent-focus" onFocus={() => setExpanded(true)}>First</button>
+        {expanded && <span>Expanded</span>}
+        <button id="later-persistent-focus" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+          Later{focused && <span id="later-persistent-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>}
+        </button>
+      </div>
+    );
+  }
+  const found = await checkStory(Controls);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#later-persistent-focus/), element: expect.stringMatching(/later-persistent-time/) }),
   ]));
 }, storyScanTimeout);
 
