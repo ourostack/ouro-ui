@@ -1,0 +1,45 @@
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import AgentChangeDemo from "./agent-change.demo";
+
+let root: Root | undefined;
+let host: HTMLDivElement | undefined;
+let size: { width: number; height: number };
+
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  host?.remove();
+  vi.restoreAllMocks();
+  await page.viewport(size.width, size.height);
+  window.scrollTo(0, 0);
+});
+
+it("replays the AgentChange demo when its setting comes into view, without moving the page on arrival", async () => {
+  size = { width: innerWidth, height: innerHeight };
+  await page.viewport(1280, 800);
+  window.scrollTo(0, 0);
+  host = document.createElement("div");
+  host.style.marginTop = "200vh";
+  document.body.append(host);
+  root = createRoot(host);
+  const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+
+  await act(async () => root!.render(<AgentChangeDemo />));
+  await act(async () => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  });
+  expect(scroll).not.toHaveBeenCalled();
+  expect(window.scrollY).toBe(0);
+
+  window.scrollTo({ top: host.getBoundingClientRect().top + window.scrollY, behavior: "instant" });
+  await expect.poll(() => host!.querySelector('[data-ouro-part="highlight"]')).not.toBeNull();
+  await expect.poll(() => host!.querySelector('[role="switch"][aria-checked="true"]')).not.toBeNull();
+  expect(scroll).toHaveBeenCalled();
+
+  const calls = scroll.mock.calls.length;
+  const replay = [...host.querySelectorAll("button")].find((button) => button.textContent?.includes("Replay change"))!;
+  await act(async () => replay.click());
+  await expect.poll(() => scroll.mock.calls.length).toBeGreaterThan(calls);
+});
