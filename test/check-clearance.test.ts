@@ -205,4 +205,12 @@ describe("Ouro check clearance", () => {
     expect(findThemeIssues({ focusRef: target.ref })).toEqual([]);
     expect(document.activeElement).toBe(button);
   });
+
+  it("does not require a keyboard indicator on a programmatic-only focus target", () => {
+    const page = render('<div id="programmatic" tabindex="-1" style="width:80px;height:40px;outline:none">Region</div>');
+    const target = markStateTargets().find(({ element }) => element.includes("#programmatic"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    page.querySelector<HTMLElement>("#programmatic")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(findThemeIssues({ focusRef: target.ref })).toEqual([]);
+  });
 });

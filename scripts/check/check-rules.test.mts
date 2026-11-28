@@ -292,6 +292,19 @@ describe("Ouro check's design rules", () => {
     }
   });
 
+  test("checks a pointer cursor that appears only on hover", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <style>#fake { width: 120px; height: 40px; } #fake:hover { cursor: pointer; }</style>
+      <div id="fake">Not a control</div>`;
+    const folder = site("check-state-cursor", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("check-state-cursor"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "pointer-not-control" && finding.state?.startsWith("hover of div#fake")));
+  });
+
   test("checks the focus indicator of a control revealed by hovering a row", async () => {
     const markup = `
       <h1>Actions</h1>

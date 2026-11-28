@@ -138,9 +138,10 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
       }
     }
   };
+  const focusable = "button, a[href], input:not([type=hidden]), select, textarea, summary, [tabindex]:not([tabindex='-1']), [contenteditable=''], [contenteditable=true]";
   if (focusRef) {
     const el = document.querySelector<HTMLElement | SVGElement>(`[data-ouro-check-ref~="${focusRef}"]`);
-    if (!el || optedOut(el, "focus-ring")) return issues;
+    if (!el || !el.matches(focusable) || optedOut(el, "focus-ring")) return issues;
     const saved = window as unknown as { __ouroCheckFocusLooks?: WeakMap<Element, string> };
     saved.__ouroCheckFocusLooks ??= new WeakMap();
     if (captureFocus) {
@@ -162,7 +163,6 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
     }
     return issues;
   }
-  const focusable = "button, a[href], input:not([type=hidden]), select, textarea, summary, [tabindex]:not([tabindex='-1']), [contenteditable=''], [contenteditable=true]";
   const was = document.activeElement as HTMLElement | null;
   // A screen reached by clicks leaves the page in pointer modality, where Ouro draws no ring; this judges keyboard focus, so it sets keyboard modality and puts it back.
   const modality = document.documentElement.getAttribute("data-ouro-modality");
