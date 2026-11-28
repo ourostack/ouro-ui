@@ -104,18 +104,20 @@ describe("findOffThemeIssues: off-theme", () => {
       .picture-old { border-radius: calc(32px * 0.44); }
       .picture-new { border-radius: var(--ouro-picture-radius); }
       .band-old { background-color: rgb(255 255 255 / 0.66); }
+      .band-old-dark { background-color: rgb(40 40 42 / 0.66); }
       .band-new { background-color: var(--ouro-floating-surface); }
-      .lift-old { box-shadow: 0 4px 12px rgb(0 0 0 / 0.12), 0 18px 44px rgb(0 0 0 / 0.2); }
+      .lift-old { box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.12), 0 8px 24px rgb(0 0 0 / 0.2); }
       .lift-new { box-shadow: var(--shadow-lg); }
     </style>
     <div class="nest-old">Old nest</div><div class="nest-new">New nest</div>
     <div class="picture-old">Old picture</div><div class="picture-new">New picture</div>
-    <div class="band-old">Old band</div><div class="ouro-floating-surface band-new">New band</div>
+    <div class="band-old">Old band</div><div class="band-old-dark">Old dark band</div><div class="ouro-floating-surface band-new">New band</div>
     <div class="lift-old">Old lift</div><div class="lift-new">New lift</div>`);
     expect(mine().map(([, element]) => element)).toEqual([
       'div.nest-old "Old nest"',
       'div.picture-old "Old picture"',
       'div.band-old "Old band"',
+      'div.band-old-dark "Old dark band"',
       'div.lift-old "Old lift"',
     ]);
     expect(getComputedStyle(host.querySelector(".nest-new")!).borderTopLeftRadius).toBe("7px");
