@@ -14,8 +14,6 @@ import { VoyageHero } from "../voyage/hero";
 import { VoyageFooter } from "../voyage/layout";
 import { StoryOpening } from "../voyage/nautilus";
 import { openXray, setXray, useSpotlight, useXray, useXrayFromAddress } from "../voyage/xray-store";
-import "../themes/presets.generated.css";
-import "../themes/by-preset.css";
 import "../voyage/voyage.css";
 import "../voyage/chapters/chapters.css";
 
