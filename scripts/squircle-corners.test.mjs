@@ -16,7 +16,7 @@ const dedupe = (source) => {
 test("squircle corners: a rounded rule gets a sibling that records its radii and shrinks its own, and one clip path in the lowest layer", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}}");
   assert.match(out, /^@layer squircle-corners;@property --sq-notch/);
-  assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:calc\(12px \* 0\.543\)/);
+  assert.match(out, /\.card\{--sq-r:12px;--sq-tl:var\(--sq-r\);--sq-tr:var\(--sq-r\);--sq-br:var\(--sq-r\);--sq-bl:var\(--sq-r\);border-radius:calc\(var\(--sq-r\) \* 0\.543\)/);
   assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{\.card\{corner-shape:var\(--sq-shape-tl, squircle\)/);
   assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0 var\(--sq-tl\), curve by/);
   assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\)\}/);
@@ -24,7 +24,7 @@ test("squircle corners: a rounded rule gets a sibling that records its radii and
 
 test("squircle corners: pills, circles, half a set height and corner-shape: round stay round, and a mixed rule squares only its squircle corners", async () => {
   const out = await run(".a{border-radius:9999px}.b{border-radius:50%}.c{height:2rem;border-radius:1rem}.d{border-radius:8px;corner-shape:round}.e{border-top-left-radius:8px;border-bottom-right-radius:calc(infinity * 1px)}");
-  assert.match(out, /\.a,\.b,\.c,\.d\{--sq-tl:0px;--sq-tr:0px;--sq-br:0px;--sq-bl:0px\}/);
+  assert.match(out, /\.a,\.b,\.c,\.d\{--sq-r:0px;--sq-tl:var\(--sq-r\);--sq-tr:var\(--sq-r\);--sq-br:var\(--sq-r\);--sq-bl:var\(--sq-r\)\}/);
   assert.doesNotMatch(out.slice(out.indexOf("@layer squircle-corners{")), /\.[abcd](?=[,{])/);
   assert.match(out, /\.e\{--sq-tl:8px;--sq-br:0px;/);
   assert.doesNotMatch(out, /\.e\{--sq-tl:8px;[^}]*--sq-tr:/);
@@ -40,10 +40,10 @@ test("squircle corners: keyframes, nested rules, slash radii, longhands and var 
 
 test("squircle corners: two rules in the same place that round to the same radii share one fallback sibling, written once", async () => {
   const out = await run("@layer utilities{.a{border-radius:8px}.b{color:red}.c{border-radius:8px}}");
-  const sibling = /\.a,\.c\{--sq-tl:8px;--sq-tr:8px;--sq-br:8px;--sq-bl:8px;border-radius:calc\(8px \* 0\.543\)[^}]*\}/;
+  const sibling = /\.a,\.c\{--sq-r:8px;--sq-tl:var\(--sq-r\);--sq-tr:var\(--sq-r\);--sq-br:var\(--sq-r\);--sq-bl:var\(--sq-r\);border-radius:calc\(var\(--sq-r\) \* 0\.543\)[^}]*\}/;
   assert.match(out, sibling);
   // written once: no second, separate .a{...} or .c{...} fallback sibling remains
-  assert.equal((out.match(/--sq-tl:8px/g) ?? []).length, 1);
+  assert.equal((out.match(/--sq-r:8px/g) ?? []).length, 1);
 });
 
 test("squircle corners: the same radii in different places (a media query, a different layer) keep their own fallback siblings", async () => {
@@ -52,9 +52,9 @@ test("squircle corners: the same radii in different places (a media query, a dif
   assert.equal(media.nodes[0].selector, ".b");
   const fallback = media.nodes.find((node) => node.name === "supports" && node.params.includes("not"));
   assert.equal(fallback.nodes[0].selector, ".b");
-  assert.equal(fallback.nodes[0].nodes.find((node) => node.prop === "--sq-tl").value, "8px");
-  assert.match(out, /@supports[^{]*\{\.a\{--sq-tl:8px/);
-  assert.equal((out.match(/--sq-tl:8px/g) ?? []).length, 2);
+  assert.equal(fallback.nodes[0].nodes.find((node) => node.prop === "--sq-r").value, "8px");
+  assert.match(out, /@supports[^{]*\{\.a\{--sq-r:8px/);
+  assert.equal((out.match(/--sq-r:8px/g) ?? []).length, 2);
 });
 
 test("squircle corners: an unsupported selector cannot discard another surface's native or fallback shape", async () => {
@@ -167,6 +167,9 @@ test("squircle corners: grouping fallback rules preserves the source cascade", a
     .early { border-radius: 8px; }
     .reset { all: unset; }
     .again { border-radius: 8px; }
+    .strong { border-radius: 20px !important; }
+    .weak { border-radius: 8px; }
+    .upper { border-top-left-radius: 12px !important; }
     @media (min-width: 500px) { .wide { border-radius: 28px; } }
   `);
   const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-native-corner-shape: squircle)");
@@ -183,6 +186,18 @@ test("squircle corners: grouping fallback rules preserves the source cascade", a
       await tab.locator(".surface").evaluate((element) => { element.className = "surface early reset"; });
       const reset = await tab.locator(".surface").evaluate((element) => globalThis.getComputedStyle(element).borderTopLeftRadius);
       assert.equal(reset, "0px", `${engine.name()}: an intervening all reset wins`);
+      await tab.locator(".surface").evaluate((element) => { element.className = "surface strong weak upper"; });
+      const important = await tab.locator(".surface").evaluate((element) => {
+        const style = globalThis.getComputedStyle(element);
+        return [
+          ...["--sq-tl", "--sq-tr", "--sq-br", "--sq-bl"],
+          ...["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"],
+        ].map((property) => parseFloat(style.getPropertyValue(property)));
+      });
+      assert.deepEqual(important.slice(0, 4), [12, 20, 20, 20], `${engine.name()}: a longhand overrides only its corner of an important radius`);
+      important.slice(4).forEach((radius, index) => {
+        assert.ok(Math.abs(radius - important[index] * 0.543) < 0.01, `${engine.name()}: each enclosing border follows its clip`);
+      });
     } finally {
       await browser.close();
     }
@@ -265,6 +280,29 @@ test("squircle corners: fallback radii honor important declarations", async () =
       });
       assert.deepEqual(corners.slice(0, 2), [20, 10], `${engine.name()}: important radii keep their clip`);
       assert.ok(Math.abs(corners[2] - 10.86) < 0.01 && Math.abs(corners[3] - 5.43) < 0.01, `${engine.name()}: their enclosing borders match`);
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("squircle corners: fallback scaling works in a shadow root and leaves unsupported browsers' radii alone", async () => {
+  const generated = await run(".surface { width: 120px; height: 80px; border-radius: 20px; background: #dce5ef; }");
+  const fallback = generated.replaceAll("(corner-shape: squircle)", "(ouro-native-corner-shape: squircle)");
+  const unsupported = fallback.replaceAll("(clip-path: shape(from 0 0, close))", "(ouro-shape: supported)");
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    const tab = await browser.newPage();
+    try {
+      for (const [css, expected] of [[fallback, 10.86], [dedupe(fallback + fallback), 10.86], [unsupported, 20]]) {
+        await tab.setContent("<div id=host></div>");
+        const radius = await tab.locator("#host").evaluate((host, style) => {
+          const root = host.attachShadow({ mode: "open" });
+          root.innerHTML = `<style>${style}</style><div class="surface"></div>`;
+          return parseFloat(globalThis.getComputedStyle(root.querySelector(".surface")).borderTopLeftRadius);
+        }, css);
+        assert.ok(Math.abs(radius - expected) < 0.01, `${engine.name()}: shadow-root radius ${radius}`);
+      }
     } finally {
       await browser.close();
     }

@@ -14,7 +14,16 @@ test("the site's stylesheet scans no file a page never renders: tests, type test
   // Tailwind emits CSS for every class-like word in what it scans, so a test's fixture class or a JSON file's
   // prose (themes.json's copyable CSS names every --color-* token) would ship in every page's stylesheet.
   const css = read("site/src/styles.css");
-  for (const left of ["../../registry/**/*.test-d.ts", "../../registry/ouro/lib/ouro/testing", "./**/*.test.ts", "./**/*.test.tsx", "./**/*.json"]) {
+  for (const left of [
+    "../../registry/**/*.test-d.ts",
+    "../../registry/**/*.test.mts",
+    "../../registry/**/*.json",
+    "../../registry/ouro/lib/ouro/testing",
+    ...["ax", "census", "check", "feel", "images", "patterns", "source-rules"].map((name) => `../../registry/ouro/${name}`),
+    "./**/*.test.ts",
+    "./**/*.test.tsx",
+    "./**/*.json",
+  ]) {
     assert.ok(css.includes(`@source not "${left}";`), left);
   }
 });

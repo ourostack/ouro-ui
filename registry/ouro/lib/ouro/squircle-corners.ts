@@ -63,16 +63,28 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
           included ||= squircle;
           const declarations: Declaration[] = [];
           const shapes: Declaration[] = [];
+          const first = corners[0];
+          const uniform = first !== null && first !== undefined && corners.every((corner) =>
+            corner !== null && corner.value === first.value && corner.important === first.important);
+          if (uniform) declarations.push({
+            prop: "--sq-r",
+            value: isRound(first.value, rule) ? "0px" : first.value,
+            important: first.important,
+          });
           const radii = corners.map((c, i) => {
             if (c === null) return null;
             const round = isRound(c.value, rule);
-            declarations.push({ prop: `--sq-${KEYS[i]}`, value: round ? "0px" : c.value, important: c.important });
+            declarations.push({ prop: `--sq-${KEYS[i]}`, value: uniform ? "var(--sq-r)" : round ? "0px" : c.value, important: c.important });
             shapes.push({ prop: `--sq-shape-${KEYS[i]}`, value: round ? "round" : "squircle", important: c.important });
-            return { value: round ? c.value : `calc(${c.value} * ${ENCLOSING_CIRCLE})`, important: c.important };
+            return { value: round ? c.value : `calc(${uniform ? "var(--sq-r)" : c.value} * ${ENCLOSING_CIRCLE})`, important: c.important };
           });
+          if (!logical) {
+            for (const shape of shapes) rule.append(shape);
+            shapes.length = 0;
+          }
           if (squircle) {
             if (radii.every((radius) => radius !== null && radius.important === radii[0]!.important)) {
-              declarations.push({ prop: "border-radius", value: radii.map((radius) => radius!.value).join(" "), important: radii[0]!.important });
+              declarations.push({ prop: "border-radius", value: uniform ? radii[0]!.value : radii.map((radius) => radius!.value).join(" "), important: radii[0]!.important });
             } else {
               radii.forEach((radius, i) => { if (radius) declarations.push({ prop: RADIUS_PROPERTIES[i]!, ...radius }); });
             }
@@ -101,7 +113,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
             const sibling = { selector, nodes: group.declarations };
             const wrap = { name: "supports", params: MISSING, nodes: [sibling] };
             group.last.after(wrap);
-            group.last.after({ name: "supports", params: "(corner-shape: squircle)", nodes: [{ selector, nodes: group.shapes }] });
+            if (group.shapes.length) group.last.after({ name: "supports", params: "(corner-shape: squircle)", nodes: [{ selector, nodes: group.shapes }] });
           }
         }
       }
@@ -115,6 +127,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         ],
       };
       root.append(layer);
+      root.prepend({ name: "property", params: "--sq-r", nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0px" }] });
       for (const k of KEYS) root.prepend({ name: "property", params: `--sq-${k}`, nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0px" }] });
       for (const k of KEYS) root.prepend({ name: "property", params: `--sq-shape-${k}`, nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "squircle" }] });
       root.prepend({ name: "property", params: "--sq-notch", nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }] });
