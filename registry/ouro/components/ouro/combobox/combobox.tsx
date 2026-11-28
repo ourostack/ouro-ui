@@ -11,6 +11,7 @@ import { contractWarnings } from "@/registry/ouro/components/ouro/field/field-st
 import { SheetFrame } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { endSlotClass, groupClass, inputClass } from "@/registry/ouro/components/ouro/text-field/text-field-styles";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
+import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { FieldOwnerContext, useField, useFormErrors, type ReadonlyErrorMessages } from "@/registry/ouro/lib/ouro/use-field";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { usePickerSheet } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
@@ -421,9 +422,9 @@ const normalized = (text: string) => text.trim().replace(/\s+/g, " ").toLocaleUp
  * Icons drawn in the text color at 16px, like the other Ouro icons.
  *
  * @claim "Icons drawn in the text color" registry/ouro/components/ouro/combobox/combobox.tsx verify:fileLine(registry/ouro/components/ouro/combobox/combobox.tsx, /viewBox="0\s0\s16\s16"/)
- * @claim "Icons drawn in the text color" registry/ouro/components/ouro/combobox/combobox.tsx verify:fileLine(registry/ouro/components/ouro/combobox/combobox.tsx, /className="pointer-events-none\ssize-ouro-4"/)
+ * @claim "Icons drawn in the text color" registry/ouro/components/ouro/combobox/combobox.tsx verify:fileLine(registry/ouro/components/ouro/combobox/combobox.tsx, /className = "size-ouro-4"/)
  */
-function Icon({ children }: { children: ReactNode }): JSX.Element {
+function Icon({ children, className = "size-ouro-4" }: { children: ReactNode; className?: string | undefined }): JSX.Element {
   return (
     <svg
       aria-hidden="true"
@@ -433,15 +434,15 @@ function Icon({ children }: { children: ReactNode }): JSX.Element {
       strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="pointer-events-none size-ouro-4"
+      className={cn("pointer-events-none", className)}
     >
       {children}
     </svg>
   );
 }
 
-const CrossIcon = () => (
-  <Icon>
+const CrossIcon = ({ className }: { className?: string | undefined }) => (
+  <Icon className={className}>
     <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
   </Icon>
 );
@@ -1023,7 +1024,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           {...(sheet ? { tabIndex: 0, onClick: () => triggerRef.current!.focus() } : {})}
         >
           <TouchTarget />
-          <CrossIcon />
+          <CrossIcon className="size-ouro-3_5" />
           <span className="sr-only">{removeLabel(option.label)}</span>
         </BaseCombobox.ChipRemove>
       )}

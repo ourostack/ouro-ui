@@ -460,6 +460,12 @@ describe("Combobox multiple", () => {
   it("removes a chip with its remove button", async () => {
     const onValueChange = vi.fn();
     const { button } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Dill"]} onValueChange={onValueChange} />);
+    const removeIcon = button("Remove Basil")!.querySelector("svg")!;
+    const clearIcon = button("Clear")!.querySelector("svg")!;
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    expect(removeIcon.getBoundingClientRect().width).toBe(rem * 0.875);
+    expect(clearIcon.getBoundingClientRect().width).toBe(rem);
+    expect(getComputedStyle(removeIcon).pointerEvents).toBe("none");
     await userEvent.click(button("Remove Basil")!);
     expect(onValueChange).toHaveBeenLastCalledWith(["Dill"]);
   });
