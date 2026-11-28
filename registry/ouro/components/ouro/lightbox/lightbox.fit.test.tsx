@@ -481,6 +481,23 @@ describe("Lightbox fit", () => {
     await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
   });
 
+  it("follows the displayed picture when navigating without CSS anchor positioning", async () => {
+    const supports = CSS.supports.bind(CSS);
+    vi.spyOn(CSS, "supports").mockImplementation(((condition: string, value?: string) =>
+      condition.includes("anchor-scope: --ouro-lightbox-viewport") ? false :
+        value === undefined ? supports(condition) : supports(condition, value)) as typeof CSS.supports);
+    const wide: LightboxImage = { src: picture(1600, 600, "#68a"), alt: "Wide", width: 1600, height: 600 };
+    const tall: LightboxImage = { src: picture(600, 1600, "#ec7"), alt: "Tall", width: 600, height: 1600 };
+    const host = await render(true, [wide, tall]);
+    await userEvent.click(thumbnail(host));
+    await settled();
+    const dialog = popup()!;
+    await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => dialog.querySelector("[data-ouro-lightbox-position]")!.textContent).toBe("2 of 2");
+    await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
+  });
+
   it("puts the controls on the picture's top-left corner right to left", async () => {
     document.documentElement.dir = "rtl";
     try {
