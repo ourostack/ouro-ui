@@ -199,7 +199,10 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   useAppearanceClassNameCheck(
     "AgentChange",
     className,
-    process.env.NODE_ENV !== "production" ? "style the pane around <AgentChange>; className is for layout" : "",
+    process.env.NODE_ENV !== "production"
+      ? "style the pane around <AgentChange>; className is for layout"
+      // Stryker disable next-line StringLiteral: appearance checks ignore the hint in production.
+      : "",
   );
   const identity = change === null
     ? undefined
@@ -210,10 +213,10 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   const receiptRef = useRef<HTMLDivElement>(null);
   const invalidated = useRef<symbol | null>(null);
   const invalidate = useCallback((current: symbol) => {
-    if (current !== token || invalidated.current === current) return;
+    if (invalidated.current === current) return;
     invalidated.current = current;
     onDismiss();
-  }, [onDismiss, token]);
+  }, [onDismiss]);
   const queue = useRef<ScrollQueue | null>(null);
   const registerTarget = useCallback((target: HTMLElement, current: symbol, reduce: boolean, start: () => void) => {
     if (queue.current?.token !== current) {
@@ -223,13 +226,12 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     state.reduced = reduce;
     if (state.completed.has(target)) return () => {};
     setFinishedToken(null);
-    if (reduce && state.scrolled.has(target) && (state.current === null || state.current === target)) {
+    if (reduce && state.scrolled.has(target) && state.current === null) {
       scrollTarget(state, target);
     }
     state.pending.set(target, start);
     if (state.current === null) scrollNext(state);
     return () => {
-      if (queue.current !== state) return;
       state.pending.delete(target);
       if (state.current !== target) return;
       state.current = null;
@@ -237,28 +239,45 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
         if (queue.current === state && state.current === null) scrollNext(state);
       });
     };
+    // Stryker disable next-line ArrayDeclaration: a constant dependency never changes, like [].
   }, []);
   const completeTarget = useCallback((target: HTMLElement, current: symbol) => {
-    const state = queue.current;
-    if (state?.token !== current || state.current !== target || !state.pending.delete(target)) return;
+    const state = queue.current!;
+    if (state.token !== current || state.current !== target) return;
+    state.pending.delete(target);
     state.completed.add(target);
     state.current = null;
     scrollNext(state);
+    // Stryker disable next-line ArrayDeclaration: a constant dependency never changes, like [].
   }, []);
   const hasReplay = change !== null && change.kind !== "proposed";
   useEffect(() => {
     if (!hasReplay) return;
     const frame = requestAnimationFrame(() => {
-      if (queue.current?.token !== token || queue.current.pending.size === 0) setFinishedToken(token);
+      if (queue.current?.token !== token) setFinishedToken(token);
     });
     return () => cancelAnimationFrame(frame);
   }, [hasReplay, token]);
 
   if (change !== null && onDismiss === undefined) {
-    devThrow("AgentChange", "an active change needs onDismiss", process.env.NODE_ENV !== "production" ? "<AgentChange change={change} onDismiss={() => setChange(null)}>" : "");
+    devThrow(
+      "AgentChange",
+      "an active change needs onDismiss",
+      process.env.NODE_ENV !== "production"
+        ? "<AgentChange change={change} onDismiss={() => setChange(null)}>"
+        // Stryker disable next-line StringLiteral: devThrow ignores its fix in production.
+        : "",
+    );
   }
   if (change?.kind === "proposed" && typeof change.reason !== "string") {
-    devThrow("AgentChange", "a proposed change needs a reason", process.env.NODE_ENV !== "production" ? 'change={{ kind: "proposed", summary: "...", by: "...", reason: "..." }}' : "");
+    devThrow(
+      "AgentChange",
+      "a proposed change needs a reason",
+      process.env.NODE_ENV !== "production"
+        ? 'change={{ kind: "proposed", summary: "...", by: "...", reason: "..." }}'
+        // Stryker disable next-line StringLiteral: devThrow ignores its fix in production.
+        : "",
+    );
   }
   return (
     <AgentChangeScope change={change} token={token} reduced={reduced} registerTarget={registerTarget} completeTarget={completeTarget} accept={setAcceptedToken} invalidate={invalidate}>

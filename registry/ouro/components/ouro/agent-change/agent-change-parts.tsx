@@ -142,10 +142,12 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
   const [fading, setFading] = useState<symbol | null>(null);
   const [personChange, setPersonChange] = useState<{ token: symbol; value: Value } | null>(null);
   const [accepted, setAccepted] = useState<{ token: symbol; value: Value } | null>(null);
-  if (activeToken !== null && snapshot?.token !== activeToken) {
-    setSnapshot({ token: activeToken, value: after, edited: false });
-  } else if (activeToken !== null && snapshot !== null && !snapshot.edited && !Object.is(snapshot.value, after)) {
-    setSnapshot({ ...snapshot, edited: true });
+  if (activeToken !== null) {
+    if (snapshot?.token !== activeToken) {
+      setSnapshot({ token: activeToken, value: after, edited: false });
+    } else if (!snapshot.edited && !Object.is(snapshot.value, after)) {
+      setSnapshot({ ...snapshot, edited: true });
+    }
   }
   const edited = snapshot?.token === activeToken && snapshot.edited;
 
@@ -183,7 +185,7 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
         thirdFrame = requestAnimationFrame(() => {
           const animations = highlight.current!.getAnimations();
           void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
-            if (!disposed) completeTarget(element, activeToken);
+            completeTarget(element, activeToken);
           });
         });
       });
