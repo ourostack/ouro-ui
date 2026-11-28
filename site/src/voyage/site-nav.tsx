@@ -387,7 +387,10 @@ function Crossfade({ shown, panes }: { shown: string; panes: ReadonlyArray<{ id:
             inert={!on}
             aria-hidden={on ? undefined : true}
             style={on ? undefined : { maxHeight: height }}
-            className={cn("absolute inset-x-0 top-0 transition-[opacity,visibility] duration-(--ouro-duration-base) ease-(--ouro-ease-out)", on ? "opacity-100" : "pointer-events-none invisible overflow-hidden opacity-0")}
+            className={cn(
+              "absolute inset-x-0 top-0 transition-[opacity,visibility,content-visibility] duration-(--ouro-duration-base) ease-(--ouro-ease-out) supports-[transition-behavior:allow-discrete]:[transition-behavior:allow-discrete]",
+              on ? "opacity-100" : "pointer-events-none invisible overflow-hidden opacity-0 supports-[transition-behavior:allow-discrete]:[content-visibility:hidden]",
+            )}
           >
             {on || warm ? pane.content : null}
           </div>
@@ -398,10 +401,10 @@ function Crossfade({ shown, panes }: { shown: string; panes: ReadonlyArray<{ id:
 }
 
 /** A section of the phone's menu: its name as a heading with its own page, then its pages. Space sets it apart. */
-function PhoneSection({ page, current, children }: { page: NavPage; current: string; children: ReactNode }): JSX.Element {
+function PhoneSection({ page, current, afterCurrent = false, children }: { page: NavPage; current: string; afterCurrent?: boolean; children: ReactNode }): JSX.Element {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="grid gap-1" data-site-menu-group="">
+    <section aria-labelledby={id} className={cn("grid gap-1", afterCurrent && "[content-visibility:auto] [contain-intrinsic-size:auto_400px]")} data-site-menu-group="">
       <h2 id={id} className="m-0">
         <NavLink page={page} current={current} size="lg" hint={false} />
       </h2>
@@ -415,7 +418,9 @@ function PhoneSection({ page, current, children }: { page: NavPage; current: str
  * label (the docs pages add their folded guides). It opens on the way in the page you are on belongs to.
  */
 export function PhoneNav({ current, more }: { current: string; more?: Readonly<Record<string, ReactNode>> | undefined }): JSX.Element {
-  const [way, setWay] = useState<"platform" | "part">(sectionOf(current) === "parts" ? "part" : "platform");
+  // An estimated height above the current page would move its scroll position when the section is drawn.
+  const section = sectionOf(current);
+  const [way, setWay] = useState<"platform" | "part">(section === "parts" ? "part" : "platform");
   return (
     <div className="grid gap-6">
       <PhoneSection page={{ label: "Home", path: "/" }} current={current}>
@@ -437,10 +442,10 @@ export function PhoneNav({ current, more }: { current: string; more?: Readonly<R
           { id: "part", content: <PartsPanel current={current} compact more={more} /> },
         ]}
       />
-      <PhoneSection page={NAV_PROOF} current={current}>
+      <PhoneSection page={NAV_PROOF} current={current} afterCurrent={section !== "proof" && section !== "docs"}>
         <ProofPanel current={current} compact />
       </PhoneSection>
-      <PhoneSection page={NAV_DOCS} current={current}>
+      <PhoneSection page={NAV_DOCS} current={current} afterCurrent={section !== "docs"}>
         {more?.["Docs"] ?? <DocsPanel current={current} compact />}
       </PhoneSection>
     </div>

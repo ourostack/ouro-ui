@@ -111,23 +111,24 @@ async function foldsStill(page: Page): Promise<void> {
  */
 async function settled(page: Page): Promise<void> {
   const place = () =>
-    sheet(page).evaluate((element) =>
+    sheet(page).evaluate((element) => {
       // Only an animation still running or about to: a finished one that stays attached (a fill) moves nothing (#709).
-      element.hasAttribute("data-starting-style") ||
-      element.hasAttribute("data-ending-style") ||
-      element.getAnimations().some((animation) => animation.playState === "running" || animation.pending)
-        ? "moving"
-        : `${element.getBoundingClientRect().x}`,
-    );
+      const starting = element.hasAttribute("data-starting-style");
+      const ending = element.hasAttribute("data-ending-style");
+      const animations = element.getAnimations().filter((animation) => animation.playState === "running" || animation.pending)
+        .map((animation) => ({ state: animation.playState, pending: animation.pending, time: animation.currentTime }));
+      return { starting, ending, animations, position: element.getBoundingClientRect().x };
+    });
   let last = "";
   await expect
     .poll(async () => {
       const now = await place();
-      const same = now !== "moving" && now === last;
-      last = now;
-      return same;
+      const position = now.starting || now.ending || now.animations.length > 0 ? "moving" : `${now.position}`;
+      const same = position !== "moving" && position === last;
+      last = position;
+      return { same, ...now };
     })
-    .toBe(true);
+    .toMatchObject({ same: true });
 }
 
 for (const { path, navs } of PAGES) {

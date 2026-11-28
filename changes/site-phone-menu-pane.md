@@ -1,0 +1,1 @@
+- Fix: The site's [phone menu](site/e2e/site-menu.spec.ts "verify:testExists(site/e2e/site-menu.spec.ts::the phone menu waits for a measured pane before scrolling to the current page)") waits for its navigation pane to be measured before scrolling to the current page.
