@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { AgentChange, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change";
 import { AgentChangeTarget } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
+import { Select } from "@/registry/ouro/components/ouro/select/select";
+import { Slider } from "@/registry/ouro/components/ouro/slider/slider";
 import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -80,7 +82,7 @@ const proposal = {
   id: "proposal-1",
   kind: "proposed" as const,
   summary: "Agent chat",
-  reason: "Only you can let your agent send messages for you.",
+  reason: "Only you can allow messages to be sent for you.",
   by: "Your agent",
   targets: ["agent-chat"],
 };
@@ -186,6 +188,29 @@ describe("AgentChange", () => {
     await act(() => observers[1]!.reveal());
     await expect.poll(() => view.host.querySelector('[data-testid="two"]')!.textContent).toBe("loud");
     expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalledTimes(2);
+  });
+
+  it("replays Select and Slider values as their targets come into view", async () => {
+    const view = await render(
+      <AgentChange change={{ ...receipt, targets: ["notifications", "volume"] }} onDismiss={() => {}}>
+        <AgentChangeTarget name="notifications" before="quiet" after="loud">
+          {(value) => <Select label="Notifications" name="notifications" value={value} onValueChange={() => {}} options={[{ value: "quiet", label: "Quiet" }, { value: "loud", label: "Loud" }]} />}
+        </AgentChangeTarget>
+        <AgentChangeTarget name="volume" before={20} after={80}>
+          {(value) => <Slider label="Volume" name="volume" min={0} max={100} value={value} onValueChange={() => {}} />}
+        </AgentChangeTarget>
+      </AgentChange>,
+    );
+    const select = view.host.querySelector<HTMLElement>('[role="combobox"]')!;
+    const slider = view.host.querySelector<HTMLInputElement>('input[type="range"]')!;
+    expect(select.textContent).toContain("Quiet");
+    expect(slider.value).toBe("20");
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => select.textContent).toContain("Loud");
+    expect(slider.value).toBe("20");
+    await expect.poll(() => vi.mocked(Element.prototype.scrollIntoView).mock.calls.length).toBe(2);
+    await act(() => observers[1]!.reveal());
+    await expect.poll(() => slider.value).toBe("80");
   });
 
   it("brings distant changed targets into view in turn without moving focus", async () => {
@@ -442,7 +467,7 @@ describe("AgentChange", () => {
       const view = await render(<Example />);
       const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
       const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
-      expect(view.host.textContent).toContain(proposal.reason);
+      expect(view.host.textContent).toContain(`${proposal.reason} · Your agent`);
       expect(view.host.textContent?.match(/Your agent/g)).toHaveLength(1);
       expect(control.getAttribute("aria-checked")).toBe("false");
       await act(async () => {
@@ -454,6 +479,7 @@ describe("AgentChange", () => {
       expect(highlight.hasAttribute("data-ending-style")).toBe(false);
       await expect.poll(() => heard.count(proposal.reason)).toBe(1);
       expect(heard.matching(proposal.reason)[0]!.region.getAttribute("aria-live")).toBe("polite");
+      expect(heard.matching(proposal.reason)[0]!.text).toBe(`${proposal.reason} · Your agent`);
 
       await userEvent.click(page.getByRole("switch", { name: "Agent chat" }));
       expect(changed).toHaveBeenCalledWith(true);
