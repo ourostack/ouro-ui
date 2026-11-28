@@ -168,6 +168,54 @@ it("reports a corner that cannot be captured consistently", async () => {
   await expect(findSquirclePaint()).rejects.toThrow("squircle-paint could not capture a stable corner on div#surface");
 }, paintTimeout);
 
+it("waits for the restored corner to paint before judging it", async () => {
+  const root = render('<div id="surface" style="position:relative;width:160px;height:120px;background:white;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"></div>');
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const capture = state.__ouroPaintCapture!;
+  const requestFrame = window.requestAnimationFrame.bind(window);
+  let pendingPaint = false;
+  let painted = false;
+  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) =>
+    requestFrame((time) => {
+      if (pendingPaint && surface.style.opacity !== "0" && !surface.style.clipPath) painted = true;
+      callback(time);
+    }),
+  );
+  state.__ouroPaintCapture = async (clip) => {
+    const data = await capture(clip);
+    if (surface.style.opacity === "0") {
+      pendingPaint = true;
+      painted = false;
+    } else if (pendingPaint && !surface.style.clipPath) {
+      pendingPaint = false;
+      if (!painted) {
+        const image = new Image();
+        image.src = data;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext("2d")!;
+        context.drawImage(image, 0, 0);
+        const bounds = surface.getBoundingClientRect();
+        const x = canvas.width / clip.width;
+        const y = canvas.height / clip.height;
+        context.fillStyle = "#f40";
+        context.fillRect((bounds.left - clip.x) * x, (bounds.top - clip.y) * y, 12 * x, 12 * y);
+        return canvas.toDataURL("image/png");
+      }
+    }
+    return data;
+  };
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    surface.insertAdjacentHTML("beforeend", '<div style="position:absolute;inset:0;background:#f40"></div>');
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
+  } finally {
+    frame.mockRestore();
+  }
+}, paintTimeout);
+
 it("keeps explicitly declared fallback corners equal to a parent's tokens", async () => {
   const root = render('<div id="parent" style="--sq-tl: 28px !important; color: red"><div id="surface" style="position:relative;width:160px;height:120px;background:white;border-radius:15.204px;--sq-tl:28px"><div style="position:absolute;inset:0;background:#f40"></div></div></div>');
   const parent = root.querySelector("#parent")!;
