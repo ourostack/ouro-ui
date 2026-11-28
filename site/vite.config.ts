@@ -103,7 +103,11 @@ export default defineConfig(({ isSsrBuild }) => ({
   base: "/",
   // claimEvidencePlugin: a page ships its claims' words, not their sources and checks (scripts/claim-evidence.mts).
   plugins: [claimEvidencePlugin(), react(), tailwindcss(), colorMixFallbacks(), chunkEvidence(repo), proofPlugin(), squircleCornersDedupe()],
-  css: { postcss: { plugins: [squircleCorners()] } },
+  css: {
+    postcss: { plugins: [squircleCorners()] },
+    // Lightning CSS's DirSelector bit: :lang() cannot replace a document's actual direction.
+    lightningcss: { exclude: 1 << 2 },
+  },
   // `@/` is the repo root, as in the registry source, so the site imports components the
   // way an app's components.json alias does.
   resolve: { alias: { "@": repo } },
