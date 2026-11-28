@@ -234,7 +234,7 @@ export interface MessageOwnProps {
   /**
    * The message follows one from the same author: no avatar and no name line, so a run of
    * messages reads as one. Screen readers still hear the name and time, and keyboard focus shows
-   * the time in a tooltip over the bubble. Not for `post`: every post shows its author.
+   * the time in a tooltip by the bubble. Not for `post`: every post shows its author.
    *
    * @claim "Not for `post`: every post shows" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message post > keeps its avatar and name when continued, since every post shows its author)
    * @claim "The message follows one from the" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message chat > groups a continued message under the one before, without avatar or name, its time read but not shown)
@@ -600,8 +600,6 @@ const loadBar = () => (barModule ??= import("@/registry/ouro/components/ouro/mes
 
 // The ring a message shows when it has keyboard focus, as one in a MessageList takes: the focus
 // outline Ouro's controls have, with rounded corners, since the message's own box is bare.
-const tooltipTime =
-  "after:hidden group-focus-visible/message:after:block after:pointer-events-none after:absolute after:z-10 after:box-border after:rounded-ouro-md after:bg-foreground after:px-2 after:py-1 after:text-xs after:leading-4 after:font-normal after:whitespace-nowrap after:text-background after:tabular-nums after:content-[attr(data-ouro-message-time)] after:[content:attr(data-ouro-message-time)_/_'']";
 const focusRing = "rounded-ouro-lg outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid";
 
 /**
@@ -1096,7 +1094,6 @@ export function Message(props: MessageProps): JSX.Element {
     <div
       data-ouro-message-content=""
       data-ouro-part="bubble"
-      data-ouro-message-time={continued ? time : undefined}
       hidden={!worded}
       style={surfaceColors}
       className={cn(
@@ -1108,12 +1105,6 @@ export function Message(props: MessageProps): JSX.Element {
         "[[data-ouro=message][data-starting-style]_&]:motion-reduce:[animation:ouro-message-fade_var(--ouro-duration-fast)_ease]",
         surface,
         marked ? "pb-6" : "has-[>[data-ouro=code-block]:last-child]:pb-3",
-        // A continued message's time, which its hidden header holds, shows to the keyboard in Ouro's tooltip at the
-        // bubble's tail side: above it, or below it when the action bar takes the corner above. Its alternative text is
-        // empty, so it is not read twice.
-        continued && time !== undefined && tooltipTime,
-        continued && time !== undefined && (end ? "after:end-0" : "after:start-0"),
-        continued && time !== undefined && (hasBar && beside === undefined ? "after:top-full after:mt-1.5" : "after:bottom-full after:mb-1.5"),
       )}
     >
       {contextLine}
@@ -1159,7 +1150,7 @@ export function Message(props: MessageProps): JSX.Element {
       {!end && avatar !== false && (
         <span data-ouro-message-gutter="" className="flex w-ouro-8 shrink-0 justify-end">
           {continued ? (
-            // A continued reply's line holds its text, so its clock sits in the gutter.
+            // A continued reply's line holds its text, so its pending clock sits in the gutter.
             showing && <PendingIcon data-ouro-message-pending-gutter="" aria-hidden="true" className={cn(pendingClass, "mt-1.5 size-ouro-3_5")} />
           ) : (
             avatarSlot(avatar, nameLoading ? null : name, presence, presenceLabel)
@@ -1179,6 +1170,23 @@ export function Message(props: MessageProps): JSX.Element {
         )}
       >
         {header}
+        {continued && time !== undefined && (
+          // A continued message's time, which its hidden header holds for screen readers, shows to the keyboard in Ouro's
+          // tooltip at the bubble's tail side: above it, or below it when the action bar takes the corner above. Hidden
+          // from screen readers, so the time is not read twice, and outside the bubble, whose text MessageList reads.
+          <span
+            aria-hidden="true"
+            data-slot="message-time-tooltip"
+            data-ouro-message-time-tooltip=""
+            className={cn(
+              "pointer-events-none absolute z-10 hidden rounded-ouro-md bg-foreground px-2 py-1 text-xs leading-4 whitespace-nowrap text-background tabular-nums group-focus-visible/message:block",
+              end ? "end-0" : "start-0",
+              hasBar && beside === undefined ? "top-full mt-1.5" : "bottom-full mb-1.5",
+            )}
+          >
+            {time}
+          </span>
+        )}
         {!post && !room && worded ? (
           contentBox
         ) : (

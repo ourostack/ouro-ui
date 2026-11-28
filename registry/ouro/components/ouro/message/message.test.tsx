@@ -1416,8 +1416,9 @@ describe("Message chat", () => {
     // Hovering shows no time: the gutter stays empty, and the bubble's tooltip waits for keyboard focus.
     await userEvent.hover(bubbleOf(second!));
     expect(second!.querySelector("[data-ouro-message-gutter]")!.childElementCount).toBe(0);
-    expect(getComputedStyle(bubbleOf(second!), "::after").display).toBe("none");
+    expect(visible(second!.querySelector("[data-ouro-message-time-tooltip]")!)).toBe(false);
     expect(third!.querySelector("[data-ouro-message-gutter]")!.childElementCount).toBe(0);
+    expect(third!.querySelector("[data-ouro-message-time-tooltip]")).toBeNull();
   });
 
   it("shows a continued message's time in its own tooltip on keyboard focus, which screen readers do not hear twice", async () => {
@@ -1436,42 +1437,38 @@ describe("Message chat", () => {
       </>,
     );
     const [theirs, mine, barred] = [...host.querySelectorAll<HTMLElement>('[data-ouro="message"]')];
-    const tip = (message: HTMLElement) => getComputedStyle(bubbleOf(message), "::after");
-    expect(tip(theirs!).display).toBe("none");
+    const tip = (message: HTMLElement) => message.querySelector<HTMLElement>("[data-ouro-message-time-tooltip]")!;
+    const shown = (message: HTMLElement) => getComputedStyle(tip(message)).display !== "none";
+    const box = (element: Element) => element.getBoundingClientRect();
+    expect(shown(theirs!)).toBe(false);
     host.querySelector("button")!.focus();
     await pressTab();
     expect(document.activeElement).toBe(theirs);
-    expect(tip(theirs!).display).toBe("block");
-    expect(tip(theirs!).position).toBe("absolute");
-    // The time is the tooltip's text, and its alternative text is empty, so it is not read after the header's.
-    expect(tip(theirs!).content).toContain("9:42 AM");
-    const declared = (rules: CSSRuleList): string[] =>
-      [...rules].flatMap((rule) =>
-        rule instanceof CSSStyleRule && rule.selectorText.includes("::after") && bubbleOf(theirs!).matches(rule.selectorText.replace(/::after$/, ""))
-          ? [rule.style.getPropertyValue("content"), ...declared(rule.cssRules)]
-          : "cssRules" in rule ? declared((rule as CSSGroupingRule).cssRules) : [],
-      );
-    expect([...document.styleSheets].flatMap((sheet) => declared(sheet.cssRules))).toContainEqual(expect.stringMatching(/^attr\(data-ouro-message-time\) \/ (""|'')$/));
+    expect(shown(theirs!)).toBe(true);
+    // The time is the tooltip's text, hidden from screen readers and kept out of the bubble, so it is not read after the header's.
+    expect(tip(theirs!).textContent).toBe("9:42 AM");
+    expect(tip(theirs!).closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(bubbleOf(theirs!).contains(tip(theirs!))).toBe(false);
     // Ouro's tooltip colours: the foreground behind the background's ink.
-    expect(tip(theirs!).backgroundColor).toBe(probeColor(host, "var(--foreground)"));
-    expect(tip(theirs!).color).toBe(probeColor(host, "var(--background)"));
+    expect(getComputedStyle(tip(theirs!)).backgroundColor).toBe(probeColor(host, "var(--foreground)"));
+    expect(getComputedStyle(tip(theirs!)).color).toBe(probeColor(host, "var(--background)"));
     // It sits above the bubble, at the bubble's start for others' messages and at its end for the user's own.
-    expect(Number.parseFloat(tip(theirs!).bottom)).toBeCloseTo(bubbleOf(theirs!).clientHeight, 0);
-    expect(Number.parseFloat(tip(theirs!).left)).toBe(0);
+    expect(box(tip(theirs!)).bottom).toBeLessThan(box(bubbleOf(theirs!)).top);
+    expect(box(tip(theirs!)).left).toBeCloseTo(box(bubbleOf(theirs!)).left, 0);
     await pressTab();
     expect(document.activeElement).toBe(mine);
-    expect(tip(theirs!).display).toBe("none");
-    expect(tip(mine!).display).toBe("block");
-    expect(tip(mine!).content).toContain("9:43 AM");
-    expect(Number.parseFloat(tip(mine!).right)).toBe(0);
+    expect(shown(theirs!)).toBe(false);
+    expect(shown(mine!)).toBe(true);
+    expect(tip(mine!).textContent).toBe("9:43 AM");
+    expect(box(tip(mine!)).right).toBeCloseTo(box(bubbleOf(mine!)).right, 0);
     // Where the action bar takes the corner above the bubble, the time goes below it instead.
     await pressTab();
     expect(document.activeElement).toBe(barred);
-    expect(tip(barred!).display).toBe("block");
-    expect(Number.parseFloat(tip(barred!).top)).toBeCloseTo(bubbleOf(barred!).clientHeight, 0);
+    expect(shown(barred!)).toBe(true);
+    expect(box(tip(barred!)).top).toBeGreaterThan(box(bubbleOf(barred!)).bottom);
     // A pointer's focus shows none: the time is for the keyboard, as a slide shows the times to a pointer.
     await userEvent.click(bubbleOf(theirs!));
-    expect(tip(theirs!).display).toBe("none");
+    expect(shown(theirs!)).toBe(false);
   });
 
   it("keeps its fixed sizes at a compact --spacing: the typing dots, the sending and failed icons, the gutter, a reply's column, and the bar's icons and reactions", async () => {
