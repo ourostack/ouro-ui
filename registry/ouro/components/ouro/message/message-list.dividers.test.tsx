@@ -96,6 +96,25 @@ describe("MessageList time dividers", () => {
     expect(dividers(host)).toEqual([]);
   });
 
+  it("names the weekday from two to six days back, and the date a week back, on a later day or in another year", async () => {
+    const twoDays = at(12, 0, -2);
+    const sixDays = at(12, 0, -6);
+    const week = at(12, 0, -7);
+    const lastYear = new Date(new Date().getFullYear() - 1, 5, 15, 12, 0);
+    const tomorrow = at(12, 0, 1);
+    const { host } = await render(chat([lastYear, week, sixDays, twoDays, tomorrow]));
+    const short = (date: Date, year?: "numeric") => date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year });
+    const long = (date: Date) => date.toLocaleDateString(undefined, { weekday: "long" });
+    const thisYear = (date: Date) => (date.getFullYear() === new Date().getFullYear() ? undefined : "numeric");
+    expect(dividers(host).map(({ text }) => text)).toEqual([
+      `${short(lastYear, "numeric")} ${time(lastYear)}`,
+      `${short(week, thisYear(week))} ${time(week)}`,
+      `${long(sixDays)} ${time(sixDays)}`,
+      `${long(twoDays)} ${time(twoDays)}`,
+      `${short(tomorrow, thisYear(tomorrow))} ${time(tomorrow)}`,
+    ]);
+  });
+
   it("measures the quiet time from the last message with a time, past any without one", async () => {
     const first = at(9, 0);
     const later = new Date(+first + 20 * 60_000);

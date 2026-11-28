@@ -430,10 +430,15 @@ function dividerBefore(all: readonly ReactNode[], index: number, gap: number): J
   const now = new Date();
   // Midnight to midnight, rounded, so a day an hour short or long (a clock change) still counts as one.
   const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86_400_000);
+  const thisYear = date.getFullYear() === now.getFullYear();
+  const withinWeek = days >= 2 && days < 7;
+  const format: Intl.DateTimeFormatOptions = withinWeek
+    ? { weekday: "long" }
+    : { weekday: "short", month: "short", day: "numeric", year: thisYear ? undefined : "numeric" };
   const day =
     days === 0 || days === 1
       ? new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(-days, "day")
-      : date.toLocaleDateString(undefined, days > 1 && days < 7 ? { weekday: "long" } : { weekday: "short", month: "short", day: "numeric", year: date.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+      : date.toLocaleDateString(undefined, format);
   return (
     <time dateTime={date.toISOString()} data-slot="message-list-divider" className="-mb-4 block py-2 text-center text-xs text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
       <span data-slot="message-list-divider-day" className="font-semibold">
