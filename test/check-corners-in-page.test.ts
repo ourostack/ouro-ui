@@ -7,10 +7,11 @@ import { findDesignIssues } from "@/registry/ouro/check/design-check";
 import { findSquirclePaint, type PaintClip } from "@/registry/ouro/check/squircle-paint";
 import { SegmentedControl } from "@/registry/ouro/components/ouro/segmented-control/segmented-control";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
-import { forceSquircleFallback } from "./squircle-fallback";
+import { forceSquircleFallback as createSquircleFallback } from "./squircle-fallback";
 
 const state = window as unknown as { __ouroPaintCapture?: (clip: PaintClip) => Promise<string>; __ouroCheckRef?: number };
 const paintTimeout = 30_000;
+const fallbackCleanups = new Set<() => void>();
 let host: HTMLDivElement;
 
 beforeAll(() => {
@@ -18,13 +19,29 @@ beforeAll(() => {
 });
 
 afterEach(() => {
+  restoreFallbacks();
   host?.remove();
-  delete state.__ouroCheckRef;
+  state.__ouroPaintCapture = (clip) => commands.squircleCapture(clip);
 });
 
 afterAll(() => {
   delete state.__ouroPaintCapture;
+  delete state.__ouroCheckRef;
 });
+
+function forceSquircleFallback(): () => void {
+  const cleanup = createSquircleFallback();
+  fallbackCleanups.add(cleanup);
+  return () => {
+    cleanup();
+    fallbackCleanups.delete(cleanup);
+  };
+}
+
+function restoreFallbacks(): void {
+  for (const cleanup of fallbackCleanups) cleanup();
+  fallbackCleanups.clear();
+}
 
 function render(content: string): HTMLDivElement {
   host = document.createElement("div");
@@ -33,6 +50,23 @@ function render(content: string): HTMLDivElement {
   document.body.append(host);
   return host;
 }
+
+it("keeps a later forced fallback when an earlier cleanup runs again", () => {
+  const root = render(`<style>
+    @supports (corner-shape: squircle) { .fallback-probe { opacity: .1; } }
+    @supports not (corner-shape: squircle) { .fallback-probe { opacity: .2; } }
+  </style><div class="fallback-probe"></div>`);
+  const surface = root.querySelector(".fallback-probe")!;
+  const first = forceSquircleFallback();
+  restoreFallbacks();
+  const second = forceSquircleFallback();
+  try {
+    first();
+    expect(getComputedStyle(surface).opacity).toBe("0.2");
+  } finally {
+    second();
+  }
+});
 
 it("finds mismatched nested corners in the browser", () => {
   render('<div id="outer" style="width:160px;height:120px;padding:4px;box-sizing:border-box;background:#345;border-radius:24px;corner-shape:squircle"><div id="inner" style="width:100%;height:100%;background:#789;border-radius:6px;corner-shape:squircle"></div></div>');
@@ -159,8 +193,15 @@ it("keeps a neighbor in the gap between wrapped inline fragments", async () => {
   const fragments = code.getClientRects();
   expect(fragments.length).toBe(2);
   expect(await findSquirclePaint()).toEqual([]);
+  const height = code.getBoundingClientRect().height;
+  const lower = Math.floor(height);
+  Object.defineProperty(code, "offsetHeight", {
+    configurable: true,
+    value: height - lower > lower + 1 - height ? lower : lower + 1,
+  });
   const bounds = line.getBoundingClientRect();
   neighbor.style.cssText = `left:${fragments[0]!.left - bounds.left}px;top:${fragments[0]!.top - bounds.top}px;width:8px;height:8px`;
+  expect(document.elementFromPoint(fragments[0]!.left + 1, fragments[0]!.top + 1)).toBe(neighbor);
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("code");
 }, paintTimeout);
 
@@ -1630,11 +1671,11 @@ it("keeps a fractional-width segment thumb and its shadow inside its own corners
     const thumb = host.querySelector<HTMLElement>("[data-ouro-segment-thumb]")!;
     thumb.id = "fractional-thumb";
     expect(thumb.getBoundingClientRect().width).toBeCloseTo(99.4375, 2);
-    expect((await findSquirclePaint()).map((issue) => issue.element)).not.toContain("span#fractional-thumb.pointer-events-none.absolute.top-0.5");
+    expect((await findSquirclePaint()).map((issue) => issue.element)).not.toContain("span#fractional-thumb.pointer-events-none.absolute.inset-y-0.5");
     thumb.style.setProperty("clip-path", "none", "important");
     thumb.style.setProperty("overflow", "visible", "important");
     thumb.insertAdjacentHTML("beforeend", '<span style="position:absolute;inset:0;background:#c30"></span>');
-    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("span#fractional-thumb.pointer-events-none.absolute.top-0.5");
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("span#fractional-thumb.pointer-events-none.absolute.inset-y-0.5");
   } finally {
     await act(async () => root.unmount());
     restore();

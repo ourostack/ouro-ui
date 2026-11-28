@@ -416,8 +416,13 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       const rect = other.getBoundingClientRect();
       const otherStyle = getComputedStyle(other);
       const { width, height } = dimensions(other, otherStyle);
-      if (!width || !height || otherStyle.transform !== transform ||
-        Math.abs(rect.width / width - scaleX) > 0.01 || Math.abs(rect.height / height - scaleY) > 0.01) return false;
+      if (!width || !height || otherStyle.transform !== transform) return false;
+      const otherScaleX = rect.width / width;
+      const otherScaleY = rect.height / height;
+      const rounding = (value: string, dimension: number, scale: number) => value.endsWith("px") ? 0 : scale / dimension;
+      const toleranceX = 0.01 + rounding(style.width, initial.width, scaleX) + rounding(otherStyle.width, width, otherScaleX);
+      const toleranceY = 0.01 + rounding(style.height, initial.height, scaleY) + rounding(otherStyle.height, height, otherScaleY);
+      if (Math.abs(otherScaleX - scaleX) > toleranceX || Math.abs(otherScaleY - scaleY) > toleranceY) return false;
       if (inlineRects.length > 1 && !inlineRects.some((fragment) =>
         rect.left < fragment.right && rect.right > fragment.left && rect.top < fragment.bottom && rect.bottom > fragment.top,
       )) return false;
