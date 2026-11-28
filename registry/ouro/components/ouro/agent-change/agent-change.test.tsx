@@ -132,10 +132,11 @@ describe("AgentChange", () => {
     const resize = vi.spyOn(window, "ResizeObserver");
     const mutation = vi.spyOn(window, "MutationObserver");
     const frame = vi.spyOn(window, "requestAnimationFrame");
+    const renderSetting = vi.fn((value: boolean) => <span>{String(value)}</span>);
     const view = await render(
       <AgentChange change={null} onDismiss={() => {}}>
         <AgentChangeTarget name="agent-chat" before={false} after={true}>
-          {(value) => <span>{String(value)}</span>}
+          {renderSetting}
         </AgentChangeTarget>
       </AgentChange>,
     );
@@ -145,6 +146,7 @@ describe("AgentChange", () => {
     expect(resize).not.toHaveBeenCalled();
     expect(mutation).not.toHaveBeenCalled();
     expect(frame).not.toHaveBeenCalled();
+    expect(renderSetting).toHaveBeenCalledTimes(1);
     expect(view.host.textContent).toBe("true");
     expect(view.host.querySelector('[data-ouro-part="highlight"]')).toBeNull();
     expect(view.host.querySelector('[aria-hidden="true"]')).toBeNull();
