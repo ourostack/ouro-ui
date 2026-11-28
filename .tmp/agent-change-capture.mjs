@@ -98,7 +98,7 @@ try {
         const viewport = scroller.getBoundingClientRect();
         const line = receipt.getBoundingClientRect();
         const target = control.getBoundingClientRect();
-        const clippedRows = [...pane.querySelectorAll('[role="switch"]')].flatMap((switchControl) => {
+        const rows = [...pane.querySelectorAll('[role="switch"]')].map((switchControl) => {
           const row = switchControl.closest('[data-ouro="switch"]');
           const label = document.getElementById(switchControl.getAttribute("aria-labelledby") ?? "");
           if (!row || !label) throw new Error("The setting has no row or label");
@@ -107,7 +107,7 @@ try {
           const visibleBottom = Math.min(bounds.bottom, viewport.bottom);
           const partlyVisible = visibleBottom > visibleTop + 1 && (bounds.top < viewport.top - 1 || bounds.bottom > viewport.bottom + 1);
           const behindReceipt = visibleTop < line.bottom - 1 && visibleBottom > line.bottom + 1;
-          return partlyVisible || behindReceipt ? [label.textContent] : [];
+          return { label: label.textContent, clipped: partlyVisible || behindReceipt, labelLeft: label.getBoundingClientRect().left, controlLeft: switchControl.getBoundingClientRect().left };
         });
         return {
           scrollTop: scroller.scrollTop,
@@ -115,10 +115,11 @@ try {
           targetVisible: target.top >= viewport.top && target.top >= line.bottom && target.bottom <= viewport.bottom,
           focusStayed: document.activeElement?.getAttribute("placeholder") === "Ask your agent",
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-          clippedRows,
+          clippedRows: rows.filter((row) => row.clipped).map((row) => row.label),
+          alignedRows: rows.every((row) => Math.abs(row.labelLeft - rows[0].labelLeft) <= 1 && Math.abs(row.controlLeft - rows[0].controlLeft) <= 1),
         };
       });
-      assert.ok(measured.scrollTop > 0 && measured.receiptVisible && measured.targetVisible && measured.focusStayed && measured.overflow <= 1, JSON.stringify(measured));
+      assert.ok(measured.scrollTop > 0 && measured.receiptVisible && measured.targetVisible && measured.focusStayed && measured.alignedRows && measured.overflow <= 1, JSON.stringify(measured));
       assert.deepEqual(measured.clippedRows, [], JSON.stringify(measured));
       measurements.push({ label, theme, ...measured });
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-open.png` });
