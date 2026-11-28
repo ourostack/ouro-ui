@@ -421,7 +421,7 @@ const normalized = (text: string) => text.trim().replace(/\s+/g, " ").toLocaleUp
  * Icons drawn in the text color at 16px, like the other Ouro icons.
  *
  * @claim "Icons drawn in the text color" registry/ouro/components/ouro/combobox/combobox.tsx verify:fileLine(registry/ouro/components/ouro/combobox/combobox.tsx, /viewBox="0\s0\s16\s16"/)
- * @claim "Icons drawn in the text color" registry/ouro/components/ouro/combobox/combobox.tsx verify:fileLine(registry/ouro/components/ouro/combobox/combobox.tsx, /className="size-ouro-4"/)
+ * @claim "Icons drawn in the text color" registry/ouro/components/ouro/combobox/combobox.tsx verify:fileLine(registry/ouro/components/ouro/combobox/combobox.tsx, /className="pointer-events-none\ssize-ouro-4"/)
  */
 function Icon({ children }: { children: ReactNode }): JSX.Element {
   return (
@@ -433,7 +433,7 @@ function Icon({ children }: { children: ReactNode }): JSX.Element {
       strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="size-ouro-4"
+      className="pointer-events-none size-ouro-4"
     >
       {children}
     </svg>
