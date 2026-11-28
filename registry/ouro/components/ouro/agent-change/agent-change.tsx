@@ -1,0 +1,154 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref } from "react";
+import { AgentChangeScope, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { announce } from "@/registry/ouro/lib/ouro/announce";
+import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
+import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { devThrow } from "@/registry/ouro/lib/ouro/dev";
+import { useFocusHandoff } from "@/registry/ouro/lib/ouro/focus-handoff";
+import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
+import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
+
+export type { AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
+
+/** The props AgentChange adds to its `<div>`. */
+export interface AgentChangeOwnProps {
+  /**
+   * The agent's change or proposal, or null when there is none.
+   * @claim "The agent's change or proposal, or null when there is none." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > does no layout reads or observation while change is null, and renders the current value)
+   */
+  change: AgentChangeReceipt | null;
+  /** Clears the receipt without undoing the setting. */
+  onDismiss: () => void;
+  /** The pane holding the settings and their `AgentChangeTarget`s. */
+  children: ReactNode;
+  /** Calls the app's undo action; omitted when the change cannot be undone. */
+  onUndo?: (() => void) | undefined;
+  /** The Dismiss button's text, for other languages. @default "Dismiss" */
+  dismissLabel?: string | undefined;
+  /** The Undo button's text, for other languages. @default "Undo" */
+  undoLabel?: string | undefined;
+  /** Layout only: width, spacing or grid placement. */
+  className?: string | undefined;
+  /** The pane's wrapper. */
+  ref?: Ref<HTMLDivElement> | undefined;
+
+  /** Not a prop. Use `change` for the summary and who changed it. */
+  message?: { 'Use change={{ summary: "...", by: "..." }}': never };
+  /** Not a prop. Use `onDismiss` to clear the receipt. */
+  onClose?: { 'Use onDismiss={() => setChange(null)}': never };
+}
+
+/** Props for {@link AgentChange}; an active receipt needs `onDismiss`. */
+export type AgentChangeProps = Omit<HTMLAttributes<HTMLDivElement>, keyof AgentChangeOwnProps> & AgentChangeOwnProps;
+
+interface ReceiptLineProps {
+  change: AgentChangeReceipt;
+  token: object;
+  accepted: boolean;
+  onDismiss: () => void;
+  onUndo: (() => void) | undefined;
+  dismissLabel: string;
+  undoLabel: string;
+  message: AgentChangeOwnProps["message"];
+  onClose: AgentChangeOwnProps["onClose"];
+}
+
+function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel, undoLabel, message, onClose }: ReceiptLineProps): JSX.Element {
+  const handoff = useFocusHandoff<HTMLDivElement>();
+  const announced = useRef<{ token: object; accepted: boolean } | null>(null);
+  const proposed = change.kind === "proposed";
+  const text = proposed && typeof change.reason === "string" ? (accepted ? change.acceptedSummary ?? "Turned on by you" : change.reason) : change.summary;
+  useDevWarnings(
+    "AgentChange",
+    process.env.NODE_ENV !== "production"
+      ? () => [
+          message !== undefined && ["message is not a prop", 'change={{ summary: "...", by: "..." }}'],
+          onClose !== undefined && ["onClose is not a prop", "onDismiss={() => setChange(null)}"],
+          change.kind !== undefined && change.kind !== "changed" && change.kind !== "proposed" && ["change.kind is not a supported value", 'change={{ kind: "changed", summary: "...", by: "..." }} or kind: "proposed" with a reason'],
+        ]
+      : undefined,
+  );
+  useEffect(() => {
+    if (announced.current?.token === token && announced.current.accepted === accepted) return;
+    return announce(text, { onWrite: () => { announced.current = { token, accepted }; } });
+  }, [accepted, text, token]);
+  return (
+    <div ref={handoff} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-foreground">
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {text}{!(proposed && accepted) && <> <span className="text-muted-foreground">· {change.by}</span></>}
+      </span>
+      <span className="flex flex-wrap items-center gap-x-3">
+        {onUndo && (!proposed || accepted) && <Button variant="plain" size="inline" data-ouro-control="agent-change" data-ouro-part="undo" onClick={onUndo}>{undoLabel}</Button>}
+        <Button variant="plain" size="inline" data-ouro-control="agent-change" data-ouro-part="dismiss" onClick={onDismiss}>{dismissLabel}</Button>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * Shows an agent's change or proposal above the pane, with Dismiss and an optional Undo.
+ * Wrap each changed setting in `AgentChangeTarget` so its own control shows the change in place.
+ * Declare an ordinary setting as an Ouro Action with `consent: "write"`; after it succeeds,
+ * open the pane and supply the receipt. For a setting only the person may turn on, declare
+ * turning it on as `person-only` and turning it off as `write`. Pass `kind: "proposed"` and
+ * a `reason`; update `after` when the person turns it on.
+ * Pass `targets` to name the changed rows, and a distinct `id` for each otherwise identical
+ * receipt. Without `targets`, changed mode picks unequal values using `Object.is`, and
+ * proposed mode highlights every wrapped target. For other sources of a proposed setting's
+ * change, dismiss or replace the proposal instead of presenting it as the person's action.
+ *
+ * Use `Alert` instead for a message that does not point to a setting.
+ *
+ * @group Feedback
+ * @see https://ui.ouroboros.bot/docs/agent-change
+ * @example
+ * import { AgentChangeTarget } from "@/components/ouro/agent-change/agent-change-parts";
+ *
+ * <AgentChange change={change} onDismiss={() => setChange(null)}>
+ *   <AgentChangeTarget name="agent-chat" before={false} after={agentChat}>
+ *     {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={setAgentChat} />}
+ *   </AgentChangeTarget>
+ * </AgentChange>
+ * @claim "Without `targets`, changed mode picks unequal values using `Object.is`, and proposed mode highlights every wrapped target." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > selects unequal values when a changed receipt omits target names) verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > identifies unlisted proposals even when their before and current values are equal)
+ */
+export function AgentChange(props: AgentChangeProps): JSX.Element {
+  const { change, onDismiss, onUndo, dismissLabel = "Dismiss", undoLabel = "Undo", children, className, ref, message, onClose, ...rest } = props;
+  const reduced = useReducedMotion();
+  useAppearanceClassNameCheck(
+    "AgentChange",
+    className,
+    process.env.NODE_ENV !== "production" ? "style the pane around <AgentChange>; className is for layout" : "",
+  );
+  const identity = change === null
+    ? null
+    : JSON.stringify(change.id === undefined ? ["details", change.kind, change.summary, change.by, change.reason, change.targets ?? null] : ["id", change.id]);
+  const token = useMemo(() => identity === null ? null : {}, [identity]);
+  const [acceptedToken, setAcceptedToken] = useState<object | null>(null);
+  const accept = useCallback((current: object) => setAcceptedToken(current), []);
+  const scrolled = useRef<object | null>(null);
+  const scrollTarget = useCallback((target: HTMLElement, current: object, reduce: boolean) => {
+    if (scrolled.current === current) return;
+    scrolled.current = current;
+    target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reduce ? "instant" : "smooth" });
+  }, []);
+
+  if (change !== null && onDismiss === undefined) {
+    devThrow("AgentChange", "an active change needs onDismiss", process.env.NODE_ENV !== "production" ? "<AgentChange change={change} onDismiss={() => setChange(null)}>" : "");
+  }
+  if (change?.kind === "proposed" && typeof change.reason !== "string") {
+    devThrow("AgentChange", "a proposed change needs a reason", process.env.NODE_ENV !== "production" ? 'change={{ kind: "proposed", summary: "...", by: "...", reason: "..." }}' : "");
+  }
+  return (
+    <AgentChangeScope change={change} token={token} reduced={reduced} scrollTarget={scrollTarget} accept={accept}>
+      <div {...rest} ref={ref} data-ouro="agent-change" className={cn("grid min-w-0 gap-3", className)}>
+        {change !== null && token !== null && onDismiss !== undefined && (
+          <ReceiptLine change={change} token={token} accepted={acceptedToken === token} onDismiss={onDismiss} onUndo={onUndo} dismissLabel={dismissLabel} undoLabel={undoLabel} message={message} onClose={onClose} />
+        )}
+        {children}
+      </div>
+    </AgentChangeScope>
+  );
+}

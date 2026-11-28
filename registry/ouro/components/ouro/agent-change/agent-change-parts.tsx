@@ -1,0 +1,162 @@
+"use client";
+
+import { createContext, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from "react";
+import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
+import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { devThrow } from "@/registry/ouro/lib/ouro/dev";
+
+/** What the agent changed, or what it proposes the person change. */
+export type AgentChangeReceipt = {
+  /** What changed, such as "Turned on agent chat". */
+  summary: string;
+  /** Who made the change, such as "Your agent". */
+  by: string;
+  /**
+   * A distinct id for each change, including consecutive changes with the same summary.
+   * @claim "A distinct id for each change" registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > replays consecutive identical summaries when their ids differ)
+   */
+  id?: string | undefined;
+  /**
+   * Names of the targets to show. Without this, changed mode uses unequal values and proposed mode uses every wrapped target.
+   * @claim "Without this, changed mode uses unequal values" registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > selects unequal values when a changed receipt omits target names) verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > identifies unlisted proposals even when their before and current values are equal)
+   */
+  targets?: readonly string[] | undefined;
+} & (
+  | {
+      /** An agent may propose a person-only setting, but must not turn it on itself. */
+      kind: "proposed";
+      /** Why the person may want to turn it on. */
+      reason: string;
+      /** The line and announcement after the person acts, for another language or setting. @default "Turned on by you" */
+      acceptedSummary?: string | undefined;
+    }
+  | {
+      /** A completed agent write. @default "changed" */
+      kind?: "changed" | (string & { 'Use "changed" or "proposed"': never }) | undefined;
+      reason?: never;
+      acceptedSummary?: never;
+    }
+);
+
+interface ChangeContext {
+  change: AgentChangeReceipt | null;
+  token: object | null;
+  reduced: boolean;
+  scrollTarget: (target: HTMLElement, token: object, reduced: boolean) => void;
+  accept: (token: object) => void;
+}
+
+const Context = createContext<ChangeContext | null>(null);
+
+/** Shares the receipt with its targets. @internal */
+export function AgentChangeScope({ children, ...value }: ChangeContext & { children: ReactNode }): JSX.Element {
+  return <Context.Provider value={value}>{children}</Context.Provider>;
+}
+
+/** Props for {@link AgentChangeTarget}. */
+export interface AgentChangeTargetProps<Value> {
+  /** The target's stable name, matched against `change.targets` when supplied. */
+  name: string;
+  /** The value the setting had before the agent changed it. */
+  before: Value;
+  /** The app's current value, including any later change made by the person. */
+  after: Value;
+  /** Renders the real control with the value the target is showing. */
+  children: (value: Value) => ReactNode;
+  /** Layout only: width, spacing or grid placement. */
+  className?: string | undefined;
+}
+
+/**
+ * Part: marks a setting inside `AgentChange` and renders its old value followed by its current
+ * value when it comes into view. A proposal keeps the old value and highlight until the person
+ * changes `after`. Use `AgentChange` around the pane; use the control on its own when there is
+ * no agent change to show.
+ *
+ * @example
+ * <AgentChange change={change} onDismiss={() => setChange(null)}>
+ *   <AgentChangeTarget name="agent-chat" before={false} after={agentChat}>
+ *     {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={setAgentChat} />}
+ *   </AgentChangeTarget>
+ * </AgentChange>
+ */
+export function AgentChangeTarget<Value>({ name, before, after, children, className }: AgentChangeTargetProps<Value>): JSX.Element {
+  const context = useContext(Context);
+  if (context === null) {
+    devThrow(
+      "AgentChangeTarget",
+      "must be inside <AgentChange>",
+      process.env.NODE_ENV !== "production" ? "<AgentChange change={change} onDismiss={dismiss}><AgentChangeTarget name=\"setting\" before={before} after={after}>{render}</AgentChangeTarget></AgentChange>" : "",
+    );
+  }
+  useAppearanceClassNameCheck(
+    "AgentChangeTarget",
+    className,
+    process.env.NODE_ENV !== "production" ? "style the setting through its own props; className is for layout" : "",
+  );
+  const { change, token, reduced, scrollTarget, accept } = context;
+  const proposed = change?.kind === "proposed";
+  const active = token !== null && change !== null && (change.targets === undefined ? proposed || !Object.is(before, after) : change.targets.includes(name));
+  const activeToken = active ? token : null;
+  const target = useRef<HTMLDivElement>(null);
+  const [revealed, setRevealed] = useState<object | null>(null);
+  const [fading, setFading] = useState<object | null>(null);
+  const [snapshot, setSnapshot] = useState({ token: activeToken, value: after, edited: false });
+  if (snapshot.token !== activeToken) {
+    setSnapshot({ token: activeToken, value: after, edited: false });
+  } else if (activeToken !== null && !snapshot.edited && !Object.is(snapshot.value, after)) {
+    setSnapshot({ ...snapshot, edited: true });
+  }
+  const edited = snapshot.token === activeToken && (snapshot.edited || !Object.is(snapshot.value, after));
+
+  useEffect(() => {
+    const element = target.current;
+    if (activeToken === null || element === null) return;
+    let firstFrame = 0;
+    let secondFrame = 0;
+    let seen = false;
+    let disposed = false;
+    const observer = new IntersectionObserver((entries) => {
+      if (disposed || seen || !entries.some((entry) => entry.target === element && entry.isIntersecting)) return;
+      seen = true;
+      observer.disconnect();
+      if (proposed) return;
+      firstFrame = requestAnimationFrame(() => {
+        secondFrame = requestAnimationFrame(() => {
+          setRevealed(activeToken);
+          setFading(activeToken);
+        });
+      });
+    });
+    observer.observe(element);
+    scrollTarget(element, activeToken, reduced);
+    return () => {
+      disposed = true;
+      observer.disconnect();
+      cancelAnimationFrame(firstFrame);
+      cancelAnimationFrame(secondFrame);
+    };
+  }, [activeToken, proposed, reduced, scrollTarget]);
+
+  useEffect(() => {
+    if (proposed && activeToken !== null && edited) {
+      const frame = requestAnimationFrame(() => accept(activeToken));
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [accept, activeToken, edited, proposed]);
+
+  const value = activeToken !== null && !edited && (proposed || (!reduced && revealed !== activeToken)) ? before : after;
+  return (
+    <div ref={target} data-ouro-part="target" className={cn("relative min-w-0", className)}>
+      {activeToken !== null && (
+        <div
+          aria-hidden="true"
+          data-ouro-part="highlight"
+          data-ending-style={fading === activeToken || (proposed && edited) ? "" : undefined}
+          className="pointer-events-none absolute inset-0 rounded-ouro-lg bg-primary/10 opacity-100 transition-opacity duration-(--ouro-duration-slow) ease-(--ouro-ease-out) data-ending-style:opacity-0 motion-reduce:duration-(--ouro-duration-fast)"
+        />
+      )}
+      <div className="relative">{children(value)}</div>
+    </div>
+  );
+}
