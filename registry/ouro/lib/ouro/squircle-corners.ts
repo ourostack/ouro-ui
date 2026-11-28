@@ -35,6 +35,11 @@ const LONGHANDS: Record<string, number> = {
  * A PostCSS plugin that draws Ouro's squircle corners at build time, in engines without `corner-shape` (WebKit's WKWebView).
  * Where `corner-shape` exists it sets `corner-shape: squircle` instead.
  *
+ * Use `squircle-stroke()` on the paint pseudo, inheriting the host's four `--sq-*` radii.
+ * Set width with `--ouro-squircle-stroke-<side>`: top, right, bottom or left.
+ * Stroke widths default to 1px and clamp between zero and half their axis; unset radii use zero.
+ * @claim "Stroke widths default to 1px and clamp between zero and half their axis; unset radii use zero." scripts/squircle-stroke.test.mjs verify:testExists(scripts/squircle-stroke.test.mjs::squircle strokes preserve their painted contours)
+ *
  * @example
  * // vite.config.ts: css: { postcss: { plugins: [squircleCorners()] } }
  * // CSS:
@@ -280,10 +285,11 @@ function isRound(value: string, rule: Node): boolean {
 
 type Insets = Record<"top" | "right" | "bottom" | "left", string>;
 
-function squirclePath(insets?: Insets): string[] {
+function squirclePath(insets?: Insets, zeroFallback = false): string[] {
   const radius = (k: string, axis: "x" | "y") => {
     const side = axis === "x" ? (k === "tl" || k === "bl" ? "left" : "right") : (k === "tl" || k === "tr" ? "top" : "bottom");
-    return insets ? `max(0px, calc(var(--sq-${k}) - ${insets[side]}))` : `var(--sq-${k})`;
+    const value = `var(--sq-${k}${zeroFallback ? ", 0px" : ""})`;
+    return insets ? `max(0px, calc(${value} - ${insets[side]}))` : value;
   };
   const n = (x: number, k: string, axis: "x" | "y") => `calc(${radius(k, axis)} * ${Number(x.toFixed(4))})`;
   const curves = KEYS.map((k, i) => {
@@ -309,11 +315,9 @@ function squirclePath(insets?: Insets): string[] {
 }
 
 function strokePath(): string {
-  const insets: Insets = {
-    top: "var(--ouro-squircle-stroke-top, 1px)", right: "var(--ouro-squircle-stroke-right, 1px)",
-    bottom: "var(--ouro-squircle-stroke-bottom, 1px)", left: "var(--ouro-squircle-stroke-left, 1px)",
-  };
-  return `shape(evenodd ${squirclePath().join(", ").replace(/^move to/, "from")}, ${squirclePath(insets).join(", ")})`;
+  const width = (side: string) => `clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%)`;
+  const insets: Insets = { top: width("top"), right: width("right"), bottom: width("bottom"), left: width("left") };
+  return `shape(evenodd ${squirclePath(undefined, true).join(", ").replace(/^move to/, "from")}, ${squirclePath(insets, true).join(", ")})`;
 }
 
 // One path: a rectangle far outside, minus the box, plus the squircle. Under the nonzero rule the slivers a plain circular corner
