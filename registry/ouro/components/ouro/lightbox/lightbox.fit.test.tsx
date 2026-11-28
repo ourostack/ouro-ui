@@ -441,6 +441,33 @@ describe("Lightbox fit", () => {
     }
   });
 
+  it.each(["ltr", "rtl"])("keeps the controls on a picture whose stage is off centre, %s", async (direction) => {
+    document.documentElement.dir = direction;
+    try {
+      const host = await render(true);
+      await userEvent.click(thumbnail(host));
+      await settled();
+      const dialog = popup()!;
+      const viewport = dialog.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!;
+      const stage = viewport.closest<HTMLElement>('[data-ouro="carousel"]')!;
+      const img = dialog.querySelector<HTMLImageElement>("[data-ouro-lightbox-figure] > img")!;
+      const header = dialog.querySelector<HTMLElement>("[data-ouro-lightbox-header]")!;
+      stage.style.paddingInlineStart = "48px";
+      stage.style.paddingInlineEnd = "8px";
+      await expect.poll(() => {
+        const pic = img.getBoundingClientRect();
+        const box = dialog.getBoundingClientRect();
+        return Math.abs((pic.left + pic.right - box.left - box.right) / 2);
+      }).toBeGreaterThan(10);
+      const before = header.style.insetInlineEnd;
+      img.style.width = `${parseFloat(img.style.width) - 2}px`;
+      await expect.poll(() => header.style.insetInlineEnd).not.toBe(before);
+      await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
+    } finally {
+      document.documentElement.dir = "";
+    }
+  });
+
   it("puts the controls on the picture's top-left corner right to left", async () => {
     document.documentElement.dir = "rtl";
     try {
