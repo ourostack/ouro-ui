@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
 import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint } from "@/registry/ouro/check/state-check";
+import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 
 let host: HTMLDivElement | undefined;
 const spacing = document.documentElement.style.getPropertyValue("--spacing");
@@ -164,5 +165,16 @@ describe("Ouro check clearance", () => {
       if (modality === null) root.removeAttribute("data-ouro-modality");
       else root.setAttribute("data-ouro-modality", modality);
     }
+  });
+
+  it("compares an already focused control against its unfocused appearance without losing focus", () => {
+    const page = render('<style>#focused:focus-visible{outline:2px solid blue;outline-offset:2px}</style><button id="focused">Action</button>');
+    const button = page.querySelector<HTMLButtonElement>("#focused")!;
+    const target = markStateTargets().find(({ element }) => element.includes("#focused"))!;
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(document.activeElement).toBe(button);
+    expect(findThemeIssues({ focusRef: target.ref })).toEqual([]);
+    expect(document.activeElement).toBe(button);
   });
 });

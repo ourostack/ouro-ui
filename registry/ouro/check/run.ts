@@ -1187,13 +1187,17 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         point: (ref) => page.evaluate(statePoint, ref),
         hover: ({ x, y }) => page.mouse.move(x, y),
         focus: (ref) => page.evaluate(focusState, ref),
-        capture: async () => { await page.evaluate(stateChanges, true); },
+        capture: async (control, state) => {
+          await page.evaluate(stateChanges, true);
+          if (state === "focus") await page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true });
+        },
         changes: () => page.evaluate(stateChanges, false),
         finish: (ref) => page.evaluate(finishState, ref),
         park: () => page.mouse.move(-1, -1),
         restore: () => page.evaluate(restoreState),
         inspect: async (control, state, changes, context) => {
           const current: PageIssue[] = [];
+          if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
           if (changes.layout || changes.paint) {
             current.push(...await page.evaluate(findOverlaps, { currentOnly: true }));
             current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true }));

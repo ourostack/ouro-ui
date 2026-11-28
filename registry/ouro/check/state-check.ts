@@ -25,7 +25,7 @@ interface StateDriver {
   point: (ref: string) => Promise<{ x: number; y: number } | null>;
   hover: (point: { x: number; y: number }) => Promise<void>;
   focus: (ref: string) => Promise<boolean>;
-  capture: () => Promise<void>;
+  capture: (target: StateTarget, state: StateKind) => Promise<void>;
   changes: () => Promise<StateChanges>;
   finish: (ref: string) => Promise<void>;
   inspect: (target: StateTarget, state: StateKind, changes: StateChanges, context: readonly string[]) => Promise<void>;
@@ -41,7 +41,7 @@ async function walkStates(driver: StateDriver): Promise<void> {
       try {
         const point = await driver.point(target.ref);
         if (state === "hover" && !point) continue;
-        await driver.capture();
+        await driver.capture(target, state);
         if (state === "hover") {
           await driver.hover(point!);
         } else if (!await driver.focus(target.ref)) continue;

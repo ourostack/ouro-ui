@@ -39,9 +39,11 @@ interface ThemeOptions {
   minHeight?: number;
   light?: number;
   chroma?: number;
+  focusRef?: string;
+  captureFocus?: boolean;
 }
 
-function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, light = 0.6, chroma = 0.15 }: ThemeOptions = {}): PageIssue[] {
+function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, light = 0.6, chroma = 0.15, focusRef, captureFocus = false }: ThemeOptions = {}): PageIssue[] {
   const issues: PageIssue[] = [];
   const counter = window as unknown as { __ouroCheckRef?: number };
   const ref = (el: Element) => {
@@ -131,6 +133,30 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
       }
     }
   };
+  if (focusRef) {
+    const el = document.querySelector<HTMLElement | SVGElement>(`[data-ouro-check-ref~="${focusRef}"]`);
+    if (!el || optedOut(el, "focus-ring")) return issues;
+    const saved = window as unknown as { __ouroCheckFocusLooks?: WeakMap<Element, string> };
+    saved.__ouroCheckFocusLooks ??= new WeakMap();
+    if (captureFocus) {
+      const active = document.activeElement;
+      const focused = active instanceof HTMLElement || active instanceof SVGElement ? active : null;
+      const wasFocused = focused && el.contains(focused);
+      if (wasFocused) focused.blur();
+      settle(el);
+      saved.__ouroCheckFocusLooks.set(el, looks(el));
+      if (wasFocused) focused.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    } else {
+      const before = saved.__ouroCheckFocusLooks.get(el);
+      saved.__ouroCheckFocusLooks.delete(el);
+      if (before === undefined) throw new Error("Ouro check: capture the control's unfocused appearance before judging its focus");
+      const active = document.activeElement;
+      if (active && el.contains(active) && active.matches(":focus-visible") && drawn(el) && before === looks(el)) {
+        issues.push({ ref: ref(el), rule: "focus-ring", element: describe(el), detail: "nothing a person can see changes when it gets keyboard focus" });
+      }
+    }
+    return issues;
+  }
   const focusable = "button, a[href], input:not([type=hidden]), select, textarea, summary, [tabindex]:not([tabindex='-1']), [contenteditable=''], [contenteditable=true]";
   const was = document.activeElement as HTMLElement | null;
   // A screen reached by clicks leaves the page in pointer modality, where Ouro draws no ring; this judges keyboard focus, so it sets keyboard modality and puts it back.

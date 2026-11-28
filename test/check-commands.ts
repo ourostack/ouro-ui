@@ -25,7 +25,10 @@ const walkStoryStates: BrowserCommand<[]> = async (ctx) => {
       await flush();
     },
     focus: (ref) => frame.evaluate((ref) => window.__ouroCheckStoryDriver!.focus(ref), ref),
-    capture: () => frame.evaluate(() => window.__ouroCheckStoryDriver!.capture()),
+    capture: (target, state) => frame.evaluate(
+      ({ target, state }) => window.__ouroCheckStoryDriver!.capture(target, state),
+      { target, state },
+    ),
     changes: () => frame.evaluate(() => window.__ouroCheckStoryDriver!.changes()),
     finish: (ref) => frame.evaluate((ref) => window.__ouroCheckStoryDriver!.finish(ref), ref),
     inspect: (target, state, changes, context) => frame.evaluate(

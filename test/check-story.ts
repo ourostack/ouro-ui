@@ -58,7 +58,10 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         await act(async () => { reached = focusState(ref); });
         return reached;
       },
-      capture: async () => { stateChanges(true); },
+      capture: async (control, state) => {
+        stateChanges(true);
+        if (state === "focus") findThemeIssues({ focusRef: control.ref, captureFocus: true });
+      },
       changes: async () => stateChanges(false),
       finish: async (ref) => finishState(ref),
       flush: async () => act(async () => {}),
@@ -82,6 +85,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           ...findDesignIssues({}),
           ...findLayoutIssues({ clearance: true }),
         ] : [];
+        if (state === "focus") current.push(...findThemeIssues({ focusRef: control.ref }));
         const label = `${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
         states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({ ...issue, state: label, detail: `on ${label}: ${issue.detail}` })));
       },

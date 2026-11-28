@@ -292,6 +292,24 @@ describe("Ouro check's design rules", () => {
     }
   });
 
+  test("checks the focus indicator of a control revealed by hovering a row", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <style>
+        #row { width: 120px; height: 40px; background: #ddd; }
+        #action { display: none; }
+        #row:hover #action { display: inline-block; }
+        #action:focus-visible { outline: none; }
+      </style>
+      <div id="row">Reveal <button id="action">Action</button></div>`;
+    const folder = site("check-revealed-focus", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("check-revealed-focus"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "focus-ring" && /focus of button#action.*while hover of div#row/.test(finding.state ?? "")));
+  });
+
   test("reports an inset framed surface with the surface-token fix at both sizes and themes", async () => {
     const markup = (fixed: boolean) => `
       <div style="width:340px;height:200px;padding:24px;overflow:hidden;border:1px solid var(--line);background:var(--shell)">
