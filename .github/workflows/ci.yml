@@ -3553,12 +3553,9 @@ jobs:
       - name: Install test
         # About twice the step's usual time: a hang ends in 12 minutes, with the job's time left to
         # upload the watchdog's report, instead of at the job's 30 (install (shadcn, vega, 1/10),
-        # run 46159236126, was cut off after 35 with nothing named). A full run shares the same
-        # tests among three shards, so each shard's usual time is longer (12 to 16 minutes in
-        # run 46164927310, which a 12-minute limit cut off in run 46173779928): its limit is 23 minutes.
-        timeout-minutes: ${{ strategy.job-total > 5 && 12 || 25 }}
+        # run 46159236126, was cut off after 35 with nothing named).
+        timeout-minutes: 12
         env:
-          WATCHDOG_SECONDS: ${{ strategy.job-total > 5 && 660 || 1380 }}
           VARIANT: ${{ matrix.variant }}
           REF: ${{ github.event.pull_request.head.sha || github.sha }}
           OURO_REUSE_APP: "1"
@@ -3570,7 +3567,7 @@ jobs:
           OURO_CI_JOB_BUDGET_MS: "1800000"
         run: |
           if [ "$FULL" != true ]; then export OURO_COMPONENTS="$COMPONENTS"; fi
-          scripts/watchdog.sh "$WATCHDOG_SECONDS" "$RUNNER_TEMP/watchdog/report.txt" scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
+          scripts/watchdog.sh 660 "$RUNNER_TEMP/watchdog/report.txt" scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
           mkdir -p "$RUNNER_TEMP/passed" && echo "$PASSED" > "$RUNNER_TEMP/passed/$PASSED"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
