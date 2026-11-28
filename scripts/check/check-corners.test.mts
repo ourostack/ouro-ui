@@ -584,6 +584,7 @@ test("squircle-paint separates a detached divider from an unpainted focus wrappe
     .surface { position: absolute; left: 45px; top: 69.25px; width: 300px; height: 200px; border-radius: 18px; }
     .body { position: relative; margin: 4px 0 0 44px; width: 256px; height: 180px; }
     .body::before { content: ""; position: absolute; left: 0; right: 0; top: var(--divider-top, -12px); border-top: 1px solid #778899; }
+    .body.square::after { content: ""; position: absolute; left: -56px; top: -16px; width: 8px; height: 8px; background: #b44939; }
   `);
   const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
   for (const engine of [chromium, webkit]) {
@@ -600,10 +601,18 @@ test("squircle-paint separates a detached divider from an unpainted focus wrappe
       assert.equal((await tab.evaluate(findSquirclePaint)).length, 1, `${engine.name()}: a divider crossing the corner is paint`);
       await tab.locator(".surface").evaluate((surface) => {
         surface.style.removeProperty("--divider-top");
+        surface.style.removeProperty("clip-path");
         surface.style.background = "#eef1f4";
+      });
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()}: the painted surface clips its own corner`);
+      await tab.locator(".body").evaluate((body) => body.classList.add("square"));
+      assert.equal((await tab.evaluate(findSquirclePaint)).length, 1, `${engine.name()}: a distant square pseudo-element remains detectable`);
+      await tab.locator(".body").evaluate((body) => body.classList.remove("square"));
+      await tab.locator(".surface").evaluate((surface) => {
         surface.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:-12px;top:-12px;width:8px;height:8px;background:#b44939"></div>');
       });
       assert.equal((await tab.evaluate(findSquirclePaint)).length, 1, `${engine.name()}: a distant square layer remains detectable`);
+      assert.equal(await tab.locator("[data-ouro-paint-divider]").count(), 0, `${engine.name()}: temporary markers are removed`);
     } finally {
       await browser.close();
     }
