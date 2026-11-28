@@ -94,6 +94,10 @@ describe("Autocomplete", () => {
     const popup = listbox()!.getBoundingClientRect();
     const option = options()[0]!.getBoundingClientRect();
     for (const edge of ["top", "right", "bottom", "left"] as const) expect(option[edge]).toBeCloseTo(popup[edge], 1);
+    const surfaceStyle = getComputedStyle(listbox()!);
+    const optionStyle = getComputedStyle(options()[0]!);
+    for (const corner of ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomLeftRadius", "borderBottomRightRadius"] as const)
+      expect(optionStyle[corner]).toBe(surfaceStyle[corner]);
     expect(options()[0]!.getAttribute("aria-selected")).toBe("true");
   });
 

@@ -150,7 +150,7 @@ const popupClass = cn(
 );
 
 const optionClass =
-  "box-border flex min-h-ouro-11 cursor-default items-center gap-2 px-2 py-1.5 text-base leading-5 outline-none select-none " +
+  "box-border flex min-h-ouro-11 cursor-default items-center gap-2 first:rounded-t-ouro-lg last:rounded-b-ouro-lg px-2 py-1.5 text-base leading-5 outline-none select-none " +
   "sm:pointer-fine:min-h-9 sm:pointer-fine:text-sm " +
   "data-highlighted:bg-accent data-highlighted:text-accent-foreground " +
   // Forced colours drop the fill, so the active option takes the system's pair.
