@@ -1379,6 +1379,35 @@ describe("Composer expanded motion", () => {
     await moves[1]!.playing;
   });
 
+  it("starts an expansion at the current height after the text rewraps", async () => {
+    const text = "A long draft that rewraps when its container gets narrower. ".repeat(5);
+    const { host, frame } = await render(<Composer label="Reply" defaultExpanded={false} defaultValue={text} onSend={() => {}} />, 600);
+    const initial = frame.getBoundingClientRect().height;
+    host.style.width = "240px";
+    await expect.poll(() => frame.getBoundingClientRect().height).toBeGreaterThan(initial + 10);
+    const before = frame.getBoundingClientRect().height;
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    await act(async () => expandButton()!.click());
+    expect(moves).toHaveLength(1);
+    expect(moves[0]!.from).toBeCloseTo(before, 0);
+    await moves[0]!.playing;
+  });
+
+  it("reopens from its settled height after collapsing a long draft", async () => {
+    const text = "A long draft.\nAnother line.\nOne more line.";
+    const { host, frame } = await render(<Composer label="Reply" defaultExpanded defaultValue={text} toolbar={<span>Tools</span>} onSend={() => {}} />);
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    await act(async () => expandButton()!.click());
+    await moves[0]!.playing;
+    const before = frame.getBoundingClientRect().height;
+    await act(async () => expandButton()!.click());
+    expect(moves).toHaveLength(2);
+    expect(moves[1]!.from).toBeCloseTo(before, 0);
+    await moves[1]!.playing;
+  });
+
   it("starts the move back from the height the clip had left to clear when it is turned round mid-way", async () => {
     const { host, root } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />);
     const moves: ComposerMove[] = [];
