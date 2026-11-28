@@ -1833,13 +1833,22 @@ it("keeps a glass surface's curved shadow distinct from an escaping child", asyn
     const root = render(`<div style="padding:24px;background:rgb(245,245,247)">
       <button class="glass rounded-ouro-control" style="--ouro-control-radius:9999px;position:relative;width:40px;height:40px;border:1px solid #fff8;background:rgb(255 255 255 / 34%);box-shadow:0 1px 3px #0002;backdrop-filter:blur(24px)"></button>
     </div>`);
-    expect(await findSquirclePaint()).toEqual([]);
+    for (let i = 0; i < 30; i++) {
+      const trace: unknown[] = [];
+      (window as unknown as { __glassTrace: unknown[] }).__glassTrace = trace;
+      try {
+        expect(await findSquirclePaint()).toEqual([]);
+      } catch (error) {
+        await commands.glassTrace(trace);
+        throw error;
+      }
+    }
     root.querySelector(".glass")!.insertAdjacentHTML("beforeend", '<span style="position:absolute;left:-6px;top:-6px;width:10px;height:10px;background:#c30"></span>');
     expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("button.glass.rounded-ouro-control");
   } finally {
     restore();
   }
-}, paintTimeout);
+}, paintTimeout * 4);
 
 it("keeps real glass buttons' curved shadows distinct from square paint", async () => {
   const restore = forceSquircleFallback();

@@ -1,4 +1,5 @@
 import { createServer, type Server } from "node:http";
+import { mkdir, writeFile } from "node:fs/promises";
 import type {} from "@vitest/browser-playwright";
 import type { BrowserCommand } from "vitest/node";
 import type { PaintClip } from "../registry/ouro/check/squircle-paint.ts";
@@ -54,6 +55,20 @@ const squircleHostScroll: BrowserCommand<[{ y: number | null }]> = async (ctx, {
 };
 
 const imageServers = new WeakMap<object, Server>();
+const glassTrace: BrowserCommand<[unknown[]]> = async (_ctx, trace) => {
+  await mkdir(".tmp/glass-trace", { recursive: true });
+  const entries = trace as Record<string, unknown>[];
+  for (const [index, entry] of entries.entries()) {
+    for (const key of ["actual", "masked", "hidden", "solo", "withoutEffects", "restored"]) {
+      const data = entry[key];
+      if (typeof data === "string") {
+        await writeFile(`.tmp/glass-trace/${index}-${key}.png`, Buffer.from(data.split(",").at(-1)!, "base64"));
+        entry[key] = `${index}-${key}.png`;
+      }
+    }
+  }
+  await writeFile(".tmp/glass-trace/trace.json", JSON.stringify(entries, null, 2));
+};
 const cornerImageServer: BrowserCommand<[{ data: string | null }]> = async (ctx, { data }) => {
   const previous = imageServers.get(ctx.page);
   if (data === null) {
@@ -86,12 +101,13 @@ const cornerImageServer: BrowserCommand<[{ data: string | null }]> = async (ctx,
   return `http://127.0.0.1:${address.port}/picture.png`;
 };
 
-export const squircleCommands = { squircleCapture, squircleHostScroll, cornerImageServer };
+export const squircleCommands = { squircleCapture, squircleHostScroll, cornerImageServer, glassTrace };
 
 declare module "vitest/browser" {
   interface BrowserCommands {
     squircleCapture: (clip: PaintClip) => Promise<string>;
     squircleHostScroll: (options: { y: number | null }) => Promise<{ scroll: number; top: number }>;
     cornerImageServer: (options: { data: string | null }) => Promise<string | null>;
+    glassTrace: (trace: unknown[]) => Promise<void>;
   }
 }

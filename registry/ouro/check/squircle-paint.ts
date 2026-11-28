@@ -729,6 +729,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               }
             };
             let differs = await compare(null, [], null);
+            const initialDifference = differs;
             if (differs && !solo) {
               solo = await captureSolo();
               differs = await compare(null, [], null);
@@ -860,16 +861,25 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 differs = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects);
               }
             }
+            const beforeStability = differs;
             let changed = false;
+            let restoredTrace: string | null = null;
+            await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             if (differs) {
               const restored = await capture(clip);
+              restoredTrace = restored;
               differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects);
               changed = !differs;
             } else {
               const restored = await capture(clip);
+              restoredTrace = restored;
               if (restored !== actual) {
                 changed = (await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, restored)) !== null;
               }
+            }
+            if (el.matches("button.glass")) {
+              const trace = (window as unknown as { __glassTrace: unknown[] }).__glassTrace;
+              trace?.push({ attempt, clip, initialDifference, beforeStability, finalDifference: differs, changed, roundedEffects, clippedEffects, actual, masked, hidden, solo, withoutEffects, restored: restoredTrace });
             }
             if (differs) { found = differs; break; }
             if (!changed) break;
