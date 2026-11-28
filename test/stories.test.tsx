@@ -203,6 +203,28 @@ it("focuses a visible row control that becomes interactive on hover", async () =
   ]));
 }, storyScanTimeout);
 
+it("focuses the same revealed control for each row that reveals it", async () => {
+  function Rows() {
+    const [active, setActive] = useState(0);
+    const [focused, setFocused] = useState(false);
+    return (
+      <div style={{ display: "flex", gap: 20 }}>
+        <div id="first-row" style={{ width: 80, height: 40 }} onMouseEnter={() => setActive(1)}>First</div>
+        <div id="second-row" style={{ width: 80, height: 40 }} onMouseEnter={() => setActive(2)}>Second</div>
+        {active > 0 && (
+          <button id="shared-action" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+            {focused && active === 2 ? <span id="second-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span> : "Action"}
+          </button>
+        )}
+      </div>
+    );
+  }
+  const found = await checkStory(Rows);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#shared-action.*while hover of div#second-row/), element: expect.stringMatching(/second-time/) }),
+  ]));
+}, storyScanTimeout);
+
 it("checks a linked card's new dead zone while its link is hovered", async () => {
   const found = await checkStory(() => (
     <>

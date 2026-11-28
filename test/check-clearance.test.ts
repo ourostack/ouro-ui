@@ -379,15 +379,39 @@ describe("Ouro check clearance", () => {
       targets: async () => actionVisible ? targets : targets.slice(0, 2),
       prepare: async ({ ref }) => ({ point: { x: targets.findIndex((target) => target.ref === ref), y: 0 }, focused: false }),
       point: async (ref) => ({ x: targets.findIndex((target) => target.ref === ref), y: 0 }),
-      hover: async ({ x }) => { if (x === 0) actionVisible = true; },
+      hover: async ({ x }) => { actionVisible = x === 0 || x === 2; },
       inspect: async ({ ref }, _state, context) => {
         seen.push(`${ref}:${context.join()}`);
         return { layout: true, paint: true, ring: false, reach: false, added: false, revealed: ref !== "action" };
       },
-      park: async () => {},
+      beginHover: async () => {},
+      endHover: async () => {},
+      park: async () => { actionVisible = false; },
       restore: async () => {},
     });
     expect(seen).toEqual(["first:", "action:hover of first", "second:"]);
+  });
+
+  it("moves directly between sibling hover targets and parks once", async () => {
+    const targets = ["first", "second", "third"].map((ref) => ({ ref, element: ref, row: true, focus: false }));
+    const seen: string[] = [];
+    let parks = 0;
+    await walkStates({
+      targets: async () => targets,
+      prepare: async ({ ref }) => ({ point: { x: targets.findIndex((target) => target.ref === ref), y: 0 }, focused: false }),
+      point: async (ref) => ({ x: targets.findIndex((target) => target.ref === ref), y: 0 }),
+      hover: async () => {},
+      inspect: async ({ ref }) => {
+        seen.push(ref);
+        return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false };
+      },
+      park: async () => { parks++; },
+      beginHover: async () => {},
+      endHover: async () => {},
+      restore: async () => {},
+    });
+    expect(seen).toEqual(["first", "second", "third"]);
+    expect(parks).toBe(1);
   });
 
   it("does not revisit a target already in the current hover ancestry", async () => {
@@ -405,6 +429,8 @@ describe("Ouro check clearance", () => {
         return { layout: true, paint: true, ring: false, reach: false, added: false, revealed: true };
       },
       park: async () => { pointer = -1; },
+      beginHover: async () => {},
+      endHover: async () => {},
       restore: async () => {},
     });
     expect(seen).toEqual(["first", "second", "third"]);

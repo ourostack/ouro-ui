@@ -1183,15 +1183,20 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const atRest = new Set(shown.map(signature));
       await walkStates({
         targets: () => page.evaluate(markStateTargets),
-        prepare: async (control, state) => {
+        prepare: async (control, state, sharedHover) => {
           await page.evaluate(rememberState);
           const point = await page.evaluate(statePoint, control.ref);
           if (state === "hover" && !point) return { point, focused: false };
-          await page.evaluate(stateChanges, true);
+          if (!sharedHover) await page.evaluate(stateChanges, true);
           if (state !== "focus") return { point, focused: false };
           await page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true });
           return { point, focused: await page.evaluate(focusState, control.ref) };
         },
+        beginHover: async () => {
+          await page.evaluate(rememberState);
+          await page.evaluate(stateChanges, true);
+        },
+        endHover: () => page.evaluate(restoreState),
         point: (ref) => page.evaluate(statePoint, ref),
         hover: ({ x, y }) => page.mouse.move(x, y),
         park: () => page.mouse.move(-1, -1),

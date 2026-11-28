@@ -31,7 +31,9 @@ interface StatePreparation {
 
 interface StateDriver {
   targets: () => Promise<StateTarget[]>;
-  prepare: (target: StateTarget, state: StateKind) => Promise<StatePreparation>;
+  prepare: (target: StateTarget, state: StateKind, sharedHover: boolean) => Promise<StatePreparation>;
+  beginHover: () => Promise<void>;
+  endHover: () => Promise<void>;
   point: (ref: string) => Promise<{ x: number; y: number } | null>;
   hover: (point: { x: number; y: number }) => Promise<void>;
   inspect: (target: StateTarget, state: StateKind, context: readonly string[]) => Promise<StateChanges>;
@@ -41,47 +43,56 @@ interface StateDriver {
 
 async function walkStates(driver: StateDriver): Promise<void> {
   const initial = await driver.targets();
-  const visit = async (target: StateTarget, parentHover: StateTarget | null, context: string[], ancestors: ReadonlySet<string>) => {
+  const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>) => {
     if (ancestors.has(target.ref)) return;
+    if (ancestors.size >= 32) throw new Error(`Ouro check: state traversal exceeded 32 nested reveals at ${target.element}; make the reveal stable while it is inspected`);
     const path = new Set([...ancestors, target.ref]);
-    for (const state of target.focus ? ["hover", "focus"] as const : ["hover"] as const) {
-      const visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
-      try {
-        const { point, focused } = await driver.prepare(target, state);
-        if (state === "hover") {
-          if (!point) continue;
-          await driver.hover(point);
-        } else if (!focused) continue;
-        const changes = await driver.inspect(target, state, context);
-        if (changes.revealed) {
-          const current = await driver.targets();
-          const newlyVisible = current.filter((candidate) => {
-            const previous = visible.get(candidate.ref);
-            return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
-          });
-          for (const candidate of newlyVisible) {
-            await visit(candidate, state === "hover" ? target : parentHover, [...context, `${state} of ${target.element}`], path);
-          }
-        }
-      } finally {
-        await driver.restore();
-        if (state === "hover") {
-          const point = parentHover && await driver.point(parentHover.ref);
-          if (point) await driver.hover(point);
-          else await driver.park();
+    try {
+      const { point, focused } = await driver.prepare(target, state, state === "hover");
+      if (state === "hover") {
+        if (!point) return;
+        await driver.hover(point);
+      } else if (!focused) return;
+      const changes = await driver.inspect(target, state, context);
+      if (changes.revealed) {
+        const current = await driver.targets();
+        const newlyVisible = current.filter((candidate) => {
+          const previous = visible.get(candidate.ref);
+          return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
+        });
+        if (newlyVisible.length) {
+          await visitAll(newlyVisible, state === "hover" ? target : parentHover, [...context, `${state} of ${target.element}`], path);
         }
       }
+    } finally {
+      await driver.restore();
     }
   };
-  for (const target of initial) {
-    await visit(target, null, [], new Set());
-  }
+  const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], ancestors: ReadonlySet<string>) => {
+    for (const target of targets.filter((candidate) => candidate.focus)) {
+      const visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
+      await visit(target, "focus", parentHover, context, ancestors, visible);
+    }
+    const visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
+    await driver.beginHover();
+    try {
+      for (const target of targets) await visit(target, "hover", parentHover, context, ancestors, visible);
+    } finally {
+      await driver.endHover();
+      const point = parentHover && await driver.point(parentHover.ref);
+      if (point) await driver.hover(point);
+      else await driver.park();
+    }
+  };
+  await visitAll(initial, null, [], new Set());
 }
 
 interface SavedState {
   active: HTMLElement | SVGElement | null;
   modality: string | null;
   focusRings: FocusRingBaseline | undefined;
+  looks: Map<Element, StateLook> | undefined;
+  animations: Set<Animation> | undefined;
   scrolls: { el: Element; left: number; top: number }[];
   pressed: { el: Element; focus: string | null; within: string | null }[];
 }
@@ -191,11 +202,13 @@ function rememberState(): void {
     focus: el.getAttribute("data-ouro-pressed-focus"),
     within: el.getAttribute("data-ouro-pressed-within"),
   }));
-  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline };
+  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation> };
   (saved.__ouroCheckState ??= []).push({
     active: document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement ? document.activeElement : null,
     modality: document.documentElement.getAttribute("data-ouro-modality"),
     focusRings: saved.__ouroCheckFocusRings,
+    looks: saved.__ouroCheckLooks,
+    animations: saved.__ouroCheckAnimations,
     scrolls: scrollers.map((el) => ({ el, left: el.scrollLeft, top: el.scrollTop })),
     pressed,
   });
@@ -250,7 +263,7 @@ function finishState(ref: string): void {
 }
 
 function restoreState(): void {
-  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline };
+  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation> };
   const state = saved.__ouroCheckState?.pop();
   if (!state) return;
   if (state.active?.isConnected && state.active !== document.body) state.active.focus({ preventScroll: true });
@@ -268,5 +281,9 @@ function restoreState(): void {
   }
   if (state.focusRings) saved.__ouroCheckFocusRings = state.focusRings;
   else delete saved.__ouroCheckFocusRings;
+  if (state.looks) saved.__ouroCheckLooks = state.looks;
+  else delete saved.__ouroCheckLooks;
+  if (state.animations) saved.__ouroCheckAnimations = state.animations;
+  else delete saved.__ouroCheckAnimations;
   if (!saved.__ouroCheckState?.length) delete saved.__ouroCheckState;
 }

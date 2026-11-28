@@ -54,18 +54,23 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     await commands.prepareStoryPointer();
     await walkStates({
       targets: async () => markStateTargets(),
-      prepare: async (control, state) => {
+      prepare: async (control, state, sharedHover) => {
         await act(async () => {});
         rememberState();
         const point = statePoint(control.ref);
         if (state === "hover" && !point) return { point, focused: false };
-        stateChanges(true);
+        if (!sharedHover) stateChanges(true);
         if (state !== "focus") return { point, focused: false };
         findThemeIssues({ focusRef: control.ref, captureFocus: true });
         let focused = false;
         await act(async () => { focused = focusState(control.ref); });
         return { point, focused };
       },
+      beginHover: async () => {
+        rememberState();
+        stateChanges(true);
+      },
+      endHover: async () => act(async () => restoreState()),
       point: async (ref) => statePoint(ref),
       hover: (point) => commands.moveStoryPointer(point),
       park: () => commands.parkStoryPointer(),
