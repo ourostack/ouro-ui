@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { test } from "node:test";
 import { URL } from "node:url";
 import { generate, generateDocsShell, specifiers } from "./page-css.mts";
@@ -62,4 +62,14 @@ test("an import is found however it is written", () => {
     'const g = lazy(() => import("./g"));',
   ].join("\n");
   assert.deepEqual(specifiers(source).sort(), ["./a", "./b", "./c.css", "./d", "./g", "@/registry/e"]);
+});
+
+test("a scratch folder .gitignore ignores, made inside a component folder, changes neither generated list", () => {
+  const before = [generate(), generateDocsShell()];
+  mkdirSync(new URL("../../registry/ouro/components/ouro/message/.tmp", import.meta.url), { recursive: true });
+  try {
+    assert.deepEqual([generate(), generateDocsShell()], before);
+  } finally {
+    rmSync(new URL("../../registry/ouro/components/ouro/message/.tmp", import.meta.url), { recursive: true, force: true });
+  }
 });

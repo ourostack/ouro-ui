@@ -183,3 +183,17 @@ test("release.yml advises deleting a tag only when GitHub says its release was n
     assert.doesNotMatch(body, />\/dev\/null 2>&1; then\n\s*echo "::error::Tag/);
   }
 });
+
+test("`lint` fails a fragment with a footnote line, naming the file and line, and passes one change line", () => {
+  let result = run("lint", fragments({ "arrival.md": "- A change.\n\n[^a]: some/file.tsx verify:testExists(x)\n" }));
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /^::error::.*changes\/arrival\.md:3: \[\^a\]/);
+  result = run("lint", fragments({ "arrival.md": "- A change.\n" }));
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+
+test("ci.yml lints the change fragments in the checks job, so a pull request cannot merge one that blocks a release", () => {
+  const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  const checks = ci.split("\n  checks:\n")[1].split("\n  browser:\n")[0];
+  assert.match(checks, /- run: node scripts\/changes\.mjs lint changes/);
+});
