@@ -791,10 +791,12 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               const dividers = sources.flatMap((source) => ["before", "after"].flatMap((pseudo) =>
                 detachedDivider(source, getComputedStyle(source, `::${pseudo}`), r) ? [{ source, pseudo }] : [],
               ));
-              const underlines = fragmented ? sources.filter((source) => {
+              const ancestors: Element[] = [];
+              for (let parent = el.parentElement; parent; parent = parent.parentElement) ancestors.push(parent);
+              const underlines = fragmented ? [...new Set([...sources, ...ancestors])].filter((source) => {
                 const style = getComputedStyle(source);
                 const thickness = style.textDecorationThickness;
-                return style.display === "inline" && style.textDecorationLine.split(/\s+/).includes("underline") &&
+                return style.textDecorationLine.split(/\s+/).includes("underline") &&
                   /^\d+(?:\.\d+)?px$/.test(thickness) && parseFloat(thickness) > 0 && parseFloat(thickness) <= 2;
               }) : [];
               if (dividers.length || underlines.length) {
@@ -813,11 +815,32 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   dividerSelectors.length ? `${dividerSelectors.join(", ")} { visibility: hidden !important; }` : "",
                   underlineSelectors.length ? `${underlineSelectors.join(", ")} { text-decoration-color: transparent !important; }` : "",
                 ].join("\n"));
+                const overrides = underlines.flatMap((source) =>
+                  hasInlineStyle(source) && source.style.getPropertyPriority("text-decoration-color") === "important"
+                    ? [{
+                        source, style: source.getAttribute("style"), normalized: source.style.cssText,
+                        color: save(source, "text-decoration-color"), temporary: "",
+                      }]
+                    : [],
+                );
                 try {
+                  for (const override of overrides) {
+                    override.source.style.setProperty("text-decoration-color", "transparent", "important");
+                    override.temporary = override.source.getAttribute("style")!;
+                  }
                   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
                   withoutLines = await capture(clip);
                 } finally {
                   document.adoptedStyleSheets = document.adoptedStyleSheets.filter((current) => current !== sheet);
+                  for (const override of overrides) {
+                    if (override.source.getAttribute("style") === override.temporary) {
+                      if (override.style === null) override.source.removeAttribute("style");
+                      else override.source.setAttribute("style", override.style);
+                    } else {
+                      restore(override.source, "text-decoration-color", override.color);
+                      restoreStyle(override.source, override.style, override.normalized);
+                    }
+                  }
                   for (const [source, value] of saved) {
                     if (value === null) source.removeAttribute(attribute);
                     else source.setAttribute(attribute, value);
