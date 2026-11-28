@@ -1,1 +1,1 @@
-- Changed: `audit`'s Tab walk, which runs when a modal hides the page without making it inert, ends once focus has gone all the way around instead of pressing Tab once for every focusable element, so a page with many of them is audited much faster and the verdict is the same.
+- Changed: `audit`'s Tab walk, which runs when a modal hides the page without making it inert, ends once focus returns to an element it already visited, so a page with a large number of focusable elements is audited faster with the same verdict.
