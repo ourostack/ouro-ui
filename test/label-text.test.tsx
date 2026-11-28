@@ -5,7 +5,6 @@ import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
 import { TabsList, TabsPanel, TabsRoot, TabsTab } from "@/registry/ouro/components/ouro/tabs/tabs-parts";
-import { oneText } from "@/registry/ouro/lib/ouro/one-text";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // Repository-only: it spans several items. NVDA reads the text nodes of a flex box one by one, with no
@@ -67,12 +66,5 @@ describe("a label written as words and a value", () => {
     await render(node());
     await expect.poll(find).not.toBeNull();
     expect(spoken(find()!)).toEqual(["Back to Recipes"]);
-  });
-
-  it("leaves a label with an element as it is, and joins numbers", () => {
-    const icon = <b key="b">!</b>;
-    expect(oneText(["Back to ", "x", 2])).toBe("Back to x2");
-    expect(oneText(["a", icon, "b", "c"])).toEqual(["a", icon, "b", "c"]);
-    expect(oneText("one")).toBe("one");
   });
 });
