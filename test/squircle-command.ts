@@ -3,6 +3,8 @@ import type {} from "@vitest/browser-playwright";
 import type { BrowserCommand } from "vitest/node";
 import type { PaintClip } from "../registry/ouro/check/squircle-paint.ts";
 
+const paintTraces = new WeakMap<object, { clip: PaintClip; png: string }[]>();
+
 const squircleCapture: BrowserCommand<[PaintClip]> = async (ctx, clip) => {
   const frame = await ctx.frame();
   const frameElement = await frame.frameElement();
@@ -37,12 +39,23 @@ const squircleCapture: BrowserCommand<[PaintClip]> = async (ctx, clip) => {
     if (![1, viewport.dpr].some((scale) => Math.abs(actual.width - clip.width * scale) <= 1 && Math.abs(actual.height - clip.height * scale) <= 1)) {
       throw new Error(`Test-frame capture did not cover its clip: ${JSON.stringify({ clip, bounds, viewport, page, actual })}`);
     }
-    return `data:image/png;base64,${image.toString("base64")}`;
+    const png = `data:image/png;base64,${image.toString("base64")}`;
+    let trace = paintTraces.get(ctx.page);
+    if (!trace) paintTraces.set(ctx.page, trace = []);
+    if (trace.length === 32) trace.shift();
+    trace.push({ clip, png });
+    return png;
   } finally {
     if (scroll && (scroll.x || scroll.y)) {
       await ctx.page.evaluate(({ x, y }) => window.scrollTo({ left: x, top: y, behavior: "instant" }), scroll);
     }
   }
+};
+
+const squircleTakeTrace: BrowserCommand<[]> = async (ctx) => {
+  const trace = paintTraces.get(ctx.page) ?? [];
+  paintTraces.delete(ctx.page);
+  return trace;
 };
 
 const squircleHostScroll: BrowserCommand<[{ y: number | null }]> = async (ctx, { y }) => {
@@ -86,12 +99,13 @@ const cornerImageServer: BrowserCommand<[{ data: string | null }]> = async (ctx,
   return `http://127.0.0.1:${address.port}/picture.png`;
 };
 
-export const squircleCommands = { squircleCapture, squircleHostScroll, cornerImageServer };
+export const squircleCommands = { squircleCapture, squircleHostScroll, cornerImageServer, squircleTakeTrace };
 
 declare module "vitest/browser" {
   interface BrowserCommands {
     squircleCapture: (clip: PaintClip) => Promise<string>;
     squircleHostScroll: (options: { y: number | null }) => Promise<{ scroll: number; top: number }>;
     cornerImageServer: (options: { data: string | null }) => Promise<string | null>;
+    squircleTakeTrace: () => Promise<{ clip: PaintClip; png: string }[]>;
   }
 }

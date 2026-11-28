@@ -1682,26 +1682,15 @@ it("keeps a fractional-width segment thumb and its shadow inside its own corners
         style: Object.fromEntries(["border-radius", "clip-path", "overflow", "overflow-clip-margin", "background-color", "box-shadow", "content", "pointer-events", "corner-shape", "--ouro-sq-r", "--ouro-control-r", "--sq-tl"].map((key) => [key, style.getPropertyValue(key)])),
       };
     };
-    const capture = state.__ouroPaintCapture!;
-    const frames: { clip: { x: number; y: number; width: number; height: number }; png: string }[] = [];
-    state.__ouroPaintCapture = async (clip) => {
-      if (frames.length === 64) throw new Error("The bounded diagnostic exceeded 64 captures.");
-      const png = await capture(clip);
-      frames.push({ clip, png });
-      return png;
-    };
-    try {
-      const findings = await findSquirclePaint();
-      console.info("FRACTIONAL_FINDINGS", JSON.stringify(findings));
-      expect(findings.map((issue) => issue.element)).toContain("span#fractional-thumb.pointer-events-none.absolute.inset-y-0.5");
-    } finally {
-      state.__ouroPaintCapture = capture;
-      console.info("FRACTIONAL_STYLES", JSON.stringify({
-        thumb: describe(thumb), pseudo: describe(thumb, "::before"),
-        child: describe(thumb.lastElementChild!), parent: describe(thumb.parentElement!),
-      }));
-      frames.forEach((frame, index) => console.info("FRACTIONAL_FRAME", JSON.stringify({ index, ...frame })));
-    }
+    const findings = await findSquirclePaint();
+    const frames = await commands.squircleTakeTrace();
+    console.info("FRACTIONAL_FINDINGS", JSON.stringify(findings));
+    console.info("FRACTIONAL_STYLES", JSON.stringify({
+      thumb: describe(thumb), pseudo: describe(thumb, "::before"),
+      child: describe(thumb.lastElementChild!), parent: describe(thumb.parentElement!),
+    }));
+    frames.forEach((frame, index) => console.info("FRACTIONAL_FRAME", JSON.stringify({ index, ...frame })));
+    expect(findings.map((issue) => issue.element)).toContain("span#fractional-thumb.pointer-events-none.absolute.inset-y-0.5");
   } finally {
     await act(async () => root.unmount());
     restore();
