@@ -578,6 +578,38 @@ test("squircle-paint finds square fill on a thin surface at high pixel density",
   }
 });
 
+test("squircle-paint separates a detached divider from an unpainted focus wrapper", async () => {
+  const generated = await styles(`
+    body { margin: 0; background: white; }
+    .surface { position: absolute; left: 45px; top: 69.25px; width: 300px; height: 200px; border-radius: 18px; }
+    .body { position: relative; margin: 4px 0 0 44px; width: 256px; height: 180px; }
+    .body::before { content: ""; position: absolute; left: 0; right: 0; top: var(--divider-top, -12px); border-top: 1px solid #778899; }
+  `);
+  const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
+    await bindCapture(tab);
+    try {
+      await tab.setContent(`<style>${css}</style><article class="surface"><div class="body">Example</div></article>`);
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()}: a separate divider is not a surface`);
+      await tab.locator(".surface").evaluate((surface) => {
+        surface.style.clipPath = "none";
+        surface.style.setProperty("--divider-top", "-4px");
+      });
+      assert.equal((await tab.evaluate(findSquirclePaint)).length, 1, `${engine.name()}: a divider crossing the corner is paint`);
+      await tab.locator(".surface").evaluate((surface) => {
+        surface.style.removeProperty("--divider-top");
+        surface.style.background = "#eef1f4";
+        surface.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:-12px;top:-12px;width:8px;height:8px;background:#b44939"></div>');
+      });
+      assert.equal((await tab.evaluate(findSquirclePaint)).length, 1, `${engine.name()}: a distant square layer remains detectable`);
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("squircle-paint does not treat an inherited fallback token as a square child's corner", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch({ headless: true });
