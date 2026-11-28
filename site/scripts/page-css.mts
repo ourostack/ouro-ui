@@ -15,6 +15,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { ignoredFolders } from "../../scripts/tree.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const site = join(repo, "site/src");
@@ -84,7 +85,12 @@ function resolveSpecifier(specifier: string, from: string): string | undefined {
 }
 
 const inside = (file: string, dir: string) => file === dir || file.startsWith(`${dir}/`);
-const children = (dir: string) => readdirSync(dir).sort().map((name) => join(dir, name));
+// A folder .gitignore ignores (a test's .tmp scratch) is never part of the source, so it cannot change the lists.
+const children = (dir: string) =>
+  readdirSync(dir)
+    .filter((name) => !ignoredFolders.has(name))
+    .sort()
+    .map((name) => join(dir, name));
 
 /** Files matched by a local, single-directory Vite glob; unsupported patterns fail rather than omit a demo. */
 function resolveGlob(specifier: string, from: string): string[] {
