@@ -15,6 +15,7 @@ import { commands } from "./registry/ouro/lib/ouro/testing/commands.ts";
 import { ouroTestProjects } from "./registry/ouro/lib/ouro/testing/vitest.ts";
 import { quarantinedFilesNow } from "./scripts/quarantined-files.mjs";
 import { conformanceCommands } from "./test/conformance/commands.ts";
+import { checkCommands } from "./test/check-commands.ts";
 
 const quarantinedList = quarantinedFilesNow();
 const quarantinedOnly = process.env["OURO_QUARANTINED_ONLY"] === "1";
@@ -149,13 +150,13 @@ export default defineConfig({
           // A whole-file quarantine entry's file runs only in the one non-blocking job (OURO_QUARANTINED_ONLY=1).
           ...(quarantinedOnly ? { include: quarantinedList } : {}),
           exclude: [...(project.test?.exclude ?? configDefaults.exclude), themeTests, conformanceTests, ...(quarantinedOnly ? [] : quarantinedList)],
+          browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...checkCommands, ...(mutation ? mutationCommands : {}) } },
           ...(mutation
             ? {
                 // A dry run over a shared file's 100-odd importers runs their touch files side by
                 // side and fails one finger test at random (issue #3982): one file at a time.
                 ...(project.test?.name === "ouro-touch" ? { fileParallelism: false } : {}),
                 setupFiles: [...[project.test?.setupFiles ?? []].flat(), "./scripts/mutation/setup.ts"],
-                browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...mutationCommands } },
               }
             : {}),
         },
@@ -196,7 +197,7 @@ export default defineConfig({
                   headless: true,
                   provider: playwright(),
                   instances: [{ browser: "chromium" as const }],
-                  commands,
+                  commands: { ...commands, ...checkCommands },
                 },
               },
             },

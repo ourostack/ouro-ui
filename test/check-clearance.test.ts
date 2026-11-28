@@ -60,6 +60,25 @@ describe("Ouro check clearance", () => {
     expect(issues.filter((issue) => /ellipsis|scroll/.test(issue.element))).toEqual([]);
   });
 
+  it("finds text that is entirely clipped by its container", () => {
+    render('<div style="width:32px;height:24px;overflow:hidden"><span id="lost" style="display:block;width:100px;white-space:nowrap;transform:translateX(40px)">10:45 am</span></div>');
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/lost/), detail: expect.stringMatching(/clipped/) }),
+    ]));
+  });
+
+  it("measures text ink without counting trailing whitespace as paint", () => {
+    document.documentElement.style.setProperty("--spacing", "8px");
+    const page = render('<div style="position:relative;height:40px"><span id="first" style="display:inline-block;white-space:pre;font:12px monospace">A     </span><span id="second" style="position:absolute;top:0;font:12px monospace">B</span></div>');
+    const first = page.querySelector<HTMLElement>("#first")!;
+    const second = page.querySelector<HTMLElement>("#second")!;
+    const letter = document.createRange();
+    letter.setStart(first.firstChild!, 0);
+    letter.setEnd(first.firstChild!, 1);
+    second.style.left = `${letter.getBoundingClientRect().right - first.parentElement!.getBoundingClientRect().left + 4}px`;
+    expect(clearance().filter((issue) => /first/.test(issue.element) && /second/.test(issue.element))).toEqual([]);
+  });
+
   it.each([
     ["shadow", "box-shadow:0 0 0 4px blue", ""],
     ["pseudo-element", "", '<style>.pseudo-ring:focus-visible::after{content:"";position:absolute;inset:-4px;border:2px solid blue;pointer-events:none}</style>'],

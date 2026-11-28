@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import { vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { commands } from "vitest/browser";
 import { findDesignIssues } from "@/registry/ouro/check/design-check";
 import { findFirstRunIssues } from "@/registry/ouro/check/first-run-check";
 import { findImageFades } from "@/registry/ouro/check/fade-check";
@@ -54,12 +54,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       targets: async () => markStateTargets(),
       remember: async () => rememberState(),
       point: async (ref) => statePoint(ref),
-      hover: async ({ x, y }) => {
-        const hit = document.elementFromPoint(x, y);
-        if (!hit) throw new Error(`Ouro check: no element at hover point ${x}, ${y}`);
-        const box = hit.getBoundingClientRect();
-        await act(async () => userEvent.hover(hit, { force: true, position: { x: x - box.left, y: y - box.top } }));
-      },
+      hover: async (point) => { await act(async () => commands.moveCheckPointer(point)); },
       focus: async (ref) => {
         let reached = false;
         await act(async () => { reached = focusState(ref); });

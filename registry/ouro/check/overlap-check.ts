@@ -107,6 +107,11 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       if (!visible(parent)) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
+      if (clearance) {
+        const text = node.textContent!;
+        range.setStart(node, text.search(/\S/));
+        range.setEnd(node, text.trimEnd().length);
+      }
       const block = blockOf(parent);
       // A glyph box is taller than its line when the line height is tight; only the line itself counts.
       const line = parseFloat(getComputedStyle(parent).lineHeight);
@@ -117,7 +122,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         const trim = Number.isFinite(line) && box.height > line ? (box.height - line) / 2 : 0;
         const raw = { left: box.left, right: box.right, top: box.top + trim, bottom: box.bottom - trim };
         const rect = { left: Math.max(raw.left, clip.left), right: Math.min(raw.right, clip.right), top: Math.max(raw.top, clip.top), bottom: Math.min(raw.bottom, clip.bottom) };
-        if (rect.right - rect.left > 1 && rect.bottom - rect.top > 1) items.push({ kind: "text", el: parent, block, section: sectionOf(parent), rect, raw, cover });
+        if (clearance || (rect.right - rect.left > 1 && rect.bottom - rect.top > 1)) items.push({ kind: "text", el: parent, block, section: sectionOf(parent), rect, raw, cover });
       }
     }
     for (const el of document.querySelectorAll("img, svg")) {
@@ -225,7 +230,10 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   const original = scrollY;
   for (const y of positions) {
     if (!currentOnly) window.scrollTo({ top: y, behavior: "instant" });
-    const items = collect().filter((item) => item.rect.bottom > 0 && item.rect.top < innerHeight);
+    const items = collect().filter((item) => {
+      const box = clearance && item.kind === "text" ? item.raw : item.rect;
+      return box.bottom > 0 && box.top < innerHeight;
+    });
     if (clearance) {
       if (!focusOnly) for (const item of items) {
         if (item.kind !== "text" || item.block === document.body) continue;
@@ -243,8 +251,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           scrollY ||= /auto|scroll/.test(s.overflowY) && node.scrollHeight > node.clientHeight + 1;
           intentional ||= s.textOverflow === "ellipsis" || !["", "none"].includes(s.getPropertyValue("-webkit-line-clamp"));
         }
-        const clippedX = scrollX ? 0 : Math.max(item.rect.left - item.raw.left, item.raw.right - item.rect.right);
-        const clippedY = scrollY ? 0 : Math.max(item.rect.top - item.raw.top, item.raw.bottom - item.rect.bottom);
+        const clippedX = scrollX ? 0 : Math.min(item.raw.right - item.raw.left, Math.max(item.rect.left - item.raw.left, item.raw.right - item.rect.right, 0));
+        const clippedY = scrollY ? 0 : Math.min(item.raw.bottom - item.raw.top, Math.max(item.rect.top - item.raw.top, item.raw.bottom - item.rect.bottom, 0));
         const clipped = Math.max(clippedX, clippedY);
         if (!intentional && clipped > 1) addClearance(item.el, null, "clip", `text is clipped by ${Math.round(clipped * 10) / 10}px; increase its clipping box or fit the text`);
         else if (!intentional && spill > 1) addClearance(item.el, null, "spill", `text paints ${Math.round(spill * 10) / 10}px outside its box; increase the box or fit the text`);
@@ -254,6 +262,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         for (let j = i + 1; j < items.length; j++) {
           const a = items[i]!;
           const b = items[j]!;
+          if (a.rect.right <= a.rect.left || a.rect.bottom <= a.rect.top || b.rect.right <= b.rect.left || b.rect.bottom <= b.rect.top) continue;
           if (a.kind === "image" && b.kind === "image") continue;
           if (related(a.block, b.block) || related(a.el, b.el) || a.cover !== b.cover) continue;
           const group = a.el.closest(groups);
@@ -287,6 +296,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
               { left: inner.right, right: outer.right, top: inner.top, bottom: inner.bottom },
             ];
             for (const item of items) {
+              if (item.rect.right <= item.rect.left || item.rect.bottom <= item.rect.top) continue;
               if (related(item.el, owner) || item.cover !== coverOf(owner)) continue;
               if (bands.some((band) => Math.min(band.right, item.rect.right) - Math.max(band.left, item.rect.left) > 0.5 && Math.min(band.bottom, item.rect.bottom) - Math.max(band.top, item.rect.top) > 0.5))
                 addClearance(item.el, owner, "ring", `paint crosses the focus ring's ${detail}; move it clear of the ring`);
