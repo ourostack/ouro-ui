@@ -179,6 +179,35 @@ describe("AgentChange", () => {
     }
   });
 
+  it("plays the switch's own transition after the setting becomes visible", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    const view = await render(<Pane change={receipt} />);
+    const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    const thumb = control.querySelector<HTMLElement>("[data-ouro-switch-thumb]")!;
+    let transition: Animation | undefined;
+    const watch = new MutationObserver(() => {
+      if (control.getAttribute("aria-checked") !== "true") return;
+      void getComputedStyle(thumb).translate;
+      transition = thumb.getAnimations().find((animation) => animation instanceof CSSTransition && animation.transitionProperty === "translate");
+      transition?.pause();
+    });
+    watch.observe(control, { attributes: true, attributeFilter: ["aria-checked"] });
+    try {
+      expect(control.getAttribute("aria-checked")).toBe("false");
+      await act(() => observers[0]!.reveal());
+      await expect.poll(() => transition).toBeDefined();
+      const duration = parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-press"));
+      transition!.currentTime = duration / 2;
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const offset = parseFloat(getComputedStyle(thumb).translate);
+      expect(offset).toBeGreaterThan(0);
+      expect(offset).toBeLessThan(16);
+    } finally {
+      watch.disconnect();
+      transition?.finish();
+    }
+  });
+
   it("keeps the attribution separator with its first word while long names can wrap", async () => {
     const view = await render(<Pane change={{ ...proposal, by: "Your agent with a long name" }} />);
     const detail = view.host.querySelector<HTMLElement>(".text-muted-foreground")!;
