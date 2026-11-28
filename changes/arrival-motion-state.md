@@ -1,0 +1,1 @@
+- The message arrival motion test captures the entering state before releasing the animation.

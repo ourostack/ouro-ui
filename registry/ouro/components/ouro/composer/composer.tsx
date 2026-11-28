@@ -887,6 +887,9 @@ export function Composer(props: ComposerProps): JSX.Element {
     focusText();
   };
   const setExpanded = (next: boolean) => {
+    if (!move.current && height.current?.expanded === expanded && Number.isFinite(height.current.px)) {
+      height.current.px = frameRef.current!.offsetHeight;
+    }
     setOwnExpanded(next);
     onExpandedChange?.(next);
   };
