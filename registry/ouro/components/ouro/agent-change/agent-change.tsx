@@ -106,15 +106,20 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
 
 /**
  * Shows an agent's change or proposal above the pane, with Dismiss and an optional Undo.
+ *
  * Wrap each changed setting in `AgentChangeTarget` so its own control shows the change in place.
+ *
  * Declare an ordinary setting as an Ouro Action with `consent: "write"`; after it succeeds,
  * open the pane and supply the receipt. For a setting only the person may turn on, declare
  * turning it on as `person-only` and turning it off as `write`. Pass `kind: "proposed"` and
  * a `reason` that names who proposed it; update `after` when the person turns it on.
+ *
  * Pass `targets` to name the changed rows, and a distinct `id` for each otherwise identical
  * receipt. Without `targets`, changed mode picks unequal values using `Object.is`, and
- * proposed mode highlights every wrapped target. For other sources of a proposed setting's
- * change, dismiss or replace the proposal instead of presenting it as the person's action.
+ * proposed mode highlights every wrapped target.
+ *
+ * For other sources of a proposed setting's change, dismiss or replace the proposal instead
+ * of presenting it as the person's action.
  *
  * Use `Alert` instead for a message that does not point to a setting.
  *
