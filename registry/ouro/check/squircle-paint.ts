@@ -676,6 +676,18 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
           });
           const diagnostics: unknown[] = [];
           for (let attempt = 0; attempt < 2; attempt++) {
+            const snapshot = () => ({
+              opacity: getComputedStyle(el).opacity,
+              before: getComputedStyle(el, "::before").opacity,
+              after: getComputedStyle(el, "::after").opacity,
+              animations: el.getAnimations({ subtree: true }).map((animation) => ({
+                state: animation.playState,
+                pending: animation.pending,
+                time: animation.currentTime,
+                property: animation instanceof CSSTransition ? animation.transitionProperty : null,
+                pseudo: animation.effect instanceof KeyframeEffect ? animation.effect.pseudoElement : null,
+              })),
+            });
             const captureSolo = async () => {
               // Compare with the surface alone to separate its own shadow or outline from another layer's paint.
               const attribute = "data-ouro-paint-solo";
@@ -739,9 +751,11 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 for (const layer of active.slice(1)) restore(layer.el, "opacity", layer.saved.get("opacity")!);
               }
             };
+            const beforeActual = snapshot();
             const actual = await capture(clip);
             // A mask can change how a browser composites the restored shadow, so take this reference first.
             let solo = ownEffects ? await captureSolo() : null;
+            const afterSolo = snapshot();
             for (const layer of active) {
               const layerRect = layer.el.getBoundingClientRect();
               const layerStyle = getComputedStyle(layer.el);
@@ -902,6 +916,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   layer.el.style.setProperty("outline", "none", "important");
                 }
                 await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                const beforeRestored = snapshot();
                 withoutEffects = await capture(clip);
               } finally {
                 for (const layer of effectLayers) {
@@ -1009,6 +1024,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 attempt, hit, clip, rect: { x: r.x, y: r.y, width: r.width, height: r.height },
                 colors: images.map(read), background: computed.backgroundColor, shadow: computed.boxShadow,
                 backdrop: computed.backdropFilter, clipPath: computed.clipPath, shape: computed.getPropertyValue("corner-shape"),
+                beforeActual, afterSolo, beforeRestored, afterRestored: snapshot(),
               });
             }
             if (differs) { found = differs; break; }
