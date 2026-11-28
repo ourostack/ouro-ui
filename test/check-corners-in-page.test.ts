@@ -340,7 +340,10 @@ function renderDivider() {
   };
 }
 
-it("separates a detached divider without hiding square paint", async () => {
+it.each([
+  ["a detached divider", false],
+  ["square paint beside a detached divider", true],
+] as const)("separates %s", async (_description, square) => {
   const restore = forceSquircleFallback();
   const { body } = renderDivider();
   const capture = state.__ouroPaintCapture!;
@@ -349,11 +352,14 @@ it("separates a detached divider without hiding square paint", async () => {
     if (getComputedStyle(body, "::before").visibility === "hidden") hidden++;
     return capture(clip);
   };
-  expect(await findSquirclePaint()).toEqual([]);
-  expect(body.getAttribute("data-ouro-paint-line")).toBe("existing");
-  body.classList.add("square");
-  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("article.divider-surface.rounded-ouro-xl");
-  expect(hidden).toBeGreaterThan(0);
+  if (square) body.classList.add("square");
+  const issues = await findSquirclePaint();
+  if (square) {
+    expect(issues.map((issue) => issue.element)).toContain("article.divider-surface.rounded-ouro-xl");
+    expect(hidden).toBeGreaterThan(0);
+  } else {
+    expect(issues).toEqual([]);
+  }
   expect(body.getAttribute("data-ouro-paint-line")).toBe("existing");
   restore();
 }, paintTimeout);
@@ -368,15 +374,21 @@ it("detects a divider that crosses a rounded surface", async () => {
   restore();
 }, paintTimeout);
 
-it("separates an ancestor's detached underline without hiding square paint", async () => {
+function renderUnderlinedMark() {
   const root = render(`<style>
     .underlined-line { width:238.03125px; font:16px/24px Arial, sans-serif; transform:scale(3); transform-origin:top left; }
     .underlined-mark { box-decoration-break:clone; border-radius:1.086px; color:#333; -webkit-text-fill-color:transparent;
       background:rgba(0,102,204,.1); --sq-tl:2px; --sq-tr:2px; --sq-br:2px; --sq-bl:2px; }
   </style><div class="underlined-line"><span class="underlined-ancestor" data-ouro-paint-line="existing"
     style="text-decoration:underline dotted #0066cc 2px !important; text-underline-offset:4px"><span class="underlined-mark">Blue bird follows a winding path past the garden gate today.</span></span></div>`);
-  const ancestor = root.querySelector<HTMLElement>(".underlined-ancestor")!;
-  const mark = root.querySelector<HTMLElement>(".underlined-mark")!;
+  return {
+    ancestor: root.querySelector<HTMLElement>(".underlined-ancestor")!,
+    mark: root.querySelector<HTMLElement>(".underlined-mark")!,
+  };
+}
+
+it("separates an ancestor's detached underline without hiding square paint", async () => {
+  const { ancestor, mark } = renderUnderlinedMark();
   const original = ancestor.getAttribute("style");
   const capture = state.__ouroPaintCapture!;
   let hidden = 0;
@@ -389,6 +401,11 @@ it("separates an ancestor's detached underline without hiding square paint", asy
   expect(hidden).toBeGreaterThan(0);
   expect(ancestor.getAttribute("style")).toBe(original);
   expect(ancestor.getAttribute("data-ouro-paint-line")).toBe("existing");
+}, paintTimeout);
+
+it("restores a detached underline when a capture changes another style", async () => {
+  const { ancestor } = renderUnderlinedMark();
+  const capture = state.__ouroPaintCapture!;
   const color = ancestor.style.getPropertyValue("text-decoration-color");
   state.__ouroPaintCapture = (clip) => {
     if (getComputedStyle(ancestor).textDecorationColor === "rgba(0, 0, 0, 0)") {
@@ -402,7 +419,11 @@ it("separates an ancestor's detached underline without hiding square paint", asy
   expect(ancestor.style.getPropertyPriority("text-decoration-color")).toBe("important");
   expect(ancestor.style.color).toBe("rgb(18, 52, 86)");
   expect(ancestor.getAttribute("data-ouro-paint-line")).toBe("existing");
-  ancestor.style.removeProperty("color");
+}, paintTimeout);
+
+it("keeps a concurrent detached-underline change when a capture fails", async () => {
+  const { ancestor } = renderUnderlinedMark();
+  const capture = state.__ouroPaintCapture!;
   state.__ouroPaintCapture = (clip) => {
     if (getComputedStyle(ancestor).textDecorationColor === "rgba(0, 0, 0, 0)") {
       ancestor.style.setProperty("text-decoration-color", "#ff4400", "important");
@@ -414,17 +435,20 @@ it("separates an ancestor's detached underline without hiding square paint", asy
   expect(ancestor.style.getPropertyValue("text-decoration-color")).toBe("rgb(255, 68, 0)");
   expect(ancestor.style.getPropertyPriority("text-decoration-color")).toBe("important");
   expect(ancestor.getAttribute("data-ouro-paint-line")).toBe("existing");
-  ancestor.style.setProperty("text-decoration-color", color, "important");
-  state.__ouroPaintCapture = capture;
+}, paintTimeout);
+
+it("finds square paint beneath a detached underline", async () => {
+  const { ancestor, mark } = renderUnderlinedMark();
   ancestor.style.textUnderlineOffset = "0px";
   mark.style.background = "#b44939";
   mark.style.borderRadius = "0px";
   for (const corner of ["tl", "tr", "br", "bl"]) mark.style.setProperty(`--sq-${corner}`, "8px");
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("span.underlined-mark");
+}, paintTimeout);
+
+it("keeps a wrapped surface clear when its underline is removed", async () => {
+  const { ancestor } = renderUnderlinedMark();
   ancestor.style.setProperty("text-decoration-line", "none", "important");
-  mark.style.background = "rgba(0,102,204,.1)";
-  mark.style.borderRadius = "1.086px";
-  for (const corner of ["tl", "tr", "br", "bl"]) mark.style.setProperty(`--sq-${corner}`, "2px");
   expect(await findSquirclePaint()).toEqual([]);
 }, paintTimeout);
 
@@ -436,7 +460,10 @@ it("keeps an independent pill and a hairline inside an unpainted squircle", asyn
   expect(await findSquirclePaint()).toEqual([]);
 }, paintTimeout);
 
-it("finds a square child beside an independently shadowed rounded layer", async () => {
+it.each([
+  ["a same-size shadow", false],
+  ["a smaller shadow", true],
+] as const)("finds a square child beside %s", async (_description, smaller) => {
   const root = render(`<div style="position:relative;width:160px;height:120px">
     <div class="surface" style="position:absolute;inset:0;background:#fff;border-radius:15.204px;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px">
       <div style="position:absolute;left:0;top:0;width:12px;height:12px;background:#c65"></div>
@@ -444,29 +471,26 @@ it("finds a square child beside an independently shadowed rounded layer", async 
     <div class="ring" style="position:absolute;inset:0;border-radius:15.204px;corner-shape:round;box-shadow:0 2px 6px #0005"></div>
   </div>`);
   const ring = root.querySelector<HTMLElement>(".ring")!;
-  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
-  ring.style.right = "auto";
-  ring.style.bottom = "auto";
-  ring.style.width = "80px";
-  ring.style.height = "60px";
+  if (smaller) {
+    ring.style.right = "auto";
+    ring.style.bottom = "auto";
+    ring.style.width = "80px";
+    ring.style.height = "60px";
+  }
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
 }, paintTimeout);
 
-it("attributes protruding pseudo-elements without changing hit-test styles", async () => {
+it.each(["plain", "shadow", "unresolved shadow", "blur"] as const)("attributes protruding pseudo-elements without changing hit-test styles: %s", async (effect) => {
   const root = render(`<style>
     .surface::before { content:""; position:absolute; left:-12px; top:-12px; width:8px; height:8px; background:#c65; }
     .shadow::before { box-shadow:0 0 3px #000; }
   </style><div class="surface" data-ouro-paint-hit="existing" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px;pointer-events:none !important"></div>`);
   const surface = root.querySelector<HTMLElement>(".surface")!;
+  if (effect !== "plain") surface.classList.add("shadow");
+  if (effect === "blur") surface.style.filter = "blur(1px)";
   const original = surface.getAttribute("style");
-  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
-  expect(surface.getAttribute("style")).toBe(original);
-  expect(surface.getAttribute("data-ouro-paint-hit")).toBe("existing");
-  surface.classList.add("shadow");
-  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface.shadow");
-  expect(surface.getAttribute("style")).toBe(original);
   const computed = window.getComputedStyle.bind(window);
-  const styles = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+  const styles = effect === "unresolved shadow" ? vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
     const style = computed(element, pseudo);
     return element !== surface || pseudo ? style : new Proxy(style, {
       get(target, property) {
@@ -477,17 +501,20 @@ it("attributes protruding pseudo-elements without changing hit-test styles", asy
         return typeof value === "function" ? value.bind(target) : value;
       },
     });
-  });
+  }) : undefined;
   try {
-    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface.shadow");
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain(effect === "plain" ? "div.surface" : "div.surface.shadow");
+    expect(surface.getAttribute("style")).toBe(original);
+    expect(surface.getAttribute("data-ouro-paint-hit")).toBe("existing");
   } finally {
-    styles.mockRestore();
+    styles?.mockRestore();
   }
-  surface.style.filter = "blur(1px)";
-  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface.shadow");
 }, paintTimeout);
 
-it("detects protruding pseudo paint beside an SVG shadow", async () => {
+it.each([
+  ["a stable SVG shadow", false],
+  ["an SVG shadow whose width changes during capture", true],
+] as const)("detects protruding pseudo paint beside %s", async (_description, changing) => {
   const root = render(`<style>.surface::before { content:""; position:absolute; left:-12px; top:-12px; width:8px; height:8px; background:#c65; }</style>
     <div style="position:relative;width:160px;height:120px">
       <div class="surface" style="position:absolute;inset:0;background:#fff;border-radius:15.204px;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"></div>
@@ -495,8 +522,6 @@ it("detects protruding pseudo paint beside an SVG shadow", async () => {
     </div>`);
   const svg = root.querySelector("svg")!;
   const original = svg.getAttribute("style");
-  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
-  expect(svg.getAttribute("style")).toBe(original);
   const capture = state.__ouroPaintCapture!;
   const computed = window.getComputedStyle.bind(window);
   let captures = 0;
@@ -505,7 +530,7 @@ it("detects protruding pseudo paint beside an SVG shadow", async () => {
     captures++;
     return image;
   };
-  const styles = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+  const styles = changing ? vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
     const style = computed(element, pseudo);
     return element !== svg || captures < 3 ? style : new Proxy(style, {
       get(target, property) {
@@ -514,11 +539,12 @@ it("detects protruding pseudo paint beside an SVG shadow", async () => {
         return typeof value === "function" ? value.bind(target) : value;
       },
     });
-  });
+  }) : undefined;
   try {
     expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
+    expect(svg.getAttribute("style")).toBe(original);
   } finally {
-    styles.mockRestore();
+    styles?.mockRestore();
     state.__ouroPaintCapture = capture;
   }
 }, paintTimeout);
@@ -1033,34 +1059,33 @@ it("does not mistake a switch's round thumb inside a capsule for nested frames",
 
 
 
-it("passes clipped paint, explained allowances, and a surface hidden by another layer", async () => {
+it.each(["clipped", "explained allowance", "opaque cover"] as const)("passes %s", async (kind) => {
   const root = render('<div id="surface" style="position:relative;width:160px;height:120px;overflow:hidden;background:#fff;border-radius:28px;corner-shape:squircle"><div style="position:absolute;inset:0;background:#f40"></div></div>');
   const surface = root.querySelector<HTMLElement>("#surface")!;
-  expect(await findSquirclePaint()).toEqual([]);
-  surface.style.overflow = "visible";
-  surface.setAttribute("data-ouro-allow", "squircle-paint");
-  surface.setAttribute("data-ouro-allow-why", "a deliberate layer");
-  expect(await findSquirclePaint()).toEqual([]);
-  surface.removeAttribute("data-ouro-allow");
-  root.insertAdjacentHTML("beforeend", '<div style="position:absolute;inset:0;background:#eee"></div>');
+  if (kind !== "clipped") surface.style.overflow = "visible";
+  if (kind === "explained allowance") {
+    surface.setAttribute("data-ouro-allow", "squircle-paint");
+    surface.setAttribute("data-ouro-allow-why", "a deliberate layer");
+  }
+  if (kind === "opaque cover") root.insertAdjacentHTML("beforeend", '<div style="position:absolute;inset:0;background:#eee"></div>');
   expect(await findSquirclePaint()).toEqual([]);
 }, paintTimeout);
 
-it("distinguishes a transparent hit area from its full-size painted surface", async () => {
+it.each(["badge", "protruding badge paint", "protruding sibling", "full-size fill"] as const)("distinguishes a transparent hit area with %s", async (kind) => {
   const restore = forceSquircleFallback();
   try {
     const root = render('<div id="hit" class="rounded-ouro-xl" style="position:relative;width:160px;height:120px"><div class="badge" style="position:absolute;left:-4px;top:-4px;width:10px;height:10px;border-radius:50%;background:#b44939"><span style="position:absolute;inset:3px;background:white"></span></div></div>');
-    expect(await findSquirclePaint()).toEqual([]);
     const badge = root.querySelector<HTMLElement>(".badge")!;
-    badge.insertAdjacentHTML("beforeend", '<span style="position:absolute;left:-4px;top:-4px;width:6px;height:6px;background:#b44939"></span>');
-    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#hit.rounded-ouro-xl");
-    badge.lastElementChild!.remove();
-    root.querySelector("#hit")!.insertAdjacentHTML("beforeend", '<div style="position:absolute;right:-4px;top:-4px;width:10px;height:10px;background:#b44939"></div>');
-    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#hit.rounded-ouro-xl");
     const hit = root.querySelector<HTMLElement>("#hit")!;
-    hit.innerHTML = '<div style="position:absolute;inset:0;background:#b44939"></div>';
-    hit.style.clipPath = "none";
-    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#hit.rounded-ouro-xl");
+    if (kind === "protruding badge paint") badge.insertAdjacentHTML("beforeend", '<span style="position:absolute;left:-4px;top:-4px;width:6px;height:6px;background:#b44939"></span>');
+    if (kind === "protruding sibling") hit.insertAdjacentHTML("beforeend", '<div style="position:absolute;right:-4px;top:-4px;width:10px;height:10px;background:#b44939"></div>');
+    if (kind === "full-size fill") {
+      hit.innerHTML = '<div style="position:absolute;inset:0;background:#b44939"></div>';
+      hit.style.clipPath = "none";
+    }
+    const issues = await findSquirclePaint();
+    if (kind === "badge") expect(issues).toEqual([]);
+    else expect(issues.map((issue) => issue.element)).toContain("div#hit.rounded-ouro-xl");
   } finally {
     restore();
   }
@@ -1146,26 +1171,26 @@ it("ignores unrelated sibling geometry and passes a clipped single corner", asyn
   expect(await findSquirclePaint()).toEqual([]);
 }, paintTimeout);
 
-it("skips invisible layers and an all-rule allowance, and names a class-only surface", async () => {
+it.each(["visible", "unexplained allowance", "explained allowance", "hidden"] as const)("checks a class-only surface with %s", async (kind) => {
   const root = render('<div class="surface" style="position:relative;width:160px;height:120px;background:#fff;border-radius:20%;corner-shape:squircle"><div style="position:absolute;inset:0;background:#f40"></div></div>');
   const surface = root.querySelector<HTMLElement>(".surface")!;
-  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
-  surface.setAttribute("data-ouro-allow", "all");
-  expect(await findSquirclePaint()).toHaveLength(1);
-  surface.setAttribute("data-ouro-allow-why", "a deliberate layer");
-  expect(await findSquirclePaint()).toEqual([]);
-  surface.removeAttribute("data-ouro-allow");
-  surface.style.visibility = "hidden";
-  expect(await findSquirclePaint()).toEqual([]);
+  if (kind.includes("allowance")) surface.setAttribute("data-ouro-allow", "all");
+  if (kind === "explained allowance") surface.setAttribute("data-ouro-allow-why", "a deliberate layer");
+  if (kind === "hidden") surface.style.visibility = "hidden";
+  const issues = await findSquirclePaint();
+  if (kind === "visible") expect(issues.map((issue) => issue.element)).toContain("div.surface");
+  else if (kind === "unexplained allowance") expect(issues).toHaveLength(1);
+  else expect(issues).toEqual([]);
 }, paintTimeout);
 
-it("detects a low-contrast square and a descendant outline beyond the surface", async () => {
+it.each(["low-contrast square", "descendant outline"] as const)("detects a %s beyond the surface", async (kind) => {
   const root = render('<div class="surface" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"><div class="layer" style="position:absolute;inset:0;background:#fdfdfd"></div></div>');
   root.style.background = "#fff";
-  expect(await findSquirclePaint()).toHaveLength(1);
   const layer = root.querySelector<HTMLElement>(".layer")!;
-  layer.style.background = "transparent";
-  layer.style.outline = "6px solid #222";
+  if (kind === "descendant outline") {
+    layer.style.background = "transparent";
+    layer.style.outline = "6px solid #222";
+  }
   expect(await findSquirclePaint()).toHaveLength(1);
 }, paintTimeout);
 
