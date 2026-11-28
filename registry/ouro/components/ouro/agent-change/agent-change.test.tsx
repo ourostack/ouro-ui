@@ -128,6 +128,8 @@ describe("AgentChange", () => {
   it("does no layout reads or observation while change is null, and renders the current value", async () => {
     Reflect.deleteProperty(window, Symbol.for("ouro-ui.theme-checked"));
     const reads = watchLayoutReads();
+    const resize = vi.spyOn(window, "ResizeObserver");
+    const mutation = vi.spyOn(window, "MutationObserver");
     const view = await render(
       <AgentChange change={null} onDismiss={() => {}}>
         <AgentChangeTarget name="agent-chat" before={false} after={true}>
@@ -138,6 +140,8 @@ describe("AgentChange", () => {
     reads.stop();
     expect(reads.names()).toEqual([]);
     expect(observers).toHaveLength(0);
+    expect(resize).not.toHaveBeenCalled();
+    expect(mutation).not.toHaveBeenCalled();
     expect(view.host.textContent).toBe("true");
     expect(view.host.querySelector('[data-ouro-part="highlight"]')).toBeNull();
     expect(view.host.querySelector('[aria-hidden="true"]')).toBeNull();
@@ -268,6 +272,35 @@ describe("AgentChange", () => {
     expect(second.target?.contains(view.host.querySelector('[data-testid="two"]'))).toBe(true);
     await act(() => second.reveal());
     await expect.poll(() => view.host.querySelector('[data-testid="two"]')!.textContent).toBe("true");
+  });
+
+  it("does not advance past the next setting when a removed setting's highlight finishes", async () => {
+    const pane = (showFirst: boolean) => (
+      <AgentChange change={{ ...receipt, targets: ["one", "two", "three"] }} onDismiss={() => {}}>
+        {showFirst && <AgentChangeTarget name="one" before={false} after={true}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>}
+        <AgentChangeTarget name="two" before={false} after={true}>{(value) => <span data-testid="two">{String(value)}</span>}</AgentChangeTarget>
+        <AgentChangeTarget name="three" before={false} after={true}>{(value) => <span data-testid="three">{String(value)}</span>}</AgentChangeTarget>
+      </AgentChange>
+    );
+    const view = await render(pane(true));
+    const animation = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 10_000 });
+    animation.pause();
+    try {
+      await act(() => observers[0]!.reveal());
+      await act(async () => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      });
+      await view.rerender(pane(false));
+      await expect.poll(() => vi.mocked(Element.prototype.scrollIntoView).mock.calls.length).toBe(2);
+      animation.finish();
+      await act(async () => { await Promise.resolve(); });
+      expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalledTimes(2);
+      expect(view.host.querySelector('[data-testid="three"]')!.textContent).toBe("false");
+      await act(() => observers[1]!.reveal());
+      await expect.poll(() => vi.mocked(Element.prototype.scrollIntoView).mock.calls.length).toBe(3);
+    } finally {
+      animation.cancel();
+    }
   });
 
   it("replays Select and Slider values as their targets come into view", async () => {
@@ -435,6 +468,43 @@ describe("AgentChange", () => {
     expect(bounds.bottom).toBeLessThanOrEqual(viewport.bottom);
     const line = view.host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!.closest<HTMLElement>(".sticky")!;
     expect(getComputedStyle(line).position).toBe("sticky");
+  });
+
+  it.each(["auto", "scroll", "hidden"] as const)("finds a scrollport with overflow-y %s", async (overflowY) => {
+    const view = await render(
+      <div data-testid="scroller" style={{ height: 140, overflowY }}>
+        <AgentChange change={receipt} onDismiss={() => {}}>
+          <div style={{ height: 300 }} />
+          <AgentChangeTarget name="agent-chat" before={false} after={true}>
+            {(value) => <div style={{ height: 120 }}>{String(value)}</div>}
+          </AgentChangeTarget>
+        </AgentChange>
+      </div>,
+    );
+    const scroller = view.host.querySelector<HTMLElement>('[data-testid="scroller"]')!;
+    const line = view.host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!.closest<HTMLElement>(".sticky")!;
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    expect(line.style.position).toBe("static");
+  });
+
+  it.each(["visible", "auto"] as const)("skips an inner %s box that is not a scrollport", async (overflowY) => {
+    const view = await render(
+      <div data-testid="scroller" style={{ height: 140, overflowY: "auto" }}>
+        <AgentChange change={receipt} onDismiss={() => {}}>
+          <div style={{ height: 300 }} />
+          <div data-testid="inner" style={{ height: overflowY === "visible" ? 40 : 120, overflowY }}>
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => <div style={{ height: 120 }}>{String(value)}</div>}
+            </AgentChangeTarget>
+          </div>
+        </AgentChange>
+      </div>,
+    );
+    const inner = view.host.querySelector<HTMLElement>('[data-testid="inner"]')!;
+    const line = view.host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!.closest<HTMLElement>(".sticky")!;
+    if (overflowY === "visible") expect(inner.scrollHeight).toBeGreaterThan(inner.clientHeight);
+    else expect(inner.scrollHeight).toBe(inner.clientHeight);
+    expect(line.style.position).toBe("static");
   });
 
   it("shows a setting taller than its scrollport without waiting for it to fit", async () => {
@@ -719,6 +789,19 @@ describe("AgentChange", () => {
     }
   });
 
+  it("continues to the next proposed setting while the first remains highlighted", async () => {
+    const view = await render(
+      <AgentChange change={{ ...proposal, targets: ["one", "two"] }} onDismiss={() => {}}>
+        <AgentChangeTarget name="one" before={false} after={false}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>
+        <AgentChangeTarget name="two" before={false} after={false}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>
+      </AgentChange>,
+    );
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => vi.mocked(Element.prototype.scrollIntoView).mock.calls.length).toBe(2);
+    expect(view.host.querySelectorAll('[data-ouro-part="highlight"]:not([data-ending-style])')).toHaveLength(2);
+    expect(observers[1]!.target).toBeDefined();
+  });
+
   it("clears a proposal rather than attributing an external update to the person", async () => {
     const dismissed = vi.fn();
     function Example({ enabled }: { enabled: boolean }) {
@@ -836,6 +919,21 @@ describe("AgentChange", () => {
     await view.rerender(<Example enabled={false} />);
     await expect.poll(() => dismissed).toHaveBeenCalledTimes(1);
     expect(view.host.textContent).not.toContain(receipt.summary);
+  });
+
+  it("dismisses a receipt once when several changed settings become stale together", async () => {
+    const dismissed = vi.fn();
+    const pane = (after: boolean) => (
+      <AgentChange change={{ ...receipt, targets: ["one", "two"] }} onDismiss={dismissed}>
+        <AgentChangeTarget name="one" before={false} after={after}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>
+        <AgentChangeTarget name="two" before={false} after={after}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>
+      </AgentChange>
+    );
+    const view = await render(pane(true));
+    await view.rerender(pane(false));
+    expect(dismissed).toHaveBeenCalledTimes(1);
+    await view.rerender(pane(false));
+    expect(dismissed).toHaveBeenCalledTimes(1);
   });
 
   it("identifies unlisted proposals even when their before and current values are equal", async () => {
