@@ -134,6 +134,14 @@ it("compares painted corners against the actual browser pixels", async () => {
   expect(state.__ouroCheckRef).toBeGreaterThan(0);
 }, paintTimeout);
 
+it("finds inset descendant paint outside a transparent squircle", async () => {
+  const root = render('<div id="surface" style="position:relative;width:160px;height:120px;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"><div style="position:absolute;inset:1px;background:#f40"></div></div>');
+  const child = root.querySelector<HTMLElement>("#surface > div")!;
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
+  child.style.inset = "28px";
+  expect(await findSquirclePaint()).toEqual([]);
+}, paintTimeout);
+
 it("keeps an independently zoomed sibling out of a surface's paint", async () => {
   const root = render(`<div style="position:relative;width:160px;height:120px">
     <div class="surface" style="position:absolute;inset:0;background:#eef4fa;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"></div>
