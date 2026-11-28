@@ -927,8 +927,18 @@ function RichEditor({ label, value, onValueChange, placeholder, disabled, readOn
       editor.update(() => $selectText(at, at), { discrete: true });
     };
     insertMarkdown.current = (text) => {
-      const { start, end } = readMarkdownControl(editor, copy());
-      putMarkdown(text, start, end);
+      editor.update(() => {
+        const current = $getSelection();
+        const selection = ($isRangeSelection(current) ? current : $getRoot().selectEnd()).clone();
+        const fragment = $createParagraphNode();
+        $fromMarkdown(text, reading, fragment, true);
+        const blocks = fragment.getChildren();
+        const only = blocks[0];
+        const nodes = blocks.length === 1 && $isParagraphNode(only) ? only.getChildren() : blocks;
+        $setSelection(selection);
+        if (nodes.length) selection.insertNodes(nodes);
+        else selection.removeText();
+      }, { discrete: true });
     };
     Object.assign(root, {
       setSelectionRange: (start: number, end: number) => {

@@ -50,7 +50,7 @@ describe("ComposerDemo", () => {
     await render();
     const editor = host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
     const before = editor.textContent;
-    await userEvent.click(page.getByRole("button", { name: "Send", exact: true }));
+    await userEvent.click(page.getByRole("button", { name: "Preview", exact: true }));
     await expect.poll(() => host.querySelector('[data-ouro="message"]')).not.toBeNull();
     const message = host.querySelector<HTMLElement>('[data-ouro="message"]')!;
     expect(message.querySelector("strong")?.textContent).toBe("Friday at six?");

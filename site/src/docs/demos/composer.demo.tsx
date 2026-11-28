@@ -74,7 +74,8 @@ export default function ComposerDemo(): JSX.Element {
           expanded={expanded}
           onExpandedChange={setExpanded}
           expandLabel="Long compose"
-          description="Type @ for people. Nothing is sent."
+          sendLabel="Preview"
+          description="Type @ for people. Preview stays here."
           expandedRows={6}
           expandedMaxRows={16}
           maxRows={4}
@@ -130,7 +131,7 @@ export default function ComposerDemo(): JSX.Element {
             <Preview text={sent} />
           </Suspense>
           <Button ref={keepEditing} variant="plain" tone="secondary" onClick={() => setSent(undefined)}>Back to draft</Button>
-          <Collapsible title="View sent Markdown" open={receiptOpen} onOpenChange={setReceiptOpen}>
+          <Collapsible title="View Markdown" open={receiptOpen} onOpenChange={setReceiptOpen}>
             <CodeBlock code={sent} wrap />
           </Collapsible>
         </>

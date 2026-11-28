@@ -67,6 +67,23 @@ function Controlled({ onSend, onPick, defaultValue = "" }: { onSend?: (text: str
 }
 
 describe("Composer rich Markdown insertion", () => {
+  it.each([
+    ["the whole draft", 0, 9, "Noor"],
+    ["across a bold boundary", 1, 6, "ANoorday"],
+  ] as const)("replaces %s without leaving formatting delimiters behind", async (_, start, end, expected) => {
+    const handle = createRef<ComposerEditor>();
+    const onSend = vi.fn();
+    const { editor } = await render(<Composer label="Reply" format="rich" editorRef={handle} defaultValue="**Ask** today" onSend={onSend} />);
+    const control = editor as Control;
+    control.focus();
+    control.setSelectionRange(start, end);
+    await act(async () => handle.current!.insert("@[Noor](noor)", { format: "markdown" }));
+    expect(editor.textContent).toBe(expected);
+    expect(editor.querySelector("[data-ouro-mention]")?.textContent).toBe("Noor");
+    await userEvent.keyboard("{Enter}");
+    expect(onSend.mock.calls[0]![0]).toBe(start === 0 ? "@[Noor](noor)" : "**A**@[Noor](noor)day");
+  });
+
   it("replaces a selection with Markdown, keeping its neighbours, text offsets, focus and one-step undo", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const handle = createRef<ComposerEditor>();

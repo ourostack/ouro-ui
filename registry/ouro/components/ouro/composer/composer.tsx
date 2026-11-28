@@ -1107,7 +1107,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           </div>
         )}
         {/* The text's padding is the textarea's own, out to the frame's edge, so a press anywhere around the text takes the caret where it lands. At rest the padding makes the text row as tall as the actions' (the send button, lg, and its padding), so one line sits centred beside the icons; the actions stay at the bottom as the text grows. */}
-        <div data-ouro-composer-body="" className={cn("flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*11)] [--ouro-composer-lh:1.5rem] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--spacing)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]", canExpand && !blockLayout && "[--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--spacing)*4-var(--ouro-composer-lh))/2)]", canExpand && !expanded && text === "" && "items-center")}>
+        <div data-ouro-composer-body="" className={cn("flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*11)] [--ouro-composer-lh:1.5rem] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--spacing)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]", blockLayout && "[--ouro-composer-py:calc(var(--spacing)*2)]", canExpand && !expanded && text === "" && "items-center")}>
           {ActiveEditor ? (
             <ActiveEditor
               handleRef={richRef}
@@ -1170,7 +1170,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           />
           )}
           <div
-            className={cn("ms-auto flex shrink-0 items-center gap-0.5", canExpand ? "p-2" : "p-1", blockLayout && "box-border w-full justify-end")}
+            className={cn("ms-auto flex shrink-0 items-center gap-0.5 p-1", blockLayout && "box-border w-full justify-end")}
             onMouseDown={(event) => {
               if (event.target !== event.currentTarget || disabled) return;
               event.preventDefault();
@@ -1202,46 +1202,50 @@ export function Composer(props: ComposerProps): JSX.Element {
           </div>
         )}
       </div>
-      {(reasonDrawn || description) && (
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-1 text-xs text-muted-foreground">
-          {reasonDrawn && (
-            <span id={notes[0]} data-ouro-composer-reason="" className="font-medium text-[color-mix(in_oklab,var(--muted-foreground)_70%,var(--foreground))]">
-              {sendDisabledReason}
-            </span>
-          )}
-          {description && (
-            <span id={notes[1]} data-ouro-composer-description="">
-              {description}
-            </span>
-          )}
-        </div>
-      )}
       {reasonHidden && (
         <span id={notes[0]} data-ouro-composer-reason="" className="sr-only">
           {sendDisabledReason}
         </span>
       )}
-      {(canExpand || expanded) && (
-        <div className="flex items-center justify-between gap-2 px-1">
-          {canExpand && (
-            <Tooltip content={<span className="inline-flex items-center gap-2">{expandLabel}<Kbd keys={composerShortcuts.expand} /></span>}>
-              <Toggle
-                data-ouro-control="composer"
-                data-ouro-part="expand"
-                label={expandLabel}
-                size="xs"
-                pressed={expanded}
-                aria-keyshortcuts={ariaKeyShortcuts(composerShortcuts.expand, platform)}
-                disabled={disabled}
-                onMouseDown={(event) => event.preventDefault()}
-                onPressedChange={toggleExpanded}
-              />
-            </Tooltip>
+      {(canExpand || expanded || reasonDrawn || description) && (
+        <div data-slot="composer-footer" className="grid gap-2 px-1">
+          {(canExpand || expanded) && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {canExpand && (
+                <Tooltip content={<span className="inline-flex items-center gap-2">{expanded ? `${expandLabel}: back to quick reply; your text stays` : `${expandLabel}: formatting and a new line on Enter`}<Kbd keys={composerShortcuts.expand} /></span>}>
+                  <Toggle
+                    data-ouro-control="composer"
+                    data-ouro-part="expand"
+                    label={expandLabel}
+                    size="xs"
+                    pressed={expanded}
+                    aria-keyshortcuts={ariaKeyShortcuts(composerShortcuts.expand, platform)}
+                    disabled={disabled}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onPressedChange={toggleExpanded}
+                  />
+                </Tooltip>
+              )}
+              {expanded && (
+                <div id={sendHintId} data-slot="composer-send-hint" data-ouro-composer-send-hint="" className="ms-auto flex items-center gap-1 text-xs text-muted-foreground">
+                  <Kbd keys={["mod", "enter"]} />
+                  <span>to {sendLabel.toLowerCase()}</span>
+                </div>
+              )}
+            </div>
           )}
-          {expanded && (
-            <div id={sendHintId} data-slot="composer-send-hint" data-ouro-composer-send-hint="" className="ms-auto flex items-center gap-1 text-xs text-muted-foreground">
-              <Kbd keys={["mod", "enter"]} />
-              <span>to send</span>
+          {(reasonDrawn || description) && (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+              {reasonDrawn && (
+                <span id={notes[0]} data-ouro-composer-reason="" className="font-medium text-[color-mix(in_oklab,var(--muted-foreground)_70%,var(--foreground))]">
+                  {sendDisabledReason}
+                </span>
+              )}
+              {description && (
+                <span id={notes[1]} data-ouro-composer-description="">
+                  {description}
+                </span>
+              )}
             </div>
           )}
         </div>

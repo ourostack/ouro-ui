@@ -1036,6 +1036,19 @@ const expandButton = () => document.querySelector<HTMLButtonElement>('[data-ouro
 const formatting = <Button variant="plain" aria-label="Bold">B</Button>;
 
 describe("Composer expanded", () => {
+  it("names a custom send action in its long-compose key hint", async () => {
+    const { host } = await render(<Composer label="Message" defaultExpanded sendLabel="Preview invitation" onSend={() => {}} />);
+    expect(host.querySelector("[data-ouro-composer-send-hint]")!.textContent).toContain("to preview invitation");
+  });
+
+  it.each(["plain", "rich"] as const)("keeps a structured %s quick reply's send row compact", async (format) => {
+    if (format === "rich") await preloadRichEditor();
+    const { send, host } = await render(<Composer label="Reply" format={format} defaultExpanded={false} defaultValue={"One\nTwo"} onSend={() => {}} />);
+    const editor = host.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
+    const padding = send.parentElement!.getBoundingClientRect().height - send.getBoundingClientRect().height;
+    expect(padding).toBeLessThanOrEqual(parseFloat(getComputedStyle(editor).lineHeight) / 2);
+  });
+
   it.each(["macOS", "Windows"] as const)("names the send key below the expanded box on %s and removes it when collapsed", async (platform) => {
     onPlatform(platform);
     const view = await render(<Composer label="Message" defaultExpanded defaultValue="Keep this draft" onSend={() => {}} />);
