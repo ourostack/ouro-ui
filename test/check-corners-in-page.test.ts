@@ -386,6 +386,18 @@ it("separates an ancestor's detached underline without hiding square paint", asy
   expect(ancestor.style.color).toBe("rgb(18, 52, 86)");
   expect(ancestor.getAttribute("data-ouro-paint-line")).toBe("existing");
   ancestor.style.removeProperty("color");
+  state.__ouroPaintCapture = (clip) => {
+    if (getComputedStyle(ancestor).textDecorationColor === "rgba(0, 0, 0, 0)") {
+      ancestor.style.setProperty("text-decoration-color", "#ff4400", "important");
+      throw new Error("capture interrupted");
+    }
+    return capture(clip);
+  };
+  await expect(findSquirclePaint()).rejects.toThrow("capture interrupted");
+  expect(ancestor.style.getPropertyValue("text-decoration-color")).toBe("rgb(255, 68, 0)");
+  expect(ancestor.style.getPropertyPriority("text-decoration-color")).toBe("important");
+  expect(ancestor.getAttribute("data-ouro-paint-line")).toBe("existing");
+  ancestor.style.setProperty("text-decoration-color", color, "important");
   state.__ouroPaintCapture = capture;
   ancestor.style.textUnderlineOffset = "0px";
   mark.style.background = "#b44939";
