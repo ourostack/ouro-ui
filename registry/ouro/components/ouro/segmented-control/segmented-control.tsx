@@ -117,10 +117,9 @@ function Segment(props: {
   const segment = (
     <Toggle
       pressed={selected}
-      // Pressing the checked segment would leave none checked. Keep it.
-      onPressedChange={(next) => {
-        // Stryker disable next-line ConditionalExpression,LogicalOperator: only the checked segment reports false, and choose ignores the checked value
-        if (next && !reason.off) choose(item.value);
+      // choose leaves the checked segment checked.
+      onPressedChange={() => {
+        if (!reason.off) choose(item.value);
       }}
       disabled={disabled || (item.disabled && !reason.off)}
       {...(reason.off ? { "data-disabled": "" } : {})}
@@ -256,8 +255,8 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   );
   const [own, setOwn] = useState(() => defaultValue ?? items.find((item) => !item.disabled)?.value);
   const selected = value !== undefined ? value : own;
-  const index = items.findIndex((item) => item.value === selected);
-  const tabStop = index === -1 ? items.find((item) => !item.disabled)?.value : selected;
+  const selectedItem = items.find((item) => item.value === selected);
+  const tabStop = (selectedItem ?? items.find((item) => !item.disabled))?.value;
   const labelId = useId();
   // Set while an arrow, Home or End key moves focus, so the segment it lands on gets checked,
   // as a radio button does. Tab and pointer focus leave the value alone.
@@ -277,8 +276,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     // focus follows the check, so the ring is never on a segment beside the thumb's.
     const group = document.activeElement!.closest(`[aria-labelledby="${labelId}"]`);
     if (!group || asked.current.has(selected)) return;
-    const checked = group.querySelector<HTMLElement>('[data-ouro-segment][aria-checked="true"]');
-    if (checked) checked.focus();
+    group.querySelector<HTMLElement>('[data-ouro-segment][aria-checked="true"]')?.focus();
   }, [selected, labelId]);
   // Each label shows whole; when the control has less room than its labels need, they spill out of it, and development says so.
   useEffect(() => {
@@ -313,9 +311,9 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     if (at === -1) return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const rtl = (event.currentTarget.closest("[dir]")?.getAttribute("dir") ?? document.documentElement.dir) === "rtl";
-    const step = event.key === "ArrowRight" ? (rtl ? -1 : 1) : event.key === "ArrowLeft" ? (rtl ? 1 : -1) : 0;
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     const target =
-      event.key === "Home" ? 0 : event.key === "End" ? segments.length - 1 : step ? (at + step + segments.length) % segments.length : -1;
+      event.key === "Home" ? 0 : event.key === "End" ? segments.length - 1 : step ? (at + (rtl ? -step : step) + segments.length) % segments.length : -1;
     if (target === -1) return;
     event.preventDefault();
     // Stryker disable next-line OptionalChaining: target is always inside segments
@@ -355,7 +353,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
         // Stryker disable next-line ConditionalExpression,LogicalOperator: fullWidth is tested on the plain group; the glass class sets its own look
         className={cn(groupClass, glass && glassGroupClass, fullWidth && "grid w-full")}
       >
-        <span aria-hidden="true" data-ouro-segment-thumb="" className={thumbClass} style={index === -1 ? { opacity: 0 } : undefined} />
+        <span aria-hidden="true" data-ouro-segment-thumb="" className={thumbClass} style={selectedItem ? undefined : { opacity: 0 }} />
         {items.map((item) => (
           <Segment
             key={item.value}

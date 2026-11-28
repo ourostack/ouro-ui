@@ -220,10 +220,12 @@ describe("Ouro check", () => {
     // whole comparison the way the measured-rules test above already leaves it out of its own (#3836).
     assert.deepEqual(spots(steady(merged.findings)), spots(steady(whole.findings)));
     assert.equal(merged.shots.length, whole.shots.length);
-    const expectedPages = readdirSync(fixtures, { withFileTypes: true })
+    const failPages = readdirSync(fixtures, { withFileTypes: true })
       .filter((entry) => entry.isFile() && entry.name.endsWith("-fail.html"))
-      .map((entry) => `/${entry.name}`).sort();
-    assert.deepEqual(merged.pages.map(({ page }) => page).sort(), expectedPages);
+      .map((entry) => `/${entry.name}`)
+      .sort();
+    assert.deepEqual(merged.pages.map(({ page }) => page).sort(), failPages);
+    assert.deepEqual(whole.pages.map(({ page }) => page).sort(), failPages);
     // A merge sums the shards' own coverage rather than reading one shard's, so scanned.visits is every shard's
     // shots added together, the same total a single whole run reads from its own.
     assert.deepEqual(merged.scanned, whole.scanned);
