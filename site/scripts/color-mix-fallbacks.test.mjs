@@ -26,6 +26,12 @@ test("leaves other @supports blocks alone", () => {
   assert.equal(dropColorMixFallbacks(css), css);
 });
 
+test("squircle fallback nesting keeps adjacent matching rules in their original order", () => {
+  const support = "(not (corner-shape:squircle)) and (clip-path:shape(from 0 0, close))";
+  const css = `.a{border-radius:8px}@supports ${support}{.a{--sq-tl:8px;clip-path:none}}.b{color:red}`;
+  assert.equal(nestSquircleFallbacks(css), `.a{border-radius:8px;@supports ${support}{--sq-tl:8px;clip-path:none}}.b{color:red}`);
+});
+
 test("squircle fallback nesting leaves different selectors and other supports rules in place", () => {
   const otherSelector = ".a{border-radius:8px}@supports (not (corner-shape:squircle)) and (clip-path:shape(from 0 0, close)){.b{--sq-tl:8px}}";
   const otherSupport = ".a{border-radius:8px}@supports (display:grid){.a{--sq-tl:8px}}";
