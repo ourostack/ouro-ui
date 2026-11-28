@@ -467,7 +467,6 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     const suppliesCorner = (other: Element, corner: Corner, index: number) => {
       const rect = other.getBoundingClientRect();
       if ([rect.left - bounds.left, rect.top - bounds.top, rect.right - bounds.right, rect.bottom - bounds.bottom].every((distance) => Math.abs(distance) < 0.5)) return true;
-      if (rect.left >= bounds.left - 0.5 && rect.top >= bounds.top - 0.5 && rect.right <= bounds.right + 0.5 && rect.bottom <= bounds.bottom + 0.5) return false;
       const left = index === 0 || index === 3 ? bounds.left : bounds.right - corner.x * scaleX;
       const top = index < 2 ? bounds.top : bounds.bottom - corner.y * scaleY;
       return rect.left < left + corner.x * scaleX && rect.right > left && rect.top < top + corner.y * scaleY && rect.bottom > top;
