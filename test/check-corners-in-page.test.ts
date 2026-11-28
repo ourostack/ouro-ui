@@ -1070,9 +1070,8 @@ it("distinguishes a clipped low-contrast fractional corner from a square fill", 
   root.style.cssText = "position:fixed;left:8.375px;top:8.375px;width:224px;height:185px;background:#000";
   const surface = root.querySelector<HTMLElement>(".surface")!;
   if (!CSS.supports("corner-shape", "squircle")) {
-    surface.style.borderRadius = "13.6836px";
     for (const corner of ["tl", "tr", "br", "bl"]) surface.style.setProperty(`--sq-${corner}`, "25.2px");
-    surface.style.clipPath = `path("M 0 25.2 C 0 15.4476 -0.23184 8.25048 4.00932 4.00932 C 8.25048 -0.23184 15.4476 0 25.2 0 H 134.8 C 144.5524 0 151.74952 -0.23184 155.99068 4.00932 C 160.23184 8.25048 160 15.4476 160 25.2 V 95.45625 C 160 105.20865 160.23184 112.40577 155.99068 116.64693 C 151.74952 120.88809 144.5524 120.65625 134.8 120.65625 H 25.2 C 15.4476 120.65625 8.25048 120.88809 4.00932 116.64693 C -0.23184 112.40577 0 105.20865 0 95.45625 Z")`;
+    surface.style.clipPath = "inset(0 round 25.2px)";
   }
   expect(await findSquirclePaint()).toEqual([]);
   surface.style.overflow = "visible";

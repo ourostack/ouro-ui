@@ -251,11 +251,10 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
           const dx = (left ? cornerX - px : px - cornerX) / (corner.x * rect.width / width);
           const dy = (top ? cornerY - py : py - cornerY) / (corner.y * rect.height / height);
           if (dx <= 0 || dy <= 0 || dx ** 4 + dy ** 4 <= 1) continue;
-          if (fragmented) {
-            const insideX = dx - clip.width / a.width / 2 / (corner.x * rect.width / width);
-            const insideY = dy - clip.height / a.height / 2 / (corner.y * rect.height / height);
-            if (insideX <= 0 || insideY <= 0 || insideX ** 4 + insideY ** 4 <= 1) continue;
-          }
+          // A pixel that intersects the curve can contain its legitimate antialiasing.
+          const insideX = dx - clip.width / a.width / 2 / (corner.x * rect.width / width);
+          const insideY = dy - clip.height / a.height / 2 / (corner.y * rect.height / height);
+          if (insideX <= 0 || insideY <= 0 || insideX ** 4 + insideY ** 4 <= 1) continue;
           const outsideX = px < rect.left || px >= rect.right;
           const outsideY = py < rect.top || py >= rect.bottom;
           const outsideCorner = outsideX || outsideY;
