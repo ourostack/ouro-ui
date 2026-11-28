@@ -12,6 +12,8 @@ const VARIANTS: Record<string, string> = {
   backdrop: "[data-ouro-part='backdrop'],[data-ouro='sheet'] ~ *{display:none!important}",
   blur: "*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}",
   shadow: "*{box-shadow:none!important}",
+  prelocked: "html{overflow:hidden!important}body{overflow:hidden!important}",
+  prelockedgutter: "html{overflow:hidden!important;scrollbar-gutter:auto!important}body{overflow:hidden!important;position:relative!important}",
 };
 
 async function run(page: Page, css: string) {
