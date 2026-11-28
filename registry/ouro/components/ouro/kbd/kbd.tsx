@@ -48,7 +48,7 @@ export type KbdProps = Omit<HTMLAttributes<HTMLElement>, keyof KbdOwnProps> & Kb
  */
 const named: Readonly<Record<string, readonly [string, string, string, string?]>> = {
   mod: ["⌘", "Command", "Ctrl"],
-  cmd: ["⌘", "Command", "Win"],
+  cmd: ["⌘", "Command", "Ctrl"],
   ctrl: ["⌃", "Control", "Ctrl"],
   alt: ["⌥", "Option", "Alt"],
   shift: ["⇧", "Shift", "Shift"],
@@ -106,7 +106,7 @@ function asText(text: string): string {
 function label(key: string, platform: Platform): { text: string; name: string | undefined } {
   const id = keyId(key);
   // Only Windows has a Win key; on Linux and ChromeOS the app's command key is Ctrl.
-  if (id === "cmd" && platform !== "apple") return { text: platform === "windows" ? "Win" : "Ctrl", name: undefined };
+  if (id === "cmd" && platform === "windows") return { text: "Win", name: undefined };
   if (!Object.hasOwn(named, id)) return { text: asText(key.length === 1 ? key.toUpperCase() : key), name: undefined };
   const [glyph, glyphName, text, textName] = named[id]!;
   return platform === "apple" ? { text: asText(glyph), name: glyphName || undefined } : { text, name: textName };
@@ -166,13 +166,12 @@ export function Kbd(props: KbdProps): JSX.Element {
   );
   const apple = platform === "apple";
   const order = apple ? appleOrder : otherOrder;
-  const rank = (key: string) => order[keyId(key)] ?? 4;
-  const ordered = [...keys].sort((a, b) => rank(a) - rank(b));
+  const ordered = [...keys].sort((a, b) => (order[keyId(a)] ?? 4) - (order[keyId(b)] ?? 4));
   return (
     <kbd
       {...rest}
       data-ouro="kbd"
-      data-platform={apple ? "apple" : platform === "unknown" ? "unknown" : "other"}
+      data-platform={platform === "windows" ? "other" : platform}
       className={cn(
         "box-border inline-flex h-[1.6em] min-w-[1.6em] items-center justify-center gap-[0.15em] align-[0.1em] " +
           "rounded-[min(var(--radius-ouro-sm),0.75em)] border border-solid border-border bg-muted px-[0.35em] [font-family:inherit] text-[0.85em]/none font-medium " +

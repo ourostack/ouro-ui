@@ -256,7 +256,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   const [own, setOwn] = useState(() => defaultValue ?? items.find((item) => !item.disabled)?.value);
   const selected = value !== undefined ? value : own;
   const selectedItem = items.find((item) => item.value === selected);
-  const tabStop = (selectedItem ?? items.find((item) => !item.disabled))?.value;
+  const tabStop = selectedItem ?? items.find((item) => !item.disabled);
   const labelId = useId();
   // Set while an arrow, Home or End key moves focus, so the segment it lands on gets checked,
   // as a radio button does. Tab and pointer focus leave the value alone.
@@ -358,8 +358,8 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
           <Segment
             key={item.value}
             item={item}
-            selected={item.value === selected}
-            tabStop={item.value === tabStop}
+            selected={item === selectedItem}
+            tabStop={item === tabStop}
             disabled={disabled}
             arrowedRef={arrowed}
             choose={choose}
