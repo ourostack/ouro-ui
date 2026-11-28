@@ -58,7 +58,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
   const geometry = (el: HTMLElement) => {
     const style = getComputedStyle(el);
     const { width, height } = dimensions(el, style);
-    if (width < 2 || height < 2) return null;
+    if (width <= 0 || height <= 0) return null;
     const length = (value: string, dimension: number) => value.endsWith("%") ? parseFloat(value) * dimension / 100 : parseFloat(value) || 0;
     const corners = names.map(({ key, property, shape }) => {
       const token = `--sq-${key}`;
@@ -205,9 +205,9 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     image.close();
     return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
   };
-  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, roundedEffects: boolean[], clippedEffects: boolean[]) => {
-    const [a, b, c, own, noBadges, noStrokes, stable, noEffects] = await Promise.all([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null]);
-    if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height))) {
+  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutDividers: string | null) => {
+    const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noDividers] = await Promise.all([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutDividers ? pixels(withoutDividers) : null]);
+    if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height)) || (noDividers && (a.width !== noDividers.width || a.height !== noDividers.height))) {
       throw new Error("squircle-paint screenshots changed size during measurement");
     }
     if (![1, window.devicePixelRatio].some((scale) =>
@@ -262,6 +262,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
           const outsideX = px < rect.left || px >= rect.right;
           const outsideY = py < rect.top || py >= rect.bottom;
           const outsideCorner = outsideX || outsideY;
+          if (noDividers && difference(a.data, noDividers.data, index) >= 2 && difference(noDividers.data, c.data, index) < 2) continue;
           // A separate rounded badge or detached indicator is not paint from the surface.
           if (noBadges && difference(a.data, noBadges.data, index) >= 2 && difference(noBadges.data, c.data, index) < 2 && badges.some((badge) => {
             const radius = Math.min(badge.width, badge.height) / 2;
@@ -362,7 +363,42 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     return colorContext.getImageData(0, 0, 1, 1).data[3]!;
   };
   const opaque = (color: string) => alpha(color) === 255;
-  const hasPaint = (element: Element, corner?: number) => {
+  const detachedDivider = (element: Element, pseudo: CSSStyleDeclaration, bounds: DOMRect) => {
+    const effects = (style: CSSStyleDeclaration) =>
+      ["transform", "translate", "rotate", "scale", "offset-path", "perspective", "filter"]
+        .some((property) => {
+          const value = style.getPropertyValue(property);
+          return value !== "" && value !== "none";
+        });
+    if (!(element instanceof HTMLElement) || pseudo.content !== '""' || pseudo.position !== "absolute" ||
+      effects(pseudo) || pseudo.boxShadow !== "none" || pseudo.outlineStyle !== "none" ||
+      (pseudo.textShadow || "none") !== "none" ||
+      pseudo.borderImageOutset.split(/\s+/).some((value) => parseFloat(value) > 0)) return false;
+    const style = getComputedStyle(element);
+    if (style.position === "static") return false;
+    for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) {
+      if (effects(getComputedStyle(ancestor))) return false;
+    }
+    const px = (value: string) => /^-?(?:\d+\.?\d*|\.\d+)px$/.test(value) ? parseFloat(value) : null;
+    const [left, top, width, height, marginLeft, marginTop] =
+      [pseudo.left, pseudo.top, pseudo.width, pseudo.height, pseudo.marginLeft, pseudo.marginTop].map(px);
+    if ([left, top, width, height, marginLeft, marginTop].some((value) => value === null)) return false;
+    const rect = element.getBoundingClientRect();
+    const size = dimensions(element, style);
+    if (!size.width || !size.height) return false;
+    const scaleX = rect.width / size.width;
+    const scaleY = rect.height / size.height;
+    const extra = (values: string[]) => values.reduce((sum, value) => sum + (px(value) ?? 0), 0);
+    const x = rect.left + ((px(style.borderLeftWidth) ?? 0) + left! + marginLeft!) * scaleX;
+    const y = rect.top + ((px(style.borderTopWidth) ?? 0) + top! + marginTop!) * scaleY;
+    const w = (width! + (pseudo.boxSizing === "border-box" ? 0 : extra([pseudo.paddingLeft, pseudo.paddingRight, pseudo.borderLeftWidth, pseudo.borderRightWidth]))) * scaleX;
+    const h = (height! + (pseudo.boxSizing === "border-box" ? 0 : extra([pseudo.paddingTop, pseudo.paddingBottom, pseudo.borderTopWidth, pseudo.borderBottomWidth]))) * scaleY;
+    const horizontal = h > 0 && h <= 2 * scaleY && w >= bounds.width / 2 && x < bounds.right && x + w > bounds.left;
+    const vertical = w > 0 && w <= 2 * scaleX && h >= bounds.height / 2 && y < bounds.bottom && y + h > bounds.top;
+    return (horizontal && (y + h < bounds.top - 1 || y > bounds.bottom + 1)) ||
+      (vertical && (x + w < bounds.left - 1 || x > bounds.right + 1));
+  };
+  const hasPaint = (element: Element, corner?: number, bounds?: DOMRect) => {
     if (element.matches("img, video, canvas, svg")) return true;
     const paintedStyle = (style: CSSStyleDeclaration) => {
       if (style.backgroundImage !== "none" || style.borderImageSource !== "none" || alpha(style.backgroundColor) > 0 || style.boxShadow !== "none" ||
@@ -377,7 +413,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     if (paintedStyle(getComputedStyle(element))) return true;
     return ["::before", "::after"].some((pseudo) => {
       const style = getComputedStyle(element, pseudo);
-      return style.content !== "none" && style.content !== "normal" && paintedStyle(style);
+      return style.content !== "none" && style.content !== "normal" && paintedStyle(style) &&
+        (!bounds || !detachedDivider(element, style, bounds));
     });
   };
   const round = (element: HTMLElement) => {
@@ -470,8 +507,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       return rect.left < left + corner.x * scaleX && rect.right > left && rect.top < top + corner.y * scaleY && rect.bottom > top;
     };
     for (const [index, corner] of initial.corners.entries()) {
-      if (corner.squircle && !hasPaint(el, index) && !surfaceLayers.some((other) =>
-        !independent.some((surface) => surface.contains(other)) && suppliesCorner(other, corner, index) && hasPaint(other, index),
+      if (corner.squircle && !hasPaint(el, index, bounds) && !surfaceLayers.some((other) =>
+        !independent.some((surface) => surface.contains(other)) && suppliesCorner(other, corner, index) && hasPaint(other, index, bounds),
       )) corner.squircle = false;
     }
     if (!initial.corners.some((corner) => corner.squircle)) continue;
@@ -720,11 +757,12 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               restore(layer.el, "clip-path", layer.saved.get("clip-path")!);
             }
             let clippedEffects: boolean[] = [];
+            let withoutDividers: string | null = null;
             const compare = async (withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, restored: string | null = null, withoutEffects: string | null = null, roundedEffects: boolean[] = [], current = actual) => {
               try {
                 for (const fragment of fragments) {
                   const otherFragments = fragments.filter((other) => other !== fragment).map((other) => other.rect);
-                  const result = await differences(current, masked, hidden, solo, withoutBadges, badges, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, roundedEffects, clippedEffects);
+                  const result = await differences(current, masked, hidden, solo, withoutBadges, badges, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, roundedEffects, clippedEffects, withoutDividers);
                   if (result) return { ...result, x: Math.round(result.x + fragment.rect.left - r.left), y: Math.round(result.y + fragment.rect.top - r.top) };
                 }
                 return null;
@@ -737,6 +775,34 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             if (differs && !solo) {
               solo = await captureSolo();
               differs = await compare(null, [], null);
+            }
+            if (differs) {
+              const dividers = sources.flatMap((source) => ["before", "after"].flatMap((pseudo) =>
+                detachedDivider(source, getComputedStyle(source, `::${pseudo}`), r) ? [{ source, pseudo }] : [],
+              ));
+              if (dividers.length) {
+                const attribute = "data-ouro-paint-divider";
+                const marker = `d${nextRef()}`;
+                const saved = new Map(dividers.map(({ source }) => [source, source.getAttribute(attribute)]));
+                const selectors = dividers.map(({ source, pseudo }) => {
+                  const token = `${marker}-${pseudo}`;
+                  source.setAttribute(attribute, `${source.getAttribute(attribute) ?? ""} ${token}`.trim());
+                  return `[${attribute}~="${token}"]::${pseudo}`;
+                });
+                const sheet = new CSSStyleSheet();
+                sheet.replaceSync(`${selectors.join(", ")} { visibility: hidden !important; }`);
+                try {
+                  document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+                  withoutDividers = await capture(clip);
+                } finally {
+                  document.adoptedStyleSheets = document.adoptedStyleSheets.filter((current) => current !== sheet);
+                  for (const [source, value] of saved) {
+                    if (value === null) source.removeAttribute(attribute);
+                    else source.setAttribute(attribute, value);
+                  }
+                }
+                differs = await compare(null, [], null);
+              }
             }
             let withoutEffects: string | null = null;
             let roundedEffects: boolean[] = [];

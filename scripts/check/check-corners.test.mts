@@ -549,6 +549,81 @@ test("squircle-paint finds a small corner's square fill at high pixel density", 
   }
 });
 
+test("squircle-paint finds square fill on a thin surface at high pixel density", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 3 });
+    await bindCapture(tab);
+    try {
+      for (const [width, height, rx, ry] of [[1.5, 60, 1.5, 12], [60, 1.5, 12, 1.5]] as const) {
+        const curve = [
+          `M 0 ${ry} C 0 ${.613 * ry} ${-.0092 * rx} ${.3274 * ry} ${.1591 * rx} ${.1591 * ry}`,
+          `C ${.3274 * rx} ${-.0092 * ry} ${.613 * rx} 0 ${rx} 0 H ${width} V ${height} H 0 Z`,
+        ].join(" ");
+        await tab.setContent(`<style>
+          body { margin: 0; background: white; }
+          #surface { position: absolute; left: 40px; top: 40px; width: ${width}px; height: ${height}px;
+            --sq-tl: ${rx}px ${ry}px; clip-path: path("${curve}"); }
+          #fill { position: absolute; inset: 0; background: #cc6655; }
+        </style><div id="surface"><div id="fill"></div></div>`);
+        assert.notEqual(await tab.locator("#surface").evaluate((surface) => getComputedStyle(surface).clipPath), "none");
+        assert.equal(await tab.locator("#fill").evaluate((fill) => getComputedStyle(fill).backgroundColor), "rgb(204, 102, 85)");
+        assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()}: ${width}x${height} clipped`);
+        await tab.locator("#surface").evaluate((surface) => { surface.style.clipPath = "none"; });
+        assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /#surface/, `${engine.name()}: ${width}x${height} square`);
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("squircle-paint separates a detached divider from an unpainted focus wrapper", async () => {
+  const generated = await styles(`
+    body { margin: 0; background: white; }
+    .surface { position: absolute; left: 45px; top: 69.25px; width: 300px; height: 200px; border-radius: 18px; }
+    .body { position: relative; margin: 4px 0 0 44px; width: 256px; height: 180px; }
+    .body::before { content: ""; position: absolute; left: 0; right: 0; top: var(--divider-top, -12px); translate: var(--divider-shift, none); border-top: 1px solid #778899; }
+    .body.square::after { content: ""; position: absolute; left: -56px; top: -16px; width: 8px; height: 8px; background: #b44939; }
+  `);
+  const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    const tab = await browser.newPage({ viewport: { width: 390, height: 400 } });
+    await bindCapture(tab);
+    try {
+      await tab.setContent(`<style>${css}</style><article class="surface"><div class="body">Example</div></article>`);
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()}: a separate divider is not a surface`);
+      await tab.locator(".surface").evaluate((surface) => {
+        surface.style.clipPath = "none";
+        surface.style.setProperty("--divider-top", "-4px");
+      });
+      assert.equal((await tab.evaluate(findSquirclePaint)).length, 1, `${engine.name()}: a divider crossing the corner is paint`);
+      await tab.locator(".surface").evaluate((surface) => {
+        surface.style.removeProperty("--divider-top");
+        surface.style.setProperty("--divider-shift", "0 8px");
+      });
+      assert.equal((await tab.evaluate(findSquirclePaint)).length, 1, `${engine.name()}: a translated divider crossing the corner is paint`);
+      await tab.locator(".surface").evaluate((surface) => {
+        surface.style.removeProperty("--divider-shift");
+        surface.style.removeProperty("clip-path");
+        surface.style.background = "#eef1f4";
+      });
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()}: the painted surface clips its own corner`);
+      await tab.locator(".body").evaluate((body) => body.classList.add("square"));
+      assert.equal((await tab.evaluate(findSquirclePaint)).length, 1, `${engine.name()}: a distant square pseudo-element remains detectable`);
+      await tab.locator(".body").evaluate((body) => body.classList.remove("square"));
+      await tab.locator(".surface").evaluate((surface) => {
+        surface.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:-12px;top:-12px;width:8px;height:8px;background:#b44939"></div>');
+      });
+      assert.equal((await tab.evaluate(findSquirclePaint)).length, 1, `${engine.name()}: a distant square layer remains detectable`);
+      assert.equal(await tab.locator("[data-ouro-paint-divider]").count(), 0, `${engine.name()}: temporary markers are removed`);
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("squircle-paint does not treat an inherited fallback token as a square child's corner", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch({ headless: true });
