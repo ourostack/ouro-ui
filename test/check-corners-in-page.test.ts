@@ -136,7 +136,9 @@ it("releases decoded captures when their 2D context is unavailable", async () =>
   const canvases: HTMLCanvasElement[] = [];
   const decoding = vi.spyOn(window, "createImageBitmap");
   const closing = vi.spyOn(ImageBitmap.prototype, "close");
-  const contexts = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  const contexts = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement, ...args) {
+    if (decoding.mock.calls.length === 0) return getContext.apply(this, args);
     canvases.push(this);
     return null;
   });
