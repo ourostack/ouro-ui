@@ -13,7 +13,7 @@ const changed: AgentChangeReceipt = {
 
 const proposed: AgentChangeReceipt = {
   kind: "proposed",
-  summary: "Agent chat",
+  summary: "Send messages for me",
   by: "Your agent",
   reason: "Your agent can send for you once you turn this on",
   targets: ["agent-chat"],
@@ -32,7 +32,14 @@ function Settings({ proposal = false }: { proposal?: boolean }) {
       >
         <div style={{ display: "grid", gap: 12 }}>
           <AgentChangeTarget name="agent-chat" before={false} after={enabled} className="p-3">
-            {(value) => <Switch label="Agent chat" description="Let your agent help with chat." checked={value} onCheckedChange={setEnabled} />}
+            {(value) => (
+              <Switch
+                label={proposal ? "Send messages for me" : "Agent chat"}
+                description={proposal ? "Let your agent send messages in your name." : "Let your agent help with chat."}
+                checked={value}
+                onCheckedChange={setEnabled}
+              />
+            )}
           </AgentChangeTarget>
           <div style={{ paddingInline: 12 }}>
             <Switch label="Updates" description="Hear when your agent finishes." defaultChecked />
