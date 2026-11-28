@@ -71,7 +71,7 @@ describe("a label written as words and a value", () => {
 
   it("keeps an element beside the words in place, and joins numbers", () => {
     const icon = <b key="b">!</b>;
-    expect(oneText(["Back to ", "x", 2])).toBe("Back to x2");
+    expect(oneText(["Back to ", "x", 2])).toEqual(["Back to x2"]);
     expect(oneText(["a", icon, "b", "c"])).toEqual(["a", expect.objectContaining({ type: "b" }), "bc"]);
     expect(oneText("one")).toBe("one");
   });

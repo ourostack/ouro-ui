@@ -14,9 +14,9 @@ function oneText(children: ReactNode): ReactNode {
   if (!Array.isArray(children)) return children;
   const out: ReactNode[] = [];
   for (const child of Children.toArray(children)) {
-    const last = out.length - 1;
-    if ((typeof child === "string" || typeof child === "number") && typeof out[last] === "string") out[last] = `${out[last] as string}${child}`;
-    else out.push(typeof child === "number" ? String(child) : child);
+    const part = typeof child === "number" ? `${child}` : child;
+    if (typeof part === "string" && typeof out[out.length - 1] === "string") out[out.length - 1] += part;
+    else out.push(part);
   }
-  return out.length === 1 ? out[0] : out;
+  return out;
 }
