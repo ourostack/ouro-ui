@@ -2474,9 +2474,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const pending: { frame: number; timer?: ReturnType<typeof setTimeout> } = { frame: 0 };
     dripping.current = pending;
     pending.frame = requestAnimationFrame(() => {
+      // If the previous band has not committed in this frame, its commit will ask for a new frame.
+      if (setting.current !== null) {
+        dripping.current = null;
+        return;
+      }
       pending.timer = setTimeout(() => {
         dripping.current = null;
-        // The band the last sync set is not drawn yet. Its commit asks for the next frame while rows still wait.
+        // Another sync may have set a band between this frame and task.
         if (setting.current !== null) return;
         budget.current = OLDER_CHUNK;
         // Stryker disable next-line BooleanLiteral: measuring here finds the heights the commit before it measured, and changes nothing.
