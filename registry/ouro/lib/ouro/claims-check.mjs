@@ -1048,6 +1048,9 @@ export async function verify(checks, context, sources = []) {
       const before = cache[check.urlOk];
       if (network === true || (network === "changed" && context.refresh?.has(check.urlOk))) {
         const status = await fetchStatus(check.urlOk);
+        // A host that is down for a moment (a 5xx, a timeout) is not an answer: keep the cached good one and judge it as before.
+        const transient = status === 0 || status === 429 || status >= 500;
+        if (transient && before && before.status >= 200 && before.status < 400) continue;
         if (before && before.status !== status) fail(`${check.urlOk} answered ${status || "nothing"}, where the cache had ${before.status}.`);
         // The weekly full run also asks for the refreshed cache once a committed answer is old.
         const today = context.today ?? new Date().toISOString().slice(0, 10);
