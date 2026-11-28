@@ -94,7 +94,7 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
   return (
     <div ref={handoff} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-foreground">
       <span className="min-w-0 [overflow-wrap:anywhere]">
-        {text}{!(proposed && accepted) && <> <span className="text-muted-foreground">· {change.by}</span></>}
+        {text}{!proposed && <> <span className="text-muted-foreground">· {change.by}</span></>}
       </span>
       <span className="flex flex-wrap items-center gap-x-3">
         {onUndo && (!proposed || accepted) && <Button variant="plain" size="inline" data-ouro-control="agent-change" data-ouro-part="undo" onClick={onUndo}>{undoLabel}</Button>}
@@ -110,7 +110,7 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
  * Declare an ordinary setting as an Ouro Action with `consent: "write"`; after it succeeds,
  * open the pane and supply the receipt. For a setting only the person may turn on, declare
  * turning it on as `person-only` and turning it off as `write`. Pass `kind: "proposed"` and
- * a `reason`; update `after` when the person turns it on.
+ * a `reason` that names who proposed it; update `after` when the person turns it on.
  * Pass `targets` to name the changed rows, and a distinct `id` for each otherwise identical
  * receipt. Without `targets`, changed mode picks unequal values using `Object.is`, and
  * proposed mode highlights every wrapped target. For other sources of a proposed setting's

@@ -31,7 +31,7 @@ export default function AgentChangeDemo(): JSX.Element {
           </div>
         </div>
       </AgentChange>
-      <Button variant="outline" size="sm" onClick={() => { setChange(null); setEnabled(false); setReplay((value) => value + 1); }}>
+      <Button variant="outline" size="sm" className="justify-self-start" onClick={() => { setChange(null); setEnabled(false); setReplay((value) => value + 1); }}>
         Replay change
       </Button>
     </div>

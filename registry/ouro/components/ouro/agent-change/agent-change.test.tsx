@@ -144,6 +144,7 @@ describe("AgentChange", () => {
     try {
       await view.rerender(<Pane change={receipt} />);
       const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+      expect(view.host.textContent).toContain("Turned on agent chat · Your agent");
       expect(control.getAttribute("aria-checked")).toBe("false");
       expect(document.activeElement).toBe(elsewhere);
       await expect.poll(() => vi.mocked(Element.prototype.scrollIntoView).mock.calls.length).toBe(1);
@@ -335,6 +336,7 @@ describe("AgentChange", () => {
       const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
       const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
       expect(view.host.textContent).toContain(proposal.reason);
+      expect(view.host.textContent?.match(/Your agent/g)).toHaveLength(1);
       expect(control.getAttribute("aria-checked")).toBe("false");
       await act(async () => {
         observers[0]!.reveal();

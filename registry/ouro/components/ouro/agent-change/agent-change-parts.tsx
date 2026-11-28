@@ -9,7 +9,7 @@ import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 export type AgentChangeReceipt = {
   /** What changed, such as "Turned on agent chat". */
   summary: string;
-  /** Who made the change, such as "Your agent". */
+  /** Who made a completed change, such as "Your agent". */
   by: string;
   /**
    * A distinct id for each change, including consecutive changes with the same summary.
@@ -25,7 +25,7 @@ export type AgentChangeReceipt = {
   | {
       /** An agent may propose a person-only setting, but must not turn it on itself. */
       kind: "proposed";
-      /** Why the person may want to turn it on. */
+      /** Why the person may want to turn it on, including who proposed it. */
       reason: string;
       /** The line and announcement after the person acts, for another language or setting. @default "Turned on by you" */
       acceptedSummary?: string | undefined;
