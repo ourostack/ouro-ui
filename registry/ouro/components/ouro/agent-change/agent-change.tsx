@@ -49,7 +49,7 @@ export type AgentChangeProps = Omit<HTMLAttributes<HTMLDivElement>, keyof AgentC
 
 interface ReceiptLineProps {
   change: AgentChangeReceipt;
-  token: object;
+  token: symbol;
   accepted: boolean;
   onDismiss: () => void;
   onUndo: (() => void) | undefined;
@@ -63,7 +63,7 @@ interface ReceiptLineProps {
 }
 
 interface ScrollQueue {
-  token: object;
+  token: symbol;
   receipt: HTMLDivElement;
   pending: Map<HTMLElement, () => void>;
   scrolled: Set<HTMLElement>;
@@ -74,7 +74,7 @@ interface ScrollQueue {
 }
 
 function scrollParent(target: HTMLElement): HTMLElement {
-  for (let node = target.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+  for (let node = target.parentElement; node && node !== document.body; node = node.parentElement) {
     const { overflowY } = getComputedStyle(node);
     if ((overflowY === "auto" || overflowY === "scroll" || overflowY === "hidden") && node.scrollHeight > node.clientHeight) return node;
   }
@@ -87,7 +87,8 @@ function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
   const receiptHeight = sharesScroller ? queue.receipt.offsetHeight : 0;
   const fits = target.getBoundingClientRect().height + receiptHeight <= scroller.clientHeight;
   // When both cannot fit, let the line scroll away rather than cover the setting's change.
-  queue.receipt.style.position = sharesScroller && !fits ? "static" : "";
+  if (sharesScroller && !fits) queue.receipt.style.position = "static";
+  else queue.receipt.style.removeProperty("position");
   const previous = target.style.scrollMarginBlockStart;
   const margin = getComputedStyle(target).scrollMarginBlockStart;
   target.style.scrollMarginBlockStart = `max(${margin}, ${fits ? receiptHeight : 0}px)`;
@@ -116,14 +117,14 @@ function scrollNext(queue: ScrollQueue): void {
 function ReceiptLine({ change, token, accepted, showing, onDismiss, onUndo, dismissLabel, undoLabel, showingLabel, message, onClose, receiptRef }: ReceiptLineProps): JSX.Element {
   const handoff = useFocusHandoff<HTMLDivElement>();
   const ref = useMergedRef(receiptRef, handoff);
-  const announced = useRef<{ token: object; accepted: boolean } | null>(null);
-  const proposed = change.kind === "proposed" && typeof change.reason === "string";
-  const text = proposed ? (accepted ? change.acceptedSummary ?? "Turned on by you" : change.reason) : showing ? showingLabel : change.summary;
+  const announced = useRef<{ token: symbol; accepted: boolean } | null>(null);
+  const proposed = change.kind === "proposed";
+  const text = proposed ? (accepted ? change.acceptedSummary ?? "Turned on by you" : change.reason!) : showing ? showingLabel : change.summary;
   const detail = proposed && accepted ? (change.acceptedSummary === undefined ? change.summary : null) : change.by;
   const announcedText = proposed ? text : change.summary;
   const announcement = proposed && !accepted ? `${change.by}: ${announcedText}` : detail === null ? announcedText : `${announcedText} · ${detail}`;
   useEffect(() => {
-    if (receiptRef.current) receiptRef.current.style.position = "";
+    receiptRef.current!.style.removeProperty("position");
   }, [receiptRef, token]);
   useDevWarnings(
     "AgentChange",
@@ -201,21 +202,20 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     process.env.NODE_ENV !== "production" ? "style the pane around <AgentChange>; className is for layout" : "",
   );
   const identity = change === null
-    ? null
+    ? undefined
     : JSON.stringify(change.id ?? [change.kind, change.summary, change.by, change.reason, change.targets]);
-  const token = useMemo(() => ({ identity }), [identity]);
-  const [acceptedToken, setAcceptedToken] = useState<object | null>(null);
-  const [finishedToken, setFinishedToken] = useState<object | null>(null);
+  const token = useMemo(() => Symbol(identity), [identity]);
+  const [acceptedToken, setAcceptedToken] = useState<symbol | null>(null);
+  const [finishedToken, setFinishedToken] = useState<symbol | null>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
-  const accept = useCallback((current: object) => setAcceptedToken(current), []);
-  const invalidated = useRef<object | null>(null);
-  const invalidate = useCallback((current: object) => {
+  const invalidated = useRef<symbol | null>(null);
+  const invalidate = useCallback((current: symbol) => {
     if (current !== token || invalidated.current === current) return;
     invalidated.current = current;
     onDismiss();
   }, [onDismiss, token]);
   const queue = useRef<ScrollQueue | null>(null);
-  const registerTarget = useCallback((target: HTMLElement, current: object, reduce: boolean, start: () => void) => {
+  const registerTarget = useCallback((target: HTMLElement, current: symbol, reduce: boolean, start: () => void) => {
     if (queue.current?.token !== current) {
       queue.current = { token: current, receipt: receiptRef.current!, pending: new Map(), scrolled: new Set(), completed: new Set(), current: null, reduced: reduce, finish: () => setFinishedToken(current) };
     }
@@ -238,7 +238,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
       });
     };
   }, []);
-  const completeTarget = useCallback((target: HTMLElement, current: object) => {
+  const completeTarget = useCallback((target: HTMLElement, current: symbol) => {
     const state = queue.current;
     if (state?.token !== current || state.current !== target || !state.pending.delete(target)) return;
     state.completed.add(target);
@@ -261,7 +261,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     devThrow("AgentChange", "a proposed change needs a reason", process.env.NODE_ENV !== "production" ? 'change={{ kind: "proposed", summary: "...", by: "...", reason: "..." }}' : "");
   }
   return (
-    <AgentChangeScope change={change} token={token} reduced={reduced} registerTarget={registerTarget} completeTarget={completeTarget} accept={accept} invalidate={invalidate}>
+    <AgentChangeScope change={change} token={token} reduced={reduced} registerTarget={registerTarget} completeTarget={completeTarget} accept={setAcceptedToken} invalidate={invalidate}>
       <div {...rest} ref={ref} data-ouro="agent-change" className={cn("grid min-w-0 gap-3", className)}>
         {change !== null && (
           <ReceiptLine change={change} token={token} accepted={acceptedToken === token} showing={hasReplay && finishedToken !== token} onDismiss={onDismiss} onUndo={onUndo} dismissLabel={dismissLabel} undoLabel={undoLabel} showingLabel={showingLabel} message={message} onClose={onClose} receiptRef={receiptRef} />
