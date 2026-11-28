@@ -289,10 +289,9 @@ test("shardCount takes the fewest shards from the minimum that plan each at the 
   assert.ok(planShards(files, shardCount(files, seconds, { min: 6, max: 16, target: 0 }), seconds).every((shard) => shard.length > 0));
 });
 
-test("the shard target stays at 900 s, since a lower one only plans more shards", () => {
-  assert.equal(SHARD_TARGET_SECONDS, 900);
-  // A lower target only plans more shards, and most large changes already plan the 24-shard cap.
-  assert.ok(SHARD_TARGET_SECONDS <= 15 * 60);
+test("the shard target is 400 s, so a shard planned at it runs inside the 10-minute critical path even at the fitted model's 1.6 times", () => {
+  assert.equal(SHARD_TARGET_SECONDS, 400);
+  assert.ok(SHARD_TARGET_SECONDS * 1.6 <= 11 * 60);
   assert.match(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../.github/workflows/ci.yml"), "utf8"), /node scripts\/mutation\.mjs HEAD\^1 --count "\$min\/24"/);
 });
 
