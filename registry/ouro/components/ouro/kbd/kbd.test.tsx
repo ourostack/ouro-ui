@@ -52,6 +52,13 @@ afterEach(async () => {
 });
 
 describe("Kbd", () => {
+  it("keeps the corner radius within half the key's height at small text sizes", async () => {
+    const { kbd } = await render(<span style={{ fontSize: 14 }}><Kbd keys={["mod", "e"]} /></span>);
+    const style = getComputedStyle(kbd);
+    const radius = parseFloat(style.getPropertyValue("--sq-tl")) || parseFloat(style.borderTopLeftRadius);
+    expect(radius).toBeLessThanOrEqual(kbd.getBoundingClientRect().height / 2);
+  });
+
   it.each([
     ["macOS", true],
     ["macOS", false],
@@ -80,6 +87,13 @@ describe("Kbd", () => {
     const { kbd } = await render(<Kbd keys={["mod", "alt", "ctrl", "enter"]} />);
     expect(kbd.textContent).toBe("⌃Control⌥Option⌘Command↩\uFE0EReturn");
     for (const glyph of kbd.querySelectorAll("[data-glyph]")) expect(glyph.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("names the Apple command key for screen readers", async () => {
+    onPlatform("macOS");
+    const { kbd } = await render(<Kbd keys={["cmd"]} />);
+    expect(kbd.querySelector("[data-glyph]")?.getAttribute("aria-hidden")).toBe("true");
+    expect(kbd.querySelector(".sr-only")?.textContent).toBe("Command");
   });
 
   it.each([

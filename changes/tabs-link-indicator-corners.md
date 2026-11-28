@@ -1,0 +1,1 @@
+- Fix: [Tabs](registry/ouro/components/ouro/tabs/tabs.test.tsx "verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs as links > clips a current link's indicator to the same rounded surface in both orientations)") keeps a current link's indicator inside its rounded corners.
