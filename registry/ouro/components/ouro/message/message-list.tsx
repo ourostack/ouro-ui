@@ -1497,7 +1497,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Every key the list held when its first or newest ones last changed, and the conversation they were: another conversation is a new
   // `conversation`, or without one, messages that share no key with those. Whether the list has held messages, and how many times
   // it has switched to another conversation since.
-  const [track, setTrack] = useState(() => ({
+  const initialTrack = () => ({
     first: top,
     recent,
     keys: new Set(all.map(keyOf)),
@@ -1512,7 +1512,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // Stryker disable next-line ConditionalExpression,EqualityOperator: the first messages of a list that mounted empty, taken for a switch, reset only what it already holds (the edge, the band, no focus, no jump), and the keyboard effect's first sync clears `switched` before anything reads it.
     held: all.length > 0,
     switches: 0,
-  }));
+  });
+  const [track, setTrack] = useState<ReturnType<typeof initialTrack> & { guardEnabled?: boolean | undefined }>(initialTrack);
   // Messages that share no key with `keys`: another conversation's, or the first ones.
   const strangers = (keys: ReadonlySet<Key | null>) => !all.some((child) => keyOf(child) !== null && keys.has(keyOf(child)));
   const changed = top !== track.first || recent.length !== track.recent.length || recent.some((key, at) => key !== track.recent[at]);
@@ -1589,6 +1590,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       held: track.held || all.length > 0,
       // Stryker disable next-line ArithmeticOperator: only a change of the count runs the layout effect, and a count that goes down by one each switch changes as a count that goes up does; it is never compared with another.
       switches: track.switches + (opening ? 1 : 0),
+      guardEnabled: track.guardEnabled,
     });
   }
   const latest = useRef(all);
@@ -2451,7 +2453,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // The reader's own scrolling: when they last gave input, whether a scroll of theirs is going on, and whether they hold the
   // scrollbar. A scroll made by code (find in page, a screen reader, a test tool, the app) is none of these.
   // `code` is whether the last scroll was neither theirs nor the list's own (`ownTop`, where it last put the scroll position).
-  const [guardEnabled, setGuardEnabled] = useState(false);
   // Stryker disable next-line ObjectLiteral: an empty start reads as no input, no scroll going and nothing held, as these do.
   const reader = useRef<{ at: number; going: boolean; held: boolean; code: boolean; guard?: { top: number | null; snapshot: BandSnapshot | null } }>({
     // Stryker disable next-line UnaryOperator: at most the first scroll after the list mounts is taken for the reader's, and its scrollend hands the next to code.
@@ -2768,7 +2769,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // The keyboard's marks for the messages that come into the page go in first: a mark is a write, and a read of the layout
     // after the write flushes the styles again. The counts they place by were taken above.
     keyboardMark.current?.();
-    if (guardEnabled && last !== null) {
+    if (track.guardEnabled && last !== null) {
       const guard = reader.current.guard;
       const before = guard?.snapshot ?? null;
       if (guard !== undefined) guard.snapshot = null;
@@ -2792,7 +2793,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (state.guard === undefined && viewRef.current.windowed) {
         state.guard = { top: null, snapshot: null };
         // Mount the snapshot before this input can produce its first scroll and band change.
-        flushSync(() => setGuardEnabled(true));
+        flushSync(() => setTrack((now) => ({ ...now, guardEnabled: true })));
       }
     };
     const press = () => ((state.held = true), byReader());
@@ -3387,7 +3388,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
 
   return (
     <div {...rest} data-ouro="message-list" className={cn("relative box-border flex min-h-0 flex-col [--ouro-message-list-bubble:var(--ouro-message-list-bubble-default,var(--background))]", hasFind && findMarks, className)}>
-      {guardEnabled && (
+      {track.guardEnabled && (
         <BeforeBand
           read={() => {
             const scroller = scrollerRef.current;
