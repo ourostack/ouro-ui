@@ -1197,8 +1197,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     await page.screenshot({ path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" });
     // Pressed in a context of its own, so what a press saves (a theme, a dismissed banner) reaches no other page.
     // Only on a page with a control listed for pressing: pressing is opt-in.
-    // The press, the motion and the walk each run in a context of their own, so they run side by side.
-    const listed = measured && !failed && inpAt === `${width}x${height} ${theme}` && ((await page.evaluate(anyListed(config.press ?? [], config.pressAll === true)).catch(refused)) as boolean);
+        const listed = measured && !failed && inpAt === `${width}x${height} ${theme}` && ((await page.evaluate(anyListed(config.press ?? [], config.pressAll === true)).catch(refused)) as boolean);
     const apart = async <T>(motion: "reduce" | "no-preference", work: (tab: Page) => Promise<T>) => {
       const own = await contextFor(width, height, theme, motion);
       try {
@@ -1209,9 +1208,15 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         await own.close();
       }
     };
-    const [pressed, moved, walked] = await Promise.all([
-      listed ? apart("reduce", (tab) => press(tab, target, width, height, theme)) : 0,
-      listed ? apart("no-preference", (tab) => transit(tab, target, width, height, theme)) : 0,
+    // Press and motion time what they measure, so they keep their order; the walk times nothing and runs beside them.
+    const timed = async (): Promise<[number, number]> => {
+      if (!listed) return [0, 0];
+      const pressed = await apart("reduce", (tab) => press(tab, target, width, height, theme));
+      const moved = await apart("no-preference", (tab) => transit(tab, target, width, height, theme));
+      return [pressed, moved];
+    };
+    const [[pressed, moved], walked] = await Promise.all([
+      timed(),
       measured && !failed && config.walk !== false && inpAt === `${width}x${height} ${theme}`
         ? apart("no-preference", (tab) => walk(tab, target, width, height, theme))
         : 0,

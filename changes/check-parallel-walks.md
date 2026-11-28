@@ -1,1 +1,1 @@
-- Changed: Ouro check now runs a page's press, motion and walk passes together in separate browser contexts, so a screen finishes sooner with the same findings.
+- Changed: Ouro check now runs a page's walk beside its press and motion passes, which keep their order, so a screen finishes sooner with the same findings.
