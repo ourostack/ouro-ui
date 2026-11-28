@@ -393,7 +393,7 @@ function Crossfade({ shown, panes }: { shown: string; panes: ReadonlyArray<{ id:
             }}
             className={cn(
               "absolute inset-x-0 top-0 duration-(--ouro-duration-base) ease-(--ouro-ease-out)",
-              on ? "opacity-100" : "pointer-events-none invisible overflow-hidden opacity-0 supports-[transition-behavior:allow-discrete]:[content-visibility:hidden]",
+              on ? "opacity-100" : "pointer-events-none invisible overflow-hidden opacity-0",
             )}
           >
             {on || warm ? pane.content : null}

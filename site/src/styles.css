@@ -24,6 +24,10 @@
   --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 }
 
+@supports (transition-behavior: allow-discrete) {
+  [data-site-pane][inert] { content-visibility: hidden; }
+}
+
 /* A scrolling code block shades the block's padding at each edge that has more code beyond it. The shade is a light veil over padding only, never a gradient behind the text, so contrast stays decidable. */
 @keyframes site-code-shade-in {
   to { opacity: 1; }
