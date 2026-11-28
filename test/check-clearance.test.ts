@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
 import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint } from "@/registry/ouro/check/state-check";
@@ -224,6 +225,19 @@ describe("Ouro check clearance", () => {
     expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/tip-first.*tip-second/) }),
     ]));
+  });
+
+  it.each([
+    ["corner", "border-radius:12px"],
+    ["stacking order", "z-index:2"],
+  ])("notices a hover that changes a surface's %s without moving its box", async (_name, declaration) => {
+    const page = render(`
+      <style>#surface:hover { ${declaration} }</style>
+      <div id="surface" style="position:relative;width:80px;height:40px;background:gray"></div>`);
+    stateChanges(true);
+    await userEvent.hover(page.querySelector<HTMLElement>("#surface")!);
+    expect(stateChanges(false).paint).toBe(true);
+    await userEvent.unhover(page.querySelector<HTMLElement>("#surface")!);
   });
 
   it("does not mistake an outside focus outline for a container's inner edge", () => {

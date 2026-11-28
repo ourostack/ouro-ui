@@ -185,13 +185,23 @@ it("checks a time mounted by a row's React hover handler", async () => {
   ]));
 }, storyScanTimeout);
 
-it("measures one message check", async () => {
-  await page.viewport(390, 844);
-  setScheme("light");
-  const start = performance.now();
-  const findings = await checkStory(story("Message/Posts"));
-  await commands.writeCheckFindings({ elapsed: performance.now() - start, findings });
-}, 180_000);
+it("focuses a visible row control that becomes interactive on hover", async () => {
+  function Row() {
+    const [hovered, setHovered] = useState(false);
+    const [focused, setFocused] = useState(false);
+    return (
+      <div id="activation-row" style={{ width: 120, height: 40 }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+        <div id="activated-control" tabIndex={hovered ? 0 : undefined} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+          {focused ? <span id="focus-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span> : "Action"}
+        </div>
+      </div>
+    );
+  }
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of div#activated-control.*while hover of div#activation-row/), element: expect.stringMatching(/focus-time/) }),
+  ]));
+}, storyScanTimeout);
 
 describe.each([
   { width: 390, height: 844 },

@@ -1,4 +1,3 @@
-import { writeFile } from "node:fs/promises";
 import type { BrowserCommand } from "vitest/node";
 
 const offsets = new WeakMap<object, { x: number; y: number }>();
@@ -22,17 +21,12 @@ const parkStoryPointer: BrowserCommand<[]> = async (ctx) => {
   await ctx.page.mouse.move(-1, -1);
 };
 
-const writeCheckFindings: BrowserCommand<[unknown]> = async (_ctx, findings) => {
-  await writeFile(".tmp/clearance-findings.json", JSON.stringify(findings));
-};
-
-export const checkCommands = { prepareStoryPointer, moveStoryPointer, parkStoryPointer, writeCheckFindings };
+export const checkCommands = { prepareStoryPointer, moveStoryPointer, parkStoryPointer };
 
 declare module "vitest/browser" {
   interface BrowserCommands {
     prepareStoryPointer: () => Promise<void>;
     moveStoryPointer: (point: { x: number; y: number }) => Promise<void>;
     parkStoryPointer: () => Promise<void>;
-    writeCheckFindings: (findings: unknown) => Promise<void>;
   }
 }

@@ -39,7 +39,7 @@ interface StateDriver {
 
 async function walkStates(driver: StateDriver): Promise<void> {
   const initial = await driver.targets();
-  const visit = async (target: StateTarget, visible: Set<string>, parentHover: StateTarget | null, context: string[]) => {
+  const visit = async (target: StateTarget, visible: Map<string, StateTarget>, parentHover: StateTarget | null, context: string[]) => {
     for (const state of target.focus ? ["hover", "focus"] as const : ["hover"] as const) {
       try {
         const { point, focused } = await driver.prepare(target, state);
@@ -50,8 +50,11 @@ async function walkStates(driver: StateDriver): Promise<void> {
         const changes = await driver.inspect(target, state, context);
         if (changes.revealed) {
           const current = await driver.targets();
-          const newlyVisible = current.filter((candidate) => !visible.has(candidate.ref) && (candidate.focus || candidate.row));
-          const nextVisible = new Set(current.map((candidate) => candidate.ref));
+          const newlyVisible = current.filter((candidate) => {
+            const previous = visible.get(candidate.ref);
+            return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
+          });
+          const nextVisible = new Map(current.map((candidate) => [candidate.ref, candidate]));
           for (const candidate of newlyVisible) {
             await visit(candidate, nextVisible, state === "hover" ? target : parentHover, [...context, `${state} of ${target.element}`]);
           }
@@ -66,7 +69,7 @@ async function walkStates(driver: StateDriver): Promise<void> {
       }
     }
   };
-  const visible = new Set(initial.map((target) => target.ref));
+  const visible = new Map(initial.map((target) => [target.ref, target]));
   for (const target of initial) {
     await visit(target, visible, null, []);
   }
@@ -84,6 +87,7 @@ interface StateLook {
   layout: string;
   paint: string;
   ring: string;
+  attributes: string;
   visible: boolean;
 }
 
@@ -92,7 +96,7 @@ function stateChanges(capture: boolean): StateChanges {
   const looks = new Map<Element, StateLook>();
   const values = (style: CSSStyleDeclaration, names: string[]) => names.map((name) => style.getPropertyValue(name)).join("|");
   const layoutProperties = ["display", "visibility", "opacity", "position", "transform", "overflow-x", "overflow-y", "clip-path", "font", "letter-spacing", "line-height", "white-space", "text-overflow", "-webkit-line-clamp", "box-sizing", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style", "cursor"];
-  const paintProperties = ["color", "background-color", "background-image", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "text-decoration", "text-shadow", "box-shadow", "filter", "backdrop-filter"];
+  const paintProperties = ["color", "background-color", "background-image", "background-position", "background-size", "background-repeat", "background-clip", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "border-radius", "corner-shape", "text-decoration", "text-shadow", "box-shadow", "filter", "backdrop-filter", "object-fit", "object-position", "z-index", "isolation", "mix-blend-mode", "pointer-events"];
   const ringProperties = ["outline", "outline-offset", "box-shadow"];
   for (const el of document.body.querySelectorAll("*")) {
     const style = getComputedStyle(el);
@@ -109,6 +113,7 @@ function stateChanges(capture: boolean): StateChanges {
       layout: [rect.x, rect.y, rect.width, rect.height, text, value, attributes, values(style, layoutProperties), pseudos].join("|"),
       paint: values(style, paintProperties),
       ring: values(style, ringProperties),
+      attributes,
       visible: rect.width > 1 && rect.height > 1 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
     });
   }
@@ -124,7 +129,7 @@ function stateChanges(capture: boolean): StateChanges {
     if (!was || now.layout !== was.layout) changed.layout = true;
     if (!was || now.paint !== was.paint) changed.paint = true;
     if (!was || now.ring !== was.ring) changed.ring = true;
-    if (now.visible && !was?.visible) changed.revealed = true;
+    if (now.visible && (!was?.visible || now.attributes !== was.attributes)) changed.revealed = true;
   }
   delete saved.__ouroCheckLooks;
   delete saved.__ouroCheckAnimations;
