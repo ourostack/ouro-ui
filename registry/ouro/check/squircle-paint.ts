@@ -383,25 +383,24 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
         });
     if (!(element instanceof HTMLElement) || pseudo.content !== '""' || pseudo.position !== "absolute" ||
       effects(pseudo) || pseudo.boxShadow !== "none" || pseudo.outlineStyle !== "none" ||
-      (pseudo.textShadow || "none") !== "none" ||
+      pseudo.textShadow !== "none" ||
       pseudo.borderImageOutset.split(/\s+/).some((value) => parseFloat(value) > 0)) return false;
     const style = getComputedStyle(element);
     if (style.position === "static") return false;
     for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) {
       if (effects(getComputedStyle(ancestor))) return false;
     }
-    const px = (value: string) => /^-?(?:\d+\.?\d*|\.\d+)px$/.test(value) ? parseFloat(value) : null;
+    const px = (value: string) => Number(value.replace(/px$/, "").replace(/^$/, "NaN"));
     const [left, top, width, height, marginLeft, marginTop] =
       [pseudo.left, pseudo.top, pseudo.width, pseudo.height, pseudo.marginLeft, pseudo.marginTop].map(px);
-    if ([left, top, width, height, marginLeft, marginTop].some((value) => value === null)) return false;
     const rect = element.getBoundingClientRect();
     const size = dimensions(element, style);
     if (!size.width || !size.height) return false;
     const scaleX = rect.width / size.width;
     const scaleY = rect.height / size.height;
-    const extra = (values: string[]) => values.reduce((sum, value) => sum + (px(value) ?? 0), 0);
-    const x = rect.left + ((px(style.borderLeftWidth) ?? 0) + left! + marginLeft!) * scaleX;
-    const y = rect.top + ((px(style.borderTopWidth) ?? 0) + top! + marginTop!) * scaleY;
+    const extra = (values: string[]) => values.reduce((sum, value) => sum + px(value), 0);
+    const x = rect.left + (px(style.borderLeftWidth) + left! + marginLeft!) * scaleX;
+    const y = rect.top + (px(style.borderTopWidth) + top! + marginTop!) * scaleY;
     const w = (width! + (pseudo.boxSizing === "border-box" ? 0 : extra([pseudo.paddingLeft, pseudo.paddingRight, pseudo.borderLeftWidth, pseudo.borderRightWidth]))) * scaleX;
     const h = (height! + (pseudo.boxSizing === "border-box" ? 0 : extra([pseudo.paddingTop, pseudo.paddingBottom, pseudo.borderTopWidth, pseudo.borderBottomWidth]))) * scaleY;
     const horizontal = h > 0 && h <= 2 * scaleY && w >= bounds.width / 2 && x < bounds.right && x + w > bounds.left;
@@ -832,7 +831,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 const overrides = underlines.flatMap((source) =>
                   hasInlineStyle(source) && source.style.getPropertyPriority("text-decoration-color") === "important"
                     ? [{
-                        source, style: source.getAttribute("style"), normalized: source.style.cssText,
+                        source, style: source.getAttribute("style")!, normalized: source.style.cssText,
                         color: save(source, "text-decoration-color"),
                         written: save(source, "text-decoration-color"), temporary: "",
                       }]
@@ -850,8 +849,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   document.adoptedStyleSheets = document.adoptedStyleSheets.filter((current) => current !== sheet);
                   for (const override of overrides) {
                     if (override.source.getAttribute("style") === override.temporary) {
-                      if (override.style === null) override.source.removeAttribute("style");
-                      else override.source.setAttribute("style", override.style);
+                      override.source.setAttribute("style", override.style);
                     } else {
                       const current = save(override.source, "text-decoration-color");
                       if (current.value === override.written.value && current.priority === override.written.priority) {

@@ -374,6 +374,50 @@ it("detects a divider that crosses a rounded surface", async () => {
   restore();
 }, paintTimeout);
 
+it.each([
+  ["horizontal", "left:0;top:-12px;width:256px;height:0;padding:0 0 1px"],
+  ["vertical", "left:-50px;top:0;width:0;height:180px;padding:0 0 0 1px"],
+] as const)("separates a content-box %s divider from square paint", async (_direction, geometry) => {
+  const restore = forceSquircleFallback();
+  const { body } = renderDivider();
+  body.classList.add("square");
+  body.removeAttribute("data-ouro-paint-line");
+  body.insertAdjacentHTML("beforeend", `<style>.divider-body::before {
+    ${geometry}; right:auto; box-sizing:content-box; border:0; background:#789;
+  }</style>`);
+  const capture = state.__ouroPaintCapture!;
+  let hidden = 0;
+  state.__ouroPaintCapture = (clip) => {
+    if (getComputedStyle(body, "::before").visibility === "hidden") hidden++;
+    return capture(clip);
+  };
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("article.divider-surface.rounded-ouro-xl");
+  expect(hidden).toBeGreaterThan(0);
+  expect(body.hasAttribute("data-ouro-paint-line")).toBe(false);
+  restore();
+}, paintTimeout);
+
+it.each([
+  ["a static container", "position:static"],
+  ["a transformed container", "transform:translateX(1px)"],
+  ["a zero-size container", "width:0;height:0"],
+] as const)("does not treat a divider in %s as a detached line", async (_description, style) => {
+  const restore = forceSquircleFallback();
+  const { body } = renderDivider();
+  body.classList.add("square");
+  body.style.cssText = style;
+  body.insertAdjacentHTML("beforeend", '<style>.divider-body::before { width:200px; right:auto; }</style>');
+  const capture = state.__ouroPaintCapture!;
+  let hidden = 0;
+  state.__ouroPaintCapture = (clip) => {
+    if (getComputedStyle(body, "::before").visibility === "hidden") hidden++;
+    return capture(clip);
+  };
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("article.divider-surface.rounded-ouro-xl");
+  expect(hidden).toBe(0);
+  restore();
+}, paintTimeout);
+
 function renderUnderlinedMark() {
   const root = render(`<style>
     .underlined-line { width:238.03125px; font:16px/24px Arial, sans-serif; transform:scale(3); transform-origin:top left; }
@@ -401,6 +445,23 @@ it("separates an ancestor's detached underline without hiding square paint", asy
   expect(hidden).toBeGreaterThan(0);
   expect(ancestor.getAttribute("style")).toBe(original);
   expect(ancestor.getAttribute("data-ouro-paint-line")).toBe("existing");
+}, paintTimeout);
+
+it("restores an ordinary detached underline without leaving a marker", async () => {
+  const { ancestor } = renderUnderlinedMark();
+  ancestor.style.cssText = "text-decoration:underline dotted #0066cc 2px;text-underline-offset:4px";
+  ancestor.removeAttribute("data-ouro-paint-line");
+  const original = ancestor.getAttribute("style");
+  const capture = state.__ouroPaintCapture!;
+  let hidden = 0;
+  state.__ouroPaintCapture = (clip) => {
+    if (getComputedStyle(ancestor).textDecorationColor === "rgba(0, 0, 0, 0)") hidden++;
+    return capture(clip);
+  };
+  expect(await findSquirclePaint()).toEqual([]);
+  expect(hidden).toBeGreaterThan(0);
+  expect(ancestor.getAttribute("style")).toBe(original);
+  expect(ancestor.hasAttribute("data-ouro-paint-line")).toBe(false);
 }, paintTimeout);
 
 it("restores a detached underline when a capture changes another style", async () => {
