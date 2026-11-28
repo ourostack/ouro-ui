@@ -62,6 +62,12 @@ test("inside a component the voyage renders, a source file the voyage never impo
   assert.doesNotMatch(css, /\.(test|stories)\.tsx";/);
 });
 
+test("the voyage keeps used shared helpers but scans no unused helper from the same directory", () => {
+  const css = generate();
+  assert.match(css, /@source not "\.\.\/\.\.\/\.\.\/registry\/ouro\/lib\/ouro\/squircle-corners\.ts";/);
+  assert.doesNotMatch(css, /@source not "\.\.\/\.\.\/\.\.\/registry\/ouro\/lib\/ouro\/cn\.ts";/);
+});
+
 test("an import is found however it is written", () => {
   const source = [
     'import { a } from "./a";',

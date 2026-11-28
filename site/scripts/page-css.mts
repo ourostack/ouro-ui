@@ -142,8 +142,9 @@ export function unreached(files: Set<string>): string[] {
     else within(dir);
   }
   for (const dir of children(registry)) {
-    if (dir === components || !statSync(dir).isDirectory()) continue;
+    if (dir === dirname(components) || !statSync(dir).isDirectory()) continue;
     if (!reachedAny(dir)) left.push(dir);
+    else within(dir);
   }
   // The site, folder by folder: a folder the graph partly reaches is followed into.
   const walk = (dir: string) => {
