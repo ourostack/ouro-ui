@@ -95,29 +95,41 @@ test.describe("interaction latency", () => {
 });
 
 test.describe("menu layout probe", () => {
-  for (const [name, css] of [
-    ["baseline", ""],
-    ["without navigation", '[data-ouro="sheet"] nav { display: none !important; }'],
-    ["isolated navigation", '[data-ouro="sheet"] nav { contain: layout; }'],
-    ["offscreen sections", '[data-ouro="sheet"] section[data-site-menu-group] { content-visibility: auto; contain-intrinsic-size: auto 400px; }'],
-  ] as const) {
-    test(`measures ${name}`, async ({ page }) => {
-      await page.setViewportSize(PHONE);
-      await page.goto("docs/button/");
-      await expect(page.locator('[data-ouro="sheet"][hidden] nav [data-site-menu-group]').first()).toBeAttached();
-      if (css) await page.addStyleTag({ content: css });
-      const { samples, factor } = await measure(page, `menu probe ${name}`, {
-        press: () => menuButton(page).click(),
-        setUp: async (index) => {
-          if (index > 0) {
-            await page.keyboard.press("Escape");
-            await expect(page.getByRole("dialog", { name: "Menu" })).toHaveCount(0);
-          }
-          await expect(page.locator('[data-ouro="sheet"][hidden] nav [data-site-menu-group]').first()).toBeAttached();
-        },
+  const inactive = '[data-ouro="sheet"] [data-site-pane][inert] { content-visibility: hidden !important; }';
+  const offscreen = '[data-ouro="sheet"] section[data-site-menu-group] { content-visibility: auto; contain-intrinsic-size: auto 400px; }';
+  for (const path of ["./", "docs/button/"]) {
+    for (const [name, css] of [
+      ["baseline", ""],
+      ["inactive pane", inactive],
+      ["offscreen sections", offscreen],
+      ["both", `${inactive} ${offscreen}`],
+    ] as const) {
+      test(`measures ${name} on /${path === "./" ? "" : path}`, async ({ page }) => {
+        await page.setViewportSize(PHONE);
+        await page.goto(path);
+        await expect(page.locator("html[data-site-ready]")).toBeAttached();
+        if (path === "./") {
+          await page.evaluate(() => document.querySelector("[data-stage]")!.scrollIntoView({ block: "center", behavior: "instant" }));
+          await expect(page.locator("[data-stage]")).toHaveAttribute("data-paced", "");
+          await expect(page.locator(".stage-scene")).toHaveAttribute("data-speed", "half");
+          await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+        }
+        await expect(page.locator('[data-ouro="sheet"][hidden] [data-site-pane][inert] > *').first()).toBeAttached();
+        if (css) await page.addStyleTag({ content: css });
+        const label = `${name} on /${path === "./" ? "" : path}`;
+        const { samples, factor } = await measure(page, `menu probe ${label}`, {
+          press: () => menuButton(page).click(),
+          setUp: async (index) => {
+            if (index > 0) {
+              await page.keyboard.press("Escape");
+              await expect(page.getByRole("dialog", { name: "Menu" })).toHaveCount(0);
+            }
+            await expect(page.locator('[data-ouro="sheet"][hidden] [data-site-pane][inert] > *').first()).toBeAttached();
+          },
+        });
+        const sorted = [...samples].sort((a, b) => a - b);
+        console.log(`MENU-PROBE ${label}: factor=${factor}, median=${sorted[Math.floor(sorted.length / 2)]}, p95=${sorted[Math.ceil(sorted.length * 0.95) - 1]}, samples=${samples.join(",")}`);
       });
-      const sorted = [...samples].sort((a, b) => a - b);
-      console.log(`MENU-PROBE ${name}: factor=${factor}, median=${sorted[Math.floor(sorted.length / 2)]}, p95=${sorted[Math.ceil(sorted.length * 0.95) - 1]}, samples=${samples.join(",")}`);
-    });
+    }
   }
 });
