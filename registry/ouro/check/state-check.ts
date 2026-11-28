@@ -46,7 +46,7 @@ async function walkStates(driver: StateDriver): Promise<void> {
         await driver.finish(target.ref);
         await driver.inspect(target, state, await driver.changes());
       } finally {
-        await driver.park();
+        if (state === "hover") await driver.park();
         await driver.restore();
       }
     }
@@ -106,53 +106,11 @@ function stateChanges(capture: boolean): StateChanges {
 
 function markStateTargets(): StateTarget[] {
   const controls = 'a[href], area[href], button, input:not([type=hidden]), select, textarea, summary, [tabindex], [contenteditable=""], [contenteditable=true], [role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], [role=switch], [role=radio], [role=option], [role=slider]';
-  const rows = 'li, tr, [role=row], [role=listitem], [data-ouro=message], [data-ouro=item], [data-ouro=card], [data-linked], [onmouseenter], [onmouseover]';
-  const candidates = new Set<Element>(document.body.querySelectorAll(`${controls}, ${rows}`));
-  const selectors = new Set<string>();
-  let inaccessible = false;
-  const addSelector = (selector: string) => {
-    if (CSS.supports(`selector(${selector})`)) selectors.add(selector);
-    else inaccessible = true;
-  };
-  const readRules = (rules: CSSRuleList, parent = "") => {
-    for (const rule of rules) {
-      const source = "selectorText" in rule ? String(rule.selectorText) : "";
-      const selector = source ? (source.includes("&") ? source.replaceAll("&", parent || "*") : parent ? `${parent} ${source}` : source) : parent;
-      if (source && /(?<!\\):hover\b/.test(selector)) {
-        for (const part of selector.split(/,(?![^()]*\))/)) {
-          for (const match of part.matchAll(/:where\(([^()]*)\):hover\b/g)) addSelector(match[1]!);
-          const hover = /(?<!\\):hover\b/.exec(part);
-          if (!hover) continue;
-          let prefix = part.slice(0, hover.index).trim();
-          while (/:(?:is|where|has|not)\([^()]*$/.test(prefix)) prefix = prefix.replace(/:(?:is|where|has|not)\([^()]*$/, "");
-          prefix = prefix.replace(/[\s>+~]+$/, "").trim();
-          if (prefix) addSelector(prefix);
-        }
-      }
-      if ("cssRules" in rule) readRules(rule.cssRules as CSSRuleList, selector);
-      if ("styleSheet" in rule && rule.styleSheet instanceof CSSStyleSheet) readRules(rule.styleSheet.cssRules, selector);
-    }
-  };
-  for (const sheet of document.styleSheets) {
-    try {
-      readRules(sheet.cssRules);
-    } catch (error) {
-      if (!(error instanceof DOMException) || error.name !== "SecurityError") throw error;
-      inaccessible = true;
-    }
-  }
-  const allSelectors = [...selectors];
-  for (let i = 0; i < allSelectors.length; i += 100) {
-    for (const el of document.querySelectorAll(allSelectors.slice(i, i + 100).join(","))) {
-      if (el !== document.body && el !== document.documentElement && (el.matches(controls) || el.children.length > 0)) candidates.add(el);
-    }
-  }
-  // When CSSOM cannot expose a stylesheet or selector, include every possible container rather than silently miss a row.
-  if (inaccessible) for (const el of document.body.querySelectorAll("*")) if (el.children.length) candidates.add(el);
   const counter = window as unknown as { __ouroCheckRef?: number };
   const targets: StateTarget[] = [];
-  for (const el of candidates) {
-    if (!(el instanceof HTMLElement) || el.closest('[hidden], [inert], [aria-hidden=true]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+  // A row's reveal can come from an event listener rather than a CSS :hover selector, so its markup does not identify it.
+  for (const el of document.body.querySelectorAll("*")) {
+    if (!(el instanceof HTMLElement || el instanceof SVGElement) || el.closest('[hidden], [inert], [aria-hidden=true]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const box = el.getBoundingClientRect();
     if (box.width <= 1 || box.height <= 1) continue;
     counter.__ouroCheckRef = (counter.__ouroCheckRef ?? 0) + 1;
@@ -185,7 +143,7 @@ function rememberState(): void {
 }
 
 function statePoint(ref: string): { x: number; y: number } | null {
-  const el = document.querySelector<HTMLElement>(`[data-ouro-check-ref~="${ref}"]`);
+  const el = document.querySelector<HTMLElement | SVGElement>(`[data-ouro-check-ref~="${ref}"]`);
   if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
   el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
   const box = el.getBoundingClientRect();
@@ -199,7 +157,7 @@ function statePoint(ref: string): { x: number; y: number } | null {
 }
 
 function focusState(ref: string): boolean {
-  const el = document.querySelector<HTMLElement>(`[data-ouro-check-ref~="${ref}"]`);
+  const el = document.querySelector<HTMLElement | SVGElement>(`[data-ouro-check-ref~="${ref}"]`);
   if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
   el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
   document.documentElement.setAttribute("data-ouro-modality", "keyboard");

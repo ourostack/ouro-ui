@@ -199,6 +199,26 @@ describe("Ouro check's design rules", () => {
     assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /focus/i.test(`${finding.element} ${finding.detail}`) && /Choice 70/.test(`${finding.element} ${finding.detail}`)));
   });
 
+  test("clearance checks a row whose pointer handler reveals the spilling time", async () => {
+    const markup = `
+      <h1>Messages</h1>
+      <div id="mouse-row" style="display:flex;align-items:center">
+        <span id="time" style="display:none;width:32px;white-space:nowrap;font:12px/20px monospace">10:45 am</span>
+        <button style="margin-left:4px;background:#ddd">A message</button>
+      </div>
+      <script>
+        const row = document.querySelector("#mouse-row"), time = document.querySelector("#time");
+        row.addEventListener("mouseenter", () => { time.style.display = "block"; });
+        row.addEventListener("mouseleave", () => { time.style.display = "none"; });
+      </script>`;
+    const folder = site("clearance-pointer-row", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-pointer-row"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /hover of div#mouse-row/.test(finding.state ?? "") && /time/.test(finding.element)));
+  });
+
   test("reports an inset framed surface with the surface-token fix at both sizes and themes", async () => {
     const markup = (fixed: boolean) => `
       <div style="width:340px;height:200px;padding:24px;overflow:hidden;border:1px solid var(--line);background:var(--shell)">

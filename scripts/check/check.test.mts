@@ -79,14 +79,14 @@ describe("Ouro check", () => {
     assert.match(swap.taker.first, /^<(button|a)\b/);
     assert.match(swap.taker.rest, /^<(button|a)\b/);
     assert.ok(swap.gone.rest === null || /^<(button|a)\b/.test(swap.gone.rest));
-    assert.equal(result.shots.length, 147 * 2);
+    assert.equal(result.shots.length, 149 * 2);
     const report = JSON.parse(readFileSync(join(out, "report.json"), "utf8")) as Report;
-    assert.equal(report.pages.length, 147);
+    assert.equal(report.pages.length, 149);
     // report.json says what it scanned, so a run that reached nothing reads differently from one with no findings
     // (#3864): every page, size and theme the sweep swept, with the elements and rules each visit read.
-    assert.deepEqual(report.scanned, { pages: 147, sizes: 2, themes: 1, visits: 147 * 2, ready: 147 * 2, elements: report.shots.reduce((sum, s) => sum + s.elements, 0), rules: report.shots.reduce((sum, s) => sum + s.rules, 0) });
+    assert.deepEqual(report.scanned, { pages: 149, sizes: 2, themes: 1, visits: 149 * 2, ready: 149 * 2, elements: report.shots.reduce((sum, s) => sum + s.elements, 0), rules: report.shots.reduce((sum, s) => sum + s.rules, 0) });
     assert.ok(report.scanned!.elements > 0 && report.scanned!.rules > 0);
-    assert.match(readFileSync(join(out, "summary.md"), "utf8"), /^### Ouro check: 147 pages at 2 sizes, light, density 2 \(1 above 3072px wide\)$/m);
+    assert.match(readFileSync(join(out, "summary.md"), "utf8"), /^### Ouro check: 149 pages at 2 sizes, light, density 2 \(1 above 3072px wide\)$/m);
     for (const ref of report.pages) assert.ok(existsSync(join(out, "sheets", `${ref.name}.png`)), ref.name);
     for (const f of result.findings.filter((f) => f.closeUp)) {
       assert.ok(existsSync(join(out, f.closeUp!)) && existsSync(join(out, f.closeUp!.replace(/\.png$/, "-raw.png"))), f.closeUp);
