@@ -1076,6 +1076,25 @@ it("detects a low-contrast square and a descendant outline beyond the surface", 
   expect(await findSquirclePaint()).toHaveLength(1);
 }, paintTimeout);
 
+it("distinguishes a clipped low-contrast fractional corner from a square fill", async () => {
+  const root = render(`<div class="surface" style="position:absolute;left:32px;top:32px;width:160px;height:120.65625px;border-radius:25.2px;corner-shape:squircle;overflow:clip">
+    <div style="position:absolute;inset:0;background:#030303"></div>
+  </div>`);
+  root.style.cssText = "position:fixed;left:8.375px;top:8.375px;width:224px;height:185px;background:#000";
+  const surface = root.querySelector<HTMLElement>(".surface")!;
+  if (!CSS.supports("corner-shape", "squircle")) {
+    for (const corner of ["tl", "tr", "br", "bl"]) surface.style.setProperty(`--sq-${corner}`, "25.2px");
+    surface.style.clipPath = "inset(0 round 25.2px)";
+  }
+  expect(await findSquirclePaint()).toEqual([]);
+  surface.style.overflow = "visible";
+  surface.style.clipPath = "none";
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
+  surface.style.background = "#000";
+  surface.innerHTML = '<div style="position:absolute;left:0;top:0;width:1px;height:1px;background:#fff"></div>';
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
+}, paintTimeout);
+
 it("detects alpha-only paint against a transparent background", async () => {
   render('<div style="position:relative;width:160px;height:120px;border-radius:28px;corner-shape:squircle"><div style="position:absolute;inset:0;background:#000"></div></div>');
   const image = (painted: boolean, clip: PaintClip) => {

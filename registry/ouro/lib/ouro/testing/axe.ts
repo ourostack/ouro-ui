@@ -503,11 +503,16 @@ async function tabReaches(targets: HTMLElement[]): Promise<HTMLElement[]> {
   };
   document.addEventListener("focusin", watch);
   try {
+    const visited = new Set<Element | null>();
     for (let press = 0; press < stops + 2; press++) {
       await pressTab();
       // A person's next press comes frames later, and a focus trap may send focus back on the next
       // frame (Base UI's does in WebKit): pressing sooner would tab past the trap and out of the page.
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      // Focus that lands where it has landed before has been all the way around: the presses
+      // that follow would go the same way, so the walk ends there instead of pressing on to the count.
+      if (visited.has(document.activeElement)) break;
+      visited.add(document.activeElement);
     }
   } finally {
     document.removeEventListener("focusin", watch);
