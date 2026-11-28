@@ -49,6 +49,28 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("finds a separate label crossing a control inside an ordinary group", () => {
+    render(`
+      <div role="group" style="position:relative;width:200px;height:40px">
+        <span id="group-label" style="font:12px monospace;white-space:nowrap">10:45 am</span>
+        <button id="group-button" style="position:absolute;left:45px;top:0;width:100px;height:32px;background:gray">Message</button>
+      </div>`);
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/group-label.*group-button/), detail: expect.stringMatching(/overlaps/) }),
+    ]));
+  });
+
+  it("finds two surfaces too close inside an ordinary group", () => {
+    render(`
+      <div role="group" style="display:flex;gap:1px">
+        <div id="group-first-surface" style="width:40px;height:40px;background:gray"></div>
+        <div id="group-second-surface" style="width:40px;height:40px;background:gray"></div>
+      </div>`);
+    expect(findLayoutIssues({ clearance: true })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: "clearance", element: expect.stringMatching(/group-first-surface.*group-second-surface/), detail: expect.stringMatching(/1px apart/) }),
+    ]));
+  });
+
   it("finds text across the focused control's outline, including its offset", () => {
     const page = render(`
       <div style="display:flex;align-items:center">
@@ -157,7 +179,7 @@ describe("Ouro check clearance", () => {
         <svg id="first-picture" style="position:absolute;left:0" width="32" height="32"></svg>
         <svg id="second-picture" style="position:absolute;left:24px" width="32" height="32"></svg>
       </div>
-      <div role="group" style="position:relative;width:100px;height:40px">
+      <div data-ouro="avatar-group" style="position:relative;width:100px;height:40px">
         <svg id="group-first" style="position:absolute;left:0" width="32" height="32"></svg>
         <svg id="group-second" style="position:absolute;left:24px" width="32" height="32"></svg>
       </div>`);
