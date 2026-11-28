@@ -59,6 +59,7 @@ test("the voyage's Tailwind build leaves out what the voyage never renders, and 
   assert.match(css, /@source not "\.\.\/docs\/markdown\.tsx";/);
   assert.match(css, /@source not "\.\.\/pages\/docs\.tsx";/);
   assert.match(css, /@source not "\.\.\/\.\.\/\.\.\/registry\/ouro\/components\/ouro\/accordion";/);
+  assert.match(css, /@source not "\.\.\/\.\.\/\.\.\/registry\/ouro\/components\/ouro\/sidebar";/);
   // What the voyage renders: its own modules, and the components it imports, through the islands too.
   assert.doesNotMatch(css, /"\.\.\/voyage"|"\.\.\/pages\/voyage\.tsx"/);
   for (const name of ["button", "menu", "reorderable", "toast", "inspector"]) assert.doesNotMatch(css, new RegExp(`components/ouro/${name}";`), name);
@@ -86,16 +87,20 @@ test("the voyage combines its theme styles after the base in one stylesheet", ()
   assert.doesNotMatch(read("site/src/pages/voyage.tsx"), /import "\.\.\/themes\/(?:presets\.generated|by-preset)\.css"/);
 });
 
-test("an import is found however it is written", () => {
+test("the source graph follows runtime imports but not type-only imports", () => {
   const source = [
     'import { a } from "./a";',
     'import type { B } from "./b";',
     'import "./c.css";',
     'export { d } from "./d";',
+    'export type { E } from "./types";',
+    'import { type F } from "./possibly-side-effectful";',
     "import {\n  e,\n  f,\n} from '@/registry/e';",
     'const g = lazy(() => import("./g"));',
+    'const text = \'import "./not-a-module"\';',
+    '// import "./not-a-comment"',
   ].join("\n");
-  assert.deepEqual(specifiers(source).sort(), ["./a", "./b", "./c.css", "./d", "./g", "@/registry/e"]);
+  assert.deepEqual(specifiers(source).sort(), ["./a", "./c.css", "./d", "./g", "./possibly-side-effectful", "@/registry/e"]);
 });
 
 test("glob imports find a typed loader's single path and an array of paths", () => {
