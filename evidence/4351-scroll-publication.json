@@ -38,5 +38,16 @@
     "cause": "Unestablished; retained without waiver",
     "unchangedRetries": 0
   },
+  "coverageAfter": {
+    "commands": [
+      "RAYON_NUM_THREADS=2 nice -n 19 pnpm exec vitest run registry/ouro/components/ouro/conversation-list/conversation-list.windowing.test.tsx --project ouro-webkit --browser.headless -t 'fills the scrolled view|fills a restored view|forces no layout while'",
+      "RAYON_NUM_THREADS=2 nice -n 19 pnpm exec vitest run registry/ouro/components/ouro/conversation-list/conversation-list.windowing.test.tsx --project ouro-chromium --browser.headless -t 'fills the scrolled view|fills a restored view|forces no layout while'"
+    ],
+    "webkitPassed": 4,
+    "chromiumPassed": 4,
+    "skippedPerProject": 53,
+    "totalPerProject": 57,
+    "scope": "Selected publication and read-free mount controls, with viewport-edge coverage assertions"
+  },
   "nativeLaunchMeasured": false
 }

@@ -83,8 +83,9 @@ const visibleRows = (pane: HTMLElement) => {
   return [...pane.querySelectorAll<HTMLElement>('[data-ouro-part="row"]')]
     .flatMap((row) => {
       const box = row.getBoundingClientRect();
+      const slot = row.parentElement!.getBoundingClientRect();
       return box.height > 0 && box.bottom > view.top && box.top < view.bottom
-        ? [{ id: titleOf(row), top: box.top, bottom: box.bottom }]
+        ? [{ id: titleOf(row), top: box.top, bottom: box.bottom, slotTop: slot.top, slotBottom: slot.bottom }]
         : [];
     });
 };
@@ -147,6 +148,9 @@ describe("ConversationList windowing", () => {
     expect(first.trusted).toBe(true);
     expect(first.top).toBeGreaterThan(0);
     expect(first.rows.length).toBeGreaterThan(0);
+    const viewport = view.pane.getBoundingClientRect();
+    expect(first.rows[0]!.slotTop).toBeLessThanOrEqual(viewport.top);
+    expect(first.rows.at(-1)!.slotBottom).toBeGreaterThanOrEqual(viewport.bottom);
     await frames();
     expect(first.top).toBe(view.pane.scrollTop);
     expect(first.rows).toEqual(visibleRows(view.pane));
@@ -170,6 +174,9 @@ describe("ConversationList windowing", () => {
     });
     expect(first.top).toBeGreaterThan(0);
     expect(first.rows.length).toBeGreaterThan(0);
+    const viewport = pane.getBoundingClientRect();
+    expect(first.rows[0]!.slotTop).toBeLessThanOrEqual(viewport.top);
+    expect(first.rows.at(-1)!.slotBottom).toBeGreaterThanOrEqual(viewport.bottom);
     await frames();
     expect(first.top).toBe(pane.scrollTop);
     expect(first.rows).toEqual(visibleRows(pane));
