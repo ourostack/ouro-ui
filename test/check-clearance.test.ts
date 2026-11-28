@@ -221,6 +221,22 @@ describe("Ouro check clearance", () => {
     expect(issues.filter((issue) => /group-first.*group-second/.test(issue.element))).toEqual([]);
   });
 
+  it("keeps the hairline between one group avatar's picture slices without hiding neighboring avatars", () => {
+    render(`
+      <div style="display:flex;gap:1px">
+        <div data-ouro="avatar" data-shape="group" style="display:flex;gap:1px">
+          <span id="avatar-slice-a" style="display:block;width:20px;height:20px;background:gray"><img id="avatar-image-a" alt="" style="display:block;width:20px;height:20px"></span>
+          <span id="avatar-slice-b" style="display:block;width:20px;height:20px;background:gray"><img id="avatar-image-b" alt="" style="display:block;width:20px;height:20px"></span>
+        </div>
+        <div id="next-avatar" data-ouro="avatar" style="width:20px;height:20px;background:gray"></div>
+      </div>`);
+    const issues = [...clearance(), ...findLayoutIssues({ clearance: true })].filter((issue) => issue.rule === "clearance");
+    expect(issues.filter((issue) => /avatar-(slice|image)-a/.test(issue.element) && /avatar-(slice|image)-b/.test(issue.element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/avatar-slice-b.*next-avatar/), detail: expect.stringMatching(/1px apart/) }),
+    ]));
+  });
+
   it.each([
     ["shadow", "box-shadow:0 0 0 4px blue", ""],
     ["pseudo-element", "", '<style>.pseudo-ring:focus-visible::after{content:"";position:absolute;inset:-4px;border:2px solid blue;pointer-events:none}</style>'],

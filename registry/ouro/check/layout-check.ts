@@ -306,10 +306,12 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     const group = a.closest(groups);
     return Boolean(group) && group === b.closest(groups);
   };
-  const joinedGroups = '[role=tablist], [data-ouro="toggle-group"], [data-ouro="button-group"], [data-ouro="segmented-control"], [data-ouro="tabs"], [data-ouro="pagination"], [data-ouro="otp-field"], [data-ouro="avatar-group"]';
+  const joinedGroups = '[role=tablist], [data-ouro="toggle-group"], [data-ouro="button-group"], [data-ouro="segmented-control"], [data-ouro="tabs"], [data-ouro="pagination"], [data-ouro="otp-field"], [data-ouro="avatar-group"], [data-ouro="avatar"][data-shape="group"]';
   const sameJoinedGroup = (a: Element, b: Element) => {
-    const group = a.closest(joinedGroups);
-    return Boolean(group) && group === b.closest(joinedGroups);
+    for (let group = a.closest(joinedGroups); group; group = group.parentElement?.closest(joinedGroups) ?? null) {
+      if (group.contains(b)) return true;
+    }
+    return false;
   };
   const nearSurfaces = surfaces.filter((el) => {
     const r = rects.get(el)!;

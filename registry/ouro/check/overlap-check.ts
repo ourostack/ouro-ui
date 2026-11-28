@@ -279,7 +279,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         if (!intentional && clipped > 1) addClearance(item.el, null, "clip", `text is clipped by ${Math.round(clipped * 10) / 10}px; increase its clipping box or fit the text`);
         else if (!intentional && spill > 1) addClearance(item.el, null, "spill", `text paints ${Math.round(spill * 10) / 10}px outside its box; increase the box or fit the text`);
       }
-      const groups = '[role=tablist], [data-ouro="toggle-group"], [data-ouro="button-group"], [data-ouro="segmented-control"], [data-ouro="tabs"], [data-ouro="pagination"], [data-ouro="otp-field"], [data-ouro="avatar-group"]';
+      const groups = '[role=tablist], [data-ouro="toggle-group"], [data-ouro="button-group"], [data-ouro="segmented-control"], [data-ouro="tabs"], [data-ouro="pagination"], [data-ouro="otp-field"], [data-ouro="avatar-group"], [data-ouro="avatar"][data-shape="group"]';
       if (!focusOnly) for (let i = 0; i < items.length; i++) {
         for (let j = i + 1; j < items.length; j++) {
           const a = items[i]!;
@@ -287,10 +287,13 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           if (a.rect.right <= a.rect.left || a.rect.bottom <= a.rect.top || b.rect.right <= b.rect.left || b.rect.bottom <= b.rect.top) continue;
           if (a.rect.right + minimum <= b.rect.left || b.rect.right + minimum <= a.rect.left || a.rect.bottom + minimum <= b.rect.top || b.rect.bottom + minimum <= a.rect.top) continue;
           if (related(a.el, b.el) || sameProse(a, b) || a.cover !== b.cover) continue;
-          const group = a.el.closest(groups);
-          if (group && group === b.el.closest(groups) &&
-            ((a.kind === "surface" && b.kind === "surface") ||
-              (group.matches('[data-ouro="avatar-group"]') && a.kind === "image" && b.kind === "image"))) continue;
+          let joined = false;
+          for (let group = a.el.closest(groups); group; group = group.parentElement?.closest(groups) ?? null) {
+            if (!group.contains(b.el)) continue;
+            if ((a.kind === "surface" && b.kind === "surface") ||
+              (group.matches('[data-ouro="avatar-group"], [data-ouro="avatar"][data-shape="group"]') && a.kind !== "text" && b.kind !== "text")) joined = true;
+          }
+          if (joined) continue;
           const x = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
           const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
           if (a.kind === "surface" && b.kind === "surface" && (x <= 0 || h <= 0) &&
