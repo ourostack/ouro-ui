@@ -202,7 +202,7 @@ describe("SegmentedControl", () => {
     );
     segments[0]!.focus();
     await userEvent.keyboard("{ArrowUp}");
-    host.querySelector("button:not([data-ouro-segment])")!.focus();
+    host.querySelector<HTMLButtonElement>("button:not([data-ouro-segment])")!.focus();
     segments[1]!.focus();
     expect(document.activeElement).toBe(segments[1]);
     expect(segments[0]!.getAttribute("aria-checked")).toBe("true");
