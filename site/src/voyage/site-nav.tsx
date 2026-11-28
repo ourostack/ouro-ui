@@ -386,9 +386,13 @@ function Crossfade({ shown, panes }: { shown: string; panes: ReadonlyArray<{ id:
             data-site-pane={pane.id}
             inert={!on}
             aria-hidden={on ? undefined : true}
-            style={on ? undefined : { maxHeight: height }}
+            style={{
+              maxHeight: on ? undefined : height,
+              transitionProperty: "opacity, visibility, content-visibility",
+              transitionBehavior: "allow-discrete",
+            }}
             className={cn(
-              "absolute inset-x-0 top-0 transition-[opacity,visibility,content-visibility] duration-(--ouro-duration-base) ease-(--ouro-ease-out) supports-[transition-behavior:allow-discrete]:[transition-behavior:allow-discrete]",
+              "absolute inset-x-0 top-0 duration-(--ouro-duration-base) ease-(--ouro-ease-out)",
               on ? "opacity-100" : "pointer-events-none invisible overflow-hidden opacity-0 supports-[transition-behavior:allow-discrete]:[content-visibility:hidden]",
             )}
           >
@@ -404,7 +408,12 @@ function Crossfade({ shown, panes }: { shown: string; panes: ReadonlyArray<{ id:
 function PhoneSection({ page, current, afterCurrent = false, children }: { page: NavPage; current: string; afterCurrent?: boolean; children: ReactNode }): JSX.Element {
   const id = useId();
   return (
-    <section aria-labelledby={id} className={cn("grid gap-1", afterCurrent && "[content-visibility:auto] [contain-intrinsic-size:auto_400px]")} data-site-menu-group="">
+    <section
+      aria-labelledby={id}
+      className="grid gap-1"
+      style={afterCurrent ? { contentVisibility: "auto", containIntrinsicSize: "auto 400px" } : undefined}
+      data-site-menu-group=""
+    >
       <h2 id={id} className="m-0">
         <NavLink page={page} current={current} size="lg" hint={false} />
       </h2>

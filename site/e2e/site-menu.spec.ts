@@ -209,7 +209,7 @@ test("the phone menu skips an inactive pane without cutting its crossfade short"
   }
   await outgoing.evaluate((element) => {
     element.addEventListener("transitionrun", (event) => {
-      if (event.propertyName !== "opacity") return;
+      if (!(event instanceof TransitionEvent) || event.propertyName !== "opacity") return;
       const animation = element.getAnimations().find((item) => item instanceof CSSTransition && item.transitionProperty === "opacity");
       if (!animation) return;
       animation.pause();
