@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref, type RefObject } from "react";
 import { AgentChangeScope, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
@@ -55,7 +55,7 @@ interface ReceiptLineProps {
   undoLabel: string;
   message: AgentChangeOwnProps["message"];
   onClose: AgentChangeOwnProps["onClose"];
-  receiptRef: Ref<HTMLDivElement>;
+  receiptRef: RefObject<HTMLDivElement | null>;
 }
 
 interface ScrollQueue {
@@ -68,11 +68,24 @@ interface ScrollQueue {
   reduced: boolean;
 }
 
+function scrollParent(target: HTMLElement): HTMLElement {
+  for (let node = target.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node);
+    if ((overflowY === "auto" || overflowY === "scroll" || overflowY === "hidden") && node.scrollHeight > node.clientHeight) return node;
+  }
+  return document.documentElement;
+}
+
 function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
+  const scroller = scrollParent(target);
+  const sharesScroller = scroller.contains(queue.receipt);
+  const receiptHeight = sharesScroller ? queue.receipt.offsetHeight : 0;
+  const fits = target.getBoundingClientRect().height + receiptHeight <= scroller.clientHeight;
+  // When both cannot fit, let the line scroll away rather than cover the setting's change.
+  queue.receipt.style.position = sharesScroller && !fits ? "static" : "";
   const previous = target.style.scrollMarginBlockStart;
   const margin = getComputedStyle(target).scrollMarginBlockStart;
-  // The sticky receipt covers part of the scrollport even when the target is "in view".
-  target.style.scrollMarginBlockStart = `max(${margin}, ${queue.receipt.offsetHeight}px)`;
+  target.style.scrollMarginBlockStart = `max(${margin}, ${fits ? receiptHeight : 0}px)`;
   try {
     target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: queue.reduced ? "instant" : "smooth" });
   } finally {
@@ -100,6 +113,9 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
   const text = proposed && typeof change.reason === "string" ? (accepted ? change.acceptedSummary ?? "Turned on by you" : change.reason) : change.summary;
   const detail = proposed && accepted ? (change.acceptedSummary === undefined ? change.summary : null) : change.by;
   const announcement = detail === null ? text : `${text} · ${detail}`;
+  useEffect(() => {
+    if (receiptRef.current) receiptRef.current.style.position = "";
+  }, [receiptRef, token]);
   useDevWarnings(
     "AgentChange",
     process.env.NODE_ENV !== "production"
@@ -117,7 +133,7 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
   return (
     <div ref={ref} className="sticky top-0 z-10 flex min-h-ouro-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-background text-sm text-foreground">
       <span className="min-w-0 [overflow-wrap:anywhere]">
-        {text}{detail !== null && <> <span className="text-muted-foreground">· {detail}</span></>}
+        {text}{detail !== null && <> <span className="text-muted-foreground">·{"\u00a0"}{detail}</span></>}
       </span>
       <span className="flex flex-wrap items-center gap-x-3">
         {onUndo && (!proposed || accepted) && <Button variant="plain" size="inline" data-ouro-control="agent-change" data-ouro-part="undo" onClick={onUndo}>{undoLabel}</Button>}
@@ -145,6 +161,9 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
  * Pass the receipt and its current `after` values together. If a target changes again, or a
  * proposal changes without `personChanged`, `onDismiss` clears the stale receipt.
  *
+ * When the line and setting cannot both fit in their scrollport, the line scrolls away to
+ * leave the setting as much room as possible.
+ *
  * Use `Alert` instead for a message that does not point to a setting.
  *
  * @group Feedback
@@ -158,6 +177,7 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
  *   </AgentChangeTarget>
  * </AgentChange>
  * @claim "Without `targets`, changed mode picks unequal values using `Object.is`, and proposed mode highlights every wrapped target." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > selects unequal values when a changed receipt omits target names) verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > identifies unlisted proposals even when their before and current values are equal)
+ * @claim "When the line and setting cannot both fit in their scrollport, the line scrolls away to leave the setting as much room as possible." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > waits for a scrolling setting to be fully visible before showing its new value)
  */
 export function AgentChange(props: AgentChangeProps): JSX.Element {
   const { change, onDismiss, onUndo, dismissLabel = "Dismiss", undoLabel = "Undo", children, className, ref, message, onClose, ...rest } = props;
