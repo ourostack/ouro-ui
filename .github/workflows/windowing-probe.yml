@@ -13,11 +13,8 @@ jobs:
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
-    strategy:
-      max-parallel: 2
-      fail-fast: false
-      matrix:
-        engine: [chromium, webkit]
+    env:
+      OURO_CI_STEP_BUDGET_MS: "900000"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,11 +30,11 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          pnpm exec vitest run test/check-corners-in-page.test.ts --project ouro-${{ matrix.engine }} --browser.headless 2>&1 | tee fractional.log
+          pnpm exec vitest run --coverage --shard=5/11 2>&1 | tee fractional.log
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fractional-${{ matrix.engine }}
+          name: fractional-original-shard
           path: fractional.log
           if-no-files-found: error
           retention-days: 7
