@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { URL } from "node:url";
-import { generate, generateDocsShell, specifiers } from "./page-css.mts";
+import { generate, generateDocsFull, generateDocsShell, globSpecifiers, specifiers } from "./page-css.mts";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
@@ -30,6 +30,16 @@ test("the site's stylesheet scans no file a page never renders: tests, type test
 
 test("the docs' shell sources are current: run node site/scripts/page-css.mts when this fails", () => {
   assert.equal(read("site/src/docs/shell-sources.generated.css"), generateDocsShell());
+});
+
+test("the full docs' CSS sources are current and keep glob-loaded demos, but leave out unrelated pages", () => {
+  const css = generateDocsFull();
+  assert.equal(read("site/src/docs/full-sources.generated.css"), css);
+  assert.match(css, /@source not "\.\.\/apple";/);
+  assert.match(css, /@source not "\.\.\/voyage\/chapters";/);
+  assert.doesNotMatch(css, /@source not "demos(?:\/[^"]*)?";/);
+  assert.doesNotMatch(css, /@source not "(?:chat|call|calendar)-demo\.tsx";/);
+  for (const name of ["accordion", "porthole"]) assert.doesNotMatch(css, new RegExp(`components/ouro/${name}";`), name);
 });
 
 test("the docs' shell leaves out the demos and the components only a demo renders, and keeps the shell's own", () => {
@@ -71,4 +81,13 @@ test("an import is found however it is written", () => {
     'const g = lazy(() => import("./g"));',
   ].join("\n");
   assert.deepEqual(specifiers(source).sort(), ["./a", "./b", "./c.css", "./d", "./g", "@/registry/e"]);
+});
+
+test("glob imports find a typed loader's single path and an array of paths", () => {
+  const source = [
+    'const demos = import.meta.glob<{ default: () => JSX.Element; named: unknown }>("./demos/*.demo.tsx");',
+    'const pages = import.meta.glob(["./a.tsx", `./b.tsx`, "!./skip.test.tsx"]);',
+  ].join("\n");
+  assert.deepEqual(globSpecifiers(source), ["./demos/*.demo.tsx", "./a.tsx", "./b.tsx", "!./skip.test.tsx"]);
+  assert.throws(() => globSpecifiers("import.meta.glob(path)"), /must name literal paths/);
 });

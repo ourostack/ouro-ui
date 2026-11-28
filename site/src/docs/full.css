@@ -4,3 +4,4 @@
  * demo page (?name= picks one of them). Every other docs page links shell.css instead.
  */
 @import "../styles.css";
+@import "./full-sources.generated.css";
