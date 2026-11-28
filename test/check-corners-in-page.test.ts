@@ -159,8 +159,15 @@ it("keeps a neighbor in the gap between wrapped inline fragments", async () => {
   const fragments = code.getClientRects();
   expect(fragments.length).toBe(2);
   expect(await findSquirclePaint()).toEqual([]);
+  const height = code.getBoundingClientRect().height;
+  const lower = Math.floor(height);
+  Object.defineProperty(code, "offsetHeight", {
+    configurable: true,
+    value: height - lower > lower + 1 - height ? lower : lower + 1,
+  });
   const bounds = line.getBoundingClientRect();
   neighbor.style.cssText = `left:${fragments[0]!.left - bounds.left}px;top:${fragments[0]!.top - bounds.top}px;width:8px;height:8px`;
+  expect(document.elementFromPoint(fragments[0]!.left + 1, fragments[0]!.top + 1)).toBe(neighbor);
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("code");
 }, paintTimeout);
 
