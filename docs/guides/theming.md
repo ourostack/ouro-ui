@@ -49,6 +49,8 @@ Headings are set a little tighter at each larger size, which suits a sans-serif.
 
 Use `rounded-ouro-inner` for a frame inside another: it subtracts the inset from the outer radius, stopping at zero.[^nested-corners] Set `--ouro-fr` to the outer frame's radius and `--ouro-fi` to its padding plus border.
 
+Choose an outer radius comfortably larger than the inset to keep the inner corner visibly rounded; when the inset reaches the radius, the inner corner is square.[^nested-corners]
+
 ```html
 <div class="frame"><div class="rounded-ouro-inner">Inside</div></div>
 ```
