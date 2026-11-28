@@ -2221,16 +2221,63 @@ const box = (element: Element) => element.getBoundingClientRect();
 
 
 describe("Message actions", () => {
+  it("keeps each focused action's outline inside its raised bar", async () => {
+    const { host, message } = await render(
+      <>
+        <button type="button">Before</button>
+        <Message variant="chat" role="assistant" name="Friend" actions={actionsFor([])} menu={menu}>
+          Hello!
+        </Message>
+      </>,
+    );
+    const bar = barOf(message);
+    await act(async () => page.getByRole("button", { name: "Before" }).element().focus());
+    await pressTab();
+    for (const spacing of ["0.25rem", "0.2rem"]) {
+      host.style.setProperty("--spacing", spacing);
+      const buttons = [...bar.querySelectorAll<HTMLElement>("button")];
+      for (const [index, button] of buttons.entries()) {
+        expect(document.activeElement).toBe(button);
+        const style = getComputedStyle(button);
+        expect(style.outlineStyle).toBe("solid");
+        const outset = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        const outer = box(bar);
+        const inner = box(button);
+        expect(inner.top - outset).toBeGreaterThanOrEqual(outer.top);
+        expect(inner.bottom + outset).toBeLessThanOrEqual(outer.bottom);
+        expect(inner.left - outset).toBeGreaterThanOrEqual(outer.left);
+        expect(inner.right + outset).toBeLessThanOrEqual(outer.right);
+        if (index > 0) expect(inner.left - outset).toBeGreaterThanOrEqual(box(buttons[index - 1]!).right);
+        if (index < buttons.length - 1) expect(inner.right + outset).toBeLessThanOrEqual(box(buttons[index + 1]!).left);
+        await userEvent.keyboard("{ArrowRight}");
+      }
+    }
+  });
+
   // The bar beside the bubble sits level with its top, so a one-line bubble's row keeps the bar's height (#3617); a
   // row with no bar keeps no such room.
   it("keeps a row beside the bubble as tall as its action bar, and a row with no bar as tall as what it holds", async () => {
     const rowOf = (message: HTMLElement) => message.querySelector<HTMLElement>("[data-ouro-message-body] > .box-border")!;
-    const { message } = await render(
+    const { host, message } = await render(
       <Message variant="chat" role="assistant" name="Mara Quill" actionsPlacement="beside" actions={[{ key: "like", label: "Like", icon: "👍", onClick: () => {} }]}>
         Hi
       </Message>,
     );
-    expect(Number.parseFloat(getComputedStyle(rowOf(message)).minHeight)).toBeGreaterThanOrEqual(36);
+    try {
+      for (const [width, height] of [[390, 844], [1280, 800]] as const) {
+        await page.viewport(width, height);
+        for (const spacing of ["0.25rem", "0.2rem"]) {
+          host.style.setProperty("--spacing", spacing);
+          for (const forcedColors of ["none", "active"] as const) {
+            await commands.emulateMedia({ forcedColors });
+            expect(box(rowOf(message)).height).toBeGreaterThanOrEqual(box(barOf(message)).height);
+          }
+        }
+      }
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
+      await page.viewport(390, 844);
+    }
     const { message: bare } = await render(<Message variant="chat" role="assistant" name="Mara Quill" actionsPlacement="beside" attachments={<Attachment name="menu.pdf" />} />);
     expect(getComputedStyle(rowOf(bare)).minHeight).toMatch(/^(0px|auto)$/);
     // A bar in the corner sits over the bubble, not beside it, so its row keeps no bar-sized room either.

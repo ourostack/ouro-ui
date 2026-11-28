@@ -152,7 +152,7 @@ describe("standard shadow and font tokens", () => {
     return [popup, ...popup.querySelectorAll("*")].find((element) => getComputedStyle(element).boxShadow !== "none") ?? null;
   }
 
-  const cases: Array<{ id: string; token: ShadowToken; find: (host: HTMLElement, id: string) => Promise<Element | null>; width?: number }> = [
+  const cases: Array<{ id: string; token: ShadowToken; find: (host: HTMLElement, id: string) => Promise<Element | null>; width?: number; pseudo?: "::before" }> = [
     { id: "Menu/Playground", token: "--shadow-lg", find: (host, id) => open(id, host) },
     { id: "Menu/Playground", token: "--ouro-shadow-sheet-bottom", width: 390, find: (host, id) => open(id, host) },
     { id: "Select/Playground", token: "--shadow-lg", find: (host, id) => open(id, host) },
@@ -161,7 +161,7 @@ describe("standard shadow and font tokens", () => {
     { id: "Popover/Playground", token: "--shadow-lg", find: (host, id) => open(id, host) },
     { id: "Dialog/Playground", token: "--shadow-xl", find: (host, id) => open(id, host) },
     { id: "Slider/Playground", token: "--shadow-sm", find: async (host) => host.querySelector("[data-ouro-slider-thumb]") },
-    { id: "SegmentedControl/Playground", token: "--shadow-sm", find: async (host) => host.querySelector("[data-ouro-segment-thumb]") },
+    { id: "SegmentedControl/Playground", token: "--shadow-sm", find: async (host) => host.querySelector("[data-ouro-segment-thumb]"), pseudo: "::before" },
     { id: "Switch/Playground", token: "--shadow-sm", find: async (host) => host.querySelector("[data-ouro-switch-thumb]") },
     ...(["bottom", "top", "left", "right"] as const).map((side) => ({
       id: "Sheet/Sides",
@@ -170,14 +170,16 @@ describe("standard shadow and font tokens", () => {
     })),
   ];
 
-  it.each(cases)("$id reads $token", async ({ id, token, find, width }) => {
+  it.each(cases)("$id reads $token", async ({ id, token, find, width, pseudo }) => {
     if (width) await page.viewport(width, 844);
     setSentinels();
     const host = await renderStory(story(id));
     await settle();
     const element = await find(host, id);
     expect(element, `${id}: the element that carries ${token}`).not.toBeNull();
-    expect(getComputedStyle(element!).boxShadow).toContain(shadowSentinels[token]);
+    const style = getComputedStyle(element!, pseudo);
+    if (pseudo) expect(style.content).not.toBe("none");
+    expect(style.boxShadow).toContain(shadowSentinels[token]);
     if (openPopup()) await closeOverlay();
   });
 
