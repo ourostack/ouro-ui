@@ -498,6 +498,21 @@ describe("Lightbox fit", () => {
     await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
   });
 
+  it("keeps the fitted viewer usable when its last image is removed without CSS anchors", async () => {
+    const supports = CSS.supports.bind(CSS);
+    vi.spyOn(CSS, "supports").mockImplementation(((condition: string, value?: string) =>
+      condition.includes("anchor-scope: --ouro-lightbox-viewport") ? false :
+        value === undefined ? supports(condition) : supports(condition, value)) as typeof CSS.supports);
+    const host = await render(true);
+    await userEvent.click(thumbnail(host));
+    await settled();
+    const root = roots.at(-1)!;
+    await act(async () => root.render(<Lightbox label="Photos" images={[]} layout="mosaic" fit />));
+    expect(popup()!.querySelector("[data-ouro-lightbox-figure]")).toBeNull();
+    await act(async () => root.render(<Lightbox label="Photos" images={images} layout="mosaic" fit />));
+    await expect.poll(() => onCorner(popup()!)).toEqual({ right: true, top: true });
+  });
+
   it("follows the displayed picture when navigating without CSS anchor positioning", async () => {
     const supports = CSS.supports.bind(CSS);
     vi.spyOn(CSS, "supports").mockImplementation(((condition: string, value?: string) =>
