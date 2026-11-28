@@ -376,7 +376,8 @@ it("detects a divider that crosses a rounded surface", async () => {
 
 it.each([
   ["horizontal", "left:0;top:-12px;width:256px;height:0;padding:0 0 1px"],
-  ["vertical", "left:-50px;top:0;width:0;height:180px;padding:0 0 0 1px"],
+  ["vertical on the left", "left:-50px;top:0;width:0;height:180px;padding:0 0 0 1px"],
+  ["vertical on the right", "left:270px;top:0;width:0;height:180px;padding:0 0 0 1px"],
 ] as const)("separates a content-box %s divider from square paint", async (_direction, geometry) => {
   const restore = forceSquircleFallback();
   const { body } = renderDivider();
