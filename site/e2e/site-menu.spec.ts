@@ -196,6 +196,42 @@ test("on a phone the menu lists every platform's four pages, then every part's, 
   for (const path of ["/hx/", "/ax/", "/actions/", "/composed-ui/", "/xray/", "/apple/feel/", "/apple/reins/", "/hackamore/"]) expect(byPart).toContain(path);
 });
 
+test("the phone menu skips an inactive pane without cutting its crossfade short", async ({ page }) => {
+  await open(page, "apple/hx/");
+  await openMenu(page);
+  const outgoing = sheet(page).locator('[data-site-pane="platform"]');
+  const incoming = sheet(page).locator('[data-site-pane="part"]');
+  await expect(incoming.locator("a").first()).toBeAttached();
+  const discrete = await page.evaluate(() => CSS.supports("transition-behavior", "allow-discrete") && CSS.supports("content-visibility", "hidden"));
+  if (discrete) {
+    await expect.poll(() => incoming.evaluate((element) => getComputedStyle(element).contentVisibility)).toBe("hidden");
+  }
+  await outgoing.evaluate((element) => {
+    element.addEventListener("transitionrun", (event) => {
+      if (event.propertyName !== "opacity") return;
+      const animation = element.getAnimations().find((item) => item instanceof CSSTransition && item.transitionProperty === "opacity");
+      if (!animation) return;
+      animation.pause();
+      const duration = Number(animation.effect!.getTiming().duration);
+      animation.currentTime = duration / 2;
+      const style = getComputedStyle(element);
+      element.dataset.fadeMid = `${style.opacity},${style.visibility},${style.contentVisibility}`;
+    });
+  });
+  await sheet(page).getByRole("radio", { name: "By part" }).click();
+  await expect.poll(() => outgoing.getAttribute("data-fade-mid")).not.toBeNull();
+  const [opacity, visibility, content] = (await outgoing.getAttribute("data-fade-mid"))!.split(",");
+  expect(Number(opacity)).toBeGreaterThan(0);
+  expect(Number(opacity)).toBeLessThan(1);
+  expect(visibility).toBe("visible");
+  if (discrete) expect(content).toBe("visible");
+  await outgoing.evaluate((element) => element.getAnimations().forEach((animation) => animation.play()));
+  await expect(sheet(page).getByRole("link", { name: "Ouro HX", exact: true })).toBeVisible();
+  if (discrete) {
+    await expect.poll(() => outgoing.evaluate((element) => getComputedStyle(element).contentVisibility)).toBe("hidden");
+  }
+});
+
 test("on a docs page the menu holds every component, with a search for any docs page", async ({ page }) => {
   await open(page, "docs/button/");
   await openMenu(page);
