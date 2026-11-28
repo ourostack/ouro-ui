@@ -1,10 +1,16 @@
 name: AgentChange screen diagnostic
 on:
   workflow_dispatch:
+    inputs:
+      mutation:
+        description: Run the component mutation preflight instead of the screen proof
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   screen-diagnostic:
+    if: ${{ !inputs.mutation }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     container:
@@ -40,6 +46,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
   component-tests:
+    if: ${{ !inputs.mutation }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container:
@@ -59,3 +66,39 @@ jobs:
       - run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx
       - run: pnpm exec vitest run --project site site/src/docs/demos/agent-change.demo.test.tsx
       - run: pnpm exec playwright test --config .tmp/agent-change.playwright.config.ts registry/ouro/e2e/ouro/agent-change.spec.ts --workers=1
+  mutation-preflight:
+    if: ${{ inputs.mutation }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Mutate the new component's changed lines
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          base=$(git merge-base origin/main HEAD)
+          pnpm mutation "$base" --shard "$SHARD/12"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-mutation-${{ matrix.shard }}
+          path: .tmp/stryker-incremental.json
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 1
