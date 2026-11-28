@@ -110,7 +110,7 @@ const squareClass =
 /** A look's wordmark: its name in its heading face and ink, on its paper, ending in a square of its primary. */
 function Wordmark({ preset, size }: { preset: ThemePreset; size: keyof typeof tileSizes }): JSX.Element {
   return (
-    <span aria-hidden="true" data-slot="theme-picker-wordmark" data-theme={preset.theme ?? preset.name} data-preset={preset.name} className={cn(tileClass, tileSizes[size], size === "sm" && "rounded-[max(0px,calc(var(--ouro-control-r)-var(--ouro-tp-inset)))]")}>
+    <span aria-hidden="true" data-slot="theme-picker-wordmark" data-theme={preset.theme ?? preset.name} data-preset={preset.name} className={cn(tileClass, tileSizes[size], size === "sm" && "[--ouro-tp-r:max(0px,calc(var(--ouro-control-r)-var(--ouro-tp-inset)))]")}>
       <span data-slot="theme-picker-name" className={nameClass}>{preset.label}</span>
       <span data-slot="theme-picker-square" className={squareClass} />
     </span>
