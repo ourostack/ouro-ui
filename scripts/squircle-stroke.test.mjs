@@ -110,6 +110,37 @@ test("squircle strokes preserve their painted contours", { timeout: 120_000 }, a
       }, png);
       writeFileSync(`stroke-probe/${engine.name()}-legacy-reference.json`, JSON.stringify({ engine: engine.name(), pixels }));
       console.info("LEGACY_REFERENCE", JSON.stringify({ engine: engine.name(), pixels }));
+      const analytical = (radius, width, height, inset) => {
+        const quarter = Array.from({ length: 257 }, (_, i) => {
+          const angle = i * Math.PI / 512;
+          return [radius * (1 - Math.sqrt(Math.max(0, Math.cos(angle)))), radius * (1 - Math.sqrt(Math.max(0, Math.sin(angle))))];
+        });
+        const points = [
+          ...quarter,
+          ...quarter.map(([u, v]) => [width - v, u]),
+          ...quarter.map(([u, v]) => [width - u, height - v]),
+          ...quarter.map(([u, v]) => [v, height - u]),
+        ];
+        return points.map(([x, y], i) => `${i ? "L" : "M"}${x + inset} ${y + inset}`).join(" ") + "Z";
+      };
+      const path = analytical(16, 80, 64, 0) + analytical(15, 78, 62, 1);
+      await page.setContent(`<style>html{background:white}body{margin:0}svg{display:block}</style><svg width="80" height="64"><defs><clipPath id="ring"><path d="${path}" clip-rule="evenodd"/></clipPath></defs><rect width="80" height="64" fill="#ff4400" clip-path="url(#ring)"/></svg>`);
+      const analyticalPng = (await page.screenshot({ path: `stroke-probe/${engine.name()}-analytical-reference.png` })).toString("base64");
+      const analyticalPixels = await page.evaluate(async png => {
+        const image = new globalThis.Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const canvas = globalThis.document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0);
+        const pixels = [23, 24, 25, 26].map(y => [...context.getImageData(1, y, 1, 1).data]);
+        canvas.width = canvas.height = 0;
+        return pixels;
+      }, analyticalPng);
+      writeFileSync(`stroke-probe/${engine.name()}-analytical-reference.json`, JSON.stringify({ engine: engine.name(), pixels: analyticalPixels }));
+      console.info("ANALYTICAL_REFERENCE", JSON.stringify({ engine: engine.name(), pixels: analyticalPixels }));
     } finally {
       await browser.close();
     }
