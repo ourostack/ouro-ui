@@ -1063,6 +1063,23 @@ it("detects a low-contrast square and a descendant outline beyond the surface", 
   expect(await findSquirclePaint()).toHaveLength(1);
 }, paintTimeout);
 
+it("distinguishes a clipped low-contrast fractional corner from a square fill", async () => {
+  const root = render(`<div class="surface" style="position:absolute;left:32px;top:32px;width:160px;height:120.65625px;border-radius:25.2px;corner-shape:squircle;overflow:clip">
+    <div style="position:absolute;inset:0;background:#030303"></div>
+  </div>`);
+  root.style.cssText = "position:fixed;left:8.375px;top:8.375px;width:224px;height:185px;background:#000";
+  const surface = root.querySelector<HTMLElement>(".surface")!;
+  if (!CSS.supports("corner-shape", "squircle")) {
+    surface.style.borderRadius = "13.6836px";
+    for (const corner of ["tl", "tr", "br", "bl"]) surface.style.setProperty(`--sq-${corner}`, "25.2px");
+    surface.style.clipPath = `path("M 0 25.2 C 0 15.4476 -0.23184 8.25048 4.00932 4.00932 C 8.25048 -0.23184 15.4476 0 25.2 0 H 134.8 C 144.5524 0 151.74952 -0.23184 155.99068 4.00932 C 160.23184 8.25048 160 15.4476 160 25.2 V 95.45625 C 160 105.20865 160.23184 112.40577 155.99068 116.64693 C 151.74952 120.88809 144.5524 120.65625 134.8 120.65625 H 25.2 C 15.4476 120.65625 8.25048 120.88809 4.00932 116.64693 C -0.23184 112.40577 0 105.20865 0 95.45625 Z")`;
+  }
+  expect(await findSquirclePaint()).toEqual([]);
+  surface.style.overflow = "visible";
+  surface.style.clipPath = "none";
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
+}, paintTimeout);
+
 it("detects alpha-only paint against a transparent background", async () => {
   render('<div style="position:relative;width:160px;height:120px;border-radius:28px;corner-shape:squircle"><div style="position:absolute;inset:0;background:#000"></div></div>');
   const image = (painted: boolean, clip: PaintClip) => {
