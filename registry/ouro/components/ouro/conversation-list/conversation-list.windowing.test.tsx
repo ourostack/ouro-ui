@@ -78,6 +78,17 @@ const inView = (element: Element, pane: HTMLElement) => {
 
 const titleOf = (element: Element | null) => element?.querySelector("[data-ouro-conversation-title], [data-ouro-conversation-section-title]")?.textContent;
 
+const visibleRows = (pane: HTMLElement) => {
+  const view = pane.getBoundingClientRect();
+  return [...pane.querySelectorAll<HTMLElement>('[data-ouro-part="row"]')]
+    .flatMap((row) => {
+      const box = row.getBoundingClientRect();
+      return box.height > 0 && box.bottom > view.top && box.top < view.bottom
+        ? [{ id: titleOf(row), top: box.top, bottom: box.bottom }]
+        : [];
+    });
+};
+
 /**
  * Checks that the rows rendered, other than those kept, are exactly those that reach the pane's view widened by 320
  * pixels each way: one run of rows in order, each reaching it, with the rows on either side of the run outside it.
@@ -125,6 +136,43 @@ describe("ConversationList windowing", () => {
     expect(view.rows().length).toBeGreaterThan(0);
     expect(first).toBeGreaterThan(0);
     await expect.poll(() => Math.round(view.rows()[0]!.parentElement!.getBoundingClientRect().top - view.pane.querySelector('[data-ouro="conversation-list"] > ul')!.getBoundingClientRect().top)).toBe(0);
+  });
+
+  it("fills the scrolled view in the native scroll event before it paints", async () => {
+    const view = await render(<ConversationList label="Chats" items={many(200)} onSelect={() => {}} />);
+    const first = await new Promise<{ trusted: boolean; top: number; rows: ReturnType<typeof visibleRows> }>((resolve) => {
+      view.pane.addEventListener("scroll", (event) => resolve({ trusted: event.isTrusted, top: view.pane.scrollTop, rows: visibleRows(view.pane) }), { once: true });
+      view.pane.scrollTop = 3000;
+    });
+    expect(first.trusted).toBe(true);
+    expect(first.top).toBeGreaterThan(0);
+    expect(first.rows.length).toBeGreaterThan(0);
+    await frames();
+    expect(first.top).toBe(view.pane.scrollTop);
+    expect(first.rows).toEqual(visibleRows(view.pane));
+  });
+
+  it("fills a restored view in the first observer callback before it paints", async () => {
+    const pane = document.createElement("div");
+    pane.style.cssText = "width: 360px; height: 400px; overflow-y: auto";
+    document.body.append(pane);
+    mounted.push(pane);
+    const root = createRoot(pane);
+    roots.push(root);
+    flushSync(() => root.render(<ConversationList label="Chats" items={many(200)} firstViewHeight={400} onSelect={() => {}} />));
+    const first = await new Promise<{ top: number; rows: ReturnType<typeof visibleRows> }>((resolve) => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect();
+        resolve({ top: pane.scrollTop, rows: visibleRows(pane) });
+      });
+      observer.observe(pane);
+      pane.scrollTop = 3000;
+    });
+    expect(first.top).toBeGreaterThan(0);
+    expect(first.rows.length).toBeGreaterThan(0);
+    await frames();
+    expect(first.top).toBe(pane.scrollTop);
+    expect(first.rows).toEqual(visibleRows(pane));
   });
 
   it("lays nothing out, and commits once, when a long list's rows land in place of others, and then measures them from the observer", async () => {
