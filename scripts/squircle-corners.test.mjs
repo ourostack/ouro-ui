@@ -3,6 +3,7 @@ import test from "node:test";
 import postcss from "postcss";
 import { chromium, webkit } from "playwright";
 import { squircleCorners, squircleCornersDedupe } from "../registry/ouro/lib/ouro/squircle-corners.ts";
+import { nestSquircleFallbacks } from "../site/scripts/color-mix-fallbacks.mts";
 
 const run = async (css) => (await postcss([squircleCorners()]).process(css, { from: undefined })).css;
 
@@ -64,6 +65,15 @@ test("squircle corners: two rules in the same place that round to the same radii
   assert.equal((out.match(/--sq-r:8px/g) ?? []).length, 1);
 });
 
+test("squircle corners: the site nests an unshared fallback without repeating its selector", async () => {
+  const out = nestSquircleFallbacks(await run("@layer utilities{.card{border-radius:8px}.pill{border-radius:50%}}"));
+  const utilities = postcss.parse(out).nodes.find((node) => node.name === "layer" && node.params === "utilities");
+  const card = utilities.nodes.find((node) => node.type === "rule" && node.selector === ".card");
+  const fallback = card.nodes.find((node) => node.name === "supports" && node.params.includes("not"));
+  assert.ok(fallback);
+  assert.equal(fallback.nodes.find((node) => node.prop === "--sq-r").value, "8px");
+});
+
 test("squircle corners: the same radii in different places keep their own fallback declarations", async () => {
   const out = await run("@layer utilities{.a{border-radius:8px}@media (width>=40rem){.b{border-radius:8px}}}");
   const media = postcss.parse(out).nodes.find((node) => node.name === "layer" && node.params === "utilities").nodes.find((node) => node.name === "media");
@@ -83,11 +93,12 @@ test("squircle corners: an unsupported selector cannot discard another surface's
     .picker::-moz-color-swatch { border-radius: 20px; }
     .other:ouro-unavailable { border-radius: 20px; }
   `);
+  const pseudo = nestSquircleFallbacks(await run('.solo::before { content: ""; border-radius: 20px; }'));
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch({ headless: true });
     const tab = await browser.newPage();
     try {
-      for (const built of [generated, dedupe(generated + generated)]) {
+      for (const built of [generated, nestSquircleFallbacks(generated), dedupe(generated + generated)]) {
         for (const fallback of [false, true]) {
           const css = fallback ? built.replaceAll("(corner-shape: squircle)", "(ouro-native-corner-shape: squircle)") : built;
           await tab.setContent(`<style>${css}</style><div class="surface"></div><div class="quoted" data-note="::,]"></div>`);
@@ -108,6 +119,10 @@ test("squircle corners: an unsupported selector cannot discard another surface's
               assert.equal(style.shape, "superellipse(2)", `${engine.name()}: native shape`);
             }
           }
+          const css = pseudo.replaceAll("(corner-shape: squircle)", "(ouro-native-corner-shape: squircle)");
+          await tab.setContent(`<style>${css}</style><span class="solo"></span>`);
+          const radius = await tab.locator(".solo").evaluate((element) => globalThis.getComputedStyle(element, "::before").getPropertyValue("--sq-tl").trim());
+          assert.equal(radius, "20px", `${engine.name()}: a nested fallback keeps a pseudo-element's radius`);
         }
       }
     } finally {
@@ -194,28 +209,30 @@ test("squircle corners: grouping fallback rules preserves the source cascade", a
     const browser = await engine.launch({ headless: true });
     const tab = await browser.newPage();
     try {
-      const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-native-corner-shape: squircle)");
-      await tab.setContent(`<style>${css}</style><div class="surface first middle last"></div>`);
-      const radius = await tab.locator(".surface").evaluate((element) => parseFloat(globalThis.getComputedStyle(element).getPropertyValue("--sq-tl")));
-      assert.equal(radius, 8, `${engine.name()}: the last radius wins`);
-      await tab.locator(".surface").evaluate((element) => { element.className = "surface first wide"; });
-      const wide = await tab.locator(".surface").evaluate((element) => parseFloat(globalThis.getComputedStyle(element).getPropertyValue("--sq-tl")));
-      assert.equal(wide, 28, `${engine.name()}: the later media rule wins`);
-      await tab.locator(".surface").evaluate((element) => { element.className = "surface early reset"; });
-      const reset = await tab.locator(".surface").evaluate((element) => globalThis.getComputedStyle(element).borderTopLeftRadius);
-      assert.equal(reset, "0px", `${engine.name()}: an intervening all reset wins`);
-      await tab.locator(".surface").evaluate((element) => { element.className = "surface strong weak upper"; });
-      const important = await tab.locator(".surface").evaluate((element) => {
-        const style = globalThis.getComputedStyle(element);
-        return [
-          ...["--sq-tl", "--sq-tr", "--sq-br", "--sq-bl"],
-          ...["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"],
-        ].map((property) => parseFloat(style.getPropertyValue(property)));
-      });
-      assert.deepEqual(important.slice(0, 4), [12, 20, 20, 20], `${engine.name()}: a longhand overrides only its corner of an important radius`);
-      important.slice(4).forEach((radius, index) => {
-        assert.ok(Math.abs(radius - important[index] * 0.543) < 0.01, `${engine.name()}: each enclosing border follows its clip`);
-      });
+      for (const built of [generated, nestSquircleFallbacks(generated)]) {
+        const css = built.replaceAll("(corner-shape: squircle)", "(ouro-native-corner-shape: squircle)");
+        await tab.setContent(`<style>${css}</style><div class="surface first middle last"></div>`);
+        const radius = await tab.locator(".surface").evaluate((element) => parseFloat(globalThis.getComputedStyle(element).getPropertyValue("--sq-tl")));
+        assert.equal(radius, 8, `${engine.name()}: the last radius wins`);
+        await tab.locator(".surface").evaluate((element) => { element.className = "surface first wide"; });
+        const wide = await tab.locator(".surface").evaluate((element) => parseFloat(globalThis.getComputedStyle(element).getPropertyValue("--sq-tl")));
+        assert.equal(wide, 28, `${engine.name()}: the later media rule wins`);
+        await tab.locator(".surface").evaluate((element) => { element.className = "surface early reset"; });
+        const reset = await tab.locator(".surface").evaluate((element) => globalThis.getComputedStyle(element).borderTopLeftRadius);
+        assert.equal(reset, "0px", `${engine.name()}: an intervening all reset wins`);
+        await tab.locator(".surface").evaluate((element) => { element.className = "surface strong weak upper"; });
+        const important = await tab.locator(".surface").evaluate((element) => {
+          const style = globalThis.getComputedStyle(element);
+          return [
+            ...["--sq-tl", "--sq-tr", "--sq-br", "--sq-bl"],
+            ...["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"],
+          ].map((property) => parseFloat(style.getPropertyValue(property)));
+        });
+        assert.deepEqual(important.slice(0, 4), [12, 20, 20, 20], `${engine.name()}: a longhand overrides only its corner of an important radius`);
+        important.slice(4).forEach((radius, index) => {
+          assert.ok(Math.abs(radius - important[index] * 0.543) < 0.01, `${engine.name()}: each enclosing border follows its clip`);
+        });
+      }
     } finally {
       await browser.close();
     }
