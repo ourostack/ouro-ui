@@ -7,7 +7,7 @@ import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 
 /** What the agent changed, or what it proposes the person change. */
 export type AgentChangeReceipt = {
-  /** What changed, such as "Turned on agent chat". */
+  /** What changed, such as "Turned on agent chat"; for a proposal, the setting's name. */
   summary: string;
   /** Who made a completed change, such as "Your agent". */
   by: string;
@@ -27,7 +27,7 @@ export type AgentChangeReceipt = {
       kind: "proposed";
       /** Why the person may want to turn it on, including who proposed it. */
       reason: string;
-      /** The line and announcement after the person acts, for another language or setting. @default "Turned on by you" */
+      /** The line and announcement after the person acts, for another language or setting. @default "Turned on by you · <summary>" */
       acceptedSummary?: string | undefined;
     }
   | {
@@ -45,6 +45,7 @@ interface ChangeContext {
   registerTarget: (target: HTMLElement, token: object, reduced: boolean, start: () => void) => () => void;
   completeTarget: (target: HTMLElement, token: object) => void;
   accept: (token: object) => void;
+  invalidate: (token: object) => void;
 }
 
 const Context = createContext<ChangeContext | null>(null);
@@ -62,8 +63,11 @@ export interface AgentChangeTargetProps<Value> {
   before: Value;
   /** The app's current value, including any later change made by the person. */
   after: Value;
-  /** Renders the real control with the value the target is showing. */
-  children: (value: Value) => ReactNode;
+  /**
+   * Renders the real control with the value the target is showing. For a proposal, call
+   * `personChanged(next)` from the control's change handler as the app updates `after`.
+   */
+  children: (value: Value, personChanged: (next: Value) => void) => ReactNode;
   /** Layout only: width, spacing or grid placement. */
   className?: string | undefined;
 }
@@ -71,13 +75,20 @@ export interface AgentChangeTargetProps<Value> {
 /**
  * Part: marks a setting inside `AgentChange` and renders its old value followed by its current
  * value when it comes into view. A proposal keeps the old value and highlight until the person
- * changes `after`. Use `AgentChange` around the pane; use the control on its own when there is
- * no agent change to show.
+ * changes `after` and its handler calls `personChanged` with the new value. Use `AgentChange`
+ * around the pane; use the control on its own when there is no agent change to show.
  *
  * @example
  * <AgentChange change={change} onDismiss={() => setChange(null)}>
  *   <AgentChangeTarget name="agent-chat" before={false} after={agentChat}>
  *     {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={setAgentChat} />}
+ *   </AgentChangeTarget>
+ * </AgentChange>
+ *
+ * @example
+ * <AgentChange change={{ kind: "proposed", summary: "Send messages for me", by: "Your agent", reason: "Only you can let your agent send messages for you." }} onDismiss={dismiss}>
+ *   <AgentChangeTarget name="send" before={false} after={sending}>
+ *     {(value, personChanged) => <Switch label="Send messages for me" checked={value} onCheckedChange={(next) => { setSending(next); personChanged(next); }} />}
  *   </AgentChangeTarget>
  * </AgentChange>
  */
@@ -95,15 +106,19 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
     className,
     process.env.NODE_ENV !== "production" ? "style the setting through its own props; className is for layout" : "",
   );
-  const { change, token, reduced, registerTarget, completeTarget, accept } = context;
+  const { change, token, reduced, registerTarget, completeTarget, accept, invalidate } = context;
   const proposed = change?.kind === "proposed";
-  const active = token !== null && change !== null && (change.targets === undefined ? proposed || !Object.is(before, after) : change.targets.includes(name));
+  const [snapshot, setSnapshot] = useState<{ token: object | null; value: Value; edited: boolean }>({ token: null, value: after, edited: false });
+  const active = token !== null && change !== null && (
+    change.targets === undefined ? proposed || !Object.is(before, after) || snapshot.token === token : change.targets.includes(name)
+  );
   const activeToken = active ? token : null;
   const target = useRef<HTMLDivElement>(null);
   const highlight = useRef<HTMLDivElement>(null);
   const [revealed, setRevealed] = useState<object | null>(null);
   const [fading, setFading] = useState<object | null>(null);
-  const [snapshot, setSnapshot] = useState({ token: activeToken, value: after, edited: false });
+  const [personChange, setPersonChange] = useState<{ token: object; value: Value } | null>(null);
+  const [accepted, setAccepted] = useState<{ token: object; value: Value } | null>(null);
   if (snapshot.token !== activeToken) {
     setSnapshot({ token: activeToken, value: after, edited: false });
   } else if (activeToken !== null && !snapshot.edited && !Object.is(snapshot.value, after)) {
@@ -176,25 +191,49 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
   }, [activeToken, completeTarget, proposed, reduced, registerTarget]);
 
   useEffect(() => {
-    if (proposed && activeToken !== null && edited) {
-      const frame = requestAnimationFrame(() => accept(activeToken));
-      return () => cancelAnimationFrame(frame);
+    if (activeToken === null) return;
+    if (!proposed) {
+      if (edited) invalidate(activeToken);
+      return;
     }
-  }, [accept, activeToken, edited, proposed]);
+    if (accepted?.token === activeToken) {
+      if (!Object.is(accepted.value, after)) invalidate(activeToken);
+      return;
+    }
+    if (!edited) {
+      if (!Object.is(before, after)) invalidate(activeToken);
+      return;
+    }
+    if (Object.is(before, after) || personChange?.token !== activeToken || !Object.is(personChange.value, after)) {
+      invalidate(activeToken);
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      setAccepted({ token: activeToken, value: after });
+      accept(activeToken);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [accept, accepted, activeToken, after, before, edited, invalidate, personChange, proposed]);
 
   const value = activeToken !== null && !edited && (proposed || (!reduced && revealed !== activeToken)) ? before : after;
+  const personChanged = (next: Value) => {
+    if (proposed && activeToken !== null) setPersonChange({ token: activeToken, value: next });
+  };
   return (
     <div ref={target} className={cn("relative min-w-0", className)}>
+      {activeToken !== null && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-ouro-lg outline-1 -outline-offset-1 outline-primary/60 forced-colors:outline-[Highlight]" />
+      )}
       {activeToken !== null && (
         <div
           ref={highlight}
           aria-hidden="true"
           data-ouro-part="highlight"
-          data-ending-style={fading === activeToken || (proposed && edited) ? "" : undefined}
-          className="pointer-events-none absolute inset-0 rounded-ouro-lg bg-primary/10 opacity-100 transition-opacity duration-(--ouro-duration-slow) ease-(--ouro-ease-out) data-ending-style:opacity-0 motion-reduce:duration-(--ouro-duration-fast)"
+          data-ending-style={fading === activeToken || (proposed && accepted?.token === activeToken) ? "" : undefined}
+          className="pointer-events-none absolute inset-0 rounded-ouro-lg bg-primary/20 opacity-100 transition-opacity duration-(--ouro-duration-slow) ease-(--ouro-ease-out) data-ending-style:opacity-0 motion-reduce:duration-(--ouro-duration-fast)"
         />
       )}
-      <div className="relative">{children(value)}</div>
+      <div className="relative">{children(value, personChanged)}</div>
     </div>
   );
 }

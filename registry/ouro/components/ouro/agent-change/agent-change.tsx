@@ -20,7 +20,7 @@ export interface AgentChangeOwnProps {
    * @claim "The agent's change or proposal, or null when there is none." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > does no layout reads or observation while change is null, and renders the current value)
    */
   change: AgentChangeReceipt | null;
-  /** Clears the receipt without undoing the setting. */
+  /** Clears the receipt without undoing the setting, on Dismiss or if that setting changes again. */
   onDismiss: () => void;
   /** The pane holding the settings and their `AgentChangeTarget`s. */
   children: ReactNode;
@@ -82,6 +82,8 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
   const announced = useRef<{ token: object; accepted: boolean } | null>(null);
   const proposed = change.kind === "proposed";
   const text = proposed && typeof change.reason === "string" ? (accepted ? change.acceptedSummary ?? "Turned on by you" : change.reason) : change.summary;
+  const detail = proposed ? (accepted && change.acceptedSummary === undefined ? change.summary : null) : change.by;
+  const announcement = detail === null ? text : `${text} · ${detail}`;
   useDevWarnings(
     "AgentChange",
     process.env.NODE_ENV !== "production"
@@ -94,12 +96,12 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
   );
   useEffect(() => {
     if (announced.current?.token === token && announced.current.accepted === accepted) return;
-    return announce(text, { onWrite: () => { announced.current = { token, accepted }; } });
-  }, [accepted, text, token]);
+    return announce(announcement, { onWrite: () => { announced.current = { token, accepted }; } });
+  }, [accepted, announcement, token]);
   return (
-    <div ref={handoff} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-sm text-foreground">
+    <div ref={handoff} className="sticky top-0 z-10 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-background text-sm text-foreground">
       <span className="min-w-0 [overflow-wrap:anywhere]">
-        {text}{!proposed && <> <span className="text-muted-foreground">· {change.by}</span></>}
+        {text}{detail !== null && <> <span className="text-muted-foreground">· {detail}</span></>}
       </span>
       <span className="flex flex-wrap items-center gap-x-3">
         {onUndo && (!proposed || accepted) && <Button variant="plain" size="inline" data-ouro-control="agent-change" data-ouro-part="undo" onClick={onUndo}>{undoLabel}</Button>}
@@ -117,14 +119,15 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
  * Declare an ordinary setting as an Ouro Action with `consent: "write"`; after it succeeds,
  * open the pane and supply the receipt. For a setting only the person may turn on, declare
  * turning it on as `person-only` and turning it off as `write`. Pass `kind: "proposed"` and
- * a `reason` that names who proposed it; update `after` when the person turns it on.
+ * a `reason` that names who proposed it. When the person turns it on, update `after` and call
+ * the target's `personChanged` callback with that value from the control's own change handler.
  *
  * Pass `targets` to name the changed rows, and a distinct `id` for each otherwise identical
  * receipt. Without `targets`, changed mode picks unequal values using `Object.is`, and
  * proposed mode highlights every wrapped target.
  *
- * For other sources of a proposed setting's change, dismiss or replace the proposal instead
- * of presenting it as the person's action.
+ * Pass the receipt and its current `after` values together. If a target changes again, or a
+ * proposal changes without `personChanged`, `onDismiss` clears the stale receipt.
  *
  * Use `Alert` instead for a message that does not point to a setting.
  *
@@ -154,6 +157,12 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   const token = useMemo(() => identity === null ? null : {}, [identity]);
   const [acceptedToken, setAcceptedToken] = useState<object | null>(null);
   const accept = useCallback((current: object) => setAcceptedToken(current), []);
+  const invalidated = useRef<object | null>(null);
+  const invalidate = useCallback((current: object) => {
+    if (current !== token || invalidated.current === current) return;
+    invalidated.current = current;
+    onDismiss();
+  }, [onDismiss, token]);
   const queue = useRef<ScrollQueue | null>(null);
   const registerTarget = useCallback((target: HTMLElement, current: object, reduce: boolean, start: () => void) => {
     if (queue.current?.token !== current) {
@@ -192,7 +201,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     devThrow("AgentChange", "a proposed change needs a reason", process.env.NODE_ENV !== "production" ? 'change={{ kind: "proposed", summary: "...", by: "...", reason: "..." }}' : "");
   }
   return (
-    <AgentChangeScope change={change} token={token} reduced={reduced} registerTarget={registerTarget} completeTarget={completeTarget} accept={accept}>
+    <AgentChangeScope change={change} token={token} reduced={reduced} registerTarget={registerTarget} completeTarget={completeTarget} accept={accept} invalidate={invalidate}>
       <div {...rest} ref={ref} data-ouro="agent-change" className={cn("grid min-w-0 gap-3", className)}>
         {change !== null && token !== null && onDismiss !== undefined && (
           <ReceiptLine change={change} token={token} accepted={acceptedToken === token} onDismiss={onDismiss} onUndo={onUndo} dismissLabel={dismissLabel} undoLabel={undoLabel} message={message} onClose={onClose} />

@@ -43,7 +43,10 @@ it("replays the AgentChange demo when its setting comes into view, without movin
   await act(async () => replay.click());
   await expect.poll(() => scroll.mock.calls.length).toBeGreaterThan(calls);
   await expect.poll(() => host!.querySelector('[data-ouro-part="dismiss"]')).not.toBeNull();
-  await act(async () => host!.querySelector<HTMLButtonElement>('[data-ouro-part="dismiss"]')!.click());
+  const dismiss = host.querySelector<HTMLButtonElement>('[data-ouro-part="dismiss"]')!;
+  dismiss.focus();
+  await act(async () => dismiss.click());
   expect(host.querySelector('[data-ouro-part="dismiss"]')).toBeNull();
-  expect(host.querySelector('[role="switch"][aria-checked="true"]')).not.toBeNull();
+  expect(host.textContent).toContain("Agent chat is on.");
+  await expect.poll(() => document.activeElement?.getAttribute("placeholder")).toBe("Ask your agent");
 });
