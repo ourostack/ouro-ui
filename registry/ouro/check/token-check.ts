@@ -335,13 +335,15 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
   };
   // The fixed value a variable of the app's own holds, through other variables of its own, or "".
   const applies = (selector: string, el: Element) => {
-    try {
-      const match = plain(selector) || "*";
-      for (let n: Element | null = el; n; n = n.parentElement) if (n.matches(match)) return true;
-    } catch {
+    const matches = (candidate: string) => {
+      for (let n: Element | null = el; n; n = n.parentElement) if (n.matches(candidate)) return true;
       return false;
+    };
+    try {
+      return matches(plain(selector).replace(/([>+~])\s*(?=,|$)/g, "$1 *") || "*");
+    } catch {
+      return matches(selector);
     }
-    return false;
   };
   const throughOwn = (value: string, test: (v: string) => boolean, el: Element | null, depth = 0): string => {
     for (const name of names(value)) {

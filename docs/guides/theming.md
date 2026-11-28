@@ -59,13 +59,14 @@ Choose an outer radius comfortably larger than the inset to keep the inner corne
 .frame {
   --ouro-fr: calc(var(--radius) * var(--ouro-radius-scale, 1));
   --ouro-fi: calc(var(--spacing) * 2);
+  --corner-shape: var(--ouro-corner-shape);
   border-radius: var(--ouro-fr);
-  corner-shape: var(--ouro-corner-shape);
+  corner-shape: var(--corner-shape);
   padding: var(--ouro-fi);
 }
 ```
 
-This is the formula for `rounded-ouro-lg`; write the outer step's formula on the frame so a radius set by a nested theme takes effect there too.[^nested-scoped]
+This is the formula for `rounded-ouro-lg`; write the outer step's formula on the frame so a radius set by a nested theme takes effect there too.[^nested-scoped] When the outer frame overrides its shape, set `--corner-shape` there as well, so the inner corner follows it.[^nested-shape]
 
 For a capsule, use `rounded-ouro-control` on the outer frame and take its capped radius from `--ouro-control-r`.[^nested-corners]
 
@@ -92,8 +93,9 @@ Set `--ouro-fr` and `--ouro-fi` again for a frame nested further inside. For a s
 
 ```css
 .picture {
+  --corner-shape: var(--ouro-corner-shape);
   border-radius: var(--ouro-picture-radius);
-  corner-shape: var(--ouro-corner-shape);
+  corner-shape: var(--corner-shape);
 }
 ```
 
@@ -117,6 +119,7 @@ Tailwind and the Pearl preset define the shadow scale; a plain-CSS theme without
 
 [^nested-corners]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a control and a frame by their own radii less the inset, down to zero, as squircles verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a control and a frame by their own radii less the inset, down to zero, as squircles)
 [^nested-scoped]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a frame against its scoped theme's radius verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a frame against its scoped theme's radius)
+[^nested-shape]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > keeps a nested corner in its outer control's shape inside an Ouro subtree verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > keeps a nested corner in its outer control's shape inside an Ouro subtree)
 [^picture-corners]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > rounds a picture by its own size, matching a person's Avatar in either engine verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > rounds a picture by its own size, matching a person's Avatar in either engine)
 [^floating-surface]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > paints a floating band from the local theme with the theme's lift and readable text over light and dark content verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > paints a floating band from the local theme with the theme's lift and readable text over light and dark content)
 [^floating-scoped]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > uses the card and foreground overridden in a nested theme verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > uses the card and foreground overridden in a nested theme)

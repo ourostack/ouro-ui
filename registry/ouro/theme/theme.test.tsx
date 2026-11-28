@@ -199,6 +199,19 @@ describe("nested corners and floating surfaces", () => {
     expect(radius(inner)).toBeCloseTo(radius(frame) - 8);
   });
 
+  it("keeps a nested corner in its outer control's shape inside an Ouro subtree", () => {
+    const host = mount(`
+      <div data-ouro="example">
+        <div class="rounded-ouro-control" style="--ouro-control-corner-shape:superellipse(1.05);--ouro-fr:20px;--ouro-fi:4px">
+          <div class="rounded-ouro-inner"></div>
+        </div>
+      </div>`);
+    const outer = getComputedStyle(host.querySelector(".rounded-ouro-control")!);
+    const inner = getComputedStyle(host.querySelector(".rounded-ouro-inner")!);
+    expect(inner.getPropertyValue("--corner-shape")).toBe(outer.getPropertyValue("--corner-shape"));
+    if (native) expect(inner.getPropertyValue("corner-shape")).toBe(outer.getPropertyValue("corner-shape"));
+  });
+
   it("rounds a picture by its own size, matching a person's Avatar in either engine", async () => {
     const host = mount('<div class="rounded-ouro-picture" style="width:32px;height:32px"></div>');
     const picture = host.firstElementChild!;
