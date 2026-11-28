@@ -417,6 +417,10 @@ describe("Reorderable", () => {
       await menuSettled();
       const item = move("Move to bottom").element() as HTMLElement;
       item.focus();
+      // The close is held open, so "while the menu closes" is not a race between its transition and a loaded host's frames.
+      const hold = document.createElement("style");
+      hold.textContent = '[data-ouro="menu"], [data-ouro="menu"] * { transition-duration: 2s !important; }';
+      document.head.append(hold);
       // Where focus is as the rows move, read straight after the move's commit, before any frame.
       let atMove: Element | null = null;
       const watch = new MutationObserver(() => (atMove ??= document.activeElement));
@@ -436,6 +440,7 @@ describe("Reorderable", () => {
       await expect.poll(() => document.activeElement).toBe(grip);
       // Back before the menu has gone, so a press on another handle meanwhile finds focus on this one.
       expect(closing).toBe("menu still open");
+      hold.remove();
       await menuClosed();
     });
 
