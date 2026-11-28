@@ -1,4 +1,4 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState, type JSX, type ReactNode, type SVGProps } from "react";
+import { useLayoutEffect, useRef, useState, type JSX, type ReactNode, type SVGProps } from "react";
 import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/composer/composer";
 import { Autocomplete, type AutocompleteItem } from "@/registry/ouro/components/ouro/autocomplete/autocomplete";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
@@ -8,11 +8,10 @@ import { Collapsible } from "@/registry/ouro/components/ouro/collapsible/collaps
 import { Text } from "@/registry/ouro/components/ouro/text/text";
 import { Toolbar } from "@/registry/ouro/components/ouro/toolbar/toolbar";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
+import Preview from "./composer-preview";
 
 // The live demo at the top of docs/composer/: the component as an app would use it, with its props, nothing else.
 
-const preview = import("./composer-preview");
-const Preview = lazy(() => preview);
 const draft = "@[Noor](noor), **Friday at six?**\n\n1. Bring bread.\n2. Catch the [sunset](https://www.timeanddate.com/sun/).";
 const people: AutocompleteItem[] = [
   { value: "noor", label: "Noor", insert: "" },
@@ -142,9 +141,7 @@ export default function ComposerDemo(): JSX.Element {
             </Collapsible>
           }
         >
-          <Suspense fallback={<Text role="status">Preparing your invitation...</Text>}>
-            <Preview text={sent} />
-          </Suspense>
+          <Preview text={sent} />
         </Card>
       )}
     </div>

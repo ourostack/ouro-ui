@@ -147,7 +147,7 @@ export interface ComposerOwnProps {
    * @claim "and an `expanded` composer sends on" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded > starts a new line on Enter and sends on Ctrl+Enter or Command+Enter, whatever sendOn says)
    */
   sendOn?: "enter" | "mod-enter" | (string & { 'Use "enter" (Shift+Enter is a new line) or "mod-enter"': never }) | undefined;
-  /** The send button's name, which its tooltip shows too. @default "Send" */
+  /** Name the send action; with `hideSendLabel`, show the name in its tooltip. @default "Send" */
   sendLabel?: string | undefined;
   /** Show the send icon with its name in a tooltip; `false` draws `sendLabel` instead. @default true */
   hideSendLabel?: boolean | undefined;

@@ -55,6 +55,7 @@ describe("ComposerDemo", () => {
     await expect.poll(() => host.querySelector('article, [role="article"]')).not.toBeNull();
     const preview = host.querySelector<HTMLElement>('article, [role="article"]')!;
     expect(preview.querySelector('[data-ouro="skeleton"]')).toBeNull();
+    expect(preview.querySelector('[role="status"]')).toBeNull();
     await expect.poll(() => preview.querySelector("strong")?.textContent).toBe("Friday at six?");
     expect(preview.querySelector("ol li")?.textContent).toBe("Bring bread.");
     expect(preview.querySelector('a[href="https://www.timeanddate.com/sun/"]')).not.toBeNull();
