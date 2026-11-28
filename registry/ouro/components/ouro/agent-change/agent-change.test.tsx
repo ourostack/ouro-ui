@@ -236,6 +236,35 @@ describe("AgentChange", () => {
     expect(setting.bottom).toBeLessThanOrEqual(viewport.bottom);
   });
 
+  it("keeps an upward-scrolled target below the sticky receipt", async () => {
+    vi.unstubAllGlobals();
+    vi.mocked(Element.prototype.scrollIntoView).mockRestore();
+    const pane = (change: AgentChangeReceipt | null, after: boolean) => (
+      <div data-testid="scroller" style={{ height: 200, overflowY: "auto" }}>
+        <AgentChange change={change} onDismiss={() => {}}>
+          <div style={{ height: 100 }} />
+          <AgentChangeTarget name="agent-chat" before={false} after={after}>
+            {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={() => {}} />}
+          </AgentChangeTarget>
+          <div style={{ height: 900 }} />
+        </AgentChange>
+      </div>
+    );
+    const view = await render(pane(null, false));
+    const scroller = view.host.querySelector<HTMLElement>('[data-testid="scroller"]')!;
+    scroller.scrollTop = 600;
+    await view.rerender(pane(receipt, true));
+    const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    const dismiss = view.host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!;
+    await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
+    const viewport = scroller.getBoundingClientRect();
+    const button = dismiss.getBoundingClientRect();
+    const setting = control.getBoundingClientRect();
+    expect(button.top).toBeGreaterThanOrEqual(viewport.top);
+    expect(setting.top).toBeGreaterThanOrEqual(button.bottom);
+    expect(setting.bottom).toBeLessThanOrEqual(viewport.bottom);
+  });
+
   it("waits for a scrolling setting to be fully visible before showing its new value", async () => {
     await commands.emulateMedia({ reducedMotion: "no-preference" });
     vi.unstubAllGlobals();
