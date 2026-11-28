@@ -167,6 +167,54 @@ it("reports a corner that cannot be captured consistently", async () => {
   await expect(findSquirclePaint()).rejects.toThrow("squircle-paint could not capture a stable corner on div#surface");
 }, paintTimeout);
 
+it("waits for the restored corner to paint before judging it", async () => {
+  const root = render('<div id="surface" style="position:relative;width:160px;height:120px;background:white;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"></div>');
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const capture = state.__ouroPaintCapture!;
+  const requestFrame = window.requestAnimationFrame.bind(window);
+  let pendingPaint = false;
+  let painted = false;
+  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) =>
+    requestFrame((time) => {
+      if (pendingPaint && surface.style.opacity !== "0" && !surface.style.clipPath) painted = true;
+      callback(time);
+    }),
+  );
+  state.__ouroPaintCapture = async (clip) => {
+    const data = await capture(clip);
+    if (surface.style.opacity === "0") {
+      pendingPaint = true;
+      painted = false;
+    } else if (pendingPaint && !surface.style.clipPath) {
+      pendingPaint = false;
+      if (!painted) {
+        const image = new Image();
+        image.src = data;
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext("2d")!;
+        context.drawImage(image, 0, 0);
+        const bounds = surface.getBoundingClientRect();
+        const x = canvas.width / clip.width;
+        const y = canvas.height / clip.height;
+        context.fillStyle = "#f40";
+        context.fillRect((bounds.left - clip.x) * x, (bounds.top - clip.y) * y, 12 * x, 12 * y);
+        return canvas.toDataURL("image/png");
+      }
+    }
+    return data;
+  };
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    surface.insertAdjacentHTML("beforeend", '<div style="position:absolute;inset:0;background:#f40"></div>');
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
+  } finally {
+    frame.mockRestore();
+  }
+}, paintTimeout);
+
 it("keeps explicitly declared fallback corners equal to a parent's tokens", async () => {
   const root = render('<div id="parent" style="--sq-tl: 28px !important; color: red"><div id="surface" style="position:relative;width:160px;height:120px;background:white;border-radius:15.204px;--sq-tl:28px"><div style="position:absolute;inset:0;background:#f40"></div></div></div>');
   const parent = root.querySelector("#parent")!;
@@ -1318,14 +1366,15 @@ it("does not mistake the next line of a wrapped inline surface for corner paint"
   expect(await findSquirclePaint()).toEqual([]);
 }, paintTimeout);
 
-it("checks the real ends of wrapped inline surfaces in each writing direction", async () => {
-  for (const [writingMode, direction, decoration] of [
-    ["horizontal-tb", "ltr", "slice"],
-    ["horizontal-tb", "rtl", "slice"],
-    ["vertical-rl", "ltr", "slice"],
-    ["vertical-rl", "rtl", "slice"],
-    ["horizontal-tb", "ltr", "clone"],
-  ] as const) {
+it.each([
+  ["horizontal-tb", "ltr", "slice"],
+  ["horizontal-tb", "rtl", "slice"],
+  ["vertical-rl", "ltr", "slice"],
+  ["vertical-rl", "rtl", "slice"],
+  ["horizontal-tb", "ltr", "clone"],
+] as const)(
+  "checks the real ends of wrapped inline surfaces with %s, %s and %s",
+  async (writingMode, direction, decoration) => {
     const root = render(`<div class="line" style="position:relative;width:120px;height:120px;writing-mode:${writingMode};direction:${direction};font:16px/24px monospace">
       <code class="inline" style="background:#eee;border-radius:8px;corner-shape:squircle;--sq-tl:8px;--sq-tr:8px;--sq-br:8px;--sq-bl:8px;-webkit-box-decoration-break:${decoration};box-decoration-break:${decoration}">one two three four five six seven eight nine ten</code>
     </div>`);
@@ -1341,9 +1390,9 @@ it("checks the real ends of wrapped inline surfaces in each writing direction", 
     const y = !horizontal && direction === "rtl" ? fragment.bottom - 4 : fragment.top;
     inline.insertAdjacentHTML("beforeend", `<span style="position:absolute;left:${x - bounds.left}px;top:${y - bounds.top}px;width:4px;height:4px;background:#c30"></span>`);
     expect((await findSquirclePaint()).map((issue) => issue.element), `${writingMode} ${direction} ${decoration}`).toContain("code.inline");
-    root.remove();
-  }
-}, paintTimeout);
+  },
+  paintTimeout,
+);
 
 
 
