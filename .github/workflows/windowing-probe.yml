@@ -1,21 +1,13 @@
 name: Windowing probe
-# Probe: runs message-list.windowing.test.tsx in ouro-chromium repeatedly, once on a quiet runner and once under controlled CPU
-# load (scripts/load.mjs, at most the runner's cores minus two, killed on every exit path), printing each run's time and, on a
-# hang, the wait that was in flight. Dispatch by hand only; never a push or a pull request. Remove it once the cause is fixed.
+# Branch-only diagnostic of the unchanged fractional-thumb negative control; not a merge gate.
 on:
   workflow_dispatch:
-    inputs:
-      runs:
-        description: Runs in each mode
-        required: false
-        default: "30"
-        type: string
 permissions:
   contents: read
 jobs:
   measure:
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 15
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
@@ -25,7 +17,7 @@ jobs:
       max-parallel: 2
       fail-fast: false
       matrix:
-        mode: [unloaded, loaded]
+        engine: [chromium, webkit]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,8 +28,16 @@ jobs:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
-      - name: Measure
-        env:
-          MODE: ${{ matrix.mode }}
-          RUNS: ${{ inputs.runs }}
-        run: node scripts/probe-windowing.mjs "$MODE" "$RUNS" 240
+      - run: pnpm run typecheck && pnpm exec eslint test/fractional-thumb-diagnostic.test.ts
+      - name: Record actual paint before fixture teardown
+        shell: bash
+        run: |
+          set -o pipefail
+          pnpm exec vitest run test/fractional-thumb-diagnostic.test.ts --project ouro-${{ matrix.engine }} --browser.headless 2>&1 | tee fractional.log
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fractional-${{ matrix.engine }}
+          path: fractional.log
+          if-no-files-found: error
+          retention-days: 7
