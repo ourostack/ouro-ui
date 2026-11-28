@@ -1675,7 +1675,32 @@ it("keeps a fractional-width segment thumb and its shadow inside its own corners
     thumb.style.setProperty("clip-path", "none", "important");
     thumb.style.setProperty("overflow", "visible", "important");
     thumb.insertAdjacentHTML("beforeend", '<span style="position:absolute;inset:0;background:#c30"></span>');
-    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("span#fractional-thumb.pointer-events-none.absolute.inset-y-0.5");
+    const describe = (element: Element, pseudo?: string) => {
+      const style = getComputedStyle(element, pseudo);
+      return {
+        box: element.getBoundingClientRect().toJSON(),
+        style: Object.fromEntries(["border-radius", "clip-path", "overflow", "overflow-clip-margin", "background-color", "box-shadow", "content", "pointer-events", "corner-shape", "--ouro-sq-r", "--ouro-control-r", "--sq-tl"].map((key) => [key, style.getPropertyValue(key)])),
+      };
+    };
+    console.info("FRACTIONAL_STYLES", JSON.stringify({
+      thumb: describe(thumb), pseudo: describe(thumb, "::before"),
+      child: describe(thumb.lastElementChild!), parent: describe(thumb.parentElement!),
+    }));
+    const capture = state.__ouroPaintCapture!;
+    let count = 0;
+    state.__ouroPaintCapture = async (clip) => {
+      if (count === 64) throw new Error("The bounded diagnostic exceeded 64 captures.");
+      const png = await capture(clip);
+      console.info("FRACTIONAL_FRAME", JSON.stringify({ index: count++, clip, png }));
+      return png;
+    };
+    try {
+      const findings = await findSquirclePaint();
+      console.info("FRACTIONAL_FINDINGS", JSON.stringify(findings));
+      expect(findings.map((issue) => issue.element)).toContain("span#fractional-thumb.pointer-events-none.absolute.inset-y-0.5");
+    } finally {
+      state.__ouroPaintCapture = capture;
+    }
   } finally {
     await act(async () => root.unmount());
     restore();

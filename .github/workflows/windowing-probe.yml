@@ -28,12 +28,12 @@ jobs:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
-      - run: pnpm run typecheck && pnpm exec eslint test/fractional-thumb-diagnostic.test.ts
+      - run: pnpm run typecheck && pnpm exec eslint test/check-corners-in-page.test.ts
       - name: Record actual paint before fixture teardown
         shell: bash
         run: |
           set -o pipefail
-          pnpm exec vitest run test/fractional-thumb-diagnostic.test.ts --project ouro-${{ matrix.engine }} --browser.headless 2>&1 | tee fractional.log
+          pnpm exec vitest run test/check-corners-in-page.test.ts --project ouro-${{ matrix.engine }} --browser.headless 2>&1 | tee fractional.log
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
