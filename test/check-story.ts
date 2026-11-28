@@ -49,24 +49,27 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     const signature = (issue: PageIssue) => JSON.stringify([issue.rule, issue.element, issue.detail]);
     const atRest = new Set(rest.map(signature));
     const states: PageIssue[] = [];
+    window.__ouroCheckStoryFindings = { rest, states };
     window.__ouroCheckStoryDriver = {
       targets: async () => markStateTargets(),
-      remember: async () => rememberState(),
-      point: async (ref) => statePoint(ref),
-      focus: async (ref) => {
-        let reached = false;
-        await act(async () => { reached = focusState(ref); });
-        return reached;
-      },
-      capture: async (control, state) => {
+      prepare: async (control, state) => {
+        await act(async () => {});
+        rememberState();
+        const point = statePoint(control.ref);
+        if (state === "hover" && !point) return { point, focused: false };
         stateChanges(true);
-        if (state === "focus") findThemeIssues({ focusRef: control.ref, captureFocus: true });
+        if (state !== "focus") return { point, focused: false };
+        findThemeIssues({ focusRef: control.ref, captureFocus: true });
+        let focused = false;
+        await act(async () => { focused = focusState(control.ref); });
+        return { point, focused };
       },
-      changes: async () => stateChanges(false),
-      finish: async (ref) => finishState(ref),
-      flush: async () => act(async () => {}),
+      point: async (ref) => statePoint(ref),
       restore: async () => act(async () => restoreState()),
-      inspect: async (control, state, changes, context) => {
+      inspect: async (control, state, context) => {
+        await act(async () => {});
+        finishState(control.ref);
+        const changes = stateChanges(false);
         const current = changes.layout || changes.paint ? [
           ...findOverlaps({ currentOnly: true }),
           ...findOverlaps({ clearance: true, currentOnly: true }),
@@ -88,12 +91,14 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         if (state === "focus") current.push(...findThemeIssues({ focusRef: control.ref }));
         const label = `${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
         states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({ ...issue, state: label, detail: `on ${label}: ${issue.detail}` })));
+        return changes;
       },
     };
     try {
       await commands.walkStoryStates();
     } finally {
       delete window.__ouroCheckStoryDriver;
+      delete window.__ouroCheckStoryFindings;
     }
     return [...rest, ...states];
   } finally {

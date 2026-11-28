@@ -1183,19 +1183,22 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const atRest = new Set(shown.map(signature));
       await walkStates({
         targets: () => page.evaluate(markStateTargets),
-        remember: () => page.evaluate(rememberState),
+        prepare: async (control, state) => {
+          await page.evaluate(rememberState);
+          const point = await page.evaluate(statePoint, control.ref);
+          if (state === "hover" && !point) return { point, focused: false };
+          await page.evaluate(stateChanges, true);
+          if (state !== "focus") return { point, focused: false };
+          await page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true });
+          return { point, focused: await page.evaluate(focusState, control.ref) };
+        },
         point: (ref) => page.evaluate(statePoint, ref),
         hover: ({ x, y }) => page.mouse.move(x, y),
-        focus: (ref) => page.evaluate(focusState, ref),
-        capture: async (control, state) => {
-          await page.evaluate(stateChanges, true);
-          if (state === "focus") await page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true });
-        },
-        changes: () => page.evaluate(stateChanges, false),
-        finish: (ref) => page.evaluate(finishState, ref),
         park: () => page.mouse.move(-1, -1),
         restore: () => page.evaluate(restoreState),
-        inspect: async (control, state, changes, context) => {
+        inspect: async (control, state, context) => {
+          await page.evaluate(finishState, control.ref);
+          const changes = await page.evaluate(stateChanges, false);
           const current: PageIssue[] = [];
           if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
           if (changes.layout || changes.paint) {
@@ -1217,7 +1220,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             current.push(...await page.evaluate(findDesignIssues, {}));
             current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
           }
-          if (!current.length) return;
+          if (!current.length) return changes;
           const candidates = current.filter((issue) => !atRest.has(signature(issue)));
           const refs = [...new Set(candidates.map((issue) => issue.ref))];
           const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
@@ -1227,6 +1230,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             await record(page, target, { ...issue, state: label, detail: `on ${label}: ${issue.detail}` }, width, height, theme);
             statesFound++;
           }
+          return changes;
         },
       });
       // dark-art: light runs before dark at each size, so the dark run compares with the light run's hero art.

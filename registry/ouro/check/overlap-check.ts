@@ -2,6 +2,7 @@ export { findOverlaps };
 export type { OverlapOptions };
 
 import type { PageIssue } from "./size-check.ts";
+import type { FocusRingBaseline } from "./theme-check.ts";
 
 // Runs in the page (page.evaluate), so nothing in it may close over anything outside the function. It scrolls through
 // the page and reports any line of text that collides with another line of text, or with a picture, inside the same
@@ -51,7 +52,12 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     const style = getComputedStyle(el);
     if (style.visibility === "hidden" || style.display === "none") return false;
     // Opacity isn't inherited in computed style, so a faded-out ancestor (a hover-only toolbar) hides its text too.
-    for (let node: Element | null = el; node && node !== document.documentElement; node = node.parentElement) if (Number(getComputedStyle(node).opacity) <= 0.05) return false;
+    for (let node: Element | null = el; node && node !== document.documentElement; node = node.parentElement) {
+      const s = getComputedStyle(node);
+      if (Number(s.opacity) <= 0.05 || /inset\(50%\)/.test(s.clipPath)) return false;
+      const box = node.getBoundingClientRect();
+      if (box.width <= 1 && box.height <= 1 && (s.clip !== "auto" || s.clipPath !== "none")) return false;
+    }
     return true;
   };
   const blockOf = (el: Element) => {
@@ -93,7 +99,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       if ((style.position === "sticky" || style.position === "fixed") && filled) return node;
       const box = node.getBoundingClientRect();
       const floating = (style.position === "absolute" || style.position === "fixed") && box.width >= 120 && box.height >= 48;
-      if (opaque && (node.matches(overlay) || floating)) return node;
+      const toolbar = node.matches("[role=toolbar]") && (style.position === "absolute" || style.position === "fixed");
+      if (opaque && (node.matches(overlay) || floating || toolbar)) return node;
     }
     return null;
   };
@@ -107,8 +114,10 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       if (!visible(parent)) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
+      const text = node.textContent!;
+      const pictograph = clearance && /[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(text) &&
+        !text.replace(/\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|\u200d|\ufe0f|\u20e3/gu, "").trim();
       if (clearance) {
-        const text = node.textContent!;
         range.setStart(node, text.search(/\S/));
         range.setEnd(node, text.trimEnd().length);
       }
@@ -122,7 +131,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         const trim = Number.isFinite(line) && box.height > line ? (box.height - line) / 2 : 0;
         const raw = { left: box.left, right: box.right, top: box.top + trim, bottom: box.bottom - trim };
         const rect = { left: Math.max(raw.left, clip.left), right: Math.min(raw.right, clip.right), top: Math.max(raw.top, clip.top), bottom: Math.min(raw.bottom, clip.bottom) };
-        if (clearance || (rect.right - rect.left > 1 && rect.bottom - rect.top > 1)) items.push({ kind: "text", el: parent, block, section: sectionOf(parent), rect, raw, cover });
+        if (clearance || (rect.right - rect.left > 1 && rect.bottom - rect.top > 1)) items.push({ kind: pictograph ? "image" : "text", el: parent, block, section: sectionOf(parent), rect, raw, cover });
       }
     }
     for (const el of document.querySelectorAll("img, svg")) {
@@ -284,14 +293,16 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       }
       const active = document.activeElement;
       if (active && active !== document.body && active.matches(":focus-visible")) {
-        const owners = [active, ...active.querySelectorAll("*")];
+        const capture = (window as unknown as { __ouroCheckFocusRings?: FocusRingBaseline }).__ouroCheckFocusRings;
+        const baseline = capture?.control.contains(active) ? capture.looks : undefined;
+        const owners = [active, ...(baseline ? active.querySelectorAll("*") : [])];
         const activeBox = active.getBoundingClientRect();
-        for (const sibling of active.parentElement?.children ?? []) {
+        for (const sibling of baseline ? active.parentElement?.children ?? [] : []) {
           if (sibling === active || !visible(sibling) || !/absolute|fixed/.test(getComputedStyle(sibling).position)) continue;
           const box = sibling.getBoundingClientRect();
           if (box.left <= activeBox.left + 1 && box.right >= activeBox.right - 1 && box.top <= activeBox.top + 1 && box.bottom >= activeBox.bottom - 1) owners.push(sibling);
         }
-        for (let node = active.parentElement; node && node !== document.body; node = node.parentElement) owners.push(node);
+        if (baseline) for (let node = active.parentElement; node && node !== document.body; node = node.parentElement) owners.push(node);
         for (const owner of owners) {
           const ownerBox = owner.getBoundingClientRect();
           const ownerCover = coverOf(owner);
@@ -305,20 +316,28 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             for (const item of items) {
               if (item.rect.right <= item.rect.left || item.rect.bottom <= item.rect.top) continue;
               if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) || item.cover !== ownerCover) continue;
-              if (bands.some((band) => Math.min(band.right, item.rect.right) - Math.max(band.left, item.rect.left) > 0.5 && Math.min(band.bottom, item.rect.bottom) - Math.max(band.top, item.rect.top) > 0.5))
-                addClearance(item.el, owner, "ring", `paint crosses the focus ring's ${detail}; move it clear of the ring`);
+              if (item.kind === "image" && owner.contains(item.el) && item.rect.left >= ownerBox.left - 0.5 && item.rect.right <= ownerBox.right + 0.5 && item.rect.top >= ownerBox.top - 0.5 && item.rect.bottom <= ownerBox.bottom + 0.5) continue;
+              const crossing = Math.max(0, ...bands.map((band) => {
+                const width = Math.min(band.right, item.rect.right) - Math.max(band.left, item.rect.left);
+                const height = Math.min(band.bottom, item.rect.bottom) - Math.max(band.top, item.rect.top);
+                return width > 0.5 && height > 0.5 ? Math.min(width, height) : 0;
+              }));
+              if (crossing > 0) addClearance(item.el, owner, "ring", `paint crosses the focus ring's ${detail} by ${Math.round(crossing * 10) / 10}px; move it clear of the ring`);
             }
           };
           const visibleColor = (color: string) => color !== "transparent" && !/(?:,|\/)\s*0(?:\.0+)?\)$/.test(color);
-          const rings = (style: CSSStyleDeclaration, box: Item["rect"]) => {
+          const rings = (style: CSSStyleDeclaration, box: Item["rect"], before: string | undefined) => {
+            const previous = before?.split("|");
             const width = parseFloat(style.outlineWidth);
-            if (style.outlineStyle !== "none" && width > 0 && visibleColor(style.outlineColor)) {
+            const outline = `${style.outlineStyle} ${style.outlineWidth} ${style.outlineColor} ${style.outlineOffset}`;
+            if (style.outlineStyle !== "none" && width > 0 && visibleColor(style.outlineColor) && (!previous || previous[0] !== outline)) {
               const offset = parseFloat(style.outlineOffset) || 0;
               const inner = { left: box.left - offset, right: box.right + offset, top: box.top - offset, bottom: box.bottom + offset };
               checkRing(inner, { left: inner.left - width, right: inner.right + width, top: inner.top - width, bottom: inner.bottom + width }, `${width}px outline`);
             }
+            const oldShadows = previous?.[1]?.split(/,(?![^()]*\))/).map((shadow) => shadow.trim()) ?? [];
             for (const shadow of style.boxShadow.split(/,(?![^()]*\))/)) {
-              if (/\binset\b/.test(shadow)) continue;
+              if (/\binset\b/.test(shadow) || oldShadows.includes(shadow.trim())) continue;
               const colors = shadow.match(/(?:rgba?|oklch|oklab|lab|lch|hsla?|color)\([^)]*\)|#[0-9a-f]+/gi) ?? [];
               if (colors.length && !colors.some(visibleColor)) continue;
               const lengths = (shadow.replace(/(?:rgba?|oklch|oklab|lab|lch|hsla?|color)\([^)]*\)|#[0-9a-f]+/gi, "").match(/-?(?:\d+\.?\d*|\.\d+)px/g) ?? []).map(parseFloat);
@@ -328,8 +347,9 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
               checkRing(inner, { left: inner.left - spread, right: inner.right + spread, top: inner.top - spread, bottom: inner.bottom + spread }, `${spread}px shadow`);
             }
           };
-          rings(getComputedStyle(owner), ownerBox);
-          for (const pseudo of ["::before", "::after"]) {
+          const before = baseline?.get(owner);
+          rings(getComputedStyle(owner), ownerBox, before?.[0]);
+          for (const [index, pseudo] of ["::before", "::after"].entries()) {
             const style = getComputedStyle(owner, pseudo);
             if (style.content === "none" || style.content === "normal" || style.display === "none" || style.visibility === "hidden" || Number(style.opacity) <= 0.05 || style.position !== "absolute") continue;
             let containing: Element | null = owner;
@@ -342,9 +362,12 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             const extraY = style.boxSizing === "border-box" ? 0 : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom) + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
             const box = { left, top, right: left + parseFloat(style.width) + extraX, bottom: top + parseFloat(style.height) + extraY };
             if (box.left > ownerBox.left + 1 || box.right < ownerBox.right - 1 || box.top > ownerBox.top + 1 || box.bottom < ownerBox.bottom - 1) continue;
-            rings(style, box);
+            rings(style, box, before?.[index + 1]);
             const borders = [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].map(parseFloat);
-            if (borders.every((width) => width > 0) && [style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor].every(visibleColor)) {
+            const colors = [style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor];
+            const borderLook = borders.map((width, side) => `${width} ${colors[side]}`).join("|");
+            const oldBorder = before?.[index + 1]?.split("|").slice(2, 6).join("|");
+            if (borders.every((width) => width > 0) && colors.every(visibleColor) && borderLook !== oldBorder) {
               const [topWidth, rightWidth, bottomWidth, leftWidth] = borders;
               checkRing({ left: box.left + leftWidth!, right: box.right - rightWidth!, top: box.top + topWidth!, bottom: box.bottom - bottomWidth! }, box, `${Math.min(...borders)}px ${pseudo} border`);
             }

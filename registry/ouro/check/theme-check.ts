@@ -1,4 +1,5 @@
 export { findThemeIssues };
+export type { FocusRingBaseline };
 
 import type { PageIssue } from "./size-check.ts";
 
@@ -41,6 +42,11 @@ interface ThemeOptions {
   chroma?: number;
   focusRef?: string;
   captureFocus?: boolean;
+}
+
+interface FocusRingBaseline {
+  control: Element;
+  looks: Map<Element, [string, string, string]>;
 }
 
 function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, light = 0.6, chroma = 0.15, focusRef, captureFocus = false }: ThemeOptions = {}): PageIssue[] {
@@ -114,6 +120,14 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
     const fill = visible(s.backgroundColor) ? s.backgroundColor : "none";
     return [outline, shadow, ...borders, fill, s.color, s.textDecorationLine === "none" ? "none" : `${s.textDecorationLine} ${s.textDecorationColor} ${s.textDecorationThickness}`, s.backgroundImage, s.opacity, pseudo ? s.content : ""].join("|");
   };
+  const cache = captureFocus ? new Map<Element, [string, string, string]>() : undefined;
+  const lookAll = (el: Element): [string, string, string] => {
+    const previous = cache?.get(el);
+    if (previous) return previous;
+    const result: [string, string, string] = [look(el), look(el, "::before"), look(el, "::after")];
+    cache?.set(el, result);
+    return result;
+  };
   // Every box around a control: a field's frame, or a card or row that holds a stretched link, often shows its focus
   // (:focus-within, :has(:focus-visible)), however far out it is.
   const around = (el: Element) => {
@@ -125,7 +139,7 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
     const inside = [...el.querySelectorAll("*")].slice(0, 12);
     // A ring drawn on an overlay beside the control, which paints over it.
     const beside = [...el.parentElement!.children].filter((n) => n !== el).slice(0, 12);
-    return [el, ...around(el), ...beside, ...inside].flatMap((n) => [look(n), look(n, "::before"), look(n, "::after")]).join("\n");
+    return [el, ...around(el), ...beside, ...inside].flatMap(lookAll).join("\n");
   };
   const settle = (el: Element) => {
     for (const n of [el, ...around(el)]) {
@@ -141,8 +155,8 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
   const focusable = "button, a[href], input:not([type=hidden]), select, textarea, summary, [tabindex]:not([tabindex='-1']), [contenteditable=''], [contenteditable=true]";
   if (focusRef) {
     const el = document.querySelector<HTMLElement | SVGElement>(`[data-ouro-check-ref~="${focusRef}"]`);
-    if (!el || !el.matches(focusable) || optedOut(el, "focus-ring")) return issues;
-    const saved = window as unknown as { __ouroCheckFocusLooks?: WeakMap<Element, string> };
+    if (!el) return issues;
+    const saved = window as unknown as { __ouroCheckFocusLooks?: WeakMap<Element, string>; __ouroCheckFocusRings?: FocusRingBaseline };
     saved.__ouroCheckFocusLooks ??= new WeakMap();
     if (captureFocus) {
       const active = document.activeElement;
@@ -151,10 +165,22 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
       if (wasFocused) focused.blur();
       settle(el);
       saved.__ouroCheckFocusLooks.set(el, looks(el));
+      const box = el.getBoundingClientRect();
+      const beside = [...el.parentElement!.children].filter((sibling) => {
+        if (sibling === el) return false;
+        const r = sibling.getBoundingClientRect();
+        return r.left <= box.left + 1 && r.right >= box.right - 1 && r.top <= box.top + 1 && r.bottom >= box.bottom - 1;
+      });
+      const owners = new Set([el, ...around(el), ...beside, ...el.querySelectorAll("*")]);
+      saved.__ouroCheckFocusRings = {
+        control: el,
+        looks: new Map<Element, [string, string, string]>([...owners].map((owner) => [owner, lookAll(owner)])),
+      };
       if (wasFocused) focused.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
     } else {
       const before = saved.__ouroCheckFocusLooks.get(el);
       saved.__ouroCheckFocusLooks.delete(el);
+      if (!el.matches(focusable) || optedOut(el, "focus-ring")) return issues;
       if (before === undefined) throw new Error("Ouro check: capture the control's unfocused appearance before judging its focus");
       const active = document.activeElement;
       if (active && el.contains(active) && active.matches(":focus-visible") && drawn(el) && before === looks(el)) {

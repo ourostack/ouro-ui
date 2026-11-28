@@ -185,6 +185,12 @@ it("checks a time mounted by a row's React hover handler", async () => {
   ]));
 }, storyScanTimeout);
 
+it("measures one message check", async () => {
+  await page.viewport(390, 844);
+  setScheme("light");
+  await commands.writeCheckFindings(await checkStory(story("Message/Posts")));
+}, 180_000);
+
 describe.each([
   { width: 390, height: 844 },
   { width: 1280, height: 800 },

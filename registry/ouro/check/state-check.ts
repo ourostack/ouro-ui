@@ -1,6 +1,8 @@
 export { finishState, focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, walkStates };
 export type { StateChanges, StateDriver, StateKind, StateTarget };
 
+import type { FocusRingBaseline } from "./theme-check.ts";
+
 // These functions run in the page after it has loaded. They share no module state because Playwright serializes each
 // one separately; the saved focus and scroll positions stay on the page until the current state has been judged.
 
@@ -8,6 +10,7 @@ interface StateTarget {
   ref: string;
   element: string;
   focus: boolean;
+  row: boolean;
 }
 
 type StateKind = "hover" | "focus";
@@ -19,16 +22,17 @@ interface StateChanges {
   revealed: boolean;
 }
 
+interface StatePreparation {
+  point: { x: number; y: number } | null;
+  focused: boolean;
+}
+
 interface StateDriver {
   targets: () => Promise<StateTarget[]>;
-  remember: () => Promise<void>;
+  prepare: (target: StateTarget, state: StateKind) => Promise<StatePreparation>;
   point: (ref: string) => Promise<{ x: number; y: number } | null>;
   hover: (point: { x: number; y: number }) => Promise<void>;
-  focus: (ref: string) => Promise<boolean>;
-  capture: (target: StateTarget, state: StateKind) => Promise<void>;
-  changes: () => Promise<StateChanges>;
-  finish: (ref: string) => Promise<void>;
-  inspect: (target: StateTarget, state: StateKind, changes: StateChanges, context: readonly string[]) => Promise<void>;
+  inspect: (target: StateTarget, state: StateKind, context: readonly string[]) => Promise<StateChanges>;
   park: () => Promise<void>;
   restore: () => Promise<void>;
 }
@@ -37,20 +41,16 @@ async function walkStates(driver: StateDriver): Promise<void> {
   const initial = await driver.targets();
   const visit = async (target: StateTarget, visible: Set<string>, parentHover: StateTarget | null, context: string[]) => {
     for (const state of target.focus ? ["hover", "focus"] as const : ["hover"] as const) {
-      await driver.remember();
       try {
-        const point = await driver.point(target.ref);
-        if (state === "hover" && !point) continue;
-        await driver.capture(target, state);
+        const { point, focused } = await driver.prepare(target, state);
         if (state === "hover") {
-          await driver.hover(point!);
-        } else if (!await driver.focus(target.ref)) continue;
-        await driver.finish(target.ref);
-        const changes = await driver.changes();
-        await driver.inspect(target, state, changes, context);
+          if (!point) continue;
+          await driver.hover(point);
+        } else if (!focused) continue;
+        const changes = await driver.inspect(target, state, context);
         if (changes.revealed) {
           const current = await driver.targets();
-          const newlyVisible = current.filter((candidate) => !visible.has(candidate.ref));
+          const newlyVisible = current.filter((candidate) => !visible.has(candidate.ref) && (candidate.focus || candidate.row));
           const nextVisible = new Set(current.map((candidate) => candidate.ref));
           for (const candidate of newlyVisible) {
             await visit(candidate, nextVisible, state === "hover" ? target : parentHover, [...context, `${state} of ${target.element}`]);
@@ -73,8 +73,9 @@ async function walkStates(driver: StateDriver): Promise<void> {
 }
 
 interface SavedState {
-  active: HTMLElement | null;
+  active: HTMLElement | SVGElement | null;
   modality: string | null;
+  focusRings: FocusRingBaseline | undefined;
   scrolls: { el: Element; left: number; top: number }[];
   pressed: { el: Element; focus: string | null; within: string | null }[];
 }
@@ -131,7 +132,7 @@ function stateChanges(capture: boolean): StateChanges {
 }
 
 function markStateTargets(): StateTarget[] {
-  const controls = 'a[href], area[href], button, input:not([type=hidden]), select, textarea, summary, [tabindex], [contenteditable=""], [contenteditable=true], [role=button], [role=link], [role=tab], [role=menuitem], [role=checkbox], [role=switch], [role=radio], [role=option], [role=slider]';
+  const controls = 'a[href], area[href], button, input:not([type=hidden]), select, textarea, summary, audio[controls], video[controls], [tabindex], [contenteditable]:not([contenteditable=false]), [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=checkbox], [role=switch], [role=radio], [role=option], [role=slider], [role=spinbutton], [role=textbox], [role=searchbox], [role=combobox], [role=treeitem]';
   const counter = window as unknown as { __ouroCheckRef?: number; __ouroCheckTargets?: WeakMap<Element, string> };
   counter.__ouroCheckTargets ??= new WeakMap();
   const targets: StateTarget[] = [];
@@ -140,6 +141,11 @@ function markStateTargets(): StateTarget[] {
     if (!(el instanceof HTMLElement || el instanceof SVGElement) || el.closest('[hidden], [inert], [aria-hidden=true]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
     const box = el.getBoundingClientRect();
     if (box.width <= 1 || box.height <= 1) continue;
+    const focus = el.matches(controls) && !(el as HTMLButtonElement).disabled && !el.closest("fieldset[disabled]");
+    const semanticRow = el.matches('article, li, tr, [role=row], [role=listitem]');
+    const style = getComputedStyle(el);
+    const row = semanticRow || (el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") && /^(block|inline-block|flex|inline-flex|grid|inline-grid|flow-root|table-row|list-item)$/.test(style.display) && !el.closest('[role=tooltip], [role=toolbar], [data-ouro^="tooltip"]') && !el.parentElement?.closest(controls));
+    if (!focus && !row) continue;
     let ref = counter.__ouroCheckTargets.get(el);
     if (!ref) {
       counter.__ouroCheckRef = (counter.__ouroCheckRef ?? 0) + 1;
@@ -149,7 +155,7 @@ function markStateTargets(): StateTarget[] {
     }
     const words = (el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\s+/g, " ");
     const element = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${el.classList.length ? `.${[...el.classList].slice(0, 3).join(".")}` : ""}${words ? ` "${words.slice(0, 60)}${words.length > 60 ? "…" : ""}"` : ""}`;
-    targets.push({ ref, element, focus: el.matches(controls) && !(el as HTMLButtonElement).disabled && !el.closest("fieldset[disabled]") });
+    targets.push({ ref, element, focus, row });
   }
   return targets;
 }
@@ -157,6 +163,7 @@ function markStateTargets(): StateTarget[] {
 function rememberState(): void {
   const scrollers = [document.scrollingElement!, ...document.body.querySelectorAll("*")].filter((el) => {
     if (el === document.scrollingElement) return true;
+    if (el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight) return false;
     const style = getComputedStyle(el);
     return (style.overflowX !== "visible" && el.scrollWidth > el.clientWidth) || (style.overflowY !== "visible" && el.scrollHeight > el.clientHeight);
   });
@@ -165,10 +172,11 @@ function rememberState(): void {
     focus: el.getAttribute("data-ouro-pressed-focus"),
     within: el.getAttribute("data-ouro-pressed-within"),
   }));
-  const saved = window as unknown as { __ouroCheckState?: SavedState[] };
+  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline };
   (saved.__ouroCheckState ??= []).push({
-    active: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+    active: document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement ? document.activeElement : null,
     modality: document.documentElement.getAttribute("data-ouro-modality"),
+    focusRings: saved.__ouroCheckFocusRings,
     scrolls: scrollers.map((el) => ({ el, left: el.scrollLeft, top: el.scrollTop })),
     pressed,
   });
@@ -177,13 +185,20 @@ function rememberState(): void {
 function statePoint(ref: string): { x: number; y: number } | null {
   const el = document.querySelector<HTMLElement | SVGElement>(`[data-ouro-check-ref~="${ref}"]`);
   if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
-  el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+  const targets = (window as unknown as { __ouroCheckTargets?: WeakMap<Element, string> }).__ouroCheckTargets;
+  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   const box = el.getBoundingClientRect();
   for (const [x, y] of [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]]) {
     const px = box.left + box.width * x!;
     const py = box.top + box.height * y!;
     if (px < 0 || py < 0 || px >= innerWidth || py >= innerHeight) continue;
-    if (el.contains(document.elementFromPoint(px, py))) return { x: px, y: py };
+    const hit = document.elementFromPoint(px, py);
+    if (!el.contains(hit)) continue;
+    let nested = false;
+    for (let node = hit; node && node !== el; node = node.parentElement) {
+      if (targets?.has(node)) { nested = true; break; }
+    }
+    if (!nested) return { x: px, y: py };
   }
   return null;
 }
@@ -191,7 +206,7 @@ function statePoint(ref: string): { x: number; y: number } | null {
 function focusState(ref: string): boolean {
   const el = document.querySelector<HTMLElement | SVGElement>(`[data-ouro-check-ref~="${ref}"]`);
   if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
-  el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   document.documentElement.setAttribute("data-ouro-modality", "keyboard");
   el.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
   if (document.activeElement === el) {
@@ -216,7 +231,7 @@ function finishState(ref: string): void {
 }
 
 function restoreState(): void {
-  const saved = window as unknown as { __ouroCheckState?: SavedState[] };
+  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline };
   const state = saved.__ouroCheckState?.pop();
   if (!state) return;
   if (state.active?.isConnected && state.active !== document.body) state.active.focus({ preventScroll: true });
@@ -232,5 +247,7 @@ function restoreState(): void {
     if (focus !== null) el.setAttribute("data-ouro-pressed-focus", focus);
     if (within !== null) el.setAttribute("data-ouro-pressed-within", within);
   }
+  if (state.focusRings) saved.__ouroCheckFocusRings = state.focusRings;
+  else delete saved.__ouroCheckFocusRings;
   if (!saved.__ouroCheckState?.length) delete saved.__ouroCheckState;
 }

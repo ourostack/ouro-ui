@@ -51,13 +51,16 @@ describe("Ouro check clearance", () => {
 
   it("finds a child painting across the focus ring on its surrounding row", () => {
     const page = render(`
-      <div id="ring" style="position:relative;width:100px;height:40px;margin-left:20px;outline:2px solid blue;outline-offset:2px">
+      <style>#ring:focus-within { outline:2px solid blue; outline-offset:2px }</style>
+      <div id="ring" style="position:relative;width:100px;height:40px;margin-left:20px">
         <button id="focus">Focus</button>
         <span id="spill" style="position:absolute;left:-6px;top:8px;font:12px monospace">W</span>
       </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#focus"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
     page.querySelector("button")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
     expect(clearance()).toEqual(expect.arrayContaining([
-      expect.objectContaining({ element: expect.stringMatching(/spill.*ring/), detail: expect.stringMatching(/focus ring/) }),
+      expect.objectContaining({ element: expect.stringMatching(/spill.*ring/), detail: expect.stringMatching(/focus ring.*by [\d.]+px.*move/) }),
     ]));
   });
 
@@ -71,10 +74,24 @@ describe("Ouro check clearance", () => {
         </div>
         <span id="neighbor" style="font:12px monospace">Time</span>
       </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#control"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
     page.querySelector("input")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
     expect(clearance()).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/neighbor.*ring-overlay/), detail: expect.stringMatching(/focus ring/) }),
     ]));
+  });
+
+  it("keeps a focused picture button's image behind its own inset ring", () => {
+    const page = render(`
+      <style>#thumbnail:focus-visible { outline:2px solid blue; outline-offset:-4px }</style>
+      <button id="thumbnail" style="width:100px;height:60px;padding:0">
+        <img id="picture" alt="" style="display:block;width:100%;height:100%">
+      </button>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#thumbnail"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    page.querySelector("button")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(clearance().filter((issue) => /picture.*thumbnail/.test(issue.element) && /focus ring/.test(issue.detail))).toEqual([]);
   });
 
   it("finds text clipped by an ancestor while leaving deliberate truncation and scrollable text alone", () => {
@@ -96,6 +113,11 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("does not report text clipped away for screen readers", () => {
+    render('<h1 id="screen-reader-heading" style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0">Story</h1>');
+    expect(clearance().filter((issue) => /screen-reader-heading/.test(issue.element))).toEqual([]);
+  });
+
   it("measures text ink without counting trailing whitespace as paint", () => {
     document.documentElement.style.setProperty("--spacing", "8px");
     const page = render('<div style="position:relative;height:40px"><span id="first" style="display:inline-block;white-space:pre;font:12px monospace">A     </span><span id="second" style="position:absolute;top:0;font:12px monospace">B</span></div>');
@@ -106,6 +128,15 @@ describe("Ouro check clearance", () => {
     letter.setEnd(first.firstChild!, 1);
     second.style.left = `${letter.getBoundingClientRect().right - first.parentElement!.getBoundingClientRect().left + 4}px`;
     expect(clearance().filter((issue) => /first/.test(issue.element) && /second/.test(issue.element))).toEqual([]);
+  });
+
+  it("treats an emoji icon as a picture while still checking its paint against its neighbor", () => {
+    render('<div style="display:flex"><span id="emoji" style="display:inline-block;width:4px;line-height:20px;font-size:16px">👍</span><span id="neighbor" style="display:inline-block;font:12px monospace">X</span></div>');
+    const issues = clearance();
+    expect(issues.filter((issue) => /emoji/.test(issue.element) && /text paints/.test(issue.detail))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/emoji.*neighbor/), detail: expect.stringMatching(/overlaps/) }),
+    ]));
   });
 
   it.each([
@@ -148,6 +179,18 @@ describe("Ouro check clearance", () => {
         <div role="dialog" style="position:absolute;top:0;left:0;width:160px;height:60px;background:white">Popup words</div>
       </section>`);
     expect(clearance()).toEqual([]);
+  });
+
+  it("leaves an opaque floating toolbar over its row alone", () => {
+    render(`
+      <div style="position:relative;width:240px;height:80px">
+        <p id="row-text" style="margin:0">Row content under the tools</p>
+        <div id="tools" role="toolbar" style="position:absolute;left:0;top:0;width:80px;height:24px;background:white">
+          <button>Action</button>
+        </div>
+      </div>`);
+    expect(clearance().filter((issue) => /row-text.*tools|row-text.*button/.test(issue.element))).toEqual([]);
+    expect(findOverlaps({ currentOnly: true }).filter((issue) => /row-text.*button/.test(issue.element))).toEqual([]);
   });
 
   it("restores keyboard focus, modality and a scroller after judging another control", () => {
@@ -195,6 +238,57 @@ describe("Ouro check clearance", () => {
     }
   });
 
+  it("restores focus to an SVG control after judging another control", () => {
+    const page = render('<svg id="first-svg" tabindex="0" width="40" height="40"></svg><button id="other">Other</button>');
+    const first = page.querySelector<SVGElement>("#first-svg")!;
+    const other = page.querySelector<HTMLButtonElement>("#other")!;
+    first.focus();
+    rememberState();
+    other.focus();
+    restoreState();
+    expect(document.activeElement).toBe(first);
+  });
+
+  it("finds rows and controls without treating their decorative children as separate hover targets", () => {
+    render('<div id="row"><button id="action"><span id="icon" style="display:inline-flex">+</span>Act</button><span id="label">Label</span></div>');
+    const targets = markStateTargets();
+    expect(targets.map(({ element }) => element)).toEqual(expect.arrayContaining([
+      expect.stringMatching(/#row/),
+      expect.stringMatching(/#action/),
+    ]));
+    expect(targets.filter(({ element }) => /#icon|#label/.test(element))).toEqual([]);
+  });
+
+  it("finds inline and semantic rows and all operable ARIA roles", () => {
+    render(`
+      <section id="section-row" style="display:inline-flex;width:120px;height:40px"></section>
+      <div id="custom-combobox" role="combobox" style="width:120px;height:40px"></div>
+      <div id="custom-treeitem" role="treeitem" style="width:120px;height:40px"></div>
+      <div id="editor" contenteditable="plaintext-only" style="width:120px;height:40px"></div>`);
+    const targets = markStateTargets();
+    expect(targets.find(({ element }) => element.includes("#section-row"))?.row).toBe(true);
+    for (const id of ["custom-combobox", "custom-treeitem", "editor"]) {
+      expect(targets.find(({ element }) => element.includes(`#${id}`))?.focus).toBe(true);
+    }
+  });
+
+  it("aims at a row rather than a different nested hover target", () => {
+    const page = render('<div id="outer-row" style="position:relative;width:200px;height:200px"><div id="inner-row" style="position:absolute;inset:40px"></div></div>');
+    const target = markStateTargets().find(({ element }) => element.includes("#outer-row"))!;
+    const point = statePoint(target.ref)!;
+    expect(page.querySelector("#inner-row")!.contains(document.elementFromPoint(point.x, point.y))).toBe(false);
+  });
+
+  it("keeps a visible target at its current scroll position while preparing and focusing it", () => {
+    const page = render('<div style="height:180vh"><button id="visible-target" style="position:absolute;top:70vh">Action</button></div>');
+    const target = markStateTargets().find(({ element }) => element.includes("#visible-target"))!;
+    const before = window.scrollY;
+    statePoint(target.ref);
+    expect(focusState(target.ref)).toBe(true);
+    expect(window.scrollY).toBe(before);
+    page.querySelector("button")!.blur();
+  });
+
   it("compares an already focused control against its unfocused appearance without losing focus", () => {
     const page = render('<style>#focused:focus-visible{outline:2px solid blue;outline-offset:2px}</style><button id="focused">Action</button>');
     const button = page.querySelector<HTMLButtonElement>("#focused")!;
@@ -212,5 +306,55 @@ describe("Ouro check clearance", () => {
     findThemeIssues({ focusRef: target.ref, captureFocus: true });
     page.querySelector<HTMLElement>("#programmatic")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
     expect(findThemeIssues({ focusRef: target.ref })).toEqual([]);
+  });
+
+  it("judges a roving focus target that becomes a Tab stop on focus", () => {
+    const page = render('<div id="roving" tabindex="-1" style="width:80px;height:40px;outline:none">Action</div>');
+    const target = markStateTargets().find(({ element }) => element.includes("#roving"))!;
+    const control = page.querySelector<HTMLElement>("#roving")!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    control.tabIndex = 0;
+    control.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(findThemeIssues({ focusRef: target.ref })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: "focus-ring", element: expect.stringMatching(/roving/) }),
+    ]));
+  });
+
+  it("does not treat a decorative shadow inside a focused region as its focus ring", () => {
+    const page = render(`
+      <div id="region" tabindex="0" style="width:160px;height:80px">
+        <span id="avatar" style="position:relative;display:block;width:32px;height:32px;box-shadow:0 0 0 2px gray">
+          <span style="position:absolute;inset:-1px;background:gray"></span>
+        </span>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#region"))!;
+    stateChanges(true);
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(focusState(target.ref)).toBe(true);
+    expect(clearance().filter((issue) => /avatar/.test(issue.element) && /focus ring/.test(issue.detail))).toEqual([]);
+    page.querySelector<HTMLElement>("#region")!.blur();
+  });
+
+  it("restores the outer focus appearance after checking a nested control", () => {
+    const page = render(`
+      <style>#outer:focus-visible { outline:2px solid blue; outline-offset:2px }</style>
+      <div id="outer" tabindex="0" style="position:relative;width:120px;height:40px;margin-left:20px;box-shadow:0 0 0 2px gray">
+        <button id="inner">Action</button>
+        <span id="spill" style="position:absolute;left:-6px;top:8px;font:12px monospace">W</span>
+        <span id="decoration" style="position:absolute;left:-1px;top:8px;width:2px;height:8px;background:gray"></span>
+      </div>`);
+    const targets = markStateTargets();
+    const outer = targets.find(({ element }) => element.includes("#outer"))!;
+    const inner = targets.find(({ element }) => element.includes("#inner"))!;
+    findThemeIssues({ focusRef: outer.ref, captureFocus: true });
+    expect(focusState(outer.ref)).toBe(true);
+    rememberState();
+    findThemeIssues({ focusRef: inner.ref, captureFocus: true });
+    expect(focusState(inner.ref)).toBe(true);
+    restoreState();
+    expect(document.activeElement).toBe(page.querySelector("#outer"));
+    const rings = clearance().filter((issue) => /spill.*outer/.test(issue.element) && /focus ring/.test(issue.detail));
+    expect(rings).toEqual(expect.arrayContaining([expect.objectContaining({ detail: expect.stringMatching(/outline/) })]));
+    expect(clearance().filter((issue) => /decoration.*outer/.test(issue.element) && /focus ring/.test(issue.detail))).toEqual([]);
   });
 });

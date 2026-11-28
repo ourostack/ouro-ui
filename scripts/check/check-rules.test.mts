@@ -238,6 +238,24 @@ describe("Ouro check's design rules", () => {
     assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /focus of button#action/.test(finding.state ?? "") && /time/.test(finding.element)));
   });
 
+  test("clearance visits a nested row revealed by hovering another row", async () => {
+    const markup = `
+      <h1>Messages</h1>
+      <style>#outer { position:relative; width:220px; height:80px } #inner { display:none; position:absolute; left:0; top:0; width:60px; height:20px } #outer:hover #inner { display:block }</style>
+      <div id="outer"><div id="inner"></div></div>
+      <script>
+        const inner = document.querySelector("#inner");
+        inner.addEventListener("mouseenter", () => { inner.innerHTML = '<span id="time" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>'; });
+        inner.addEventListener("mouseleave", () => { inner.textContent = ""; });
+      </script>`;
+    const folder = site("clearance-nested-row", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-nested-row"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /hover of div#inner.*while hover of div#outer/.test(finding.state ?? "") && /time/.test(finding.element)));
+  });
+
   test("clearance judges a hover transition on a neighboring element at its settled size", async () => {
     const markup = `
       <h1>Messages</h1>
