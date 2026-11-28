@@ -65,7 +65,7 @@ Use `rounded-ouro-inner` for a frame inside another: it subtracts the inset from
 For a capsule, use `rounded-ouro-control` on the outer frame and take its capped radius from `--ouro-control-r`.[^nested-corners]
 
 ```html
-<div class="capsule rounded-ouro-control">
+<div role="group" aria-label="Actions" class="capsule rounded-ouro-control">
   <button class="rounded-ouro-inner">Inside</button>
 </div>
 ```
