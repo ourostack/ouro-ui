@@ -1,4 +1,4 @@
-name: Corner paint probe
+name: Corner story attribution probe
 on:
   workflow_dispatch:
 permissions:
@@ -7,15 +7,16 @@ jobs:
   stories:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    continue-on-error: true
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       env:
         OURO_SYSTEM_PACKAGES: image
+        OURO_STORIES: message,text-field,tabs
     strategy:
       fail-fast: false
-      max-parallel: 8
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28]
+        project: [ouro-chromium, ouro-webkit]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,16 +25,26 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: pnpm i --frozen-lockfile
-      - name: Scan stories
-        shell: bash
+      - name: Measure story corners
+        id: measure
+        env:
+          PROJECT: ${{ matrix.project }}
         run: |
           set -o pipefail
-          mkdir -p .tmp
-          pnpm exec vitest run --project ouro-chromium --project ouro-webkit --shard=${{ matrix.shard }}/28 test/stories.test.tsx -t 'has no paint outside its squircle corners' --reporter=verbose 2>&1 | tee .tmp/corner-probe.log
+          pnpm exec vitest run --project "$PROJECT" test/stories.test.tsx -t '(MessageList/OlderHistoryDrawn|Message/Posts|ThreadSummary/UnderPosts|TextArea/Highlights|Tabs/LinksVertical).*has no paint outside its squircle corners' --reporter=verbose 2>&1 | tee corner-attribution.log
+      - name: Record verdict
+        if: always()
+        env:
+          PROBE_RESULT: ${{ steps.measure.outcome }}
+        run: |
+          printf 'Corner story attribution: %s\n' "${PROBE_RESULT:-not run}" | tee corner-attribution-verdict.txt | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: corner-probe-${{ matrix.shard }}
-          path: .tmp/corner-probe.log
+          name: corner-attribution-${{ matrix.project }}
+          path: |
+            corner-attribution-verdict.txt
+            corner-attribution.log
           if-no-files-found: warn

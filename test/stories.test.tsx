@@ -244,9 +244,28 @@ describe("stories pass Ouro check's rules", () => {
             const point = /at \((-?\d+), (-?\d+)\)$/.exec(issue.detail);
             const stack = point ? document.elementsFromPoint(rect.left + Number(point[1]), rect.top + Number(point[2]))
               .slice(0, 8).map((element) => `${element.tagName.toLowerCase()}${element.getAttribute("data-ouro") ? `[data-ouro=${element.getAttribute("data-ouro")}]` : ""}.${[...element.classList].slice(0, 3).join(".")}`) : [];
+            const descendants = [...target.querySelectorAll<HTMLElement>("*")].flatMap((element) => {
+              const computed = getComputedStyle(element);
+              const pseudo = ["::before", "::after"].map((name) => {
+                const part = getComputedStyle(element, name);
+                return part.content === "none" || part.content === "normal" ? null : {
+                  name, content: part.content, position: part.position, top: part.top, left: part.left,
+                  width: part.width, height: part.height, border: part.borderTop, background: part.backgroundColor,
+                };
+              }).filter(Boolean);
+              if (!pseudo.length && computed.backgroundColor === "rgba(0, 0, 0, 0)") return [];
+              const box = element.getBoundingClientRect();
+              return [{ tag: element.tagName, slot: element.getAttribute("data-slot"), x: box.x, y: box.y,
+                width: box.width, height: box.height, clip: computed.clipPath, background: computed.backgroundColor, pseudo }];
+            }).slice(0, 12);
             findings.push({
               phase, size: `${width}x${height}`, scheme, element: issue.element, detail: issue.detail,
-              context: { width: rect.width, height: rect.height, background: style.backgroundColor, shadow: style.boxShadow, outline: style.outlineStyle, stack },
+              context: { x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+                background: style.backgroundColor, shadow: style.boxShadow, outline: style.outlineStyle,
+                clip: style.clipPath, radius: style.borderRadius, tokens: style.getPropertyValue("--sq-tl"),
+                decoration: style.textDecoration, boxDecorationBreak: style.boxDecorationBreak,
+                fragments: [...target.getClientRects()].map((box) => ({ x: box.x, y: box.y, width: box.width, height: box.height })),
+                stack, descendants },
             });
           }
         };
