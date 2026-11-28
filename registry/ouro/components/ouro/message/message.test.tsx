@@ -1422,10 +1422,21 @@ describe("Message chat", () => {
   });
 
   it("shows a continued message's time in its own tooltip on keyboard focus, which screen readers do not hear twice", async () => {
+    const seen: string[] = [];
     const { host } = await render(
       <>
         <button type="button">Before</button>
-        <Message variant="chat" role="assistant" name="Mara Quill" time="9:42 AM" dateTime="2026-05-04T09:42" continued tabIndex={0}>
+        <Message
+          variant="chat"
+          role="assistant"
+          name="Mara Quill"
+          time="9:42 AM"
+          dateTime="2026-05-04T09:42"
+          continued
+          tabIndex={0}
+          onFocus={() => seen.push("focus")}
+          onBlur={() => seen.push("blur")}
+        >
           The venue confirmed.
         </Message>
         <Message variant="chat" role="user" name="You" time="9:43 AM" continued tabIndex={0}>
@@ -1456,6 +1467,8 @@ describe("Message chat", () => {
     expect(box(tip(theirs!)).bottom).toBeLessThan(box(bubbleOf(theirs!)).top);
     expect(box(tip(theirs!)).left).toBeCloseTo(box(bubbleOf(theirs!)).left, 0);
     await pressTab();
+    // The app's own focus handlers still run.
+    expect(seen).toEqual(["focus", "blur"]);
     expect(document.activeElement).toBe(mine);
     expect(shown(theirs!)).toBe(false);
     expect(shown(mine!)).toBe(true);
@@ -1466,6 +1479,11 @@ describe("Message chat", () => {
     expect(document.activeElement).toBe(barred);
     expect(shown(barred!)).toBe(true);
     expect(box(tip(barred!)).top).toBeGreaterThan(box(bubbleOf(barred!)).bottom);
+    // Focus in the message's bar is not on the message, and its time goes.
+    await pressTab();
+    expect(barred!.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(barred);
+    expect(shown(barred!)).toBe(false);
     // A pointer's focus shows none: the time is for the keyboard, as a slide shows the times to a pointer.
     await userEvent.click(bubbleOf(theirs!));
     expect(shown(theirs!)).toBe(false);

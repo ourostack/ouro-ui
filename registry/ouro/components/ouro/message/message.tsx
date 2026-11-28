@@ -766,6 +766,8 @@ export function Message(props: MessageProps): JSX.Element {
   );
   // Tapped on a touch screen: the action bar shows until a press lands outside the message.
   const [active, setActive] = useState(false);
+  // Focused from the keyboard (:focus-visible), which shows a continued message's time: a pointer's focus shows none.
+  const [keyed, setKeyed] = useState(false);
   // The message's element, kept in a ref rather than state: setting state as the element mounts would draw every
   // message of a list again, in a second commit, as the list opens.
   const element = useRef<HTMLElement | null>(null);
@@ -1136,6 +1138,14 @@ export function Message(props: MessageProps): JSX.Element {
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
       onPointerUp={tap}
+      onFocus={(event) => {
+        rest.onFocus?.(event);
+        if (event.target === event.currentTarget) setKeyed(event.currentTarget.matches(":focus-visible"));
+      }}
+      onBlur={(event) => {
+        rest.onBlur?.(event);
+        if (event.target === event.currentTarget) setKeyed(false);
+      }}
       style={articleStyle}
       className={cn(
         "group/message box-border flex w-full min-w-0 items-start text-base pointer-fine:text-sm",
@@ -1179,7 +1189,8 @@ export function Message(props: MessageProps): JSX.Element {
             data-slot="message-time-tooltip"
             data-ouro-message-time-tooltip=""
             className={cn(
-              "pointer-events-none absolute z-10 hidden rounded-ouro-md bg-foreground px-2 py-1 text-xs leading-4 whitespace-nowrap text-background tabular-nums group-focus-visible/message:block",
+              "pointer-events-none absolute z-10 rounded-ouro-md bg-foreground px-2 py-1 text-xs leading-4 whitespace-nowrap text-background tabular-nums",
+              keyed ? "block" : "hidden",
               end ? "end-0" : "start-0",
               hasBar && beside === undefined ? "top-full mt-1.5" : "bottom-full mb-1.5",
             )}
