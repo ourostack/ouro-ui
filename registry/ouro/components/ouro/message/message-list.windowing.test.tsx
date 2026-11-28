@@ -2030,13 +2030,17 @@ describe("MessageList windowing", () => {
       () => {},
     );
     const tasks: Array<() => void> = [];
-    const timeout = window.setTimeout.bind(window);
-    const scheduled = vi.spyOn(window, "setTimeout").mockImplementation((handler, delay, ...args) => {
-      if (delay === undefined && typeof handler === "function") {
-        tasks.push(() => handler(...args));
-        return -tasks.length;
+    const timeout = globalThis.setTimeout.bind(globalThis);
+    const handles: Array<ReturnType<typeof setTimeout>> = [];
+    onTestFinished(() => handles.forEach((handle) => clearTimeout(handle)));
+    const scheduled = vi.spyOn(window, "setTimeout").mockImplementation((handler, delay) => {
+      if (delay === undefined) {
+        tasks.push(() => handler());
+        const handle = timeout(() => {}, 60_000);
+        handles.push(handle);
+        return handle;
       }
-      return timeout(handler, delay, ...args);
+      return timeout(handler, delay);
     });
     flushSync(() => {
       frames.step();
