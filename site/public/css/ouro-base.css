@@ -168,7 +168,7 @@
 .dark {
   --ouro-row-hover: color-mix(in oklab, var(--foreground) 6%, var(--background));
   --ouro-row-pressed: color-mix(in oklab, var(--foreground) 12%, var(--background));
-  --ouro-floating-surface: color-mix(in oklab, var(--card, var(--background)) 75%, transparent);
+  --ouro-floating-surface: color-mix(in oklab, color-mix(in oklab, var(--card, var(--background)) 90%, var(--card-foreground, var(--foreground))) 75%, transparent);
   --ouro-state-hover: 8%;
   --ouro-state-pressed: 14%;
   --input: oklch(1 0 0 / 15%);
@@ -200,7 +200,7 @@
   :root:where(:not(.light, .dark)) {
     --ouro-row-hover: color-mix(in oklab, var(--foreground) 6%, var(--background));
     --ouro-row-pressed: color-mix(in oklab, var(--foreground) 12%, var(--background));
-    --ouro-floating-surface: color-mix(in oklab, var(--card, var(--background)) 75%, transparent);
+    --ouro-floating-surface: color-mix(in oklab, color-mix(in oklab, var(--card, var(--background)) 90%, var(--card-foreground, var(--foreground))) 75%, transparent);
     --ouro-state-hover: 8%;
     --ouro-state-pressed: 14%;
     --input: oklch(1 0 0 / 15%);
@@ -233,7 +233,7 @@
   background-color: var(--ouro-floating-surface);
   color: var(--card-foreground, var(--foreground));
   border: 1px solid color-mix(in oklab, var(--border, currentColor) 60%, transparent);
-  box-shadow: var(--shadow-lg, none);
+  box-shadow: var(--shadow-md, none);
   backdrop-filter: blur(var(--blur-xl, 24px));
 }
 
@@ -255,6 +255,7 @@
 @media (forced-colors: active) {
   .ouro-floating-surface {
     background-color: Canvas !important;
+    color: CanvasText !important;
     border: 1px solid CanvasText !important;
     backdrop-filter: none !important;
   }

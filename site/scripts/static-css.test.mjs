@@ -65,7 +65,7 @@ test("the plain base carries the picture token and floating surface with its pre
   const css = outputs["ouro-base.css"];
   assert.match(css, /--ouro-picture-radius: 44%/);
   assert.match(css, /--ouro-floating-surface: color-mix\(in oklab, var\(--card/);
-  assert.match(css, /\.ouro-floating-surface \{[\s\S]*?box-shadow: var\(--shadow-lg, none\)/);
+  assert.match(css, /\.ouro-floating-surface \{[\s\S]*?box-shadow: var\(--shadow-md, none\)/);
   assert.match(css, /@media \(prefers-reduced-transparency: reduce\) \{\s*\.ouro-floating-surface/);
   assert.match(css, /@media \(prefers-contrast: more\) \{\s*\.ouro-floating-surface/);
   assert.match(css, /@media \(forced-colors: active\) \{\s*\.ouro-floating-surface/);

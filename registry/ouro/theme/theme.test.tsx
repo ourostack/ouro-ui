@@ -208,7 +208,7 @@ describe("nested corners and floating surfaces", () => {
     for (const element of [light!, dark!]) {
       const style = getComputedStyle(element);
       const probe = document.createElement("i");
-      probe.style.cssText = "background:var(--card);color:var(--card-foreground);box-shadow:var(--shadow-lg)";
+      probe.style.cssText = "background:var(--card);color:var(--card-foreground);box-shadow:var(--shadow-md)";
       element.append(probe);
       const themed = getComputedStyle(probe);
       expect(style.backgroundColor).not.toBe(themed.backgroundColor);
@@ -221,6 +221,17 @@ describe("nested corners and floating surfaces", () => {
         expect(ratio(toRgb(style.color, surface), surface)).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+
+  it("distinguishes a dark floating band from a matching card beneath it", () => {
+    const host = mount('<div class="dark"><div class="ouro-floating-surface"></div></div>');
+    const band = host.querySelector(".ouro-floating-surface")!;
+    const probe = document.createElement("i");
+    probe.style.backgroundColor = "var(--card)";
+    band.append(probe);
+    const behind = toRgb(getComputedStyle(probe).backgroundColor);
+    const surface = toRgb(getComputedStyle(band).backgroundColor, behind);
+    expect(ratio(surface, behind)).toBeGreaterThan(1.1);
   });
 
   it("makes the floating band solid without blur under reduced transparency, overriding utility paint", () => {
@@ -262,10 +273,14 @@ describe("nested corners and floating surfaces", () => {
     }
     await commands.emulateMedia({ forcedColors: "active" });
     try {
-      const style = getComputedStyle(band);
-      expect(style.backdropFilter).toBe("none");
-      expect(style.borderTopStyle).toBe("solid");
-      expect(style.borderTopColor).not.toBe(style.backgroundColor);
+      for (const scheme of ["light", "dark"]) {
+        document.documentElement.classList.toggle("dark", scheme === "dark");
+        const style = getComputedStyle(band);
+        expect(style.backdropFilter, scheme).toBe("none");
+        expect(style.borderTopStyle, scheme).toBe("solid");
+        expect(style.borderTopColor, scheme).not.toBe(style.backgroundColor);
+        expect(ratio(toRgb(style.color), toRgb(style.backgroundColor)), scheme).toBeGreaterThanOrEqual(4.5);
+      }
     } finally {
       await commands.emulateMedia({ forcedColors: "none" });
     }
