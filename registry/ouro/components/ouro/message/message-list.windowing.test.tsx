@@ -2020,7 +2020,7 @@ describe("MessageList windowing", () => {
     frames.release();
   });
 
-  it("does not schedule the next older-row task if its frame runs before the previous chunk commits", async () => {
+  it("does not schedule the next older-row task until a frame after the previous chunk commits", async () => {
     const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
     await scrollTo(scroller, 0);
     const older = () => ids(scroller).filter((id) => id < 0).length;
@@ -2051,6 +2051,16 @@ describe("MessageList windowing", () => {
     expect(older()).toBe(OLDER_CHUNK);
     flushSync(() => tasks.splice(0).forEach((task) => task()));
     expect(older()).toBe(OLDER_CHUNK);
+    flushSync(() => {
+      frames.step(0);
+      tasks.splice(0).forEach((task) => task());
+    });
+    expect(older()).toBe(OLDER_CHUNK);
+    flushSync(() => {
+      frames.step();
+      tasks.splice(0).forEach((task) => task());
+    });
+    expect(older()).toBeGreaterThan(OLDER_CHUNK);
     scheduled.mockRestore();
     frames.release();
     await settle(scroller);
