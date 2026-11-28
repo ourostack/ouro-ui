@@ -144,6 +144,61 @@ describe("Ouro check's server", () => {
 });
 
 describe("Ouro check's design rules", () => {
+  test("clearance catches the gutter spill, its focus ring and a gap below the theme's smallest step in every state", async (t) => {
+    const folder = site("clearance", Object.fromEntries(
+      ["clearance-fail.html", "clearance-pass.html"].map((file) => [file, readFileSync(join(fixtures, file), "utf8")]),
+    ));
+    const report = await check({
+      targets: [folder], out: dir("clearance"), sizes: two, themes: ["light", "dark"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    const found = report.findings.filter((finding) => finding.rule === "clearance");
+    const visits = ["390 light", "390 dark", "1440 light", "1440 dark"];
+    const failuresAt = (visit: string) => found.filter((finding) => finding.page === "/clearance-fail.html" && `${finding.width} ${finding.theme}` === visit);
+    await t.test("names the gap and the theme's smallest step at rest", () => {
+      for (const visit of visits) assert.ok(failuresAt(visit).some((finding) => /first/.test(finding.element) && /second/.test(finding.element) && /1px/.test(finding.detail) && /4px/.test(finding.detail)), visit);
+    });
+    await t.test("names the row's hover and the time it exposes", () => {
+      for (const visit of visits) assert.ok(failuresAt(visit).some((finding) => /hover/i.test(`${finding.element} ${finding.detail}`) && /row/.test(`${finding.element} ${finding.detail}`) && /time/.test(finding.element)), visit);
+    });
+    await t.test("names the focus state and the ring the time crosses", () => {
+      for (const visit of visits) assert.ok(failuresAt(visit).some((finding) => /focus/i.test(`${finding.element} ${finding.detail}`) && /time/.test(finding.element) && /ring/i.test(finding.detail)), visit);
+    });
+    await t.test("gives a fix and passes the corrected page", () => {
+      assert.ok(found.length > 0);
+      assert.ok(found.every((finding) => /fix|use|leave|move|increase|fit/i.test(finding.detail)));
+      assert.deepEqual(found.filter((finding) => finding.page === "/clearance-pass.html"), []);
+    });
+  });
+
+  test("clearance finds text cut by a clipping box at rest", async () => {
+    const folder = site("clearance-clipping", {
+      "index.html": page('<h1>Cut text</h1><p id="cut" style="width:32px;overflow:hidden;white-space:nowrap">10:45 am</p>'),
+    });
+    const report = await check({
+      targets: [folder], out: dir("clearance-clipping"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /cut/.test(finding.element) && /clip|cut/i.test(finding.detail)));
+  });
+
+  test("clearance checks the last of more than sixty matching controls, not just one of each kind", async () => {
+    const buttons = Array.from({ length: 70 }, (_, i) =>
+      `<button class="choice"><span class="time">10:45 am</span><span>Choice ${i + 1}</span></button>`,
+    ).join("");
+    const styles = `<style>
+      .choice { width: 200px; height: 28px; display: block; margin: 8px; }
+      .time { display: none; position: absolute; width: 32px; white-space: nowrap; font: 12px monospace; }
+      .choice:nth-of-type(70):focus-visible .time { display: block; }
+    </style>`;
+    const folder = site("clearance-many", { "index.html": page(`<h1>Choices</h1>${buttons}`, styles) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-many"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /focus/i.test(`${finding.element} ${finding.detail}`) && /Choice 70/.test(`${finding.element} ${finding.detail}`)));
+  });
+
   test("reports an inset framed surface with the surface-token fix at both sizes and themes", async () => {
     const markup = (fixed: boolean) => `
       <div style="width:340px;height:200px;padding:24px;overflow:hidden;border:1px solid var(--line);background:var(--shell)">
