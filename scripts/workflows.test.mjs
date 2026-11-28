@@ -3333,8 +3333,11 @@ test("Release and its rehearsal retry once only a failure of quarantined tests w
   assert.equal(retryPlan({ runs: runWith([{ ...calendar, conclusion: "timed_out" }]), contexts, entries: [calendarEntry] }).retry, false);
   // Nothing failing, nothing to retry.
   assert.equal(retryPlan({ runs: runWith([]), contexts, entries: [calendarEntry] }).retry, false);
-  // A judged check missing from the runs is not retried.
-  assert.equal(retryPlan({ runs: runWith([calendar]), contexts: [...contexts, "lighthouse"], entries: [calendarEntry] }).retry, false);
+  // A judged check no run has a job for is another workflow's (release note, conformance exemptions)
+  // and stops nothing here: scripts/required-ci.sh judges it.
+  const elsewhere = retryPlan({ runs: runWith([calendar]), contexts: [...contexts, "release note"], entries: [calendarEntry] });
+  assert.equal(elsewhere.retry, true, elsewhere.problems.join("; "));
+  assert.equal(retryPlan({ runs: runWith([]), contexts: [...contexts, "release note"], entries: [calendarEntry] }).retry, false);
 });
 
 test("judgeOwnRun explains ci.yml's own failing jobs, by their id, from inside one still-running run: forgiven when every one is quarantined, open, unexpired tests alone, and not when any other failure sits beside them, too late for a retry afterwards to matter to the merge queue", () => {
@@ -3436,17 +3439,17 @@ test("quarantine.mjs retry records each retry in the step summary, the log and t
   // $STATE, and a rerun moves the run to attempt 2.
   writeFileSync(
     join(bin, "gh"),
-    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  *"/rules/branches/main "*) printf '%s\\n' ci ;;\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  "api repos/o/r/actions/runs/5 --jq .run_attempt") cat "${attempts}" ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":1,"name":"ci","conclusion":"success","url":"u1","failedSteps":[]}' '{"id":3,"name":"install (shadcn@latest, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["Run SHADCN_VERSION=latest scripts/install-test.sh shadcn \\"$RUNNER_TEMP/latest\\" abc"]}' ;;\n  "run view --repo o/r --job 3 --log") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  "issue comment "*) ;;\n  "run rerun 5 --repo o/r --failed") [ -z "$REFUSE" ] || exit 1; echo 2 > "${attempts}" ;;\n  *) exit 99 ;;\nesac\n`,
+    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  *"/rules/branches/main "*) printf '%s\\n' $RULES ;;\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  "api repos/o/r/actions/runs/5 --jq .run_attempt") cat "${attempts}" ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":1,"name":"ci","conclusion":"success","url":"u1","failedSteps":[]}' '{"id":3,"name":"install (shadcn@latest, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["Run SHADCN_VERSION=latest scripts/install-test.sh shadcn \\"$RUNNER_TEMP/latest\\" abc"]}' ;;\n  "run view --repo o/r --job 3 --log") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  "issue comment "*) ;;\n  "run rerun 5 --repo o/r --failed") [ -z "$REFUSE" ] || exit 1; echo 2 > "${attempts}" ;;\n  *) exit 99 ;;\nesac\n`,
   );
   chmodSync(join(bin, "gh"), 0o755);
-  const retry = (state, refuse = "") => {
+  const retry = (state, refuse = "", rules = "ci") => {
     writeFileSync(calls, "");
     writeFileSync(summary, "");
     writeFileSync(attempts, "1");
     return spawnSync(process.execPath, [join(root, "scripts/quarantine.mjs"), "retry", "--also", "install (shadcn@latest, nova)", "5"], {
       cwd: root,
       encoding: "utf8",
-      env: sandboxEnv({ GITHUB_REPOSITORY: "o/r", GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "9", GITHUB_STEP_SUMMARY: summary, POLL_SECONDS: "0", STATE: state, REFUSE: refuse, OURO_QUARANTINE_FILE: list }, [bin]),
+      env: sandboxEnv({ GITHUB_REPOSITORY: "o/r", GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "9", GITHUB_STEP_SUMMARY: summary, POLL_SECONDS: "0", STATE: state, REFUSE: refuse, RULES: rules, OURO_QUARANTINE_FILE: list }, [bin]),
     });
   };
   const open = retry("OPEN");
@@ -3454,6 +3457,13 @@ test("quarantine.mjs retry records each retry in the step summary, the log and t
   const line = `Retried once, as quarantined: ouro-webkit src/components/ouro/calendar/calendar.test.tsx > ${calendarTitle} failed in install (shadcn@latest, nova) (https://github.com/o/r/actions/runs/5/job/3). Issue https://github.com/ourostack/ouro-ui/issues/351, owner @arimendelow. By https://github.com/o/r/actions/runs/9.`;
   assert.match(open.stdout, new RegExp(`^::warning title=Quarantined test retried::${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
   assert.equal(readFileSync(summary, "utf8"), `- ${line}\n`);
+  // Checks another workflow reports (main's rules on 2026-11-28) are not CI's run's to judge, so the
+  // retry still runs: before, "conformance exemptions is not in the runs" stopped every retry.
+  const others = retry("OPEN", "", "ci conformance-exemptions release-note");
+  assert.equal(others.status, 0, others.stdout + others.stderr);
+  assert.doesNotMatch(others.stdout, /not in the runs|Not retried/);
+  assert.match(others.stdout, /^::warning title=Quarantined test retried::/m);
+  retry("OPEN");
   const made = readFileSync(calls, "utf8").split("\n");
   assert.ok(made.includes(`issue comment https://github.com/ourostack/ouro-ui/issues/351 --body ${line}`));
   assert.equal(made.filter((call) => call.startsWith("run rerun")).length, 1);
@@ -3465,14 +3475,20 @@ test("quarantine.mjs retry records each retry in the step summary, the log and t
   assert.ok(refusedRun.stdout.includes(`::error title=Quarantined test not retried::${refusal}`));
   assert.doesNotMatch(refusedRun.stdout, /Retried once/);
   assert.ok(!readFileSync(calls, "utf8").includes("issue comment"));
-  // The issue closed: the test is no longer quarantined, nothing is rerun and the caller fails,
-  // and a warning asks for the stale entry's removal.
+  // The issue closed: the test is no longer quarantined, nothing is rerun, and a warning asks for
+  // the stale entry's removal. Not retrying is the right answer, so the step still exits 0.
   const closed = retry("CLOSED");
-  assert.equal(closed.status, 1);
+  assert.equal(closed.status, 0, closed.stdout + closed.stderr);
   assert.match(closed.stdout, /^Not retried: .*its issue is not open/m);
   assert.ok(closed.stdout.includes(staleWarning(calendarEntry)));
   assert.equal(readFileSync(summary, "utf8"), "");
   assert.ok(!readFileSync(calls, "utf8").includes("run rerun"));
+});
+
+test("Stale pages reports a stale page with its issue and fails only when the check could not run", () => {
+  const text = readFileSync(join(root, ".github/workflows/stale-pages.yml"), "utf8");
+  assert.match(text, /if \[ "\$code" = 1 \]; then echo "stale=true" >> "\$GITHUB_OUTPUT"; exit 0; fi\n\s*exit "\$code"/);
+  assert.match(text, /if: always\(\) && needs\.check\.outputs\.stale == 'true' && github\.event_name != 'pull_request'/);
 });
 
 test("quarantine.mjs judge forgives a run's own failing job from inside it, with no retry and no issue comment, the way ci.yml's merge-queue-shaped new step calls it before CI reports", () => {
