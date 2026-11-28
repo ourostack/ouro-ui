@@ -285,9 +285,16 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       const active = document.activeElement;
       if (active && active !== document.body && active.matches(":focus-visible")) {
         const owners = [active, ...active.querySelectorAll("*")];
+        const activeBox = active.getBoundingClientRect();
+        for (const sibling of active.parentElement?.children ?? []) {
+          if (sibling === active || !visible(sibling) || !/absolute|fixed/.test(getComputedStyle(sibling).position)) continue;
+          const box = sibling.getBoundingClientRect();
+          if (box.left <= activeBox.left + 1 && box.right >= activeBox.right - 1 && box.top <= activeBox.top + 1 && box.bottom >= activeBox.bottom - 1) owners.push(sibling);
+        }
         for (let node = active.parentElement; node && node !== document.body; node = node.parentElement) owners.push(node);
         for (const owner of owners) {
           const ownerBox = owner.getBoundingClientRect();
+          const ownerCover = coverOf(owner);
           const checkRing = (inner: Item["rect"], outer: Item["rect"], detail: string) => {
             const bands = [
               { left: outer.left, right: outer.right, top: outer.top, bottom: inner.top },
@@ -297,7 +304,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             ];
             for (const item of items) {
               if (item.rect.right <= item.rect.left || item.rect.bottom <= item.rect.top) continue;
-              if (related(item.el, owner) || item.cover !== coverOf(owner)) continue;
+              if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) || item.cover !== ownerCover) continue;
               if (bands.some((band) => Math.min(band.right, item.rect.right) - Math.max(band.left, item.rect.left) > 0.5 && Math.min(band.bottom, item.rect.bottom) - Math.max(band.top, item.rect.top) > 0.5))
                 addClearance(item.el, owner, "ring", `paint crosses the focus ring's ${detail}; move it clear of the ring`);
             }

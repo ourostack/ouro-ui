@@ -49,6 +49,34 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("finds a child painting across the focus ring on its surrounding row", () => {
+    const page = render(`
+      <div id="ring" style="position:relative;width:100px;height:40px;margin-left:20px;outline:2px solid blue;outline-offset:2px">
+        <button id="focus">Focus</button>
+        <span id="spill" style="position:absolute;left:-6px;top:8px;font:12px monospace">W</span>
+      </div>`);
+    page.querySelector("button")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/spill.*ring/), detail: expect.stringMatching(/focus ring/) }),
+    ]));
+  });
+
+  it("finds paint across a focus ring drawn on a sibling overlay", () => {
+    const page = render(`
+      <style>#control:focus-visible + #ring-overlay { outline:2px solid blue; outline-offset:2px }</style>
+      <div style="display:flex;align-items:center">
+        <div style="position:relative;width:100px;height:40px">
+          <input id="control" style="box-sizing:border-box;width:100%;height:100%;outline:none">
+          <span id="ring-overlay" style="position:absolute;inset:0;pointer-events:none"></span>
+        </div>
+        <span id="neighbor" style="font:12px monospace">Time</span>
+      </div>`);
+    page.querySelector("input")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/neighbor.*ring-overlay/), detail: expect.stringMatching(/focus ring/) }),
+    ]));
+  });
+
   it("finds text clipped by an ancestor while leaving deliberate truncation and scrollable text alone", () => {
     render(`
       <div style="width:32px;overflow:hidden"><span id="cut" style="display:block;width:100px;white-space:nowrap">10:45 am</span></div>

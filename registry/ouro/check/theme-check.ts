@@ -77,13 +77,18 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1;
   const paint = canvas.getContext("2d", { willReadFrequently: true })!;
+  const colors = new Map<string, { r: number; g: number; b: number; a: number }>();
   const rgba = (color: string) => {
+    const cached = colors.get(color);
+    if (cached) return cached;
     paint.clearRect(0, 0, 1, 1);
     paint.fillStyle = "#000";
     paint.fillStyle = color;
     paint.fillRect(0, 0, 1, 1);
     const [r, g, b, a] = paint.getImageData(0, 0, 1, 1).data;
-    return { r: r!, g: g!, b: b!, a: a! / 255 };
+    const result = { r: r!, g: g!, b: b!, a: a! / 255 };
+    colors.set(color, result);
+    return result;
   };
   const luminance = ({ r, g, b }: { r: number; g: number; b: number }) => {
     const lin = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
