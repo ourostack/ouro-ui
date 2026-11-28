@@ -1142,7 +1142,13 @@ it.each([
   else expect(findings).toEqual([]);
 }, paintTimeout);
 
-it("keeps a round badge in a cut-out distinct from leaking square paint", async () => {
+it.each([
+  ["the compiled cutout", "cutout"],
+  ["a preserved inline style", "style"],
+  ["a square top-left corner in the cutout", "square"],
+  ["square paint outside the cutout", "leak"],
+  ["a missing notch", "unnotched"],
+] as const)("checks a fallback badge against %s", async (_description, scenario) => {
   const restore = forceSquircleFallback();
   try {
     const root = render(`<style>
@@ -1156,27 +1162,34 @@ it("keeps a round badge in a cut-out distinct from leaking square paint", async 
     const surface = root.querySelector<HTMLElement>(".cut-surface")!;
     const badge = root.querySelector<HTMLElement>(".cut-badge")!;
     frame.insertAdjacentHTML("afterbegin", '<div style="position:absolute;inset:0;clip-path:inset(0);pointer-events:none"></div>');
-    expect(await findSquirclePaint()).toEqual([]);
-    expect(surface.hasAttribute("style")).toBe(false);
-    expect(badge.hasAttribute("style")).toBe(false);
-    surface.setAttribute("style", "pointer-events : none !important; ");
+    if (scenario !== "cutout") surface.setAttribute("style", "pointer-events : none !important; ");
     const surfaceStyle = surface.getAttribute("style");
-    expect(await findSquirclePaint()).toEqual([]);
-    expect(surface.getAttribute("style")).toBe(surfaceStyle);
-    for (const element of [frame, surface]) {
-      element.style.setProperty("--sq-tl", "0px");
-      element.style.borderTopLeftRadius = "0";
+    if (scenario === "square" || scenario === "leak" || scenario === "unnotched") {
+      for (const element of [frame, surface]) {
+        element.style.setProperty("--sq-tl", "0px");
+        element.style.borderTopLeftRadius = "0";
+      }
+      if (scenario !== "square") {
+        for (const element of [frame, surface]) {
+          element.style.removeProperty("--sq-tl");
+          element.style.removeProperty("border-top-left-radius");
+        }
+      }
     }
-    expect(await findSquirclePaint()).toEqual([]);
-    for (const element of [frame, surface]) {
-      element.style.removeProperty("--sq-tl");
-      element.style.removeProperty("border-top-left-radius");
+    if (scenario === "leak" || scenario === "unnotched") {
+      frame.insertAdjacentHTML("beforeend", '<div class="cut-leak"></div>');
+      if (scenario === "unnotched") frame.lastElementChild!.remove();
     }
-    frame.insertAdjacentHTML("beforeend", '<div class="cut-leak"></div>');
-    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.cut-frame.rounded-[44%]");
-    frame.lastElementChild!.remove();
-    surface.style.setProperty("--sq-notch", "move to 0 0, close");
-    expect(await findSquirclePaint()).not.toEqual([]);
+    if (scenario === "unnotched") surface.style.setProperty("--sq-notch", "move to 0 0, close");
+    const findings = await findSquirclePaint();
+    if (scenario === "leak") expect(findings.map((issue) => issue.element)).toContain("div.cut-frame.rounded-[44%]");
+    else if (scenario === "unnotched") expect(findings).not.toEqual([]);
+    else expect(findings).toEqual([]);
+    if (scenario === "cutout") {
+      expect(surface.hasAttribute("style")).toBe(false);
+      expect(badge.hasAttribute("style")).toBe(false);
+    }
+    if (scenario === "style") expect(surface.getAttribute("style")).toBe(surfaceStyle);
   } finally {
     restore();
   }
