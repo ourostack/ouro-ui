@@ -624,7 +624,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
       const times: ShownTime[] = [];
       // Only the messages in view: a long, windowed conversation lays out what the reader can see.
       for (const message of element.querySelectorAll<HTMLElement>(':scope > [data-ouro-message-list-slot] > [data-ouro="message"]')) {
-        const bubble = (message.querySelector<HTMLElement>('[data-ouro-part="bubble"]') ?? message).getBoundingClientRect();
+        const bubble = (message.querySelector<HTMLElement>('[data-ouro-part=bubble]') ?? message).getBoundingClientRect();
         const text = message.querySelector("[data-ouro-message-header] time")?.textContent;
         if (!text || bubble.bottom < view.top || bubble.top > view.bottom) continue;
         const top = bubble.top + bubble.height / 2 - box.top - HALF_LINE;
@@ -703,7 +703,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
       press(event) {
         const target = event.target as Element;
         if (target.closest('[data-ouro="swipe-actions"]')) return;
-        if (event.pointerType === "mouse" && target.closest('[data-ouro-part="bubble"], a, button, input, select, textarea, [contenteditable]')) return;
+        if (event.pointerType === "mouse" && target.closest('[data-ouro-part=bubble], a, button, input, select, textarea, [contenteditable]')) return;
         // A finger's moves are the drag's once it has begun, so the browser makes no fling of them: that listener joins at the first press.
         if (!slide.held()) {
           slide.held(true);
