@@ -316,8 +316,8 @@ function WaySwitch<T extends string>({ label, items, value, onChange }: { label:
         <span
           aria-hidden="true"
           data-site-thumb=""
-          style={{ translate: `${at * 100}% 0` }}
-          className={cn("pointer-events-none absolute start-0.5 top-0.5 bottom-0.5 -z-1 w-[calc(50%-0.125rem)] rounded-ouro-control-md motion-safe:transition-[translate] motion-safe:duration-(--ouro-duration-base) motion-safe:ease-(--ouro-ease-out) motion-reduce:hidden", fill)}
+          style={{ translate: `${at * 100}% 0`, width: "calc(50% - 0.125rem)" }}
+          className={cn("pointer-events-none absolute start-0.5 top-0.5 bottom-0.5 -z-1 rounded-ouro-control-md motion-safe:transition-[translate] motion-safe:duration-(--ouro-duration-base) motion-safe:ease-(--ouro-ease-out) motion-reduce:hidden", fill)}
         />
         {items.map((item, index) => (
           <button
