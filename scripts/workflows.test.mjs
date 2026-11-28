@@ -2299,17 +2299,27 @@ test("an install shard runs its share of the shipped tests by measured time, or 
 test("install-gate's judge forgives its own failing install-shard job when the quarantine already explains its test, the registry/ouro path mapped back from the installed app's src/ copy, matching the ci job's judge (ourostack/ouro-ui#3827)", () => {
   const ciYml = workflow("ci.yml");
   const job = (id, name, conclusion, extra = {}) => ({ id, name, conclusion, url: `https://github.com/o/r/actions/runs/5/job/${id}`, failedSteps: ["Install test"], log: calendarLog, ...extra });
-  // install-shard's own job name shape, a shard of a pull request's 6 (ourostack/ouro-ui job
-  // 139726952501's style: "install (shadcn, nova, n/N)"), carrying the Calendar test's failure
-  // under its installed app's copy (src/…), which quarantine.mjs's names() maps back to the
-  // registry/ouro/… path the test is actually quarantined under.
-  const shard = job(3, "install (shadcn, nova, 2/6)", "failure");
-  const runWith = (jobs) => ({ id: "5", workflow: ciYml, jobs });
+  // The installed app's src/ copy maps back to the registry/ouro/ path in the quarantine.
+  const shard = job(3, "install (shadcn, nova, 2/10)", "failure");
+  const runWith = (jobs, workflow = ciYml) => ({ id: "5", workflow, jobs });
 
   const forgiven = judgeOwnRun({ run: runWith([shard]), ids: ["install-shard"], entries: [calendarEntry] });
   assert.equal(forgiven.explained, true, forgiven.problems.join("; "));
   assert.equal(forgiven.retried.length, 1);
-  assert.equal(forgiven.retried[0].job, "install (shadcn, nova, 2/6)");
+  assert.equal(forgiven.retried[0].job, "install (shadcn, nova, 2/10)");
+
+  // A retry reads the failed run's workflow, not today's: older event-dependent shard counts
+  // must still match against that workflow.
+  const historical = ciYml.replace(
+    "name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/10)",
+    "name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/${{ github.event_name == 'pull_request' && 6 || 3 }})",
+  );
+  assert.notEqual(historical, ciYml);
+  for (const count of [3, 6]) {
+    const oldShard = job(3, `install (shadcn, nova, 2/${count})`, "failure");
+    const oldRun = judgeOwnRun({ run: runWith([oldShard], historical), ids: ["install-shard"], entries: [calendarEntry] });
+    assert.equal(oldRun.explained, true, oldRun.problems.join("; "));
+  }
 
   // install-checks fails too, on the same quarantined test (OURO_CHECK_ONLY runs the shipped
   // tests as well): both ids are judged together, as install-gate's single judge call does.
@@ -2320,7 +2330,7 @@ test("install-gate's judge forgives its own failing install-shard job when the q
 
   // A real, unquarantined failure beside the quarantined one still fails the judge, so
   // install-gate still reports red: no silent forgiveness of anything new.
-  const fresh = job(6, "install (ouro, nova, 1/6)", "failure", { log: calendarLog.replace(calendarTitle, "A fresh, unquarantined failure") });
+  const fresh = job(6, "install (ouro, nova, 1/10)", "failure", { log: calendarLog.replace(calendarTitle, "A fresh, unquarantined failure") });
   assert.equal(judgeOwnRun({ run: runWith([shard, fresh]), ids: ["install-shard"], entries: [calendarEntry] }).explained, false);
 });
 
@@ -3421,7 +3431,7 @@ test("a file quarantined whole (title \"*\") forgives its tests and a job the ha
   const beside = `${hang(flying("a (running 2m 0s)"))}\n${logLines("install (namespace, nova)", [" FAIL   ouro-chromium (chromium)  src/components/ouro/dialog/dialog.test.tsx > Dialog > opens", "      Tests  1 failed | 3 passed (4)"])}`;
   assert.equal(judge(beside).explained, false);
   // An install shard (install-gate's install-shard id, its "Install test" step) is judged too, the installed src/ path mapped to the registry/ entry.
-  const shard = { id: 3, name: "install (ouro, nova, 1/3)", conclusion: "failure", url: "https://github.com/o/r/actions/runs/5/job/3", failedSteps: ["Install test"], log: hang(flying("a (running 2m 0s)")) };
+  const shard = { id: 3, name: "install (ouro, nova, 1/10)", conclusion: "failure", url: "https://github.com/o/r/actions/runs/5/job/3", failedSteps: ["Install test"], log: hang(flying("a (running 2m 0s)")) };
   const shardJudged = judgeOwnRun({ run: { id: "5", workflow: ciYml, jobs: [shard] }, ids: ["install-shard"], entries: [whole] });
   assert.equal(shardJudged.explained, true, shardJudged.problems.join("; "));
 });
