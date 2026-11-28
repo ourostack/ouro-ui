@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { test } from "node:test";
 import { URL } from "node:url";
+import { build } from "vite";
 import { generate, generateDocsFull, generateDocsShell, globSpecifiers, specifiers } from "./page-css.mts";
+import siteConfig from "../vite.config.ts";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
@@ -76,6 +78,33 @@ test("the voyage combines its theme styles after the base in one stylesheet", ()
   const picker = css.indexOf('@import "../themes/by-preset.css";');
   assert.ok(base >= 0 && base < presets && presets < picker);
   assert.doesNotMatch(read("site/src/pages/voyage.tsx"), /import "\.\.\/themes\/(?:presets\.generated|by-preset)\.css"/);
+});
+
+test("the built site keeps logical corner selectors tied to the document direction", async () => {
+  const { css } = siteConfig({ command: "build", mode: "production", isSsrBuild: false });
+  const result = await build({
+    configFile: false,
+    logLevel: "silent",
+    css: { lightningcss: css.lightningcss },
+    plugins: [{
+      name: "direction-fixture",
+      resolveId(id) {
+        if (id === "virtual:entry") return "\0entry";
+        if (id === "virtual:corners.css") return "\0corners.css";
+      },
+      load(id) {
+        if (id === "\0entry") return 'import "virtual:corners.css"';
+        if (id === "\0corners.css") {
+          return "@supports (clip-path:shape(from 0 0, close)){.panel:where(:dir(ltr)){--sq-tl:10px}.panel:where(:dir(rtl)){--sq-tr:10px}}";
+        }
+      },
+    }],
+    build: { write: false, rollupOptions: { input: "virtual:entry" } },
+  });
+  const output = result.output.find((file) => file.type === "asset" && file.fileName.endsWith(".css"));
+  assert.ok(output);
+  assert.match(output.source, /:dir\(ltr\)/);
+  assert.match(output.source, /:dir\(rtl\)/);
 });
 
 test("the source graph follows runtime imports but not type-only imports", () => {
