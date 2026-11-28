@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { CHAPTER_TWO } from "../src/voyage/chapters/chapter-two-copy";
 import { ARTICLES, CHAPTER_ONE, CHAPTER_ONE_CONTROLS, CODE_SHEETS, codeLines, CREW, EXPEDITION, ONWARD, PARTS, SHIPYARD, SIGN, START_ORDER, YARD, type PartId, type SheetCopy } from "../src/voyage/chapters/copy";
-import { railStaysInView } from "./chapters";
+import { railStaysInView, scrollSettled } from "./chapters";
 import { diagnostics, watchHang } from "./diagnostics";
 import { watchToasts } from "./toasts";
 
@@ -25,6 +25,7 @@ async function open(page: Page): Promise<void> {
   await expect(page.locator("html[data-site-ready]")).toBeAttached();
   await page.locator("#chapter-one").scrollIntoViewIfNeeded();
   await expect(page.locator("#chapter-one[data-chapter-ready]")).toBeAttached();
+  await scrollSettled(page);
 }
 
 const shipyard = (page: Page) => page.locator("[data-composition='shipyard']");
