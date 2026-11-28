@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import postcss from "postcss";
+import { chromium, webkit } from "playwright";
+import { squircleCorners } from "../registry/ouro/lib/ouro/squircle-corners.ts";
+
+test("squircle strokes preserve their painted contours", { timeout: 120_000 }, async () => {
+  const corners = ["tl", "tr", "br", "bl"];
+  const sides = ["top", "right", "bottom", "left"];
+  const cases = [
+    { name: "default", radii: [16, 16, 16, 16] },
+    { name: "fractional", radii: [20.125, 20.125, 20.125, 20.125] },
+    { name: "capsule", radii: [32, 32, 32, 32] },
+    { name: "bottom", radii: [16, 16, 16, 16], widths: [1, 1, 2, 1] },
+    { name: "top", radii: [16, 16, 16, 16], widths: [2, 1, 1, 1] },
+    { name: "both", radii: [16, 16, 16, 16], widths: [2, 1, 2, 1] },
+    { name: "unequal", radii: [16, 12, 8, 4], widths: [2, 1, 3, 2] },
+    { name: "oversize", radii: [16, 16, 16, 16], widths: [100, 100, 100, 100] },
+    { name: "negative", radii: [16, 16, 16, 16], widths: [-1, -1, -1, -1] },
+    { name: "unset" },
+  ];
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    try {
+      const page = await browser.newPage({ viewport: { width: 100, height: 80 }, deviceScaleFactor: 2 });
+      for (const sample of cases) {
+        const variables = [
+          ...(sample.radii ?? []).map((r, i) => `--sq-${corners[i]}:${r}px`),
+          ...(sample.widths ?? []).map((w, i) => `--ouro-squircle-stroke-${sides[i]}:${w}px`),
+        ].join(";");
+        const css = (await postcss([squircleCorners()]).process(
+          `.stroke{${variables};width:80px;height:64px;background:#ff4400;clip-path:squircle-stroke()}`,
+          { from: undefined },
+        )).css;
+        await page.setContent(`<style>html{background:white}body{margin:0}${css}</style><div class="stroke"></div>`);
+        assert.notEqual(await page.locator(".stroke").evaluate((e) => globalThis.getComputedStyle(e).clipPath), "none");
+        const png = (await page.screenshot()).toString("base64");
+        const result = await page.evaluate(async ({ png, radii, widths }) => {
+          const image = new globalThis.Image();
+          image.src = `data:image/png;base64,${png}`;
+          await image.decode();
+          const canvas = globalThis.document.createElement("canvas");
+          canvas.width = image.naturalWidth;
+          canvas.height = image.naturalHeight;
+          const context = canvas.getContext("2d");
+          context.drawImage(image, 0, 0);
+          const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
+          const scale = canvas.width / 100;
+          const inset = widths.map((w, i) => Math.max(0, Math.min(w, (i % 2 ? 80 : 64) / 2)));
+          const inside = (x, y, edges) => {
+            const [t, r, b, l] = edges;
+            if (l + r >= 80 || t + b >= 64 || x < l || x > 80 - r || y < t || y > 64 - b) return false;
+            const right = x >= 40, bottom = y >= 32;
+            const radius = radii[right ? bottom ? 2 : 1 : bottom ? 3 : 0];
+            const rx = Math.max(0, radius - (right ? r : l));
+            const ry = Math.max(0, radius - (bottom ? b : t));
+            if (!rx || !ry) return true;
+            return (Math.max(0, radius - (right ? 80 - x : x)) / rx) ** 4
+              + (Math.max(0, radius - (bottom ? 64 - y : y)) / ry) ** 4 <= 1;
+          };
+          const faults = [];
+          let painted = 0;
+          for (let py = 0; py < canvas.height; py++) for (let px = 0; px < canvas.width; px++) {
+            const points = [0, 1].flatMap((dx) => [0, 1].map((dy) => [(px + dx) / scale, (py + dy) / scale]));
+            const stroke = points.every(([x, y]) => inside(x, y, [0, 0, 0, 0]) && !inside(x, y, inset));
+            const blank = points.every(([x, y]) => !inside(x, y, [0, 0, 0, 0]) || inside(x, y, inset));
+            const offset = (py * canvas.width + px) * 4;
+            const ink = [255, 68, 0].every((v, i) => Math.abs(data[offset + i] - v) <= 4);
+            if (stroke) painted++;
+            if ((stroke && !ink) || (blank && ink)) faults.push([px, py]);
+          }
+          canvas.width = canvas.height = 0;
+          return { faults: faults.slice(0, 12), count: faults.length, painted };
+        }, { png, radii: sample.radii ?? [0, 0, 0, 0], widths: sample.widths ?? [1, 1, 1, 1] });
+        assert.deepEqual(result.faults, [], `${engine.name()}/${sample.name}: ${JSON.stringify(result)}`);
+        assert.equal(result.painted > 0, sample.name !== "negative");
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+});
