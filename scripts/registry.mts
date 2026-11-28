@@ -1122,10 +1122,12 @@ export function unreadableOnGitHub(root: string, registry: Registry): string[] {
   const paths = [...new Set(registry.items.flatMap((item) => (item.files ?? []).map((file) => file.path)))].filter((path) => !uncommitted.includes(path)).sort();
   if (paths.length === 0) return [];
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  const tracked = new Set(git("ls-files", "--", ...paths).split("\n").filter(Boolean));
+  // Chunks keep each command under Windows' command-line limit.
+  const chunks = Array.from({ length: Math.ceil(paths.length / 100) }, (_, index) => paths.slice(index * 100, index * 100 + 100));
+  const tracked = new Set(chunks.flatMap((chunk) => git("ls-files", "--", ...chunk).split("\n").filter(Boolean)));
   const lfs = new Set(
-    git("check-attr", "filter", "--", ...paths)
-      .split("\n")
+    chunks
+      .flatMap((chunk) => git("check-attr", "filter", "--", ...chunk).split("\n"))
       .filter((line) => line.endsWith(": filter: lfs"))
       .map((line) => line.slice(0, -": filter: lfs".length)),
   );
