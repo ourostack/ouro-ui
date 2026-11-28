@@ -527,6 +527,28 @@ test("squircle-paint separates low-contrast antialiasing from square fill at eac
   }
 });
 
+test("squircle-paint finds a small corner's square fill at high pixel density", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 3 });
+    await bindCapture(tab);
+    try {
+      await tab.setContent(`<style>
+        body { margin: 0; background: white; }
+        #surface { position: absolute; left: 40px; top: 40px; width: 80px; height: 60px;
+          --sq-tl: 3px; --sq-tr: 3px; --sq-br: 3px; --sq-bl: 3px;
+          clip-path: path("${contour(80, 60, 3)}"); }
+        #fill { position: absolute; inset: 0; background: #cc6655; }
+      </style><div id="surface"><div id="fill"></div></div>`);
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()}: clipped`);
+      await tab.locator("#surface").evaluate((surface) => { surface.style.clipPath = "none"; });
+      assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /#surface/, `${engine.name()}: square`);
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("squircle-paint does not treat an inherited fallback token as a square child's corner", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch({ headless: true });
