@@ -36,10 +36,14 @@ it("replays the AgentChange demo when its setting comes into view, without movin
   window.scrollTo({ top: host.getBoundingClientRect().top + window.scrollY, behavior: "instant" });
   await expect.poll(() => host!.querySelector('[data-ouro-part="highlight"]')).not.toBeNull();
   await expect.poll(() => host!.querySelector('[role="switch"][aria-checked="true"]')).not.toBeNull();
-  expect(scroll).toHaveBeenCalled();
+  await expect.poll(() => scroll.mock.calls.length).toBeGreaterThan(0);
 
   const calls = scroll.mock.calls.length;
   const replay = [...host.querySelectorAll("button")].find((button) => button.textContent?.includes("Replay change"))!;
   await act(async () => replay.click());
   await expect.poll(() => scroll.mock.calls.length).toBeGreaterThan(calls);
+  await expect.poll(() => host!.querySelector('[data-ouro-part="dismiss"]')).not.toBeNull();
+  await act(async () => host!.querySelector<HTMLButtonElement>('[data-ouro-part="dismiss"]')!.click());
+  expect(host.querySelector('[data-ouro-part="dismiss"]')).toBeNull();
+  expect(host.querySelector('[role="switch"][aria-checked="true"]')).not.toBeNull();
 });
