@@ -9,6 +9,7 @@ import { toast } from "@/registry/ouro/lib/ouro/toast";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
+import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
 import { EYEBROW, RELEASE_HREF } from "../hero";
 import { HANDOFF } from "../../copy";
 import { latestRelease } from "../../latest-release";
@@ -107,7 +108,9 @@ describe("the Brass frame", () => {
         const inner = getComputedStyle(frame, "::after");
         const inset = parseFloat(outer.borderLeftWidth) + parseFloat(inner.left);
         expect(parseFloat(inner.borderTopLeftRadius)).toBeCloseTo(Math.max(0, parseFloat(outer.borderTopLeftRadius) - inset), 2);
+        expect(parseFloat(inner.borderTopLeftRadius)).toBeGreaterThanOrEqual(inset);
       }
+      expect(findOffThemeIssues({ maxIssues: 10_000 }).filter(({ rule, detail }) => rule === "off-theme" && detail.includes(".stage-frame") && detail.includes("border-radius"))).toEqual([]);
     } finally {
       root.style.removeProperty("--radius");
     }

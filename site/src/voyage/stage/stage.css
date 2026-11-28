@@ -833,7 +833,8 @@
   --numeral-glow: none;
   --row-gap: 0.875rem;
   --control-h: 2.25rem;
-  --frame-radius: calc(var(--radius) * 2.2);
+  --frame-base-radius: calc(var(--radius) * 2.2);
+  --frame-radius: var(--frame-base-radius);
   --frame-shadow: var(--shadow-md);
   position: relative;
   container-type: inline-size;
@@ -1523,7 +1524,7 @@
 
 @media (max-width: 40rem) {
   .stage {
-    --frame-radius: calc(var(--radius) * 1.6);
+    --frame-base-radius: calc(var(--radius) * 1.6);
   }
   .stage-porthole {
     padding: 0.375rem 0.5rem 0;
@@ -1704,10 +1705,11 @@
 [data-theme="brass"] .stage {
   --numeral-font: var(--font-heading);
   --panel-line: color-mix(in oklab, var(--chart-3) 45%, var(--border));
-}
-[data-theme="brass"] .stage-frame {
   --stage-border: var(--ouro-size-0_5);
   --stage-inset: var(--ouro-size-1_5);
+  --frame-radius: max(var(--frame-base-radius), calc(2 * (var(--stage-border) + var(--stage-inset))));
+}
+[data-theme="brass"] .stage-frame {
   border-width: var(--stage-border);
   border-color: color-mix(in oklab, var(--chart-3) 60%, var(--border));
 }

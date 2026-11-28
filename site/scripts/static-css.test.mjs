@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { createRequire } from "node:module";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { baseCss, build, outDir, plainBlocks, plainClasses, presetCss, splitBase, SYSTEM_DARK, systemDark } from "./static-css.mts";
@@ -63,12 +62,6 @@ test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :ro
 test("the plain base carries the picture token and floating surface with its preference rules", () => {
   const { classes } = plainClasses("@layer base { @media (prefers-contrast: more) { .ouro-surface { background: var(--card) !important; } } }");
   assert.deepEqual(classes, ["@media (prefers-contrast: more) {\n  .ouro-surface {\n    background: var(--card) !important;\n  }\n}"]);
-  const utility = plainClasses("@utility ouro-floating-surface { color: var(--foreground); @media (prefers-contrast: more) { background: var(--card) !important; } }");
-  assert.deepEqual(utility.classes, [
-    ".ouro-floating-surface {\n  color: var(--foreground);\n}",
-    "@media (prefers-contrast: more) {\n  .ouro-floating-surface {\n    background: var(--card) !important;\n  }\n}",
-  ]);
-  assert.doesNotMatch(utility.rest, /@utility ouro-floating-surface/);
   const css = outputs["ouro-base.css"];
   assert.match(css, /--ouro-picture-radius: 44%/);
   assert.match(css, /--ouro-floating-surface: color-mix\(in oklab, color-mix\(in oklab, var\(--card/);
@@ -78,19 +71,6 @@ test("the plain base carries the picture token and floating surface with its pre
   assert.match(css, /@media \(forced-colors: active\) \{\s*\.ouro-floating-surface/);
   assert.match(css, /-webkit-backdrop-filter: blur\(var\(--blur-xl, 24px\)\)/);
   assert.equal((css.match(/-webkit-backdrop-filter: none !important/g) ?? []).length, 3);
-});
-
-test("the floating surface contributes CSS only when a Tailwind app uses it", async () => {
-  const fromVite = createRequire(realpathSync(join(repo, "node_modules/@tailwindcss/vite/package.json")));
-  const tailwind = fromVite("@tailwindcss/node");
-  const css = `@import "tailwindcss" source(none);\n${readFileSync(join(repo, "registry/ouro/theme/ouro-base.css"), "utf8")}`;
-  const compile = () => tailwind.compile(css, { base: repo, from: join(repo, "app.css"), onDependency() {} });
-  const unused = (await compile()).build([]);
-  const used = (await compile()).build(["ouro-floating-surface"]);
-  assert.doesNotMatch(unused, /\.ouro-floating-surface\s*\{/);
-  assert.match(used, /\.ouro-floating-surface\s*\{/);
-  for (const preference of ["prefers-reduced-transparency", "prefers-contrast", "forced-colors"]) assert.ok(used.includes(preference));
-  assert.ok(used.includes("!important"));
 });
 
 test("each .dark block is mirrored for the system's dark mode, at :root's specificity, unless the page chose .light or .dark", () => {

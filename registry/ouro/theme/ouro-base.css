@@ -293,31 +293,39 @@
   --ouro-count: #d13438;
 }
 
-@utility ouro-floating-surface {
-  --ouro-floating-surface: color-mix(in oklab, color-mix(in oklab, var(--card, var(--background)) calc(100% - var(--ouro-floating-tint)), var(--card-foreground, var(--foreground))) 75%, transparent);
-  background-color: var(--ouro-floating-surface);
-  color: var(--card-foreground, var(--foreground));
-  border: 1px solid color-mix(in oklab, var(--border, currentColor) 60%, transparent);
-  box-shadow: var(--shadow-sm, none);
-  -webkit-backdrop-filter: blur(var(--blur-xl, 24px));
-  backdrop-filter: blur(var(--blur-xl, 24px));
+@layer base {
+  .ouro-floating-surface {
+    --ouro-floating-surface: color-mix(in oklab, color-mix(in oklab, var(--card, var(--background)) calc(100% - var(--ouro-floating-tint)), var(--card-foreground, var(--foreground))) 75%, transparent);
+    background-color: var(--ouro-floating-surface);
+    color: var(--card-foreground, var(--foreground));
+    border: 1px solid color-mix(in oklab, var(--border, currentColor) 60%, transparent);
+    box-shadow: var(--shadow-sm, none);
+    -webkit-backdrop-filter: blur(var(--blur-xl, 24px));
+    backdrop-filter: blur(var(--blur-xl, 24px));
+  }
   @media (prefers-reduced-transparency: reduce) {
-    background-color: var(--card, var(--background)) !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
+    .ouro-floating-surface {
+      background-color: var(--card, var(--background)) !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
   }
   @media (prefers-contrast: more) {
-    background-color: var(--card, var(--background)) !important;
-    border: 1px solid var(--card-foreground, var(--foreground)) !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
+    .ouro-floating-surface {
+      background-color: var(--card, var(--background)) !important;
+      border: 1px solid var(--card-foreground, var(--foreground)) !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
   }
   @media (forced-colors: active) {
-    background-color: Canvas !important;
-    color: CanvasText !important;
-    border: 1px solid CanvasText !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
+    .ouro-floating-surface {
+      background-color: Canvas !important;
+      color: CanvasText !important;
+      border: 1px solid CanvasText !important;
+      -webkit-backdrop-filter: none !important;
+      backdrop-filter: none !important;
+    }
   }
 }
 
