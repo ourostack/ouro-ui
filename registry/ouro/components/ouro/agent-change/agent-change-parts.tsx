@@ -243,7 +243,7 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
           aria-hidden="true"
           data-ouro-part="highlight"
           data-ending-style={fading === activeToken || (proposed && accepted?.token === activeToken) || undefined}
-          className="pointer-events-none absolute inset-0 rounded-ouro-lg bg-primary/20 opacity-100 transition-opacity duration-(--ouro-duration-slow) ease-(--ouro-ease-out) data-ending-style:opacity-0 motion-reduce:duration-(--ouro-duration-fast) forced-colors:outline-2 forced-colors:outline-dashed forced-colors:outline-[CanvasText] forced-colors:-outline-offset-2"
+          className="pointer-events-none absolute inset-y-0 -start-1 w-1 rounded-ouro-sm bg-primary opacity-100 transition-opacity duration-(--ouro-duration-slow) ease-(--ouro-ease-out) data-ending-style:opacity-0 motion-reduce:duration-(--ouro-duration-fast) forced-colors:outline-2 forced-colors:outline-dashed forced-colors:outline-[CanvasText] forced-colors:-outline-offset-2"
         />
       )}
       <div className="relative">{children(value, personChanged)}</div>

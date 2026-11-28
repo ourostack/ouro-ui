@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { test } from "node:test";
 import { URL } from "node:url";
-import { generate, generateDocsShell, specifiers } from "./page-css.mts";
+import { generate, generateDocsFull, generateDocsShell, globSpecifiers, specifiers } from "./page-css.mts";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
@@ -23,6 +23,16 @@ test("the docs' shell sources are current: run node site/scripts/page-css.mts wh
   assert.equal(read("site/src/docs/shell-sources.generated.css"), generateDocsShell());
 });
 
+test("the full docs' CSS sources are current and keep glob-loaded demos, but leave out unrelated pages", () => {
+  const css = generateDocsFull();
+  assert.equal(read("site/src/docs/full-sources.generated.css"), css);
+  assert.match(css, /@source not "\.\.\/apple";/);
+  assert.match(css, /@source not "\.\.\/voyage\/chapters";/);
+  assert.doesNotMatch(css, /@source not "demos(?:\/[^"]*)?";/);
+  assert.doesNotMatch(css, /@source not "(?:chat|call|calendar)-demo\.tsx";/);
+  for (const name of ["accordion", "porthole"]) assert.doesNotMatch(css, new RegExp(`components/ouro/${name}";`), name);
+});
+
 test("the docs' shell leaves out the demos and the components only a demo renders, and keeps the shell's own", () => {
   const css = generateDocsShell();
   assert.match(css, /@source not "demos";/);
@@ -40,6 +50,7 @@ test("the voyage's Tailwind build leaves out what the voyage never renders, and 
   assert.match(css, /@source not "\.\.\/docs\/markdown\.tsx";/);
   assert.match(css, /@source not "\.\.\/pages\/docs\.tsx";/);
   assert.match(css, /@source not "\.\.\/\.\.\/\.\.\/registry\/ouro\/components\/ouro\/accordion";/);
+  assert.match(css, /@source not "\.\.\/\.\.\/\.\.\/registry\/ouro\/components\/ouro\/sidebar";/);
   // What the voyage renders: its own modules, and the components it imports, through the islands too.
   assert.doesNotMatch(css, /"\.\.\/voyage"|"\.\.\/pages\/voyage\.tsx"/);
   for (const name of ["button", "menu", "reorderable", "toast", "inspector"]) assert.doesNotMatch(css, new RegExp(`components/ouro/${name}";`), name);
@@ -52,16 +63,35 @@ test("inside a component the voyage renders, a source file the voyage never impo
   assert.doesNotMatch(css, /\.(test|stories)\.tsx";/);
 });
 
-test("an import is found however it is written", () => {
+test("the voyage keeps used shared helpers but scans no unused helper from the same directory", () => {
+  const css = generate();
+  assert.match(css, /@source not "\.\.\/\.\.\/\.\.\/registry\/ouro\/lib\/ouro\/squircle-corners\.ts";/);
+  assert.doesNotMatch(css, /@source not "\.\.\/\.\.\/\.\.\/registry\/ouro\/lib\/ouro\/cn\.ts";/);
+});
+
+test("the source graph follows runtime imports but not type-only imports", () => {
   const source = [
     'import { a } from "./a";',
     'import type { B } from "./b";',
     'import "./c.css";',
     'export { d } from "./d";',
+    'export type { E } from "./types";',
+    'import { type F } from "./possibly-side-effectful";',
     "import {\n  e,\n  f,\n} from '@/registry/e';",
     'const g = lazy(() => import("./g"));',
+    'const text = \'import "./not-a-module"\';',
+    '// import "./not-a-comment"',
   ].join("\n");
-  assert.deepEqual(specifiers(source).sort(), ["./a", "./b", "./c.css", "./d", "./g", "@/registry/e"]);
+  assert.deepEqual(specifiers(source).sort(), ["./a", "./c.css", "./d", "./g", "./possibly-side-effectful", "@/registry/e"]);
+});
+
+test("glob imports find a typed loader's single path and an array of paths", () => {
+  const source = [
+    'const demos = import.meta.glob<{ default: () => JSX.Element; named: unknown }>("./demos/*.demo.tsx");',
+    'const pages = import.meta.glob(["./a.tsx", `./b.tsx`, "!./skip.test.tsx"]);',
+  ].join("\n");
+  assert.deepEqual(globSpecifiers(source), ["./demos/*.demo.tsx", "./a.tsx", "./b.tsx", "!./skip.test.tsx"]);
+  assert.throws(() => globSpecifiers("import.meta.glob(path)"), /must name literal paths/);
 });
 
 test("a scratch folder .gitignore ignores, made inside a component folder, changes neither generated list", () => {
