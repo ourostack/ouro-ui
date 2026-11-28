@@ -285,6 +285,17 @@ function isRound(value: string, rule: Node): boolean {
 
 type Insets = Record<"top" | "right" | "bottom" | "left", string>;
 
+function boundedCorner(): [number, number][] {
+  const [a, b, c, d] = squircleCorner;
+  const t = -3 * c[0] / (d[0] - 3 * c[0]);
+  const mix = (p: readonly number[], q: readonly number[]): [number, number] => [p[0]! + (q[0]! - p[0]!) * t, p[1]! + (q[1]! - p[1]!) * t];
+  const ab = mix(a, b), bc = mix(b, c), cd = mix(c, d);
+  const abc = mix(ab, bc), bcd = mix(bc, cd);
+  const start = mix(abc, bcd);
+  start[0] = 0;
+  return [start, bcd, cd, [...d], [cd[1], cd[0]], [bcd[1], bcd[0]], [start[1], 0]];
+}
+
 function squirclePath(insets?: Insets, zeroFallback = false): string[] {
   const radius = (k: string, axis: "x" | "y") => {
     const side = axis === "x" ? (k === "tl" || k === "bl" ? "left" : "right") : (k === "tl" || k === "tr" ? "top" : "bottom");
@@ -293,10 +304,26 @@ function squirclePath(insets?: Insets, zeroFallback = false): string[] {
   };
   const n = (x: number, k: string, axis: "x" | "y") => `calc(${radius(k, axis)} * ${Number(x.toFixed(4))})`;
   const curves = KEYS.map((k, i) => {
-    const placed = squircleCorner.map(([u, v]) => [i === 1 || i === 2 ? -u : u, i >= 2 ? -v : v] as [number, number]);
+    const place = ([u, v]: readonly number[]): [number, number] => [i === 1 || i === 2 ? -u! : u!, i >= 2 ? -v! : v!];
+    const full = squircleCorner.map(place);
+    // The element box clips the fitted curve's tiny overshoot, but an inner hole has no box of its own.
+    const placed = (insets ? boundedCorner() : squircleCorner).map(place);
+    if (i === 1 || i === 3) full.reverse();
     if (i === 1 || i === 3) placed.reverse();
     const rel = (p: [number, number], from: [number, number]) => `${n(p[0] - from[0], k, "x")} ${n(p[1] - from[1], k, "y")}`;
-    return [0, 3].map((s) => `curve by ${rel(placed[s + 3]!, placed[s]!)} with ${rel(placed[s + 1]!, placed[s]!)} / ${rel(placed[s + 2]!, placed[s]!)}`).join(", ");
+    const midpoint = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const segments = [0, 3].flatMap(s => {
+      const a = placed[s]!, b = placed[s + 1]!, c = placed[s + 2]!, d = placed[s + 3]!;
+      if (!insets) return [[a, b, c, d]];
+      const ab = midpoint(a, b), bc = midpoint(b, c), cd = midpoint(c, d);
+      const abc = midpoint(ab, bc), bcd = midpoint(bc, cd), centre = midpoint(abc, bcd);
+      return [[a, ab, abc, centre], [centre, bcd, cd, d]];
+    }).map(([a, b, c, d]) => `curve by ${rel(d!, a!)} with ${rel(b!, a!)} / ${rel(c!, a!)}`);
+    if (insets) {
+      segments.unshift(`line by ${rel(placed[0]!, full[0]!)}`);
+      segments.push(`line by ${rel(full[6]!, placed[6]!)}`);
+    }
+    return segments.join(", ");
   });
   const forward = (axis: "x" | "y", a: string, b: string) => {
     const edge = insets ? axis === "x" ? `${insets.left} - ${insets.right} - ` : `${insets.top} - ${insets.bottom} - ` : "";

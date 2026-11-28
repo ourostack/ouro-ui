@@ -9,6 +9,8 @@ test("squircle strokes preserve their painted contours", { timeout: 120_000 }, a
   const sides = ["top", "right", "bottom", "left"];
   const cases = [
     { name: "default", radii: [16, 16, 16, 16] },
+    { name: "fractional", radii: [20.125, 20.125, 20.125, 20.125] },
+    { name: "capsule", radii: [32, 32, 32, 32] },
     { name: "bottom", radii: [16, 16, 16, 16], widths: [1, 1, 2, 1] },
     { name: "top", radii: [16, 16, 16, 16], widths: [2, 1, 1, 1] },
     { name: "both", radii: [16, 16, 16, 16], widths: [2, 1, 2, 1] },

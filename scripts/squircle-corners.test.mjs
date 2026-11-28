@@ -9,7 +9,7 @@ test("squircle corners: stroke macros inset each inner corner on its own axes an
   const out = await run(".edge{--ouro-squircle-stroke-bottom:2px;clip-path:squircle-stroke()}.other{clip-path:squircle-stroke()}");
   assert.doesNotMatch(out, /squircle-stroke\(\)/);
   assert.equal((out.match(/shape\(evenodd from/g) ?? []).length, 2);
-  assert.equal((out.match(/curve by/g) ?? []).length, 32);
+  assert.equal((out.match(/curve by/g) ?? []).length, 48);
   const start = "move to clamp(0px, var(--ouro-squircle-stroke-left, 1px), 50%) calc(clamp(0px, var(--ouro-squircle-stroke-top, 1px), 50%) + ";
   assert.ok(out.includes(start));
   const inner = out.slice(out.indexOf(start)).split(", close")[0];
@@ -18,7 +18,7 @@ test("squircle corners: stroke macros inset each inner corner on its own axes an
     ["tl", "left", "top"], ["tr", "right", "top"], ["br", "right", "bottom"], ["bl", "left", "bottom"],
   ].entries()) {
     for (const side of [x, y]) {
-      assert.ok(deltas[i * 2].includes(`max(0px, calc(var(--sq-${corner}, 0px) - clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%)))`), `${corner}: inner ${side} radius`);
+      assert.ok(deltas[i * 4].includes(`max(0px, calc(var(--sq-${corner}, 0px) - clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%)))`), `${corner}: inner ${side} radius`);
     }
   }
 });
