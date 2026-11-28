@@ -819,7 +819,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   hasInlineStyle(source) && source.style.getPropertyPriority("text-decoration-color") === "important"
                     ? [{
                         source, style: source.getAttribute("style"), normalized: source.style.cssText,
-                        color: save(source, "text-decoration-color"), temporary: "",
+                        color: save(source, "text-decoration-color"),
+                        written: save(source, "text-decoration-color"), temporary: "",
                       }]
                     : [],
                 );
@@ -827,6 +828,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   for (const override of overrides) {
                     override.source.style.setProperty("text-decoration-color", "transparent", "important");
                     override.temporary = override.source.getAttribute("style")!;
+                    override.written = save(override.source, "text-decoration-color");
                   }
                   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
                   withoutLines = await capture(clip);
@@ -837,7 +839,10 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                       if (override.style === null) override.source.removeAttribute("style");
                       else override.source.setAttribute("style", override.style);
                     } else {
-                      restore(override.source, "text-decoration-color", override.color);
+                      const current = save(override.source, "text-decoration-color");
+                      if (current.value === override.written.value && current.priority === override.written.priority) {
+                        restore(override.source, "text-decoration-color", override.color);
+                      }
                       restoreStyle(override.source, override.style, override.normalized);
                     }
                   }
