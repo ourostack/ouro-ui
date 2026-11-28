@@ -76,6 +76,15 @@ export class TimingsReporter implements Reporter {
         if (duration !== undefined) tests[`${module.project.name} ${test.fullName}`] = Math.round(duration);
       }
     }
+    // The slowest tests of a file that runs whole, in the job's log, so its cost can be read from CI without a new artifact.
+    const watched = testModules.filter((module) => posix(relative(root, module.moduleId)).endsWith("message-list.windowing.test.tsx"));
+    for (const module of watched) {
+      const slowest = [...module.children.allTests()]
+        .map((test) => ({ name: test.fullName, ms: Math.round(test.diagnostic()?.duration ?? 0) }))
+        .sort((a, b) => b.ms - a.ms)
+        .slice(0, 10);
+      console.log(`[slowest tests] ${module.project.name} ${posix(relative(root, module.moduleId))}\n${slowest.map((test) => `  ${test.ms} ms  ${test.name}`).join("\n")}`);
+    }
     writeFileSync(join(dir, `stories-${shard.index}of${shard.count}.json`), `${JSON.stringify(tests, null, 2)}\n`);
   }
 }
