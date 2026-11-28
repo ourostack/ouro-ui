@@ -63,6 +63,11 @@
       "dismissed": [
         "role=button[name=\"Dismiss\"]"
       ]
+    },
+    "/?story=journey&auto=1": {
+      "returned": [
+        "role=button[name=\"Dismiss\"]"
+      ]
     }
   }
 }

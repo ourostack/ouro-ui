@@ -12,6 +12,7 @@ targets=(
   site/dist
   'http://127.0.0.1:46175/?story=changed'
   'http://127.0.0.1:46175/?story=proposed'
+  'http://127.0.0.1:46175/?story=journey&auto=1'
 )
 outputs=()
 for ((i = 1; i <= 9; i++)); do
@@ -26,7 +27,7 @@ node registry/ouro/check/check.ts merge "${outputs[@]}" \
   --config .tmp/agent-change-fixture-states.json --out .tmp/hosted-agent-change-merged
 node <<'NODE'
 const report = require("./.tmp/hosted-agent-change-merged/report.json");
-if (report.scanned.pages !== 9 || report.scanned.visits !== 36 || report.scanned.ready !== 36) {
+if (report.scanned.pages !== 11 || report.scanned.visits !== 44 || report.scanned.ready !== 44) {
   throw new Error(`Incomplete state sweep: ${JSON.stringify(report.scanned)}`);
 }
 console.log(`Complete state sweep: ${report.scanned.pages} states, ${report.scanned.visits} visits, ${report.scanned.rules} rules.`);
