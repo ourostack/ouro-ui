@@ -32,12 +32,12 @@ try {
       await page.evaluate(() => document.fonts.ready);
       const demo = page.locator('section[aria-label="Live demo"]');
       await demo.scrollIntoViewIfNeeded();
-      await page.getByText("Turned on agent chat").waitFor();
-      await page.getByRole("switch", { name: "Agent chat" }).and(page.locator('[aria-checked="true"]')).waitFor();
+      await demo.getByText("Turned on agent chat").waitFor();
+      await demo.getByRole("switch", { name: "Agent chat" }).and(page.locator('[aria-checked="true"]')).waitFor();
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-changed.png` });
       await page.screenshot({ path: `${out}/docs-${label}-${theme}-changed-viewport.png` });
-      await page.getByRole("button", { name: "Dismiss" }).click();
-      await page.getByText("Agent chat is on.").waitFor();
+      await demo.getByRole("button", { name: "Dismiss" }).click();
+      await demo.getByText("Agent chat is on.").waitFor();
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-dismissed.png` });
 
       await page.goto("http://127.0.0.1:46175/?story=proposed", { waitUntil: "networkidle" });
