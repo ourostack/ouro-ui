@@ -168,7 +168,7 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
     };
     const observer = new IntersectionObserver((entries) => {
       if (disposed || seen) return;
-      const entry = entries.find((candidate) => candidate.target === element);
+      const entry = entries.findLast((candidate) => candidate.target === element);
       if (entry === undefined) return;
       if (!entry.isIntersecting) {
         cancelAnimationFrame(firstFrame);

@@ -45,8 +45,12 @@ class ControlledIntersectionObserver implements IntersectionObserver {
   }
 
   notify(isIntersecting: boolean, target: Element = this.target!): void {
+    this.notifySequence([isIntersecting], target);
+  }
+
+  notifySequence(states: boolean[], target: Element = this.target!): void {
     const rect = new DOMRectReadOnly(0, 0, 100, 40);
-    this.callback([{
+    this.callback(states.map((isIntersecting) => ({
       time: performance.now(),
       target,
       rootBounds: null,
@@ -54,7 +58,7 @@ class ControlledIntersectionObserver implements IntersectionObserver {
       intersectionRect: rect,
       intersectionRatio: isIntersecting ? 1 : 0,
       isIntersecting,
-    }], this);
+    })), this);
   }
 
   reveal(): void {
@@ -245,6 +249,25 @@ describe("AgentChange", () => {
     } finally {
       animation.cancel();
     }
+  });
+
+  it("continues to the next setting if the current one is removed while waiting", async () => {
+    const pane = (showFirst: boolean) => (
+      <AgentChange change={{ ...receipt, targets: ["one", "two"] }} onDismiss={() => {}}>
+        {showFirst && <AgentChangeTarget name="one" before={false} after={true}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>}
+        <AgentChangeTarget name="two" before={false} after={true}>{(value) => <span data-testid="two">{String(value)}</span>}</AgentChangeTarget>
+      </AgentChange>
+    );
+    const view = await render(pane(true));
+    const first = observers[0]!;
+    const second = observers[1]!;
+    expect(second.target).toBeUndefined();
+    await view.rerender(pane(false));
+    await expect.poll(() => vi.mocked(Element.prototype.scrollIntoView).mock.calls.length).toBe(2);
+    expect(first.disconnected).toBe(true);
+    expect(second.target?.contains(view.host.querySelector('[data-testid="two"]'))).toBe(true);
+    await act(() => second.reveal());
+    await expect.poll(() => view.host.querySelector('[data-testid="two"]')!.textContent).toBe("true");
   });
 
   it("replays Select and Slider values as their targets come into view", async () => {
@@ -510,6 +533,19 @@ describe("AgentChange", () => {
     await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
   });
 
+  it("uses the last visibility entry when one delivery contains both an entry and an exit", async () => {
+    const view = await render(<Pane change={receipt} />);
+    const observer = observers[0]!;
+    const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    await act(async () => {
+      observer.notifySequence([true, false]);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    });
+    expect(control.getAttribute("aria-checked")).toBe("false");
+    await act(() => observer.notifySequence([false, true]));
+    await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
+  });
+
   it("does not read layout again for a duplicate visibility event after the change", async () => {
     const view = await render(<Pane change={receipt} />);
     const observer = observers[0]!;
@@ -708,6 +744,23 @@ describe("AgentChange", () => {
     }
   });
 
+  it("clears a proposal if the value reported by the person does not match the app's update", async () => {
+    const dismissed = vi.fn();
+    let personChanged: (value: number) => void = () => {};
+    const pane = (value: number) => (
+      <AgentChange change={proposal} onDismiss={dismissed}>
+        <AgentChangeTarget name="agent-chat" before={0} after={value}>
+          {(shown, changed) => { personChanged = changed; return <span>{shown}</span>; }}
+        </AgentChangeTarget>
+      </AgentChange>
+    );
+    const view = await render(pane(0));
+    await act(() => personChanged(1));
+    await view.rerender(pane(2));
+    await expect.poll(() => dismissed).toHaveBeenCalledTimes(1);
+    expect(view.host.textContent).not.toContain("Turned on by you");
+  });
+
   it("clears an already stale proposal without attributing it to the person", async () => {
     const dismissed = vi.fn();
     const view = await render(
@@ -892,10 +945,13 @@ describe("AgentChange", () => {
   });
 
   it("names the fix when an active receipt is missing its dismiss handler or proposal reason", () => {
+    // @ts-expect-error The handler is required even if there is no receipt.
+    const noReceipt = <AgentChange change={null}>Settings</AgentChange>;
     // @ts-expect-error An active receipt needs its dismiss handler.
     const missingDismiss = <AgentChange change={receipt}>Settings</AgentChange>;
     // @ts-expect-error A proposal needs its reason.
     const missingReason = <AgentChange change={{ kind: "proposed", summary: "Agent chat", by: "Your agent" }} onDismiss={() => {}}>Settings</AgentChange>;
+    expect(() => renderToString(noReceipt)).not.toThrow();
     expect(() => renderToString(missingDismiss)).toThrow('[ouro-ui] AgentChange: an active change needs onDismiss. Fix: <AgentChange change={change} onDismiss={() => setChange(null)}>.');
     expect(() => renderToString(missingReason)).toThrow('[ouro-ui] AgentChange: a proposed change needs a reason. Fix: change={{ kind: "proposed", summary: "...", by: "...", reason: "..." }}.');
   });
