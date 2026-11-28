@@ -550,7 +550,10 @@ interface ShownTime {
   side: CSSProperties;
 }
 
-/** The handlers the list's scroller passes its own pointer and wheel events to, set once the slide has loaded. */
+/**
+ * The handlers the list's scroller passes its own pointer and wheel events to, set once the slide has loaded.
+ * @internal
+ */
 export interface MessageTimeSlideHandle {
   press(event: ReactPointerEvent<HTMLElement>): void;
   wheel(event: WheelEvent): void;
@@ -561,6 +564,9 @@ export interface MessageTimeSlideHandle {
  * to show its time in the column it opens, resisting past it and springing back on release. With reduced motion the
  * times fade in beside their bubbles and nothing slides. It adds no listener of its own until the first drag: the list's
  * scroller hands it the events it gets anyway, and it lays out times only while they show.
+ * @claim "Slide to see times: a horizontal drag" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides every bubble aside with a drag to show its time in the trailing margin, resists past its width, and springs back)
+ * @claim "Slide to see times: a horizontal drag" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides with a horizontal two-finger swipe, never with a vertical one, and springs back once the swipe rests)
+ * @claim "It adds no listener of its own" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > adds no listener and draws no time until the reader slides)
  * @internal
  */
 export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { handleRef: RefObject<MessageTimeSlideHandle | null>; scroller: RefObject<HTMLElement | null>; content: RefObject<HTMLElement | null>; reduced: () => boolean }): JSX.Element | null {

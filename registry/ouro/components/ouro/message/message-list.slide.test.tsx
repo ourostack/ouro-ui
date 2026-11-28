@@ -72,8 +72,9 @@ async function wheelX(scroller: HTMLElement, deltaX: number, deltaY = 0) {
 
 describe("MessageList slide to see times", () => {
   it("adds no listener and draws no time until the reader slides", async () => {
-    let added: ReturnType<typeof vi.spyOn> | undefined;
-    const { host, content } = await render(<Chat />, () => (added = vi.spyOn(EventTarget.prototype, "addEventListener")));
+    const spy = () => vi.spyOn(EventTarget.prototype, "addEventListener");
+    let added: ReturnType<typeof spy> | undefined;
+    const { host, content } = await render(<Chat />, () => (added = spy()));
     // React's own listeners go on its roots and portals, passive where they can be; a drag's would go on the window, and a finger's held moves need a listener that is not passive.
     const calls = added!.mock.calls.map(([type, , options], index) => ({ type, on: added!.mock.contexts[index], passive: typeof options === "object" ? options.passive : undefined }));
     expect(calls.filter((call) => call.on === window).map((call) => call.type)).toEqual([]);

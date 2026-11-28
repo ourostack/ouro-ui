@@ -1099,6 +1099,14 @@ interface Spoken {
  * for it, and at rest, once the reader's scroll has ended, no message has a transform. `springy={false}` turns it off, and it is off with
  * reduced motion.
  *
+ * Slide the conversation toward the start, with a drag or a sideways two-finger swipe, to see
+ * each message's time: every bubble moves aside together and its time shows in the margin it
+ * leaves, stretching less the farther it goes, and springs back on release. A finger slides it
+ * from anywhere, and a mouse from beside the bubbles, since a mouse's drag on a bubble selects its
+ * text; a vertical drag is the scroll's, and a swipe on a `SwipeActions` row is the row's. With
+ * reduced motion the times fade in beside their bubbles and nothing moves. Nothing for it is
+ * listened to or drawn until the first slide.
+ *
  * The messages are one Tab stop. Tab lands on the newest message in view (or the one focused
  * last, while it shows), and the arrow keys, Home, End, Page Up and Page Down move between
  * messages, with a focus ring; a message taller than the list scrolls through first. The right
@@ -1163,6 +1171,15 @@ interface Spoken {
  * @claim "the list keeps room above" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > keeps room above the first message while hasOlder, so loading older messages covers no message or focus ring and moves nothing)
  * @claim "Your own message components work too" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > keeps the reader's place among an app's own messages marked data-ouro-message-list-item, and announces them as it does Messages)
  * @claim "A conversation: `Message`s in a scrolling" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > is a named region that opens at the newest message, which is its Tab stop)
+ * @claim "Slide the conversation toward the start" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides every bubble aside with a drag to show its time in the trailing margin, resists past its width, and springs back)
+ * @claim "Slide the conversation toward the start" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides with a horizontal two-finger swipe, never with a vertical one, and springs back once the swipe rests)
+ * @claim "Slide the conversation toward the start" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides toward the start in a right-to-left list, its times in the left margin)
+ * @claim "A finger slides it from anywhere" registry/ouro/components/ouro/message/message-list.slide.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.touch.test.tsx::MessageList slide to see times, by touch > slides the messages with a finger dragged sideways on a bubble, holding the moves once it has begun, and springs back)
+ * @claim "and a mouse from beside the bubbles" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > leaves a mouse's drag on a bubble to the text, and a drag toward the start does nothing)
+ * @claim "a vertical drag is the scroll's" registry/ouro/components/ouro/message/message-list.slide.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.touch.test.tsx::MessageList slide to see times, by touch > leaves an upward drag to the scroll)
+ * @claim "a swipe on a `SwipeActions` row is the row's" registry/ouro/components/ouro/message/message-list.slide.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.touch.test.tsx::MessageList slide to see times, by touch > leaves a swipe on a swipe-actions row to the row)
+ * @claim "With reduced motion the times fade in" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > with reduced motion fades the times in beside their bubbles and slides nothing)
+ * @claim "Nothing for it is listened to" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > adds no listener and draws no time until the reader slides)
  * @claim "The messages are one Tab stop" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList keyboard > is one Tab stop: Tab lands on the newest message, goes through its controls, and leaves the list)
  * @claim "The messages are one Tab stop" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList keyboard > keeps focus where it is when a message arrives, and the Tab stop on the message focused last while it shows)
  * @claim "and the arrow keys, Home, End, Page Up" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList keyboard > moves between messages with the arrow keys, Home, End, Page Up and Page Down, with a focus ring)
@@ -1292,7 +1309,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // One action bar and one menu for every message, rather than one each: the messages give the layer what to show.
   const [Layer, setLayer] = useState<typeof MessageBarLayer | undefined>(() => loadedLayer);
   const [layer] = useState(() => createRowLayer<MessageBarData>(() => void loadLayer().then((Loaded) => setLayer(() => Loaded))));
-  // The slide to see times waits on no hover: a list drawn before its chunk arrived picks it up when it does.
+  // The slide to see times needs no pointer over a message first; a list drawn before its chunk arrived picks it up when it does.
   const [Slide, setSlide] = useState(() => LoadedSlide);
   useEffect(() => {
     if (!Slide) void loadLayer().then(() => setSlide(() => LoadedSlide));
