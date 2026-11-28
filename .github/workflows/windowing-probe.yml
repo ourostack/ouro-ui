@@ -24,6 +24,7 @@ jobs:
       - run: pnpm i --frozen-lockfile
       - name: Check thin and fractional surfaces
         id: measure
+        shell: bash
         run: |
           set -o pipefail
           node --test --test-name-pattern="squircle-paint (separates low-contrast antialiasing|finds a small corner's square fill|finds square fill on a thin surface|does not treat an inherited fallback token)" scripts/check/check-corners.test.mts 2>&1 | tee thin-paint.log
