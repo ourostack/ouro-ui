@@ -139,6 +139,10 @@ it("finds inset descendant paint outside a transparent squircle", async () => {
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
   child.style.inset = "28px";
   expect(await findSquirclePaint()).toEqual([]);
+  for (const [width, height] of [[48, 12], [12, 48]]) {
+    child.style.cssText = `position:absolute;left:0;top:0;width:${width}px;height:${height}px;background:#f40`;
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
+  }
 }, paintTimeout);
 
 it("keeps an independently zoomed sibling out of a surface's paint", async () => {
