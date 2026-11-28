@@ -2534,6 +2534,20 @@ describe("MessageList keyboard", () => {
     expect(scroller.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
   });
 
+  it("removes the jump pill in the same commit when End reaches the newest message", async () => {
+    const { scroller } = await render(<Channel height={200}>{posts(6)}</Channel>);
+    button("Before").focus();
+    await pressTab();
+    await userEvent.keyboard("{Home}");
+    await expect.element(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    const current = document.activeElement!;
+    await act(() => {
+      flushSync(() => current.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true })));
+      expect(focusedId()).toBe("post-5");
+      expect(page.getByRole("button", { name: "Jump to latest" }).query()).toBeNull();
+    });
+  });
+
   it.each(["ArrowDown", "PageDown"])("dismisses the jump pill when %s reaches the fully visible newest message", async (key) => {
     const { scroller } = await render(<Channel height={200}>{posts(6)}</Channel>);
     button("Before").focus();
