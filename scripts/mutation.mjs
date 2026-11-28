@@ -117,7 +117,7 @@ export const HANG_UNIT_MUTANTS = 3;
  * The seconds of its own tests above which a file's units are cut as small as a hang-prone file's:
  * every mutant reruns those tests, so one short range of them ran past the job limit (CI run 44972900462).
  */
-export const HEAVY_TEST_SECONDS = 120;
+export const HEAVY_TEST_SECONDS = 60;
 
 /** The nodes that lie wholly in a range (1-based, inclusive), each with whether it counts as a mutant (`estimateMutants`). */
 function nodesIn(text, path, range) {
@@ -229,11 +229,12 @@ export function unitExclusions(ids, units) {
 
 /**
  * The estimated seconds (`shardCost`) a CI shard is planned to at most. A mutation shard is on the pull
- * request's critical path (scripts/ci-budget.mjs). The fitted `shardCost` ran 0.6 to 2.2 times the
- * actual time over the 22 longest shards of 11 pull request runs. Lowering the target only plans more
- * shards, and 10 of those 11 runs already planned the 24-shard cap, so it stays at 900 s.
+ * request's critical path (scripts/ci-budget.mjs), and the fitted `shardCost` ran 0.6 to 2.2 times the
+ * actual time over the 22 longest shards of 11 pull request runs. A Combobox change (CI run 46136739670) planned
+ * 633 s for its costliest shard, which ran 16.7 minutes and put the critical path at 18.4 minutes, so the target
+ * is 400 s: only a change big enough to plan the 24-shard cap is unaffected.
  */
-export const SHARD_TARGET_SECONDS = 900;
+export const SHARD_TARGET_SECONDS = 400;
 
 /**
  * Minutes Stryker gives the first run, which runs every test file the mutated files name, the
