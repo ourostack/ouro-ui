@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-11-28T15:27:32.423Z",
+  "generatedAt": "2026-11-28T15:56:25.534Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -33,20 +33,17 @@
   "repos": [
     {
       "repo": "arimendelow/mendelow.me",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.672",
+          "current": "v1.3.673",
           "latest": "v1.3.673",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 446,
-        "url": "https://github.com/arimendelow/mendelow.me/pull/446"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/apple-distribution-kit",
@@ -347,20 +344,17 @@
     },
     {
       "repo": "ourostack/ouroboros-website",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.672",
+          "current": "v1.3.673",
           "latest": "v1.3.673",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 743,
-        "url": "https://github.com/ourostack/ouroboros-website/pull/743"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/shepherd",
