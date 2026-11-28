@@ -4,7 +4,9 @@ name: Quarantine retry
 # and when every failure is a quarantined test whose issue is open and not expired, it reruns the
 # failed jobs once and records the retry on the test's issue. A failure quarantine.mjs cannot wholly
 # explain (an unlisted test, a closed or expired entry, a failure beyond a named test, a second
-# failure on the same run) is left alone: it stays red, as a real failure should.
+# failure on the same run) is left alone: CI's run stays red, as a real failure should, and this one
+# ends green, saying why it did not retry, since that decision was right. It fails only when the
+# retry itself breaks.
 on:
   workflow_run:
     workflows: [CI]

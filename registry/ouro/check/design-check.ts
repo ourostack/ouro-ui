@@ -378,6 +378,19 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   };
   // A layer hidden from readers that takes no presses (a window's corner overlay) draws only its edge, never a box a heading sits below.
   const decoration = (el: Element) => el.matches("[aria-hidden=true]") && getComputedStyle(el).pointerEvents === "none";
+  const editorSelector = 'textarea, select, input:not([type="hidden"]), [role="textbox"], [contenteditable="true"]';
+  const filledByEditor = (frame: Element, editors: Element[]) => {
+    const i = frame.getBoundingClientRect();
+    return editors.some((el) => {
+      const r = el.getBoundingClientRect();
+      let region = el;
+      while (region.parentElement && region.parentElement !== frame) region = region.parentElement;
+      const box = region.getBoundingClientRect();
+      const share = el.matches('textarea, [role="textbox"], [contenteditable="true"]') ? 0.3 : 0.35;
+      return r.width >= i.width / 2 && (r.height >= i.height * share
+        || (box.height >= i.height * share && !region.querySelector("p, article, section")));
+    });
+  };
   const blocks = visible.filter((el) => {
     const r = drawnRect(el)!;
     return r.width >= 48 && r.height >= 48 && filled(el) && !windowLayer(el) && !decoration(el);
@@ -435,17 +448,9 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
       if (!hugs && inside && !inner.matches("button, input, select, textarea, [role=button], [role=combobox]") && rgba(getComputedStyle(inner).backgroundColor)[3] > 0) {
         const [surface, behind] = [surfaceOf(inner), surfaceOf(inner.parentElement!)];
         if (surface && behind && colourDistance(surface, behind) > 12 && hsl(surface).l > hsl(behind).l) {
-          const editors = [...inner.querySelectorAll('textarea, select, input:not([type="hidden"]), [role="textbox"], [contenteditable="true"]')].filter((el) => visibleSet.has(el));
+          const editors = [...inner.querySelectorAll(editorSelector)].filter((el) => visibleSet.has(el));
           const noHeading = !inner.querySelector("h1, h2, h3, h4, h5, h6, [role=heading]");
-          const fillsField = editors.some((el) => {
-            const r = el.getBoundingClientRect();
-            let region = el;
-            while (region.parentElement && region.parentElement !== inner) region = region.parentElement;
-            const box = region.getBoundingClientRect();
-            const share = el.matches('textarea, [role="textbox"], [contenteditable="true"]') ? 0.3 : 0.35;
-            return r.width >= i.width / 2 && (r.height >= i.height * share
-              || (box.height >= i.height * share && !region.querySelector("p, article, section")));
-          });
+          const fillsField = filledByEditor(inner, editors);
           const flexItems = (parent: Element): Element[] => [...parent.children].flatMap((el) =>
             getComputedStyle(el).display === "contents" ? flexItems(el) : visibleSet.has(el) ? [el] : []);
           const style = getComputedStyle(inner);
@@ -912,6 +917,10 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
                 || optedOut(edgeHit, "pane-edge") || optedOut(innerHit, "pane-edge")) return false;
               const control = innerHit.closest("button, input, select, textarea, [role=button], [role=textbox], [contenteditable=true]");
               if (control && pane.contains(control)) return false;
+              for (let frame: Element | null = innerHit; frame && frame !== pane; frame = frame.parentElement) {
+                if (!frame.querySelector("h1, h2, h3, h4, h5, h6, [role=heading]")
+                  && filledByEditor(frame, [...frame.querySelectorAll(editorSelector)].filter((el) => visibleSet.has(el)))) return false;
+              }
               const [edgeSurface, innerSurface] = [surfaceOf(edgeHit), surfaceOf(innerHit)];
               return edgeSurface !== null && innerSurface !== null && colourDistance(edgeSurface, innerSurface) > 12;
             });
