@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [14]
+        sample: [1, 2, 3, 4]
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       env:
@@ -33,7 +33,7 @@ jobs:
           mkdir -p .tmp
           if pnpm exec vitest run test/stories.test.tsx \
             --project ouro-chromium --project ouro-webkit \
-            --shard '${{ matrix.shard }}/24' \
+            --shard '14/24' \
             --testNamePattern 'stories keep paint inside squircle corners' \
             --reporter=dot --reporter=json --outputFile.json=.tmp/corner-story-results.json \
             2>&1 | tee .tmp/corner-story.log; then
@@ -42,12 +42,12 @@ jobs:
             verdict=fail
           fi
           printf '%s\n' "$verdict" > .tmp/corner-story-verdict.txt
-          printf 'Story shard %s: %s\n' '${{ matrix.shard }}' "$verdict" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Story shard 14, diagnostic sample %s: %s\n' '${{ matrix.sample }}' "$verdict" >> "$GITHUB_STEP_SUMMARY"
           test "$verdict" = pass
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: corners-story-${{ matrix.shard }}
+          name: corners-story-diagnostic-${{ matrix.sample }}
           path: |
             .tmp/corner-story-results.json
             .tmp/corner-story.log
