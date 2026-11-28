@@ -530,6 +530,8 @@ jobs:
         continue-on-error: true
       - *pnpm-install-stalled
       - *pnpm-install-retry
+      # A changes/ fragment line that is not one `- ` change would stop the next release at its own check (scripts/changes.mjs).
+      - run: node scripts/changes.mjs lint changes
       - run: pnpm run docs --check
       - run: pnpm typecheck
       # Apps still build with TypeScript 5.9, whose DOM types lack some of 6.0's (focusVisible), so
