@@ -1188,7 +1188,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         finish: (ref) => page.evaluate(finishState, ref),
         park: () => page.mouse.move(-1, -1),
         restore: () => page.evaluate(restoreState),
-        inspect: async (control, state, changes) => {
+        inspect: async (control, state, changes, context) => {
           const current: PageIssue[] = [];
           if (changes.layout || changes.paint) {
             current.push(...await page.evaluate(findOverlaps, { currentOnly: true }));
@@ -1213,7 +1213,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
           for (const issue of candidates) {
             if (hidden.has(issue.ref)) continue;
-            const label = `${state} of ${control.element}`;
+            const label = `${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
             await record(page, target, { ...issue, state: label, detail: `on ${label}: ${issue.detail}` }, width, height, theme);
             statesFound++;
           }

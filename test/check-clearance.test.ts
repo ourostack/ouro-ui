@@ -118,6 +118,7 @@ describe("Ouro check clearance", () => {
     scroller.setAttribute("data-ouro-pressed-within", "");
     scroller.scrollTop = 10;
     const target = markStateTargets().find(({ element }) => element.includes("#last"))!;
+    expect(markStateTargets().find(({ element }) => element.includes("#last"))?.ref).toBe(target.ref);
     try {
       rememberState();
       statePoint(target.ref);
@@ -126,6 +127,13 @@ describe("Ouro check clearance", () => {
       expect(document.activeElement).toBe(last);
       expect(scroller.scrollTop).toBeGreaterThan(10);
       expect(stateChanges(false).ring).toBe(true);
+      const lastScroll = scroller.scrollTop;
+      rememberState();
+      first.focus({ preventScroll: true });
+      scroller.scrollTop = 0;
+      restoreState();
+      expect(document.activeElement).toBe(last);
+      expect(scroller.scrollTop).toBe(lastScroll);
       restoreState();
       expect(document.activeElement).toBe(first);
       expect(scroller.scrollTop).toBe(10);

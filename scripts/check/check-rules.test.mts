@@ -219,6 +219,42 @@ describe("Ouro check's design rules", () => {
     assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /hover of div#mouse-row/.test(finding.state ?? "") && /time/.test(finding.element)));
   });
 
+  test("clearance focuses a control revealed by hovering a row", async () => {
+    const markup = `
+      <h1>Messages</h1>
+      <style>
+        #row { width: 220px; height: 60px; background: #ddd; }
+        #action { display: none; position: relative; }
+        #row:hover #action { display: block; }
+        #time { position: absolute; width: 32px; white-space: nowrap; visibility: hidden; font: 12px monospace; }
+        #action:focus-visible #time { visibility: visible; }
+      </style>
+      <div id="row"><button id="action">Message<span id="time">10:45 am</span></button></div>`;
+    const folder = site("clearance-revealed-control", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-revealed-control"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /focus of button#action/.test(finding.state ?? "") && /time/.test(finding.element)));
+  });
+
+  test("clearance judges a hover transition on a neighboring element at its settled size", async () => {
+    const markup = `
+      <h1>Messages</h1>
+      <style>
+        #row { width: 120px; height: 40px; background: #ddd; }
+        #time { display: block; width: 32px; white-space: nowrap; font: 0 monospace; transition: font-size 60s linear; }
+        #row:hover + #time { font-size: 12px; }
+      </style>
+      <div id="row">Reveal</div><span id="time">10:45 am</span>`;
+    const folder = site("clearance-neighbor-transition", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-neighbor-transition"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /hover of div#row/.test(finding.state ?? "") && /time/.test(finding.element)));
+  });
+
   test("reports an inset framed surface with the surface-token fix at both sizes and themes", async () => {
     const markup = (fixed: boolean) => `
       <div style="width:340px;height:200px;padding:24px;overflow:hidden;border:1px solid var(--line);background:var(--shell)">

@@ -70,7 +70,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       finish: async (ref) => finishState(ref),
       park: parkPointer,
       restore: async () => { await act(async () => restoreState()); },
-      inspect: async (control, state, changes) => {
+      inspect: async (control, state, changes, context) => {
         const current = changes.layout || changes.paint ? [
           ...findOverlaps({ currentOnly: true }),
           ...findOverlaps({ clearance: true, currentOnly: true }),
@@ -85,7 +85,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           ...findPanelIssues({ clip: false }),
           ...findFirstRunIssues(),
         ] : changes.ring && state === "focus" ? findOverlaps({ clearance: true, currentOnly: true, focusOnly: true }) : [];
-        const label = `${state} of ${control.element}`;
+        const label = `${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
         states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({ ...issue, state: label, detail: `on ${label}: ${issue.detail}` })));
       },
     });
