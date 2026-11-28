@@ -1976,6 +1976,28 @@ describe("MessageList windowing", () => {
     expect(moved).toBeLessThanOrEqual(1);
   });
 
+  it("yields a frame and a task before each chunk of older rows enters a drawn window", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const older = () => ids(scroller).filter((id) => id < 0).length;
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    expect(older()).toBe(0);
+    for (let chunk = 0; chunk < 2; chunk++) {
+      const before = older();
+      flushSync(() => frames.step());
+      expect(older()).toBe(before);
+      await expect.poll(older).toBeGreaterThan(before);
+      expect(older() - before).toBeLessThanOrEqual(OLDER_CHUNK);
+    }
+    frames.release();
+    await settle(scroller);
+    expectBand(scroller, [199]);
+  });
+
   it("commits at most twice a frame as a page of older messages draws in after it lands", async () => {
     let commits = 0;
     const list = (from: number, count: number) => (
