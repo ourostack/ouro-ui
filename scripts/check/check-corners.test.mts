@@ -583,7 +583,7 @@ test("squircle-paint separates a detached divider from an unpainted focus wrappe
     body { margin: 0; background: white; }
     .surface { position: absolute; left: 45px; top: 69.25px; width: 300px; height: 200px; border-radius: 18px; }
     .body { position: relative; margin: 4px 0 0 44px; width: 256px; height: 180px; }
-    .body::before { content: ""; position: absolute; left: 0; right: 0; top: var(--divider-top, -12px); border-top: 1px solid #778899; }
+    .body::before { content: ""; position: absolute; left: 0; right: 0; top: var(--divider-top, -12px); translate: var(--divider-shift, none); border-top: 1px solid #778899; }
     .body.square::after { content: ""; position: absolute; left: -56px; top: -16px; width: 8px; height: 8px; background: #b44939; }
   `);
   const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
@@ -601,6 +601,11 @@ test("squircle-paint separates a detached divider from an unpainted focus wrappe
       assert.equal((await tab.evaluate(findSquirclePaint)).length, 1, `${engine.name()}: a divider crossing the corner is paint`);
       await tab.locator(".surface").evaluate((surface) => {
         surface.style.removeProperty("--divider-top");
+        surface.style.setProperty("--divider-shift", "0 8px");
+      });
+      assert.equal((await tab.evaluate(findSquirclePaint)).length, 1, `${engine.name()}: a translated divider crossing the corner is paint`);
+      await tab.locator(".surface").evaluate((surface) => {
+        surface.style.removeProperty("--divider-shift");
         surface.style.removeProperty("clip-path");
         surface.style.background = "#eef1f4";
       });
