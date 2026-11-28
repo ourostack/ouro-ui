@@ -139,6 +139,30 @@ describe("ConversationList windowing", () => {
     await expect.poll(() => Math.round(view.rows()[0]!.parentElement!.getBoundingClientRect().top - view.pane.querySelector('[data-ouro="conversation-list"] > ul')!.getBoundingClientRect().top)).toBe(0);
   });
 
+  it("lets an unscrolled observer yield its row update instead of committing it synchronously", async () => {
+    const pane = document.createElement("div");
+    pane.style.cssText = "width: 360px; height: 400px; overflow-y: auto";
+    document.body.append(pane);
+    mounted.push(pane);
+    const root = createRoot(pane);
+    roots.push(root);
+    let commits = 0;
+    flushSync(() => root.render(<Profiler id="list" onRender={() => commits++}><ConversationList label="Chats" items={many(200)} firstViewHeight={400} onSelect={() => {}} /></Profiler>));
+    const mountedCommits = commits;
+    const observed = await new Promise<{ commits: number; top: number }>((resolve) => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect();
+        resolve({ commits, top: pane.scrollTop });
+      });
+      observer.observe(pane);
+    });
+    expect(mountedCommits).toBeGreaterThan(0);
+    expect(observed.top).toBe(0);
+    expect(observed.commits).toBe(mountedCommits);
+    await frames();
+    expect(commits).toBeGreaterThan(mountedCommits);
+  });
+
   it("fills the scrolled view in the native scroll event before it paints", async () => {
     const view = await render(<ConversationList label="Chats" items={many(200)} onSelect={() => {}} />);
     const first = await new Promise<{ trusted: boolean; top: number; rows: ReturnType<typeof visibleRows> }>((resolve) => {
