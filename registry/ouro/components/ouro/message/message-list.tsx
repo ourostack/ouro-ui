@@ -3,7 +3,7 @@
 import { Children, cloneElement, isValidElement, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { HTMLAttributes, JSX, Key, KeyboardEvent, ReactNode, Ref } from "react";
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
-import type { MessageBarData, MessageBarLayer } from "@/registry/ouro/components/ouro/message/message-parts";
+import type { MessageBarData, MessageBarLayer, MessageTimeSlide, MessageTimeSlideHandle } from "@/registry/ouro/components/ouro/message/message-parts";
 import type { MessageFindLayer } from "@/registry/ouro/components/ouro/message/message-list-parts";
 import { OLDER_CHUNK, isFlingKick } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
@@ -715,8 +715,10 @@ const shifts = new WeakMap<Element, number>();
 // Once it has loaded, a list that mounts later starts with it, rather than getting it a commit after its first.
 let layerModule: Promise<typeof MessageBarLayer> | undefined;
 let loadedLayer: typeof MessageBarLayer | undefined;
+// Slide to see times, in the same chunk: there by the time the layer is.
+let LoadedSlide: typeof MessageTimeSlide | undefined;
 const loadLayer = () =>
-  (layerModule ??= import("@/registry/ouro/components/ouro/message/message-parts").then((module) => (loadedLayer = module.MessageBarLayer)));
+  (layerModule ??= import("@/registry/ouro/components/ouro/message/message-parts").then((module) => ((LoadedSlide = module.MessageTimeSlide), (loadedLayer = module.MessageBarLayer))));
 // Fetched as the list's code loads, not at the first row with a bar: a first list then draws the layer's host with its first
 // frame, where waiting for a row added it a frame or more after the first.
 // Stryker disable next-line ConditionalExpression,StringLiteral: in a browser, true runs the same, as does comparing with "" (typeof is never ""); false never fetches, as the === mutant does, which message-list.preload.test.tsx fails.
@@ -1290,6 +1292,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // One action bar and one menu for every message, rather than one each: the messages give the layer what to show.
   const [Layer, setLayer] = useState<typeof MessageBarLayer | undefined>(() => loadedLayer);
   const [layer] = useState(() => createRowLayer<MessageBarData>(() => void loadLayer().then((Loaded) => setLayer(() => Loaded))));
+  // The slide to see times waits on no hover: a list drawn before its chunk arrived picks it up when it does.
+  const [Slide, setSlide] = useState(() => LoadedSlide);
+  useEffect(() => {
+    if (!Slide) void loadLayer().then(() => setSlide(() => LoadedSlide));
+  }, [Slide]);
   // Whether the view follows new content: whether it was at the bottom before the content changed.
   const pinned = useRef(true);
   const [showJump, setShowJump] = useState(false);
@@ -1696,6 +1703,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Whether to reduce motion, asked afresh each time, so a change of the setting counts at once.
   const { motion } = useOuro();
   const motionRef = useRef(motion);
+  const slideRef = useRef<MessageTimeSlideHandle | null>(null);
   useLayoutEffect(() => {
     motionRef.current = motion;
   }, [motion]);
@@ -3419,10 +3427,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
           data-ouro-control="message-list"
           data-ouro-part="scroller"
           onKeyDown={(event) => keyHandler.current!(event)}
+          // Slide to see times hears the events React already listens for, so it adds no listener until a drag.
+          onPointerDown={(event) => slideRef.current?.press(event)}
+          onWheel={(event) => slideRef.current?.wheel(event.nativeEvent)}
           // While focused, isolate keeps the content's own stacking (a sticky header's z-index) inside the scroller, under the ring.
           className="peer relative min-h-0 flex-1 overflow-y-auto bg-[color:var(--ouro-scroller-surface,var(--muted))] overscroll-contain [overflow-anchor:none] outline-none focus-visible:isolate forced-colors:[&[tabindex='0']]:outline-1 forced-colors:[&[tabindex='0']]:outline-solid forced-colors:[&[tabindex='0']]:-outline-offset-1 [&_[data-ouro=button][data-tone=primary][data-variant=plain]]:text-[color-mix(in_oklab,var(--primary)_80%,var(--foreground))]"
           // Stryker disable next-line ConditionalExpression,EqualityOperator: a scroll-padding of 0 is the same as none.
-          style={footHeight > 0 ? { scrollPaddingBottom: footHeight } : undefined}
+          style={{ touchAction: "pan-y pinch-zoom", ...(footHeight > 0 ? { scrollPaddingBottom: footHeight } : null) }}
         >
           <span ref={startRef} tabIndex={-1} aria-hidden="true" data-ouro-message-list-edge="" className="absolute outline-none" />
           <div
@@ -3446,6 +3457,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
               in the bar (Tab, the arrows) reaches the list's keyboard handling as a key in its message would. */}
           {/* The layer portals into the scroller, which server HTML can't hold: it joins once hydration is done. */}
           {Layer && !hydrating && <Layer scroller={scrollerRef} layer={layer} />}
+          {Slide && !hydrating && <Slide handleRef={slideRef} scroller={scrollerRef} content={contentRef} reduced={() => reducesMotion(motionRef.current)} />}
           <span ref={floorRef} aria-hidden="true" data-ouro-message-list-floor="" className="pointer-events-none absolute start-0 top-0 hidden size-px" />
           <span ref={endMarkRef} aria-hidden="true" data-ouro-message-list-end-mark="" data-slot="message-list-end-mark" className="pointer-events-none absolute start-0 top-0 hidden size-px [overflow-anchor:none]" />
         </div>
