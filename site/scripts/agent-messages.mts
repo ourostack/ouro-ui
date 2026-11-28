@@ -28,10 +28,13 @@ const config = ts.getParsedCommandLineOfConfigFile(join(root, "tsconfig.json"), 
 });
 if (!config) throw new Error("cannot read tsconfig.json");
 
+// The language service asks for forward-slash paths on every platform, so the keys use them too.
+const slash = (path: string) => path.replace(/\\/g, "/");
+const exampleFile = (id: string) => slash(join(root, "site/.agent-examples", `${id}.tsx`));
 // One in-memory file per example, as an agent would write it in an app.
 const files = new Map(
   agentExamples.map((example) => [
-    join(root, "site/.agent-examples", `${example.id}.tsx`),
+    exampleFile(example.id),
     `import { Button } from "@/registry/ouro/components/ouro/button/button";\n\nexport const example = (\n  ${example.code.replace(/\n/g, "\n  ")}\n);\n`,
   ]),
 );
@@ -43,13 +46,13 @@ const service = ts.createLanguageService(
     getScriptFileNames: () => [...files.keys()],
     getScriptVersion: () => "1",
     getScriptSnapshot: (fileName) => {
-      const text = files.get(fileName) ?? ts.sys.readFile(fileName);
+      const text = files.get(slash(fileName)) ?? ts.sys.readFile(fileName);
       return text === undefined ? undefined : ts.ScriptSnapshot.fromString(text);
     },
     getCurrentDirectory: () => root,
     getDefaultLibFileName: (options) => ts.getDefaultLibFilePath(options),
-    fileExists: (fileName) => files.has(fileName) || ts.sys.fileExists(fileName),
-    readFile: (fileName) => files.get(fileName) ?? ts.sys.readFile(fileName),
+    fileExists: (fileName) => files.has(slash(fileName)) || ts.sys.fileExists(fileName),
+    readFile: (fileName) => files.get(slash(fileName)) ?? ts.sys.readFile(fileName),
     readDirectory: ts.sys.readDirectory,
     directoryExists: ts.sys.directoryExists,
     getDirectories: ts.sys.getDirectories,
@@ -88,7 +91,7 @@ function declaration(prop: string): { file: string; doc: string; code: string } 
 
 const output: Record<string, { error: string; source: { file: string; doc: string; code: string } }> = {};
 for (const example of agentExamples) {
-  const fileName = join(root, "site/.agent-examples", `${example.id}.tsx`);
+  const fileName = exampleFile(example.id);
   const source = program.getSourceFile(fileName)!;
   const diagnostics = [...service.getSyntacticDiagnostics(fileName), ...service.getSemanticDiagnostics(fileName)];
   if (diagnostics.length !== 1) {
