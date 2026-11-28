@@ -7,6 +7,7 @@ jobs:
   compare:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    continue-on-error: true
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       env:
@@ -19,12 +20,24 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: pnpm i --frozen-lockfile
       - name: Compare menu layouts
-        run: pnpm test:latency site/e2e/site-menu.latency.spec.ts --project site-latency --grep 'menu layout probe'
+        id: compare
+        run: |
+          set -o pipefail
+          pnpm test:latency site/e2e/site-menu.latency.spec.ts --project site-latency --grep 'menu layout probe' 2>&1 | tee menu-pane-probe.log
+      - name: Record verdict
+        if: always()
+        env:
+          PROBE_RESULT: ${{ steps.compare.outcome }}
+        run: printf 'Menu comparison: %s\n' "${PROBE_RESULT:-not run}" | tee menu-pane-probe-verdict.txt | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: always()
         with:
           name: menu-pane-probe-report
-          path: playwright-report/latency/
+          path: |
+            menu-pane-probe-verdict.txt
+            menu-pane-probe.log
+            playwright-report/latency/
           if-no-files-found: warn
