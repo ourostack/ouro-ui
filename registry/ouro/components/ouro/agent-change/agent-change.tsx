@@ -31,6 +31,8 @@ export interface AgentChangeOwnProps {
   dismissLabel?: string | undefined;
   /** The Undo button's text, for other languages. @default "Undo" */
   undoLabel?: string | undefined;
+  /** What the line says while the change is being shown, for other languages. @default "Showing change" */
+  showingLabel?: string | undefined;
   /** Layout only: width, spacing or grid placement. */
   className?: string | undefined;
   /** The pane's wrapper. */
@@ -53,6 +55,8 @@ interface ReceiptLineProps {
   onUndo: (() => void) | undefined;
   dismissLabel: string;
   undoLabel: string;
+  showingLabel: string;
+  showing: boolean;
   message: AgentChangeOwnProps["message"];
   onClose: AgentChangeOwnProps["onClose"];
   receiptRef: RefObject<HTMLDivElement | null>;
@@ -66,6 +70,7 @@ interface ScrollQueue {
   completed: Set<HTMLElement>;
   current: HTMLElement | null;
   reduced: boolean;
+  finish: () => void;
 }
 
 function scrollParent(target: HTMLElement): HTMLElement {
@@ -96,7 +101,10 @@ function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
 function scrollNext(queue: ScrollQueue): void {
   const next = queue.pending.entries().next().value;
   queue.current = next?.[0] ?? null;
-  if (next === undefined) return;
+  if (next === undefined) {
+    queue.finish();
+    return;
+  }
   const [target, start] = next;
   if (!queue.scrolled.has(target)) {
     queue.scrolled.add(target);
@@ -105,14 +113,15 @@ function scrollNext(queue: ScrollQueue): void {
   start();
 }
 
-function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel, undoLabel, message, onClose, receiptRef }: ReceiptLineProps): JSX.Element {
+function ReceiptLine({ change, token, accepted, showing, onDismiss, onUndo, dismissLabel, undoLabel, showingLabel, message, onClose, receiptRef }: ReceiptLineProps): JSX.Element {
   const handoff = useFocusHandoff<HTMLDivElement>();
   const ref = useMergedRef(receiptRef, handoff);
   const announced = useRef<{ token: object; accepted: boolean } | null>(null);
-  const proposed = change.kind === "proposed";
-  const text = proposed ? (accepted ? change.acceptedSummary ?? "Turned on by you" : change.reason) : change.summary;
+  const proposed = change.kind === "proposed" && typeof change.reason === "string";
+  const text = proposed ? (accepted ? change.acceptedSummary ?? "Turned on by you" : change.reason) : showing ? showingLabel : change.summary;
   const detail = proposed && accepted ? (change.acceptedSummary === undefined ? change.summary : null) : change.by;
-  const announcement = detail === null ? text : `${text} · ${detail}`;
+  const announcedText = proposed ? text : change.summary;
+  const announcement = proposed && !accepted ? `${change.by}: ${announcedText}` : detail === null ? announcedText : `${announcedText} · ${detail}`;
   useEffect(() => {
     if (receiptRef.current) receiptRef.current.style.position = "";
   }, [receiptRef, token]);
@@ -133,7 +142,9 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
   return (
     <div ref={ref} className="sticky top-0 z-10 flex min-h-ouro-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-background text-sm text-foreground">
       <span className="min-w-0 [overflow-wrap:anywhere]">
-        {text}{detail !== null && <> <span className="text-muted-foreground">·{"\u00a0"}{detail}</span></>}
+        {proposed && !accepted
+          ? <><span className="text-muted-foreground">{change.by}: </span>{text}</>
+          : <>{text}{detail !== null && <> <span className="text-muted-foreground">·{"\u00a0"}{detail}</span></>}</>}
       </span>
       <span className="flex flex-wrap items-center gap-x-3">
         {onUndo && (!proposed || accepted) && <Button variant="plain" size="inline" data-ouro-control="agent-change" data-ouro-part="undo" onClick={onUndo}>{undoLabel}</Button>}
@@ -144,7 +155,7 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
 }
 
 /**
- * Shows an agent's change or proposal above the pane, with Dismiss and an optional Undo.
+ * Shows an agent's change or proposal in its pane, with Dismiss and an optional Undo.
  *
  * Wrap each changed setting in `AgentChangeTarget` so its own control shows the change in place.
  *
@@ -160,6 +171,7 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
  *
  * Pass the receipt and its current `after` values together. If a target changes again, or a
  * proposal changes without `personChanged`, `onDismiss` clears the stale receipt.
+ * The line says `showingLabel` while the replay is underway, then `change.summary`.
  *
  * When the line and setting cannot both fit in their scrollport, the line scrolls away to
  * leave the setting as much room as possible.
@@ -178,9 +190,10 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
  * </AgentChange>
  * @claim "Without `targets`, changed mode picks unequal values using `Object.is`, and proposed mode highlights every wrapped target." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > selects unequal values when a changed receipt omits target names) verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > identifies unlisted proposals even when their before and current values are equal)
  * @claim "When the line and setting cannot both fit in their scrollport, the line scrolls away to leave the setting as much room as possible." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > waits for a scrolling setting to be fully visible before showing its new value)
+ * @claim "The line says `showingLabel` while the replay is underway, then `change.summary`." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > shows a replay line until the setting has changed and its highlight has finished)
  */
 export function AgentChange(props: AgentChangeProps): JSX.Element {
-  const { change, onDismiss, onUndo, dismissLabel = "Dismiss", undoLabel = "Undo", children, className, ref, message, onClose, ...rest } = props;
+  const { change, onDismiss, onUndo, dismissLabel = "Dismiss", undoLabel = "Undo", showingLabel = "Showing change", children, className, ref, message, onClose, ...rest } = props;
   const reduced = useReducedMotion();
   useAppearanceClassNameCheck(
     "AgentChange",
@@ -192,6 +205,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     : JSON.stringify(change.id ?? [change.kind, change.summary, change.by, change.reason, change.targets]);
   const token = useMemo(() => ({ identity }), [identity]);
   const [acceptedToken, setAcceptedToken] = useState<object | null>(null);
+  const [finishedToken, setFinishedToken] = useState<object | null>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
   const accept = useCallback((current: object) => setAcceptedToken(current), []);
   const invalidated = useRef<object | null>(null);
@@ -203,11 +217,12 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   const queue = useRef<ScrollQueue | null>(null);
   const registerTarget = useCallback((target: HTMLElement, current: object, reduce: boolean, start: () => void) => {
     if (queue.current?.token !== current) {
-      queue.current = { token: current, receipt: receiptRef.current!, pending: new Map(), scrolled: new Set(), completed: new Set(), current: null, reduced: reduce };
+      queue.current = { token: current, receipt: receiptRef.current!, pending: new Map(), scrolled: new Set(), completed: new Set(), current: null, reduced: reduce, finish: () => setFinishedToken(current) };
     }
     const state = queue.current;
     state.reduced = reduce;
     if (state.completed.has(target)) return () => {};
+    setFinishedToken(null);
     if (reduce && state.scrolled.has(target) && (state.current === null || state.current === target)) {
       scrollTarget(state, target);
     }
@@ -230,6 +245,14 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     state.current = null;
     scrollNext(state);
   }, []);
+  const hasReplay = change !== null && change.kind !== "proposed";
+  useEffect(() => {
+    if (!hasReplay) return;
+    const frame = requestAnimationFrame(() => {
+      if (queue.current?.token !== token || queue.current.pending.size === 0) setFinishedToken(token);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [hasReplay, token]);
 
   if (change !== null && onDismiss === undefined) {
     devThrow("AgentChange", "an active change needs onDismiss", process.env.NODE_ENV !== "production" ? "<AgentChange change={change} onDismiss={() => setChange(null)}>" : "");
@@ -241,7 +264,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     <AgentChangeScope change={change} token={token} reduced={reduced} registerTarget={registerTarget} completeTarget={completeTarget} accept={accept} invalidate={invalidate}>
       <div {...rest} ref={ref} data-ouro="agent-change" className={cn("grid min-w-0 gap-3", className)}>
         {change !== null && (
-          <ReceiptLine change={change} token={token} accepted={acceptedToken === token} onDismiss={onDismiss} onUndo={onUndo} dismissLabel={dismissLabel} undoLabel={undoLabel} message={message} onClose={onClose} receiptRef={receiptRef} />
+          <ReceiptLine change={change} token={token} accepted={acceptedToken === token} showing={hasReplay && finishedToken !== token} onDismiss={onDismiss} onUndo={onUndo} dismissLabel={dismissLabel} undoLabel={undoLabel} showingLabel={showingLabel} message={message} onClose={onClose} receiptRef={receiptRef} />
         )}
         {children}
       </div>

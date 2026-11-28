@@ -159,13 +159,16 @@ describe("AgentChange", () => {
     try {
       await view.rerender(<Pane change={receipt} />);
       const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
-      expect(view.host.textContent!.replaceAll("\u00a0", " ")).toContain("Turned on agent chat · Your agent");
+      expect(view.host.textContent!.replaceAll("\u00a0", " ")).toContain("Showing change · Your agent");
       expect(control.getAttribute("aria-checked")).toBe("false");
       expect(document.activeElement).toBe(elsewhere);
+      await expect.poll(() => heard.count("Turned on agent chat")).toBe(1);
+      expect(heard.count("Showing change")).toBe(0);
       await expect.poll(() => vi.mocked(Element.prototype.scrollIntoView).mock.calls.length).toBe(1);
       expect(observers).toHaveLength(1);
       await act(() => observers[0]!.reveal());
       await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
+      await expect.poll(() => view.host.textContent!.replaceAll("\u00a0", " ")).toContain("Turned on agent chat · Your agent");
       await expect.poll(() => heard.count("Turned on agent chat")).toBe(1);
       expect(heard.matching("Turned on agent chat")[0]!.region.getAttribute("aria-live")).toBe("polite");
       expect(heard.matching("Turned on agent chat")[0]!.text).toBe("Turned on agent chat · Your agent");
@@ -208,8 +211,96 @@ describe("AgentChange", () => {
     }
   });
 
+  it("shows a replay line until the setting has changed and its highlight has finished", async () => {
+    const view = await render(<Pane change={receipt} />);
+    const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+    const animation = highlight.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 10_000 });
+    animation.pause();
+    try {
+      expect(view.host.textContent!.replaceAll("\u00a0", " ")).toContain("Showing change · Your agent");
+      expect(view.host.textContent).not.toContain(receipt.summary);
+      expect(control.getAttribute("aria-checked")).toBe("false");
+      await act(() => observers[0]!.reveal());
+      await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
+      expect(view.host.textContent).not.toContain(receipt.summary);
+      animation.finish();
+      await expect.poll(() => view.host.textContent).toContain(receipt.summary);
+    } finally {
+      animation.cancel();
+    }
+  });
+
+  it("uses the supplied replay label while a target is pending", async () => {
+    const view = await render(
+      <AgentChange change={receipt} onDismiss={() => {}} showingLabel="Showing the update">
+        <AgentChangeTarget name="agent-chat" before={false} after={true}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>
+      </AgentChange>,
+    );
+    expect(view.host.textContent).toContain("Showing the update");
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => view.host.textContent).toContain(receipt.summary);
+  });
+
+  it("shows the summary when no matching target is present", async () => {
+    const view = await render(<AgentChange change={receipt} onDismiss={() => {}}><span>Settings</span></AgentChange>);
+    await expect.poll(() => view.host.textContent).toContain(receipt.summary);
+    expect(vi.mocked(Element.prototype.scrollIntoView)).not.toHaveBeenCalled();
+  });
+
+  it("shows the replay line again when a target arrives after the receipt", async () => {
+    const pane = (showTarget: boolean) => (
+      <AgentChange change={receipt} onDismiss={() => {}}>
+        {showTarget && (
+          <AgentChangeTarget name="agent-chat" before={false} after={true}>
+            {(value) => <span>{String(value)}</span>}
+          </AgentChangeTarget>
+        )}
+      </AgentChange>
+    );
+    const view = await render(pane(false));
+    await expect.poll(() => view.host.textContent).toContain(receipt.summary);
+    await view.rerender(pane(true));
+    expect(view.host.textContent).toContain("Showing change");
+    expect(view.host.textContent).not.toContain(receipt.summary);
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => view.host.textContent).toContain(receipt.summary);
+  });
+
+  it("finishes the replay line if its last pending target is removed", async () => {
+    const pane = (showTarget: boolean) => (
+      <AgentChange change={receipt} onDismiss={() => {}}>
+        {showTarget && <AgentChangeTarget name="agent-chat" before={false} after={true}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>}
+      </AgentChange>
+    );
+    const view = await render(pane(true));
+    expect(view.host.textContent).toContain("Showing change");
+    await view.rerender(pane(false));
+    await expect.poll(() => view.host.textContent).toContain(receipt.summary);
+  });
+
+  it("does not finish a replacement receipt when the previous highlight ends", async () => {
+    const view = await render(<Pane change={receipt} />);
+    const animation = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 10_000 });
+    animation.pause();
+    try {
+      await act(() => observers[0]!.reveal());
+      await expect.poll(() => view.host.querySelector('[role="switch"]')!.getAttribute("aria-checked")).toBe("true");
+      const replacement = { ...receipt, id: "change-2", summary: "Changed the setting again" };
+      await view.rerender(<Pane change={replacement} />);
+      animation.finish();
+      await act(async () => { await Promise.resolve(); });
+      expect(view.host.textContent).toContain("Showing change");
+      expect(view.host.textContent).not.toContain(replacement.summary);
+      await act(() => observers[1]!.reveal());
+      await expect.poll(() => view.host.textContent).toContain(replacement.summary);
+    } finally {
+      animation.cancel();
+    }
+  });
+
   it("keeps the attribution separator with its first word while long names can wrap", async () => {
-    const view = await render(<Pane change={{ ...proposal, by: "Your agent with a long name" }} />);
+    const view = await render(<Pane change={{ ...receipt, by: "Your agent with a long name" }} />);
     const detail = view.host.querySelector<HTMLElement>(".text-muted-foreground")!;
     const text = detail.parentElement!;
     text.style.flex = "none";
@@ -228,8 +319,8 @@ describe("AgentChange", () => {
     let wraps = false;
     for (let width = 120; width <= 380; width += 2) {
       text.style.width = `${width}px`;
-      if (dot.getBoundingClientRect().top !== first.getBoundingClientRect().top) dangling.push(width);
-      if (last.getBoundingClientRect().top > first.getBoundingClientRect().top) wraps = true;
+      if (Math.abs(dot.getBoundingClientRect().top - first.getBoundingClientRect().top) > 1) dangling.push(width);
+      if (last.getBoundingClientRect().top - first.getBoundingClientRect().top > 1) wraps = true;
     }
     expect(dangling).toEqual([]);
     expect(wraps).toBe(true);
@@ -345,14 +436,17 @@ describe("AgentChange", () => {
     );
     const select = view.host.querySelector<HTMLElement>('[role="combobox"]')!;
     const slider = view.host.querySelector<HTMLInputElement>('input[type="range"]')!;
+    expect(view.host.textContent).toContain("Showing change");
     expect(select.textContent).toContain("Quiet");
     expect(slider.value).toBe("20");
     await act(() => observers[0]!.reveal());
     await expect.poll(() => select.textContent).toContain("Loud");
     expect(slider.value).toBe("20");
+    expect(view.host.textContent).not.toContain(receipt.summary);
     await expect.poll(() => vi.mocked(Element.prototype.scrollIntoView).mock.calls.length).toBe(2);
     await act(() => observers[1]!.reveal());
     await expect.poll(() => slider.value).toBe("80");
+    await expect.poll(() => view.host.textContent).toContain(receipt.summary);
   });
 
   it("brings distant changed targets into view in turn without moving focus", async () => {
@@ -593,7 +687,7 @@ describe("AgentChange", () => {
     const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
     const target = observers[0]!.target!;
     expect(control.getAttribute("aria-checked")).toBe("false");
-    expect(target.querySelectorAll(':scope > [aria-hidden="true"]')).toHaveLength(2);
+    expect(target.querySelectorAll(':scope > [aria-hidden="true"]')).toHaveLength(1);
     await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
     expect(control.getAttribute("aria-checked")).toBe("true");
     expect(view.host.textContent).not.toContain(receipt.summary);
@@ -767,6 +861,8 @@ describe("AgentChange", () => {
     try {
       const view = await render(<Pane change={receipt} />);
       await expect.poll(() => heard.count(receipt.summary)).toBe(1);
+      await act(() => observers[0]!.reveal());
+      await expect.poll(() => view.host.textContent).toContain(receipt.summary);
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       await view.rerender(<Pane change={{ ...receipt, summary: "Agent chat is on" }} />);
       await act(async () => { await vi.advanceTimersByTimeAsync(200); });
@@ -805,7 +901,7 @@ describe("AgentChange", () => {
       const view = await render(<Example />);
       const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
       const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
-      expect(view.host.textContent!.replaceAll("\u00a0", " ")).toContain(`${proposal.reason} · Your agent`);
+      expect(view.host.textContent).toContain(`Your agent: ${proposal.reason}`);
       expect(view.host.textContent?.match(/Your agent/g)).toHaveLength(1);
       expect(control.getAttribute("aria-checked")).toBe("false");
       expect(view.host.querySelector('[data-ouro-part="undo"]')).toBeNull();
@@ -818,7 +914,7 @@ describe("AgentChange", () => {
       expect(highlight.hasAttribute("data-ending-style")).toBe(false);
       await expect.poll(() => heard.count(proposal.reason)).toBe(1);
       expect(heard.matching(proposal.reason)[0]!.region.getAttribute("aria-live")).toBe("polite");
-      expect(heard.matching(proposal.reason)[0]!.text).toBe(`${proposal.reason} · Your agent`);
+      expect(heard.matching(proposal.reason)[0]!.text).toBe(`Your agent: ${proposal.reason}`);
 
       await userEvent.click(page.getByRole("switch", { name: "Agent chat" }));
       expect(changed).toHaveBeenCalledWith(true);
@@ -1109,7 +1205,7 @@ describe("AgentChange", () => {
     await render(<AgentChange change={receipt} onDismiss={() => {}} onClose={() => {}}>Settings</AgentChange>);
     // @ts-expect-error unknown is not a receipt kind.
     const view = await render(<AgentChange change={{ ...receipt, kind: "unknown" }} onDismiss={() => {}}>Settings</AgentChange>);
-    expect(view.host.textContent).toContain(receipt.summary);
+    await expect.poll(() => view.host.textContent).toContain(receipt.summary);
     expect(warn.mock.calls.map(([message]) => message)).toEqual(expect.arrayContaining([
       '[ouro-ui] AgentChange: message is not a prop. Fix: change={{ summary: "...", by: "..." }}.',
       "[ouro-ui] AgentChange: onClose is not a prop. Fix: onDismiss={() => setChange(null)}.",

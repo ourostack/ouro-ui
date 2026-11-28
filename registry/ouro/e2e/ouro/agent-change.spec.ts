@@ -5,12 +5,13 @@ test("an agent's setting change stays in place after Dismiss", async ({ page }) 
   await page.setViewportSize({ width: 390, height: 844 });
   await openStory(page, "feedback-agentchange--changed");
   const receipt = page.locator('[data-ouro="agent-change"]');
-  const setting = page.getByRole("switch", { name: "Agent chat" });
-  await expect(receipt.getByText("Turned on agent chat")).toBeVisible();
+  const setting = page.getByRole("switch", { name: "Task alerts" });
+  await expect(receipt.getByText("Turned on task alerts")).toBeVisible();
   await expect(setting).toBeChecked();
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(receipt).toHaveCount(0);
-  await expect(page.getByText("Agent chat is on.")).toBeVisible();
+  await expect(page.getByText("Turn task alerts back on.")).toBeVisible();
+  await expect(page.getByText("Task alerts are on.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
 });
 
@@ -19,13 +20,24 @@ test("a person turns on a proposed person-only setting", async ({ page }) => {
   await openStory(page, "feedback-agentchange--proposed");
   const receipt = page.locator('[data-ouro="agent-change"]');
   const setting = page.getByRole("switch", { name: "Send messages for me" });
-  await expect(receipt.getByText("Only you can allow messages to be sent for you.")).toBeVisible();
+  await expect(receipt.getByText("Only you can allow your agent to send messages.")).toBeVisible();
+  await expect(page.getByText("Your agent can send messages to people you choose without asking before each message.")).toBeVisible();
   await expect(setting).not.toBeChecked();
   await setting.click();
   await expect(setting).toBeChecked();
   await expect(receipt.getByText("Turned on by you")).toBeVisible();
   await expect(receipt.getByText("· Send messages for me")).toBeVisible();
   await page.getByRole("button", { name: "Dismiss" }).click();
-  await expect(page.getByText("Sending messages for you is on.")).toBeVisible();
+  await expect(page.getByText("Can you send messages for me?")).toBeVisible();
+  await expect(page.getByText("I can send messages to people you choose without asking each time.")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+});
+
+test("dismissing a person-only proposal leaves the setting off", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openStory(page, "feedback-agentchange--proposed");
+  await expect(page.getByRole("switch", { name: "Send messages for me" })).not.toBeChecked();
+  await page.getByRole("button", { name: "Dismiss" }).click();
+  await expect(page.getByText("I won't send messages for you.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
 });

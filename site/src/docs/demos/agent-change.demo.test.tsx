@@ -47,6 +47,7 @@ it("replays the AgentChange demo when its setting comes into view, without movin
   dismiss.focus();
   await act(async () => dismiss.click());
   expect(host.querySelector('[data-ouro-part="dismiss"]')).toBeNull();
-  expect(host.textContent).toContain("Agent chat is on.");
+  expect(host.textContent).toContain("Turn task alerts back on.");
+  expect(host.textContent).toContain("Task alerts are on.");
   await expect.poll(() => document.activeElement?.getAttribute("placeholder")).toBe("Ask your agent");
 });

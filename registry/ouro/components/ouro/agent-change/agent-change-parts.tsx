@@ -222,9 +222,6 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
   return (
     <div ref={target} className={cn("relative min-w-0", className)}>
       {activeToken !== null && (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-ouro-lg outline-1 -outline-offset-1 outline-primary/60 forced-colors:outline-[Highlight]" />
-      )}
-      {activeToken !== null && (
         <div
           ref={highlight}
           aria-hidden="true"
