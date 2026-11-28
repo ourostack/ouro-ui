@@ -1,0 +1,76 @@
+import { useEffect, useRef, useState } from "react";
+import { AgentChange, type AgentChangeReceipt } from "../../registry/ouro/components/ouro/agent-change/agent-change";
+import { AgentChangeTarget } from "../../registry/ouro/components/ouro/agent-change/agent-change-parts";
+import { Message } from "../../registry/ouro/components/ouro/message/message";
+import { Switch } from "../../registry/ouro/components/ouro/switch/switch";
+import { TextField } from "../../registry/ouro/components/ouro/text-field/text-field";
+import { Heading } from "../../registry/ouro/components/ouro/text/heading";
+
+declare global {
+  interface Window {
+    agentChangeProof?: { turnOnAlerts: () => void; fail: () => void; reopen: () => void };
+  }
+}
+
+const settingLayout = "grid-cols-[minmax(0,1fr)_auto] [&>[data-slot=switch]]:col-start-2 [&>[data-slot=switch]]:row-start-1 [&>[data-slot=field-label-wrap]]:col-start-1 [&>[data-slot=field-description]]:col-start-1";
+
+export function Journey() {
+  const [enabled, setEnabled] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [change, setChange] = useState<AgentChangeReceipt | null>(null);
+  const [failure, setFailure] = useState(false);
+  const message = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    window.agentChangeProof = {
+      turnOnAlerts: () => {
+        setFailure(false);
+        setOpen(true);
+        setEnabled(true);
+        setChange({ id: "task-alerts-on", summary: "Turned on task alerts", by: "Your agent", targets: ["task-alerts"] });
+      },
+      fail: () => {
+        setOpen(false);
+        setChange(null);
+        setFailure(true);
+      },
+      reopen: () => setOpen(true),
+    };
+    if (new URLSearchParams(location.search).has("auto")) window.agentChangeProof.turnOnAlerts();
+    return () => { delete window.agentChangeProof; };
+  }, []);
+
+  return (
+    <div className="grid max-w-xl gap-4">
+      <Heading level={1}>Conversation</Heading>
+      <Message role="user" name="You" avatar={false}>Turn task alerts back on.</Message>
+      {failure
+        ? <Message role="assistant" name="Your agent" avatar={false}>I couldn't turn on task alerts because the service didn't respond. Try again.</Message>
+        : enabled && !open && <Message role="assistant" name="Your agent" avatar={false}>Task alerts are on.</Message>}
+      <TextField ref={message} label="Message" placeholder="Ask your agent" />
+      {open && (
+        <section aria-label="Agent settings" className="overflow-hidden rounded-ouro-xl border border-border bg-background">
+          <div className="px-4 pt-4">
+            <Heading level={2}>Agent settings</Heading>
+          </div>
+          <div data-testid="settings-scroll" className="overflow-y-auto p-4" style={{ maxHeight: "19rem", scrollPaddingBlock: "1rem" }}>
+            <AgentChange change={change} onDismiss={() => {
+              setChange(null);
+              setOpen(false);
+              requestAnimationFrame(() => message.current?.focus());
+            }}>
+              <div className="grid gap-4">
+                <Switch className={settingLayout} label="Suggestions" description="Suggest next steps as you work." defaultChecked />
+                <Switch className={settingLayout} label="Saved context" description="Remember useful details between tasks." defaultChecked />
+                <Switch className={settingLayout} label="Search" description="Include your conversations in search." defaultChecked />
+                <AgentChangeTarget name="task-alerts" before={false} after={enabled} className="p-3">
+                  {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify me when a task finishes." checked={value} onCheckedChange={setEnabled} />}
+                </AgentChangeTarget>
+              </div>
+            </AgentChange>
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
