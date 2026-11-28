@@ -40,7 +40,7 @@ export type AgentChangeReceipt = {
 
 interface ChangeContext {
   change: AgentChangeReceipt | null;
-  token: object | null;
+  token: object;
   reduced: boolean;
   registerTarget: (target: HTMLElement, token: object, reduced: boolean, start: () => void) => () => void;
   completeTarget: (target: HTMLElement, token: object) => void;
@@ -109,7 +109,7 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
   const { change, token, reduced, registerTarget, completeTarget, accept, invalidate } = context;
   const proposed = change?.kind === "proposed";
   const [snapshot, setSnapshot] = useState<{ token: object | null; value: Value; edited: boolean }>({ token: null, value: after, edited: false });
-  const active = token !== null && change !== null && (
+  const active = change !== null && (
     change.targets === undefined ? proposed || !Object.is(before, after) || snapshot.token === token : change.targets.includes(name)
   );
   const activeToken = active ? token : null;
