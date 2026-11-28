@@ -117,11 +117,11 @@ test("glob imports find a typed loader's single path and an array of paths", () 
   assert.throws(() => globSpecifiers("import.meta.glob(path)"), /must name literal paths/);
 });
 
-test("a scratch folder .gitignore ignores, made inside a component folder, changes neither generated list", () => {
-  const before = [generate(), generateDocsShell()];
+test("a scratch folder .gitignore ignores, made inside a component folder, changes no generated list", () => {
+  const before = [generate(), generateDocsShell(), generateDocsFull()];
   mkdirSync(new URL("../../registry/ouro/components/ouro/message/.tmp", import.meta.url), { recursive: true });
   try {
-    assert.deepEqual([generate(), generateDocsShell()], before);
+    assert.deepEqual([generate(), generateDocsShell(), generateDocsFull()], before);
   } finally {
     rmSync(new URL("../../registry/ouro/components/ouro/message/.tmp", import.meta.url), { recursive: true, force: true });
   }
