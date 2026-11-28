@@ -58,7 +58,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
   const geometry = (el: HTMLElement) => {
     const style = getComputedStyle(el);
     const { width, height } = dimensions(el, style);
-    if (width < 2 || height < 2) return null;
+    if (width <= 0 || height <= 0) return null;
     const length = (value: string, dimension: number) => value.endsWith("%") ? parseFloat(value) * dimension / 100 : parseFloat(value) || 0;
     const corners = names.map(({ key, property, shape }) => {
       const token = `--sq-${key}`;
