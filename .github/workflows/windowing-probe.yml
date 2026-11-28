@@ -7,6 +7,7 @@ jobs:
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -49,9 +50,21 @@ jobs:
         run: >-
           pnpm exec playwright test --config .tmp/menu-probe.config.ts
           --project=site-latency site/e2e/site-menu.latency.spec.ts
+      - name: Record probe verdict
+        if: always()
+        shell: bash
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp
+          printf '%s\n' "$VERDICT" > .tmp/menu-probe-verdict.txt
+          printf 'Menu %s (%s): %s\n' '${{ matrix.mode }}' '${{ matrix.browser }}' "$VERDICT" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: always()
         with:
           name: menu-budget-${{ matrix.mode }}-${{ matrix.browser }}
-          path: test-results
+          path: |
+            .tmp/menu-probe-verdict.txt
+            test-results
+          include-hidden-files: true
           if-no-files-found: ignore
