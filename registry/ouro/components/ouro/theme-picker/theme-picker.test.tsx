@@ -520,6 +520,30 @@ describe("ThemePicker", () => {
 });
 
 describe("ThemePicker popover", () => {
+  it.each([16, 18, 20])("centres the trigger's wordmark by its cap height at a %spx root", async (fontSize) => {
+    const previous = html.style.fontSize;
+    html.style.fontSize = `${fontSize}px`;
+    try {
+      const el = await render(<ThemePicker presets={three} presentation="popover" defaultPreset="dusk" />);
+      const trigger = el.querySelector<HTMLButtonElement>('[data-ouro-part="trigger"]')!;
+      const name = trigger.querySelector<HTMLElement>('[data-shows="dusk"] [data-slot="theme-picker-name"]')!;
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      const style = getComputedStyle(name);
+      const canvas = document.createElement("canvas").getContext("2d")!;
+      canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const line = range.getBoundingClientRect();
+      const trimmed = style.getPropertyValue("text-box-trim");
+      const capMiddle = trimmed && trimmed !== "none"
+        ? line.top + line.height / 2
+        : line.top + canvas.measureText(name.textContent!).fontBoundingBoxAscent - canvas.measureText("H").actualBoundingBoxAscent / 2;
+      const box = trigger.getBoundingClientRect();
+      expect(Math.abs(capMiddle - (box.top + box.height / 2))).toBeLessThanOrEqual(2.5);
+    } finally {
+      html.style.fontSize = previous;
+    }
+  });
+
   it("shows the chosen wordmark, opens the looks, and closes on Escape with focus back on the button", async () => {
     const el = await render(
       <ThemePicker presets={three} presentation="popover" defaultPreset="dusk">
@@ -544,6 +568,29 @@ describe("ThemePicker popover", () => {
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => document.querySelector('[data-ouro="popover"]')).toBeNull();
     await expect.poll(() => document.activeElement).toBe(trigger);
+  });
+
+  it("centres the chosen name on its cap height in the button, and every option's in its tile, whatever the face", async () => {
+    const el = await render(
+      <>
+        <ThemePicker presets={three} presentation="popover" defaultPreset="dusk" />
+        <ThemePicker presets={three} size="md" storageKey="other" />
+      </>,
+    );
+    const [popover, inline] = [...el.querySelectorAll<HTMLElement>('[data-ouro="theme-picker"]')];
+    const middle = (box: Element) => {
+      const r = box.getBoundingClientRect();
+      return r.top + r.height / 2;
+    };
+    const trigger = popover!.querySelector<HTMLElement>('[data-ouro-part="trigger"]')!;
+    const shown = [...trigger.querySelectorAll<HTMLElement>("[data-shows]")].find((wordmark) => !wordmark.hidden)!;
+    const names = [shown, ...inline!.querySelectorAll<HTMLElement>('[data-slot="theme-picker-wordmark"]')].map((box) => box.querySelector<HTMLElement>('[data-slot="theme-picker-name"]')!);
+    for (const name of names) {
+      // Trimmed to its capitals and baseline, the name's own box is the capitals, so the tile's centring centres them.
+      expect(Math.abs(middle(name) - middle(name.closest('[data-slot="theme-picker-wordmark"]')!))).toBeLessThan(0.5);
+      expect(getComputedStyle(name).getPropertyValue("text-box-trim")).toBe("trim-both");
+    }
+    expect(Math.abs(middle(names[0]!) - middle(trigger))).toBeLessThan(0.5);
   });
 
   it("is flat: its panel has a hairline and no shadow", async () => {

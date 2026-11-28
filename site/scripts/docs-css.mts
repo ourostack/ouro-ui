@@ -9,10 +9,11 @@
 // manifest stays as it is.
 //
 //   import { docsDelta } from "./docs-css.mts"   the minified delta for a demo file, or "" when the shell suffices
-import { readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import postcss, { type AtRule, type Root } from "postcss";
 import { dropColorMixFallbacks } from "./color-mix-fallbacks.mts";
 import { reachable, unreached } from "./page-css.mts";
 
@@ -52,44 +53,76 @@ async function compileWith(excluded: string[]): Promise<Compiled> {
 
 /** Blocks whose lines are descriptors, not declarations of a rule: their text is not deduplicated. */
 const DESCRIPTORS = /^@(property|font-face|page)\b/;
+const KEYFRAMES = /^@(?:-webkit-)?keyframes\b/;
+
+interface KnownRules {
+  declarations: Map<string, Set<string>>;
+  keyframes: Map<string, string[]>;
+}
+
+function keyframeGroups(root: Root): Map<string, { node: AtRule; signature: string }[]> {
+  const groups = new Map<string, { node: AtRule; signature: string }[]>();
+  root.walkAtRules(/^(?:-webkit-)?keyframes$/, (node) => {
+    const context: string[] = [];
+    for (let parent = node.parent; parent && parent.type !== "root"; parent = parent.parent) {
+      if (parent.type === "atrule") context.unshift(`@${parent.name} ${parent.params}`);
+      else if (parent.type === "rule") context.unshift(parent.selector);
+    }
+    const key = `@${node.name} ${node.params}`;
+    const group = groups.get(key) ?? [];
+    group.push({ node, signature: JSON.stringify([context, node.toString()]) });
+    groups.set(key, group);
+  });
+  return groups;
+}
 
 /**
  * Each declaration of an unminified Tailwind build, keyed by the blocks it is in: their headers joined, so the same text in
- * another context (a nested @media, an @supports) is another key. A statement at the top level (@layer order) is keyed "".
+ * another context (a nested @media, an @supports) is another key. Keyframes are recorded whole because a later definition
+ * replaces the earlier one rather than merging with it. A top-level statement (@layer order) is keyed "".
  */
-export function declarationsByRule(css: string): Map<string, Set<string>> {
-  const rules = new Map<string, Set<string>>();
+export function declarationsByRule(css: string): KnownRules {
+  const declarations = new Map<string, Set<string>>();
   const headers: string[] = [];
   for (const line of css.split("\n")) {
     const text = line.trim();
     if (text.endsWith("{")) headers.push(text.slice(0, -1).trim());
     else if (text === "}") headers.pop();
-    else if (text.endsWith(";") && !DESCRIPTORS.test(headers.at(-1) ?? "")) {
+    else if (text.endsWith(";") && !DESCRIPTORS.test(headers.at(-1) ?? "") && !headers.some((header) => KEYFRAMES.test(header))) {
       const key = headers.join("\n");
-      rules.set(key, (rules.get(key) ?? new Set()).add(text));
+      declarations.set(key, (declarations.get(key) ?? new Set()).add(text));
     }
   }
-  return rules;
+  const keyframes = new Map([...keyframeGroups(postcss.parse(css))].map(([name, group]) => [name, group.map(({ signature }) => signature)]));
+  return { declarations, keyframes };
 }
 
 /** `css` without the declarations and statements the shell's build already has in the same block (theme variables, base rules, property defaults). */
-export function dropDeclarations(css: string, known: Map<string, Set<string>>): string {
+export function dropDeclarations(css: string, known: KnownRules): string {
+  const root = postcss.parse(css);
+  for (const [name, group] of keyframeGroups(root)) {
+    const existing = known.keyframes.get(name);
+    if (existing?.length === group.length && group.every(({ signature }, index) => signature === existing[index])) {
+      for (const { node } of group) node.remove();
+    }
+  }
   const headers: string[] = [];
   const kept: string[] = [];
-  for (const line of css.split("\n")) {
+  for (const line of root.toString().split("\n")) {
     const text = line.trim();
     if (text.endsWith("{")) headers.push(text.slice(0, -1).trim());
     else if (text === "}") headers.pop();
-    else if (text.endsWith(";") && !DESCRIPTORS.test(headers.at(-1) ?? "") && known.get(headers.join("\n"))?.has(text)) continue;
+    else if (text.endsWith(";") && !DESCRIPTORS.test(headers.at(-1) ?? "") && !headers.some((header) => KEYFRAMES.test(header)) &&
+      known.declarations.get(headers.join("\n"))?.has(text)) continue;
     kept.push(line);
   }
   return kept.join("\n");
 }
 
-let shell: Promise<{ candidates: Set<string>; declarations: Map<string, Set<string>> }> | undefined;
+let shell: Promise<{ candidates: Set<string>; declarations: KnownRules }> | undefined;
 
 /** What shell.css builds: its candidates, and the declarations of its whole build, which a page's delta leaves out. */
-function shellBuild(): Promise<{ candidates: Set<string>; declarations: Map<string, Set<string>> }> {
+function shellBuild(): Promise<{ candidates: Set<string>; declarations: KnownRules }> {
   return (shell ??= (async () => {
     const excluded = unreached(reachable([entry, docsPage], docsPage));
     const candidates = new Scanner({ sources: (await compileWith(excluded)).sources }).scan();
@@ -104,6 +137,8 @@ function shellBuild(): Promise<{ candidates: Set<string>; declarations: Map<stri
  */
 export async function docsDelta(demo: string | undefined): Promise<string> {
   if (!demo) return "";
+  const pageDemo = demo.replace(/\.demo\.tsx$/, ".page-demo.tsx");
+  if (existsSync(pageDemo)) demo = pageDemo;
   const { candidates, declarations } = await shellBuild();
   const excluded = unreached(reachable([entry, docsPage, demo], docsPage));
   const compiled = await compileWith(excluded);

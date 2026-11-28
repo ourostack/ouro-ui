@@ -52,6 +52,19 @@
     "summary": "Two dividing lines side by side where one would separate, such as a list's last row's border against its card's; each finding names both elements."
   },
   {
+    "rule": "cut-off-edge",
+    "summary": "Scrollable content clipped before the window edge into the same surface, with no visible edge or fade; use a step between theme surface tokens."
+  },
+  {
+    "rule": "pane-edge",
+    "summary": "Large adjoining panes separated by a line, by no surface-colour step, or by an interrupted step; remove the line and use different theme surface tokens."
+  },
+  {
+    "rule": "nested-frame",
+    "widened": "a lighter framed surface inside a frame at any inset, including when clipped",
+    "summary": "Remove the inner border and use a step between theme surface tokens."
+  },
+  {
     "rule": "count-badge",
     "summary": "A count badge on an icon that is clipped by a box around it, whose numerals sit off its middle, or that sits at another offset from its icon than the page's other badges."
   },
@@ -106,6 +119,10 @@
   {
     "rule": "off-centre-text",
     "summary": "One line of words in a control (a button, a field's value or placeholder, an editor, or a bare text area inside its frame) whose cap height sits off the control's middle, as a composer's placeholder pushed low by a bottom-aligned row does."
+  },
+  {
+    "rule": "off-centre-ink",
+    "summary": "A control holding an icon, a picture or a typed glyph such as \"…\" whose ink sits more than 1px off the control's middle, across or down, as a typed \"…\" on its text baseline does."
   },
   {
     "rule": "empty-panel",

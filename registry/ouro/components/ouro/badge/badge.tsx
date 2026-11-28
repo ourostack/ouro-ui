@@ -174,7 +174,8 @@ const countOverlayClass = "absolute end-(--ouro-count-x,-6px) top-(--ouro-count-
 // below, so Button (which shares the same two formulas byte for byte) and every tone here
 // collapse onto one pair of generated rules instead of one pair per tone.
 const softToneClass =
-  "[--ouro-bd:transparent] [--ouro-bg:color-mix(in_oklab,var(--ouro-tone)_10%,transparent)] text-[color-mix(in_oklab,var(--ouro-tone)_80%,var(--foreground))] contrast-more:[--ouro-bd:currentColor]";
+  "[--ouro-bd:transparent] [--ouro-bg:color-mix(in_oklab,var(--ouro-tone)_10%,transparent)] text-[color-mix(in_oklab,var(--ouro-tone)_80%,var(--foreground))] " +
+  "[:is([data-scroll-viewport],[data-ouro-message-list-scroller])_&]:text-[color-mix(in_oklab,var(--ouro-tone)_70%,var(--foreground))] contrast-more:[--ouro-bd:currentColor]";
 const outlineToneClass = "[--ouro-bd:color-mix(in_oklab,var(--ouro-tone)_45%,transparent)] [--ouro-bg:transparent]";
 const looks = {
   solid: {
@@ -293,7 +294,9 @@ export function Badge(props: BadgeProps): JSX.Element {
 
   const look = cn(looks[variant][tone], count && countClass, count && overlay && countOverlayClass);
   // The icon and the label go in as siblings of the surface, not in a fragment, which would be a component of its own.
-  const icon = Icon && <Icon aria-hidden="true" className="relative -ms-0.5 size-ouro-3_5 shrink-0" />;
+  // The icon tucks toward its edge to balance a label after it; with no label to see (a name only
+  // screen readers hear) it stays in the badge's middle.
+  const icon = Icon && <Icon aria-hidden="true" className="relative -ms-0.5 size-ouro-3_5 shrink-0 [&:has(+.sr-only)]:ms-0" />;
   const statusDot = dot && <span data-slot="badge-dot" data-ouro-dot="" aria-hidden="true" className="relative size-ouro-1_5 shrink-0 rounded-full bg-current" />;
 
   if (rest.href !== undefined) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -299,6 +299,9 @@ test("cssToItem converts rules and rejects what shadcn's format can't carry", ()
   assert.deepEqual(cssToItem("@supports not (corner-shape: squircle) { :root { --ouro-s: 0.7; } } @supports not (corner-shape: squircle) { [data-x] { display: block; } }").css, {
     "@supports not (corner-shape: squircle)": { ":root": { "--ouro-s": "0.7" }, "[data-x]": { display: "block" } },
   });
+  assert.deepEqual(cssToItem('@property --ouro-i { syntax: "<length>"; inherits: false; initial-value: 0px; }').css, {
+    "@property --ouro-i": { syntax: '"<length>"', inherits: "false", "initial-value": "0px" },
+  });
   assert.throws(() => cssToItem(":root { color: red; }"), /:root.*only custom properties/);
   assert.throws(() => cssToItem("@import 'x.css';"), /@import/);
 });
@@ -400,6 +403,12 @@ test("registryDependencies are the same-repo items each item imports, as full un
   }
 });
 
+test("the squircle build helper installs its relative curve dependency without installing the plugin with Inspector", () => {
+  assert.deepEqual(item("lib-squircle-corners").registryDependencies, [repo("lib-squircle-curve")]);
+  assert.ok(item("inspector").registryDependencies.includes(repo("lib-squircle-curve")));
+  assert.ok(!item("inspector").registryDependencies.includes(repo("lib-squircle-corners")));
+});
+
 test("Ouro AX items depend on the ax items they import", () => {
   assert.equal(itemForFile("registry/ouro/ax/ax-command.ts"), "ax-command");
   assert.equal(itemForFile("registry/ouro/ax/help.ts"), "ax-cli");
@@ -479,7 +488,7 @@ test("the Node-only Ouro AX files install under scripts/ouro/ax, and the shared 
   assert.deepEqual(installedAt("@lib/ouro/images/"), []);
   // A file that installs outside src reaches the shared kit as #ouro-ax/<file>; a relative import from it lands on a file that moves too.
   const moved = new Set([...nodeOnly, ...tools]);
-  for (const path of moved) for (const [, specifier] of readFileSync(join(root, path), "utf8").matchAll(/from "(\.[^"]+)"/g)) assert.ok(moved.has(join(dirname(path), specifier)), `${path} imports ${specifier}`);
+  for (const path of moved) for (const [, specifier] of readFileSync(join(root, path), "utf8").matchAll(/from "(\.[^"]+)"/g)) assert.ok(moved.has(posix.join(posix.dirname(path), specifier)), `${path} imports ${specifier}`);
 });
 
 test("a helper's Node script names what it imports as devDependencies without a version, so lib-claims leaves the app's TypeScript alone", () => {

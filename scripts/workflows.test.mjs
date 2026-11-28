@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL, URL } from "node:url";
 import { runInNewContext } from "node:vm";
 import { assemble, releasedAt } from "./changes.mjs";
 import { relevance } from "./ci-relevance.mjs";
+import { manifestOf, readItems } from "./install-delta.mjs";
 import { KITS } from "./kit-pin.mjs";
 import { entryProblems, expiredWarning, failedPull, failedTests, hungTests, isExpired, judgeOwnRun, names, quarantineFile, record, retryPlan, staleWarning, stepBlock } from "./quarantine.mjs";
 import { scratchDir } from "./scratch.mjs";
@@ -347,10 +348,7 @@ test("every setup-node that restores the pnpm cache in ci.yml has a time limit a
  */
 test("the jobs whose steps read no package install none and run no pnpm (#2194), and the ci job installs before its coverage merge (#2259)", () => {
   const jobs = ciJobs();
-  assert.ok(jobs["motion-coverage"], "ci.yml has a motion-coverage job");
-  assert.doesNotMatch(jobs["motion-coverage"], /\bpnpm\b/, "motion-coverage runs no pnpm, so it installs no package");
-  assert.doesNotMatch(jobs["motion-coverage"], /cache: pnpm/, "motion-coverage restores no pnpm store");
-  assert.match(jobs["motion-coverage"], /uses: actions\/setup-node@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}node-version: 24\n {10}cache: ""\n/, "motion-coverage sets node up without a cache, for motion-coverage.mts");
+  assert.equal(jobs["motion-coverage"], undefined, "the motion check is a step of the ci job, not a job of its own");
   assert.match(readFileSync(join(root, "scripts/coverage-merge.mjs"), "utf8"), /resolve\("@vitest\/coverage-istanbul"\)/, "coverage-merge.mjs loads @vitest/coverage-istanbul");
   const install = jobs.ci.indexOf("run: pnpm i --frozen-lockfile");
   assert.ok(install > 0, "the ci job installs the packages");
@@ -422,8 +420,8 @@ test("only main saves a cache: every cache save in a workflow or action is guard
     });
   }
   assert.ok(saves.length >= 6, `found ${saves.length} saves`);
-  const exempt = saves.filter(({ step }) => step.includes("path: .tmp/stryker-incremental.json"));
-  assert.deepEqual(exempt.map(({ file }) => file), ["ci.yml"], "the one save a pull request makes is the mutation job's");
+  const exempt = saves.filter(({ step }) => /path: \.tmp\/stryker-(?:incremental|dry-run)\.json/.test(step));
+  assert.deepEqual(exempt.map(({ file }) => file), ["ci.yml", "ci.yml"], "the saves a pull request makes are the mutation job's results and a mutation shard's dry run");
   for (const { file, step } of saves.filter((save) => !exempt.includes(save))) {
     const condition = step.match(/if: (.*)$/m)?.[1] ?? "";
     for (const part of guard) assert.ok(condition.includes(part), `${file} saves a cache without ${part}:\n${step}`);
@@ -704,7 +702,7 @@ function runGithubInstall(npxBody, env = {}) {
     writeFileSync(join(bin, name), `#!/usr/bin/env bash\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
   };
-  stub("git", `case "$*" in *" archive "*) tar -C "${tree}" -cf - . ;; *"rev-parse HEAD"*) echo abc123 ;; *) exit 0 ;; esac`);
+  stub("git", `case "$*" in *" archive "*) a="$BIN/tree.tar"; tar -C "${tree}" -cf "$a" . && cat "$a" ;; *"rev-parse HEAD"*) echo abc123 ;; *) exit 0 ;; esac`);
   stub("npm", `echo "npm $*" >> "${calls}"`);
   stub("pnpm", `echo "pnpm $* in $(basename "$PWD")" >> "${calls}"`);
   stub("npx", npxBody);
@@ -810,6 +808,12 @@ test("install-github runs its add with the raw fetch retry preloaded into shadcn
   const add = log.filter((line) => line.includes(" add "));
   assert.equal(add.length, 1);
   assert.ok(add[0].endsWith(` [--import=${join(root, "scripts/raw-fetch-retry-preload.mjs")}]`), add[0]);
+});
+
+test("Form answer proof uses a supported Ubuntu image for browser dependencies", () => {
+  const proof = readFileSync(join(dir, "form-answer-proof.yml"), "utf8");
+  assert.match(proof, / {2}form-answer:\n {4}runs-on: ubuntu-24\.04\n/);
+  assert.match(proof, /uses: \.\/\.github\/actions\/playwright-browsers/);
 });
 
 test("Form answer proof propagates a failing test command through both logged pipelines", () => {
@@ -1486,7 +1490,7 @@ test("the release runs the public-registry tests with the script tests", () => {
 test("every ci.yml job that runs npm or npx resolves packages as published a day ago, as install-test.sh does", () => {
   const runsNpm = (job) => job.split("\n").some((line) => !/^\s*#/.test(line) && !/\becho\b/.test(line) && /(?:^|[\s;&|(])(?:npx|npm) /.test(line));
   const jobs = Object.entries(ciJobs()).filter(([, job]) => runsNpm(job));
-  assert.deepEqual(jobs.map(([id]) => id).sort(), ["lighthouse", "registry"]);
+  assert.deepEqual(jobs.map(([id]) => id).sort(), ["install-prep", "lighthouse", "registry"]);
   for (const [id, job] of jobs) assert.match(job, /^ {6}- [&*]npm-day-old$/m, id);
   assert.match(workflow("ci.yml"), /^ {8}run: echo "npm_config_before=\$\(date -u -d '1 day ago' \+%Y-%m-%dT%H:%M:%SZ\)" >> "\$GITHUB_ENV"$/m);
   assert.match(readFileSync(join(root, "scripts/install-test.sh"), "utf8"), /^export npm_config_before="\$\{npm_config_before:-\$\(date -u -d '1 day ago' /m);
@@ -1607,12 +1611,11 @@ test("a push to main whose tree already passed runs only install-github", () => 
   // A proven push installs nothing for the plan either.
   assert.match(readFileSync(join(dir, "ci.yml"), "utf8").split("\n  checks:\n")[0], /^ {6}- if: steps\.tested\.outputs\.tested != 'true'\n {8}id: install\n/m);
   // Every job but the plan, the GitHub install, the release-only install, install prep (which saves the prepared app), fail-fast and fresh-main (pull
-  // requests only) and tree-proof skips on it, gates included; motion-coverage waits on ci and browser-fallback on
+  // requests only) and tree-proof skips on it, gates included; browser-fallback waits on
   // the coverage job. Nothing else reads it.
   const condition = (block) => block.match(/^ {4}if: (.+)$/m)?.[1];
   const skipping = Object.keys(jobs).filter((id) => [untested, queuedInstalls, browserRuns, mutationRuns, heavyRuns, designRuns, laneRuns].includes(condition(jobs[id])));
-  assert.deepEqual(skipping.sort(), Object.keys(jobs).filter((id) => !["plan", "install-github", "install-latest", "install-prep", "motion-coverage", "browser-fallback", "fail-fast", "fresh-main", "tree-proof", "yield"].includes(id)).sort());
-  assert.match(jobs["motion-coverage"], /^ {4}needs: \[plan, browser, coverage, browser-fallback\]$/m);
+  assert.deepEqual(skipping.sort(), Object.keys(jobs).filter((id) => !["plan", "install-github", "install-latest", "install-prep", "browser-fallback", "fail-fast", "fresh-main", "tree-proof", "yield"].includes(id)).sort());
   assert.match(jobs["browser-fallback"], /^ {4}needs: \[plan, coverage\]$/m);
   assert.doesNotMatch(jobs["install-github"], /tested/);
   for (const id of skipping) assert.match(jobs[id], /^ {4}needs: \[plan[\],]/m, `${id} needs the plan`);
@@ -1688,7 +1691,7 @@ function checkNames(block, id) {
   for (const key of keys) combinations = combinations.flatMap((combination) => (matrixValues(block, key) ?? []).map((value) => ({ ...combination, [key]: value })));
   const excluded = [...(block.split(/^ {8}exclude:\n/m)[1] ?? "").matchAll(/^ {10}- (\w+): (\S+)\n {12}(\w+): (\S+)$/gm)].map(([, k1, v1, k2, v2]) => ({ [k1]: v1, [k2]: v2 }));
   combinations = combinations.filter((combination) => !excluded.some((exclusion) => Object.entries(exclusion).every(([key, value]) => combination[key] === value)));
-  return combinations.map((combination) => keys.reduce((text, key) => text.replace(`\${{ matrix.${key} }}`, combination[key]), name).replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 6 || 3 }}", "6").replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 24 || 6 }}", "24").replace("${{ strategy.job-total }}", String(Math.max(...keys.map((key) => matrixValues(block, key).length))))); // a pull request's count: the names the ruleset requires
+  return combinations.map((combination) => keys.reduce((text, key) => text.replace(`\${{ matrix.${key} }}`, combination[key]), name).replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 10 || 3 }}", "10").replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 24 || 6 }}", "24").replace("${{ strategy.job-total }}", String(Math.max(...keys.map((key) => matrixValues(block, key).length))))); // a pull request's count: the names the ruleset requires
 }
 
 /** The condition of every job a push whose tree already passed skips (the plan's `tested`, scripts/ci-proof.mjs). */
@@ -1731,10 +1734,8 @@ test("every required check is still a job that reports, under the name the rules
     // most it runs whatever its needs did, and skips only on a push whose tree already passed.
     const condition = block.match(/^ {4}if: (.+)$/m)?.[1];
     // browser-fallback is no required check: it runs only when the coverage job asks, and the ci check fails when it then did not pass.
-    // motion-coverage runs beside ci once the coverage job and the shards it reads passed or were skipped.
-    if (id === "motion-coverage") assert.equal(condition, "${{ !cancelled() && needs.coverage.result == 'success' && contains(fromJSON('[\"success\",\"skipped\"]'), needs.browser.result) && contains(fromJSON('[\"success\",\"skipped\"]'), needs.browser-fallback.result) }}");
     // browser is no required check either: the ci check holds it, and passes its skip only when the plan asked for it.
-    else if (!["fail-fast", "install-github", "install-latest", "plan", "yield", "browser-fallback", "fresh-main", "tree-proof"].includes(id)) assert.ok(!condition || condition === (id === "install-prep" ? preppedInstalls : id === "install-shard" || id === "install-checks" || id === "install-upgrade" || id === "install-current" ? queuedInstalls : id === "browser" || id === "subsets" || id === "quarantined-files" ? browserRuns : id === "design" ? designRuns : id === "mutation-shard" ? mutationRuns : id === "sr-yield" || id === "screen-reader" ? laneRuns : [...heavyJobs.filter((job) => job !== "themes"), "latency-shard", "e2e-shard", "sweep-shard", "sweeps-compare"].includes(id) ? heavyRuns : untested), `${id} has if: ${condition}`);
+    if (!["fail-fast", "install-github", "install-latest", "plan", "yield", "browser-fallback", "fresh-main", "tree-proof"].includes(id)) assert.ok(!condition || condition === (id === "install-prep" ? preppedInstalls : id === "install-shard" || id === "install-checks" || id === "install-upgrade" || id === "install-current" ? queuedInstalls : id === "browser" || id === "subsets" || id === "quarantined-files" ? browserRuns : id === "design" ? designRuns : id === "mutation-shard" ? mutationRuns : id === "sr-yield" || id === "screen-reader" ? laneRuns : [...heavyJobs.filter((job) => job !== "themes"), "latency-shard", "e2e-shard", "sweep-shard", "sweeps-compare"].includes(id) ? heavyRuns : untested), `${id} has if: ${condition}`);
   }
   // The heavy tier: every check its jobs report is required. On a pull request that leaves them to
   // the merge queue, a job without a matrix reports skipped under its own name, which a required
@@ -2114,15 +2115,17 @@ test("the mutation shards mutate a pull request's changed runtime lines, split b
   assert.equal(runStep(changed, { EVENT: "push" }).output.run, "false");
   assert.equal(runStep(changed, { EVENT: "merge_group" }).output.run, "false");
   const later = block.slice(block.indexOf("name: Is any runtime source changed?")).split(/\n {6}- /).slice(1);
-  for (const step of later) assert.match(step, /^(?:if: steps\.changed\.outputs\.run == 'true'|if: \$\{\{ !cancelled\(\) && steps\.changed\.outputs\.run == 'true' \}\})$/m, step);
+  for (const step of later) assert.match(step, /^(?:if: steps\.changed\.outputs\.run == 'true'(?: && needs\.mutation-plan\.outputs\.key != '')?|if: \$\{\{ !cancelled\(\) && steps\.changed\.outputs\.run == 'true'(?: && needs\.mutation-plan\.outputs\.key != '' && hashFiles\('\.tmp\/stryker-dry-run\.json'\) != '')? \}\})$/m, step);
   assert.match(block, /^ {8}name: Mutation testing\n {8}run: pnpm mutation HEAD\^1 --shard "\$SHARD\/\$COUNT"$/m);
   assert.match(block, /^ {4}needs: \[plan, mutation-plan\]$/m);
   assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.mutation-plan\.outputs\.shards\) \}\}$/m);
   assert.match(block, /^ {6}COUNT: \$\{\{ needs\.mutation-plan\.outputs\.count \}\}$/m);
   assert.match(block, /^ {4}name: mutation \(\$\{\{ matrix\.shard \}\}\/\$\{\{ needs\.mutation-plan\.outputs\.count \}\}\)$/m);
   assert.match(block, /uses: actions\/cache\/restore@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}path: \.tmp\/stryker-incremental\.json\n {10}key: \$\{\{ needs\.mutation-plan\.outputs\.key \}\}\$\{\{ github\.sha \}\}\n/);
-  // A shard never saves on its own: the mutation job keeps the merged file.
-  assert.doesNotMatch(block, /actions\/cache(?:\/save)?@/);
+  // A shard saves only its dry run, keyed by pull request and shard; the mutation job keeps the merged results.
+  assert.doesNotMatch(block, /actions\/cache@/);
+  assert.equal(block.match(/actions\/cache\/save@/g).length, 1);
+  assert.match(block, /actions\/cache\/save@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}path: \.tmp\/stryker-dry-run\.json\n {10}key: stryker-dry-\$\{\{ github\.event\.pull_request\.number \}\}-\$\{\{ matrix\.shard \}\}-\$\{\{ github\.sha \}\}\n/);
   assert.match(block, /uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: stryker-incremental-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/stryker-incremental\.json\n/);
   assert.match(block, /- uses: actions\/checkout@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}persist-credentials: false\n(?: {10}#.*\n)* {10}fetch-depth: 2\n/);
 });
@@ -2207,18 +2210,39 @@ test("the e2e shards run every spec, or the selected components' and the site's,
   assert.match(jobs["sweep-shard"], /fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10,11,12,13,14\]' \|\| '\[1,2,3,4\]'\)/);
 });
 
+test("an install shard's Install test step ends a hang in 12 minutes, after a watchdog names what was running and its report is uploaded", () => {
+  const block = ciJobs()["install-shard"];
+  const step = block.split(/^ {6}- /m).find((part) => part.startsWith("name: Install test"));
+  assert.match(step, /^ {8}timeout-minutes: 12$/m);
+  assert.match(step, /scripts\/watchdog\.sh 660 "\$RUNNER_TEMP\/watchdog\/report\.txt" scripts\/install-test\.sh/);
+  assert.match(block, /^ {12}\$\{\{ runner\.temp \}\}\/watchdog\/$/m);
+});
+
+test("watchdog.sh passes a finished command's status through, and for a hang writes the report and the last output, then ends it with 124", () => {
+  const scratch = scratchDir("ouro-watchdog-");
+  const report = join(scratch, "report.txt");
+  const done = spawnSync("bash", ["scripts/watchdog.sh", "5", report, "bash", "-c", "echo fine; exit 3"], { cwd: root, encoding: "utf8", env: sandboxEnv({}) });
+  assert.equal(done.status, 3);
+  assert.equal(existsSync(report), false);
+  const hung = spawnSync("bash", ["scripts/watchdog.sh", "1", report, "bash", "-c", "echo running-test-name; sleep 60"], { cwd: root, encoding: "utf8", env: sandboxEnv({}), timeout: 40000 });
+  assert.equal(hung.status, 124);
+  assert.match(readFileSync(report, "utf8"), /process tree[\s\S]*running-test-name/);
+});
+
 test("an install shard runs its share of the shipped tests by measured time, or a reduced run's, and its variant's check counts every shard's marker", () => {
   const jobs = ciJobs();
   const block = jobs["install-shard"];
   const count = shardCount(block);
-  assert.match(block, /^ {6}OURO_SHARD: \$\{\{ matrix\.shard \}\}\/\$\{\{ \(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && 6 \|\| 3 \}\}$/m);
-  assert.equal(count, 6);
+  assert.equal(count, 10);
+  assert.match(block, /^ {8}shard: \[1, 2, 3, 4, 5, 6, 7, 8, 9, 10\]$/m);
+  assert.match(block, /^ {4}name: install \(\$\{\{ matrix\.variant \}\}, \$\{\{ matrix\.preset \}\}, \$\{\{ matrix\.shard \}\}\/10\)$/m);
+  assert.match(block, /^ {6}OURO_SHARD: \$\{\{ matrix\.shard \}\}\/10$/m);
   const script = stepScript(block, "Install test");
   // `show` stands for install-test.sh: it prints whether OURO_COMPONENTS is set, and to what.
   const scriptWithShow = (env) => {
     const scratch = scratchDir("ouro-install-step-");
     const show = 'show() { if [ -n "${OURO_COMPONENTS+set}" ]; then echo "components=[$OURO_COMPONENTS] $*"; else echo "components=unset $*"; fi; }';
-    const result = spawnSync("bash", ["-e", "-c", `${show}\n${script.replace("scripts/install-test.sh", "show")}`], { cwd: root, encoding: "utf8", env: sandboxEnv({ ...env, RUNNER_TEMP: scratch, PASSED: "install-passed-shadcn-nova-2", OURO_APP: "/tmp/ouro-app" }) });
+    const result = spawnSync("bash", ["-e", "-c", `${show}\n${script.replace(/scripts\/watchdog\.sh \d+ \S+ scripts\/install-test\.sh/, "show")}`], { cwd: root, encoding: "utf8", env: sandboxEnv({ ...env, RUNNER_TEMP: scratch, PASSED: "install-passed-shadcn-nova-2", OURO_APP: "/tmp/ouro-app" }) });
     return { ...result, scratch };
   };
   const full = scriptWithShow({ FULL: "true", COMPONENTS: "", VARIANT: "shadcn", REF: "abc" });
@@ -2230,6 +2254,7 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   // The variant's check: its marker for every shard.
   const gate = jobs["install-gate"];
   assert.match(gate, /^ {4}needs: \[plan, install-shard, install-checks\]$/m);
+  assert.match(gate, /^ {10}SHARD_COUNT: 10$/m);
   assert.deepEqual(checkNames(gate, "install-gate"), ["install (shadcn, nova)", "install (shadcn, vega)", "install (ouro, nova)"]);
   assert.match(gate, /^ {10}pattern: install-passed-\$\{\{ matrix\.variant \}\}-\$\{\{ matrix\.preset \}\}-\*\n/m);
   const counting = stepScript(gate, "Every shard passed");
@@ -2274,17 +2299,27 @@ test("an install shard runs its share of the shipped tests by measured time, or 
 test("install-gate's judge forgives its own failing install-shard job when the quarantine already explains its test, the registry/ouro path mapped back from the installed app's src/ copy, matching the ci job's judge (ourostack/ouro-ui#3827)", () => {
   const ciYml = workflow("ci.yml");
   const job = (id, name, conclusion, extra = {}) => ({ id, name, conclusion, url: `https://github.com/o/r/actions/runs/5/job/${id}`, failedSteps: ["Install test"], log: calendarLog, ...extra });
-  // install-shard's own job name shape, a shard of a pull request's 6 (ourostack/ouro-ui job
-  // 139726952501's style: "install (shadcn, nova, n/N)"), carrying the Calendar test's failure
-  // under its installed app's copy (src/…), which quarantine.mjs's names() maps back to the
-  // registry/ouro/… path the test is actually quarantined under.
-  const shard = job(3, "install (shadcn, nova, 2/6)", "failure");
-  const runWith = (jobs) => ({ id: "5", workflow: ciYml, jobs });
+  // The installed app's src/ copy maps back to the registry/ouro/ path in the quarantine.
+  const shard = job(3, "install (shadcn, nova, 2/10)", "failure");
+  const runWith = (jobs, workflow = ciYml) => ({ id: "5", workflow, jobs });
 
   const forgiven = judgeOwnRun({ run: runWith([shard]), ids: ["install-shard"], entries: [calendarEntry] });
   assert.equal(forgiven.explained, true, forgiven.problems.join("; "));
   assert.equal(forgiven.retried.length, 1);
-  assert.equal(forgiven.retried[0].job, "install (shadcn, nova, 2/6)");
+  assert.equal(forgiven.retried[0].job, "install (shadcn, nova, 2/10)");
+
+  // A retry reads the failed run's workflow, not today's: older event-dependent shard counts
+  // must still match against that workflow.
+  const historical = ciYml.replace(
+    "name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/10)",
+    "name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/${{ github.event_name == 'pull_request' && 6 || 3 }})",
+  );
+  assert.notEqual(historical, ciYml);
+  for (const count of [3, 6]) {
+    const oldShard = job(3, `install (shadcn, nova, 2/${count})`, "failure");
+    const oldRun = judgeOwnRun({ run: runWith([oldShard], historical), ids: ["install-shard"], entries: [calendarEntry] });
+    assert.equal(oldRun.explained, true, oldRun.problems.join("; "));
+  }
 
   // install-checks fails too, on the same quarantined test (OURO_CHECK_ONLY runs the shipped
   // tests as well): both ids are judged together, as install-gate's single judge call does.
@@ -2295,7 +2330,7 @@ test("install-gate's judge forgives its own failing install-shard job when the q
 
   // A real, unquarantined failure beside the quarantined one still fails the judge, so
   // install-gate still reports red: no silent forgiveness of anything new.
-  const fresh = job(6, "install (ouro, nova, 1/6)", "failure", { log: calendarLog.replace(calendarTitle, "A fresh, unquarantined failure") });
+  const fresh = job(6, "install (ouro, nova, 1/10)", "failure", { log: calendarLog.replace(calendarTitle, "A fresh, unquarantined failure") });
   assert.equal(judgeOwnRun({ run: runWith([shard, fresh]), ids: ["install-shard"], entries: [calendarEntry] }).explained, false);
 });
 
@@ -2346,9 +2381,8 @@ test("install-test.sh splits and narrows only the shipped tests, from OURO_SHARD
   const specs = ["e2e/ouro/dialog.spec.ts", "e2e/ouro/menu.spec.ts", "e2e/ouro/timer.spec.ts", "e2e/ouro-fixtures.ts"];
   const shard = run({ OURO_SHARD: "2/2" }, [...shipped, ...specs]);
   assert.equal(shard.status, 0, shard.stderr);
-  const { installShard, installSpecShard } = await import("./shard.mjs");
-  const mine = installShard(shipped.slice(0, 4), { index: 2, count: 2 });
-  const mySpecs = installSpecShard(specs.slice(0, 3), { index: 2, count: 2 });
+  const { installShare } = await import("./shard.mjs");
+  const { files: mine, specs: mySpecs } = installShare(shipped.slice(0, 4), specs.slice(0, 3), { index: 2, count: 2 });
   assert.ok(mine.length > 0 && mySpecs.length > 0);
   const escaped = (paths) => paths.join(" ").replace(/[.]/g, "\\.");
   assert.match(shard.stdout, new RegExp(`^npx vitest run --maxWorkers=1 ${escaped(mine)}$`, "m"));
@@ -2456,24 +2490,22 @@ test("motion coverage runs beside the ci check, over the partitions the browser 
     /^ {8}name: Browser tests\n(?: {8}timeout-minutes: \d+\n)? {8}run: \|\n(?: {10}.*\n)+(?: {6}#.*\n)*^ {6}- uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: motion-browser-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/motion\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error\n/m,
     "the browser shards upload .tmp/motion/ as a motion-browser-* artifact right after their browser tests",
   );
-  const coverage = jobs["motion-coverage"];
-  assert.ok(coverage, "ci.yml has a motion-coverage job");
-  assert.match(coverage, /^ {4}needs: \[plan, browser, coverage, browser-fallback\]$/m, "motion-coverage waits on the shards and the coverage job, not on the ci check");
-  assert.match(coverage, /- if: env\.BROWSER_RUN == 'true'\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n {10}PREFIX: \$\{\{ needs\.coverage\.outputs\.fallback == 'true' && 'motion-fallback-' \|\| 'motion-browser-' \}\}\n {8}run: node scripts\/download-newest-artifacts\.mjs "\$PREFIX" "\$RUNNER_TEMP\/motion"\n/);
-  // When the plan skipped the browser shards, no motion was recorded: every step but a notice is skipped.
-  assert.match(coverage, /^ {6}BROWSER_RUN: \$\{\{ needs\.plan\.outputs\.browser != 'false' && needs\.coverage\.outputs\.fallback == 'true' \}\}$/m);
-  const steps = coverage.slice(coverage.indexOf("    steps:")).split(/\n {6}- /).slice(1);
-  assert.match(steps[0], /^if: env\.BROWSER_RUN == 'false'\n {8}run: echo /);
-  for (const step of steps.slice(1)) assert.match(step, /^if: env\.BROWSER_RUN == 'true'$/m, step);
+  assert.equal(jobs["motion-coverage"], undefined, "the motion check is a step of the ci job");
+  const coverage = jobs.ci;
+  assert.ok(coverage.indexOf("name: Motion coverage") > coverage.indexOf("node scripts/coverage-merge.mjs"), "the motion check runs in the ci job after its coverage merge");
+  assert.match(coverage, /- if: env\.FALLBACK == 'true' && needs\.browser-fallback\.result == 'success'\n {8}name: Motion coverage\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n/);
   const check = stepScript(coverage, "Motion coverage");
-  // Full: every map complete. Reduced: every project still ran, and only the ci job's stems' maps must be complete.
-  const env = { MOTION_PARTITIONS: "p:6", FULL_SUITE_PARTITIONS: "p:12", RUNNER_TEMP: "/r" };
-  assert.match(runStep(check, { ...env, REDUCED: "false", FALLBACK: "false" }).calls, /^CALL node scripts\/motion-coverage\.mts --dir \/r\/motion --expect p:6$/m);
-  assert.match(runStep(check, { ...env, REDUCED: "true", STEMS: "checkbox,checkbox-group", FALLBACK: "false" }).calls, /^CALL node scripts\/motion-coverage\.mts --dir \/r\/motion --expect p:6 --stems checkbox,checkbox-group$/m);
-  assert.match(runStep(check, { ...env, REDUCED: "", FALLBACK: "" }).calls, /^CALL node scripts\/motion-coverage\.mts --dir \/r\/motion --expect p:6$/m);
-  // The full suite decided in the browser-fallback shards: their partitions.
-  assert.match(runStep(check, { ...env, REDUCED: "false", FALLBACK: "true" }).calls, /^CALL node scripts\/motion-coverage\.mts --dir \/r\/motion --expect p:12$/m);
-  assert.match(coverage, /^ {6}REDUCED: \$\{\{ needs\.coverage\.outputs\.reduced \}\}\n {6}STEMS: \$\{\{ needs\.coverage\.outputs\.stems \}\}\n {6}FALLBACK: \$\{\{ needs\.coverage\.outputs\.fallback \}\}$/m);
+  assert.match(check, /node scripts\/download-newest-artifacts\.mjs motion-fallback- "\$RUNNER_TEMP\/motion"/);
+  // Full: every map complete. Reduced: every project still ran, and only the coverage job's stems' maps must be complete.
+  const env = { FULL_SUITE_PARTITIONS: "p:12", RUNNER_TEMP: "/r" };
+  assert.match(runStep(check, { ...env, REDUCED: "false" }).calls, /^CALL node scripts\/motion-coverage\.mts --dir \/r\/motion --expect p:12$/m);
+  assert.match(runStep(check, { ...env, REDUCED: "true", STEMS: "checkbox,checkbox-group" }).calls, /^CALL node scripts\/motion-coverage\.mts --dir \/r\/motion --expect p:12 --stems checkbox,checkbox-group$/m);
+  assert.match(runStep(check, { ...env, REDUCED: "" }).calls, /^CALL node scripts\/motion-coverage\.mts --dir \/r\/motion --expect p:12$/m);
+  // A failed motion check fails the step, so it fails the ci check: the step has no continue-on-error and the script has no `|| true`.
+  assert.notEqual(runStep(check, { ...env, REDUCED: "false" }, { nodeStatus: 1 }).status, 0, "a motion failure fails the ci check");
+  const motionStep = coverage.slice(coverage.indexOf("name: Motion coverage"));
+  assert.doesNotMatch(motionStep.slice(0, motionStep.indexOf("\n  themes-shard:") > 0 ? motionStep.indexOf("\n  themes-shard:") : undefined), /continue-on-error|\|\| true/);
+  assert.match(coverage, /^ {10}REDUCED: \$\{\{ needs\.coverage\.outputs\.reduced \}\}\n {10}STEMS: \$\{\{ needs\.coverage\.outputs\.stems \}\}$/m);
   assert.match(
     jobs["browser-fallback"],
     /^ {8}name: Browser tests\n(?: {8}timeout-minutes: \d+\n)? {8}run: \|\n(?: {10}.*\n)+^ {6}- uses: actions\/upload-artifact@[0-9a-f]{40} # v[\d.]+\n {8}with:\n {10}name: motion-fallback-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/motion\/\n {10}include-hidden-files: true\n {10}if-no-files-found: error\n/m,
@@ -2485,9 +2517,7 @@ test("motion coverage runs beside the ci check, over the partitions the browser 
   const config = (await import("../vitest.config.ts")).default;
   const projects = config.test.projects.map((project) => project.test.name);
   assert.deepEqual(projects, ["ouro-chromium", "ouro-webkit", "ouro-touch", "site"]);
-  const shards = shardCount(jobs.browser);
-  assert.equal(coverage.match(/^ {6}MOTION_PARTITIONS: (.+)$/m)?.[1], projects.map((name) => `${name}:${shards}`).join(","));
-  assert.equal(coverage.match(/^ {6}FULL_SUITE_PARTITIONS: (.+)$/m)?.[1], projects.map((name) => `${name}:${shardCount(jobs["browser-fallback"])}`).join(","));
+  assert.equal(coverage.match(/^ {10}FULL_SUITE_PARTITIONS: (.+)$/m)?.[1], projects.map((name) => `${name}:${shardCount(jobs["browser-fallback"])}`).join(","));
   const { vitestArgs } = await import("./test-impact.mjs");
   for (const components of [[], ["checkbox"]]) {
     assert.deepEqual(vitestArgs(components).filter((arg) => arg.startsWith("--project=")).map((arg) => arg.slice(10)), projects);
@@ -3175,8 +3205,9 @@ const calendarLog = logLines("install (shadcn@latest, nova)", [
   "      Tests  1 failed | 9828 passed | 1 expected fail | 29 skipped (9859)",
   "##[error]Process completed with exit code 1.",
 ]);
+const browserShards = /name: browser \(\$\{\{ matrix\.shard \}\}\/(\d+)\)/.exec(workflow("ci.yml"))[1];
 const diveTitle = "pressing Dive > ends early on a click, which reaches nothing under the water, or on the button under it";
-const diveLog = logLines("browser (5/11)", [
+const diveLog = logLines(`browser (5/${browserShards})`, [
   ` FAIL   site (chromium)  site/src/voyage/dive/dive.test.tsx > ${diveTitle}`,
   " Test Files  1 failed | 75 passed (76)",
   "      Tests  1 failed | 3284 passed | 4 skipped (3289)",
@@ -3204,7 +3235,7 @@ test("the quarantine reads a job's failed Vitest tests from its log, and anythin
 });
 
 const latencyTitle = "interaction latency › the menu on / opens within 100 ms (p95 of 20 or 40, median within 128 ms) on a phone with a 4× slower CPU";
-const latencyLog = logLines("browser (5/11)", [
+const latencyLog = logLines(`browser (5/${browserShards})`, [
   `  ✘  1 [chromium] › site/e2e/site-menu.latency.spec.ts:42:3 › ${latencyTitle} (1.2s)`,
   "  1) [chromium] › site/e2e/site-menu.latency.spec.ts:42:3 › interaction latency › the menu on / opens within 100 ms (p95 of 20 or 40, median within 128 ms) on a phone with a 4× slower CPU",
   "    Error: expected p95 to be below 100ms, measured 142ms",
@@ -3257,12 +3288,12 @@ test("Release and its rehearsal retry once only a failure of quarantined tests w
   const ciYml = workflow("ci.yml");
   // The name GitHub gave install-latest's unnamed test step in run 41270773113.
   const latestStep = 'Run SHADCN_VERSION=latest scripts/install-test.sh shadcn "$RUNNER_TEMP/latest" b478a3226bf42656ed903307714b9f1d4280e26a';
-  const contexts = ["ci", "motion-coverage", "install (shadcn, nova)", "install (shadcn@latest, nova)"];
+  const contexts = ["ci", "ci-budget", "quarantined-files", "install (shadcn, nova)", "install (shadcn@latest, nova)"];
   const job = (id, name, conclusion, extra = {}) => ({ id, name, conclusion, url: `https://github.com/o/r/actions/runs/5/job/${id}`, failedSteps: [], ...extra });
-  const green = [job(1, "ci", "success"), job(2, "install (shadcn, nova)", "success"), job(3, "install (shadcn@latest, nova)", "success"), job(4, "browser (5/11)", "success"), job(5, "motion-coverage", "success")];
+  const green = [job(1, "ci", "success"), job(2, "install (shadcn, nova)", "success"), job(3, "install (shadcn@latest, nova)", "success"), job(4, `browser (5/${browserShards})`, "success"), job(5, "ci-budget", "success"), job(6, "quarantined-files", "success")];
   const runWith = (jobs, attempt = 1) => [{ id: "5", attempt, workflow: ciYml, jobs: green.filter((base) => !jobs.some((other) => other.name === base.name)).concat(jobs) }];
   const calendar = job(3, "install (shadcn@latest, nova)", "failure", { failedSteps: [latestStep], log: calendarLog });
-  const dive = [job(4, "browser (5/11)", "failure", { failedSteps: ["Browser tests"], log: diveLog }), job(1, "ci", "failure", { failedSteps: ["Every part passed"], log: logLines("ci", ["##[error]The browser jobs did not pass (failure): see them above this run's ci check."]) }), job(5, "motion-coverage", "skipped")];
+  const dive = [job(4, `browser (5/${browserShards})`, "failure", { failedSteps: ["Browser tests"], log: diveLog }), job(1, "ci", "failure", { failedSteps: ["Every part passed"], log: logLines("ci", ["##[error]The browser jobs did not pass (failure): see them above this run's ci check."]) }), job(5, "ci-budget", "skipped")];
 
   // Tonight's Calendar failure, quarantined: retried once, recorded with its issue and owner.
   const plan = retryPlan({ runs: runWith([calendar]), contexts, entries: [calendarEntry] });
@@ -3277,12 +3308,12 @@ test("Release and its rehearsal retry once only a failure of quarantined tests w
   assert.equal(unlisted.retry, false);
   assert.match(unlisted.problems.join("\n"), /site site\/src\/voyage\/dive\/dive\.test\.tsx > pressing Dive > .* is not quarantined/);
   // Listed, it would be retried through the ci gate, whose failing step only read browser's result,
-  // and motion-coverage, skipped because ci, which it needs, failed.
+  // and ci-budget, skipped because ci, which it needs, failed.
   const listed = retryPlan({ runs: runWith(dive), contexts, entries: [diveEntry] });
   assert.equal(listed.retry, true, listed.problems.join("; "));
   assert.equal(listed.retried.length, 1);
   // Skipped with nothing it needs failed is not retried.
-  assert.equal(retryPlan({ runs: runWith([calendar, job(5, "motion-coverage", "skipped")]), contexts, entries: [calendarEntry] }).retry, false);
+  assert.equal(retryPlan({ runs: runWith([calendar, job(6, "quarantined-files", "skipped")]), contexts, entries: [calendarEntry] }).retry, false);
   // The gate failing a step of its own (merged coverage), not reading a result, is not retried.
   const coverage = [dive[0], { ...dive[1], failedSteps: ["Coverage of installed subsets"] }, dive[2]];
   assert.equal(retryPlan({ runs: runWith(coverage), contexts, entries: [diveEntry] }).retry, false);
@@ -3296,7 +3327,7 @@ test("Release and its rehearsal retry once only a failure of quarantined tests w
   assert.match(setup.problems.join("\n"), /failed in "Run pnpm i --frozen-lockfile", which is not a step that runs the tests/);
   assert.equal(retryPlan({ runs: runWith([{ ...dive[0], failedSteps: ["Browser tests", "Coverage of installed subsets"] }, dive[1], dive[2]]), contexts, entries: [diveEntry] }).retry, false);
   // A gate that read a skipped job failed on that, which no test explains.
-  const skippedShard = retryPlan({ runs: runWith([...dive, job(6, "browser (6/11)", "skipped")]), contexts, entries: [diveEntry] });
+  const skippedShard = retryPlan({ runs: runWith([...dive, job(6, `browser (6/${browserShards})`, "skipped")]), contexts, entries: [diveEntry] });
   assert.equal(skippedShard.retry, false);
   assert.match(skippedShard.problems.join("\n"), /ci \(run 5\) read browser \(6\/11\), which was skipped/);
   // A quarantined failure beside any other failure: not retried.
@@ -3315,8 +3346,11 @@ test("Release and its rehearsal retry once only a failure of quarantined tests w
   assert.equal(retryPlan({ runs: runWith([{ ...calendar, conclusion: "timed_out" }]), contexts, entries: [calendarEntry] }).retry, false);
   // Nothing failing, nothing to retry.
   assert.equal(retryPlan({ runs: runWith([]), contexts, entries: [calendarEntry] }).retry, false);
-  // A judged check missing from the runs is not retried.
-  assert.equal(retryPlan({ runs: runWith([calendar]), contexts: [...contexts, "lighthouse"], entries: [calendarEntry] }).retry, false);
+  // A judged check no run has a job for is another workflow's (release note, conformance exemptions)
+  // and stops nothing here: scripts/required-ci.sh judges it.
+  const elsewhere = retryPlan({ runs: runWith([calendar]), contexts: [...contexts, "release note"], entries: [calendarEntry] });
+  assert.equal(elsewhere.retry, true, elsewhere.problems.join("; "));
+  assert.equal(retryPlan({ runs: runWith([]), contexts: [...contexts, "release note"], entries: [calendarEntry] }).retry, false);
 });
 
 test("judgeOwnRun explains ci.yml's own failing jobs, by their id, from inside one still-running run: forgiven when every one is quarantined, open, unexpired tests alone, and not when any other failure sits beside them, too late for a retry afterwards to matter to the merge queue", () => {
@@ -3339,7 +3373,7 @@ test("judgeOwnRun explains ci.yml's own failing jobs, by their id, from inside o
 
   // Two failing ids: a gate (browser, read by nothing here) and install, both quarantined, still
   // forgiven together; judgeOwnRun collects every reason across every id it is asked to judge.
-  const dive = job(4, "browser (5/11)", "failure", { failedSteps: ["Browser tests"], log: diveLog });
+  const dive = job(4, `browser (5/${browserShards})`, "failure", { failedSteps: ["Browser tests"], log: diveLog });
   const both = judgeOwnRun({ run: runWith([calendar, dive]), ids: ["install", "browser"], entries: [calendarEntry, diveEntry] });
   assert.equal(both.explained, true, both.problems.join("; "));
   assert.equal(both.retried.length, 2);
@@ -3400,7 +3434,7 @@ test("a file quarantined whole (title \"*\") forgives its tests and a job the ha
   const beside = `${hang(flying("a (running 2m 0s)"))}\n${logLines("install (namespace, nova)", [" FAIL   ouro-chromium (chromium)  src/components/ouro/dialog/dialog.test.tsx > Dialog > opens", "      Tests  1 failed | 3 passed (4)"])}`;
   assert.equal(judge(beside).explained, false);
   // An install shard (install-gate's install-shard id, its "Install test" step) is judged too, the installed src/ path mapped to the registry/ entry.
-  const shard = { id: 3, name: "install (ouro, nova, 1/3)", conclusion: "failure", url: "https://github.com/o/r/actions/runs/5/job/3", failedSteps: ["Install test"], log: hang(flying("a (running 2m 0s)")) };
+  const shard = { id: 3, name: "install (ouro, nova, 1/10)", conclusion: "failure", url: "https://github.com/o/r/actions/runs/5/job/3", failedSteps: ["Install test"], log: hang(flying("a (running 2m 0s)")) };
   const shardJudged = judgeOwnRun({ run: { id: "5", workflow: ciYml, jobs: [shard] }, ids: ["install-shard"], entries: [whole] });
   assert.equal(shardJudged.explained, true, shardJudged.problems.join("; "));
 });
@@ -3418,17 +3452,17 @@ test("quarantine.mjs retry records each retry in the step summary, the log and t
   // $STATE, and a rerun moves the run to attempt 2.
   writeFileSync(
     join(bin, "gh"),
-    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  *"/rules/branches/main "*) printf '%s\\n' ci ;;\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  "api repos/o/r/actions/runs/5 --jq .run_attempt") cat "${attempts}" ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":1,"name":"ci","conclusion":"success","url":"u1","failedSteps":[]}' '{"id":3,"name":"install (shadcn@latest, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["Run SHADCN_VERSION=latest scripts/install-test.sh shadcn \\"$RUNNER_TEMP/latest\\" abc"]}' ;;\n  "run view --repo o/r --job 3 --log") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  "issue comment "*) ;;\n  "run rerun 5 --repo o/r --failed") [ -z "$REFUSE" ] || exit 1; echo 2 > "${attempts}" ;;\n  *) exit 99 ;;\nesac\n`,
+    `#!/usr/bin/env bash\nprintf '%s\\n' "$*" >> "${calls}"\ncase "$*" in\n  *"/rules/branches/main "*) printf '%s\\n' $RULES ;;\n  "api repos/o/r/actions/runs/5 --jq [.run_attempt, .path] | @tsv") printf '1\\t.github/workflows/ci.yml\\n' ;;\n  "api repos/o/r/actions/runs/5 --jq .run_attempt") cat "${attempts}" ;;\n  *"/actions/runs/5/jobs"*) printf '%s\\n' '{"id":1,"name":"ci","conclusion":"success","url":"u1","failedSteps":[]}' '{"id":3,"name":"install (shadcn@latest, nova)","conclusion":"failure","url":"https://github.com/o/r/actions/runs/5/job/3","failedSteps":["Run SHADCN_VERSION=latest scripts/install-test.sh shadcn \\"$RUNNER_TEMP/latest\\" abc"]}' ;;\n  "run view --repo o/r --job 3 --log") cat "${join(bin, "calendar.log")}" ;;\n  "issue view "*) echo "$STATE" ;;\n  "issue comment "*) ;;\n  "run rerun 5 --repo o/r --failed") [ -z "$REFUSE" ] || exit 1; echo 2 > "${attempts}" ;;\n  *) exit 99 ;;\nesac\n`,
   );
   chmodSync(join(bin, "gh"), 0o755);
-  const retry = (state, refuse = "") => {
+  const retry = (state, refuse = "", rules = "ci") => {
     writeFileSync(calls, "");
     writeFileSync(summary, "");
     writeFileSync(attempts, "1");
     return spawnSync(process.execPath, [join(root, "scripts/quarantine.mjs"), "retry", "--also", "install (shadcn@latest, nova)", "5"], {
       cwd: root,
       encoding: "utf8",
-      env: sandboxEnv({ GITHUB_REPOSITORY: "o/r", GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "9", GITHUB_STEP_SUMMARY: summary, POLL_SECONDS: "0", STATE: state, REFUSE: refuse, OURO_QUARANTINE_FILE: list }, [bin]),
+      env: sandboxEnv({ GITHUB_REPOSITORY: "o/r", GITHUB_SERVER_URL: "https://github.com", GITHUB_RUN_ID: "9", GITHUB_STEP_SUMMARY: summary, POLL_SECONDS: "0", STATE: state, REFUSE: refuse, RULES: rules, OURO_QUARANTINE_FILE: list }, [bin]),
     });
   };
   const open = retry("OPEN");
@@ -3436,6 +3470,13 @@ test("quarantine.mjs retry records each retry in the step summary, the log and t
   const line = `Retried once, as quarantined: ouro-webkit src/components/ouro/calendar/calendar.test.tsx > ${calendarTitle} failed in install (shadcn@latest, nova) (https://github.com/o/r/actions/runs/5/job/3). Issue https://github.com/ourostack/ouro-ui/issues/351, owner @arimendelow. By https://github.com/o/r/actions/runs/9.`;
   assert.match(open.stdout, new RegExp(`^::warning title=Quarantined test retried::${line.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
   assert.equal(readFileSync(summary, "utf8"), `- ${line}\n`);
+  // Checks another workflow reports (main's rules on 2026-11-28) are not CI's run's to judge, so the
+  // retry still runs: before, "conformance exemptions is not in the runs" stopped every retry.
+  const others = retry("OPEN", "", "ci conformance-exemptions release-note");
+  assert.equal(others.status, 0, others.stdout + others.stderr);
+  assert.doesNotMatch(others.stdout, /not in the runs|Not retried/);
+  assert.match(others.stdout, /^::warning title=Quarantined test retried::/m);
+  retry("OPEN");
   const made = readFileSync(calls, "utf8").split("\n");
   assert.ok(made.includes(`issue comment https://github.com/ourostack/ouro-ui/issues/351 --body ${line}`));
   assert.equal(made.filter((call) => call.startsWith("run rerun")).length, 1);
@@ -3447,14 +3488,20 @@ test("quarantine.mjs retry records each retry in the step summary, the log and t
   assert.ok(refusedRun.stdout.includes(`::error title=Quarantined test not retried::${refusal}`));
   assert.doesNotMatch(refusedRun.stdout, /Retried once/);
   assert.ok(!readFileSync(calls, "utf8").includes("issue comment"));
-  // The issue closed: the test is no longer quarantined, nothing is rerun and the caller fails,
-  // and a warning asks for the stale entry's removal.
+  // The issue closed: the test is no longer quarantined, nothing is rerun, and a warning asks for
+  // the stale entry's removal. Not retrying is the right answer, so the step still exits 0.
   const closed = retry("CLOSED");
-  assert.equal(closed.status, 1);
+  assert.equal(closed.status, 0, closed.stdout + closed.stderr);
   assert.match(closed.stdout, /^Not retried: .*its issue is not open/m);
   assert.ok(closed.stdout.includes(staleWarning(calendarEntry)));
   assert.equal(readFileSync(summary, "utf8"), "");
   assert.ok(!readFileSync(calls, "utf8").includes("run rerun"));
+});
+
+test("Stale pages reports a stale page with its issue and fails only when the check could not run", () => {
+  const text = readFileSync(join(root, ".github/workflows/stale-pages.yml"), "utf8");
+  assert.match(text, /if \[ "\$code" = 1 \]; then echo "stale=true" >> "\$GITHUB_OUTPUT"; exit 0; fi\n\s*exit "\$code"/);
+  assert.match(text, /if: always\(\) && needs\.check\.outputs\.stale == 'true' && github\.event_name != 'pull_request'/);
 });
 
 test("quarantine.mjs judge forgives a run's own failing job from inside it, with no retry and no issue comment, the way ci.yml's merge-queue-shaped new step calls it before CI reports", () => {
@@ -3661,7 +3708,7 @@ test("Kit pin pushes a kit's branch only when main has moved since its last push
   const script = stepScript(workflow("kit-pin.yml").split("\n  pin:\n")[1], "Commit the pages and push their branch, unless the branch already holds this pin");
   for (const [unchanged, pushed] of [[true, false], [false, true]]) {
     const dir = scratchDir("ouro-kit-pin-");
-    const git = `git() {\n  printf 'git %s\\n' "$*" >> "$LOG"\n  case "$1" in\n    fetch) return 0 ;;\n    diff) return ${unchanged ? 0 : 1} ;;\n    rev-parse) echo abc123 ;;\n  esac\n}`;
+    const git = `git() {\n  printf 'git %s\\n' "$*" >> "$LOG"\n  case "$1" in\n    fetch) return 0 ;;\n    diff) return ${unchanged ? 0 : 1} ;;\n    rev-parse) echo abc123 ;;\n  esac\n}\nnode() { return 1; }`;
     const result = runStep(`${git}\n${script}`, { TAG: "v0.11.0", KIT: "windows", NAME: "Windows", BRANCH: "docs/point-at-windows", LOG: join(dir, "git.log") });
     assert.equal(result.status, 0, result.stdout + result.calls);
     const calls = readFileSync(join(dir, "git.log"), "utf8");
@@ -4036,6 +4083,109 @@ test("install prep caches a base keyed on the runtime files, then adds the shipp
   assert.ok(script.includes("OURO_BASE_ONLY") && script.includes("OURO_DELTA"));
 });
 
+test("install prep refreshes a changed base stylesheet from a checked base before reusing the earlier app", () => {
+  const block = ciJobs()["install-prep"];
+  const key = block.match(/key: install-app-[^\n]*/)[0];
+  assert.match(key, /hashFiles\('scripts\/install-delta\.mjs'\)/);
+  const restore = block.split("restore-keys: |")[1].split("\n").filter((line) => line.trim().startsWith("install-app-"));
+  assert.match(restore[0], /hashFiles\('scripts\/install-delta\.mjs'\)/);
+  assert.doesNotMatch(restore[1], /hashFiles\('scripts\/install-delta\.mjs'\)/);
+  const add = block.slice(block.indexOf("name: Add the shipped tests"), block.indexOf("name: Pack the app"));
+  assert.match(add, /refresh-plan/);
+  assert.match(add, /base\.tar\.zst/);
+  assert.match(add, /OURO_BASE_ONLY=1 scripts\/install-test\.sh/);
+  assert.match(add, /install-delta\.mjs refresh "\$refresh_registry\/r" "\$previous" "\$OURO_APP"/);
+  assert.match(add, /OURO_DELTA=1 OURO_PREPARE_ONLY=1 OURO_SKIP_CHECKS=1 scripts\/install-test\.sh/);
+  assert.match(add, /if \[ "\$status" -eq 75 \]; then/);
+});
+
+test("install prep reuses the earlier app only after a CSS-only base change has a fresh checked stylesheet", () => {
+  for (const mismatch of [false, true]) {
+    const dir = scratchDir("install-refresh-workflow-");
+    const checkout = join(dir, "checkout");
+    const app = join(dir, "app");
+    const fresh = join(dir, "fresh");
+    const oldItems = join(dir, "old-items");
+    const items = join(dir, "items");
+    const bin = join(dir, "bin");
+    for (const folder of [join(checkout, "scripts"), join(app, "src"), fresh, oldItems, items, bin]) mkdirSync(folder, { recursive: true });
+    for (const file of ["install-delta.mjs", "read-stdin.mjs"]) copyFileSync(join(root, "scripts", file), join(checkout, "scripts", file));
+    const writeItems = (folder, color, content) => {
+      for (const value of [
+        { name: "ouro-tests", registryDependencies: ["/built/button-tests.json"] },
+        { name: "button-tests", files: [{ path: "button.test.tsx", content }] },
+        { name: "ouro-base", type: "registry:item", css: { ":root": { "--surface": color } } },
+      ]) writeFileSync(join(folder, `${value.name}.json`), JSON.stringify(value));
+    };
+    writeItems(oldItems, "old", "old test");
+    writeItems(items, "new", "new test");
+    writeFileSync(join(app, ".ouro-added.json"), JSON.stringify(manifestOf(readItems(oldItems))));
+    writeFileSync(join(app, "components.json"), JSON.stringify({ tailwind: { css: "src/index.css" }, aliases: { lib: "~/lib" } }));
+    writeFileSync(join(app, "src/index.css"), "old surface; app rule");
+    writeFileSync(join(app, "src/kept.ts"), "earlier app");
+    writeFileSync(join(fresh, "components.json"), JSON.stringify({ tailwind: { css: "src/index.css" }, aliases: { lib: mismatch ? "@/lib" : "~/lib" } }));
+    writeFileSync(join(fresh, "index.css"), "new surface; app rule");
+    writeFileSync(join(checkout, "scripts/registry.mts"), `
+      import { cpSync } from "node:fs";
+      cpSync(process.env.ITEMS, process.env.RUNNER_TEMP + "/install-refresh/r", { recursive: true });
+    `);
+    const fakeInstall = join(checkout, "scripts/install-test.sh");
+    writeFileSync(fakeInstall, `#!/usr/bin/env bash
+set -euo pipefail
+app="$2"
+if [ -n "\${OURO_BASE_ONLY:-}" ]; then
+  mkdir -p "$app/src"
+  cp "$FRESH/components.json" "$app/components.json"
+  cp "$FRESH/index.css" "$app/src/index.css"
+  echo base >> "$CALLS"
+elif [ -f "$app/.ouro-added.json" ]; then
+  plan=$(node scripts/install-delta.mjs plan "$ITEMS" "$app/.ouro-added.json")
+  case "$plan" in
+    *'"mode":"full"'*) echo needs-base >> "$CALLS"; exit 75 ;;
+    *) echo "incremental $plan" >> "$CALLS" ;;
+  esac
+else
+  echo full-add >> "$CALLS"
+fi
+`);
+    chmodSync(fakeInstall, 0o755);
+    writeFileSync(join(bin, "npx"), "#!/usr/bin/env bash\nexit 0\n");
+    chmodSync(join(bin, "npx"), 0o755);
+    const calls = join(dir, "calls");
+    const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", stepScript(ciJobs()["install-prep"], "Add the shipped tests")], {
+      cwd: checkout,
+      encoding: "utf8",
+      env: sandboxEnv({ VARIANT: "shadcn", REF: "test", OURO_APP: app, RUNNER_TEMP: dir, ITEMS: items, FRESH: fresh, CALLS: calls }, [bin]),
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(readFileSync(join(app, "src/index.css"), "utf8"), "new surface; app rule");
+    const actions = readFileSync(calls, "utf8");
+    assert.match(actions, /^needs-base\nbase\n/m);
+    if (mismatch) {
+      assert.match(actions, /^full-add$/m);
+      assert.equal(existsSync(join(app, "src/kept.ts")), false);
+    } else {
+      assert.match(actions, /^incremental .*"items":\["button-tests"\]/m);
+      assert.equal(readFileSync(join(app, "src/kept.ts"), "utf8"), "earlier app");
+    }
+  }
+});
+
+test("install prep's restore key reads only the fixtures its variants build from, so a change to another fixture still restores the earlier app", () => {
+  const block = ciJobs()["install-prep"];
+  const key = block.match(/key: (install-app-[^\n]*)/)[1];
+  const restore = block.split("restore-keys: |")[1].split("\n").filter((line) => line.trim().startsWith("install-app-")).map((line) => line.trim());
+  assert.equal(restore.length, 4);
+  for (const narrow of restore.slice(0, 2)) {
+    assert.ok(restore[0].startsWith(narrow.slice(0, narrow.indexOf("}}-") + 3)), "the narrow restore keys share the key's leading narrow hash");
+    assert.ok(narrow.includes("'test/install-fixture/**', 'test/install-fixture-tests/**'"), "they read the bare app and the shipped tests' setup");
+    for (const other of ["install-fixture-next", "install-fixture-upgrade", "install-fixture-themes", "install-fixture*"]) assert.ok(!narrow.includes(other), `the narrow restore key does not read ${other}`);
+  }
+  assert.ok(key.startsWith(restore[1].slice(0, -1)), "the narrow restore key is a prefix of the key, so it is one of what main saves");
+  assert.ok(restore.slice(2).every((line) => line.includes("'test/install-fixture*/**', 'scripts/install-test.sh'")), "the earlier, wider restore keys stay, so apps saved before still restore");
+  assert.ok(key.includes("'test/install-fixture*/**'"), "the exact key still reads every fixture");
+});
+
 test("install prep runs on a push to main whose tree passed, so main saves the prepared app the merge queue restores", () => {
   const block = ciJobs()["install-prep"];
   assert.doesNotMatch(block.match(/^ {4}if: (.+)$/m)[1], /tested/);
@@ -4180,4 +4330,12 @@ test("the ci check's judge is asked only about the parts that failed, since judg
   assert.deepEqual(runStep(parts, { ...passed, SUBSETS: "failure" }).output, { ids: "subsets" });
   assert.deepEqual(runStep(parts, { ...passed, SUBSETS: "failure", COVERAGE: "failure", FALLBACK: "true", BROWSER_FALLBACK: "failure" }).output, { ids: "subsets coverage browser-fallback" });
   assert.match(jobs.ci, /^ {8}run: node scripts\/quarantine\.mjs judge "\$GITHUB_RUN_ID" \$\{\{ steps\.parts\.outputs\.ids \}\}$/m);
+});
+
+test("each pin workflow leaves a branch that already pins its release or a newer one alone, never pushing over it", () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..", ".github", "workflows");
+  for (const [file, kind] of [["docs-pin.yml", "docs"], ["core-pin.yml", "core"], ["kit-pin.yml", '"$KIT"']]) {
+    const text = readFileSync(join(root, file), "utf8");
+    assert.ok(text.includes(`node scripts/branch-holds-pin.mjs ${kind} "$TAG"`), `${file} checks whether the branch already holds the pin before it pushes`);
+  }
 });

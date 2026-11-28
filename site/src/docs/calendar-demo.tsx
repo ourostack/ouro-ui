@@ -303,7 +303,7 @@ function Screen(): JSX.Element {
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <TimeGridNav date={date} view={narrow ? "day" : view} onDateChange={setDate} disabled={stage === "loading"} />
+        <TimeGridNav className="max-w-full flex-wrap" date={date} view={narrow ? "day" : view} onDateChange={setDate} disabled={stage === "loading"} />
         <Heading level={2} size="md" className="me-auto min-w-0 max-sm:order-first max-sm:basis-full">
           {heading}
         </Heading>
@@ -351,7 +351,7 @@ function Screen(): JSX.Element {
             ))}
           </div>
         ) : (
-          <div className="h-full" style={narrow ? undefined : { minWidth: "36rem" }}>
+          <div className="h-full [--ouro-scroller-surface:var(--accent)]" style={narrow ? undefined : { minWidth: "36rem" }}>
           <TimeGrid
             label={label}
             date={date}

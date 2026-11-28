@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { test } from "node:test";
 import { URL } from "node:url";
 import { generate, generateDocsShell, specifiers } from "./page-css.mts";
@@ -26,6 +26,7 @@ test("the docs' shell sources are current: run node site/scripts/page-css.mts wh
 test("the docs' shell leaves out the demos and the components only a demo renders, and keeps the shell's own", () => {
   const css = generateDocsShell();
   assert.match(css, /@source not "demos";/);
+  assert.match(css, /@source not "call-surface\.tsx";/);
   assert.match(css, /@source not "\.\.\/\.\.\/\.\.\/registry\/ouro\/components\/ouro\/porthole";/);
   assert.doesNotMatch(css, /components\/ouro\/(button|link|text)";/);
 });
@@ -61,4 +62,14 @@ test("an import is found however it is written", () => {
     'const g = lazy(() => import("./g"));',
   ].join("\n");
   assert.deepEqual(specifiers(source).sort(), ["./a", "./b", "./c.css", "./d", "./g", "@/registry/e"]);
+});
+
+test("a scratch folder .gitignore ignores, made inside a component folder, changes neither generated list", () => {
+  const before = [generate(), generateDocsShell()];
+  mkdirSync(new URL("../../registry/ouro/components/ouro/message/.tmp", import.meta.url), { recursive: true });
+  try {
+    assert.deepEqual([generate(), generateDocsShell()], before);
+  } finally {
+    rmSync(new URL("../../registry/ouro/components/ouro/message/.tmp", import.meta.url), { recursive: true, force: true });
+  }
 });

@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { LOG_TRIES, AUTHORS, DEPENDABOT, DEPENDABOT_TRAILER, COMMITTERS, GITHUB, MAINTAINER, main, OURO_CURRENT, problems, readCommits, textProblems, RELEASE_BOT, REAUTHOR, REWORD, UNCREDIT } from "./attribution.mjs";
+import { LOG_TRIES, AUTHORS, isMainMerge, isPinCommit, DEPENDABOT, DEPENDABOT_TRAILER, COMMITTERS, GITHUB, MAINTAINER, main, OURO_CURRENT, OURO_CURRENT_CREDIT, problems, readCommits, textProblems, RELEASE_BOT, REAUTHOR, REWORD, RULESET_CREDIT, UNCREDIT } from "./attribution.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const script = join(dirname(fileURLToPath(import.meta.url)), "attribution.mjs");
@@ -367,4 +367,96 @@ test("on a pull request attribution still fails a branch commit the No AI co-aut
   assert.deepEqual(found.map(({ field }) => field), ["message line 3"]);
   assert.equal(found[0].fix, UNCREDIT);
   assert.equal(problems([app]).length, 1, "the merge queue's squash message is judged in full");
+});
+
+test("the squash credit for Ouro Current passes, a bot trailer naming an AI tool or another bot still fails, and the ruleset's pattern in force is bots and Copilot", () => {
+  const squash = (trailer) => commit({ message: `Fix\n\nCo-authored-by: ${trailer}` });
+  assert.equal(problems([squash(OURO_CURRENT_CREDIT)]).length, 0);
+  assert.equal(problems([squash(`ouro-current[bot] <${OURO_CURRENT}>`)], { messages: false }).length, 1, "the ruleset in force refuses a bot credit in a branch commit");
+  assert.equal(problems([squash("someone[bot] <1+someone[bot]@users.noreply.github.com>")]).length, 1);
+  assert.equal(problems([squash("Claude <noreply@anthropic.com>")], { messages: true }).length, 1, "an AI credit still fails");
+});
+
+test("the mirror of the No AI co-author credit ruleset is the pattern the repository's main enforces", () => {
+  const gh = spawnSync("gh", ["api", "repos/ourostack/ouro-ui/rules/branches/main"], { encoding: "utf8", env: { ...process.env } });
+  const rule = gh.status === 0 ? JSON.parse(gh.stdout).find((r) => r.type === "commit_message_pattern" && r.parameters.name === "No AI co-author credit") : null;
+  const inForce = rule ? rule.parameters.pattern.replace(/^\(\?i\)/, "") : String.raw`co-authored-by:[^\n]*(\[bot\]|copilot)`;
+  assert.equal(RULESET_CREDIT.source, new RegExp(inForce).source);
+  assert.equal(RULESET_CREDIT.flags, "i");
+});
+
+test("attribution passes the app's commit that only merges main into a branch, and fails one that adds content", () => {
+  const dir = scratchDir("ouro-main-merge-");
+  const bot = { GIT_AUTHOR_NAME: "ouro-current[bot]", GIT_AUTHOR_EMAIL: OURO_CURRENT, GIT_COMMITTER_NAME: "ouro-current[bot]", GIT_COMMITTER_EMAIL: OURO_CURRENT };
+  const git = (args, env = {}) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, ...env } }).trim();
+  const write = (name, text) => writeFileSync(join(dir, name), text);
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.name", MAINTAINER.name]);
+  git(["config", "user.email", MAINTAINER.email]);
+  write("a", "a\n");
+  git(["add", "."]);
+  git(["commit", "-qm", "Start"]);
+  git(["checkout", "-qb", "feature"]);
+  write("b", "b\n");
+  git(["add", "."]);
+  git(["commit", "-qm", "Feature"]);
+  git(["checkout", "-q", "main"]);
+  write("c", "c\n");
+  git(["add", "."]);
+  git(["commit", "-qm", "Main moves"]);
+  const base = git(["rev-parse", "main"]);
+  git(["checkout", "-q", "feature"]);
+  git(["merge", "-q", "--no-ff", "-m", "Merge branch 'main' into feature", "main"], bot);
+  const pure = git(["rev-parse", "HEAD"]);
+  assert.equal(isMainMerge(pure, base, (args) => git(args)), true);
+  assert.deepEqual(problems(readCommits(base, pure, (args) => git(args))), []);
+  // The same merge with an extra file in it adds content main lacks.
+  write("extra", "x\n");
+  git(["add", "."]);
+  git(["commit", "-q", "--amend", "--no-edit"], bot);
+  const loaded = git(["rev-parse", "HEAD"]);
+  assert.equal(isMainMerge(loaded, base, (args) => git(args)), false);
+  assert.deepEqual(fieldsOf(readCommits(base, loaded, (args) => git(args))), ["author", "committer"]);
+  // A plain commit by the app, or a merge whose second parent is not on the base, fails too.
+  write("d", "d\n");
+  git(["add", "."]);
+  git(["commit", "-qm", "Plain"], bot);
+  assert.equal(isMainMerge(git(["rev-parse", "HEAD"]), base, (args) => git(args)), false);
+  assert.equal(isMainMerge(pure, git(["rev-parse", "feature~3"]), (args) => git(args)), false);
+  assert.equal(isMainMerge(pure, base, () => { throw new Error("git failed"); }), false);
+});
+
+test("a pin the app commits passes when it changes only version literals, and fails when it changes anything else", () => {
+  const dir = scratchDir("ouro-pin-commit-");
+  const bot = { GIT_AUTHOR_NAME: "ouro-current[bot]", GIT_AUTHOR_EMAIL: OURO_CURRENT, GIT_COMMITTER_NAME: "ouro-current[bot]", GIT_COMMITTER_EMAIL: OURO_CURRENT };
+  const git = (args, env = {}) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, ...env } }).trim();
+  const write = (name, text) => writeFileSync(join(dir, name), text);
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.name", MAINTAINER.name]);
+  git(["config", "user.email", MAINTAINER.email]);
+  write("package.json", JSON.stringify({ name: "x", description: "pin v1.0.0", ouro: { latestRelease: "v1.0.0" } }));
+  write("README.md", "install ouro-ui#v1.0.0\n");
+  git(["add", "."]);
+  git(["commit", "-qm", "Start"]);
+  const base = git(["rev-parse", "HEAD"]);
+  write("package.json", JSON.stringify({ name: "x", description: "pin v1.0.1", ouro: { latestRelease: "v1.0.1" } }));
+  write("README.md", "install ouro-ui#v1.0.1\n");
+  git(["add", "."]);
+  git(["commit", "-qm", "Point the docs at v1.0.1"], bot);
+  const pin = git(["rev-parse", "HEAD"]);
+  assert.equal(isPinCommit(pin, (args) => git(args)), true);
+  assert.deepEqual(problems(readCommits(base, pin, (args) => git(args))), []);
+  // The same pin with a change beyond a version literal is not a pin.
+  write("README.md", "install ouro-ui#v1.0.1 and more\n");
+  git(["add", "."]);
+  git(["commit", "-q", "--amend", "--no-edit"], bot);
+  const loaded = git(["rev-parse", "HEAD"]);
+  assert.equal(isPinCommit(loaded, (args) => git(args)), false);
+  assert.deepEqual(fieldsOf(readCommits(base, loaded, (args) => git(args))), ["author", "committer"]);
+  // A file no pin changes fails too, and a git failure says no.
+  write("src.ts", "x\n");
+  git(["add", "."]);
+  git(["commit", "-qm", "Other"], bot);
+  assert.equal(isPinCommit(git(["rev-parse", "HEAD"]), (args) => git(args)), false);
+  assert.equal(isPinCommit(pin, () => { throw new Error("git failed"); }), false);
 });

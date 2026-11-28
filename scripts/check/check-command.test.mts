@@ -28,6 +28,7 @@ describe("Ouro check's command", () => {
       assert.ok(widened === undefined || (widened.length > 0 && !widened.includes("\n")), rule);
       assert.deepEqual(rest, {}, rule);
     }
+    assert.ok(listed.some(({ rule, widened }) => rule === "nested-frame" && widened?.includes("lighter framed surface")));
   });
 
   test("reads every option, and refuses what it cannot run", () => {
@@ -90,6 +91,8 @@ describe("Ouro check's command", () => {
     const help = await run(["--help"]);
     assert.equal(help.code, 0);
     assert.match(help.out, /^ouro-check: checks every page/);
+    assert.match(help.out, /content cut off mid-surface/);
+    assert.match(help.out, /panes without a surface step/);
     assert.match(help.out, /--ready-event <name>\.\.\./);
     const wrong = await run(["--wat"]);
     assert.equal(wrong.code, 2);

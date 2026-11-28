@@ -6,6 +6,7 @@ import { auditPage } from "./audit";
 import { assetHashes, distGzip, distHashes, stableGzip } from "./bytes";
 import { diagnostics } from "./diagnostics";
 import { gateMode, judgeSizes, readBase, type Sizes, writeReport } from "../../scripts/size-gate.mjs";
+import { declarationsByRule } from "../scripts/docs-css.mts";
 
 interface BuildEntry {
   file: string;
@@ -256,7 +257,12 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs + MARGI
 // docs 57,155, badge 33,138 and the docs shell 27,693 bytes, each about 1,150 more than its base, and the Composed UI
 // docs page 37,939 measured by catalog.spec.ts) for the Compass nav
 // (#3534): the panels, the platform marks and the phone menu's switch in every page's header, beside the slim family strip.
-const CSS_CEILINGS = { voyage: 55 * 1024, docs: 56 * 1024, docsShell: 28 * 1024, docsPage: 38 * 1024 } as const;
+// Raised voyage a KiB (home and nautilus 56,327 bytes measured by scripts/size-budget.mjs in CI run 46064401007, merged with
+// main at da2dcac50, 7 over, 26 more than their base) for off-centre-ink's fixes: a Badge's lone icon kept in its middle
+// beside a label only screen readers hear, and a glass SegmentedControl's hidden label taken out of the row (#3776).
+// Raised docs a KiB (57,461 bytes measured in CI run 46055014798, merged with main at 82e7ea664, 372 more than its base's
+// 57,089 and 117 over) for CodeBlock in a chat bubble (#3593): the in-bubble fill, floating copy button and padding classes.
+const CSS_CEILINGS = { voyage: 56 * 1024, docs: 57 * 1024, docsShell: 28 * 1024, docsPage: 38 * 1024 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,
@@ -454,6 +460,11 @@ test("each page loads only its own JavaScript closure, within its ceiling, and n
       // The header's panels load once the page is idle (header.tsx), so a first open draws them whole: no part of the ceiling.
       ...lazyFiles(manifest, "src/voyage/nav-panels.tsx", expected),
       ...lazyFiles(manifest, "src/voyage/docs-panel.tsx", expected),
+      // MessageList asks for its action bar and menu layer as its own code loads, so a first list draws the layer on its
+      // first frame (message-list.tsx): fetched beside the closure, not part of it.
+      ...(expected.some((file) => (moduleMap[file] ?? []).includes("registry/ouro/components/ouro/message/message-list.tsx"))
+        ? lazyFiles(manifest, "../registry/ouro/components/ouro/message/message-parts.tsx", expected)
+        : []),
     ]);
     // The index's previews load the demos they draw, and the components those use, once it is live: within their own
     // budget. Only the frames that drew count, so any other chunk the page fetches still fails the closure check below.
@@ -561,8 +572,9 @@ test("each docs page links the shared shell or the whole build, and inlines only
       } else if (char === ";") {
         const declaration = text.trim();
         text = "";
-        // A descriptor (@property, @font-face) is not a declaration of a rule: the shell's copy of one is not a repeat.
-        if (declaration && !/^@(property|font-face|page)\b/.test(stack.at(-1) ?? "")) {
+        // Descriptors and keyframes are atomic: a changed definition may repeat declarations from the shell.
+        if (declaration && !/^@(property|font-face|page)\b/.test(stack.at(-1) ?? "") &&
+          !stack.some((header) => /^@(?:-webkit-)?keyframes\b/.test(header))) {
           const key = stack.join("\n");
           blocks.set(key, (blocks.get(key) ?? new Set()).add(declaration));
         }
@@ -578,6 +590,7 @@ test("each docs page links the shared shell or the whole build, and inlines only
   const shellCss = built(shellSheet);
   const shellClasses = classNames(shellCss);
   const shellDeclarations = declarationsOf(shellCss);
+  const shellKeyframes = declarationsByRule(shellCss).keyframes;
   const shellGzip = gzip(shellCss);
   console.log(`css-size docs-shell ${shellGzip} of ${CSS_CEILINGS.docsShell}`);
   cssSizes["docs-shell CSS, gzip bytes"] = { bytes: shellGzip, ceiling: CSS_CEILINGS.docsShell, budget: CSS_MARGIN };
@@ -619,6 +632,11 @@ test("each docs page links the shared shell or the whole build, and inlines only
     const own = declarationsOf(inline);
     const repeated = [...own].flatMap(([block, declarations]) => [...declarations].filter((d) => shellDeclarations.get(block)?.has(d)).map((d) => `${block} { ${d} }`));
     expect(repeated, `${name}'s inline CSS repeats declarations of the shell`).toEqual([]);
+    const repeatedKeyframes = [...declarationsByRule(inline).keyframes].flatMap(([key, frames]) => {
+      const shared = shellKeyframes.get(key);
+      return shared?.length === frames.length && frames.every((frame, index) => frame === shared[index]) ? [key] : [];
+    });
+    expect(repeatedKeyframes, `${name}'s inline CSS repeats shared keyframes`).toEqual([]);
     // Every class the page renders that the whole build styles, the shell or the page's own block styles.
     const ownClasses = classNames(inline);
     const ownProperties = propertiesOf(inline);
@@ -647,6 +665,21 @@ test("each docs page links the shared shell or the whole build, and inlines only
   for (const line of verdict.lines) console.log(`css-size-gate ${line}`);
   for (const tip of verdict.tips) console.log(`::warning title=Pull request tips a size ceiling::${tip}`);
   expect(verdict.failures, "each docs page's CSS, gzip bytes").toEqual([]);
+});
+
+test("a component page keeps the shared spin animation", async ({ page }) => {
+  const html = readFileSync(resolve("site/dist/docs/button/index.html"), "utf8").split("</head>")[0]!;
+  const sheet = /<link rel="stylesheet"[^>]*href="\/([^"]+)"/.exec(html)?.[1];
+  const inline = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1];
+  expect(sheet).toBeDefined();
+  expect(inline).toBeDefined();
+  const shell = readFileSync(resolve("site/dist", sheet!), "utf8");
+  await page.setContent(`<style>${shell}</style><style>${inline}</style><span style="animation:ouro-spin 20s linear infinite"></span>`);
+  const frames = await page.locator("span").evaluate((element) => {
+    const effect = element.getAnimations()[0]?.effect;
+    return effect instanceof KeyframeEffect ? effect.getKeyframes() : [];
+  });
+  expect(frames.some((frame) => frame["rotate"] !== undefined)).toBe(true);
 });
 
 /** Chapter I's island: its chunk and everything it imports. */
