@@ -19,6 +19,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: pnpm i --frozen-lockfile
       - name: Check SegmentedControl in both browsers
         run: pnpm exec vitest run registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx --project ouro-chromium --project ouro-webkit
