@@ -236,6 +236,10 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
     const shortBox = (await frame.boundingBox())!;
     const shrinkBorder = await readBorder();
     const shrink = await measure(shrinkImages, box, shrinkBorder, radius);
+    // The focus ring is painted through the whole move, so every painted read includes it; the DOM
+    // sizes above do not. A settled paint of each size, read the same way, gives the destinations.
+    const painted = async (border: number[]) => (await measure([(await page.screenshot()).toString("base64")], box, border, radius))[0]!.height;
+    const shortPainted = await painted(shrinkBorder);
     expect(shortBox.height).toBeLessThan(tall);
     await prime();
     await expand.click();
@@ -244,6 +248,7 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
     const growImages = take();
     const growBorder = await readBorder();
     const grow = await measure(growImages, box, growBorder, radius);
+    const tallPainted = await painted(growBorder);
     const check = (rows: typeof shrink, from: number, to: number) => {
       const seen = rows.filter((row) => row.height > 0);
       expect(seen.length).toBeGreaterThan(2);
@@ -253,7 +258,8 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
       // it already had queued before it catches up, which shows no match at all for a border that
       // has not turned blue yet (runs 0). That is a one-time startup artifact of this harness, not
       // a capture glitch worth spending the tolerance below on, so drop it before counting those.
-      const startTrimmed = seen[0]!.runs === 0 ? seen.slice(1) : seen;
+      const firstMatch = seen.findIndex((row) => row.runs > 0);
+      const startTrimmed = firstMatch < 0 ? seen : seen.slice(firstMatch);
       // Once a frame's own height lands on the move's real destination, every later capture is
       // this story's backdrop-filter still painting frames of a page that stopped changing a
       // moment earlier (settle()'s own comment): data-ouro-moving has already cleared by then, so
@@ -286,9 +292,53 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
       for (let index = 1; index < sound.length; index++) expect((sound[index]!.height - sound[index - 1]!.height) * sign, `frame ${index} of the heights ${body.map((row) => `${row.height}/${row.runs}`).join(" ")}`).toBeGreaterThanOrEqual(-3);
       expect(Math.abs(sound.at(-1)!.height - to)).toBeLessThanOrEqual(3);
     };
-    check(shrink, tall, shortBox.height);
-    check(grow, shortBox.height, tall);
+    check(shrink, tall + (shortPainted - shortBox.height), shortPainted);
+    check(grow, shortPainted, tallPainted);
   } finally {
     await cdp.send("Page.stopScreencast");
   }
+});
+
+test("the focus ring stays painted while the box shrinks, so it does not pop in on the last frame", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium");
+  await openStory(page, "chat-composer--behind-backdrop");
+  const frame = page.locator('[data-ouro-part="frame"]');
+  const expand = page.getByRole("button", { name: "Expand" });
+  await expect.poll(() => frame.getAttribute("data-ouro-moving")).toBeNull();
+  await expand.click();
+  await frame.evaluate(
+    (el) =>
+      new Promise<void>((resolve) => {
+        const hold = () => {
+          const running = el.getAnimations().filter((animation) => animation.effect!.getComputedTiming().activeDuration > 0);
+          if (el.getAttribute("data-ouro-moving") !== "shrink" || running.length === 0) return requestAnimationFrame(hold);
+          for (const animation of running) {
+            animation.pause();
+            animation.currentTime = Number(animation.effect!.getComputedTiming().endTime) * 0.9;
+          }
+          resolve();
+        };
+        hold();
+      }),
+  );
+  const now = (await frame.boundingBox())!;
+  const shot = (await page.screenshot()).toString("base64");
+  const painted = await page.evaluate(
+    async ({ data, now }) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob());
+      const scale = bitmap.width / innerWidth;
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext("2d", { willReadFrequently: true })!;
+      context.drawImage(bitmap, 0, 0);
+      const px = (x: number, y: number) => [...context.getImageData(Math.round(x * scale), Math.round(y * scale), 1, 1).data].slice(0, 3);
+      const y = now.y + now.height - 12;
+      // Outline sits 2px off the border box and is 2px wide: x - 3 is the middle of the ring.
+      return { ring: px(now.x - 3, y), outside: px(now.x - 12, y) };
+    },
+    { data: shot, now },
+  );
+  const differs = painted.ring.some((value, i) => Math.abs(value - painted.outside[i]!) > 20);
+  expect(differs, "the focus ring is painted 90% through the shrink").toBe(true);
 });
