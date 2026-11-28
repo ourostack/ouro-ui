@@ -221,7 +221,7 @@ describe("nested corners and floating surfaces", () => {
     for (const element of [light!, dark!]) {
       const style = getComputedStyle(element);
       const probe = document.createElement("i");
-      probe.style.cssText = "background:var(--card);color:var(--card-foreground);box-shadow:var(--shadow-md)";
+      probe.style.cssText = "background:var(--card);color:var(--card-foreground);box-shadow:var(--shadow-sm)";
       element.append(probe);
       const themed = getComputedStyle(probe);
       expect(style.backgroundColor).not.toBe(themed.backgroundColor);

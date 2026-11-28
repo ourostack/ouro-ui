@@ -29,7 +29,7 @@
  * - --ouro-picture-radius and rounded-ouro-picture: a square picture's size-relative squircle,
  *   matching a person's Avatar. rounded-ouro-inner uses the outer radius and inset for nested frames.
  * - .ouro-floating-surface: a glass band from the local theme's card and foreground, with the
- *   theme's medium shadow and solid, edged alternatives for accessibility preferences.
+ *   theme's small shadow and solid, edged alternatives for accessibility preferences.
  * - --ouro-bubble-user and --ouro-bubble-user-foreground: the fill and text of the user's own chat
  *   bubble (Message), which read them before --ouro-action and the primary color. Unset by default,
  *   so the bubble follows the action color; set both as a pair that passes 4.5:1.
@@ -299,7 +299,7 @@
     background-color: var(--ouro-floating-surface);
     color: var(--card-foreground, var(--foreground));
     border: 1px solid color-mix(in oklab, var(--border, currentColor) 60%, transparent);
-    box-shadow: var(--shadow-md, none);
+    box-shadow: var(--shadow-sm, none);
     -webkit-backdrop-filter: blur(var(--blur-xl, 24px));
     backdrop-filter: blur(var(--blur-xl, 24px));
   }

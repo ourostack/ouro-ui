@@ -99,7 +99,7 @@ Add [`squircleCorners()` to the build](installing.md) for engines without native
 
 ### Floating surfaces
 
-Use `ouro-floating-surface` on a band over content. It paints translucent glass from the local `--card`, uses `--card-foreground` for text and lifts on `--shadow-md`; the band computes `--ouro-floating-surface` where it is drawn, so a nested theme takes effect too.[^floating-surface][^floating-scoped] It turns solid without blur under reduced transparency, and adds a visible edge under more contrast or forced colours.[^floating-preferences]
+Use `ouro-floating-surface` on a band over content. It paints translucent glass from the local `--card`, uses `--card-foreground` for text and lifts on `--shadow-sm`; the band computes `--ouro-floating-surface` where it is drawn, so a nested theme takes effect too.[^floating-surface][^floating-scoped] It turns solid without blur under reduced transparency, and adds a visible edge under more contrast or forced colours.[^floating-preferences]
 
 ```html
 <div class="ouro-floating-surface rounded-ouro-xl">Actions</div>
@@ -111,7 +111,7 @@ For a separate lift, use the theme's shadow step rather than a fixed shadow:
 .raised { box-shadow: var(--shadow-md); }
 ```
 
-Tailwind and the Pearl preset define the shadow scale; a plain-CSS theme without it needs to define `--shadow-md` for a lift.[^floating-shadow] Check text contrast against the content behind your own theme's glass.
+Tailwind and the Pearl preset define the shadow scale; a plain-CSS theme without it needs `--shadow-sm` for the floating band and `--shadow-md` for the separate lift above.[^floating-shadow] Check text contrast against the content behind your own theme's glass.
 
 [^nested-corners]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a control and a frame by their own radii less the inset, down to zero, as squircles verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a control and a frame by their own radii less the inset, down to zero, as squircles)
 [^nested-scoped]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a frame against its scoped theme's radius verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a frame against its scoped theme's radius)
@@ -119,7 +119,7 @@ Tailwind and the Pearl preset define the shadow scale; a plain-CSS theme without
 [^floating-surface]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > paints a floating band from the local theme with the theme's lift and readable text over light and dark content verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > paints a floating band from the local theme with the theme's lift and readable text over light and dark content)
 [^floating-scoped]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > uses the card and foreground overridden in a nested theme verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > uses the card and foreground overridden in a nested theme)
 [^floating-preferences]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > makes the floating band solid without blur under reduced transparency, overriding utility paint; test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > makes the floating band solid with a visible edge under more contrast and forced colours verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > makes the floating band solid without blur under reduced transparency, overriding utility paint) verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > makes the floating band solid with a visible edge under more contrast and forced colours)
-[^floating-shadow]: registry/ouro/theme/ouro-base.css; site/src/themes/pearl.css; registry/ouro/theme/theme.test.tsx verify:fileLine(registry/ouro/theme/ouro-base.css, /box-shadow: var\(--shadow-md, none\)/) verify:fileLine(site/src/themes/pearl.css, /--shadow-md:/) verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > paints a floating band from the local theme with the theme's lift and readable text over light and dark content)
+[^floating-shadow]: registry/ouro/theme/ouro-base.css; site/src/themes/pearl.css; registry/ouro/theme/theme.test.tsx verify:fileLine(registry/ouro/theme/ouro-base.css, /box-shadow: var\(--shadow-sm, none\)/) verify:fileLine(site/src/themes/pearl.css, /--shadow-sm:/) verify:fileLine(site/src/themes/pearl.css, /--shadow-md:/) verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > paints a floating band from the local theme with the theme's lift and readable text over light and dark content)
 
 ### Hover, pressed and selected
 

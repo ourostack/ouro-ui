@@ -234,7 +234,7 @@
   background-color: var(--ouro-floating-surface);
   color: var(--card-foreground, var(--foreground));
   border: 1px solid color-mix(in oklab, var(--border, currentColor) 60%, transparent);
-  box-shadow: var(--shadow-md, none);
+  box-shadow: var(--shadow-sm, none);
   -webkit-backdrop-filter: blur(var(--blur-xl, 24px));
   backdrop-filter: blur(var(--blur-xl, 24px));
 }
