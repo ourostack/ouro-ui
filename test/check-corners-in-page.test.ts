@@ -321,16 +321,22 @@ it("keeps a neighbor in the gap between wrapped inline fragments", async () => {
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("code");
 }, paintTimeout);
 
-it("separates a detached divider from a transparent rounded surface", async () => {
-  const restore = forceSquircleFallback();
+function renderDivider() {
   const root = render(`<style>
     .divider-surface { position:absolute; left:5px; top:29.25px; width:300px; height:200px; }
     .divider-body { position:relative; margin:4px 0 0 44px; width:256px; height:180px; }
     .divider-body::before { content:""; position:absolute; left:0; right:0; top:var(--divider-top, -12px); border-top:1px solid #789; }
     .divider-body.square::after { content:""; position:absolute; left:-56px; top:-16px; width:8px; height:8px; background:#b44939; }
   </style><article class="divider-surface rounded-ouro-xl" style="--radius-ouro-xl:18px;background:#eef1f4"><div class="divider-body" data-ouro-paint-line="existing">Example</div></article>`);
-  const body = root.querySelector<HTMLElement>(".divider-body")!;
-  const surface = root.querySelector<HTMLElement>(".divider-surface")!;
+  return {
+    body: root.querySelector<HTMLElement>(".divider-body")!,
+    surface: root.querySelector<HTMLElement>(".divider-surface")!,
+  };
+}
+
+it("separates a detached divider without hiding square paint", async () => {
+  const restore = forceSquircleFallback();
+  const { body } = renderDivider();
   const capture = state.__ouroPaintCapture!;
   let hidden = 0;
   state.__ouroPaintCapture = (clip) => {
@@ -343,7 +349,12 @@ it("separates a detached divider from a transparent rounded surface", async () =
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("article.divider-surface.rounded-ouro-xl");
   expect(hidden).toBeGreaterThan(0);
   expect(body.getAttribute("data-ouro-paint-line")).toBe("existing");
-  body.classList.remove("square");
+  restore();
+}, paintTimeout);
+
+it("detects a divider that crosses a rounded surface", async () => {
+  const restore = forceSquircleFallback();
+  const { body, surface } = renderDivider();
   surface.style.removeProperty("background");
   surface.style.clipPath = "none";
   body.style.setProperty("--divider-top", "-4px");
