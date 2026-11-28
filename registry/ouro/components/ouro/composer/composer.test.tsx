@@ -1379,6 +1379,29 @@ describe("Composer expanded motion", () => {
     await moves[1]!.playing;
   });
 
+  it.each(["button", "shortcut"])("starts an expansion by %s at the current height after the text rewraps", async (control) => {
+    onPlatform("Windows");
+    const text = "A long draft that rewraps when its container gets narrower. ".repeat(5);
+    const { host, frame, textarea } = await render(<Composer label="Reply" defaultExpanded={false} defaultValue={text} onSend={() => {}} />, 600);
+    const initial = frame.getBoundingClientRect().height;
+    host.style.width = "240px";
+    await expect.poll(() => frame.getBoundingClientRect().height).toBeGreaterThan(initial + 10);
+    const before = frame.getBoundingClientRect().height;
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    await act(async () => {
+      if (control === "button") expandButton()!.click();
+      else {
+        textarea.focus();
+        textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "X", code: "KeyX", ctrlKey: true, shiftKey: true, bubbles: true }));
+      }
+    });
+    expect(moves).toHaveLength(1);
+    expect(moves[0]!.from).toBeCloseTo(before, 0);
+    expect(frame.getBoundingClientRect().height - clipTop(frame)).toBeCloseTo(before, 0);
+    await moves[0]!.playing;
+  });
+
   it("starts the move back from the height the clip had left to clear when it is turned round mid-way", async () => {
     const { host, root } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />);
     const moves: ComposerMove[] = [];
