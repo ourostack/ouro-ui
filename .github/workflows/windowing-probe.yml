@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+        shard: [14]
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       env:
@@ -55,6 +55,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
   component-tests:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     continue-on-error: true

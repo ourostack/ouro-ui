@@ -673,6 +673,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             for (const corner of corners) { corner.x *= factor; corner.y *= factor; }
             return { rect, width, height, corners };
           });
+          const diagnostic: object[] = [];
           for (let attempt = 0; attempt < 2; attempt++) {
             const captureSolo = async () => {
               // Compare with the surface alone to separate its own shadow or outline from another layer's paint.
@@ -994,21 +995,36 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               }
             }
             let changed = false;
+            const beforeRestore = differs;
+            let restoredImage: string;
+            let changedSample: object | null = null;
             // Restored backdrop-filter layers can still show the masked frame until the compositor catches up.
             await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             if (differs) {
               const restored = await capture(clip);
+              restoredImage = restored;
               differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects);
               changed = !differs;
             } else {
               const restored = await capture(clip);
+              restoredImage = restored;
               if (restored !== actual) {
-                changed = (await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, restored)) !== null;
+                changedSample = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, restored);
+                changed = changedSample !== null;
               }
+            }
+            if (changed) {
+              const computed = getComputedStyle(el);
+              diagnostic.push({
+                attempt, beforeRestore, changedSample, html: el.outerHTML, clip, rect: r.toJSON(),
+                opacity: computed.opacity, background: computed.background, shadow: computed.boxShadow,
+                backdrop: computed.backdropFilter, filter: computed.filter, transition: computed.transition,
+                actual, masked, hidden, solo, restored: restoredImage,
+              });
             }
             if (differs) { found = differs; break; }
             if (!changed) break;
-            if (attempt === 1) throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
+            if (attempt === 1) throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)} DIAGNOSTIC ${JSON.stringify(diagnostic)}`);
           }
           if (found) break;
         }
