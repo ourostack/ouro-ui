@@ -549,6 +549,35 @@ test("squircle-paint finds a small corner's square fill at high pixel density", 
   }
 });
 
+test("squircle-paint finds square fill on a thin surface at high pixel density", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 3 });
+    await bindCapture(tab);
+    try {
+      for (const [width, height, rx, ry] of [[1.5, 60, 1.5, 12], [60, 1.5, 12, 1.5]] as const) {
+        const curve = [
+          `M 0 ${ry} C 0 ${.613 * ry} ${-.0092 * rx} ${.3274 * ry} ${.1591 * rx} ${.1591 * ry}`,
+          `C ${.3274 * rx} ${-.0092 * ry} ${.613 * rx} 0 ${rx} 0 H ${width} V ${height} H 0 Z`,
+        ].join(" ");
+        await tab.setContent(`<style>
+          body { margin: 0; background: white; }
+          #surface { position: absolute; left: 40px; top: 40px; width: ${width}px; height: ${height}px;
+            --sq-tl: ${rx}px ${ry}px; clip-path: path("${curve}"); }
+          #fill { position: absolute; inset: 0; background: #cc6655; }
+        </style><div id="surface"><div id="fill"></div></div>`);
+        assert.notEqual(await tab.locator("#surface").evaluate((surface) => getComputedStyle(surface).clipPath), "none");
+        assert.equal(await tab.locator("#fill").evaluate((fill) => getComputedStyle(fill).backgroundColor), "rgb(204, 102, 85)");
+        assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()}: ${width}x${height} clipped`);
+        await tab.locator("#surface").evaluate((surface) => { surface.style.clipPath = "none"; });
+        assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /#surface/, `${engine.name()}: ${width}x${height} square`);
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("squircle-paint does not treat an inherited fallback token as a square child's corner", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch({ headless: true });
