@@ -3,9 +3,9 @@ import { Children, type ReactNode } from "react";
 export { oneText };
 
 /**
- * Joins the words in a label's children into one text node. JSX like `Back to {title}` renders two
- * adjacent text nodes, and NVDA reads a flex box's separate text nodes with no space between them
- * ("Back torecipes"), though the accessible name keeps it. Only the top level of an array is
+ * Joins the words in a label's children into one text node. JSX like `Back to {title}` renders
+ * adjacent text nodes, and NVDA can read a flex box's separate text nodes run together, though the
+ * accessible name keeps the space. Only the top level of an array is
  * joined; a string or number beside an element stays beside it.
  *
  * @internal
