@@ -503,6 +503,30 @@ test("squircle-paint passes a clipped surface at fractional layout coordinates",
   }
 });
 
+test("squircle-paint separates low-contrast antialiasing from square fill at each density", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const density of [1, 2]) {
+      const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: density });
+      await bindCapture(tab);
+      for (const [width, height, radius, offset] of [[160, 120.65625, 25.2, 0.375], [39.5, 30, 18, 0.5]] as const) {
+        await tab.setContent(`<style>
+          body { margin: 0; background: #000; }
+          #surface { position: absolute; left: ${40 + offset}px; top: ${40 + offset}px;
+            width: ${width}px; height: ${height}px; border-radius: ${radius}px; corner-shape: squircle; overflow: clip; }
+          #fill { position: absolute; inset: 0; background: #030303; }
+        </style><div id="surface"><div id="fill"></div></div>`);
+        assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${density}x ${width}x${height}: clipped`);
+        await tab.locator("#surface").evaluate((surface) => { surface.style.overflow = "visible"; });
+        assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /#surface/, `${density}x ${width}x${height}: square`);
+      }
+      await tab.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("squircle-paint does not treat an inherited fallback token as a square child's corner", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch({ headless: true });

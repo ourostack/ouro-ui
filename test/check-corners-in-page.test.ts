@@ -1077,6 +1077,9 @@ it("distinguishes a clipped low-contrast fractional corner from a square fill", 
   surface.style.overflow = "visible";
   surface.style.clipPath = "none";
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
+  surface.style.background = "#000";
+  surface.innerHTML = '<div style="position:absolute;left:0;top:0;width:1px;height:1px;background:#fff"></div>';
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
 }, paintTimeout);
 
 it("detects alpha-only paint against a transparent background", async () => {
