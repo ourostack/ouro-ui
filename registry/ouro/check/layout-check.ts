@@ -51,9 +51,10 @@ interface LayoutOptions {
   minScroll?: number;
   maxScroll?: number;
   gapMin?: number;
+  clearance?: boolean;
 }
 
-function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gapMinFallback = 8 }: LayoutOptions = {}): PageIssue[] {
+function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gapMinFallback = 8, clearance = false }: LayoutOptions = {}): PageIssue[] {
   const issues: PageIssue[] = [];
   const counter = window as unknown as { __ouroCheckRef?: number };
   const ref = (...els: Element[]) => {
@@ -182,6 +183,8 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
   probe.style.cssText = `position:absolute;visibility:hidden;width:var(--ouro-gap-min, ${gapMinFallback}px)`;
   document.body.append(probe);
   const gapMin = probe.getBoundingClientRect().width;
+  probe.style.width = "calc(var(--spacing, 0.25rem) * 0.5)";
+  const clearanceMin = probe.getBoundingClientRect().width;
   probe.remove();
   const touchPx = 0.5;
   const clear = (c: string) => c === "rgba(0, 0, 0, 0)" || /\/ 0\)$/.test(c);
@@ -223,9 +226,9 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     return null;
   };
   const surfaces = [...document.body.querySelectorAll("*")].filter((el) => {
-    if (el instanceof SVGElement || getComputedStyle(el).display === "inline" || optedOut(el, "near-miss") || !drawn(el)) return false;
+    if (el instanceof SVGElement || getComputedStyle(el).display === "inline" || (optedOut(el, "near-miss") && (!clearance || optedOut(el, "clearance"))) || !drawn(el)) return false;
     const r = el.getBoundingClientRect();
-    return r.width >= 16 && r.height >= 16 && isSurface(el);
+    return r.width >= (clearance ? 2 : 16) && r.height >= (clearance ? 2 : 16) && isSurface(el);
   });
   const rects = new Map(surfaces.map((el) => [el, el.getBoundingClientRect()]));
   const planes = new Map(surfaces.map((el) => [el, el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal')]));
@@ -291,13 +294,17 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     const group = a.closest(groups);
     return Boolean(group) && group === b.closest(groups);
   };
+  const nearSurfaces = surfaces.filter((el) => {
+    const r = rects.get(el)!;
+    return r.width >= 16 && r.height >= 16 && !optedOut(el, "near-miss");
+  });
   const near: { a: Element; b: Element; gap: number }[] = [];
-  surfaces.forEach((a, i) => {
-    for (const b of surfaces.slice(i + 1)) {
+  nearSurfaces.forEach((a, i) => {
+    for (const b of nearSurfaces.slice(i + 1)) {
       const gap = planes.get(a) !== planes.get(b) || a.contains(b) || b.contains(a) || sameGroup(a, b) || hiddenFrom(a, b) || hiddenFrom(b, a) ? 0 : apart(a, b);
       if (gap) near.push({ a, b, gap });
     }
-    const container = surfaces.filter((c) => c !== a && c.contains(a)).pop();
+    const container = nearSurfaces.filter((c) => c !== a && c.contains(a)).pop();
     if (!container || planes.get(a) !== planes.get(container) || isControlPiece(container) || sameGroup(a, container) || hiddenFrom(a, container)) return;
     const r = rects.get(a)!;
     const c = rects.get(container)!;
@@ -319,6 +326,28 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
   const within = (inner: Element, outer: Element) => outer.contains(inner);
   for (const { a, b, gap } of near.filter((n) => !near.some((o) => o !== n && ((within(n.a, o.a) && within(n.b, o.b)) || (within(n.a, o.b) && within(n.b, o.a)))))) {
     issues.push({ ref: ref(a, b), rule: "near-miss", element: `${describe(a)} and ${describe(b)}`, detail: `${Math.round(gap * 10) / 10}px apart: more than 0 and under the ${Math.round(gapMin * 10) / 10}px minimum gap, so neither touching nor clearly apart` });
+  }
+  if (clearance) {
+    for (const [i, a] of surfaces.entries()) {
+      if (optedOut(a, "clearance")) continue;
+      for (const b of surfaces.slice(i + 1)) {
+        if (optedOut(b, "clearance") || planes.get(a) !== planes.get(b) || a.contains(b) || b.contains(a) || sameGroup(a, b) || hiddenFrom(a, b) || hiddenFrom(b, a)) continue;
+        const ra = rects.get(a)!;
+        const rb = rects.get(b)!;
+        for (const { axis, start, end, sideStart, sideEnd } of axes) {
+          const gap = Math.max(ra[start] - rb[end], rb[start] - ra[end]);
+          const along = Math.min(ra[sideEnd], rb[sideEnd]) - Math.max(ra[sideStart], rb[sideStart]);
+          if (gap < -touchPx || gap >= clearanceMin || along <= touchPx || floatsOverScroll(a, b, axis)) continue;
+          issues.push({
+            ref: ref(a, b),
+            rule: "clearance",
+            element: `${describe(a)} and ${describe(b)}`,
+            detail: `${Math.round(Math.max(0, gap) * 10) / 10}px apart; leave at least ${Math.round(clearanceMin * 10) / 10}px, the theme's smallest spacing step`,
+          });
+          break;
+        }
+      }
+    }
   }
   return issues;
 }
