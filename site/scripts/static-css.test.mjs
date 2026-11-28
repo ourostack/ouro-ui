@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
-import { baseCss, build, outDir, plainBlocks, presetCss, splitBase, SYSTEM_DARK, systemDark } from "./static-css.mts";
+import { baseCss, build, outDir, plainBlocks, plainClasses, presetCss, splitBase, SYSTEM_DARK, systemDark } from "./static-css.mts";
 import { declarations, parseBlocks, presets, readFonts, themesDir } from "./themes.mts";
 
 const repo = resolve(outDir, "../../..");
@@ -60,10 +60,12 @@ test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :ro
 });
 
 test("the plain base carries the picture token and floating surface with its preference rules", () => {
+  const { classes } = plainClasses("@layer base { @media (prefers-contrast: more) { .ouro-surface { background: var(--card) !important; } } }");
+  assert.deepEqual(classes, ["@media (prefers-contrast: more) {\n  .ouro-surface {\n    background: var(--card) !important;\n  }\n}"]);
   const css = outputs["ouro-base.css"];
   assert.match(css, /--ouro-picture-radius: 44%/);
   assert.match(css, /--ouro-floating-surface: color-mix\(in oklab, var\(--card/);
-  assert.match(css, /\.ouro-floating-surface \{[\s\S]*?box-shadow: var\(--shadow-lg\)/);
+  assert.match(css, /\.ouro-floating-surface \{[\s\S]*?box-shadow: var\(--shadow-lg, none\)/);
   assert.match(css, /@media \(prefers-reduced-transparency: reduce\) \{\s*\.ouro-floating-surface/);
   assert.match(css, /@media \(prefers-contrast: more\) \{\s*\.ouro-floating-surface/);
   assert.match(css, /@media \(forced-colors: active\) \{\s*\.ouro-floating-surface/);

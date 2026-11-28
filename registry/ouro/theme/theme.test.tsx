@@ -232,8 +232,11 @@ describe("nested corners and floating surfaces", () => {
     expect(reduced.textContent).not.toBe(css);
     document.head.append(reduced);
     try {
-      expect(getComputedStyle(band).backgroundColor).toBe(color("card"));
-      expect(getComputedStyle(band).backdropFilter).toBe("none");
+      for (const scheme of ["light", "dark"]) {
+        document.documentElement.classList.toggle("dark", scheme === "dark");
+        expect(getComputedStyle(band).backgroundColor, scheme).toBe(color("card"));
+        expect(getComputedStyle(band).backdropFilter, scheme).toBe("none");
+      }
     } finally {
       reduced.remove();
     }
@@ -245,12 +248,15 @@ describe("nested corners and floating surfaces", () => {
     const before = band.getBoundingClientRect();
     await commands.emulateMedia({ contrast: "more" });
     try {
-      const style = getComputedStyle(band);
-      expect(style.backgroundColor).toBe(color("card"));
-      expect(style.backdropFilter).toBe("none");
-      expect(style.borderTopStyle).toBe("solid");
-      expect(ratio(toRgb(style.borderTopColor), toRgb(style.backgroundColor))).toBeGreaterThanOrEqual(3);
-      expect(band.getBoundingClientRect().toJSON()).toEqual(before.toJSON());
+      for (const scheme of ["light", "dark"]) {
+        document.documentElement.classList.toggle("dark", scheme === "dark");
+        const style = getComputedStyle(band);
+        expect(style.backgroundColor, scheme).toBe(color("card"));
+        expect(style.backdropFilter, scheme).toBe("none");
+        expect(style.borderTopStyle, scheme).toBe("solid");
+        expect(ratio(toRgb(style.borderTopColor), toRgb(style.backgroundColor)), scheme).toBeGreaterThanOrEqual(3);
+        expect(band.getBoundingClientRect().toJSON(), scheme).toEqual(before.toJSON());
+      }
     } finally {
       await commands.emulateMedia({ contrast: "no-preference" });
     }

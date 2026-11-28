@@ -130,11 +130,12 @@ describe("findOffThemeIssues: off-theme", () => {
       .radius-mixed { border-radius: calc(var(--radius) - 6px); }
       .radius-alias { border-radius: var(--t-outer); }
       .radius-formula { border-radius: max(0px, calc(var(--radius) - var(--spacing) * 1.5)); }
+      .radius-ouro { --radius-ouro-3xl: 13px; --t-our-frame: var(--radius-ouro-3xl); border-radius: calc(var(--t-our-frame) - var(--spacing) * 1.5); }
       .radius-fallback { border-radius: calc(var(--t-missing, var(--radius-md, 8px)) - var(--spacing) * 1.5); }
       .radius-pill { border-radius: calc(infinity * 1px); }
     </style><div class="radius-scope">
       <div class="radius-mixed">Mixed</div><div class="radius-alias">Alias</div><div class="radius-formula">Formula</div>
-      <div class="radius-fallback">Fallback</div><div class="radius-pill">Pill</div>
+      <div class="radius-ouro">Ouro step</div><div class="radius-fallback">Fallback</div><div class="radius-pill">Pill</div>
     </div>`);
     expect(mine().map(([, element, detail]) => [element, detail])).toEqual([
       ['div.radius-mixed "Mixed"', expect.stringMatching(/^\.radius-mixed sets border-radius: calc\(.+\), a fixed radius; use .+ \(rounded-\w+\)$/)],

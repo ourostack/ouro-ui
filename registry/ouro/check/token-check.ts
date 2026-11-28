@@ -7,7 +7,8 @@ import type { PageIssue } from "./size-check.ts";
 //
 //   off-theme   a rule the app wrote sets a colour, a corner radius, a shadow or a font to a fixed value where the page
 //               defines the theme token for it: a colour as hex, rgb(), oklch() or a name, or Tailwind's palette
-//               (var(--color-red-500)) rather than the theme's colours; a radius in px or rem; a shadow of its own; a
+//               (var(--color-red-500)) rather than the theme's colours; a radius with a fixed length, even in a formula
+//               beside a token; a shadow of its own; a
 //               font family by name. A theme change then never reaches it. The finding names the nearest token: the
 //               closest theme colour, radius step or font, or the theme's shadows. A drawing's fills and strokes (in
 //               an SVG) are its picture's own colours
@@ -106,6 +107,24 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
   const radiusSteps = radiusTokens.map((step) => ({ step, px: parseFloat(computed("border-top-left-radius", radiusValue(step))) }));
   const spacingPx = spacing ? px("var(--spacing)") : 0;
   const lengths = (value: string) => [...value.matchAll(/(-?\d*\.?\d+(?:e[+-]?\d+)?)(px|rem|em)\b/gi)].map(([, n, unit]) => ({ n: Number(n), unit: unit! }));
+  // A token's fallback belongs to the token; inspect only lengths outside var(), including nested fallbacks.
+  const withoutVars = (value: string) => {
+    let out = "";
+    for (let i = 0; i < value.length;) {
+      if (value.slice(i, i + 4).toLowerCase() !== "var(") {
+        out += value[i++];
+        continue;
+      }
+      let depth = 1;
+      i += 4;
+      while (i < value.length && depth > 0) {
+        if (value[i] === "(") depth++;
+        if (value[i] === ")") depth--;
+        i++;
+      }
+    }
+    return out;
+  };
 
   // Colours. Each property takes the tokens that fit what it paints, and the class that sets them: text a foreground, a
   // fill a surface, a border or an outline the line tokens; a fill or stroke in an SVG, an accent or a caret any token.
@@ -161,9 +180,10 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
       test: (p) => /^border-.*radius$/.test(p),
       on: radiusTokens.length > 0,
       // A pill's 9999px or calc(infinity * 1px), and a circle's 50%, are shapes, not steps.
-      fixed: (v) => !v.includes("var(") && !/infinity/i.test(v) && lengths(v).some(({ n, unit }) => n !== 0 && !(unit === "px" && n >= 999)),
-      suggest: (v) => {
-        const want = parseFloat(computed("border-top-left-radius", v.split(/\s+/)[0]!));
+      fixed: (v) => !/infinity/i.test(v) && lengths(withoutVars(v)).some(({ n, unit }) => n !== 0 && !(unit === "px" && n >= 999)),
+      suggest: (v, _p, el) => {
+        const measured = parseFloat(computed("border-radius", v));
+        const want = Number.isFinite(measured) ? measured : parseFloat(getComputedStyle(el).borderTopLeftRadius);
         const best = radiusSteps.reduce((a, b) => (Math.abs(b.px - want) < Math.abs(a.px - want) ? b : a));
         return `${radiusValue(best.step)} (rounded-${best.step})`;
       },
@@ -279,7 +299,7 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
     // namespaces (--shadow-glow, --radius-card, --text-muted) is the app's.
     return (
       colorNames.includes(bare.replace(/^color-/, "")) ||
-      /^(?:radius(?:-(?:xs|sm|md|lg|xl|[2-4]xl))?|shadow-(?:2xs|xs|sm|md|lg|xl|2xl)|font-(?:sans|serif|mono|heading)|spacing|text-(?:xs|sm|base|lg|xl|[2-9]xl)(?:--.*)?)$/.test(bare) ||
+      /^(?:radius(?:-(?:xs|sm|md|lg|xl|[2-4]xl|ouro-(?:sm|md|lg|xl|[2-4]xl)))?|shadow-(?:2xs|xs|sm|md|lg|xl|2xl)|font-(?:sans|serif|mono|heading)|spacing|text-(?:xs|sm|base|lg|xl|[2-9]xl)(?:--.*)?)$/.test(bare) ||
       /^(?:ouro-|tw-|chart-|sidebar|avatar-|leading-|tracking-|default-|animate-|ease-|blur-|container-|breakpoint-|inset-shadow-|drop-shadow-|perspective-|aspect-)/.test(bare)
     );
   };
