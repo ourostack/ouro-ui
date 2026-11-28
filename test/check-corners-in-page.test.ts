@@ -131,6 +131,24 @@ it("compares painted corners against the actual browser pixels", async () => {
   expect(issues.find((issue) => issue.element === "div#surface")?.detail).toContain("top left");
 }, paintTimeout);
 
+it("finds a square layer when the first capture still shows the previous frame", async () => {
+  const root = render('<div id="surface" style="position:relative;width:160px;height:120px;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"><div style="position:absolute;inset:0;background:#f40"></div></div>');
+  const child = root.querySelector<HTMLElement>("#surface > div")!;
+  const capture = state.__ouroPaintCapture!;
+  let first = true;
+  state.__ouroPaintCapture = async (clip) => {
+    if (!first) return capture(clip);
+    first = false;
+    child.style.visibility = "hidden";
+    try {
+      return await capture(clip);
+    } finally {
+      child.style.removeProperty("visibility");
+    }
+  };
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
+}, paintTimeout);
+
 it("keeps explicitly declared fallback corners equal to a parent's tokens", async () => {
   const root = render('<div id="parent" style="--sq-tl: 28px !important; color: red"><div id="surface" style="position:relative;width:160px;height:120px;background:white;border-radius:15.204px;--sq-tl:28px"><div style="position:absolute;inset:0;background:#f40"></div></div></div>');
   const parent = root.querySelector("#parent")!;
