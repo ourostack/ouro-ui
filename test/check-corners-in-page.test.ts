@@ -126,10 +126,12 @@ it("judges a one-sided border only at its adjacent corners", () => {
 });
 
 it("compares painted corners against the actual browser pixels", async () => {
+  delete state.__ouroCheckRef;
   render('<div id="surface" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"><div style="position:absolute;inset:0;background:#f40"></div></div>');
   const issues = await findSquirclePaint();
   expect(issues.map((issue) => issue.element)).toContain("div#surface");
   expect(issues.find((issue) => issue.element === "div#surface")?.detail).toContain("top left");
+  expect(state.__ouroCheckRef).toBeGreaterThan(0);
 }, paintTimeout);
 
 it("finds a square layer when the first capture still shows the previous frame", async () => {
@@ -271,12 +273,14 @@ it("keeps a neighbor in the gap between wrapped inline fragments", async () => {
     .prefix { display:inline-block; width:39px; }
     code { font:14px/20px monospace; background:#f5f5f7; border-radius:16px; corner-shape:squircle;
       --sq-tl:16px; --sq-tr:16px; --sq-br:16px; --sq-bl:16px; padding:.1em .3em; }
-  </style><div class="line"><span class="neighbor"></span><span class="prefix"></span><code>one two three four five six seven eight nine ten eleven twelve</code></div>`);
+  </style><div class="line"><span class="neighbor"></span><span class="prefix"></span><code>one two three four five six seven eight nine ten eleven twelve</code><span class="remote" style="position:absolute;left:-80px;top:-80px;width:20px;height:20px"></span></div>`);
   const line = root.querySelector(".line")!;
   const code = root.querySelector<HTMLElement>("code")!;
   const neighbor = root.querySelector<HTMLElement>(".neighbor")!;
+  const remote = root.querySelector<HTMLElement>(".remote")!.getBoundingClientRect();
   const fragments = code.getClientRects();
   expect(fragments.length).toBe(2);
+  expect([...fragments].every((fragment) => remote.right <= fragment.left || remote.left >= fragment.right || remote.bottom <= fragment.top || remote.top >= fragment.bottom)).toBe(true);
   expect(await findSquirclePaint()).toEqual([]);
   const height = code.getBoundingClientRect().height;
   const lower = Math.floor(height);
