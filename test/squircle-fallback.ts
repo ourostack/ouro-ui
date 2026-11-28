@@ -10,7 +10,10 @@ export function forceSquircleFallback(): () => void {
   const override = document.createElement("style");
   override.textContent = "*, *::before, *::after { corner-shape: round !important; }";
   document.head.append(override);
+  let restored = false;
   return () => {
+    if (restored) return;
+    restored = true;
     override.remove();
     for (const { element, text } of styles) element.textContent = text;
   };
