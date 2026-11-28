@@ -2397,35 +2397,59 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // growing band each time rows already drawn correct the overscan's reach (ourostack/ouro-ui#3753).
   const everOut = useRef(new Set<string>());
   const budget = useRef(0);
-  const dripping = useRef<{ frame: number; timer?: ReturnType<typeof setTimeout> } | null>(null);
+  type Drip = { frame: number; timer?: ReturnType<typeof setTimeout>; after: number | undefined; waiting?: boolean; again?: boolean };
+  const dripping = useRef<Drip | null>(null);
   // The band the last sync set, until React draws it. A frame that syncs before then reads the DOM without that band's rows,
   // so it would spend another chunk on rows it takes for ordinary ones: it waits for the commit instead.
   const setting = useRef<string | null>(null);
   useLayoutEffect(() => {
-    // Stryker disable next-line ConditionalExpression: a commit of another band also draws the rows the sync stopped waiting for, since a band computed after the sync keeps them, so clearing there draws the same frames.
-    if (band?.id === setting.current) setting.current = null;
+    if (band?.id === setting.current) {
+      setting.current = null;
+      const pending = dripping.current;
+      if (pending?.waiting) {
+        dripping.current = null;
+        if (pending.again) drip(performance.now());
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- drip reads only refs; this runs when the band commits.
   }, [band]);
-  const drip = () => {
-    // Keep one request across both the frame and task, so a second cannot spend the same chunk.
-    if (dripping.current !== null) return;
-    const pending: { frame: number; timer?: ReturnType<typeof setTimeout> } = { frame: 0 };
+  const drip = (after?: number) => {
+    // Keep one request through its frame, task and commit, so a second cannot spend the same chunk.
+    if (dripping.current !== null) {
+      if (dripping.current.waiting) dripping.current.again = true;
+      return;
+    }
+    const pending: Drip = { frame: 0, after };
     dripping.current = pending;
-    pending.frame = requestAnimationFrame(() => {
+    const frame = (time: number) => {
       // If the previous band has not committed in this frame, its commit will ask for a new frame.
       if (setting.current !== null) {
         dripping.current = null;
         return;
       }
+      // A late frame callback can have started before the preceding commit.
+      if (pending.after !== undefined && time <= pending.after) {
+        pending.frame = requestAnimationFrame(frame);
+        return;
+      }
       pending.timer = setTimeout(() => {
-        dripping.current = null;
         // Another sync may have set a band between this frame and task.
-        if (setting.current !== null) return;
+        if (setting.current !== null) {
+          dripping.current = null;
+          return;
+        }
+        pending.waiting = true;
         budget.current = OLDER_CHUNK;
         // Stryker disable next-line BooleanLiteral: measuring here finds the heights the commit before it measured, and changes nothing.
         windowSync.current!(true);
         budget.current = 0;
+        if (dripping.current === pending && setting.current === null) {
+          dripping.current = null;
+          if (pending.again) drip();
+        }
       });
-    });
+    };
+    pending.frame = requestAnimationFrame(frame);
   };
   // The reader's own scrolling: when they last gave input, whether a scroll of theirs is going on, and whether they hold the
   // scrollbar. A scroll made by code (find in page, a screen reader, a test tool, the app) is none of these.
