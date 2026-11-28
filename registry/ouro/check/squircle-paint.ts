@@ -674,6 +674,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             for (const corner of corners) { corner.x *= factor; corner.y *= factor; }
             return { rect, width, height, corners };
           });
+          const diagnostics: unknown[] = [];
           for (let attempt = 0; attempt < 2; attempt++) {
             const captureSolo = async () => {
               // Compare with the surface alone to separate its own shadow or outline from another layer's paint.
@@ -977,21 +978,42 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               }
             }
             let changed = false;
+            const before = differs;
+            let after: typeof differs = null;
+            let restored: string;
             // Restored backdrop-filter layers can still show the masked frame until the compositor catches up.
             await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             if (differs) {
-              const restored = await capture(clip);
+              restored = await capture(clip);
               differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects);
               changed = !differs;
             } else {
-              const restored = await capture(clip);
+              restored = await capture(clip);
               if (restored !== actual) {
-                changed = (await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, restored)) !== null;
+                after = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, restored);
+                changed = after !== null;
               }
+            }
+            const hit = before ?? after;
+            if (changed && hit) {
+              const images = await Promise.all([actual, masked, hidden, solo, restored].map((image) => image ? pixels(image) : null));
+              const read = (image: (typeof images)[number]) => {
+                if (!image) return null;
+                const x = Math.max(0, Math.min(image.width - 1, Math.floor((r.left + hit.x - clip.x) * image.width / clip.width)));
+                const y = Math.max(0, Math.min(image.height - 1, Math.floor((r.top + hit.y - clip.y) * image.height / clip.height)));
+                const offset = (y * image.width + x) * 4;
+                return [...image.data.slice(offset, offset + 4)];
+              };
+              const computed = getComputedStyle(el);
+              diagnostics.push({
+                attempt, hit, clip, rect: { x: r.x, y: r.y, width: r.width, height: r.height },
+                colors: images.map(read), background: computed.backgroundColor, shadow: computed.boxShadow,
+                backdrop: computed.backdropFilter, clipPath: computed.clipPath, shape: computed.getPropertyValue("corner-shape"),
+              });
             }
             if (differs) { found = differs; break; }
             if (!changed) break;
-            if (attempt === 1) throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
+            if (attempt === 1) throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}: ${JSON.stringify(diagnostics)}`);
           }
           if (found) break;
         }
