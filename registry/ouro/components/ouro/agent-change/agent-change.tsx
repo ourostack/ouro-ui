@@ -201,8 +201,8 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     className,
     process.env.NODE_ENV !== "production"
       ? "style the pane around <AgentChange>; className is for layout"
-      // Stryker disable next-line StringLiteral: appearance checks ignore the hint in production.
-      : "",
+      : // Stryker disable next-line StringLiteral: appearance checks ignore the hint in production.
+        "",
   );
   const identity = change === null
     ? undefined
@@ -239,8 +239,9 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
         if (queue.current === state && state.current === null) scrollNext(state);
       });
     };
-    // Stryker disable next-line ArrayDeclaration: a constant dependency never changes, like [].
-  }, []);
+  },
+  // Stryker disable next-line ArrayDeclaration: a constant dependency never changes, like [].
+  []);
   const completeTarget = useCallback((target: HTMLElement, current: symbol) => {
     const state = queue.current!;
     if (state.token !== current || state.current !== target) return;
@@ -248,8 +249,9 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     state.completed.add(target);
     state.current = null;
     scrollNext(state);
-    // Stryker disable next-line ArrayDeclaration: a constant dependency never changes, like [].
-  }, []);
+  },
+  // Stryker disable next-line ArrayDeclaration: a constant dependency never changes, like [].
+  []);
   const hasReplay = change !== null && change.kind !== "proposed";
   useEffect(() => {
     if (!hasReplay) return;
@@ -265,8 +267,8 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
       "an active change needs onDismiss",
       process.env.NODE_ENV !== "production"
         ? "<AgentChange change={change} onDismiss={() => setChange(null)}>"
-        // Stryker disable next-line StringLiteral: devThrow ignores its fix in production.
-        : "",
+        : // Stryker disable next-line StringLiteral: devThrow ignores its fix in production.
+          "",
     );
   }
   if (change?.kind === "proposed" && typeof change.reason !== "string") {
@@ -275,8 +277,8 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
       "a proposed change needs a reason",
       process.env.NODE_ENV !== "production"
         ? 'change={{ kind: "proposed", summary: "...", by: "...", reason: "..." }}'
-        // Stryker disable next-line StringLiteral: devThrow ignores its fix in production.
-        : "",
+        : // Stryker disable next-line StringLiteral: devThrow ignores its fix in production.
+          "",
     );
   }
   return (

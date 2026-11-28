@@ -334,6 +334,20 @@ describe("AgentChange", () => {
     }
   });
 
+  it("does not let a removed target finish a replacement receipt later", async () => {
+    const view = await render(<Pane change={receipt} />);
+    const deferred: VoidFunction[] = [];
+    vi.spyOn(window, "queueMicrotask").mockImplementation((callback) => { deferred.push(callback); });
+    const replacement = { ...receipt, id: "change-2", summary: "Changed the setting again" };
+    await view.rerender(<Pane change={replacement} />);
+    expect(deferred.length).toBeGreaterThan(0);
+    await act(() => observers[1]!.reveal());
+    await expect.poll(() => view.host.textContent).toContain(replacement.summary);
+    await act(() => deferred.splice(0).forEach((callback) => callback()));
+    expect(view.host.textContent).toContain(replacement.summary);
+    expect(view.host.textContent).not.toContain("Showing change");
+  });
+
   it("keeps the attribution separator with its first word while long names can wrap", async () => {
     const view = await render(<Pane change={{ ...receipt, by: "Your agent with a long name" }} />);
     const detail = view.host.querySelector<HTMLElement>(".text-muted-foreground")!;
@@ -453,6 +467,27 @@ describe("AgentChange", () => {
     expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalledTimes(1);
     await act(() => first.reveal());
     await expect.poll(() => third.target).toBeDefined();
+  });
+
+  it("does not scroll a returning target ahead of the current reduced-motion target", async () => {
+    const pane = (firstName: string) => (
+      <OuroProvider motion="reduced">
+        <AgentChange change={{ ...receipt, targets: ["one", "two"] }} onDismiss={() => {}}>
+          <AgentChangeTarget name={firstName} before={false} after={true}>{(value) => <span data-testid="one">{String(value)}</span>}</AgentChangeTarget>
+          <AgentChangeTarget name="two" before={false} after={true}>{(value) => <span data-testid="two">{String(value)}</span>}</AgentChangeTarget>
+        </AgentChange>
+      </OuroProvider>
+    );
+    const view = await render(pane("one"));
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    expect(scroll).toHaveBeenCalledTimes(1);
+    await view.rerender(pane("other"));
+    await expect.poll(() => scroll.mock.calls.length).toBe(2);
+    const current = scroll.mock.contexts[1];
+    if (!(current instanceof Element)) throw new Error("the current scroll has no target element");
+    expect(current.contains(view.host.querySelector('[data-testid="two"]'))).toBe(true);
+    await view.rerender(pane("one"));
+    expect(scroll).toHaveBeenCalledTimes(2);
   });
 
   it("does not advance past the next setting when a removed setting's highlight finishes", async () => {
@@ -1229,6 +1264,21 @@ describe("AgentChange", () => {
     expect(view.host.querySelector('[data-ouro-part="highlight"]')).toBeNull();
     expect(observers).toHaveLength(0);
     expect(dismissed).not.toHaveBeenCalled();
+  });
+
+  it("does not dismiss a stale proposal again when an unrelated target changes", async () => {
+    const dismissed = vi.fn();
+    const pane = (selected: boolean, unrelated: boolean) => (
+      <AgentChange change={proposal} onDismiss={dismissed}>
+        <AgentChangeTarget name="agent-chat" before={false} after={selected}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>
+        <AgentChangeTarget name="other" before={false} after={unrelated}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>
+      </AgentChange>
+    );
+    const view = await render(pane(false, false));
+    await view.rerender(pane(true, false));
+    await expect.poll(() => dismissed).toHaveBeenCalledTimes(1);
+    await view.rerender(pane(true, true));
+    expect(dismissed).toHaveBeenCalledTimes(1);
   });
 
   it.each([
