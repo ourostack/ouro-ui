@@ -336,9 +336,10 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
   /** The rows a press stopped on their way to rest: they go on if the press is only a tap. */
   const caught = useRef<Array<{ row: HTMLElement; value: number; dropped: boolean }>>([]);
   /**
-   * The row whose handle takes focus back after a move, once the move has painted: focusing it in
-   * the move's own commit would lay out the page there, and set a closing menu checking what in it
-   * can still take focus. It comes back from the handle's menu while the menu closes, or from the
+   * The row whose handle takes focus back after a move, in the microtask after the move's commit, so
+   * before any frame and before the menu's close transition can end: focusing it in the commit itself
+   * would lay out the page there, and set a closing menu checking what in it can still take focus.
+   * It comes back from the handle's menu while the menu closes, or from the
    * page when the move dropped it, and only while no other menu of the list has opened since, so a
    * press that has moved on keeps its focus.
    *
@@ -355,13 +356,11 @@ export function Reorderable(props: ReorderableProps): JSX.Element {
     if (id === null) return;
     refocus.current = null;
     const handle = listRef.current!.children[order.indexOf(id)]!.querySelector("button")!;
-    requestAnimationFrame(() => {
-      setTimeout(() => {
-        const active = document.activeElement as Element;
-        // Stryker disable next-line ConditionalExpression,EqualityOperator: focus is on the page here only in a browser that blurs a row React moves (Firefox); Chromium and WebKit, which the tests run in, keep it on the handle.
-        const dropped = active === document.body;
-        if (openMenu.current === null && (dropped || active.closest('[data-ouro="menu"]') !== null)) handle.focus();
-      });
+    queueMicrotask(() => {
+      const active = document.activeElement as Element;
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: focus is on the page here only in a browser that blurs a row React moves (Firefox); Chromium and WebKit, which the tests run in, keep it on the handle.
+      const dropped = active === document.body;
+      if (openMenu.current === null && (dropped || active.closest('[data-ouro="menu"]') !== null)) handle.focus();
     });
   });
 
