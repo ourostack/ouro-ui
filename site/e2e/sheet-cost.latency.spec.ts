@@ -1,0 +1,58 @@
+import { test, type Page } from "@playwright/test";
+import { LATENCY } from "./latency";
+
+// Probe for #4148, never merged: what in the shown sheet costs the press frame its forced style and layout. Each
+// variant hides one subtree with CSS, then presses Menu 12 times on a throttled phone and prints each press's
+// duration and the long animation frame's forced style and layout time.
+const PHONE = { width: 390, height: 844 };
+const VARIANTS: Record<string, string> = {
+  baseline: "",
+  nav: "[role='dialog'] nav{display:none!important}",
+  search: "[role='dialog'] input,[role='dialog'] [role='search'],[role='dialog'] [role='combobox']{display:none!important}",
+  backdrop: "[data-ouro-part='backdrop'],[data-ouro='sheet'] ~ *{display:none!important}",
+  blur: "*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}",
+  shadow: "*{box-shadow:none!important}",
+};
+
+async function run(page: Page, css: string) {
+  await page.setViewportSize(PHONE);
+  await page.goto("docs/button/");
+  await page.locator('[data-ouro="sheet"][hidden]').waitFor({ state: "attached" });
+  if (css) await page.addStyleTag({ content: css });
+  await page.evaluate(() => {
+    const store: { dur: number; forced: number }[] = [];
+    (window as unknown as { __p: typeof store }).__p = store;
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries() as PerformanceEventTiming[]) if (e.interactionId) store.push({ dur: e.duration, forced: 0 });
+    }).observe({ type: "event", durationThreshold: 16 } as PerformanceObserverInit);
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries() as unknown as { scripts: { forcedStyleAndLayoutDuration: number }[] }[]) {
+        const forced = e.scripts.reduce((a, s) => a + s.forcedStyleAndLayoutDuration, 0);
+        if (store.length) store[store.length - 1]!.forced = Math.max(store[store.length - 1]!.forced, forced);
+      }
+    }).observe({ type: "long-animation-frame", buffered: false });
+  });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: LATENCY.throttle });
+  const menu = page.getByRole("banner").getByRole("button", { name: "Menu", exact: true });
+  for (let i = 0; i < 12; i++) {
+    await menu.click();
+    await page.locator("[role='dialog']").first().waitFor();
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50)))));
+    await page.keyboard.press("Escape");
+    await page.locator("[role='dialog']").waitFor({ state: "detached" });
+  }
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  return page.evaluate(() => (window as unknown as { __p: { dur: number; forced: number }[] }).__p);
+}
+
+test.describe("sheet cost probe", () => {
+  test.skip(({ browserName }) => browserName !== "chromium", "CPU throttling is a Chromium DevTools feature");
+  for (const [name, css] of Object.entries(VARIANTS)) {
+    test(`sheet cost probe: ${name}`, async ({ page }) => {
+      const rows = await run(page, css);
+      const med = (k: "dur" | "forced") => [...rows.map((r) => r[k])].sort((a, b) => a - b)[Math.floor(rows.length / 2)];
+      console.log(`SHEETCOST ${name}: n=${rows.length} medianPress=${med("dur")} medianForced=${med("forced")} press=${rows.map((r) => r.dur).join(",")} forced=${rows.map((r) => r.forced.toFixed(1)).join(",")}`);
+    });
+  }
+});
