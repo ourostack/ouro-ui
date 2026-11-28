@@ -408,7 +408,7 @@ function withBareChildren(content: Element, messages: readonly Element[]): Eleme
   return [...messages, ...bare].sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
 }
 
-/** When a child of the list was sent, from its `dateTime`, or null when it has none the browser reads. */
+/** When a child of the list was sent, read from its `dateTime`; null if the browser can't read it. */
 function sentAt(child: ReactNode): Date | null {
   if (!isValidElement<{ dateTime?: unknown }>(child) || typeof child.props.dateTime !== "string") return null;
   const date = new Date(child.props.dateTime);
@@ -417,8 +417,8 @@ function sentAt(child: ReactNode): Date | null {
 
 /**
  * The day-and-time divider drawn before the child at `index`, or null: before the first child with a time, one that comes
- * `gap` minutes or more after the one before with a time, and one on another day than it. Only the children drawn are read,
- * each against the one before it, so a long conversation pays for its view alone.
+ * `gap` minutes or more after the one before with a time, and one on another day than it. It reads the drawn children,
+ * against the one before, so a long conversation pays for its view alone.
  */
 function dividerBefore(all: readonly ReactNode[], index: number, gap: number): JSX.Element | null {
   const date = sentAt(all[index]);
@@ -428,9 +428,9 @@ function dividerBefore(all: readonly ReactNode[], index: number, gap: number): J
   if (previous !== null && date.getTime() - previous.getTime() < gap * 60_000 && date.toDateString() === previous.toDateString()) return null;
   const { day, time } = dividerLabel(date, new Date());
   return (
-    <div data-ouro-message-list-divider="" className="-mb-2 pt-2 text-center text-xs text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
+    <div data-ouro-message-list-divider="" data-slot="message-list-divider" className="-mb-2 pt-2 text-center text-xs text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
       <time dateTime={(all[index] as { props: { dateTime: string } }).props.dateTime}>
-        <span data-ouro-message-list-divider-day="" className="font-semibold">
+        <span data-ouro-message-list-divider-day="" data-slot="message-list-divider-day" className="font-semibold">
           {day}
         </span>{" "}
         {time}

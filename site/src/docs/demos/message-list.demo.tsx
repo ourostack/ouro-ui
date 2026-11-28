@@ -29,7 +29,7 @@ export default function MessageListDemo(): JSX.Element {
     () => true,
     () => false,
   );
-  return hydrated ? <Conversation /> : <div className="h-[calc(18rem+0.75rem+2.75rem)]" />;
+  return hydrated ? <Conversation /> : <div style={{ height: "calc(18rem + 0.75rem + 2.75rem)" }} />;
 }
 
 function Conversation(): JSX.Element {
