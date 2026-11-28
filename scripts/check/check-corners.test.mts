@@ -624,6 +624,34 @@ test("squircle-paint separates a detached divider from an unpainted focus wrappe
   }
 });
 
+test("squircle-paint distinguishes a wrapped underline from square highlight fill", async () => {
+  const generated = await styles(`
+    body { margin: 0; background: white; }
+    .line { position: absolute; left: 54px; top: 128px; width: 238.03125px; font: 16px/24px Arial, sans-serif; }
+    .mark { box-decoration-break: clone; border-radius: 2px; color: #333; -webkit-text-fill-color: transparent;
+      background: rgba(0,102,204,.1); text-decoration: underline dotted #0066cc 2px; text-underline-offset: 4px; }
+  `);
+  const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 3 });
+    await bindCapture(tab);
+    try {
+      await tab.setContent(`<style>${css}</style><div class="line"><span class="mark">Blue bird follows a winding path past the garden gate today.</span></div>`);
+      assert.equal(await tab.locator(".mark").evaluate((mark) => mark.getClientRects().length), 2);
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()}: a wrapped underline is not square fill`);
+      await tab.locator(".mark").evaluate((mark: HTMLElement) => {
+        mark.style.clipPath = "none";
+        mark.style.backgroundColor = "#b44939";
+        for (const corner of ["tl", "tr", "br", "bl"]) mark.style.setProperty(`--sq-${corner}`, "8px");
+      });
+      assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /span\.mark/, `${engine.name()}: square fill remains detectable`);
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
 test("squircle-paint does not treat an inherited fallback token as a square child's corner", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch({ headless: true });
