@@ -125,10 +125,30 @@ it("judges a one-sided border only at its adjacent corners", () => {
 });
 
 it("compares painted corners against the actual browser pixels", async () => {
+  delete state.__ouroCheckRef;
   render('<div id="surface" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"><div style="position:absolute;inset:0;background:#f40"></div></div>');
   const issues = await findSquirclePaint();
   expect(issues.map((issue) => issue.element)).toContain("div#surface");
   expect(issues.find((issue) => issue.element === "div#surface")?.detail).toContain("top left");
+  expect(state.__ouroCheckRef).toBeGreaterThan(0);
+}, paintTimeout);
+
+it("keeps an independently zoomed sibling out of a surface's paint", async () => {
+  const root = render(`<div style="position:relative;width:160px;height:120px">
+    <div class="surface" style="position:absolute;inset:0;background:#eef4fa;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"></div>
+    <div class="other" style="position:absolute;left:0;top:0;width:12px;height:12px;zoom:2;background:#b44939"></div>
+  </div>`);
+  const other = root.querySelector<HTMLElement>(".other")!;
+  const capture = state.__ouroPaintCapture!;
+  let captures = 0;
+  state.__ouroPaintCapture = (clip) => {
+    captures++;
+    return capture(clip);
+  };
+  expect(parseFloat(getComputedStyle(other).width)).toBe(12);
+  expect(other.getBoundingClientRect().width).toBe(24);
+  expect(await findSquirclePaint()).toEqual([]);
+  expect(captures).toBeGreaterThan(0);
 }, paintTimeout);
 
 it("releases decoded captures when their 2D context is unavailable", async () => {
