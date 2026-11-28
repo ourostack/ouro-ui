@@ -3271,6 +3271,14 @@ test("a job whose container image could not be pulled is retried once, and never
   assert.equal(judgeOwnRun({ run: runs([pulled])[0], ids: ["install"], entries: [] }).explained, false);
 });
 
+test("Quarantine retry judges every run with main's own script and list, never the code of the run it reads", () => {
+  // A pull request's CI run names its head commit. Checking that out ran the branch's old copy of
+  // quarantine.mjs, so a branch cut before a fix to it kept failing this workflow until it took in main.
+  const text = workflow("quarantine-retry.yml");
+  assert.doesNotMatch(text, /^\s*ref:/m);
+  assert.doesNotMatch(text, /workflow_run\.head_sha/);
+});
+
 test("Release and its rehearsal retry once only a failure of quarantined tests with open issues, and any other failure stops them", () => {
   const ciYml = workflow("ci.yml");
   // The name GitHub gave install-latest's unnamed test step in run 41270773113.
