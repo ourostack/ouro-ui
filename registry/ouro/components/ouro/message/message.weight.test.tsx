@@ -25,7 +25,7 @@ const variants: { variant: string; message: ReactElement; inList?: true; element
   { variant: "a text message", message: <Message role="assistant" variant="chat" name="Ana">Hello there</Message>, elements: 9, components: 2 },
   { variant: "a text message with its time", message: <Message role="assistant" variant="chat" name="Ana" time="9:41 AM">Hello there</Message>, elements: 11, components: 2 },
   { variant: "the user's own message", message: <Message role="user" variant="chat" name="You" time="9:41 AM">Hello there</Message>, elements: 7, components: 1 },
-  { variant: "a continued message", message: <Message role="assistant" variant="chat" name="Ana" time="9:41 AM" continued>Hello there</Message>, elements: 9, components: 1 },
+  { variant: "a continued message", message: <Message role="assistant" variant="chat" name="Ana" time="9:41 AM" continued>Hello there</Message>, elements: 8, components: 1 },
   {
     variant: "a message with its author's presence",
     message: <Message role="assistant" variant="chat" name="Ana" presence="available" presenceLabel="Available">Hello there</Message>,
