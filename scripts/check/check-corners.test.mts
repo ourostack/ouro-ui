@@ -617,7 +617,77 @@ test("squircle-paint separates a detached divider from an unpainted focus wrappe
         surface.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:-12px;top:-12px;width:8px;height:8px;background:#b44939"></div>');
       });
       assert.equal((await tab.evaluate(findSquirclePaint)).length, 1, `${engine.name()}: a distant square layer remains detectable`);
-      assert.equal(await tab.locator("[data-ouro-paint-divider]").count(), 0, `${engine.name()}: temporary markers are removed`);
+      assert.equal(await tab.locator("[data-ouro-paint-line]").count(), 0, `${engine.name()}: temporary markers are removed`);
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("squircle-paint distinguishes a wrapped underline from square highlight fill", async () => {
+  const generated = await styles(`
+    body { margin: 0; background: white; }
+    .line { position: absolute; left: 54px; top: 128px; width: 238.03125px; font: 16px/24px Arial, sans-serif; }
+    .mark { box-decoration-break: clone; border-radius: 2px; color: #333; -webkit-text-fill-color: transparent;
+      background: rgba(0,102,204,.1); text-decoration: underline dotted #0066cc 2px; text-underline-offset: 4px; }
+  `);
+  const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 3 });
+    await bindCapture(tab);
+    try {
+      await tab.setContent(`<style>${css}</style><div class="line"><span class="mark">Blue bird follows a winding path past the garden gate today.</span></div>`);
+      assert.equal(await tab.locator(".mark").evaluate((mark) => mark.getClientRects().length), 2);
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()}: a wrapped underline is not square fill`);
+      await tab.locator(".mark").evaluate((mark: HTMLElement) => {
+        mark.style.clipPath = "none";
+        mark.style.backgroundColor = "#b44939";
+        for (const corner of ["tl", "tr", "br", "bl"]) mark.style.setProperty(`--sq-${corner}`, "8px");
+      });
+      assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /span\.mark/, `${engine.name()}: square fill remains detectable`);
+      await tab.locator(".mark").evaluate((mark: HTMLElement) => {
+        mark.style.backgroundColor = "rgba(0,102,204,.1)";
+        mark.style.borderRadius = "4.344px";
+        mark.style.textDecorationStyle = "solid";
+        mark.style.textDecorationColor = "#b44939";
+        mark.style.textUnderlineOffset = "0px";
+      });
+      assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /span\.mark/, `${engine.name()}: an underline crossing the curve is paint on the corner`);
+      await tab.locator(".mark").evaluate((mark: HTMLElement) => { mark.style.textDecorationLine = "none"; });
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()}: removing the crossing underline clears the finding`);
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("squircle-paint separates an ancestor's detached underline from a wrapped surface", async () => {
+  const generated = await styles(`
+    body { margin: 0; background: white; }
+    .line { position: absolute; left: 54px; top: 128px; width: 238.03125px; font: 16px/24px Arial, sans-serif; }
+    .mark { box-decoration-break: clone; border-radius: 2px; color: #333; -webkit-text-fill-color: transparent; background: rgba(0,102,204,.1); }
+  `);
+  const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 3 });
+    await bindCapture(tab);
+    try {
+      await tab.setContent(`<style>${css}</style><div class="line"><span class="outer" style="text-decoration: underline dotted #0066cc 2px !important; text-underline-offset: 4px"><span class="mark">Blue bird follows a winding path past the garden gate today.</span></span></div>`);
+      const outer = tab.locator(".outer");
+      const original = await outer.getAttribute("style");
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()}: a detached ancestor underline is not square fill`);
+      assert.equal(await outer.getAttribute("style"), original, `${engine.name()}: restores the ancestor's important inline decoration`);
+      await outer.evaluate((element: HTMLElement) => { element.style.textUnderlineOffset = "0px"; });
+      await tab.locator(".mark").evaluate((mark: HTMLElement) => {
+        mark.style.clipPath = "none";
+        mark.style.borderRadius = "4.344px";
+        for (const corner of ["tl", "tr", "br", "bl"]) mark.style.setProperty(`--sq-${corner}`, "8px");
+      });
+      assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /span\.mark/, `${engine.name()}: an ancestor underline crossing the curve is paint on the corner`);
+      await outer.evaluate((element: HTMLElement) => { element.style.setProperty("text-decoration-line", "none", "important"); });
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()}: removing the crossing underline clears the finding`);
     } finally {
       await browser.close();
     }
@@ -663,9 +733,9 @@ test("squircle-paint treats wrapped inline fragments as separate painted boxes",
       @font-face { font-family: FixtureMono; src: url(data:font/woff2;base64,${font}); font-weight: 100 900; }
       body { margin: 0; background: white; }
       .line { position: absolute; left: 424px; top: 1202.453125px; width: 723px; font: 16px/21px sans-serif; }
-      .prefix { display: inline-block; width: 590px; }
+      .prefix { display: inline-block; width: 550px; }
       a { color: #1d1d1f; text-decoration: underline; text-decoration-color: #1d1d1f66; text-decoration-thickness: 1px; text-underline-offset: 4px; }
-      code { font: 14px/20px FixtureMono; background: #f5f5f7; border-radius: 4.806px; corner-shape: squircle; padding: 0.1em 0.3em; overflow-wrap: break-word; }
+      code { font: 14px/20px FixtureMono, monospace; background: #f5f5f7; border-radius: 4.806px; corner-shape: squircle; padding: 0.1em 0.3em; overflow-wrap: break-word; }
     </style><div class="line"><span class="prefix"></span><a href="#example"><code><span>example/</span><span>parts/<wbr></span><span>documents/<wbr></span><span>AnotherInput.tsx</span></code></a></div>`);
     await tab.evaluate(() => document.fonts.ready);
     const rects = await tab.locator("code").evaluate((el) => [...el.getClientRects()].map((rect) => rect.toJSON()));
@@ -702,7 +772,7 @@ test("squircle-paint accepts native antialiasing on a wrapped inline surface", a
       @font-face { font-family: FixtureMono; src: url(data:font/woff2;base64,${font}); font-weight: 100 900; }
       body { margin: 0; background: #000; }
       .line { position: absolute; left: 1086.4375px; top: 1320px; width: 180px; font: 15.75px/27px FixtureMono, monospace; }
-      code { font-family: FixtureMono, monospace; font-size-adjust: .46; background: #1c1c1e; color: #f5f5f7; border-radius: 5.40675px;
+      code { font: inherit; font-size-adjust: .46; background: #1c1c1e; color: #f5f5f7; border-radius: 5.40675px;
         corner-shape: squircle; padding: .1em .3em; }
     </style><div class="line"><code>aaaaaaaa aaaaaa[] | (aaaaaa &amp; { 'Aaa aa aaaaa: aaaa={["aaa", "a"]}': aaaaa })</code></div>`);
     await tab.evaluate(async () => {
