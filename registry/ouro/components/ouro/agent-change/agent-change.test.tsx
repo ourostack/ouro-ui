@@ -476,6 +476,7 @@ describe("AgentChange", () => {
       animation.finish();
       await act(async () => { await Promise.resolve(); });
       expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalledTimes(2);
+      expect(observers[1]!.observations).toBe(1);
       expect(view.host.querySelector('[data-testid="three"]')!.textContent).toBe("false");
       await act(() => observers[1]!.reveal());
       await expect.poll(() => vi.mocked(Element.prototype.scrollIntoView).mock.calls.length).toBe(3);
