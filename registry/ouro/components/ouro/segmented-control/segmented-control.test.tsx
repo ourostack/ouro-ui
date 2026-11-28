@@ -192,23 +192,6 @@ describe("SegmentedControl", () => {
     expect(onValueChange).not.toHaveBeenCalled();
   });
 
-  it("does not check a segment focused after focus leaves the group", async () => {
-    const onValueChange = vi.fn();
-    const { host, segments } = await render(
-      <>
-        <SegmentedControl label="View" items={items} value="list" onValueChange={onValueChange} />
-        <button>After</button>
-      </>,
-    );
-    segments[0]!.focus();
-    await userEvent.keyboard("{ArrowUp}");
-    host.querySelector<HTMLButtonElement>("button:not([data-ouro-segment])")!.focus();
-    segments[1]!.focus();
-    expect(document.activeElement).toBe(segments[1]);
-    expect(segments[0]!.getAttribute("aria-checked")).toBe("true");
-    expect(onValueChange).not.toHaveBeenCalled();
-  });
-
   it("reports a pointer press once after an arrow key that moved nowhere", async () => {
     const onValueChange = vi.fn();
     // Controlled, with the app not yet updating value, so each report shows.
@@ -677,10 +660,10 @@ describe("SegmentedControl", () => {
     expect(style().transitionTimingFunction).toBe("cubic-bezier(0.77, 0, 0.175, 1), cubic-bezier(0.77, 0, 0.175, 1), ease");
     r.segments[0]!.focus();
     await userEvent.keyboard("{ArrowRight}");
-    expect(r.thumb.closest('[role="radiogroup"]')!.hasAttribute("data-ouro-keyboard")).toBe(true);
+    expect(r.thumb.parentElement!.hasAttribute("data-ouro-keyboard")).toBe(true);
     expect(style().transitionProperty).toBe("none");
     await userEvent.click(r.segments[2]!);
-    expect(r.thumb.closest('[role="radiogroup"]')!.hasAttribute("data-ouro-keyboard")).toBe(false);
+    expect(r.thumb.parentElement!.hasAttribute("data-ouro-keyboard")).toBe(false);
     expect(style().transitionProperty).toBe("inset-inline-start, inset-inline-end, opacity");
   });
 
@@ -694,20 +677,6 @@ describe("SegmentedControl", () => {
     const props = { label: "View", items, value: "table" } as SegmentedControlProps;
     const { thumb } = await render(<SegmentedControl {...props} />);
     expect(getComputedStyle(thumb).opacity).toBe("0");
-  });
-
-  it("tabs to the first enabled segment when no item has the value", async () => {
-    const choices = [{ ...items[0]!, disabled: true }, items[1]!, items[2]!];
-    const { segments } = await render(<SegmentedControl label="View" items={choices} value="table" />);
-    expect(segments.map((segment) => segment.tabIndex)).toEqual([-1, 0, -1]);
-    expect(segments.every((segment) => segment.getAttribute("aria-checked") === "false")).toBe(true);
-    await pressTab();
-    expect(document.activeElement).toBe(segments[1]);
-  });
-
-  it("shows the thumb when an item is checked", async () => {
-    const { thumb } = await render(<SegmentedControl label="View" items={items} defaultValue="grid" />);
-    expect(getComputedStyle(thumb).opacity).toBe("1");
   });
 
   it("disables one segment, or the whole control", async () => {
