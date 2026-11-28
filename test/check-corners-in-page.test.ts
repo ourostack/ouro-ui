@@ -163,6 +163,30 @@ it("keeps an independently zoomed sibling out of a surface's paint", async () =>
   expect(captures).toBeGreaterThan(0);
 }, paintTimeout);
 
+it("releases decoded captures when their 2D context is unavailable", async () => {
+  render('<div style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"><div style="position:absolute;inset:0;background:#f40"></div></div>');
+  const canvases: HTMLCanvasElement[] = [];
+  const decoding = vi.spyOn(window, "createImageBitmap");
+  const closing = vi.spyOn(ImageBitmap.prototype, "close");
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  const contexts = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement, ...args) {
+    if (decoding.mock.calls.length === 0) return getContext.apply(this, args);
+    canvases.push(this);
+    return null;
+  });
+  try {
+    await expect(findSquirclePaint()).rejects.toThrow("squircle-paint needs a 2D context to decode its PNG captures");
+    await Promise.all(decoding.mock.results.filter(result => result.type === "return").map(result => result.value));
+    expect(canvases.length).toBeGreaterThan(0);
+    expect(closing).toHaveBeenCalledTimes(canvases.length);
+    expect(canvases.every(canvas => canvas.width === 0 && canvas.height === 0)).toBe(true);
+  } finally {
+    contexts.mockRestore();
+    closing.mockRestore();
+    decoding.mockRestore();
+  }
+}, paintTimeout);
+
 it("finds a square layer when the first capture still shows the previous frame", async () => {
   const root = render('<div id="surface" style="position:relative;width:160px;height:120px;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"><div style="position:absolute;inset:0;background:#f40"></div></div>');
   const child = root.querySelector<HTMLElement>("#surface > div")!;
@@ -833,6 +857,8 @@ it("reads the visible corner of an independently painted inverse cutout", () => 
   expect(findCornerIssues()).toEqual([]);
   cutout.style.clipPath = `path(evenodd, "${box} M 0 28 A 28 28 0 0 1 28 0 H 152 V 112 H 0 Z")`;
   expect(findCornerIssues().map((issue) => issue.detail)).toContainEqual(expect.stringContaining("cutout does not match"));
+  root.style.left = "-20px";
+  expect(findCornerIssues().length).toBeGreaterThan(0);
 });
 
 it("does not discard a mismatched cutout behind a smaller transparent clip", () => {
@@ -1395,7 +1421,7 @@ it("skips a fixed painted corner entirely outside the viewport", async () => {
 }, paintTimeout);
 
 it("does not mistake the next line of a wrapped inline surface for corner paint", async () => {
-  const root = render('<div style="width:220px;font:16px/24px monospace"><span style="display:inline-block;width:165px"></span><code id="inline" style="background:#dde4ed;border-radius:8px;corner-shape:squircle;--sq-tl:8px;--sq-tr:8px;--sq-br:8px;--sq-bl:8px"><span>one/</span><wbr><span>several-more-words</span></code></div>');
+  const root = render('<div style="width:220px;font:16px/24px monospace"><span style="display:inline-block;width:165px"></span><code id="inline" style="background:#dde4ed;border-radius:8px;corner-shape:squircle;--sq-tl:8px;--sq-tr:8px;--sq-br:8px;--sq-bl:8px"><span>one/</span><wbr><span>several-more-words</span></code><span style="position:absolute;left:300px;top:0;width:8px;height:8px"></span></div>');
   const fragments = root.querySelector("#inline")!.getClientRects();
   expect(fragments.length).toBeGreaterThan(1);
   expect(fragments[0]!.left).toBeGreaterThan(fragments[fragments.length - 1]!.left);
@@ -1704,6 +1730,43 @@ it("keeps a separate round badge distinct from square paint on it", async () => 
   expect(await findSquirclePaint()).toEqual([]);
   root.querySelector(".badge")!.insertAdjacentHTML("beforeend", '<span style="position:absolute;right:-4px;top:-4px;width:8px;height:8px;background:#d11"></span>');
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
+}, paintTimeout);
+
+it("attributes a filtered notched SVG badge without hiding square paint or changing masks", async () => {
+  delete state.__ouroCheckRef;
+  const root = render(`<style>
+    .filtered-probe { position:relative;width:80px;height:80px;filter:blur(4px) }
+    .filtered-probe .frame { position:absolute;left:20px;top:20px;width:32px;height:32px;border-radius:44%;corner-shape:squircle }
+    .filtered-probe .surface { position:absolute;inset:0;border-radius:inherit;corner-shape:inherit;background:#dce5ef;
+      clip-path:shape(nonzero from 0 0,hline to 100%,vline to 100%,hline to 0,close,
+        move to calc(100% + 3.6px) calc(100% - 2.5px),arc to calc(100% - 8.6px) calc(100% - 2.5px) of 6.1px,
+        arc to calc(100% + 3.6px) calc(100% - 2.5px) of 6.1px,close) }
+    .filtered-probe .badge { position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:50%;corner-shape:round;pointer-events:none }
+    .filtered-probe svg { display:block;width:100%;height:100%;fill:#149b55 }
+    .filtered-probe .square { position:absolute;inset:0;background:#b44939 }
+  </style><div class="filtered-probe"><div class="frame"><div class="surface"></div>
+    <span class="badge"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="8"/></svg></span>
+  </div></div>`);
+  const surface = root.querySelector<HTMLElement>(".surface")!;
+  const badge = root.querySelector<HTMLElement>(".badge")!;
+  const styles = () => [...root.querySelectorAll(".frame,.surface,.badge")].map(el => el.getAttribute("style"));
+  for (const mask of ["none", "linear-gradient(white,white)"]) {
+    surface.style.maskImage = mask;
+    const before = styles();
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(styles()).toEqual(before);
+    badge.insertAdjacentHTML("beforeend", '<i class="square"></i>');
+    expect((await findSquirclePaint()).length).toBeGreaterThan(0);
+    badge.lastElementChild!.remove();
+    const supports = CSS.supports.bind(CSS);
+    const support = vi.spyOn(CSS, "supports").mockImplementation((...args) => args[0] === "mask-composite" ? false : supports(...args));
+    try {
+      await expect(findSquirclePaint()).rejects.toThrow("squircle-paint needs CSS mask intersection for filtered badges");
+      expect(styles()).toEqual(before);
+    } finally {
+      support.mockRestore();
+    }
+  }
 }, paintTimeout);
 
 it("separates a fractional badge raster edge from square paint", async () => {

@@ -1971,6 +1971,31 @@ describe("findDesignIssues: off-centre-ink", () => {
   const BOX = "width:32px;height:32px;padding:0;border:0;background:#eee;display:inline-flex;align-items:center;justify-content:center;font:16px/16px system-ui, sans-serif";
   const DOTS = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>`;
 
+  it("recognizes painted pseudo-label words without hiding displaced icon-only ink", () => {
+    const icon = '<svg width="24" height="24" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>';
+    const ids = ["after", "before", "escaped", "joined", "hidden", "none", "transparent", "badge", "glyph", "glyph-alt", "quote", "control", "null", "range"];
+    render(`<section class="pseudo-label-probe"><style>
+      .pseudo-label-probe button { width:180px;height:48px;border:0;padding:8px;display:inline-flex;align-items:center }
+      .pseudo-label-probe span { display:inline-flex;align-items:center;gap:8px;position:relative }
+      #after span::after, #hidden span::after, #transparent span::after, #badge span::after { content:"Compose" }
+      #before::before { content:"Compose" }
+      #escaped span::after { content:"New\\a chat";white-space:pre }
+      #joined span::after { content:"New " "chat" }
+      #hidden span::after { visibility:hidden }
+      #none span::after { content:"Compose";display:none }
+      #transparent span::after { opacity:0 }
+      #badge span::after { position:absolute;top:0;left:0 }
+      #glyph span::after { content:"\\2026" }
+      #glyph-alt span::after { content:"..." / "Compose" }
+      #quote span::after { content:"\\"" }
+      #control span::after { content:"\\a" }
+      #null span::after { content:"\\0" }
+      #range span::after { content:"\\110000" }
+    </style>${ids.map(id => `<button id="${id}" aria-label="${id}"><span>${icon}</span></button>`).join("")}</section>`);
+    expect(of("off-centre-ink").map(({ element }) => element.match(/^button#([^\s.]+)/)?.[1]).sort())
+      .toEqual(["badge", "control", "glyph", "glyph-alt", "hidden", "none", "null", "quote", "range", "transparent"]);
+  });
+
   it("finds a typed \"…\" on its baseline, low in a square button, and an icon pushed off its middle", () => {
     // A Latin monospace face, whose "…" rests on the baseline: Linux's generic monospace is a CJK face
     // (WenQuanYi Zen Hei Mono in Playwright's image), whose full-width "…" sits mid-height, as it should.
