@@ -461,6 +461,9 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       if ([rect.left - bounds.left, rect.top - bounds.top, rect.right - bounds.right, rect.bottom - bounds.bottom].every((distance) => Math.abs(distance) < 0.5)) return true;
       const left = index === 0 || index === 3 ? bounds.left : bounds.right - corner.x * scaleX;
       const top = index < 2 ? bounds.top : bounds.bottom - corner.y * scaleY;
+      // A small control wholly within an unpainted corner is not the wrapper's surface.
+      if (el.contains(other) && rect.left >= left && rect.top >= top &&
+        rect.right <= left + corner.x * scaleX && rect.bottom <= top + corner.y * scaleY) return false;
       return rect.left < left + corner.x * scaleX && rect.right > left && rect.top < top + corner.y * scaleY && rect.bottom > top;
     };
     for (const [index, corner] of initial.corners.entries()) {
