@@ -36,7 +36,7 @@ export function Journey() {
       {enabled && !open && <p className="m-0 text-sm">Agent chat is on.</p>}
       <TextField ref={message} label="Message" placeholder="Ask your agent" />
       {open && (
-        <section aria-label="Agent settings" className="max-h-80 overflow-y-auto rounded-ouro-xl border border-border bg-background">
+        <section aria-label="Agent settings" className="max-h-80 scroll-py-4 overflow-y-auto rounded-ouro-xl border border-border bg-background">
           <div className="grid gap-4 p-4">
             <Heading level={2}>Agent settings</Heading>
             <AgentChange change={change} onDismiss={() => {
