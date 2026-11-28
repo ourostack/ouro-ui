@@ -67,6 +67,7 @@ async function open() {
     moveDuringBandChange(top: number, atEnd = false) {
       target = top;
       clamp = atEnd;
+      shifted = false;
       flushSync(() => scroller.dispatchEvent(new Event("scroll")));
       expect(shifted).toBe(true);
     },
@@ -88,6 +89,14 @@ it("keeps the reader's scroll position when layout moves it during a band change
   await settle(scroller);
   expect(Math.abs(scroller.scrollTop - chosen)).toBeLessThanOrEqual(1);
   document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+});
+
+it("leaves a band-change move before reader input to code", async () => {
+  const { scroller, moveDuringBandChange } = await open();
+  scroller.scrollTop -= 4000;
+  const chosen = scroller.scrollTop;
+  moveDuringBandChange(chosen);
+  expect(scroller.scrollTop).toBe(chosen - 500);
 });
 
 it("does not restore the reader's old place after code scrolls the list", async () => {
@@ -139,4 +148,22 @@ it("opens another conversation at its end instead of restoring the previous read
   switchConversation(previous);
   await settle(scroller);
   expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThanOrEqual(1);
+});
+
+it("keeps the reader's new place after another conversation opens", async () => {
+  const { scroller, moveDuringBandChange, switchConversation } = await open();
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop -= 4000;
+  await act(async () => void scroller.dispatchEvent(new Event("scroll")));
+  await settle(scroller);
+  const previous = scroller.scrollTop;
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+  switchConversation(previous);
+  await settle(scroller);
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop -= 4000;
+  const chosen = scroller.scrollTop;
+  moveDuringBandChange(chosen);
+  expect(scroller.scrollTop).toBe(chosen);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 });
