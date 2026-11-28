@@ -69,6 +69,18 @@ it("draws the view before the overscan after a jump past every drawn row", async
   frames.release();
 });
 
+it("draws the view first when a reader scrolls past every drawn row", async () => {
+  const scroller = await open();
+  const frames = holdFrames();
+  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -4000 }));
+  flushSync(() => jump(scroller, scroller.scrollTop - 4000));
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => frames.step());
+  expect(outsideView(scroller).length).toBe(0);
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(0);
+  frames.release();
+});
+
 it("waits for the newest far jump's frame before widening", async () => {
   const scroller = await open();
   const frames = holdFrames();
@@ -93,6 +105,18 @@ it("keeps the overscan on a scroll that still meets the drawn band", async () =>
   const scroller = await open();
   const frames = holdFrames();
   flushSync(() => jump(scroller, scroller.scrollTop - 100));
+  expect(outsideView(scroller).length).toBeGreaterThan(0);
+  frames.release();
+});
+
+it("keeps the overscan when a jump lands on the newest row kept drawn", async () => {
+  const scroller = await open();
+  flushSync(() => jump(scroller, 0));
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(0);
+  const newest = scroller.querySelector("#m299")!;
+  const frames = holdFrames();
+  flushSync(() => jump(scroller, scroller.scrollHeight));
+  expect(newest.isConnected).toBe(true);
   expect(outsideView(scroller).length).toBeGreaterThan(0);
   frames.release();
 });
