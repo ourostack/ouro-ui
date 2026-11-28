@@ -96,6 +96,25 @@ describe("MessageList time dividers", () => {
     expect(dividers(host)).toEqual([]);
   });
 
+  it("measures the quiet time from the last message with a time, past any without one", async () => {
+    const first = at(9, 0);
+    const later = new Date(+first + 20 * 60_000);
+    const { host } = await render(
+      <MessageList label="Conversation" style={{ height: 600 }}>
+        <Message id="m0" variant="chat" role="user" name="Ana" time={time(first)} dateTime={iso(first)}>
+          Message 0
+        </Message>
+        <Message id="m1" variant="chat" role="assistant" name="Ouro">
+          Message 1
+        </Message>
+        <Message id="m2" variant="chat" role="user" name="Ana" time={time(later)} dateTime={iso(later)}>
+          Message 2
+        </Message>
+      </MessageList>,
+    );
+    expect(dividers(host).map(({ next }) => next)).toEqual(["m0", "m2"]);
+  });
+
   it("starts each day with one, saying Yesterday, the weekday within the week, and the date beyond", async () => {
     const weekAgo = at(10, 5, -9);
     const threeDays = at(18, 20, -3);
