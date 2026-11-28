@@ -19,6 +19,8 @@ interface StateChanges {
   layout: boolean;
   paint: boolean;
   ring: boolean;
+  reach: boolean;
+  added: boolean;
   revealed: boolean;
 }
 
@@ -88,6 +90,7 @@ interface StateLook {
   paint: string;
   ring: string;
   attributes: string;
+  tabIndex: string | null;
   visible: boolean;
 }
 
@@ -95,40 +98,50 @@ function stateChanges(capture: boolean): StateChanges {
   const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation> };
   const looks = new Map<Element, StateLook>();
   const values = (style: CSSStyleDeclaration, names: string[]) => names.map((name) => style.getPropertyValue(name)).join("|");
-  const layoutProperties = ["display", "visibility", "opacity", "position", "transform", "overflow-x", "overflow-y", "clip-path", "font", "letter-spacing", "line-height", "white-space", "text-overflow", "-webkit-line-clamp", "box-sizing", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style", "cursor"];
-  const paintProperties = ["color", "background-color", "background-image", "background-position", "background-size", "background-repeat", "background-clip", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "border-radius", "corner-shape", "text-decoration", "text-shadow", "box-shadow", "filter", "backdrop-filter", "object-fit", "object-position", "z-index", "isolation", "mix-blend-mode", "pointer-events"];
+  const layoutProperties = ["display", "visibility", "position", "transform", "overflow-x", "overflow-y", "clip-path", "font", "letter-spacing", "line-height", "white-space", "text-overflow", "-webkit-line-clamp", "box-sizing", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style", "cursor"];
+  const paintProperties = ["opacity", "color", "background-color", "background-image", "background-position", "background-size", "background-repeat", "background-clip", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "border-radius", "corner-shape", "text-decoration", "text-shadow", "box-shadow", "filter", "backdrop-filter", "object-fit", "object-position", "z-index", "isolation", "mix-blend-mode", "pointer-events"];
   const ringProperties = ["outline", "outline-offset", "box-shadow"];
+  const transient = new Set(["tabindex", "data-focus", "data-focus-visible", "data-focused", "data-hover", "data-hovered", "data-highlighted", "data-popup-open", "data-ouro-pressed-focus", "data-ouro-pressed-within"]);
   for (const el of document.body.querySelectorAll("*")) {
     const style = getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     const text = [...el.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join("");
     const value = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement ? el.value : "";
-    const attributes = [...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref").map(({ name, value }) => `${name}=${value}`).sort().join("|");
+    const attrs = [...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref");
+    const attributes = attrs.map(({ name, value }) => `${name}=${value}`).sort().join("|");
+    const semantic = attrs.filter(({ name }) => !transient.has(name)).map(({ name, value }) => `${name}=${value}`).sort().join("|");
     const pseudos = ["::before", "::after"].map((pseudo) => {
       const s = getComputedStyle(el, pseudo);
-      if (s.content === "none" || s.content === "normal" || s.display === "none") return "";
-      return [s.content, s.position, s.inset, s.width, s.height, values(s, layoutProperties), values(s, paintProperties), values(s, ringProperties)].join("|");
-    }).join("/");
+      if (s.content === "none" || s.content === "normal" || s.display === "none") return { layout: "", paint: "", ring: "" };
+      return {
+        layout: [s.content, s.position, s.inset, s.width, s.height, values(s, layoutProperties)].join("|"),
+        paint: values(s, paintProperties),
+        ring: values(s, ringProperties),
+      };
+    });
     looks.set(el, {
-      layout: [rect.x, rect.y, rect.width, rect.height, text, value, attributes, values(style, layoutProperties), pseudos].join("|"),
-      paint: values(style, paintProperties),
-      ring: values(style, ringProperties),
+      layout: [rect.x, rect.y, rect.width, rect.height, text, value, semantic, values(style, layoutProperties), ...pseudos.map((pseudo) => pseudo.layout)].join("|"),
+      paint: [values(style, paintProperties), ...pseudos.map((pseudo) => pseudo.paint)].join("|"),
+      ring: [values(style, ringProperties), ...pseudos.map((pseudo) => pseudo.ring)].join("|"),
       attributes,
-      visible: rect.width > 1 && rect.height > 1 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+      tabIndex: el.getAttribute("tabindex"),
+      visible: rect.width > 1 && rect.height > 1 && Number(style.opacity) > 0.05 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
     });
   }
   if (capture) {
     saved.__ouroCheckLooks = looks;
     saved.__ouroCheckAnimations = new Set(document.getAnimations());
-    return { layout: false, paint: false, ring: false, revealed: false };
+    return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false };
   }
   const before = saved.__ouroCheckLooks;
-  const changed: StateChanges = { layout: !before || before.size !== looks.size, paint: false, ring: false, revealed: false };
+  const changed: StateChanges = { layout: !before || before.size !== looks.size, paint: false, ring: false, reach: false, added: false, revealed: false };
   for (const [el, now] of looks) {
     const was = before?.get(el);
-    if (!was || now.layout !== was.layout) changed.layout = true;
+    if (!was) changed.added = true;
+    if (!was || now.layout !== was.layout || now.visible !== was.visible) changed.layout = true;
     if (!was || now.paint !== was.paint) changed.paint = true;
     if (!was || now.ring !== was.ring) changed.ring = true;
+    if (!was || now.tabIndex !== was.tabIndex) changed.reach = true;
     if (now.visible && (!was?.visible || now.attributes !== was.attributes)) changed.revealed = true;
   }
   delete saved.__ouroCheckLooks;

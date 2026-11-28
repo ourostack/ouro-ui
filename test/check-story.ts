@@ -8,6 +8,7 @@ import { findInteractionIssues } from "@/registry/ouro/check/interaction-check";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
 import { findPanelIssues } from "@/registry/ouro/check/panel-check";
+import { findDeadZones } from "@/registry/ouro/check/reach-check";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSizeIssues, type PageIssue } from "@/registry/ouro/check/size-check";
 import { finishState, focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, walkStates } from "@/registry/ouro/check/state-check";
@@ -45,6 +46,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       ...(await findWrapIssues({})),
       ...(await findPanelIssues({ clip: false })),
       ...(await findFirstRunIssues()),
+      ...(await findDeadZones()),
     ];
     const signature = (issue: PageIssue) => JSON.stringify([issue.rule, issue.element, issue.detail]);
     const atRest = new Set(rest.map(signature));
@@ -72,24 +74,30 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         await act(async () => {});
         finishState(control.ref);
         const changes = stateChanges(false);
-        const current = changes.layout || changes.paint ? [
-          ...findOverlaps({ currentOnly: true }),
-          ...findOverlaps({ clearance: true, currentOnly: true }),
-          ...await findSizeIssues({ measures: [] }),
-          ...await findImageFades(),
-          ...findDesignIssues({}),
-          ...findTextIssues(),
-          ...findLayoutIssues({ clearance: true }),
-          ...findThemeIssues({ maxControls: 0 }),
-          ...findInteractionIssues(),
-          ...findWrapIssues({}),
-          ...findPanelIssues({ clip: false }),
-          ...findFirstRunIssues(),
-        ] : changes.ring ? [
-          ...(state === "focus" ? findOverlaps({ clearance: true, currentOnly: true, focusOnly: true }) : []),
-          ...findDesignIssues({}),
-          ...findLayoutIssues({ clearance: true }),
-        ] : [];
+        const current: PageIssue[] = [];
+        if (changes.layout || changes.paint) {
+          current.push(
+            ...findOverlaps({ currentOnly: true }),
+            ...findOverlaps({ clearance: true, currentOnly: true }),
+            ...await findSizeIssues({ measures: [] }),
+            ...await findImageFades(),
+            ...findDesignIssues({}),
+            ...findLayoutIssues({ clearance: true }),
+            ...findThemeIssues({ maxControls: 0 }),
+            ...findPanelIssues({ clip: false }),
+            ...findDeadZones({ currentOnly: true }),
+          );
+          if (changes.layout) current.push(...findTextIssues(), ...findWrapIssues({}), ...findFirstRunIssues());
+          if (changes.layout || changes.reach) current.push(...findInteractionIssues());
+        } else {
+          if (changes.ring) current.push(
+            ...(state === "focus" ? findOverlaps({ clearance: true, currentOnly: true, focusOnly: true }) : []),
+            ...findDesignIssues({}),
+            ...findLayoutIssues({ clearance: true }),
+          );
+          if (changes.reach) current.push(...findInteractionIssues(), ...findPanelIssues({ clip: false }), ...findDeadZones({ currentOnly: true }));
+        }
+        if (changes.added) current.push(...findOffThemeIssues({ maxIssues: 100000 }));
         if (state === "focus") current.push(...findThemeIssues({ focusRef: control.ref }));
         const label = `${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
         states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({ ...issue, state: label, detail: `on ${label}: ${issue.detail}` })));

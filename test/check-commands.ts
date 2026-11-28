@@ -7,7 +7,10 @@ const prepareStoryPointer: BrowserCommand<[]> = async (ctx) => {
   const element = await frame.frameElement();
   const box = await element.boundingBox();
   if (!box) throw new Error("Ouro check: the test frame has no visible box");
-  const border = await element.evaluate((el) => ({ x: el.clientLeft, y: el.clientTop }));
+  const border = await element.evaluate((el) => {
+    if (!(el instanceof HTMLIFrameElement)) throw new Error("Ouro check: the test frame is not an iframe");
+    return { x: el.clientLeft, y: el.clientTop };
+  });
   offsets.set(frame, { x: box.x + border.x, y: box.y + border.y });
 };
 

@@ -1053,7 +1053,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         }));
       }
       if (runs.length < WALK_RUNS) continue;
-      const frame = [...runs.map((r) => r.longestFrameMs)].sort((a, b) => a - b)[Math.floor(runs.length / 2)]!;
+      const frame = runs.map((r) => r.longestFrameMs).sort((a, b) => a - b)[Math.floor(runs.length / 2)]!;
       const forced = Math.min(...runs.map((r) => r.forcedLayouts));
       const shift = Math.min(...runs.map((r) => r.shift));
       const over = [
@@ -1175,7 +1175,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       }
       shown.push(...(await page.evaluate(findFirstRunIssues, config.firstRun ?? {})));
       // Last, as it scrolls the window to each linked card to hit-test it, and puts the scroll back.
-      shown.push(...(await page.evaluate(findDeadZones)));
+      shown.push(...(await page.evaluate(findDeadZones, {})));
       const shownRefs = [...new Set(shown.map((issue) => issue.ref))];
       const behind = new Set([...(await page.evaluate(behindModal, shownRefs)), ...(await page.evaluate(veiled, shownRefs))]);
       issues.push(...shown.filter((issue) => !behind.has(issue.ref)));
@@ -1207,19 +1207,29 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             current.push(...await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) }));
             current.push(...await page.evaluate(findImageFades));
             current.push(...await page.evaluate(findDesignIssues, {}));
-            current.push(...await page.evaluate(findTextIssues));
             current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
             current.push(...await page.evaluate(findThemeIssues, { maxControls: 0 }));
-            current.push(...await page.evaluate(findInteractionIssues));
             current.push(...await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width)));
-            current.push(...await page.evaluate(findWrapIssues, {}));
             current.push(...await page.evaluate(findPanelIssues, { clip: false }));
-            current.push(...await page.evaluate(findFirstRunIssues, config.firstRun ?? {}));
+            current.push(...await page.evaluate(findDeadZones, { currentOnly: true }));
+            if (changes.layout) {
+              current.push(...await page.evaluate(findTextIssues));
+              current.push(...await page.evaluate(findWrapIssues, {}));
+              current.push(...await page.evaluate(findFirstRunIssues, config.firstRun ?? {}));
+            }
+            if (changes.layout || changes.reach) current.push(...await page.evaluate(findInteractionIssues));
           } else if (changes.ring) {
             if (state === "focus") current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true, focusOnly: true }));
             current.push(...await page.evaluate(findDesignIssues, {}));
             current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
           }
+          if (!changes.layout && !changes.paint && changes.reach) {
+            current.push(...await page.evaluate(findInteractionIssues));
+            current.push(...await page.evaluate(findPanelIssues, { clip: false }));
+            current.push(...await page.evaluate(findDeadZones, { currentOnly: true }));
+          }
+          if (!changes.layout && !changes.paint && (changes.ring || changes.revealed)) current.push(...await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width)));
+          if (changes.added && inpAt === `${width}x${height} ${theme}`) current.push(...await page.evaluate(findOffThemeIssues, { maxIssues: 100000 }));
           if (!current.length) return changes;
           const candidates = current.filter((issue) => !atRest.has(signature(issue)));
           const refs = [...new Set(candidates.map((issue) => issue.ref))];

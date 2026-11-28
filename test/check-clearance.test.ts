@@ -240,6 +240,21 @@ describe("Ouro check clearance", () => {
     await userEvent.unhover(page.querySelector<HTMLElement>("#surface")!);
   });
 
+  it("distinguishes a focus ring and roving tab stop from a layout change", () => {
+    const page = render(`
+      <style>#roving-button { outline:none } #roving-button:focus-visible { outline:2px solid blue; outline-offset:2px }</style>
+      <button id="roving-button" tabindex="-1">Action</button>`);
+    const button = page.querySelector<HTMLButtonElement>("#roving-button")!;
+    button.addEventListener("focus", () => {
+      button.tabIndex = 0;
+      button.setAttribute("data-focused", "");
+    });
+    const target = markStateTargets().find(({ element }) => element.startsWith("button#roving-button"))!;
+    stateChanges(true);
+    expect(focusState(target.ref)).toBe(true);
+    expect(stateChanges(false)).toMatchObject({ layout: false, ring: true, reach: true });
+  });
+
   it("does not mistake an outside focus outline for a container's inner edge", () => {
     const page = render(`
       <style>#row:focus-visible { outline:2px solid blue; outline-offset:2px }</style>

@@ -203,6 +203,44 @@ it("focuses a visible row control that becomes interactive on hover", async () =
   ]));
 }, storyScanTimeout);
 
+it("checks a linked card's new dead zone while its link is hovered", async () => {
+  const found = await checkStory(() => (
+    <>
+      <style>{`
+        #linked-row { position:relative; width:160px; height:80px }
+        #linked-row a::after { content:""; position:absolute; inset:0 }
+        #cover { display:none; position:absolute; inset:0 }
+        #linked-row:hover #cover { display:block }
+      `}</style>
+      <div id="linked-row" data-linked="">
+        <a id="linked-action" data-stretched-link="" href="#target">Open</a>
+        <span id="cover" />
+      </div>
+    </>
+  ));
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "linked-card-dead-zone", state: expect.stringMatching(/^hover of a#linked-action/) }),
+  ]));
+}, storyScanTimeout);
+
+it("checks theme tokens in content mounted by a hover", async () => {
+  function Row() {
+    const [hovered, setHovered] = useState(false);
+    return (
+      <>
+        <style>{".hover-fixed-ink { color: #ff00ff }"}</style>
+        <div id="theme-row" style={{ width: 120, height: 40 }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+          {hovered ? <span className="hover-fixed-ink">Ready</span> : "Hover"}
+        </div>
+      </>
+    );
+  }
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "off-theme", state: expect.stringMatching(/^hover of div#theme-row/), detail: expect.stringMatching(/hover-fixed-ink/) }),
+  ]));
+}, storyScanTimeout);
+
 describe.each([
   { width: 390, height: 844 },
   { width: 1280, height: 800 },

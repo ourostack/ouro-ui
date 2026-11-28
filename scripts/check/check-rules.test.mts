@@ -323,6 +323,29 @@ describe("Ouro check's design rules", () => {
     assert.ok(report.findings.some((finding) => finding.rule === "pointer-not-control" && finding.state?.startsWith("hover of div#fake")));
   });
 
+  test("checks a hover's new linked-card dead zone and mounted off-theme content", async () => {
+    const linked = `
+      <h1>Links</h1>
+      <style>#row { position:relative; width:160px; height:80px } #row a::after { content:""; position:absolute; inset:0 } #cover { display:none; position:absolute; inset:0 } #row:hover #cover { display:block }</style>
+      <div id="row" data-linked><a id="action" data-stretched-link href="#destination">Open</a><span id="cover"></span></div>`;
+    const themed = `
+      <h1>Themes</h1>
+      <style>:root { --primary:blue } .mounted-ink { color:#ff00ff } #theme-row { width:160px; height:40px }</style>
+      <div id="theme-row">Hover</div>
+      <script>
+        const row = document.querySelector("#theme-row");
+        row.addEventListener("mouseenter", () => { const el = document.createElement("span"); el.className = "mounted-ink"; el.textContent = "Ready"; row.append(el); });
+        row.addEventListener("mouseleave", () => row.querySelector(".mounted-ink")?.remove());
+      </script>`;
+    const folder = site("check-state-extra-rules", { "linked.html": page(linked), "theme.html": page(themed) });
+    const report = await check({
+      targets: [folder], out: dir("check-state-extra-rules"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "linked-card-dead-zone" && finding.state?.startsWith("hover of a#action")));
+    assert.ok(report.findings.some((finding) => finding.rule === "off-theme" && finding.state?.startsWith("hover of div#theme-row") && /mounted-ink/.test(finding.detail)));
+  });
+
   test("checks the focus indicator of a control revealed by hovering a row", async () => {
     const markup = `
       <h1>Actions</h1>

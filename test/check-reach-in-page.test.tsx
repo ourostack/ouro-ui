@@ -65,6 +65,14 @@ describe("findDeadZones: linked-card-dead-zone", () => {
     }
   });
 
+  it("checks only visible cards without scrolling away from the current hover state", () => {
+    render(`${card('style="position: relative"')}<div style="height: 2400px"></div>${card('style="position: relative"')}`);
+    expect(findDeadZones({ currentOnly: true })).toHaveLength(1);
+    expect(scrollY).toBe(0);
+    expect(findDeadZones()).toHaveLength(2);
+    expect(scrollY).toBe(0);
+  });
+
   it("runs none of the page's code: a root's own click handler never runs, and only a root marked data-follows-link passes", () => {
     render(card('style="position: relative"'));
     let clicks = 0;
