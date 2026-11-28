@@ -31,7 +31,8 @@ jobs:
         if: always()
         env:
           PROBE_RESULT: ${{ steps.compare.outcome }}
-        run: printf 'Menu comparison: %s\n' "${PROBE_RESULT:-not run}" | tee menu-pane-probe-verdict.txt | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          printf 'Menu comparison: %s\n' "${PROBE_RESULT:-not run}" | tee menu-pane-probe-verdict.txt | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
