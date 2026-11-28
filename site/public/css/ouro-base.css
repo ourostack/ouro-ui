@@ -70,7 +70,7 @@
   --ouro-corner-shape: squircle;
   --ouro-radius-scale: 1;
   --ouro-picture-radius: 44%;
-  --ouro-floating-tint: 3%;
+  --ouro-floating-tint: 0%;
   --ouro-message-run-gap: var(--ouro-size-2);
   --destructive-foreground: #ffffff;
   --success: #157d3c;

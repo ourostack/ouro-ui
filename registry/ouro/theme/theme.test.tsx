@@ -247,6 +247,17 @@ describe("nested corners and floating surfaces", () => {
     expect(ratio(surface, behind)).toBeGreaterThan(1.1);
   });
 
+  it("distinguishes a light floating band from the muted surface beneath it", () => {
+    const host = mount('<div class="ouro-floating-surface"></div>');
+    const band = host.querySelector(".ouro-floating-surface")!;
+    const probe = document.createElement("i");
+    probe.style.backgroundColor = "var(--muted)";
+    band.append(probe);
+    const behind = toRgb(getComputedStyle(probe).backgroundColor);
+    const surface = toRgb(getComputedStyle(band).backgroundColor, behind);
+    expect(ratio(surface, behind)).toBeGreaterThan(1.04);
+  });
+
   it("uses the card and foreground overridden in a nested theme", () => {
     const host = mount(`
       <div style="--card:#000;--card-foreground:#fff"><div class="ouro-floating-surface">Dark card</div></div>
