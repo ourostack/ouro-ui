@@ -10,7 +10,7 @@ import { findOverlaps } from "@/registry/ouro/check/overlap-check";
 import { findPanelIssues } from "@/registry/ouro/check/panel-check";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSizeIssues, type PageIssue } from "@/registry/ouro/check/size-check";
-import { finishState, focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint } from "@/registry/ouro/check/state-check";
+import { finishState, focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, walkStates } from "@/registry/ouro/check/state-check";
 import { findTextIssues } from "@/registry/ouro/check/text-check";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
@@ -49,8 +49,8 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     const signature = (issue: PageIssue) => JSON.stringify([issue.rule, issue.element, issue.detail]);
     const atRest = new Set(rest.map(signature));
     const states: PageIssue[] = [];
-    window.__ouroCheckStoryFindings = { rest, states };
-    window.__ouroCheckStoryDriver = {
+    await commands.prepareStoryPointer();
+    await walkStates({
       targets: async () => markStateTargets(),
       prepare: async (control, state) => {
         await act(async () => {});
@@ -65,6 +65,8 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         return { point, focused };
       },
       point: async (ref) => statePoint(ref),
+      hover: (point) => commands.moveStoryPointer(point),
+      park: () => commands.parkStoryPointer(),
       restore: async () => act(async () => restoreState()),
       inspect: async (control, state, context) => {
         await act(async () => {});
@@ -93,13 +95,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({ ...issue, state: label, detail: `on ${label}: ${issue.detail}` })));
         return changes;
       },
-    };
-    try {
-      await commands.walkStoryStates();
-    } finally {
-      delete window.__ouroCheckStoryDriver;
-      delete window.__ouroCheckStoryFindings;
-    }
+    });
     return [...rest, ...states];
   } finally {
     if (holdIntervals) vi.useRealTimers();

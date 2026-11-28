@@ -139,6 +139,23 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("finds separate pictures that overlap but leaves a designed picture group alone", () => {
+    render(`
+      <div style="position:relative;width:100px;height:40px">
+        <svg id="first-picture" style="position:absolute;left:0" width="32" height="32"></svg>
+        <svg id="second-picture" style="position:absolute;left:24px" width="32" height="32"></svg>
+      </div>
+      <div role="group" style="position:relative;width:100px;height:40px">
+        <svg id="group-first" style="position:absolute;left:0" width="32" height="32"></svg>
+        <svg id="group-second" style="position:absolute;left:24px" width="32" height="32"></svg>
+      </div>`);
+    const issues = clearance();
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/first-picture.*second-picture/), detail: expect.stringMatching(/overlaps/) }),
+    ]));
+    expect(issues.filter((issue) => /group-first.*group-second/.test(issue.element))).toEqual([]);
+  });
+
   it.each([
     ["shadow", "box-shadow:0 0 0 4px blue", ""],
     ["pseudo-element", "", '<style>.pseudo-ring:focus-visible::after{content:"";position:absolute;inset:-4px;border:2px solid blue;pointer-events:none}</style>'],
@@ -191,6 +208,22 @@ describe("Ouro check clearance", () => {
       </div>`);
     expect(clearance().filter((issue) => /row-text.*tools|row-text.*button/.test(issue.element))).toEqual([]);
     expect(findOverlaps({ currentOnly: true }).filter((issue) => /row-text.*button/.test(issue.element))).toEqual([]);
+  });
+
+  it("treats a tooltip as an overlay while still judging gaps inside it", () => {
+    render(`
+      <div style="display:flex;align-items:center">
+        <button id="trigger" style="width:60px;height:40px;background:gray">Action</button>
+        <div id="tip" role="tooltip" style="display:flex;margin-left:4px">
+          <div id="tip-first" style="width:32px;height:24px;background:black"></div>
+          <div id="tip-second" style="width:32px;height:24px;margin-left:4px;background:black"></div>
+        </div>
+      </div>`);
+    const issues = findLayoutIssues({}).filter((issue) => issue.rule === "near-miss");
+    expect(issues.filter((issue) => /trigger/.test(issue.element) && /tip-/.test(issue.element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/tip-first.*tip-second/) }),
+    ]));
   });
 
   it("restores keyboard focus, modality and a scroller after judging another control", () => {

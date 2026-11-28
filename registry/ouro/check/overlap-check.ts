@@ -272,7 +272,6 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           const a = items[i]!;
           const b = items[j]!;
           if (a.rect.right <= a.rect.left || a.rect.bottom <= a.rect.top || b.rect.right <= b.rect.left || b.rect.bottom <= b.rect.top) continue;
-          if (a.kind === "image" && b.kind === "image") continue;
           if (related(a.block, b.block) || related(a.el, b.el) || a.cover !== b.cover) continue;
           const group = a.el.closest(groups);
           if (group && group === b.el.closest(groups)) continue;
@@ -284,7 +283,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           if (gap >= minimum) continue;
           const image = a.kind === "image" ? a : b.kind === "image" ? b : null;
           const other = image === a ? b : a;
-          if (image && backed(other, image)) continue;
+          if (image && other.kind !== "image" && backed(other, image)) continue;
           const detail = x > 0 && h > 0
             ? `paint overlaps by ${Math.round(Math.min(x, h) * 10) / 10}px; move the elements apart and leave at least ${Math.round(minimum * 10) / 10}px`
             : `${Math.round(gap * 10) / 10}px apart; leave at least ${Math.round(minimum * 10) / 10}px, the theme's smallest spacing step`;

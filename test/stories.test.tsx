@@ -188,7 +188,9 @@ it("checks a time mounted by a row's React hover handler", async () => {
 it("measures one message check", async () => {
   await page.viewport(390, 844);
   setScheme("light");
-  await commands.writeCheckFindings(await checkStory(story("Message/Posts")));
+  const start = performance.now();
+  const findings = await checkStory(story("Message/Posts"));
+  await commands.writeCheckFindings({ elapsed: performance.now() - start, findings });
 }, 180_000);
 
 describe.each([
