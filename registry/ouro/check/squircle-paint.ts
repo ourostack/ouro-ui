@@ -916,7 +916,6 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   layer.el.style.setProperty("outline", "none", "important");
                 }
                 await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-                const beforeRestored = snapshot();
                 withoutEffects = await capture(clip);
               } finally {
                 for (const layer of effectLayers) {
@@ -998,6 +997,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             let restored: string;
             // Restored backdrop-filter layers can still show the masked frame until the compositor catches up.
             await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const beforeRestored = snapshot();
             if (differs) {
               restored = await capture(clip);
               differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects);
