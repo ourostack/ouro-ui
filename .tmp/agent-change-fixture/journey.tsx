@@ -53,7 +53,7 @@ export function Journey() {
           <div className="px-4 pt-4">
             <Heading level={2}>Agent settings</Heading>
           </div>
-          <div data-testid="settings-scroll" className="overflow-y-auto p-4" style={{ maxHeight: "19rem", scrollPaddingBlock: "1rem" }}>
+          <div data-testid="settings-scroll" className="overflow-y-auto p-4 pb-12" style={{ maxHeight: "19rem", scrollPaddingBlockStart: "1rem", scrollPaddingBlockEnd: "3rem" }}>
             <AgentChange change={change} onDismiss={() => {
               setChange(null);
               setOpen(false);
