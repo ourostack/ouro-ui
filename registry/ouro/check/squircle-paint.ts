@@ -82,7 +82,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       const native = shapeValue === "squircle" || shapeValue === "superellipse(2)";
       const x = length(values[0]!, width);
       const y = length(values[1] ?? values[0]!, height);
-      return { x, y, squircle: (native || fallbackRadius > 0) && x >= 4 && y >= 4, native };
+      return { x, y, squircle: (native || fallbackRadius > 0) && x > 0 && y > 0, native };
     });
     if (!corners.some((corner) => corner.squircle)) return null;
     const [tl, tr, br, bl] = corners;
@@ -229,6 +229,10 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       const top = cornerIndex < 2;
       const cornerX = left ? rect.left + corner.x * rect.width / width : rect.right - corner.x * rect.width / width;
       const cornerY = top ? rect.top + corner.y * rect.height / height : rect.bottom - corner.y * rect.height / height;
+      // Keep at least one fully outside pixel available at small radii.
+      const availableGuard = (radius: number) => Math.max(0, Math.floor(radius * (1 - 2 ** -0.25) - 1));
+      const nearbyX = Math.min(guardX, availableGuard(corner.x * rect.width / width * a.width / clip.width));
+      const nearbyY = Math.min(guardY, availableGuard(corner.y * rect.height / height * a.height / clip.height));
       const pixelX = (cornerX - clip.x) * a.width / clip.width;
       const pixelY = (cornerY - clip.y) * a.height / clip.height;
       const startX = left ? 0 : Math.max(0, Math.floor(pixelX));
@@ -288,8 +292,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             })) continue;
           if (!fragmented && !outsideCorner) {
             let edge = false;
-            for (let dy = -guardY; dy <= guardY && !edge; dy++) {
-              for (let dx = -guardX; dx <= guardX; dx++) {
+            for (let dy = -nearbyY; dy <= nearbyY && !edge; dy++) {
+              for (let dx = -nearbyX; dx <= nearbyX; dx++) {
                 const nx = x + dx;
                 const ny = y + dy;
                 if (nx >= 0 && nx < a.width && ny >= 0 && ny < a.height && difference(b.data, c.data, (ny * a.width + nx) * 4) > 4) {
