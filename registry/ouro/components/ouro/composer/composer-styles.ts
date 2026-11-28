@@ -1,12 +1,15 @@
 import type { ComposerFormat } from "@/registry/ouro/components/ouro/composer/composer";
 
-export { clearComposerDrafts, forgetRichEditor, loadRich, preloadRichEditor, richEditorModule, composerDrafts, composerShortcuts, formatEdit, isApple, markFormats, pressed, richShortcuts, safeHref };
+export { clearComposerDrafts, forgetRichEditor, loadRich, preloadRichEditor, richEditorModule, composerDrafts, composerShortcuts, formatEdit, isApple, markFormats, mentionClass, pressed, richShortcuts, safeHref };
 export type { ComposerEdit, RichModule };
 
 // The text edits and keys Composer's formatting uses, apart from the component so its file
 // exports only components and types (React Fast Refresh).
 
 type RichModule = typeof import("@/registry/ouro/components/ouro/composer/composer-parts");
+
+/** A mention's inline material, shared by the rich editor and its rendered preview. @internal */
+const mentionClass = "rounded-ouro-sm bg-primary/10 px-1 py-0.5 font-semibold text-[color-mix(in_oklab,var(--primary)_80%,var(--foreground))]";
 
 /** An address Composer may link to. @internal */
 const safeHref = (text: string): string | undefined => {

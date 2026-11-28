@@ -5,11 +5,9 @@ import { $isLinkNode, LinkNode } from "@lexical/link";
 import { $isListNode, ListItemNode, ListNode } from "@lexical/list";
 import { $isCodeNode, CodeNode } from "@lexical/code-core";
 import { $isHeadingNode, HeadingNode, QuoteNode } from "@lexical/rich-text";
-import { Badge } from "@/registry/ouro/components/ouro/badge/badge";
 import { CodeBlock } from "@/registry/ouro/components/ouro/code-block/code-block";
-import { safeHref } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { mentionClass, safeHref } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
-import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { Heading } from "@/registry/ouro/components/ouro/text/heading";
 import { Text } from "@/registry/ouro/components/ouro/text/text";
 
@@ -31,7 +29,7 @@ function draw(node: LexicalNode): ReactNode {
   if ($isCodeNode(node)) return <CodeBlock code={node.getTextContent()} wrap />;
   if ($isHeadingNode(node)) return <Heading level={levels[node.getTag()]}>{children}</Heading>;
   if ($isLinkNode(node)) {
-    if (node.getURL().startsWith("#person-")) return <Badge tone="primary" variant="soft">{children}</Badge>;
+    if (node.getURL().startsWith("#person-")) return <span data-ouro-mention="" className={mentionClass}>{children}</span>;
     const href = safeHref(node.getURL());
     return href ? <Link href={href}>{children}</Link> : <>{children}</>;
   }
@@ -54,9 +52,5 @@ export default function ComposerPreview({ text }: { text: string }): JSX.Element
     editor.update(() => $convertFromMarkdownString(markdown, TRANSFORMERS), { discrete: true });
     return editor.getEditorState().read(() => $getRoot().getChildren().map((node) => <Fragment key={node.getKey()}>{draw(node)}</Fragment>));
   }, [text]);
-  return (
-    <Message variant="post" role="user" name="Invitation preview" avatar={false}>
-      <div className="grid gap-3">{content}</div>
-    </Message>
-  );
+  return <div className="grid gap-3">{content}</div>;
 }

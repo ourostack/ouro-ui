@@ -2,6 +2,7 @@ import { lazy, Suspense, useLayoutEffect, useRef, useState, type JSX, type React
 import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/composer/composer";
 import { Autocomplete, type AutocompleteItem } from "@/registry/ouro/components/ouro/autocomplete/autocomplete";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Card } from "@/registry/ouro/components/ouro/card/card";
 import { CodeBlock } from "@/registry/ouro/components/ouro/code-block/code-block";
 import { Collapsible } from "@/registry/ouro/components/ouro/collapsible/collapsible";
 import { Text } from "@/registry/ouro/components/ouro/text/text";
@@ -73,9 +74,10 @@ export default function ComposerDemo(): JSX.Element {
           }}
           expanded={expanded}
           onExpandedChange={setExpanded}
-          expandLabel="Long compose"
+          expandLabel="Formatting & more room"
           sendLabel="Preview"
-          description="Type @ for people. Preview stays here."
+          hideSendLabel={false}
+          description="Type @ for people."
           expandedRows={6}
           expandedMaxRows={16}
           maxRows={4}
@@ -126,15 +128,24 @@ export default function ComposerDemo(): JSX.Element {
             </Button>
       )}
       {sent !== undefined && (
-        <>
+        <Card
+          variant="plain"
+          size="sm"
+          title="Invitation preview"
+          titleSize="inherit"
+          role="article"
+          aria-label="Invitation preview"
+          action={<Button ref={keepEditing} size="sm" variant="outline" tone="secondary" onClick={() => setSent(undefined)}>Back to draft</Button>}
+          footer={
+            <Collapsible className="w-full" title={<Text as="span" size="sm" tone="secondary">View Markdown</Text>} open={receiptOpen} onOpenChange={setReceiptOpen}>
+              <CodeBlock code={sent} wrap />
+            </Collapsible>
+          }
+        >
           <Suspense fallback={<Text role="status">Preparing your invitation...</Text>}>
             <Preview text={sent} />
           </Suspense>
-          <Button ref={keepEditing} variant="plain" tone="secondary" onClick={() => setSent(undefined)}>Back to draft</Button>
-          <Collapsible title="View Markdown" open={receiptOpen} onOpenChange={setReceiptOpen}>
-            <CodeBlock code={sent} wrap />
-          </Collapsible>
-        </>
+        </Card>
       )}
     </div>
   );

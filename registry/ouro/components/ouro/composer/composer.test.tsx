@@ -247,6 +247,18 @@ describe("Composer drafts", () => {
 });
 
 describe("Composer", () => {
+  it("can name the action visibly without a send icon or a duplicate tooltip", async () => {
+    const onSend = vi.fn();
+    const view = await render(<Composer label="Invitation" sendLabel="Preview" hideSendLabel={false} defaultValue="Friday at six?" onSend={onSend} />);
+    expect(view.send.textContent).toBe("Preview");
+    expect(view.send.querySelector("svg")).toBeNull();
+    await userEvent.hover(view.send);
+    await act(async () => {});
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    await userEvent.click(view.send);
+    expect(onSend).toHaveBeenCalledWith("Friday at six?", expect.anything());
+  });
+
   it("keeps its text box's flex basis at 12rem, and follows a compact --spacing, which sizes it on the spacing scale", async () => {
     const { host } = await render(<Composer label="Message Mia" placeholder="Write a message" onSend={() => {}} />);
     const basis = () => parseFloat(getComputedStyle(host.querySelector<HTMLElement>(".basis-48")!).flexBasis);

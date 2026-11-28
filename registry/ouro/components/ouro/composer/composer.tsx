@@ -149,6 +149,8 @@ export interface ComposerOwnProps {
   sendOn?: "enter" | "mod-enter" | (string & { 'Use "enter" (Shift+Enter is a new line) or "mod-enter"': never }) | undefined;
   /** The send button's name, which its tooltip shows too. @default "Send" */
   sendLabel?: string | undefined;
+  /** Show the send icon with its name in a tooltip; `false` draws `sendLabel` instead. @default true */
+  hideSendLabel?: boolean | undefined;
   /** The message is on its way: the send button shows a spinner, and nothing more sends until it is done. */
   sending?: boolean | undefined;
   /** What screen readers hear when `sending` turns on. @default "Sending" */
@@ -636,6 +638,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     placeholder,
     sendOn: sendOnProp = "enter",
     sendLabel = "Send",
+    hideSendLabel = true,
     sending = false,
     sendingLabel = "Sending",
     sendDisabledReason,
@@ -1075,6 +1078,21 @@ export function Composer(props: ComposerProps): JSX.Element {
   const describedBy = [describedByProp, ...quoteIds, ...notes, sendHintId].filter(Boolean).join(" ") || undefined;
   const reasonDrawn = notes[0] !== undefined && !hideSendDisabledReason;
   const reasonHidden = notes[0] !== undefined && hideSendDisabledReason;
+  const sendControl = (
+    <Button
+      data-ouro-control="composer"
+      data-ouro-part="send"
+      variant="plain"
+      aria-label={hideSendLabel ? sendLabel : undefined}
+      aria-describedby={notes[0]}
+      disabled={!ready && !sending}
+      loading={sending}
+      loadingLabel={sendingLabel}
+      onClick={send}
+    >
+      {hideSendLabel ? <SendIcon /> : sendLabel}
+    </Button>
+  );
 
   return (
     <div data-ouro="composer" data-expanded={expanded ? "" : undefined} data-sending={sending ? "" : undefined} data-send-disabled={sendDisabledReason !== undefined ? "" : undefined} className={cn("box-border flex min-w-0 flex-col gap-2", className)}>
@@ -1179,21 +1197,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             }}
           >
             {actions}
-            <Tooltip content={sendLabel}>
-              <Button
-                data-ouro-control="composer"
-                data-ouro-part="send"
-                variant="plain"
-                aria-label={sendLabel}
-                aria-describedby={notes[0]}
-                disabled={!ready && !sending}
-                loading={sending}
-                loadingLabel={sendingLabel}
-                onClick={send}
-              >
-                <SendIcon />
-              </Button>
-            </Tooltip>
+            {hideSendLabel ? <Tooltip content={sendLabel}>{sendControl}</Tooltip> : sendControl}
           </div>
         </div>
         {hasAttachments && (

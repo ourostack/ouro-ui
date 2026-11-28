@@ -22,7 +22,7 @@ import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field
 import { attachRef } from "@/registry/ouro/lib/ouro/refs";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { controlRef } from "@/registry/ouro/lib/ouro/control-ref";
-import { safeHref } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { mentionClass, safeHref } from "@/registry/ouro/components/ouro/composer/composer-styles";
 
 export { RichEditor };
 export type { RichEditorHandle, RichEditorProps };
@@ -326,7 +326,7 @@ class MentionNode extends DecoratorNode<null> {
     person.dataset.ouroMention = "";
     person.contentEditable = "false";
     person.textContent = this.__name;
-    person.className = "rounded-ouro-sm bg-primary/10 px-1 py-0.5 font-semibold text-[color-mix(in_oklab,var(--primary)_80%,var(--foreground))]";
+    person.className = mentionClass;
     return person;
   }
   // Stryker disable next-line BlockStatement: a mention never changes, and a node that is never dirty is never asked

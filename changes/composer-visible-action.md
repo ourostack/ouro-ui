@@ -1,0 +1,1 @@
+- Composer can [show its action's name instead of the send icon and tooltip](registry/ouro/components/ouro/composer/composer.test.tsx "verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer > can name the action visibly without a send icon or a duplicate tooltip)") with `hideSendLabel={false}`.
