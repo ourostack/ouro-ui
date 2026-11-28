@@ -515,7 +515,7 @@ export function cssToItem(source: string): { cssVars: CssVars; css?: CssTree } {
       if (child.type === "comment") return;
       if (child.type !== "decl") throw new Error(`${where}: only declarations are supported, found ${child.toString().split("\n")[0]}`);
       if (customOnly && !child.prop.startsWith("--")) throw new Error(`${where}: only custom properties are supported, found ${child.prop}`);
-      out[customOnly ? child.prop.slice(2) : child.prop] = clean(child.value);
+      out[customOnly ? child.prop.slice(2) : child.prop] = `${clean(child.value)}${child.important ? " !important" : ""}`;
     });
     return out;
   };
