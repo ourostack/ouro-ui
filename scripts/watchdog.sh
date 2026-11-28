@@ -19,8 +19,14 @@ job=$!
     echo "== process tree =="
     ps -eo pid,ppid,stat,etimes,wchan:24,args --forest 2>/dev/null || ps -eo pid,ppid,stat,args
     echo "== node and browser processes =="
-    for pid in $(pgrep -f 'node|chrom|webkit|firefox|playwright|vitest' 2>/dev/null); do
+    # Linux reads /proc; other hosts (a contributor's Mac) have none, so they print one ps line each.
+    # The list is capped so the report itself stays quick wherever it runs.
+    for pid in $(pgrep -f 'node|chrom|webkit|firefox|playwright|vitest' 2>/dev/null | head -n 60); do
       [ "$pid" = "$$" ] && continue
+      if [ ! -d "/proc/$pid" ]; then
+        ps -o pid=,ppid=,stat=,etime=,command= -p "$pid" 2>/dev/null | cut -c1-200
+        continue
+      fi
       echo "-- $pid: $(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | cut -c1-200)"
       echo "state: $(grep -E '^State' "/proc/$pid/status" 2>/dev/null)"
       echo "wchan: $(cat "/proc/$pid/wchan" 2>/dev/null)"
