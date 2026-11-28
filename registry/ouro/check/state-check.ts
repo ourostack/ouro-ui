@@ -153,7 +153,7 @@ function markStateTargets(): StateTarget[] {
       counter.__ouroCheckTargets.set(el, ref);
       el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${ref}`.trim());
     }
-    const words = (el.getAttribute("aria-label") || el.textContent || "").trim().replace(/\s+/g, " ");
+    const words = (el.getAttribute("aria-label") || (el instanceof HTMLElement ? el.innerText : el.textContent) || "").trim().replace(/\s+/g, " ");
     const element = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${el.classList.length ? `.${[...el.classList].slice(0, 3).join(".")}` : ""}${words ? ` "${words.slice(0, 60)}${words.length > 60 ? "…" : ""}"` : ""}`;
     targets.push({ ref, element, focus, row });
   }

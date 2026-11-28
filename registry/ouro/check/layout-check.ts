@@ -34,6 +34,9 @@ import type { PageIssue } from "./size-check.ts";
 //                      A surface's inner edge is never judged against the surface it sits in when that surface is, or
 //                      sits inside, a button or a switch, checkbox, radio or slider role: a control's own parts
 //                      (Switch's track and thumb, a custom checkbox's box and mark) are drawn as one piece. Nor is it
+//                      judged against an outside focus outline alone: that ring is not an inner edge, and clearance
+//                      separately checks paint crossing it. A filled or bordered container still has an inner edge.
+//                      Nor is it
 //                      judged on an axis a scrolling ancestor between it and that surface scrolls: where it sits down
 //                      that axis is wherever it's scrolled to, not a design gap. The same skip applies to two separate
 //                      surfaces: a floating one (fixed, sticky or absolutely positioned, or inside such an element
@@ -192,12 +195,13 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     for (let n = el.parentElement; n; n = n.parentElement) if (!clear(getComputedStyle(n).backgroundColor)) return getComputedStyle(n).backgroundColor;
     return "";
   };
-  const isSurface = (el: Element) => {
+  const isSurface = (el: Element, innerEdge = false) => {
     if (el.matches("img, video, canvas, picture")) return true;
     const s = getComputedStyle(el);
     const filled = !clear(s.backgroundColor) && s.backgroundColor !== behind(el);
     const framed = [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].every((w, i) => parseFloat(w) > 0 && !clear([s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor][i]!));
-    const outlined = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && !clear(s.outlineColor);
+    const outlined = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && !clear(s.outlineColor) &&
+      !(innerEdge && el.matches(":focus-within") && parseFloat(s.outlineOffset) >= 0);
     const ringed = /0px 0px 0px [1-9]/.test(s.boxShadow.replace(/[^,]*inset[^,]*/g, ""));
     return filled || framed || outlined || ringed;
   };
@@ -304,7 +308,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
       const gap = planes.get(a) !== planes.get(b) || a.contains(b) || b.contains(a) || sameGroup(a, b) || hiddenFrom(a, b) || hiddenFrom(b, a) ? 0 : apart(a, b);
       if (gap) near.push({ a, b, gap });
     }
-    const container = nearSurfaces.filter((c) => c !== a && c.contains(a)).pop();
+    const container = nearSurfaces.filter((c) => c !== a && c.contains(a) && isSurface(c, true)).pop();
     if (!container || planes.get(a) !== planes.get(container) || isControlPiece(container) || sameGroup(a, container) || hiddenFrom(a, container)) return;
     const r = rects.get(a)!;
     const c = rects.get(container)!;

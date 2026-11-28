@@ -226,6 +226,23 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("does not mistake an outside focus outline for a container's inner edge", () => {
+    const page = render(`
+      <style>#row:focus-visible { outline:2px solid blue; outline-offset:2px }</style>
+      <article id="row" tabindex="0" style="display:flow-root;width:160px;height:80px">
+        <div id="avatar" style="width:32px;height:32px;margin-top:4px;background:gray"></div>
+      </article>
+      <article id="framed" style="width:160px;height:80px;margin-top:40px;border:1px solid black">
+        <div id="inside" style="width:32px;height:32px;margin-top:4px;background:gray"></div>
+      </article>`);
+    page.querySelector<HTMLElement>("#row")!.focus({ focusVisible: true } as FocusOptions);
+    const issues = findLayoutIssues({}).filter((issue) => issue.rule === "near-miss");
+    expect(issues.filter((issue) => /row.*avatar/.test(issue.element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/framed.*inside/) }),
+    ]));
+  });
+
   it("restores keyboard focus, modality and a scroller after judging another control", () => {
     const root = document.documentElement;
     const modality = root.getAttribute("data-ouro-modality");
@@ -377,8 +394,8 @@ describe("Ouro check clearance", () => {
         <span id="decoration" style="position:absolute;left:-1px;top:8px;width:2px;height:8px;background:gray"></span>
       </div>`);
     const targets = markStateTargets();
-    const outer = targets.find(({ element }) => element.includes("#outer"))!;
-    const inner = targets.find(({ element }) => element.includes("#inner"))!;
+    const outer = targets.find(({ element }) => element.startsWith("div#outer"))!;
+    const inner = targets.find(({ element }) => element.startsWith("button#inner"))!;
     findThemeIssues({ focusRef: outer.ref, captureFocus: true });
     expect(focusState(outer.ref)).toBe(true);
     rememberState();
