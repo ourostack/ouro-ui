@@ -1226,10 +1226,10 @@ describe("MessageList windowing", () => {
    * step, as a slowed page hands a wheel's scroll over, with the wheel never resting: the rows above come in far shorter than the
    * estimate the tall ones set, and what that moves is carried, never paid, until the reader nears the top. The step that brings
    * them within reach of it lands 100px short of what is carried, whatever the rows' heights and the runner's timing: past what the
-   * scroll position can take when the list pays it. Returns how far the reader's row moved, beyond their own scroll, in the worst
-   * step, and what was carried as that step began.
+   * scroll position can take when the list pays it. When watching rows, returns how far the reader's row moved, beyond their own
+   * scroll, in the worst step, and what was carried as that step began.
    */
-  async function wheelToTheTop({ height = 400 } = {}) {
+  async function wheelToTheTop({ height = 400, watchRows = true } = {}) {
     const items = conversation(300).map((item) => ({ ...item, tall: item.id >= 240 ? 160 : 20 }));
     const style = { height, width: 360 };
     const { scroller, root, rerender } = await render(<Chat items={items} springy={false} style={style} />);
@@ -1247,8 +1247,8 @@ describe("MessageList windowing", () => {
     let past = 0;
     // About 90 steps reach the top; a list that never lets the reader get there fails here, not at the test's timeout.
     for (let step = 0; step < 150 && scroller.scrollTop > 0; step++) {
-      const row = middle();
-      const before = row.getBoundingClientRect().top;
+      const row = watchRows ? middle() : null;
+      const before = row?.getBoundingClientRect().top ?? 0;
       const top = scroller.scrollTop;
       // The list pays what it carries once the reader is within a quarter of the view of it, past the top.
       const within = top - 300 < carried() + scroller.clientHeight / 4;
@@ -1257,7 +1257,7 @@ describe("MessageList windowing", () => {
       scroller.scrollTop = within ? Math.max(0, Math.min(top - 300, carried() - 100)) : top - 300;
       const reader = top - scroller.scrollTop;
       await frame();
-      worst = Math.max(worst, Math.abs(row.getBoundingClientRect().top - (before + reader)));
+      if (row !== null) worst = Math.max(worst, Math.abs(row.getBoundingClientRect().top - (before + reader)));
     }
     expect(scroller.scrollTop).toBe(0);
     return { scroller, content, clock, worst, past, items, root, style, rerender };
@@ -1265,7 +1265,7 @@ describe("MessageList windowing", () => {
 
   it("holds the reader's place for a message deleted above them in the frame the space above the first message goes, before the list's own scroll is reported", async () => {
     // A short view, so the space is more than half of it.
-    const { scroller, content, clock, items, root, style } = await wheelToTheTop({ height: 120 });
+    const { scroller, content, clock, items, root, style } = await wheelToTheTop({ height: 120, watchRows: false });
     await frame();
     const space = content.offsetTop;
     expect(space).toBeGreaterThan(60);
