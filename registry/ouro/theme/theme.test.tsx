@@ -1,6 +1,10 @@
 import { spring } from "motion";
+import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
+import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import ouroPlain from "./ouro-plain.css?inline";
 
@@ -141,6 +145,123 @@ describe("dark mode", () => {
       expect(color("background")).toBe(before);
     } finally {
       await commands.emulateMedia({ colorScheme: "light" });
+    }
+  });
+});
+
+describe("nested corners and floating surfaces", () => {
+  const native = CSS.supports("corner-shape", "squircle");
+  const radius = (element: Element) => {
+    const style = getComputedStyle(element);
+    return Number.parseFloat(native ? style.borderTopLeftRadius : style.getPropertyValue("--sq-tl"));
+  };
+
+  it("nests a control and a frame by their own radii less the inset, down to zero, as squircles", () => {
+    const host = mount(`
+      <div class="rounded-ouro-control" id="capsule" style="height:var(--ouro-size-11);width:calc(var(--ouro-size-11)*4);--ouro-control-h:var(--ouro-size-11);--ouro-control-radius:var(--ouro-size-11);--ouro-fr:var(--ouro-control-r);--ouro-fi:var(--ouro-size-1_5)">
+        <div class="rounded-ouro-inner" id="capsule-inner" style="height:var(--ouro-size-8);width:var(--ouro-size-16)"></div>
+      </div>
+      <div class="rounded-ouro-lg" id="frame" style="height:var(--ouro-size-16);width:var(--ouro-size-16);--ouro-fr:var(--radius-ouro-lg);--ouro-fi:var(--ouro-size-2)">
+        <div class="rounded-ouro-inner" id="frame-inner" style="height:var(--ouro-size-12);width:var(--ouro-size-12)"></div>
+      </div>
+      <div style="--ouro-fr:var(--ouro-size-2);--ouro-fi:var(--ouro-size-3)">
+        <div class="rounded-ouro-inner" id="small" style="height:var(--ouro-size-8);width:var(--ouro-size-8)"></div>
+      </div>`);
+    const capsule = host.querySelector("#capsule")!;
+    const capsuleInner = host.querySelector("#capsule-inner")!;
+    const frame = host.querySelector("#frame")!;
+    const frameInner = host.querySelector("#frame-inner")!;
+    expect(radius(capsule)).toBeCloseTo(22);
+    expect(radius(capsuleInner)).toBeCloseTo(16);
+    expect(radius(frameInner)).toBeCloseTo(radius(frame) - 8);
+    expect(radius(host.querySelector("#small")!)).toBe(0);
+    for (const element of [capsuleInner, frameInner]) {
+      const style = getComputedStyle(element);
+      if (native) expect(style.getPropertyValue("corner-shape")).toMatch(/squircle|superellipse\(2\)/);
+      else expect(style.clipPath).not.toBe("none");
+    }
+  });
+
+  it("rounds a picture by its own size, matching a person's Avatar in either engine", async () => {
+    const host = mount('<div class="rounded-ouro-picture" style="width:32px;height:32px"></div>');
+    const picture = host.firstElementChild!;
+    const avatarHost = mount("");
+    const root = createRoot(avatarHost);
+    try {
+      await act(async () => root.render(<Avatar name="Ada Lovelace" />));
+      const surface = avatarHost.querySelector("[data-ouro-avatar-surface]")!;
+      const pictureStyle = getComputedStyle(picture);
+      expect(pictureStyle.borderTopLeftRadius).toBe(getComputedStyle(surface).borderTopLeftRadius);
+      if (native) expect(pictureStyle.getPropertyValue("corner-shape")).toMatch(/squircle|superellipse\(2\)/);
+      else expect(pictureStyle.clipPath).not.toBe("none");
+      picture.setAttribute("style", "width:64px;height:64px");
+      expect(getComputedStyle(picture).borderTopLeftRadius).toBe(getComputedStyle(surface).borderTopLeftRadius);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  it("paints a floating band from the local theme with the theme's lift and readable text over light and dark content", () => {
+    const host = mount('<div class="ouro-floating-surface">Light</div><div class="dark"><div class="ouro-floating-surface">Dark</div></div>');
+    const [light, dark] = [...host.querySelectorAll(".ouro-floating-surface")];
+    expect(getComputedStyle(light!).backgroundColor).not.toBe(getComputedStyle(dark!).backgroundColor);
+    for (const element of [light!, dark!]) {
+      const style = getComputedStyle(element);
+      const probe = document.createElement("i");
+      probe.style.cssText = "background:var(--card);color:var(--card-foreground);box-shadow:var(--shadow-lg)";
+      element.append(probe);
+      const themed = getComputedStyle(probe);
+      expect(style.backgroundColor).not.toBe(themed.backgroundColor);
+      expect(style.color).toBe(themed.color);
+      expect(style.boxShadow).toBe(themed.boxShadow);
+      expect(style.boxShadow).not.toBe("none");
+      expect(style.backdropFilter).toMatch(/^blur\(/);
+      for (const behind of [[0, 0, 0], [255, 255, 255]] as Rgb[]) {
+        const surface = toRgb(style.backgroundColor, behind);
+        expect(ratio(toRgb(style.color, surface), surface)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("makes the floating band solid without blur under reduced transparency, overriding utility paint", () => {
+    const host = mount('<style>@layer utilities { .glass-override { background-color: transparent; backdrop-filter: blur(3px); } }</style><div class="ouro-floating-surface glass-override"></div>');
+    const band = host.querySelector(".ouro-floating-surface")!;
+    const css = pageCss();
+    const reduced = document.createElement("style");
+    reduced.textContent = css.replace(/@media ?\(prefers-reduced-transparency: ?reduce\)/g, "@media all");
+    expect(reduced.textContent).not.toBe(css);
+    document.head.append(reduced);
+    try {
+      expect(getComputedStyle(band).backgroundColor).toBe(color("card"));
+      expect(getComputedStyle(band).backdropFilter).toBe("none");
+    } finally {
+      reduced.remove();
+    }
+  });
+
+  it("makes the floating band solid with a visible edge under more contrast and forced colours", async () => {
+    const host = mount('<style>@layer utilities { .glass-override { background-color: transparent; border-color: transparent; backdrop-filter: blur(3px); } }</style><div class="ouro-floating-surface glass-override"></div>');
+    const band = host.querySelector(".ouro-floating-surface")!;
+    const before = band.getBoundingClientRect();
+    await commands.emulateMedia({ contrast: "more" });
+    try {
+      const style = getComputedStyle(band);
+      expect(style.backgroundColor).toBe(color("card"));
+      expect(style.backdropFilter).toBe("none");
+      expect(style.borderTopStyle).toBe("solid");
+      expect(ratio(toRgb(style.borderTopColor), toRgb(style.backgroundColor))).toBeGreaterThanOrEqual(3);
+      expect(band.getBoundingClientRect().toJSON()).toEqual(before.toJSON());
+    } finally {
+      await commands.emulateMedia({ contrast: "no-preference" });
+    }
+    await commands.emulateMedia({ forcedColors: "active" });
+    try {
+      const style = getComputedStyle(band);
+      expect(style.backdropFilter).toBe("none");
+      expect(style.borderTopStyle).toBe("solid");
+      expect(style.borderTopColor).not.toBe(style.backgroundColor);
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
     }
   });
 });

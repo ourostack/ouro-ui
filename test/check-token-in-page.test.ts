@@ -97,6 +97,51 @@ describe("findOffThemeIssues: off-theme", () => {
     expect(mine()).toEqual([]);
   });
 
+  it("finds fixed nesting, picture, glass and lift values while accepting their theme-derived replacements", () => {
+    render(`<style>
+      .nest-old { border-radius: 16px; }
+      .nest-new { --t-frame: var(--radius-ouro-lg); --radius-ouro-lg: 13px; border-radius: max(0px, calc(var(--t-frame) - var(--spacing) * 1.5)); }
+      .picture-old { border-radius: calc(32px * 0.44); }
+      .picture-new { border-radius: var(--ouro-picture-radius); }
+      .band-old { background-color: rgb(255 255 255 / 0.66); }
+      .band-new { background-color: var(--ouro-floating-surface); }
+      .lift-old { box-shadow: 0 4px 12px rgb(0 0 0 / 0.12), 0 18px 44px rgb(0 0 0 / 0.2); }
+      .lift-new { box-shadow: var(--shadow-lg); }
+    </style>
+    <div class="nest-old">Old nest</div><div class="nest-new">New nest</div>
+    <div class="picture-old">Old picture</div><div class="picture-new">New picture</div>
+    <div class="band-old">Old band</div><div class="band-new">New band</div>
+    <div class="lift-old">Old lift</div><div class="lift-new">New lift</div>`);
+    expect(mine().map(([, element]) => element)).toEqual([
+      'div.nest-old "Old nest"',
+      'div.picture-old "Old picture"',
+      'div.band-old "Old band"',
+      'div.lift-old "Old lift"',
+    ]);
+    expect(getComputedStyle(host.querySelector(".nest-new")!).borderTopLeftRadius).toBe("7px");
+    expect(getComputedStyle(host.querySelector(".picture-new")!).borderTopLeftRadius).toBe("44%");
+    expect(getComputedStyle(host.querySelector(".band-new")!).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(host.querySelector(".lift-new")!).boxShadow).not.toBe("none");
+  });
+
+  it("finds fixed lengths mixed into radius formulas, even through aliases, without judging token fallbacks", () => {
+    render(`<style>
+      .radius-scope { --t-inner: calc(var(--radius) - 6px); --t-outer: var(--t-inner); }
+      .radius-mixed { border-radius: calc(var(--radius) - 6px); }
+      .radius-alias { border-radius: var(--t-outer); }
+      .radius-formula { border-radius: max(0px, calc(var(--radius) - var(--spacing) * 1.5)); }
+      .radius-fallback { border-radius: calc(var(--t-missing, var(--radius-md, 8px)) - var(--spacing) * 1.5); }
+      .radius-pill { border-radius: calc(infinity * 1px); }
+    </style><div class="radius-scope">
+      <div class="radius-mixed">Mixed</div><div class="radius-alias">Alias</div><div class="radius-formula">Formula</div>
+      <div class="radius-fallback">Fallback</div><div class="radius-pill">Pill</div>
+    </div>`);
+    expect(mine().map(([, element, detail]) => [element, detail])).toEqual([
+      ['div.radius-mixed "Mixed"', expect.stringMatching(/^\.radius-mixed sets border-radius: calc\(.+\), a fixed radius; use .+ \(rounded-\w+\)$/)],
+      ['div.radius-alias "Alias"', expect.stringMatching(/^\.radius-alias sets border-radius: var\(--t-outer\), a fixed radius; use .+ \(rounded-\w+\)$/)],
+    ]);
+  });
+
   it("leaves an Ouro component's own utilities, Tailwind's theme and base layers and a drawing's colours alone, and judges an app's utility outside a component", () => {
     render(`<style>
       @layer utilities { .t-u { color: #123456; } }
