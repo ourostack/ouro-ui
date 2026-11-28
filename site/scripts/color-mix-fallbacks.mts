@@ -4,6 +4,7 @@
 // has it, and the fallbacks are bytes every page pays for nothing (about 500 gzip bytes of the
 // voyage's first-load CSS). This build step keeps the color-mix() rules, without their @supports
 // wrapper, and drops the fallback Tailwind put just before each one.
+import postcss from "postcss";
 import type { Plugin } from "vite";
 
 const SUPPORTS = "@supports (color:color-mix(in lab, red, red)){";
@@ -55,6 +56,23 @@ export function dropColorMixFallbacks(css: string): string {
   return out + css.slice(at);
 }
 
+/** Nest a squircle fallback under its identical preceding selector, after the bundler has minified it. */
+export function nestSquircleFallbacks(css: string): string {
+  if (!css.includes("--sq-")) return css;
+  const root = postcss.parse(css);
+  root.walkAtRules("supports", (node) => {
+    if (node.params.replace(/\s+/g, "") !== "(not(corner-shape:squircle))and(clip-path:shape(from00,close))") return;
+    if (node.nodes?.length !== 1 || node.nodes[0]?.type !== "rule") return;
+    const rule = node.nodes[0];
+    const previous = node.prev();
+    if (previous?.type !== "rule" || previous.selector !== rule.selector || postcss.list.comma(previous.selector).length !== 1 ||
+        rule.nodes.some((child) => child.type !== "decl")) return;
+    previous.append(postcss.atRule({ name: "supports", params: node.params, nodes: rule.nodes.map((child) => child.clone()) }));
+    node.remove();
+  });
+  return root.toString();
+}
+
 /** The build step: every CSS file the client build writes goes through dropColorMixFallbacks. */
 export function colorMixFallbacks(): Plugin {
   return {
@@ -63,7 +81,7 @@ export function colorMixFallbacks(): Plugin {
     generateBundle(_options, bundle) {
       for (const file of Object.values(bundle)) {
         if (file.type !== "asset" || !file.fileName.endsWith(".css")) continue;
-        file.source = dropColorMixFallbacks(typeof file.source === "string" ? file.source : new TextDecoder().decode(file.source));
+        file.source = nestSquircleFallbacks(dropColorMixFallbacks(typeof file.source === "string" ? file.source : new TextDecoder().decode(file.source)));
       }
     },
   };

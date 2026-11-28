@@ -77,6 +77,15 @@ test("the voyage keeps used shared helpers but scans no unused helper from the s
   assert.doesNotMatch(css, /@source not "\.\.\/\.\.\/\.\.\/registry\/ouro\/lib\/ouro\/cn\.ts";/);
 });
 
+test("the voyage combines its theme styles after the base in one stylesheet", () => {
+  const css = read("site/src/voyage/voyage-tailwind.css");
+  const base = css.indexOf('@import "../styles.css";');
+  const presets = css.indexOf('@import "../themes/presets.generated.css";');
+  const picker = css.indexOf('@import "../themes/by-preset.css";');
+  assert.ok(base >= 0 && base < presets && presets < picker);
+  assert.doesNotMatch(read("site/src/pages/voyage.tsx"), /import "\.\.\/themes\/(?:presets\.generated|by-preset)\.css"/);
+});
+
 test("an import is found however it is written", () => {
   const source = [
     'import { a } from "./a";',
