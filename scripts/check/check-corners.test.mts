@@ -537,13 +537,16 @@ test("squircle-paint treats wrapped inline fragments as separate painted boxes",
   const tab = await context.newPage();
   await bindCapture(tab);
   try {
+    const font = readFileSync("site/public/fonts/geist-mono-5.3.0.woff2").toString("base64");
     await tab.setContent(`<style>
+      @font-face { font-family: FixtureMono; src: url(data:font/woff2;base64,${font}); font-weight: 100 900; }
       body { margin: 0; background: white; }
       .line { position: absolute; left: 424px; top: 1202.453125px; width: 723px; font: 16px/21px sans-serif; }
-      .prefix { display: inline-block; width: 613.75px; }
+      .prefix { display: inline-block; width: 590px; }
       a { color: #1d1d1f; text-decoration: underline; text-decoration-color: #1d1d1f66; text-decoration-thickness: 1px; text-underline-offset: 4px; }
-      code { font: 14px/20px monospace; background: #f5f5f7; border-radius: 4.806px; corner-shape: squircle; padding: 0.1em 0.3em; overflow-wrap: break-word; }
+      code { font: 14px/20px FixtureMono; background: #f5f5f7; border-radius: 4.806px; corner-shape: squircle; padding: 0.1em 0.3em; overflow-wrap: break-word; }
     </style><div class="line"><span class="prefix"></span><a href="#example"><code><span>example/</span><span>parts/<wbr></span><span>documents/<wbr></span><span>AnotherInput.tsx</span></code></a></div>`);
+    await tab.evaluate(() => document.fonts.ready);
     const rects = await tab.locator("code").evaluate((el) => [...el.getClientRects()].map((rect) => rect.toJSON()));
     assert.equal(rects.length, 2);
     assert.ok(rects[0]!.left > rects[1]!.left);
@@ -577,8 +580,8 @@ test("squircle-paint accepts native antialiasing on a wrapped inline surface", a
     await tab.setContent(`<style>
       @font-face { font-family: FixtureMono; src: url(data:font/woff2;base64,${font}); font-weight: 100 900; }
       body { margin: 0; background: #000; }
-      .line { position: absolute; left: 1086.4375px; top: 1320px; width: 160px; font: 15.75px/27px FixtureMono, monospace; }
-      code { font-size-adjust: .46; background: #1c1c1e; color: #f5f5f7; border-radius: 5.40675px;
+      .line { position: absolute; left: 1086.4375px; top: 1320px; width: 180px; font: 15.75px/27px FixtureMono, monospace; }
+      code { font-family: FixtureMono, monospace; font-size-adjust: .46; background: #1c1c1e; color: #f5f5f7; border-radius: 5.40675px;
         corner-shape: squircle; padding: .1em .3em; }
     </style><div class="line"><code>aaaaaaaa aaaaaa[] | (aaaaaa &amp; { 'Aaa aa aaaaa: aaaa={["aaa", "a"]}': aaaaa })</code></div>`);
     await tab.evaluate(async () => {
