@@ -1,34 +1,22 @@
-name: Windowing probe
-# Probe: runs message-list.windowing.test.tsx in ouro-chromium repeatedly, once on a quiet runner and once under controlled CPU
-# load (scripts/load.mjs, at most the runner's cores minus two, killed on every exit path), printing each run's time and, on a
-# hang, the wait that was in flight. Dispatch by hand only; never a push or a pull request. Remove it once the cause is fixed.
+name: Consumer rule regression proof
+# Branch-only proof of the exact consumer source, without retrying the separately owned Reorderable failure.
 on:
   workflow_dispatch:
-    inputs:
-      runs:
-        description: Runs in each mode
-        required: false
-        default: "30"
-        type: string
 permissions:
   contents: read
 jobs:
   measure:
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 15
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
-    strategy:
-      max-parallel: 2
-      fail-fast: false
-      matrix:
-        mode: [unloaded, loaded]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: 017e0d856986fa01229c097af0c9a7305671fbcb
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -36,8 +24,16 @@ jobs:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
-      - name: Measure
-        env:
-          MODE: ${{ matrix.mode }}
-          RUNS: ${{ inputs.runs }}
-        run: node scripts/probe-windowing.mjs "$MODE" "$RUNS" 240
+      - run: pnpm run typecheck
+      - name: Exercise the changed rules in both actual renderers
+        shell: bash
+        run: |
+          set -o pipefail
+          pnpm exec vitest run test/check-corners-in-page.test.ts test/check-design-in-page.test.ts --project ouro-webkit --project ouro-chromium 2>&1 | tee consumer-rules.log
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: consumer-rules
+          path: consumer-rules.log
+          if-no-files-found: error
+          retention-days: 7
