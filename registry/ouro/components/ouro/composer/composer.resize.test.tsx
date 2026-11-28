@@ -275,6 +275,8 @@ describe("Composer resizable edge", () => {
     await act(async () => view.edge.focus());
     const frame = view.edge.closest<HTMLElement>("[data-ouro-composer-frame]")!;
     const grip = view.edge.querySelector<HTMLElement>('[data-ouro-part="resize-line"]')!;
+    expect(grip.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    expect(getComputedStyle(view.edge).cursor).toBe("ns-resize");
     expect(getComputedStyle(frame).outlineWidth).toBe("2px");
     expect(getComputedStyle(view.edge).outlineWidth).toBe("0px");
     expect(grip.getBoundingClientRect().width).toBeLessThan(view.edge.getBoundingClientRect().width);
@@ -284,7 +286,7 @@ describe("Composer resizable edge", () => {
     const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={6} onSend={() => {}} />);
     const fast = parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast"));
     const lineEl = view.edge.querySelector<HTMLElement>('[data-ouro-part="resize-line"]')!;
-    expect(getComputedStyle(lineEl).opacity).toBe("0.4");
+    expect(getComputedStyle(lineEl).opacity).toBe("0.8");
     expect(lineEl.getBoundingClientRect().width).toBeLessThan(view.edge.getBoundingClientRect().width);
     try {
       for (const reduced of [false, true]) {
@@ -294,7 +296,7 @@ describe("Composer resizable edge", () => {
         await expectMotion(lineEl, { stem: "composer", state: "data-dragging", properties: { opacity: fast }, reduced });
         view.edge.removeAttribute("data-dragging");
         view.edge.removeAttribute("data-ouro-edge");
-        await expect.poll(() => getComputedStyle(lineEl).opacity).toBe("0.4");
+        await expect.poll(() => getComputedStyle(lineEl).opacity).toBe("0.8");
       }
     } finally {
       await commands.emulateMedia({ reducedMotion: "no-preference" });

@@ -13,6 +13,7 @@ import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
 import { TextArea, type TextAreaHighlight } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { Toggle } from "@/registry/ouro/components/ouro/toggle/toggle";
+import type { ToggleIcon } from "@/registry/ouro/components/ouro/toggle/toggle-styles";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
@@ -257,6 +258,8 @@ export interface ComposerOwnProps {
   onExpandedChange?: ((expanded: boolean) => void) | undefined;
   /** The expand button's name, which its tooltip shows too. @default "Expand" */
   expandLabel?: string | undefined;
+  /** An icon before the long-compose toggle's name, as Toggle's `icon`. */
+  expandIcon?: ToggleIcon | undefined;
   /** Lines the expanded box starts with. @default 6 */
   expandedRows?: number | undefined;
   /** Lines the expanded box grows to before it scrolls. @default 20 */
@@ -419,13 +422,12 @@ const frameClass =
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
 
-// The resize edge sits over the frame's top border: 8px tall, 4px above it. The grip brightens on hover, focus and drag;
-// keyboard focus outlines the frame, never a separate rail.
+// The resize edge straddles the top border. Keyboard focus outlines the frame, never a separate rail.
 const resizeEdgeClass =
-  "group/edge absolute inset-x-0 -top-1 z-10 flex h-2 cursor-ns-resize touch-none items-center justify-center rounded-ouro-sm outline-0";
+  "group/edge absolute inset-x-0 -top-3 z-10 flex h-6 cursor-ns-resize touch-none items-center justify-center rounded-ouro-sm outline-0";
 const resizeLineClass =
-  "pointer-events-none block h-1 w-8 rounded-ouro-sm bg-muted-foreground opacity-40 transition-opacity duration-(--ouro-duration-fast) ease-[ease] " +
-  "pointer-fine:group-hover/edge:opacity-60 group-data-[ouro-edge]/edge:opacity-100";
+  "pointer-events-none block h-3 w-3 opacity-80 transition-opacity duration-(--ouro-duration-fast) ease-[ease] " +
+  "pointer-fine:group-hover/edge:opacity-100 group-data-[ouro-edge]/edge:opacity-100";
 
 // The toolbar fades and slides up into place when the box expands, and out when it collapses; with
 // reduced motion it only fades in.
@@ -464,7 +466,13 @@ function ComposerEdge({ label, read, onResize }: { label: string; read: () => Re
     <Tooltip content={label}>
       <div {...props} data-ouro-control="composer" data-slot="composer-resize-edge" data-ouro-part="resize-edge" className={resizeEdgeClass}>
         <TouchTarget />
-        <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} />
+        <span aria-hidden="true" className="pointer-events-none grid h-4 w-6 place-items-center rounded-ouro-sm border border-solid border-border bg-background text-muted-foreground">
+          <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass}>
+            <svg aria-hidden="true" className="h-full w-full" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="m5 5 3-3 3 3M8 2v12m-3-3 3 3 3-3" />
+            </svg>
+          </span>
+        </span>
       </div>
     </Tooltip>
   );
@@ -657,6 +665,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     defaultExpanded,
     onExpandedChange,
     expandLabel = "Expand",
+    expandIcon,
     expandedRows = 6,
     expandedMaxRows = 20,
     resizable = false,
@@ -1224,6 +1233,7 @@ export function Composer(props: ComposerProps): JSX.Element {
                     data-ouro-control="composer"
                     data-ouro-part="expand"
                     label={expandLabel}
+                    icon={expandIcon}
                     size="xs"
                     pressed={expanded}
                     aria-keyshortcuts={ariaKeyShortcuts(composerShortcuts.expand, platform)}

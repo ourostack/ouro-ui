@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type JSX, type ReactNode, type SVGProps } from "react";
+import { useId, useLayoutEffect, useRef, useState, type JSX, type ReactNode, type SVGProps } from "react";
 import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/composer/composer";
 import { Autocomplete, type AutocompleteItem } from "@/registry/ouro/components/ouro/autocomplete/autocomplete";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
@@ -33,9 +33,11 @@ const ItalicIcon = icon(<path d="M14 5h-4M14 19h-4M14 5l-4 14" />);
 const BulletsIcon = icon(<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />);
 const NumbersIcon = icon(<path d="M10 6h10M10 12h10M10 18h10M4 5l1.5-1v5M4 14h3l-3 4h3" />);
 const LinkIcon = icon(<path d="m10 13 4-4M8 16l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" />);
+const FormatIcon = icon(<path d="m3 19 5-14h2l5 14M5 14h8M18 7h3M18 12h3M18 17h3" />);
 
 export default function ComposerDemo(): JSX.Element {
   const editor = useRef<ComposerEditor>(null);
+  const hintId = useId();
   const input = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(draft);
   const [expanded, setExpanded] = useState(false);
@@ -52,6 +54,7 @@ export default function ComposerDemo(): JSX.Element {
   return (
     <div className="grid w-full max-w-lg gap-4">
       <div hidden={sent !== undefined}>
+      <div className="grid gap-2">
       <Autocomplete triggers={[{
         char: "@",
         label: "People",
@@ -62,6 +65,7 @@ export default function ComposerDemo(): JSX.Element {
           ref={input}
           editorRef={editor}
           label="Plan a Friday gathering"
+          aria-describedby={hintId}
           placeholder="Write..."
           format="rich"
           value={text}
@@ -73,10 +77,10 @@ export default function ComposerDemo(): JSX.Element {
           }}
           expanded={expanded}
           onExpandedChange={setExpanded}
-          expandLabel="Formatting & more room"
+          expandLabel="Formatting"
+          expandIcon={FormatIcon}
           sendLabel="Preview"
           hideSendLabel={false}
-          description="Type @ for people."
           expandedRows={6}
           expandedMaxRows={16}
           maxRows={4}
@@ -107,8 +111,9 @@ export default function ComposerDemo(): JSX.Element {
           }}
         />
       </Autocomplete>
-      </div>
-      {sent === undefined && text !== draft && (
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <Text id={hintId} size="sm" tone="secondary">Type @ for people.</Text>
+      {text !== draft && (
             <Button
               variant="plain"
               tone="secondary"
@@ -126,6 +131,9 @@ export default function ComposerDemo(): JSX.Element {
               Restore example
             </Button>
       )}
+      </div>
+      </div>
+      </div>
       {sent !== undefined && (
         <Card
           variant="plain"
@@ -134,7 +142,7 @@ export default function ComposerDemo(): JSX.Element {
           titleSize="inherit"
           role="article"
           aria-label="Invitation preview"
-          action={<Button ref={keepEditing} size="sm" variant="outline" tone="secondary" onClick={() => setSent(undefined)}>Back to draft</Button>}
+          action={<Button ref={keepEditing} size="sm" variant="plain" tone="secondary" onClick={() => setSent(undefined)}>Back to draft</Button>}
           footer={
             <Collapsible className="w-full" title={<Text as="span" size="sm" tone="secondary">View Markdown</Text>} open={receiptOpen} onOpenChange={setReceiptOpen}>
               <CodeBlock code={sent} wrap />

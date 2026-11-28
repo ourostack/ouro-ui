@@ -247,6 +247,23 @@ describe("Composer drafts", () => {
 });
 
 describe("Composer", () => {
+  it("shows a formatting icon without changing the toggle's name, text or caret across modes", async () => {
+    const Icon = () => <svg viewBox="0 0 16 16"><path d="M3 12 8 3l5 9M5 9h6" /></svg>;
+    const { root, textarea } = await render(<Composer label="Invitation" expandLabel="Formatting" expandIcon={Icon} defaultExpanded={false} defaultValue="Same words" onSend={() => {}} />);
+    const toggle = root.querySelector<HTMLButtonElement>('[data-ouro-part="expand"]')!;
+    expect(toggle.querySelector("svg")).not.toBeNull();
+    textarea.focus();
+    textarea.setSelectionRange(2, 6);
+    for (const pressed of ["true", "false"]) {
+      await userEvent.click(toggle);
+      expect(toggle.textContent).toBe("Formatting");
+      expect(toggle.getAttribute("aria-pressed")).toBe(pressed);
+      expect(textarea.value).toBe("Same words");
+      expect([textarea.selectionStart, textarea.selectionEnd]).toEqual([2, 6]);
+      expect(document.activeElement).toBe(textarea);
+    }
+  });
+
   it("can name the action visibly without a send icon or a duplicate tooltip", async () => {
     const onSend = vi.fn();
     const view = await render(<Composer label="Invitation" sendLabel="Preview" hideSendLabel={false} defaultValue="Friday at six?" onSend={onSend} />);

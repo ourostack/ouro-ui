@@ -22,6 +22,20 @@ afterEach(async () => {
 });
 
 describe("ComposerDemo", () => {
+  it("keeps example recovery beside its hint without adding its action to the editor description", async () => {
+    await render("320px");
+    const editor = host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    await userEvent.fill(editor, "A little light");
+    const restore = page.getByRole("button", { name: "Restore example", exact: true }).element();
+    const descriptions = (editor.getAttribute("aria-describedby") ?? "").split(/\s+/).map((id) => document.getElementById(id)).filter((node) => node !== null);
+    const hint = descriptions.find((node) => node.textContent === "Type @ for people.")!;
+    expect(hint).toBeDefined();
+    expect(descriptions.map((node) => node.textContent).join(" ")).not.toContain("Restore example");
+    const hintBox = hint.getBoundingClientRect();
+    const restoreBox = restore.getBoundingClientRect();
+    expect(Math.abs(hintBox.top + hintBox.height / 2 - restoreBox.top - restoreBox.height / 2)).toBeLessThanOrEqual(1);
+  });
+
   it("returns an emptied resized draft to its compact height", async () => {
     await render("320px");
     const editor = host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;

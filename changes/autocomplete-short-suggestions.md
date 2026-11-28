@@ -1,0 +1,1 @@
+- Autocomplete [keeps a short suggestion beside the caret inside a narrow field](registry/ouro/components/ouro/autocomplete/autocomplete.test.tsx "verify:testExists(registry/ouro/components/ouro/autocomplete/autocomplete.test.tsx::Autocomplete > keeps a short suggestion beside the caret inside a narrow field)").

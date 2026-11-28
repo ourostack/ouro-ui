@@ -82,6 +82,23 @@ afterEach(async () => {
 });
 
 describe("Autocomplete", () => {
+  it("keeps a short suggestion beside the caret inside a narrow field", async () => {
+    const { control } = await render(
+      <Autocomplete triggers={[{ char: "@", label: "People", items: [{ value: "avery", label: "Avery" }] }]}>
+        <TextArea label="Invitation" className="w-56" />
+      </Autocomplete>,
+    );
+    await type(control, "@av");
+    await expect.poll(listbox).not.toBeNull();
+    await expect.poll(() => !listbox()!.hasAttribute("data-starting-style") && listbox()!.getAnimations().length === 0).toBe(true);
+    const field = control.getBoundingClientRect();
+    const popup = listbox()!.getBoundingClientRect();
+    expect(popup.left).toBeGreaterThanOrEqual(field.left);
+    expect(popup.right).toBeLessThanOrEqual(field.right);
+    expect(options()[0]!.textContent).toBe("Avery");
+    expect(document.activeElement).toBe(control);
+  });
+
   it("opens a named listbox at the trigger, and the text keeps focus and points at the active suggestion", async () => {
     const { control } = await render(
       <Autocomplete triggers={[peopleTrigger]}>
