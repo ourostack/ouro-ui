@@ -145,11 +145,9 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       if (rect.right - rect.left > 1 && rect.bottom - rect.top > 1) items.push({ kind: "image", el, block: el, section: sectionOf(el), rect, raw: box, cover: coverOf(el) });
     }
     if (clearance) for (const el of document.body.querySelectorAll("*")) {
-      if (el instanceof SVGElement || el.matches("img, picture") || !visible(el)) continue;
+      if (el instanceof SVGElement || el.matches("img, picture")) continue;
       const style = getComputedStyle(el);
       if (style.display === "contents") continue;
-      const box = el.getBoundingClientRect();
-      if (box.width <= 1 || box.height <= 1) continue;
       const alpha = (color: string) => {
         const [, , , value = "1"] = color.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
         return color === "transparent" ? 0 : Number(value);
@@ -162,6 +160,10 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         ["bottom", parseFloat(style.borderBottomWidth), style.borderBottomColor],
         ["left", parseFloat(style.borderLeftWidth), style.borderLeftColor],
       ] as const;
+      if (!background && !borders.some(([, width, color]) => width > 0 && alpha(color) > 0.05)) continue;
+      if (!visible(el)) continue;
+      const box = el.getBoundingClientRect();
+      if (box.width <= 1 || box.height <= 1) continue;
       const clip = clipOf(el.parentElement!);
       const add = (raw: Item["rect"]) => {
         const rect = { left: Math.max(raw.left, clip.left), right: Math.min(raw.right, clip.right), top: Math.max(raw.top, clip.top), bottom: Math.min(raw.bottom, clip.bottom) };
@@ -272,10 +274,10 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           const a = items[i]!;
           const b = items[j]!;
           if (a.rect.right <= a.rect.left || a.rect.bottom <= a.rect.top || b.rect.right <= b.rect.left || b.rect.bottom <= b.rect.top) continue;
+          if (a.rect.right + minimum <= b.rect.left || b.rect.right + minimum <= a.rect.left || a.rect.bottom + minimum <= b.rect.top || b.rect.bottom + minimum <= a.rect.top) continue;
           if (related(a.block, b.block) || related(a.el, b.el) || a.cover !== b.cover) continue;
           const group = a.el.closest(groups);
           if (group && group === b.el.closest(groups)) continue;
-          if (a.rect.right + minimum <= b.rect.left || b.rect.right + minimum <= a.rect.left || a.rect.bottom + minimum <= b.rect.top || b.rect.bottom + minimum <= a.rect.top) continue;
           const x = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
           const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
           if (a.kind === "surface" && b.kind === "surface" && (x <= 0 || h <= 0)) continue;
@@ -380,11 +382,11 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         const a = items[i]!;
         const b = items[j]!;
         if (a.kind === "image" && b.kind === "image") continue;
-        if (a.section !== b.section || related(a.block, b.block) || related(a.el, b.el)) continue;
-        if (a.cover !== b.cover) continue;
         const x = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
         const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
         if (x <= slack || h <= slack) continue;
+        if (a.section !== b.section || related(a.block, b.block) || related(a.el, b.el)) continue;
+        if (a.cover !== b.cover) continue;
         // Text is collected before pictures, so a pair of the two is the text, then the picture.
         if (b.kind === "image" && backed(a, b)) continue;
         const element = `${describe(a.el)} × ${describe(b.el)}`;

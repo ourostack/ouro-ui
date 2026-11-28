@@ -305,6 +305,9 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
   const near: { a: Element; b: Element; gap: number }[] = [];
   nearSurfaces.forEach((a, i) => {
     for (const b of nearSurfaces.slice(i + 1)) {
+      const ra = rects.get(a)!;
+      const rb = rects.get(b)!;
+      if (ra.right + gapMin <= rb.left || rb.right + gapMin <= ra.left || ra.bottom + gapMin <= rb.top || rb.bottom + gapMin <= ra.top) continue;
       const gap = planes.get(a) !== planes.get(b) || a.contains(b) || b.contains(a) || sameGroup(a, b) || hiddenFrom(a, b) || hiddenFrom(b, a) ? 0 : apart(a, b);
       if (gap) near.push({ a, b, gap });
     }
@@ -335,9 +338,10 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     for (const [i, a] of surfaces.entries()) {
       if (optedOut(a, "clearance")) continue;
       for (const b of surfaces.slice(i + 1)) {
-        if (optedOut(b, "clearance") || planes.get(a) !== planes.get(b) || a.contains(b) || b.contains(a) || sameGroup(a, b) || hiddenFrom(a, b) || hiddenFrom(b, a)) continue;
         const ra = rects.get(a)!;
         const rb = rects.get(b)!;
+        if (ra.right + clearanceMin <= rb.left || rb.right + clearanceMin <= ra.left || ra.bottom + clearanceMin <= rb.top || rb.bottom + clearanceMin <= ra.top) continue;
+        if (optedOut(b, "clearance") || planes.get(a) !== planes.get(b) || a.contains(b) || b.contains(a) || sameGroup(a, b) || hiddenFrom(a, b) || hiddenFrom(b, a)) continue;
         for (const { axis, start, end, sideStart, sideEnd } of axes) {
           const gap = Math.max(ra[start] - rb[end], rb[start] - ra[end]);
           const along = Math.min(ra[sideEnd], rb[sideEnd]) - Math.max(ra[sideStart], rb[sideStart]);

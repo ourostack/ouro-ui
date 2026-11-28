@@ -41,8 +41,11 @@ interface StateDriver {
 
 async function walkStates(driver: StateDriver): Promise<void> {
   const initial = await driver.targets();
-  const visit = async (target: StateTarget, visible: Map<string, StateTarget>, parentHover: StateTarget | null, context: string[]) => {
+  const visit = async (target: StateTarget, parentHover: StateTarget | null, context: string[], ancestors: ReadonlySet<string>) => {
+    if (ancestors.has(target.ref)) return;
+    const path = new Set([...ancestors, target.ref]);
     for (const state of target.focus ? ["hover", "focus"] as const : ["hover"] as const) {
+      const visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
       try {
         const { point, focused } = await driver.prepare(target, state);
         if (state === "hover") {
@@ -56,9 +59,8 @@ async function walkStates(driver: StateDriver): Promise<void> {
             const previous = visible.get(candidate.ref);
             return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
           });
-          const nextVisible = new Map(current.map((candidate) => [candidate.ref, candidate]));
           for (const candidate of newlyVisible) {
-            await visit(candidate, nextVisible, state === "hover" ? target : parentHover, [...context, `${state} of ${target.element}`]);
+            await visit(candidate, state === "hover" ? target : parentHover, [...context, `${state} of ${target.element}`], path);
           }
         }
       } finally {
@@ -71,9 +73,8 @@ async function walkStates(driver: StateDriver): Promise<void> {
       }
     }
   };
-  const visible = new Map(initial.map((target) => [target.ref, target]));
   for (const target of initial) {
-    await visit(target, visible, null, []);
+    await visit(target, null, [], new Set());
   }
 }
 

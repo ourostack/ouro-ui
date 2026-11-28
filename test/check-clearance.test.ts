@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
-import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint } from "@/registry/ouro/check/state-check";
+import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, walkStates } from "@/registry/ouro/check/state-check";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 
 let host: HTMLDivElement | undefined;
@@ -336,6 +336,45 @@ describe("Ouro check clearance", () => {
       expect.stringMatching(/#action/),
     ]));
     expect(targets.filter(({ element }) => /#icon|#label/.test(element))).toEqual([]);
+  });
+
+  it("visits only targets newly revealed by the current state", async () => {
+    const targets = ["first", "second", "action"].map((ref) => ({ ref, element: ref, row: true, focus: false }));
+    const seen: string[] = [];
+    let actionVisible = false;
+    await walkStates({
+      targets: async () => actionVisible ? targets : targets.slice(0, 2),
+      prepare: async ({ ref }) => ({ point: { x: targets.findIndex((target) => target.ref === ref), y: 0 }, focused: false }),
+      point: async (ref) => ({ x: targets.findIndex((target) => target.ref === ref), y: 0 }),
+      hover: async ({ x }) => { if (x === 0) actionVisible = true; },
+      inspect: async ({ ref }, _state, context) => {
+        seen.push(`${ref}:${context.join()}`);
+        return { layout: true, paint: true, ring: false, reach: false, added: false, revealed: ref !== "action" };
+      },
+      park: async () => {},
+      restore: async () => {},
+    });
+    expect(seen).toEqual(["first:", "action:hover of first", "second:"]);
+  });
+
+  it("does not revisit a target already in the current hover ancestry", async () => {
+    const targets = ["first", "second", "third"].map((ref) => ({ ref, element: ref, row: true, focus: false }));
+    const visible: Record<number, number[]> = { [-1]: [0], 0: [0, 1], 1: [1, 2], 2: [2, 0] };
+    const seen: string[] = [];
+    let pointer = -1;
+    await walkStates({
+      targets: async () => visible[pointer]!.map((index) => targets[index]!),
+      prepare: async ({ ref }) => ({ point: { x: targets.findIndex((target) => target.ref === ref), y: 0 }, focused: false }),
+      point: async (ref) => ({ x: targets.findIndex((target) => target.ref === ref), y: 0 }),
+      hover: async ({ x }) => { pointer = x; },
+      inspect: async ({ ref }) => {
+        seen.push(ref);
+        return { layout: true, paint: true, ring: false, reach: false, added: false, revealed: true };
+      },
+      park: async () => { pointer = -1; },
+      restore: async () => {},
+    });
+    expect(seen).toEqual(["first", "second", "third"]);
   });
 
   it("finds inline and semantic rows and all operable ARIA roles", () => {
