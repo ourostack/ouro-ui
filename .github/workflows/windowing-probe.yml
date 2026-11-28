@@ -27,7 +27,7 @@ jobs:
           pnpm exec vitest run test/check-corners-in-page.test.ts
           --project ouro-chromium --project ouro-webkit
           --coverage --coverage.include=registry/ouro/check/squircle-paint.ts
-          --coverage.reporter=text --coverage.reporter=json-summary
+          --coverage.reporter=text --coverage.reporter=json-summary --coverage.reporter=json
           --reporter=verbose --no-color
       - name: Record actual verdict
         if: always()
@@ -44,9 +44,10 @@ jobs:
           path: |
             .tmp/browser-verdict.txt
             coverage/coverage-summary.json
+            coverage/coverage-final.json
           include-hidden-files: true
           if-no-files-found: warn
-  node:
+  transition:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     continue-on-error: true
@@ -64,22 +65,24 @@ jobs:
           node-version: 24
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: pnpm i --frozen-lockfile
-      - name: Run changed Node test files
+      - name: Diagnose pseudo-element transitions
         run: >-
-          node --test --test-concurrency=1 scripts/check/check-corners.test.mts
-          scripts/check/check-command.test.mts scripts/check/check.test.mts scripts/check.test.mjs
+          pnpm exec vitest run test/check-corners-in-page.test.ts
+          --project ouro-chromium --project ouro-webkit
+          --testNamePattern "keeps a shadowed surface's pseudo-element steady"
+          --reporter=verbose --no-color
       - name: Record actual verdict
         if: always()
         env:
           VERDICT: ${{ job.status }}
         run: |
           mkdir -p .tmp
-          printf '%s\n' "$VERDICT" > .tmp/node-verdict.txt
-          printf 'Corner Node regressions: %s\n' "$VERDICT" >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' "$VERDICT" > .tmp/transition-verdict.txt
+          printf 'Pseudo-element transition diagnostic: %s\n' "$VERDICT" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: corners-node-tests
-          path: .tmp/node-verdict.txt
+          name: corners-transition
+          path: .tmp/transition-verdict.txt
           include-hidden-files: true
           if-no-files-found: warn
