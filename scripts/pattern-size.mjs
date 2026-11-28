@@ -55,12 +55,9 @@ const prefix = "ourostack/ouro-ui/";
 // segment's own classes were cut to what the toolbar needs, and no cheaper cut was found. Measured over this pull
 // request's tree with scripts/pattern-size.mjs: 11,127 bytes of CSS in dashboard-page, 86,889 of JavaScript in
 // list-detail-page, 14,586 of CSS in settings-page, each ceiling set 256 above (1 KiB below the usual margin).
-// list-detail-page's JavaScript ceiling raised 2026-11-28 (#4288): oneText joins a label's adjacent text nodes so NVDA
-// reads "Back to Recipes" with its spaces, an accessibility fix that adds the helper to Button, Menu and Badge, 67 gzip
-// bytes locally (87,001 to 87,068) and 87,195 on CI's base of 87,128; the ceiling is that plus 256.
 export const CEILINGS = {
   "dashboard-page": { js: 86_430 + 1024, css: 11_127 + 256 },
-  "list-detail-page": { js: 87_195 + 256, css: 10_405 + 512 },
+  "list-detail-page": { js: 86_889 + 256, css: 10_405 + 512 },
   "settings-page": { js: 105_063 + 1024, css: 14_586 + 256 },
 };
 
