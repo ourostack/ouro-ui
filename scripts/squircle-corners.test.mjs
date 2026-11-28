@@ -111,7 +111,7 @@ test("squircle corners: an unsupported selector cannot discard another surface's
       }
       const css = pseudo.replaceAll("(corner-shape: squircle)", "(ouro-native-corner-shape: squircle)");
       await tab.setContent(`<style>${css}</style><span class="solo"></span>`);
-      const radius = await tab.locator(".solo").evaluate((element) => getComputedStyle(element, "::before").getPropertyValue("--sq-tl").trim());
+      const radius = await tab.locator(".solo").evaluate((element) => globalThis.getComputedStyle(element, "::before").getPropertyValue("--sq-tl").trim());
       assert.equal(radius, "20px", `${engine.name()}: a nested fallback keeps a pseudo-element's radius`);
     } finally {
       await browser.close();
