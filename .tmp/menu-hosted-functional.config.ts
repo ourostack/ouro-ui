@@ -10,7 +10,7 @@ export default defineConfig({
     { name: "webkit", use: { ...devices["Desktop Safari"], baseURL: "https://127.0.0.1:4279/", ignoreHTTPSErrors: true } },
   ],
   webServer: {
-    command: "node site/scripts/serve-pages.mjs 4279",
+    command: "node ../site/scripts/serve-pages.mjs 4279",
     url: "https://127.0.0.1:4279/",
     ignoreHTTPSErrors: true,
     reuseExistingServer: false,
