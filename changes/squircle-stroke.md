@@ -1,0 +1,1 @@
+- New: the fallback corner compiler [expands squircle-stroke() into concentric outer and inner n=4 outlines with independently inset edges](scripts/squircle-corners.test.mjs "verify:testExists(scripts/squircle-corners.test.mjs::squircle corners: stroke macros inset each inner corner on its own axes and expand every declaration)").
