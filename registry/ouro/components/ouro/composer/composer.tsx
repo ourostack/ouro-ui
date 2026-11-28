@@ -426,7 +426,7 @@ const frameClass =
 const resizeEdgeClass =
   "group/edge absolute inset-x-0 -top-1 z-10 flex h-2 cursor-ns-resize touch-none items-center justify-center rounded-ouro-sm outline-0";
 const resizeLineClass =
-  "pointer-events-none block h-3 w-3 opacity-80 transition-opacity duration-(--ouro-duration-fast) ease-[ease] " +
+  "pointer-events-none block h-1 w-8 rounded-ouro-sm bg-muted-foreground opacity-80 transition-opacity duration-(--ouro-duration-fast) ease-[ease] " +
   "pointer-fine:group-hover/edge:opacity-100 group-data-[ouro-edge]/edge:opacity-100";
 
 // The toolbar fades and slides up into place when the box expands, and out when it collapses; with
@@ -466,13 +466,7 @@ function ComposerEdge({ label, read, onResize }: { label: string; read: () => Re
     <Tooltip content={label}>
       <div {...props} data-ouro-control="composer" data-slot="composer-resize-edge" data-ouro-part="resize-edge" className={resizeEdgeClass}>
         <TouchTarget />
-        <span aria-hidden="true" className="pointer-events-none grid h-3 w-5 place-items-center rounded-ouro-sm bg-background text-muted-foreground">
-          <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass}>
-            <svg aria-hidden="true" className="h-full w-full" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="m5 5 3-3 3 3M8 2v12m-3-3 3 3 3-3" />
-            </svg>
-          </span>
-        </span>
+        <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} />
       </div>
     </Tooltip>
   );
@@ -632,7 +626,7 @@ const onServer = () => false;
  * @claim "formatting, links, lists and mention pills" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode > shows Markdown marks as formatting, and writes formatting back out as the same Markdown) verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tokens.test.tsx::Composer rich mentions and emoji > draws an imported mention as an inset pill without changing its Markdown)
  * @claim "Add `resizable` for a draggable top edge" registry/ouro/components/ouro/composer/composer.resize.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge > limits the whole frame with tallest, rereading the available space when the edge takes focus)
  * @claim "the same draft and caret" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded > keeps the text, focus and the caret when it expands and collapses)
- * @claim "a quiet line naming the platform's send key" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded > names the send key below the expanded box on %s and removes it when collapsed)
+ * @claim "a quiet line naming the platform's send key" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded > names the send and new-line keys in both writing modes on %s)
  */
 export function Composer(props: ComposerProps): JSX.Element {
   const platform = usePlatform();
@@ -1086,7 +1080,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   const notes = [sendDisabledReason !== undefined && !disabled ? `${id}-reason` : undefined, description ? `${id}-description` : undefined];
   const quoteIds = quote ? [`${id}-quote`, `${id}-excerpt`] : [];
   const removeLabel = quote && (quote.removeLabel ?? `Remove quote from ${quote.author}`);
-  const sendHintId = expanded ? `${id}-send-hint` : undefined;
+  const sendHintId = canExpand || expanded ? `${id}-send-hint` : undefined;
   const describedBy = [describedByProp, ...quoteIds, ...notes, sendHintId].filter(Boolean).join(" ") || undefined;
   const reasonDrawn = notes[0] !== undefined && !hideSendDisabledReason;
   const reasonHidden = notes[0] !== undefined && hideSendDisabledReason;
@@ -1243,12 +1237,13 @@ export function Composer(props: ComposerProps): JSX.Element {
                   />
                 </Tooltip>
               )}
-              {expanded && (
-                <div id={sendHintId} data-slot="composer-send-hint" data-ouro-composer-send-hint="" className="ms-auto flex items-center gap-1 text-xs text-muted-foreground">
-                  <Kbd keys={["mod", "enter"]} />
+                <div id={sendHintId} data-slot="composer-send-hint" data-ouro-composer-send-hint="" className="ms-auto flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                  <Kbd keys={modEnter ? ["mod", "enter"] : ["enter"]} />
                   <span>to {sendLabel.toLowerCase()}</span>
+                  <span aria-hidden="true">·</span>
+                  <Kbd keys={modEnter ? ["enter"] : ["shift", "enter"]} />
+                  <span>new line</span>
                 </div>
-              )}
             </div>
           )}
           {(reasonDrawn || description) && (

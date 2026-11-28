@@ -964,6 +964,25 @@ function RichEditor({ label, value, onValueChange, placeholder, disabled, readOn
         );
       },
     });
+    let revealFrame: number | undefined;
+    const revealCaret = () => {
+      if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
+      revealFrame = requestAnimationFrame(() => {
+        revealFrame = undefined;
+        const selection = root.ownerDocument.getSelection();
+        if (root.ownerDocument.activeElement !== root || !selection?.rangeCount || !selection.isCollapsed || !root.contains(selection.focusNode)) return;
+        const caret = selection.getRangeAt(0).getBoundingClientRect();
+        if (!caret.height) return;
+        const box = root.getBoundingClientRect();
+        const style = getComputedStyle(root);
+        const top = box.top + parseFloat(style.paddingTop);
+        const bottom = box.bottom - parseFloat(style.paddingBottom);
+        if (caret.bottom > bottom) root.scrollTop += Math.ceil(caret.bottom - bottom);
+        else if (caret.top < top) root.scrollTop -= Math.ceil(top - caret.top);
+      });
+    };
+    const viewport = new ResizeObserver(revealCaret);
+    viewport.observe(root);
     const stops = [
       registerRichText(editor),
       registerHistory(editor, createEmptyHistoryState(), 300),
@@ -1045,6 +1064,7 @@ function RichEditor({ label, value, onValueChange, placeholder, disabled, readOn
         for (const key of nodes.keys()) markLink(editor.getElementByKey(key));
       }),
       editor.registerUpdateListener(({ tags }) => {
+        revealCaret();
         const markdown = toMarkdown(editor);
         setEmpty(markdown === "");
         if (tags.has(synced) || markdown === held.current) return;
@@ -1064,6 +1084,8 @@ function RichEditor({ label, value, onValueChange, placeholder, disabled, readOn
     return () => {
       // Stryker disable next-line BlockStatement,ArrowFunction,CallExpression: the cleanup runs as the box leaves the page, where nothing is left to read.
       stops.forEach((stop) => stop());
+      viewport.disconnect();
+      if (revealFrame !== undefined) cancelAnimationFrame(revealFrame);
       root.removeEventListener("compositionstart", compositionStart);
       root.removeEventListener("compositionend", compositionEnd);
       root.removeEventListener("beforeinput", committedWithoutEnd);

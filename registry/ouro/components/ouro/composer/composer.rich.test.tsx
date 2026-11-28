@@ -55,6 +55,34 @@ afterEach(async () => {
 const rich = (props: Partial<React.ComponentProps<typeof Composer>> = {}) => <Composer label="Message Mia" format="rich" onSend={() => {}} {...props} />;
 
 describe("Composer rich mode", () => {
+  it.each(["native input", "editor insertion"] as const)("keeps the active line inside the folded editor's padding after %s", async (method) => {
+    const handle = createRef<ComposerEditor>();
+    const control = createRef<HTMLTextAreaElement>();
+    const { editor, host } = await render(rich({ ref: control, editorRef: handle, defaultExpanded: false, maxRows: 2, defaultValue: "A little light" }));
+    host.style.width = "320px";
+    await act(async () => editor.focus());
+    const thought = " for an evening with music, warm bread, and good company around the table.";
+    if (method === "native input") await userEvent.fill(editor, `A little light${thought}`);
+    else await act(async () => handle.current!.insert(thought));
+    await expect.poll(() => {
+      const leaf = editor.querySelectorAll("[data-lexical-text]");
+      const text = leaf[leaf.length - 1]!.firstChild!;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      range.setStart(text, text.textContent!.length - 1);
+      return range.getBoundingClientRect().bottom - editor.getBoundingClientRect().bottom + parseFloat(getComputedStyle(editor).paddingBottom);
+    }).toBeLessThanOrEqual(1);
+    expect(editor.scrollTop).toBeGreaterThan(0);
+    await act(async () => control.current!.setSelectionRange(0, 0));
+    await expect.poll(() => {
+      const range = document.createRange();
+      const text = editor.querySelector("[data-lexical-text]")!.firstChild!;
+      range.setStart(text, 0);
+      range.setEnd(text, 1);
+      return editor.getBoundingClientRect().top + parseFloat(getComputedStyle(editor).paddingTop) - range.getBoundingClientRect().top;
+    }).toBeLessThanOrEqual(1);
+  });
+
   it("opens link entry from its formatting API and keeps the selected words marked", async () => {
     const handle = createRef<ComposerEditor>();
     const { host, editor } = await render(rich({ defaultValue: "A little light", editorRef: handle }));

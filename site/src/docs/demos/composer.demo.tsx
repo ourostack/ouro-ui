@@ -33,7 +33,6 @@ const ItalicIcon = icon(<path d="M14 5h-4M14 19h-4M14 5l-4 14" />);
 const BulletsIcon = icon(<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />);
 const NumbersIcon = icon(<path d="M10 6h10M10 12h10M10 18h10M4 5l1.5-1v5M4 14h3l-3 4h3" />);
 const LinkIcon = icon(<path d="m10 13 4-4M8 16l-1 1a4 4 0 0 1-6-6l4-4a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-4 4a4 4 0 0 1-6 0" />);
-const FormatIcon = icon(<path d="m3 19 5-14h2l5 14M5 14h8M18 7h3M18 12h3M18 17h3" />);
 
 export default function ComposerDemo(): JSX.Element {
   const editor = useRef<ComposerEditor>(null);
@@ -78,7 +77,6 @@ export default function ComposerDemo(): JSX.Element {
           expanded={expanded}
           onExpandedChange={setExpanded}
           expandLabel="Long compose"
-          expandIcon={FormatIcon}
           sendLabel="Preview"
           hideSendLabel={false}
           expandedRows={6}

@@ -146,7 +146,7 @@ const sameMatch = (a: AutocompleteMatch | null, b: AutocompleteMatch | null) =>
 const popupClass = cn(
   floatingSurfaceClass,
   floatingMotionClass,
-  "relative max-h-[min(16rem,var(--available-height))] w-max min-w-ouro-32 max-w-[min(22rem,var(--available-width))] overflow-y-auto overscroll-contain p-0 scroll-py-1",
+  "relative max-h-[min(16rem,var(--available-height))] w-max min-w-ouro-32 max-w-[min(22rem,var(--available-width))] overflow-y-auto overscroll-contain p-0 scroll-py-1 shadow-(--shadow-sm)",
 );
 
 const optionClass =

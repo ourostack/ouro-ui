@@ -98,6 +98,8 @@ describe("Autocomplete", () => {
     const optionStyle = getComputedStyle(options()[0]!);
     for (const corner of ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomLeftRadius", "borderBottomRightRadius"] as const)
       expect(optionStyle[corner]).toBe(surfaceStyle[corner]);
+    listbox()!.style.setProperty("--shadow-sm", "rgb(1 2 3) 0px 2px 3px");
+    expect(getComputedStyle(listbox()!).boxShadow).toContain("rgb(1, 2, 3) 0px 2px 3px");
     expect(options()[0]!.getAttribute("aria-selected")).toBe("true");
   });
 

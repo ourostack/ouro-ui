@@ -1078,7 +1078,7 @@ describe("Composer expanded", () => {
     expect(padding).toBeLessThanOrEqual(parseFloat(getComputedStyle(editor).lineHeight) / 2);
   });
 
-  it.each(["macOS", "Windows"] as const)("names the send key below the expanded box on %s and removes it when collapsed", async (platform) => {
+  it.each(["macOS", "Windows"] as const)("names the send and new-line keys in both writing modes on %s", async (platform) => {
     onPlatform(platform);
     const view = await render(<Composer label="Message" defaultExpanded defaultValue="Keep this draft" onSend={() => {}} />);
     const hint = view.host.querySelector<HTMLElement>("[data-ouro-composer-send-hint]")!;
@@ -1087,12 +1087,17 @@ describe("Composer expanded", () => {
     expect(keys.textContent).toContain(platform === "macOS" ? "Command" : "Ctrl");
     expect(keys.textContent).toContain(platform === "macOS" ? "Return" : "Enter");
     expect(hint.textContent).toContain("to send");
+    expect(hint.textContent).toContain("new line");
     expect(descriptions(view.textarea)).toContain(hint.textContent);
     expect(view.frame.contains(hint)).toBe(false);
     await userEvent.click(view.host.querySelector<HTMLButtonElement>('[data-ouro-part="expand"]')!);
-    expect(view.host.querySelector("[data-ouro-composer-send-hint]")).toBeNull();
+    const quickHint = view.host.querySelector<HTMLElement>("[data-ouro-composer-send-hint]")!;
+    expect(quickHint).not.toBeNull();
+    expect(quickHint.textContent).toContain("to send");
+    expect(quickHint.textContent).toContain("new line");
+    expect(quickHint.querySelector('[data-ouro="kbd"]')!.textContent).not.toContain(platform === "macOS" ? "Command" : "Ctrl");
     expect(view.textarea.value).toBe("Keep this draft");
-    expect(descriptions(view.textarea)).toEqual([]);
+    expect(descriptions(view.textarea)).toEqual([quickHint.textContent]);
   });
 
   it("keeps the mode toggle clear of the frame's lower edge", async () => {
