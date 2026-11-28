@@ -4,6 +4,7 @@ import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
 import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, walkStates } from "@/registry/ouro/check/state-check";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
+import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
 
 let host: HTMLDivElement | undefined;
 const spacing = document.documentElement.style.getPropertyValue("--spacing");
@@ -273,6 +274,18 @@ describe("Ouro check clearance", () => {
     await userEvent.unhover(page.querySelector<HTMLElement>("#surface")!);
   });
 
+  it("only rescans theme rules when an attribute used by a fixed rule changes", () => {
+    const page = render('<style>.watch-theme[data-active] { color:#ff00ff }</style><div class="watch-theme">Ready</div>');
+    const target = page.querySelector<HTMLElement>(".watch-theme")!;
+    findOffThemeIssues({ maxIssues: 100000 });
+    stateChanges(true);
+    target.setAttribute("data-unrelated-state", "");
+    expect(stateChanges(false).attributes).toBe(false);
+    stateChanges(true);
+    target.setAttribute("data-active", "");
+    expect(stateChanges(false).attributes).toBe(true);
+  });
+
   it("distinguishes a focus ring and roving tab stop from a layout change", () => {
     const page = render(`
       <style>#roving-button { outline:none } #roving-button:focus-visible { outline:2px solid blue; outline-offset:2px }</style>
@@ -382,7 +395,7 @@ describe("Ouro check clearance", () => {
       hover: async ({ x }) => { actionVisible = x === 0 || x === 2; },
       inspect: async ({ ref }, _state, context) => {
         seen.push(`${ref}:${context.join()}`);
-        return { layout: true, paint: true, ring: false, reach: false, added: false, revealed: ref !== "action" };
+        return { layout: true, paint: true, ring: false, reach: false, added: false, revealed: ref !== "action", attributes: false, stylesheets: false };
       },
       beginHover: async () => {},
       endHover: async () => {},
@@ -403,7 +416,7 @@ describe("Ouro check clearance", () => {
       hover: async () => {},
       inspect: async ({ ref }) => {
         seen.push(ref);
-        return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false };
+        return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
       },
       park: async () => { parks++; },
       beginHover: async () => {},
@@ -426,7 +439,7 @@ describe("Ouro check clearance", () => {
       hover: async ({ x }) => { pointer = x; },
       inspect: async ({ ref }) => {
         seen.push(ref);
-        return { layout: true, paint: true, ring: false, reach: false, added: false, revealed: true };
+        return { layout: true, paint: true, ring: false, reach: false, added: false, revealed: true, attributes: false, stylesheets: false };
       },
       park: async () => { pointer = -1; },
       beginHover: async () => {},

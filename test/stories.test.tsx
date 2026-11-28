@@ -263,6 +263,25 @@ it("checks theme tokens in content mounted by a hover", async () => {
   ]));
 }, storyScanTimeout);
 
+it("checks theme tokens when hovering changes an existing element's class", async () => {
+  function Row() {
+    const [hovered, setHovered] = useState(false);
+    return (
+      <>
+        <style>{".hover-class-ink { color: #ff00ff } [data-hover-fixed] { background-color: #ef00ef }"}</style>
+        <div id="class-row" style={{ width: 120, height: 40 }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+          <span className={hovered ? "hover-class-ink" : undefined} data-hover-fixed={hovered || undefined}>Ready</span>
+        </div>
+      </>
+    );
+  }
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "off-theme", state: expect.stringMatching(/^hover of div#class-row/), detail: expect.stringMatching(/hover-class-ink/) }),
+    expect.objectContaining({ rule: "off-theme", state: expect.stringMatching(/^hover of div#class-row/), detail: expect.stringMatching(/data-hover-fixed/) }),
+  ]));
+}, storyScanTimeout);
+
 describe.each([
   { width: 390, height: 844 },
   { width: 1280, height: 800 },

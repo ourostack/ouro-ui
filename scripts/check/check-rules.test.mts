@@ -346,6 +346,97 @@ describe("Ouro check's design rules", () => {
     assert.ok(report.findings.some((finding) => finding.rule === "off-theme" && finding.state?.startsWith("hover of div#theme-row") && /mounted-ink/.test(finding.detail)));
   });
 
+  test("checks a decision whose selector matches only on hover, even when no style changes", async () => {
+    const folder = site("hover-decision", { "index.html": page('<h1>Actions</h1><button id="action">Action</button>') });
+    const report = await check({
+      targets: [folder], out: dir("hover-decision"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false, decisions: [{ name: "no hovered action", selector: "#action:hover", count: 0 }] },
+      measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "decision" && finding.state?.startsWith("hover of button#action")));
+  });
+
+  test("checks a stylesheet rule inserted on hover for an existing element", async () => {
+    const markup = `
+      <h1>Styles</h1>
+      <style id="dynamic"></style>
+      <div id="row" style="width:120px;height:40px"><span class="dynamic-ink">Ready</span></div>
+      <script>
+        const row = document.querySelector("#row"), sheet = document.querySelector("#dynamic").sheet;
+        row.addEventListener("mouseenter", () => sheet.insertRule(".dynamic-ink { color: #ff00ff }", 0));
+        row.addEventListener("mouseleave", () => sheet.deleteRule(0));
+      </script>`;
+    const folder = site("hover-stylesheet", { "index.html": page(markup, '<style>:root { --foreground: #111; --background: #fff; }</style>') });
+    const report = await check({
+      targets: [folder], out: dir("hover-stylesheet"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "off-theme" && finding.state?.startsWith("hover of div#row") && /dynamic-ink/.test(finding.detail)));
+  });
+
+  test("checks a fixed theme value selected by a hover inside :has()", async () => {
+    const markup = `
+      <h1>Styles</h1>
+      <style>#group:has(:hover) #ink { color:#ff00ff }</style>
+      <div id="group"><button id="action" type="button">Action</button><span id="ink">Ready</span></div>`;
+    const folder = site("hover-has-theme", { "index.html": page(markup, '<style>:root { --foreground: #111; --background: #fff; }</style>') });
+    const report = await check({
+      targets: [folder], out: dir("hover-has-theme"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "off-theme" && finding.state?.startsWith("hover of button#action") && /:has/.test(finding.detail)));
+  });
+
+  test("checks theme changes revealed only on a dark phone", async () => {
+    const markup = `
+      <h1>Styles</h1>
+      <style>.phone-dark-ink { color: #ff00ff } .static-ink { color: #ae16d0 }</style>
+      <div id="row" style="width:120px;height:40px"><span id="ink">Ready</span><span class="static-ink">Static</span></div>
+      <script>
+        const row = document.querySelector("#row"), ink = document.querySelector("#ink");
+        row.addEventListener("mouseenter", () => {
+          if (innerWidth < 600 && matchMedia("(prefers-color-scheme: dark)").matches) ink.classList.add("phone-dark-ink");
+        });
+        row.addEventListener("mouseleave", () => ink.classList.remove("phone-dark-ink"));
+      </script>`;
+    const folder = site("hover-phone-dark", { "index.html": page(markup, '<style>:root { --foreground: #111; --background: #fff; }</style>') });
+    const report = await check({
+      targets: [folder], out: dir("hover-phone-dark"), sizes: two, themes: ["light", "dark"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "off-theme" && finding.width === 390 && finding.theme === "dark" && finding.state?.startsWith("hover of div#row") && /phone-dark-ink/.test(finding.detail)));
+    assert.ok(!report.findings.some((finding) => finding.rule === "off-theme" && finding.state && /static-ink/.test(finding.detail)));
+  });
+
+  test("checks hover and focus inside a walked popup at both sizes and themes", async () => {
+    const markup = `
+      <h1>Messages</h1>
+      <button id="open" type="button" aria-haspopup="dialog">Open</button>
+      <dialog id="popup" aria-label="Messages">
+        <div tabindex="-1" autofocus>Messages</div>
+        <button id="popup-action" type="button">Message<span id="popup-time">10:45 am</span></button>
+      </dialog>
+      <style>
+        #popup-time { display:none; width:32px; white-space:nowrap; font:12px monospace }
+        #popup-action:hover #popup-time, #popup-action:focus-visible #popup-time { display:block }
+      </style>
+      <script>document.querySelector("#open").addEventListener("click", () => document.querySelector("#popup").showModal());</script>`;
+    const folder = site("hover-walked-popup", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("hover-walked-popup"), sizes: two, themes: ["light", "dark"],
+      config: { walk: true }, axe: false, chromium, log: quiet,
+    });
+    for (const width of [390, 1440]) for (const theme of ["light", "dark"]) for (const state of ["hover", "focus"]) {
+      assert.ok(report.findings.some((finding) => finding.rule === "clearance" && finding.width === width && finding.theme === theme &&
+        finding.state?.includes(`${state} of button#popup-action`) && /popup-time/.test(finding.element)), `${width} ${theme} ${state}`);
+    }
+    const unwalked = await check({
+      targets: [folder], out: dir("unwalked-popup"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, axe: false, chromium, log: quiet,
+    });
+    assert.ok(!unwalked.findings.some((finding) => /popup-action/.test(finding.state ?? "")));
+  });
+
   test("checks the focus indicator of a control revealed by hovering a row", async () => {
     const markup = `
       <h1>Actions</h1>

@@ -102,7 +102,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           );
           if (changes.reach) current.push(...findInteractionIssues(), ...findPanelIssues({ clip: false }), ...findDeadZones({ currentOnly: true }));
         }
-        if (changes.added) current.push(...findOffThemeIssues({ maxIssues: 100000 }));
+        if (changes.added || changes.attributes || changes.stylesheets) current.push(...findOffThemeIssues({ maxIssues: 100000 }));
         if (state === "focus") current.push(...findThemeIssues({ focusRef: control.ref }));
         const label = `${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
         states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({ ...issue, state: label, detail: `on ${label}: ${issue.detail}` })));

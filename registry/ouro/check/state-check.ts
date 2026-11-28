@@ -22,6 +22,8 @@ interface StateChanges {
   reach: boolean;
   added: boolean;
   revealed: boolean;
+  attributes: boolean;
+  stylesheets: boolean;
 }
 
 interface StatePreparation {
@@ -93,6 +95,7 @@ interface SavedState {
   focusRings: FocusRingBaseline | undefined;
   looks: Map<Element, StateLook> | undefined;
   animations: Set<Animation> | undefined;
+  sheets: string | undefined;
   scrolls: { el: Element; left: number; top: number }[];
   pressed: { el: Element; focus: string | null; within: string | null }[];
 }
@@ -102,25 +105,31 @@ interface StateLook {
   paint: string;
   ring: string;
   attributes: string;
+  themeAttributes: string;
   tabIndex: string | null;
   visible: boolean;
 }
 
 function stateChanges(capture: boolean): StateChanges {
-  const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation> };
+  const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckThemeAttributes?: Set<string> };
   const looks = new Map<Element, StateLook>();
   const values = (style: CSSStyleDeclaration, names: string[]) => names.map((name) => style.getPropertyValue(name)).join("|");
-  const layoutProperties = ["display", "visibility", "position", "transform", "overflow-x", "overflow-y", "clip-path", "font", "letter-spacing", "line-height", "white-space", "text-overflow", "-webkit-line-clamp", "box-sizing", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style", "cursor"];
+  const layoutProperties = ["display", "visibility", "position", "transform", "overflow-x", "overflow-y", "clip", "clip-path", "contain", "mask-image", "mask-position", "mask-size", "mask-repeat", "font", "letter-spacing", "line-height", "white-space", "text-overflow", "-webkit-line-clamp", "box-sizing", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style", "cursor"];
   const paintProperties = ["opacity", "color", "background-color", "background-image", "background-position", "background-size", "background-repeat", "background-clip", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "border-radius", "corner-shape", "text-decoration", "text-shadow", "box-shadow", "filter", "backdrop-filter", "object-fit", "object-position", "z-index", "isolation", "mix-blend-mode", "pointer-events"];
   const ringProperties = ["outline", "outline-offset", "box-shadow"];
-  const transient = new Set(["tabindex", "data-focus", "data-focus-visible", "data-focused", "data-hover", "data-hovered", "data-highlighted", "data-popup-open", "data-ouro-pressed-focus", "data-ouro-pressed-within"]);
-  for (const el of document.body.querySelectorAll("*")) {
+  const transient = new Set(["tabindex", "data-focus", "data-focus-visible", "data-focused", "data-hover", "data-hovered", "data-highlighted", "data-popup-open", "data-ouro-modality", "data-ouro-pressed-focus", "data-ouro-pressed-within"]);
+  const watched = saved.__ouroCheckThemeAttributes;
+  for (const el of [document.documentElement, document.body, ...document.body.querySelectorAll("*")]) {
     const style = getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     const text = [...el.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join("");
     const value = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement ? el.value : "";
     const attrs = [...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref");
     const attributes = attrs.map(({ name, value }) => `${name}=${value}`).sort().join("|");
+    const themeAttributes = attrs.filter(({ name }) => !watched || watched.has("*") || watched.has(name) || name === "style").map(({ name, value }) => `${name}=${value}`).sort();
+    if (watched?.has("$form") && (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement || el instanceof HTMLOptionElement)) {
+      themeAttributes.push(`form=${el.matches(":checked")},${el.matches(":disabled")},${el.matches(":valid")},${el.matches(":invalid")},${el.matches(":required")},${el.matches(":placeholder-shown")}`);
+    }
     const semantic = attrs.filter(({ name }) => !transient.has(name)).map(({ name, value }) => `${name}=${value}`).sort().join("|");
     const pseudos = ["::before", "::after"].map((pseudo) => {
       const s = getComputedStyle(el, pseudo);
@@ -136,17 +145,29 @@ function stateChanges(capture: boolean): StateChanges {
       paint: [values(style, paintProperties), ...pseudos.map((pseudo) => pseudo.paint)].join("|"),
       ring: [values(style, ringProperties), ...pseudos.map((pseudo) => pseudo.ring)].join("|"),
       attributes,
+      themeAttributes: themeAttributes.join("|"),
       tabIndex: el.getAttribute("tabindex"),
       visible: rect.width > 1 && rect.height > 1 && Number(style.opacity) > 0.05 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
     });
   }
+  const sheets = [...new Set([...document.styleSheets, ...document.adoptedStyleSheets])].map((sheet) => {
+    let rules = "";
+    try {
+      rules = [...sheet.cssRules].map((rule) => rule.cssText).join("\n");
+    } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== "SecurityError") throw error;
+    }
+    return [sheet.href, sheet.disabled, sheet.media.mediaText, rules];
+  });
+  const stylesheetLook = JSON.stringify(sheets);
   if (capture) {
     saved.__ouroCheckLooks = looks;
     saved.__ouroCheckAnimations = new Set(document.getAnimations());
-    return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false };
+    saved.__ouroCheckSheets = stylesheetLook;
+    return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
   }
   const before = saved.__ouroCheckLooks;
-  const changed: StateChanges = { layout: !before || before.size !== looks.size, paint: false, ring: false, reach: false, added: false, revealed: false };
+  const changed: StateChanges = { layout: !before || before.size !== looks.size, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: watched?.has("$dynamic") ?? false, stylesheets: saved.__ouroCheckSheets !== stylesheetLook };
   for (const [el, now] of looks) {
     const was = before?.get(el);
     if (!was) changed.added = true;
@@ -154,10 +175,12 @@ function stateChanges(capture: boolean): StateChanges {
     if (!was || now.paint !== was.paint) changed.paint = true;
     if (!was || now.ring !== was.ring) changed.ring = true;
     if (!was || now.tabIndex !== was.tabIndex) changed.reach = true;
+    if (!was || now.themeAttributes !== was.themeAttributes) changed.attributes = true;
     if (now.visible && (!was?.visible || now.attributes !== was.attributes)) changed.revealed = true;
   }
   delete saved.__ouroCheckLooks;
   delete saved.__ouroCheckAnimations;
+  delete saved.__ouroCheckSheets;
   return changed;
 }
 
@@ -202,13 +225,14 @@ function rememberState(): void {
     focus: el.getAttribute("data-ouro-pressed-focus"),
     within: el.getAttribute("data-ouro-pressed-within"),
   }));
-  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation> };
+  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string };
   (saved.__ouroCheckState ??= []).push({
     active: document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement ? document.activeElement : null,
     modality: document.documentElement.getAttribute("data-ouro-modality"),
     focusRings: saved.__ouroCheckFocusRings,
     looks: saved.__ouroCheckLooks,
     animations: saved.__ouroCheckAnimations,
+    sheets: saved.__ouroCheckSheets,
     scrolls: scrollers.map((el) => ({ el, left: el.scrollLeft, top: el.scrollTop })),
     pressed,
   });
@@ -263,7 +287,7 @@ function finishState(ref: string): void {
 }
 
 function restoreState(): void {
-  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation> };
+  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string };
   const state = saved.__ouroCheckState?.pop();
   if (!state) return;
   if (state.active?.isConnected && state.active !== document.body) state.active.focus({ preventScroll: true });
@@ -285,5 +309,7 @@ function restoreState(): void {
   else delete saved.__ouroCheckLooks;
   if (state.animations) saved.__ouroCheckAnimations = state.animations;
   else delete saved.__ouroCheckAnimations;
+  if (state.sheets !== undefined) saved.__ouroCheckSheets = state.sheets;
+  else delete saved.__ouroCheckSheets;
   if (!saved.__ouroCheckState?.length) delete saved.__ouroCheckState;
 }

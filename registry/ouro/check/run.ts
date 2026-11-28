@@ -767,9 +767,6 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const sizeKeys = sizes.map(([w, h]) => `${w}x${h}`);
   const axeAt = new Set(sizeKeys.some((key) => AXE_SIZES.includes(key)) ? AXE_SIZES : [sizeKeys[0], sizeKeys.at(-1)]);
   const inpAt = `${sizeKeys.includes(INP_SIZE) ? INP_SIZE : sizeKeys.at(-1)} ${themes[0]}`;
-  // The panel rules open the page's popups at the narrowest size too, in the first theme; the walk opens them at inp's.
-  const [narrowest] = [...sizes].sort((a, b) => a[0] - b[0]);
-  const panelsAt = `${narrowest![0]}x${narrowest![1]} ${themes[0]}`;
   for (const dir of ["sheets/shots", "findings", "pairs/raw"]) await mkdir(join(out, dir), { recursive: true });
   // The earlier close-ups, read before this run writes its own, which take the same names when --out is the earlier
   // report's folder.
@@ -975,6 +972,101 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   // The panel rules on the panels open now, each finding once a page, size and theme: a panel open at rest is judged as
   // the page loads, not again under each popup the runner opens.
   const panelsSeen = new Set<string>();
+  const signature = (issue: PageIssue) => JSON.stringify([issue.rule, issue.element, issue.detail]);
+  const shownRules = async (page: Page, target: Target, width: number) => {
+    const shown: PageIssue[] = [];
+    shown.push(...await page.evaluate(findOverlaps, {}));
+    shown.push(...await page.evaluate(findOverlaps, { clearance: true }));
+    await page.evaluate(decodeImages);
+    shown.push(...await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) }));
+    shown.push(...await page.evaluate(findImageFades));
+    shown.push(...await page.evaluate(findDesignIssues, {}));
+    shown.push(...await page.evaluate(findTextIssues));
+    shown.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
+    shown.push(...await page.evaluate(findThemeIssues, {}));
+    const tokens = await page.evaluate(findOffThemeIssues, { maxIssues: 100000 });
+    shown.push(...tokens);
+    shown.push(...await page.evaluate(findInteractionIssues));
+    shown.push(...await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width)));
+    shown.push(...await page.evaluate(findWrapIssues, {}));
+    const panels = await page.evaluate(findPanelIssues, { clip: false });
+    shown.push(...panels);
+    shown.push(...await page.evaluate(findFirstRunIssues, config.firstRun ?? {}));
+    shown.push(...await page.evaluate(findDeadZones, {}));
+    return { shown, tokens, panels };
+  };
+  const judgeStates = async (page: Page, target: Target, width: number, height: number, theme: string, atRest: ReadonlySet<string>, opening?: string) => {
+    let found = 0;
+    await walkStates({
+      targets: () => page.evaluate(markStateTargets),
+      prepare: async (control, state, sharedHover) => {
+        await page.evaluate(rememberState);
+        const point = await page.evaluate(statePoint, control.ref);
+        if (state === "hover" && !point) return { point, focused: false };
+        if (!sharedHover) await page.evaluate(stateChanges, true);
+        if (state !== "focus") return { point, focused: false };
+        await page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true });
+        return { point, focused: await page.evaluate(focusState, control.ref) };
+      },
+      beginHover: async () => {
+        await page.evaluate(rememberState);
+        await page.evaluate(stateChanges, true);
+      },
+      endHover: () => page.evaluate(restoreState),
+      point: (ref) => page.evaluate(statePoint, ref),
+      hover: ({ x, y }) => page.mouse.move(x, y),
+      park: () => page.mouse.move(-1, -1),
+      restore: () => page.evaluate(restoreState),
+      inspect: async (control, state, context) => {
+        await page.evaluate(finishState, control.ref);
+        const changes = await page.evaluate(stateChanges, false);
+        const current: PageIssue[] = [];
+        if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
+        if (changes.layout || changes.paint) {
+          current.push(...await page.evaluate(findOverlaps, { currentOnly: true }));
+          current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true }));
+          current.push(...await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) }));
+          current.push(...await page.evaluate(findImageFades));
+          current.push(...await page.evaluate(findDesignIssues, {}));
+          current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
+          current.push(...await page.evaluate(findThemeIssues, { maxControls: 0 }));
+          current.push(...await page.evaluate(findPanelIssues, { clip: false }));
+          current.push(...await page.evaluate(findDeadZones, { currentOnly: true }));
+          if (changes.layout) {
+            current.push(...await page.evaluate(findTextIssues));
+            current.push(...await page.evaluate(findWrapIssues, {}));
+            current.push(...await page.evaluate(findFirstRunIssues, config.firstRun ?? {}));
+          }
+          if (changes.layout || changes.reach) current.push(...await page.evaluate(findInteractionIssues));
+        } else if (changes.ring) {
+          if (state === "focus") current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true, focusOnly: true }));
+          current.push(...await page.evaluate(findDesignIssues, {}));
+          current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
+        }
+        if (!changes.layout && !changes.paint && changes.reach) {
+          current.push(...await page.evaluate(findInteractionIssues));
+          current.push(...await page.evaluate(findPanelIssues, { clip: false }));
+          current.push(...await page.evaluate(findDeadZones, { currentOnly: true }));
+        }
+        const decisions = decisionsFor(config, target.page, width);
+        if (decisions.length) current.push(...await page.evaluate(findDecisionIssues, decisions));
+        if (changes.added || changes.attributes || changes.stylesheets) current.push(...await page.evaluate(findOffThemeIssues, { maxIssues: 100000 }));
+        if (!current.length) return changes;
+        const candidates = current.filter((issue) => !atRest.has(signature(issue)));
+        const refs = [...new Set(candidates.map((issue) => issue.ref))];
+        const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
+        for (const issue of candidates) {
+          if (hidden.has(issue.ref)) continue;
+          const within = [...(opening ? [`opening ${opening}`] : []), ...context];
+          const label = `${state} of ${control.element}${within.length ? ` (while ${within.join(" and ")})` : ""}`;
+          await record(page, target, { ...issue, state: label, detail: `on ${label}: ${issue.detail}` }, width, height, theme);
+          found++;
+        }
+        return changes;
+      },
+    });
+    return found;
+  };
   const judgePanels = async (page: Page, target: Target, opener: string | null, width: number, height: number, theme: string) => {
     let found = 0;
     for (const issue of await page.evaluate(findPanelIssues, {})) {
@@ -986,18 +1078,33 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     }
     return found;
   };
-  // Opens each popup the walk would, at most WALK_EACH, and judges the panels it opens.
-  const openPanels = async (page: Page, target: Target, width: number, height: number, theme: string) => {
+  // Opens each popup the walk would, at most WALK_EACH, and judges its contents and their states.
+  const openPanels = async (page: Page, target: Target, width: number, height: number, theme: string, pageRest: ReadonlySet<string>) => {
     let found = 0;
     for (const step of (await page.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })).filter((w) => w.kind === "open")) {
       await page.mouse.move(0, 0);
       const point = await aim(page, step.ref);
       if (!point) continue;
       await page.mouse.click(point.x, point.y);
-      await page.waitForTimeout(400);
+      await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
+      await settle(page);
+      await page.mouse.move(-1, -1);
       found += await judgePanels(page, target, step.element, width, height, theme);
+      const { shown, panels } = await shownRules(page, target, width);
+      const panelFindings = new Set(panels.map(signature));
+      const opened = shown.filter((issue) => !pageRest.has(signature(issue)) && !panelFindings.has(signature(issue)));
+      const refs = [...new Set(opened.map((issue) => issue.ref))];
+      const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
+      for (const issue of opened) {
+        if (hidden.has(issue.ref)) continue;
+        const state = `opening ${step.element}`;
+        await record(page, target, { ...issue, state, detail: `on ${state}: ${issue.detail}` }, width, height, theme);
+        found++;
+      }
+      found += await judgeStates(page, target, width, height, theme, new Set([...pageRest, ...shown.map(signature)]), step.element);
       await page.keyboard.press("Escape");
-      await page.waitForTimeout(400);
+      await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
+      await settle(page);
     }
     return found;
   };
@@ -1119,18 +1226,19 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     let statesFound = 0;
     // Counted once a rule here, whether or not it finds anything, so scanned.rules says what ran even when
     // scanned.rules * 0 findings looks like an empty report: the always-run rules below, plus the loading budgets
-    // (when measured), axe (at its sizes) and off-theme/fragment-focus (at inp's size and theme).
+    // (when measured), axe (at its sizes) and fragment-focus (at inp's size and theme).
     let rulesRun = 0;
     let elements = 0;
+    let pageRest = new Set<string>();
     if (failed) issues.push({ ref: "", rule: "http-error", element: "the page", detail: failed });
     else {
       // Checked as it is, but never a pass: on a slower machine the same page could draw something else in time.
       if (!ready) issues.push({ ref: "", rule: "not-ready", element: "the page", detail: `no ready signal in ${readyTimeout / 1000} s (ouro:ready, data-app-ready or a drawn h1)` });
       elements = await page.evaluate(`document.querySelectorAll("*").length`);
       // The rules that run at every page, size and theme below: overlap, size, image-fades, design, text, layout,
-      // theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, corners and clearance (16), plus the ones
+      // theme, off-theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, corners and clearance (17), plus the ones
       // that run only sometimes.
-      rulesRun = 16 + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 2 : 0);
+      rulesRun = 17 + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 1 : 0);
       // The loading measures first, before any rule scrolls: a script's scroll doesn't end largest-contentful-paint as a
       // person's does, so a picture far down that a later rule scrolls to would otherwise read as the first content.
       if (measured) {
@@ -1150,104 +1258,20 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       }
       // The layout, text and design rules read what a person sees. While a modal is open, the page behind it is out of
       // reach and laid out for the modal (its scroll locked), so its findings are left to the page's own run.
-      const shown: typeof issues = [];
-      shown.push(...(await page.evaluate(findOverlaps, {})));
-      shown.push(...(await page.evaluate(findOverlaps, { clearance: true })));
-      await page.evaluate(decodeImages);
-      shown.push(...(await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) })));
-      shown.push(...(await page.evaluate(findImageFades)));
-      shown.push(...(await page.evaluate(findDesignIssues, {})));
-      shown.push(...(await page.evaluate(findTextIssues)));
-      shown.push(...(await page.evaluate(findLayoutIssues, { clearance: true })));
-      shown.push(...(await page.evaluate(findThemeIssues, {})));
-      // off-theme and off-scale read the page's style rules, the same at every size and theme: at one, inp's. Every one
-      // is reported, not the first 40 (close-ups have their own limit), so the findings an update records as known are
-      // all of them, and fixing one never brings an unrecorded one into view.
-      if (inpAt === `${width}x${height} ${theme}`) shown.push(...(await page.evaluate(findOffThemeIssues, { maxIssues: 100000 })));
+      const { shown: allShown, tokens, panels } = await shownRules(page, target, width);
+      // Rest theme findings are reported once, but form a baseline at every size and theme.
+      const tokenFindings = new Set(tokens.map(signature));
+      const shown = inpAt === `${width}x${height} ${theme}` ? allShown : allShown.filter((issue) => !tokenFindings.has(signature(issue)));
       // fragment-focus reads the page's stylesheets and scripts, the same at every size and theme: at one, inp's.
       if (inpAt === `${width}x${height} ${theme}`) issues.push(...(await page.evaluate(findFragmentFocusIssues)));
-      shown.push(...(await page.evaluate(findInteractionIssues)));
-      shown.push(...(await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width))));
-      shown.push(...(await page.evaluate(findWrapIssues, {})));
-      for (const issue of await page.evaluate(findPanelIssues, { clip: false })) {
+      for (const issue of panels) {
         panelsSeen.add(JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]));
-        shown.push(issue);
       }
-      shown.push(...(await page.evaluate(findFirstRunIssues, config.firstRun ?? {})));
-      // Last, as it scrolls the window to each linked card to hit-test it, and puts the scroll back.
-      shown.push(...(await page.evaluate(findDeadZones, {})));
       const shownRefs = [...new Set(shown.map((issue) => issue.ref))];
       const behind = new Set([...(await page.evaluate(behindModal, shownRefs)), ...(await page.evaluate(veiled, shownRefs))]);
       issues.push(...shown.filter((issue) => !behind.has(issue.ref)));
-      const signature = (issue: PageIssue) => JSON.stringify([issue.rule, issue.element, issue.detail]);
-      const atRest = new Set(shown.map(signature));
-      await walkStates({
-        targets: () => page.evaluate(markStateTargets),
-        prepare: async (control, state, sharedHover) => {
-          await page.evaluate(rememberState);
-          const point = await page.evaluate(statePoint, control.ref);
-          if (state === "hover" && !point) return { point, focused: false };
-          if (!sharedHover) await page.evaluate(stateChanges, true);
-          if (state !== "focus") return { point, focused: false };
-          await page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true });
-          return { point, focused: await page.evaluate(focusState, control.ref) };
-        },
-        beginHover: async () => {
-          await page.evaluate(rememberState);
-          await page.evaluate(stateChanges, true);
-        },
-        endHover: () => page.evaluate(restoreState),
-        point: (ref) => page.evaluate(statePoint, ref),
-        hover: ({ x, y }) => page.mouse.move(x, y),
-        park: () => page.mouse.move(-1, -1),
-        restore: () => page.evaluate(restoreState),
-        inspect: async (control, state, context) => {
-          await page.evaluate(finishState, control.ref);
-          const changes = await page.evaluate(stateChanges, false);
-          const current: PageIssue[] = [];
-          if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
-          if (changes.layout || changes.paint) {
-            current.push(...await page.evaluate(findOverlaps, { currentOnly: true }));
-            current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true }));
-            current.push(...await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) }));
-            current.push(...await page.evaluate(findImageFades));
-            current.push(...await page.evaluate(findDesignIssues, {}));
-            current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
-            current.push(...await page.evaluate(findThemeIssues, { maxControls: 0 }));
-            current.push(...await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width)));
-            current.push(...await page.evaluate(findPanelIssues, { clip: false }));
-            current.push(...await page.evaluate(findDeadZones, { currentOnly: true }));
-            if (changes.layout) {
-              current.push(...await page.evaluate(findTextIssues));
-              current.push(...await page.evaluate(findWrapIssues, {}));
-              current.push(...await page.evaluate(findFirstRunIssues, config.firstRun ?? {}));
-            }
-            if (changes.layout || changes.reach) current.push(...await page.evaluate(findInteractionIssues));
-          } else if (changes.ring) {
-            if (state === "focus") current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true, focusOnly: true }));
-            current.push(...await page.evaluate(findDesignIssues, {}));
-            current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
-          }
-          if (!changes.layout && !changes.paint && changes.reach) {
-            current.push(...await page.evaluate(findInteractionIssues));
-            current.push(...await page.evaluate(findPanelIssues, { clip: false }));
-            current.push(...await page.evaluate(findDeadZones, { currentOnly: true }));
-          }
-          if (!changes.layout && !changes.paint && (changes.ring || changes.revealed)) current.push(...await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width)));
-          if (changes.added && inpAt === `${width}x${height} ${theme}`) current.push(...await page.evaluate(findOffThemeIssues, { maxIssues: 100000 }));
-          if (!current.length) return changes;
-          const candidates = current.filter((issue) => !atRest.has(signature(issue)));
-          const refs = [...new Set(candidates.map((issue) => issue.ref))];
-          const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
-          for (const issue of candidates) {
-            if (hidden.has(issue.ref)) continue;
-            const label = `${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
-            await record(page, target, { ...issue, state: label, detail: `on ${label}: ${issue.detail}` }, width, height, theme);
-            statesFound++;
-          }
-          return changes;
-        },
-      });
+      pageRest = new Set(allShown.map(signature));
+      statesFound += await judgeStates(page, target, width, height, theme, pageRest);
       // dark-art: light runs before dark at each size, so the dark run compares with the light run's hero art.
       const art = await page.evaluate(readHeroArt, {});
       const artKey = `${target.site}\u0000${target.page}\u0000${width}x${height}`;
@@ -1292,7 +1316,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     }
     let walked = 0;
     // On the page as checked, after its picture: what a press opens there is judged, then put away.
-    if (measured && !failed && config.walk !== false && panelsAt === `${width}x${height} ${theme}` && panelsAt !== inpAt) walked += await openPanels(page, target, width, height, theme);
+    if (measured && !failed && config.walk !== false) walked += await openPanels(page, target, width, height, theme, pageRest);
     if (measured && !failed && config.walk !== false && inpAt === `${width}x${height} ${theme}`) {
       const own = await contextFor(width, height, theme, "no-preference");
       const tab = await own.newPage();
