@@ -2560,6 +2560,39 @@ describe("MessageList keyboard", () => {
     expect(inView(scroller, scroller.querySelector("#post-5")!).bottom).toBeGreaterThanOrEqual(0);
   });
 
+  it.each([
+    { height: 152, covered: 0, keepsJump: false, position: "meets" },
+    { height: 160, covered: 8, keepsJump: true, position: "extends under" },
+  ])("updates the jump pill immediately when the newest message $position the floating foot", async ({ height, covered, keepsJump }) => {
+    const { scroller } = await render(
+      <div style={{ display: "grid", gridTemplateRows: "32px 200px" }}>
+        <button type="button">Before</button>
+        <MessageList label="Channel" style={{ height: 200 }} foot={<div style={{ height: 40 }}>Draft</div>}>
+          <Message role="user" name="Ana" id="older" style={{ height: 300 }}>
+            An older message
+          </Message>
+          <Message role="assistant" name="Grace" id="foot-edge" style={{ height }}>
+            The newest message
+          </Message>
+        </MessageList>
+      </div>,
+    );
+    await expect.poll(() => getComputedStyle(scroller).scrollPaddingBottom).toBe("40px");
+    button("Before").focus();
+    await pressTab();
+    await userEvent.keyboard("{Home}");
+    await expect.element(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    await settle(scroller);
+    const current = document.activeElement!;
+    await act(() => {
+      flushSync(() => current.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true })));
+      expect(focusedId()).toBe("foot-edge");
+      const bottom = scroller.querySelector("#foot-edge")!.getBoundingClientRect().bottom;
+      expect(bottom - (scroller.getBoundingClientRect().bottom - 40)).toBe(covered);
+      expect(page.getByRole("button", { name: "Jump to latest" }).query() !== null).toBe(keepsJump);
+    });
+  });
+
   it("keeps the jump pill when End reaches a newest message too tall to show in full", async () => {
     const { scroller } = await render(
       <Channel height={200}>
