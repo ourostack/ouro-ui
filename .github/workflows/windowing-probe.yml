@@ -7,6 +7,14 @@ jobs:
   stories:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - story: Button/Glass
+            repeat: 1
+          - story: EmojiPicker/ImageCatalogue
+            repeat: 15
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       env:
@@ -21,18 +29,18 @@ jobs:
           node-version: 24
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: pnpm i --frozen-lockfile
-      - name: Inspect the two failed stories in both engines
+      - name: Inspect corner captures
         shell: bash
         run: |
           mkdir -p .tmp
           pnpm exec vitest run test/stories.test.tsx \
-            --project ouro-chromium --project ouro-webkit \
-            --testNamePattern '(Button/Glass|EmojiPicker/ImageCatalogue) has no paint outside.*1280' \
+            --project ouro-chromium --repeat-each '${{ matrix.repeat }}' \
+            --testNamePattern '${{ matrix.story }} has no paint outside.*1280' \
             --reporter=default --reporter=json --outputFile.json=.tmp/corner-story-results.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: corners-story-diagnostic
+          name: corners-story-diagnostic-${{ matrix.repeat }}
           path: .tmp/corner-story-results.json
           include-hidden-files: true
           if-no-files-found: warn
