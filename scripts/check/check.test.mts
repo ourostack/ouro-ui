@@ -25,6 +25,17 @@ describe("Ouro check", () => {
     assert.deepEqual(result.findings.filter((f) => f.rule === "cut-off-edge").map((f) => f.page), ["/same.html", "/same.html"]);
   });
 
+  test("reads a scroller at its start, not where a script left it", async () => {
+    const folder = site("scroll-state", {
+      "scrolled.html": page(
+        `<div id="list" style="width:200px;height:50px;overflow-y:auto;background:white"><div style="height:40px"></div><p style="height:30px;margin:0">A row of words.</p></div>` +
+        `<script>document.getElementById("list").scrollTop = 20;</script>`,
+      ),
+    });
+    const result = await check({ targets: [folder], out: dir("scroll-state"), sizes: two, themes: ["light"], measured: false, chromium, log: quiet });
+    assert.ok(result.findings.some((f) => f.rule === "cut-off-edge"));
+  });
+
   test("the clipped-text pass fixture gives its carousel a distinct surface", async () => {
     const result = await check({ targets: [fixtures], pages: "clipped-text-pass.html", out: dir("clipped-text-edge"), sizes: two, themes: ["light"], measured: false, chromium, log: quiet });
     assert.deepEqual(result.findings.filter((f) => f.rule === "cut-off-edge"), []);

@@ -1146,6 +1146,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await page.evaluate(decodeImages);
       shown.push(...(await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) })));
       shown.push(...(await page.evaluate(findImageFades)));
+      // A scrolled list shows other rows at its edges, so the edge rule reads every scroller at its start, however far
+      // a script or an earlier step left it.
+      await page.evaluate(() => { for (const el of document.querySelectorAll("*")) if (el.scrollTop || el.scrollLeft) el.scrollTo({ left: 0, top: 0, behavior: "instant" }); });
       shown.push(...(await page.evaluate(findDesignIssues, {})));
       shown.push(...(await page.evaluate(findTextIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));
