@@ -44,17 +44,21 @@ class ControlledIntersectionObserver implements IntersectionObserver {
     return [];
   }
 
-  reveal(): void {
+  notify(isIntersecting: boolean, target: Element = this.target!): void {
     const rect = new DOMRectReadOnly(0, 0, 100, 40);
     this.callback([{
       time: performance.now(),
-      target: this.target!,
+      target,
       rootBounds: null,
       boundingClientRect: rect,
       intersectionRect: rect,
-      intersectionRatio: 1,
-      isIntersecting: true,
+      intersectionRatio: isIntersecting ? 1 : 0,
+      isIntersecting,
     }], this);
+  }
+
+  reveal(): void {
+    this.notify(true);
   }
 }
 
@@ -132,6 +136,7 @@ describe("AgentChange", () => {
     expect(observers).toHaveLength(0);
     expect(view.host.textContent).toBe("true");
     expect(view.host.querySelector('[data-ouro-part="highlight"]')).toBeNull();
+    expect(view.host.querySelector('[aria-hidden="true"]')).toBeNull();
   });
 
   it("scrolls to the changed setting, shows before until visible, and announces once without moving focus", async () => {
@@ -215,6 +220,31 @@ describe("AgentChange", () => {
     await act(() => observers[1]!.reveal());
     await expect.poll(() => view.host.querySelector('[data-testid="two"]')!.textContent).toBe("loud");
     expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits for the first highlight to finish before scrolling the next changed setting", async () => {
+    const view = await render(
+      <AgentChange change={{ ...receipt, targets: ["one", "two"] }} onDismiss={() => {}}>
+        <AgentChangeTarget name="one" before={false} after={true}>{(value) => <span data-testid="one">{String(value)}</span>}</AgentChangeTarget>
+        <AgentChangeTarget name="two" before={false} after={true}>{(value) => <span data-testid="two">{String(value)}</span>}</AgentChangeTarget>
+      </AgentChange>,
+    );
+    const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+    const animation = highlight.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 10_000 });
+    animation.pause();
+    try {
+      await act(() => observers[0]!.reveal());
+      await expect.poll(() => view.host.querySelector('[data-testid="one"]')!.textContent).toBe("true");
+      await act(async () => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      });
+      expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalledTimes(1);
+      expect(view.host.querySelector('[data-testid="two"]')!.textContent).toBe("false");
+      animation.finish();
+      await expect.poll(() => vi.mocked(Element.prototype.scrollIntoView).mock.calls.length).toBe(2);
+    } finally {
+      animation.cancel();
+    }
   });
 
   it("replays Select and Slider values as their targets come into view", async () => {
@@ -421,11 +451,14 @@ describe("AgentChange", () => {
     }
     const view = await render(<Example />);
     const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    const target = observers[0]!.target!;
     expect(control.getAttribute("aria-checked")).toBe("false");
+    expect(target.querySelectorAll(':scope > [aria-hidden="true"]')).toHaveLength(2);
     await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
     expect(control.getAttribute("aria-checked")).toBe("true");
     expect(view.host.textContent).not.toContain(receipt.summary);
     expect(view.host.querySelector('[data-ouro-part="highlight"]')).toBeNull();
+    expect(target.querySelectorAll(':scope > [aria-hidden="true"]')).toHaveLength(0);
     expect(observers[0]!.disconnected).toBe(true);
     await expect.poll(() => document.activeElement).toBe(control);
   });
@@ -451,6 +484,64 @@ describe("AgentChange", () => {
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     });
     expect(control.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("ignores other intersections and waits again if the setting leaves view while scrolling", async () => {
+    const view = await render(<Pane change={receipt} />);
+    const observer = observers[0]!;
+    const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await act(async () => {
+      observer.notify(true, document.createElement("div"));
+      await frame();
+      await frame();
+      await frame();
+    });
+    expect(control.getAttribute("aria-checked")).toBe("false");
+    await act(async () => {
+      observer.reveal();
+      observer.notify(false);
+      await frame();
+      await frame();
+      await frame();
+    });
+    expect(control.getAttribute("aria-checked")).toBe("false");
+    await act(() => observer.reveal());
+    await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("does not read layout again for a duplicate visibility event after the change", async () => {
+    const view = await render(<Pane change={receipt} />);
+    const observer = observers[0]!;
+    const target = observer.target!;
+    const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    await act(() => observer.reveal());
+    await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
+    expect(observer.disconnected).toBe(true);
+    const reads = vi.spyOn(target, "getBoundingClientRect");
+    await act(async () => {
+      observer.reveal();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
+    expect(reads).not.toHaveBeenCalled();
+  });
+
+  it.each(["top", "left", "width", "height"] as const)("waits while a setting's %s is still moving", async (dimension) => {
+    const view = await render(<Pane change={receipt} />);
+    const target = observers[0]!.target!;
+    const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    const geometry = { top: 0, left: 0, width: 100, height: 40 };
+    vi.spyOn(target, "getBoundingClientRect").mockImplementation(() => new DOMRect(geometry.left, geometry.top, geometry.width, geometry.height));
+    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await act(async () => {
+      observers[0]!.reveal();
+      await frame();
+      geometry[dimension] += 5;
+      await frame();
+      await frame();
+    });
+    expect(control.getAttribute("aria-checked")).toBe("false");
+    await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
   });
 
   it("follows later person edits rather than restoring the old value while visibility is pending", async () => {

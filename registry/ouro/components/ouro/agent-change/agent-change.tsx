@@ -110,7 +110,7 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
   const ref = useMergedRef(receiptRef, handoff);
   const announced = useRef<{ token: object; accepted: boolean } | null>(null);
   const proposed = change.kind === "proposed";
-  const text = proposed && typeof change.reason === "string" ? (accepted ? change.acceptedSummary ?? "Turned on by you" : change.reason) : change.summary;
+  const text = proposed ? (accepted ? change.acceptedSummary ?? "Turned on by you" : change.reason) : change.summary;
   const detail = proposed && accepted ? (change.acceptedSummary === undefined ? change.summary : null) : change.by;
   const announcement = detail === null ? text : `${text} · ${detail}`;
   useEffect(() => {
@@ -189,8 +189,8 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   );
   const identity = change === null
     ? null
-    : JSON.stringify(change.id === undefined ? ["details", change.kind, change.summary, change.by, change.reason, change.targets ?? null] : ["id", change.id]);
-  const token = useMemo(() => identity === null ? null : {}, [identity]);
+    : JSON.stringify(change.id ?? [change.kind, change.summary, change.by, change.reason, change.targets]);
+  const token = useMemo(() => ({ identity }), [identity]);
   const [acceptedToken, setAcceptedToken] = useState<object | null>(null);
   const receiptRef = useRef<HTMLDivElement>(null);
   const accept = useCallback((current: object) => setAcceptedToken(current), []);
@@ -240,7 +240,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   return (
     <AgentChangeScope change={change} token={token} reduced={reduced} registerTarget={registerTarget} completeTarget={completeTarget} accept={accept} invalidate={invalidate}>
       <div {...rest} ref={ref} data-ouro="agent-change" className={cn("grid min-w-0 gap-3", className)}>
-        {change !== null && token !== null && onDismiss !== undefined && (
+        {change !== null && (
           <ReceiptLine change={change} token={token} accepted={acceptedToken === token} onDismiss={onDismiss} onUndo={onUndo} dismissLabel={dismissLabel} undoLabel={undoLabel} message={message} onClose={onClose} receiptRef={receiptRef} />
         )}
         {children}
