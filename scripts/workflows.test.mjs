@@ -3466,6 +3466,12 @@ test("quarantine.mjs retry records each retry in the step summary, the log and t
   assert.ok(!readFileSync(calls, "utf8").includes("run rerun"));
 });
 
+test("Stale pages reports a stale page with its issue and fails only when the check could not run", () => {
+  const text = readFileSync(join(root, ".github/workflows/stale-pages.yml"), "utf8");
+  assert.match(text, /if \[ "\$code" = 1 \]; then echo "stale=true" >> "\$GITHUB_OUTPUT"; exit 0; fi\n\s*exit "\$code"/);
+  assert.match(text, /if: always\(\) && needs\.check\.outputs\.stale == 'true' && github\.event_name != 'pull_request'/);
+});
+
 test("quarantine.mjs judge forgives a run's own failing job from inside it, with no retry and no issue comment, the way ci.yml's merge-queue-shaped new step calls it before CI reports", () => {
   const bin = scratchDir("ouro-quarantine-judge-");
   const calls = join(bin, "calls.log");
