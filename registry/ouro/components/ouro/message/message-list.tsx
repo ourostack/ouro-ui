@@ -410,9 +410,9 @@ function withBareChildren(content: Element, messages: readonly Element[]): Eleme
 
 /** When a child of the list was sent, read from its `dateTime`; null if the browser can't read it. */
 function sentAt(child: ReactNode): Date | null {
-  const sent = (child as { props?: { dateTime?: unknown } } | null)?.props?.dateTime;
+  const sent = (child as { props?: { dateTime?: unknown } }).props?.dateTime;
   const date = new Date(typeof sent === "string" ? sent : NaN);
-  return Number.isNaN(+date) ? null : date;
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 /**
