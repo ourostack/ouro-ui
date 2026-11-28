@@ -22,7 +22,7 @@ describe("Ouro check", () => {
       try {
         const tab = await instance.newPage();
         const icon = '<svg width="24" height="24" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>';
-        const ids = ["after", "before", "escaped", "joined", "hidden", "none", "transparent", "badge", "glyph", "glyph-alt"];
+        const ids = ["after", "before", "escaped", "joined", "hidden", "none", "transparent", "badge", "glyph", "glyph-alt", "quote", "control", "null", "range"];
         await tab.setContent(`<style>
           button { width: 180px; height: 48px; border: 0; padding: 8px; display: inline-flex; align-items: center; }
           span { display: inline-flex; align-items: center; gap: 8px; position: relative; }
@@ -36,11 +36,15 @@ describe("Ouro check", () => {
           #badge span::after { position: absolute; top: 0; left: 0; }
           #glyph span::after { content: "\\2026"; }
           #glyph-alt span::after { content: "..." / "Compose"; }
+          #quote span::after { content: "\\""; }
+          #control span::after { content: "\\a"; }
+          #null span::after { content: "\\0"; }
+          #range span::after { content: "\\110000"; }
         </style>${ids.map((id) => `<button id="${id}" aria-label="${id}"><span>${icon}</span></button>`).join("")}`);
         const issues = (await tab.evaluate(findDesignIssues)).filter((issue) => issue.rule === "off-centre-ink");
         assert.deepEqual(
           issues.map((issue) => issue.element.match(/^button#([^\s.]+)/)?.[1]).sort(),
-          ["badge", "glyph", "glyph-alt", "hidden", "none", "transparent"],
+          ["badge", "control", "glyph", "glyph-alt", "hidden", "none", "null", "quote", "range", "transparent"],
         );
       } finally {
         await instance.close();
