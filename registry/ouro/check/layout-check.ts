@@ -195,15 +195,23 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     for (let n = el.parentElement; n; n = n.parentElement) if (!clear(getComputedStyle(n).backgroundColor)) return getComputedStyle(n).backgroundColor;
     return "";
   };
-  const isSurface = (el: Element, innerEdge = false) => {
+  const bordersOf = (s: CSSStyleDeclaration) => [
+    { side: "top", width: parseFloat(s.borderTopWidth), color: s.borderTopColor },
+    { side: "right", width: parseFloat(s.borderRightWidth), color: s.borderRightColor },
+    { side: "bottom", width: parseFloat(s.borderBottomWidth), color: s.borderBottomColor },
+    { side: "left", width: parseFloat(s.borderLeftWidth), color: s.borderLeftColor },
+  ] as const;
+  const paintedBorder = ({ width, color }: { width: number; color: string }) => width > 0 && !clear(color);
+  const isSurface = (el: Element, innerEdge = false, partial = false) => {
     if (el.matches("img, video, canvas, picture")) return true;
     const s = getComputedStyle(el);
     const filled = !clear(s.backgroundColor) && s.backgroundColor !== behind(el);
-    const framed = [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth].every((w, i) => parseFloat(w) > 0 && !clear([s.borderTopColor, s.borderRightColor, s.borderBottomColor, s.borderLeftColor][i]!));
+    const borders = bordersOf(s);
+    const framed = partial ? borders.some(paintedBorder) : borders.every(paintedBorder);
     const outlined = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && !clear(s.outlineColor) &&
       !(innerEdge && el.matches(":focus-within") && parseFloat(s.outlineOffset) >= 0);
     const ringed = /0px 0px 0px [1-9]/.test(s.boxShadow.replace(/[^,]*inset[^,]*/g, ""));
-    return filled || framed || outlined || ringed;
+    return filled || (partial && s.backgroundImage !== "none") || framed || outlined || ringed;
   };
   // A control's own parts (Switch's track and thumb, a custom checkbox's box and mark, a slider's track and thumb)
   // are drawn as one piece, so a surface's inner edge is never judged against a control it sits in.
@@ -232,7 +240,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
   const surfaces = [...document.body.querySelectorAll("*")].filter((el) => {
     if (el instanceof SVGElement || getComputedStyle(el).display === "inline" || (optedOut(el, "near-miss") && (!clearance || optedOut(el, "clearance"))) || !drawn(el)) return false;
     const r = el.getBoundingClientRect();
-    return r.width >= (clearance ? 2 : 16) && r.height >= (clearance ? 2 : 16) && isSurface(el);
+    return r.width >= (clearance ? 2 : 16) && r.height >= (clearance ? 2 : 16) && isSurface(el, false, clearance);
   });
   const rects = new Map(surfaces.map((el) => [el, el.getBoundingClientRect()]));
   const planes = new Map(surfaces.map((el) => [el, el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal, [role=tooltip], [data-ouro=tooltip]')]));
@@ -305,7 +313,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
   };
   const nearSurfaces = surfaces.filter((el) => {
     const r = rects.get(el)!;
-    return r.width >= 16 && r.height >= 16 && !optedOut(el, "near-miss");
+    return r.width >= 16 && r.height >= 16 && !optedOut(el, "near-miss") && isSurface(el);
   });
   const near: { a: Element; b: Element; gap: number }[] = [];
   nearSurfaces.forEach((a, i) => {
@@ -340,6 +348,41 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     issues.push({ ref: ref(a, b), rule: "near-miss", element: `${describe(a)} and ${describe(b)}`, detail: `${Math.round(gap * 10) / 10}px apart: more than 0 and under the ${Math.round(gapMin * 10) / 10}px minimum gap, so neither touching nor clearly apart` });
   }
   if (clearance) {
+    const painted = new Map(surfaces.map((el) => {
+      const box = rects.get(el)!;
+      const s = getComputedStyle(el);
+      const whole = el.matches("img, video, canvas, picture") ||
+        (!clear(s.backgroundColor) && s.backgroundColor !== behind(el)) || s.backgroundImage !== "none" ||
+        (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && !clear(s.outlineColor)) ||
+        /0px 0px 0px [1-9]/.test(s.boxShadow.replace(/[^,]*inset[^,]*/g, ""));
+      const boxes = whole ? [{ left: box.left, right: box.right, top: box.top, bottom: box.bottom }] :
+        bordersOf(s).filter(paintedBorder).map(({ side, width }) => ({
+          left: side === "right" ? box.right - width : box.left,
+          right: side === "left" ? box.left + width : box.right,
+          top: side === "bottom" ? box.bottom - width : box.top,
+          bottom: side === "top" ? box.top + width : box.bottom,
+        }));
+      const clipped = boxes.map((paint) => {
+        let { position } = s;
+        for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+          if (position === "fixed") break;
+          const ancestor = getComputedStyle(n);
+          if (ancestor.display === "contents" || (position === "absolute" && ancestor.position === "static")) continue;
+          const bounds = n.getBoundingClientRect();
+          if (ancestor.overflowX !== "visible") {
+            paint.left = Math.max(paint.left, bounds.left);
+            paint.right = Math.min(paint.right, bounds.right);
+          }
+          if (ancestor.overflowY !== "visible") {
+            paint.top = Math.max(paint.top, bounds.top);
+            paint.bottom = Math.min(paint.bottom, bounds.bottom);
+          }
+          position = ancestor.position;
+        }
+        return paint;
+      }).filter((paint) => paint.right - paint.left > touchPx && paint.bottom - paint.top > touchPx);
+      return [el, clipped] as const;
+    }));
     for (const [i, a] of surfaces.entries()) {
       if (optedOut(a, "clearance")) continue;
       for (const b of surfaces.slice(i + 1)) {
@@ -347,17 +390,21 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
         const rb = rects.get(b)!;
         if (ra.right + clearanceMin <= rb.left || rb.right + clearanceMin <= ra.left || ra.bottom + clearanceMin <= rb.top || rb.bottom + clearanceMin <= ra.top) continue;
         if (optedOut(b, "clearance") || planes.get(a) !== planes.get(b) || a.contains(b) || b.contains(a) || sameJoinedGroup(a, b) || hiddenFrom(a, b) || hiddenFrom(b, a)) continue;
-        for (const { axis, start, end, sideStart, sideEnd } of axes) {
-          const gap = Math.max(ra[start] - rb[end], rb[start] - ra[end]);
-          const along = Math.min(ra[sideEnd], rb[sideEnd]) - Math.max(ra[sideStart], rb[sideStart]);
-          if (gap < -touchPx || gap >= clearanceMin || along <= touchPx || floatsOverScroll(a, b, axis)) continue;
+        let gap = Infinity;
+        for (const pa of painted.get(a)!) for (const pb of painted.get(b)!) {
+          const across = Math.min(pa.right, pb.right) - Math.max(pa.left, pb.left);
+          const down = Math.min(pa.bottom, pb.bottom) - Math.max(pa.top, pb.top);
+          if (across > touchPx && down > touchPx) continue;
+          if ((across <= touchPx && floatsOverScroll(a, b, "x")) || (down <= touchPx && floatsOverScroll(a, b, "y"))) continue;
+          gap = Math.min(gap, Math.hypot(Math.max(0, -across), Math.max(0, -down)));
+        }
+        if (gap < clearanceMin) {
           issues.push({
             ref: ref(a, b),
             rule: "clearance",
             element: `${describe(a)} and ${describe(b)}`,
-            detail: `${Math.round(Math.max(0, gap) * 10) / 10}px apart; leave at least ${Math.round(clearanceMin * 10) / 10}px, the theme's smallest spacing step`,
+            detail: `${Math.round(gap * 10) / 10}px apart; leave at least ${Math.round(clearanceMin * 10) / 10}px, the theme's smallest spacing step`,
           });
-          break;
         }
       }
     }

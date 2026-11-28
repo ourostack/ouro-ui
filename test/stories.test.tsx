@@ -203,6 +203,27 @@ it("focuses a visible row control that becomes interactive on hover", async () =
   ]));
 }, storyScanTimeout);
 
+it("checks a later focus after an earlier focus changes and scrolls the page", async () => {
+  function Controls() {
+    const [expanded, setExpanded] = useState(false);
+    const [focused, setFocused] = useState(false);
+    return (
+      <div style={{ height: 100, overflow: "auto" }}>
+        <button id="first-focus" onFocus={() => setExpanded(true)}>First</button>
+        {expanded && <span>Expanded</span>}
+        <div style={{ height: 200 }} />
+        <button id="later-focus" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+          Later{focused && <span id="later-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>}
+        </button>
+      </div>
+    );
+  }
+  const found = await checkStory(Controls);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#later-focus/), element: expect.stringMatching(/later-time/) }),
+  ]));
+}, storyScanTimeout);
+
 it("focuses the same revealed control for each row that reveals it", async () => {
   function Rows() {
     const [active, setActive] = useState(0);

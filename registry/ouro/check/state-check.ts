@@ -1,4 +1,4 @@
-export { finishState, focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, walkStates };
+export { captureStateAnimations, finishState, focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates };
 export type { StateChanges, StateDriver, StateKind, StateTarget };
 
 import type { FocusRingBaseline } from "./theme-check.ts";
@@ -33,7 +33,9 @@ interface StatePreparation {
 
 interface StateDriver {
   targets: () => Promise<StateTarget[]>;
-  prepare: (target: StateTarget, state: StateKind, sharedHover: boolean) => Promise<StatePreparation>;
+  prepare: (target: StateTarget, state: StateKind) => Promise<StatePreparation>;
+  beginFocus: () => Promise<void>;
+  endFocus: () => Promise<void>;
   beginHover: () => Promise<void>;
   endHover: () => Promise<void>;
   point: (ref: string) => Promise<{ x: number; y: number } | null>;
@@ -46,15 +48,15 @@ interface StateDriver {
 async function walkStates(driver: StateDriver): Promise<void> {
   const initial = await driver.targets();
   const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>) => {
-    if (ancestors.has(target.ref)) return;
+    if (ancestors.has(target.ref)) return false;
     if (ancestors.size >= 32) throw new Error(`Ouro check: state traversal exceeded 32 nested reveals at ${target.element}; make the reveal stable while it is inspected`);
     const path = new Set([...ancestors, target.ref]);
     try {
-      const { point, focused } = await driver.prepare(target, state, state === "hover");
+      const { point, focused } = await driver.prepare(target, state);
       if (state === "hover") {
-        if (!point) return;
+        if (!point) return false;
         await driver.hover(point);
-      } else if (!focused) return;
+      } else if (!focused) return false;
       const changes = await driver.inspect(target, state, context);
       if (changes.revealed) {
         const current = await driver.targets();
@@ -66,14 +68,25 @@ async function walkStates(driver: StateDriver): Promise<void> {
           await visitAll(newlyVisible, state === "hover" ? target : parentHover, [...context, `${state} of ${target.element}`], path);
         }
       }
+      return changes.revealed;
     } finally {
       await driver.restore();
     }
   };
   const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], ancestors: ReadonlySet<string>) => {
-    for (const target of targets.filter((candidate) => candidate.focus)) {
-      const visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
-      await visit(target, "focus", parentHover, context, ancestors, visible);
+    const focusTargets = targets.filter((candidate) => candidate.focus);
+    if (focusTargets.length) {
+      await driver.beginFocus();
+      try {
+        let visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
+        for (const target of focusTargets) {
+          if (await visit(target, "focus", parentHover, context, ancestors, visible)) {
+            visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
+          }
+        }
+      } finally {
+        await driver.endFocus();
+      }
     }
     const visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
     await driver.beginHover();
@@ -114,8 +127,8 @@ function stateChanges(capture: boolean): StateChanges {
   const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckThemeAttributes?: Set<string> };
   const looks = new Map<Element, StateLook>();
   const values = (style: CSSStyleDeclaration, names: string[]) => names.map((name) => style.getPropertyValue(name)).join("|");
-  const layoutProperties = ["display", "visibility", "position", "transform", "overflow-x", "overflow-y", "clip", "clip-path", "contain", "mask-image", "mask-position", "mask-size", "mask-repeat", "font", "letter-spacing", "line-height", "white-space", "text-overflow", "-webkit-line-clamp", "box-sizing", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style", "cursor"];
-  const paintProperties = ["opacity", "color", "background-color", "background-image", "background-position", "background-size", "background-repeat", "background-clip", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "border-radius", "corner-shape", "text-decoration", "text-shadow", "box-shadow", "filter", "backdrop-filter", "object-fit", "object-position", "z-index", "isolation", "mix-blend-mode", "pointer-events"];
+  const layoutProperties = ["display", "visibility", "position", "transform", "overflow-x", "overflow-y", "clip", "clip-path", "contain", "mask-image", "mask-position", "mask-size", "mask-repeat", "font", "letter-spacing", "line-height", "white-space", "text-overflow", "-webkit-line-clamp", "box-sizing", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style", "cursor", "--spacing"];
+  const paintProperties = ["opacity", "color", "background-color", "background-image", "background-position", "background-size", "background-repeat", "background-clip", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "border-radius", "corner-shape", "text-decoration", "text-shadow", "filter", "backdrop-filter", "object-fit", "object-position", "z-index", "isolation", "mix-blend-mode", "pointer-events"];
   const ringProperties = ["outline", "outline-offset", "box-shadow"];
   const transient = new Set(["tabindex", "data-focus", "data-focus-visible", "data-focused", "data-hover", "data-hovered", "data-highlighted", "data-popup-open", "data-ouro-modality", "data-ouro-pressed-focus", "data-ouro-pressed-within"]);
   const watched = saved.__ouroCheckThemeAttributes;
@@ -125,7 +138,7 @@ function stateChanges(capture: boolean): StateChanges {
     const text = [...el.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join("");
     const value = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement ? el.value : "";
     const attrs = [...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref");
-    const attributes = attrs.map(({ name, value }) => `${name}=${value}`).sort().join("|");
+    const attributes = [style.display, ...attrs.filter(({ name }) => name === "tabindex" || !transient.has(name)).map(({ name, value }) => `${name}=${value}`)].sort().join("|");
     const themeAttributes = attrs.filter(({ name }) => !watched || watched.has("*") || watched.has(name) || name === "style").map(({ name, value }) => `${name}=${value}`).sort();
     if (watched?.has("$form") && (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement || el instanceof HTMLOptionElement)) {
       themeAttributes.push(`form=${el.matches(":checked")},${el.matches(":disabled")},${el.matches(":valid")},${el.matches(":invalid")},${el.matches(":required")},${el.matches(":placeholder-shown")}`);
@@ -167,7 +180,7 @@ function stateChanges(capture: boolean): StateChanges {
     return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
   }
   const before = saved.__ouroCheckLooks;
-  const changed: StateChanges = { layout: !before || before.size !== looks.size, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: watched?.has("$dynamic") ?? false, stylesheets: saved.__ouroCheckSheets !== stylesheetLook };
+  const changed: StateChanges = { layout: !before || before.size !== looks.size, paint: false, ring: false, reach: false, added: false, revealed: Boolean(before && before.size > looks.size), attributes: watched?.has("$dynamic") ?? false, stylesheets: saved.__ouroCheckSheets !== stylesheetLook };
   for (const [el, now] of looks) {
     const was = before?.get(el);
     if (!was) changed.added = true;
@@ -176,7 +189,7 @@ function stateChanges(capture: boolean): StateChanges {
     if (!was || now.ring !== was.ring) changed.ring = true;
     if (!was || now.tabIndex !== was.tabIndex) changed.reach = true;
     if (!was || now.themeAttributes !== was.themeAttributes) changed.attributes = true;
-    if (now.visible && (!was?.visible || now.attributes !== was.attributes)) changed.revealed = true;
+    if (!was || now.visible !== was.visible || (now.visible && now.attributes !== was.attributes)) changed.revealed = true;
   }
   delete saved.__ouroCheckLooks;
   delete saved.__ouroCheckAnimations;
@@ -236,6 +249,16 @@ function rememberState(): void {
     scrolls: scrollers.map((el) => ({ el, left: el.scrollLeft, top: el.scrollTop })),
     pressed,
   });
+}
+
+function stateScrolled(): boolean {
+  const state = (window as unknown as { __ouroCheckState?: SavedState[] }).__ouroCheckState?.at(-1);
+  if (!state) throw new Error("Ouro check: remember the state before checking its scroll position");
+  return state.scrolls.some(({ el, left, top }) => el.scrollLeft !== left || el.scrollTop !== top);
+}
+
+function captureStateAnimations(): void {
+  (window as unknown as { __ouroCheckAnimations?: Set<Animation> }).__ouroCheckAnimations = new Set(document.getAnimations());
 }
 
 function statePoint(ref: string): { x: number; y: number } | null {

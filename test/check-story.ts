@@ -11,7 +11,7 @@ import { findPanelIssues } from "@/registry/ouro/check/panel-check";
 import { findDeadZones } from "@/registry/ouro/check/reach-check";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSizeIssues, type PageIssue } from "@/registry/ouro/check/size-check";
-import { finishState, focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, walkStates } from "@/registry/ouro/check/state-check";
+import { captureStateAnimations, finishState, focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates } from "@/registry/ouro/check/state-check";
 import { findTextIssues } from "@/registry/ouro/check/text-check";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
@@ -54,18 +54,24 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     await commands.prepareStoryPointer();
     await walkStates({
       targets: async () => markStateTargets(),
-      prepare: async (control, state, sharedHover) => {
+      prepare: async (control, state) => {
         await act(async () => {});
         rememberState();
         const point = statePoint(control.ref);
         if (state === "hover" && !point) return { point, focused: false };
-        if (!sharedHover) stateChanges(true);
         if (state !== "focus") return { point, focused: false };
+        if (stateScrolled()) stateChanges(true);
+        else captureStateAnimations();
         findThemeIssues({ focusRef: control.ref, captureFocus: true });
         let focused = false;
         await act(async () => { focused = focusState(control.ref); });
         return { point, focused };
       },
+      beginFocus: async () => {
+        rememberState();
+        stateChanges(true);
+      },
+      endFocus: async () => act(async () => restoreState()),
       beginHover: async () => {
         rememberState();
         stateChanges(true);

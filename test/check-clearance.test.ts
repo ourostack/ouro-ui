@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
-import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, walkStates } from "@/registry/ouro/check/state-check";
+import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates } from "@/registry/ouro/check/state-check";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
 
@@ -216,6 +216,47 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("measures clearance between diagonally adjacent painted corners", () => {
+    document.documentElement.style.setProperty("--spacing", "8px");
+    render(`
+      <div style="position:relative;width:100px;height:100px">
+        <div id="diagonal-first" style="position:absolute;left:0;top:0;width:40px;height:40px;background:gray"></div>
+        <div id="diagonal-second" style="position:absolute;left:40.5px;top:40.5px;width:40px;height:40px;background:gray"></div>
+      </div>`);
+    expect(findLayoutIssues({ clearance: true })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: "clearance", element: expect.stringMatching(/diagonal-first.*diagonal-second/), detail: expect.stringMatching(/0\.7px.*4px/) }),
+    ]));
+  });
+
+  it("measures a single painted border edge rather than its transparent box", () => {
+    document.documentElement.style.setProperty("--spacing", "8px");
+    render(`
+      <div style="position:relative;width:200px;height:50px">
+        <div id="near-edge" style="position:absolute;left:0;top:0;box-sizing:border-box;width:40px;height:40px;border-right:1px solid black"></div>
+        <div id="near-surface" style="position:absolute;left:41px;top:0;width:40px;height:40px;background:gray"></div>
+        <div id="far-edge" style="position:absolute;left:100px;top:0;box-sizing:border-box;width:40px;height:40px;border-left:1px solid black"></div>
+        <div id="far-surface" style="position:absolute;left:141px;top:0;width:40px;height:40px;background:gray"></div>
+      </div>`);
+    const issues = findLayoutIssues({ clearance: true }).filter((issue) => issue.rule === "clearance");
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/near-edge.*near-surface/), detail: expect.stringMatching(/1px.*4px/) }),
+    ]));
+    expect(issues.filter((issue) => /far-edge.*far-surface/.test(issue.element))).toEqual([]);
+  });
+
+  it("does not measure a painted edge clipped away by its container", () => {
+    document.documentElement.style.setProperty("--spacing", "8px");
+    render(`
+      <div style="position:relative;width:120px;height:40px">
+        <div id="outside-surface" style="position:absolute;left:29px;top:0;width:10px;height:40px;background:gray"></div>
+        <div style="position:absolute;left:50px;top:0;width:30px;height:40px;overflow:hidden">
+          <div id="clipped-edge" style="position:absolute;left:-10px;top:0;box-sizing:border-box;width:40px;height:40px;border-left:1px solid black"></div>
+        </div>
+      </div>`);
+    const issues = findLayoutIssues({ clearance: true }).filter((issue) => issue.rule === "clearance");
+    expect(issues.filter((issue) => /outside-surface.*clipped-edge/.test(issue.element))).toEqual([]);
+  });
+
   it("leaves a badge on an icon, a backed chip on a picture and an opaque popup over the page alone", () => {
     render(`
       <div style="position:relative;width:24px;height:24px">
@@ -301,6 +342,59 @@ describe("Ouro check clearance", () => {
     expect(stateChanges(false)).toMatchObject({ layout: false, ring: true, reach: true });
   });
 
+  it("does not rediscover targets for focus markers alone", () => {
+    const page = render('<button id="focus-marker">Action</button>');
+    page.querySelector<HTMLButtonElement>("#focus-marker")!.addEventListener("focus", (event) => {
+      (event.currentTarget as HTMLButtonElement).setAttribute("data-focused", "");
+    });
+    const target = markStateTargets().find(({ element }) => element.includes("#focus-marker"))!;
+    rememberState();
+    try {
+      stateChanges(true);
+      expect(focusState(target.ref)).toBe(true);
+      expect(stateChanges(false).revealed).toBe(false);
+    } finally {
+      restoreState();
+    }
+  });
+
+  it("rediscovers a visible row when hover changes its display", async () => {
+    const page = render(`
+      <style>#display-row:hover #display-child { display:inline-flex }</style>
+      <div id="display-row" style="width:160px;height:40px"><span id="display-child">Child</span></div>`);
+    expect(markStateTargets().some(({ element }) => element.includes("#display-child"))).toBe(false);
+    stateChanges(true);
+    await userEvent.hover(page.querySelector<HTMLElement>("#display-row")!);
+    expect(stateChanges(false).revealed).toBe(true);
+    expect(markStateTargets().find(({ element }) => element.includes("#display-child"))?.row).toBe(true);
+    await userEvent.unhover(page.querySelector<HTMLElement>("#display-row")!);
+  });
+
+  it.each(["hidden", "removed"])("rediscovers targets when a visible target is %s", (change) => {
+    const page = render('<div id="changing-target" style="width:80px;height:40px">Row</div>');
+    const target = page.querySelector<HTMLElement>("#changing-target")!;
+    stateChanges(true);
+    if (change === "hidden") target.hidden = true;
+    else target.remove();
+    expect(stateChanges(false).revealed).toBe(true);
+  });
+
+  it("treats a shadow-only hover as a ring change, without an unrelated paint change", async () => {
+    const page = render('<style>#shadow-action:hover { box-shadow:0 0 0 2px blue }</style><button id="shadow-action">Action</button>');
+    stateChanges(true);
+    await userEvent.hover(page.querySelector<HTMLElement>("#shadow-action")!);
+    expect(stateChanges(false)).toMatchObject({ layout: false, paint: false, ring: true });
+    await userEvent.unhover(page.querySelector<HTMLElement>("#shadow-action")!);
+  });
+
+  it("notices when a hover changes the spacing token without moving a box", async () => {
+    const page = render('<style>body:has(#space-row:hover) { --spacing:8px }</style><div id="space-row" style="width:80px;height:40px">Row</div>');
+    stateChanges(true);
+    await userEvent.hover(page.querySelector<HTMLElement>("#space-row")!);
+    expect(stateChanges(false).layout).toBe(true);
+    await userEvent.unhover(page.querySelector<HTMLElement>("#space-row")!);
+  });
+
   it("does not mistake an outside focus outline for a container's inner edge", () => {
     const page = render(`
       <style>#row:focus-visible { outline:2px solid blue; outline-offset:2px }</style>
@@ -338,6 +432,7 @@ describe("Ouro check clearance", () => {
     try {
       rememberState();
       statePoint(target.ref);
+      expect(stateScrolled()).toBe(true);
       stateChanges(true);
       expect(focusState(target.ref)).toBe(true);
       expect(document.activeElement).toBe(last);
@@ -399,10 +494,63 @@ describe("Ouro check clearance", () => {
       },
       beginHover: async () => {},
       endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
       park: async () => { actionVisible = false; },
       restore: async () => {},
     });
     expect(seen).toEqual(["first:", "action:hover of first", "second:"]);
+  });
+
+  it("discovers stable focus targets once rather than once per control", async () => {
+    const targets = Array.from({ length: 12 }, (_, index) => ({ ref: String(index), element: String(index), row: false, focus: true }));
+    let discoveries = 0;
+    const focused: string[] = [];
+    await walkStates({
+      targets: async () => { discoveries++; return targets; },
+      prepare: async () => ({ point: { x: 0, y: 0 }, focused: true }),
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => {},
+      inspect: async ({ ref }, state) => {
+        if (state === "focus") focused.push(ref);
+        return { layout: false, paint: false, ring: true, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    });
+    expect(focused).toEqual(targets.map(({ ref }) => ref));
+    expect(discoveries).toBeLessThanOrEqual(3);
+  });
+
+  it("rediscovers a target removed by one focus and restored by the next", async () => {
+    const first = { ref: "first", element: "first", row: false, focus: true };
+    const second = { ref: "second", element: "second", row: false, focus: true };
+    const action = { ref: "action", element: "action", row: true, focus: false };
+    let visible = true;
+    const seen: string[] = [];
+    await walkStates({
+      targets: async () => visible ? [first, second, action] : [first, second],
+      prepare: async () => ({ point: { x: 0, y: 0 }, focused: true }),
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => {},
+      inspect: async ({ ref }, state, context) => {
+        seen.push(`${state}:${ref}:${context.join()}`);
+        if (state === "focus" && ref === "first") visible = false;
+        if (state === "focus" && ref === "second") visible = true;
+        return { layout: true, paint: false, ring: false, reach: false, added: false, revealed: state === "focus", attributes: false, stylesheets: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    });
+    expect(seen).toContain("hover:action:focus of second");
   });
 
   it("moves directly between sibling hover targets and parks once", async () => {
@@ -421,6 +569,8 @@ describe("Ouro check clearance", () => {
       park: async () => { parks++; },
       beginHover: async () => {},
       endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
       restore: async () => {},
     });
     expect(seen).toEqual(["first", "second", "third"]);
@@ -444,6 +594,8 @@ describe("Ouro check clearance", () => {
       park: async () => { pointer = -1; },
       beginHover: async () => {},
       endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
       restore: async () => {},
     });
     expect(seen).toEqual(["first", "second", "third"]);
@@ -473,9 +625,12 @@ describe("Ouro check clearance", () => {
     const page = render('<div style="height:180vh"><button id="visible-target" style="position:absolute;top:70vh">Action</button></div>');
     const target = markStateTargets().find(({ element }) => element.includes("#visible-target"))!;
     const before = window.scrollY;
+    rememberState();
     statePoint(target.ref);
+    expect(stateScrolled()).toBe(false);
     expect(focusState(target.ref)).toBe(true);
     expect(window.scrollY).toBe(before);
+    restoreState();
     page.querySelector("button")!.blur();
   });
 

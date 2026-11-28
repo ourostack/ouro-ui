@@ -20,7 +20,7 @@ import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion, 
 import { findOverlaps } from "./overlap-check.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
-import { finishState, focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, walkStates } from "./state-check.ts";
+import { captureStateAnimations, finishState, focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates } from "./state-check.ts";
 import { findTextIssues } from "./text-check.ts";
 import { findLayoutIssues } from "./layout-check.ts";
 import { findThemeIssues } from "./theme-check.ts";
@@ -999,15 +999,21 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     let found = 0;
     await walkStates({
       targets: () => page.evaluate(markStateTargets),
-      prepare: async (control, state, sharedHover) => {
+      prepare: async (control, state) => {
         await page.evaluate(rememberState);
         const point = await page.evaluate(statePoint, control.ref);
         if (state === "hover" && !point) return { point, focused: false };
-        if (!sharedHover) await page.evaluate(stateChanges, true);
         if (state !== "focus") return { point, focused: false };
+        if (await page.evaluate(stateScrolled)) await page.evaluate(stateChanges, true);
+        else await page.evaluate(captureStateAnimations);
         await page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true });
         return { point, focused: await page.evaluate(focusState, control.ref) };
       },
+      beginFocus: async () => {
+        await page.evaluate(rememberState);
+        await page.evaluate(stateChanges, true);
+      },
+      endFocus: () => page.evaluate(restoreState),
       beginHover: async () => {
         await page.evaluate(rememberState);
         await page.evaluate(stateChanges, true);
