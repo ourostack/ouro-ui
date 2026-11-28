@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { test } from "node:test";
 import { URL } from "node:url";
 import { generate, generateDocsFull, generateDocsShell, globSpecifiers, specifiers } from "./page-css.mts";
@@ -92,4 +92,14 @@ test("glob imports find a typed loader's single path and an array of paths", () 
   ].join("\n");
   assert.deepEqual(globSpecifiers(source), ["./demos/*.demo.tsx", "./a.tsx", "./b.tsx", "!./skip.test.tsx"]);
   assert.throws(() => globSpecifiers("import.meta.glob(path)"), /must name literal paths/);
+});
+
+test("a scratch folder .gitignore ignores, made inside a component folder, changes no generated list", () => {
+  const before = [generate(), generateDocsShell(), generateDocsFull()];
+  mkdirSync(new URL("../../registry/ouro/components/ouro/message/.tmp", import.meta.url), { recursive: true });
+  try {
+    assert.deepEqual([generate(), generateDocsShell(), generateDocsFull()], before);
+  } finally {
+    rmSync(new URL("../../registry/ouro/components/ouro/message/.tmp", import.meta.url), { recursive: true, force: true });
+  }
 });
