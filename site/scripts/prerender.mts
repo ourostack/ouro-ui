@@ -139,14 +139,22 @@ function demoFile(path: string): string | undefined {
 
 /**
  * A docs page's stylesheets, in the order a page imports them: the Tailwind sheet first (the shared shell, or the whole build),
- * then the classes its own demo adds to the shell in a <style> (docs-css.mts), then its theme presets, so a page's theme rules come later and win.
+ * then the classes its own demo adds to the shell in a <style> (docs-css.mts), then its theme presets.
+ * The whole build includes those presets at its end; the shell links them separately for reuse.
  */
 async function docsAssets(path: string): Promise<string[]> {
   const whole = WHOLE_BUILD.has(path);
   const sheet = manifest[whole ? "src/docs/full.css" : "src/docs/shell.css"];
   if (!sheet) throw new Error(`The client build has no stylesheet for ${whole ? "src/docs/full.css" : "src/docs/shell.css"}`);
+  const theme = whole ? undefined : manifest["src/docs/theme.css"];
+  if (!whole && !theme) throw new Error("The client build has no stylesheet for src/docs/theme.css");
   const inline = whole ? "" : await docsDelta(demoFile(path));
-  return [`<link rel="stylesheet" crossorigin href="/${sheet.file}" />`, ...(inline ? [`<style>${inline}</style>`] : []), ...pageAssets("docs")];
+  return [
+    `<link rel="stylesheet" crossorigin href="/${sheet.file}" />`,
+    ...(inline ? [`<style>${inline}</style>`] : []),
+    ...(theme ? [`<link rel="stylesheet" crossorigin href="/${theme.file}" />`] : []),
+    ...pageAssets("docs"),
+  ];
 }
 
 async function page(route: Route, path: string, canonical: boolean): Promise<string> {

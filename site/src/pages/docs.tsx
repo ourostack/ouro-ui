@@ -1,6 +1,3 @@
-// The presets the shared header's theme picker switches between, as on the voyage pages.
-import "../themes/presets.generated.css";
-import "../themes/by-preset.css";
 import { lazy, Suspense, type JSX, type ReactNode } from "react";
 import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { Collapsible } from "@/registry/ouro/components/ouro/collapsible/collapsible";
@@ -34,9 +31,8 @@ const ThemeDots = lazy(() => import("../voyage/theme-dots").then((module) => ({ 
 // Only the patterns guide draws a pattern live, so the other pages' first JavaScript leaves the frame's code out.
 const PatternPreview = lazy(() => import("../components/pattern-preview").then((module) => ({ default: module.PatternPreview })));
 
-// The prerender links each page's Tailwind sheet in its head, the shared shell or the whole build (site/scripts/prerender.mts).
-// The dev server has no prerender, so it loads the whole build here.
-if (import.meta.env.DEV) void import("../styles.css");
+// The prerender links each page's sheets in its head. The dev server has no prerender, so it loads the whole build here.
+if (import.meta.env.DEV) void import("../docs/full.css");
 
 /** A page's first words, under its scene: what it is for, in one paragraph. */
 function Lead({ children }: { children: ReactNode }): JSX.Element {

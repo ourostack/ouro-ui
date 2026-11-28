@@ -18,6 +18,11 @@
 @source not "../../registry/ouro/e2e";
 @source not "../../registry/**/*.test-d.ts";
 @source not "../../registry/ouro/lib/ouro/testing";
+@source not "../../registry/ouro/lib/ouro/appearance-hints.ts";
+@source not "../../registry/ouro/lib/ouro/claims-check.mjs";
+@source not "../../registry/ouro/lib/ouro/claims.ts";
+@source not "../../registry/ouro/lib/ouro/cn.ts";
+@source not "../../registry/ouro/lib/ouro/dev.ts";
 @source not "../../registry/ouro/ax";
 @source not "../../registry/ouro/census";
 @source not "../../registry/ouro/check";

@@ -75,7 +75,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
             if (c === null) return null;
             const round = isRound(c.value, rule);
             declarations.push({ prop: `--sq-${KEYS[i]}`, value: uniform ? "var(--sq-r)" : round ? "0px" : c.value, important: c.important });
-            shapes.push({ prop: `--sq-shape-${KEYS[i]}`, value: round ? "round" : "squircle", important: c.important });
+            shapes.push({ prop: `--sq-s-${KEYS[i]}`, value: round ? "round" : "squircle", important: c.important });
             return { value: round ? c.value : `calc(${uniform ? "var(--sq-r)" : c.value} * ${ENCLOSING_CIRCLE})`, important: c.important };
           });
           if (!logical) {
@@ -122,14 +122,14 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         name: "layer",
         params: "squircle-corners",
         nodes: [
-          { name: "supports", params: "(corner-shape: squircle)", nodes: lists.map((selector) => ({ selector, nodes: [{ prop: "corner-shape", value: KEYS.map((key) => `var(--sq-shape-${key}, squircle)`).join(" ") }] })) },
+          { name: "supports", params: "(corner-shape: squircle)", nodes: lists.map((selector) => ({ selector, nodes: [{ prop: "corner-shape", value: KEYS.map((key) => `var(--sq-s-${key}, squircle)`).join(" ") }] })) },
           { name: "supports", params: MISSING, nodes: lists.map((selector) => ({ selector, nodes: [{ prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" }] })) },
         ],
       };
       root.append(layer);
       root.prepend({ name: "property", params: "--sq-r", nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0px" }] });
       for (const k of KEYS) root.prepend({ name: "property", params: `--sq-${k}`, nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0px" }] });
-      for (const k of KEYS) root.prepend({ name: "property", params: `--sq-shape-${k}`, nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "squircle" }] });
+      for (const k of KEYS) root.prepend({ name: "property", params: `--sq-s-${k}`, nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "squircle" }] });
       root.prepend({ name: "property", params: "--sq-notch", nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }] });
       root.prepend({ name: "layer", params: "squircle-corners" });
     },

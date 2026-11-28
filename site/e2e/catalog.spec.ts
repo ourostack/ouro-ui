@@ -592,6 +592,10 @@ test("each docs page links the shared shell or the whole build, and inlines only
   console.log(`css-size docs-shell ${shellGzip} of ${CSS_CEILINGS.docsShell}`);
   cssSizes["docs-shell CSS, gzip bytes"] = { bytes: shellGzip, ceiling: CSS_CEILINGS.docsShell, budget: CSS_MARGIN };
   const wholeCss = built(wholeSheet);
+  expect(wholeCss.includes("[data-theme=pearl]"), "the whole docs build includes the theme presets").toBe(true);
+  const shellSheets = sheetsOf(built("docs/badge/index.html"));
+  expect(shellSheets.slice(1).some((file) => built(file).includes("[data-theme=pearl]")), "the shared shell still loads the theme presets").toBe(true);
+  expect(sheetsOf(built("docs/index.html")).slice(1).some((file) => built(file).includes("[data-theme=pearl]")), "the whole docs build does not load the presets twice").toBe(false);
   const wholeClasses = classNames(wholeCss);
   // The properties each plain one-class utility of a stylesheet sets, and where the whole build places each one.
   const propertiesOf = (css: string) => {

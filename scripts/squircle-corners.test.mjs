@@ -18,7 +18,7 @@ test("squircle corners: a rounded rule records its radii and shrinks its own, an
   const out = await run("@layer utilities{.card{border-radius:12px}}");
   assert.match(out, /^@layer squircle-corners;@property --sq-notch/);
   assert.match(out, /\.card\{--sq-r:12px;--sq-tl:var\(--sq-r\);--sq-tr:var\(--sq-r\);--sq-br:var\(--sq-r\);--sq-bl:var\(--sq-r\);border-radius:calc\(var\(--sq-r\) \* 0\.543\)/);
-  assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{\.card\{corner-shape:var\(--sq-shape-tl, squircle\)/);
+  assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{\.card\{corner-shape:var\(--sq-s-tl, squircle\)/);
   assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0 var\(--sq-tl\), curve by/);
   assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\)\}/);
 });
@@ -339,7 +339,7 @@ test("squircleCornersDedupe: merges two source files' complete squircle-corners 
   const out = dedupe(bundled);
   // one merged layer, one corner-shape rule and one --sq-clip rule, covering every selector from both files
   assert.equal((out.match(/@layer squircle-corners\{/g) ?? []).length, 1);
-  assert.equal((out.match(/corner-shape:var\(--sq-shape-tl, squircle\)/g) ?? []).length, 1);
+  assert.equal((out.match(/corner-shape:var\(--sq-s-tl, squircle\)/g) ?? []).length, 1);
   assert.equal((out.match(/--sq-clip:/g) ?? []).length, 1);
   for (const sel of [".a", ".b", ".c"]) assert.match(out, new RegExp(`${sel}[,{]`));
 });
@@ -348,7 +348,7 @@ test("squircleCornersDedupe: within one chunk, collapses the same selector list 
   const a = await run("@layer utilities{.a{border-radius:8px}}");
   const out = dedupe(a + a);
   assert.equal((out.match(/@layer squircle-corners\{/g) ?? []).length, 1);
-  assert.equal((out.match(/corner-shape:var\(--sq-shape-tl, squircle\)/g) ?? []).length, 1);
+  assert.equal((out.match(/corner-shape:var\(--sq-s-tl, squircle\)/g) ?? []).length, 1);
   assert.equal((out.match(/--sq-clip:/g) ?? []).length, 1);
   const layer = out.match(/@layer squircle-corners\{(.*?)\}\}(?=@layer squircle-corners;|$)/s)[1];
   assert.equal((layer.match(/\.a/g) ?? []).length, 2); // once per @supports fallback group, not once per source file
