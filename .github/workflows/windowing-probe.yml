@@ -1,5 +1,5 @@
 name: Stroke raster probe
-# Probe only: preserve every strict pixel failure while recording the unchanged compiler's actual paint.
+# Probe only: preserve every strict pixel failure while measuring candidate path topology.
 on:
   workflow_dispatch:
 permissions:

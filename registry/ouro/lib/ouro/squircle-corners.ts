@@ -285,7 +285,7 @@ function isRound(value: string, rule: Node): boolean {
 
 type Insets = Record<"top" | "right" | "bottom" | "left", string>;
 
-function squirclePath(insets?: Insets, zeroFallback = false): string[] {
+function squirclePath(insets?: Insets, zeroFallback = false, reverse = false): string[] {
   const radius = (k: string, axis: "x" | "y") => {
     const side = axis === "x" ? (k === "tl" || k === "bl" ? "left" : "right") : (k === "tl" || k === "tr" ? "top" : "bottom");
     const value = `var(--sq-${k}${zeroFallback ? ", 0px" : ""})`;
@@ -295,6 +295,7 @@ function squirclePath(insets?: Insets, zeroFallback = false): string[] {
   const curves = KEYS.map((k, i) => {
     const placed = squircleCorner.map(([u, v]) => [i === 1 || i === 2 ? -u : u, i >= 2 ? -v : v] as [number, number]);
     if (i === 1 || i === 3) placed.reverse();
+    if (reverse) placed.reverse();
     const rel = (p: [number, number], from: [number, number]) => `${n(p[0] - from[0], k, "x")} ${n(p[1] - from[1], k, "y")}`;
     return [0, 3].map((s) => `curve by ${rel(placed[s + 3]!, placed[s]!)} with ${rel(placed[s + 1]!, placed[s]!)} / ${rel(placed[s + 2]!, placed[s]!)}`).join(", ");
   });
@@ -306,7 +307,12 @@ function squirclePath(insets?: Insets, zeroFallback = false): string[] {
     const edge = insets ? axis === "x" ? ` + ${insets.left} + ${insets.right}` : ` + ${insets.top} + ${insets.bottom}` : "";
     return `calc(${radius(a, axis)} + ${radius(b, axis)}${edge} - 100%)`;
   };
-  return [
+  return reverse ? [
+    `move to calc(${insets?.left ?? "0px"} + ${radius("tl", "x")}) ${insets?.top ?? "0"}`,
+    curves[0]!, `vline by ${forward("y", "tl", "bl")}`, curves[3]!,
+    `hline by ${forward("x", "bl", "br")}`, curves[2]!, `vline by ${backward("y", "br", "tr")}`, curves[1]!,
+    `hline by ${backward("x", "tr", "tl")}`, "close",
+  ] : [
     `move to ${insets?.left ?? "0"} ${insets ? `calc(${insets.top} + ${radius("tl", "y")})` : radius("tl", "y")}`,
     curves[0]!, `hline by ${forward("x", "tl", "tr")}`, curves[1]!,
     `vline by ${forward("y", "tr", "br")}`, curves[2]!, `hline by ${backward("x", "br", "bl")}`, curves[3]!,
@@ -317,7 +323,7 @@ function squirclePath(insets?: Insets, zeroFallback = false): string[] {
 function strokePath(): string {
   const width = (side: string) => `clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%)`;
   const insets: Insets = { top: width("top"), right: width("right"), bottom: width("bottom"), left: width("left") };
-  return `shape(evenodd ${squirclePath(undefined, true).join(", ").replace(/^move to/, "from")}, ${squirclePath(insets, true).join(", ")})`;
+  return `shape(nonzero ${squirclePath(undefined, true).join(", ").replace(/^move to/, "from")}, ${squirclePath(insets, true, true).join(", ")})`;
 }
 
 // One path: a rectangle far outside, minus the box, plus the squircle. Under the nonzero rule the slivers a plain circular corner
