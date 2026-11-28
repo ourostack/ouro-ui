@@ -1,4 +1,4 @@
-export { OLDER_CHUNK, isFlingKick };
+export { OLDER_CHUNK, isFlingKick, dividerLabel };
 
 /**
  * How many older messages go into a list in a frame when a page of them comes at once, to keep each frame short. Shared with
@@ -21,3 +21,26 @@ const OLDER_CHUNK = 20;
  * @claim "`going` says a scroll event since the last frame" registry/ouro/components/ouro/message/message-list.springs.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.touch.test.tsx::follows the whole of a fling through a long frame, and settles only once it stops)
  */
 const isFlingKick = (going: boolean, scrolling: boolean, scrolled: number, viewHeight: number) => going || scrolling || Math.abs(scrolled) < viewHeight;
+
+/**
+ * A time divider's words for a moment, in the reader's locale and time zone, against `now`: the day ("Today", "Yesterday",
+ * the weekday within the week, else the date, with its year when it is another year's) and the time ("1:30 PM").
+ *
+ * @internal
+ * @claim "A time divider's words for a moment" registry/ouro/components/ouro/message/message-list.dividers.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.dividers.test.tsx::MessageList time dividers > starts each day with one, saying Yesterday, the weekday within the week, and the date beyond)
+ */
+function dividerLabel(date: Date, now: Date): { day: string; time: string } {
+  const midnight = (moment: Date) => new Date(moment.getFullYear(), moment.getMonth(), moment.getDate()).getTime();
+  // Rounded, so a day an hour short or long (a clock change) still counts as one.
+  const days = Math.round((midnight(now) - midnight(date)) / 86_400_000);
+  let day: string;
+  if (days === 0 || days === 1) {
+    const word = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(-days, "day");
+    day = word.charAt(0).toLocaleUpperCase() + word.slice(1);
+  } else if (days > 1 && days < 7) {
+    day = date.toLocaleDateString(undefined, { weekday: "long" });
+  } else {
+    day = date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", ...(date.getFullYear() !== now.getFullYear() && { year: "numeric" }) });
+  }
+  return { day, time: date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) };
+}

@@ -1,0 +1,1 @@
+- New: MessageList draws a centred day-and-time divider ("Today 1:30 PM", "Yesterday 9:12 AM", the weekday within the week, the date beyond) before each day's first message and before one that comes after 15 quiet minutes, read from each message's `dateTime`, after hydration; `timeDividers` sets the minutes, and `false` draws none.

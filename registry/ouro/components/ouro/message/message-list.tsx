@@ -5,7 +5,7 @@ import type { HTMLAttributes, JSX, Key, KeyboardEvent, ReactNode, Ref } from "re
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
 import type { MessageBarData, MessageBarLayer } from "@/registry/ouro/components/ouro/message/message-parts";
 import type { MessageFindLayer } from "@/registry/ouro/components/ouro/message/message-list-parts";
-import { OLDER_CHUNK, isFlingKick } from "@/registry/ouro/components/ouro/message/message-list-styles";
+import { OLDER_CHUNK, dividerLabel, isFlingKick } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { hasLazyType } from "@/registry/ouro/lib/ouro/server-element";
@@ -175,6 +175,20 @@ export interface MessageListOwnProps {
    * @claim "centred in a wider list" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > centres the conversation at maxWidth in a wider list, the user's own messages with it, and fills a narrower one)
    */
   maxWidth?: number | undefined;
+  /**
+   * The minutes of quiet after which the list draws a centred day-and-time divider ("Today 1:30 PM")
+   * before the next message, read from each message's `dateTime`. The first message of each day
+   * gets one too, and a divider starts a new run of continued messages. It draws once the page has
+   * hydrated, in the reader's own time zone and language. `false` draws none, for an app that
+   * draws its own.
+   * @default 15
+   * @claim "draws a centred day-and-time divider" registry/ouro/components/ouro/message/message-list.dividers.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.dividers.test.tsx::MessageList time dividers > draws a centred divider before the first message, and before one that comes after 15 quiet minutes, never between closer ones)
+   * @claim "The first message of each day" registry/ouro/components/ouro/message/message-list.dividers.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.dividers.test.tsx::MessageList time dividers > starts each day with one, saying Yesterday, the weekday within the week, and the date beyond)
+   * @claim "a divider starts a new run" registry/ouro/components/ouro/message/message-list.dividers.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.dividers.test.tsx::MessageList time dividers > takes another quiet gap in minutes, or none with false, and breaks a continued run where it draws)
+   * @claim "It draws once the page has" registry/ouro/components/ouro/message/message-list.dividers.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.dividers.test.tsx::MessageList time dividers > draws none in server HTML, and each after hydration in the reader's own time zone, with no mismatch)
+   * @claim "`false` draws none" registry/ouro/components/ouro/message/message-list.dividers.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.dividers.test.tsx::MessageList time dividers > takes another quiet gap in minutes, or none with false, and breaks a continued run where it draws)
+   */
+  timeDividers?: number | false | undefined;
   /**
    * Whether a long conversation draws only the messages near its view. Above 20 children the list
    * draws those within a screen or 800 pixels of the view, whichever is more, the newest, the one with focus, and any
@@ -394,6 +408,37 @@ function withBareChildren(content: Element, messages: readonly Element[]): Eleme
   return [...messages, ...bare].sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
 }
 
+/** When a child of the list was sent, from its `dateTime`, or null when it has none the browser reads. */
+function sentAt(child: ReactNode): Date | null {
+  if (!isValidElement<{ dateTime?: unknown }>(child) || typeof child.props.dateTime !== "string") return null;
+  const date = new Date(child.props.dateTime);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * The day-and-time divider drawn before the child at `index`, or null: before the first child with a time, one that comes
+ * `gap` minutes or more after the one before with a time, and one on another day than it. Only the children drawn are read,
+ * each against the one before it, so a long conversation pays for its view alone.
+ */
+function dividerBefore(all: readonly ReactNode[], index: number, gap: number): JSX.Element | null {
+  const date = sentAt(all[index]);
+  if (date === null) return null;
+  let previous: Date | null = null;
+  for (let at = index - 1; at >= 0 && previous === null; at--) previous = sentAt(all[at]);
+  if (previous !== null && date.getTime() - previous.getTime() < gap * 60_000 && date.toDateString() === previous.toDateString()) return null;
+  const { day, time } = dividerLabel(date, new Date());
+  return (
+    <div data-ouro-message-list-divider="" className="-mb-2 pt-2 text-center text-xs text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
+      <time dateTime={(all[index] as { props: { dateTime: string } }).props.dateTime}>
+        <span data-ouro-message-list-divider-day="" className="font-semibold">
+          {day}
+        </span>{" "}
+        {time}
+      </time>
+    </div>
+  );
+}
+
 /** Sets an attribute only when its value differs, so marking the messages again changes nothing in the page. */
 function mark(element: Element, name: string, value: string): void {
   // Stryker disable next-line ConditionalExpression: setting the value an attribute already has changes nothing in the page.
@@ -508,7 +553,7 @@ const RUN_NEXT = "data-ouro-message-list-run-next";
 /** Sets a slot's run mark from the slot after it, as it is now. */
 const markRunNext = (slot?: Element | null) => void slot?.toggleAttribute(RUN_NEXT, slot.nextElementSibling?.firstElementChild?.hasAttribute("data-continued") === true);
 /** Sets a slot's mark from the child of the slot before it, as it is now. */
-const markPostAfter = (slot?: Element | null) => void slot?.toggleAttribute(POST_AFTER, slot.previousElementSibling?.firstElementChild?.getAttribute("data-variant") === "post");
+const markPostAfter = (slot?: Element | null) => void slot?.toggleAttribute(POST_AFTER, slot.previousElementSibling?.lastElementChild?.getAttribute("data-variant") === "post");
 
 /**
  * Each child's height as last measured, by key, with its margins and without the gap before it; the gap; and the height
@@ -1166,6 +1211,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     pageKeys = true,
     springy = true,
     maxWidth,
+    timeDividers = 15,
     windowing = true,
     heightCache,
     estimatedItemHeight,
@@ -1448,6 +1494,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // by its string `role` (every Message has one; nothing else visible across the boundary tells them apart).
     const message = isValidElement<MessageProps>(child) && (child.type === Message || (hasLazyType(child) && typeof child.props.role === "string")) ? child : null;
     const own = message?.props["aria-posinset"];
+    const divider = hydrating || timeDividers === false ? null : dividerBefore(all, index, timeDividers);
     const drawn = message
       ? cloneElement(
           message,
@@ -1456,11 +1503,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
             "data-ouro-control": "message-list",
             "data-ouro-part": "item",
             ...(own === undefined && { "aria-posinset": String(before.get(key)! + 1), "aria-setsize": String(size) }),
+            ...(divider !== null && { continued: false }),
           } as Record<string, unknown>,
         )
       : child;
     slots.push(
       <div key={key} {...{ [SLOT]: key }} className="contents">
+        {divider}
         {drawn}
       </div>,
     );
