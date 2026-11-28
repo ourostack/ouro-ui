@@ -1140,11 +1140,12 @@ export function Message(props: MessageProps): JSX.Element {
       onPointerUp={tap}
       onFocus={(event) => {
         rest.onFocus?.(event);
-        if (event.target === event.currentTarget) setKeyed(event.currentTarget.matches(":focus-visible"));
+        // Only the focused element is :focus-visible, so focus inside the message, in its bar, shows no time.
+        setKeyed(event.currentTarget.matches(":focus-visible"));
       }}
       onBlur={(event) => {
         rest.onBlur?.(event);
-        if (event.target === event.currentTarget) setKeyed(false);
+        setKeyed(false);
       }}
       style={articleStyle}
       className={cn(

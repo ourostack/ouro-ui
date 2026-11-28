@@ -1442,12 +1442,15 @@ describe("Message chat", () => {
         <Message variant="chat" role="user" name="You" time="9:43 AM" continued tabIndex={0}>
           See you there.
         </Message>
-        <Message variant="chat" role="user" name="You" time="9:44 AM" continued tabIndex={0} actions={actionsFor([])}>
+        <Message variant="chat" role="user" name="You" time="9:44 AM" continued tabIndex={0} actions={actionsFor([])} actionsPlacement="beside">
+          Candles?
+        </Message>
+        <Message variant="chat" role="user" name="You" time="9:45 AM" continued tabIndex={0} actions={actionsFor([])}>
           Cake?
         </Message>
       </>,
     );
-    const [theirs, mine, barred] = [...host.querySelectorAll<HTMLElement>('[data-ouro="message"]')];
+    const [theirs, mine, besideBar, barred] = [...host.querySelectorAll<HTMLElement>('[data-ouro="message"]')];
     const tip = (message: HTMLElement) => message.querySelector<HTMLElement>("[data-ouro-message-time-tooltip]")!;
     const shown = (message: HTMLElement) => getComputedStyle(tip(message)).display !== "none";
     const box = (element: Element) => element.getBoundingClientRect();
@@ -1474,8 +1477,13 @@ describe("Message chat", () => {
     expect(shown(mine!)).toBe(true);
     expect(tip(mine!).textContent).toBe("9:43 AM");
     expect(box(tip(mine!)).right).toBeCloseTo(box(bubbleOf(mine!)).right, 0);
-    // Where the action bar takes the corner above the bubble, the time goes below it instead.
+    // A bar beside the bubble leaves the corner above it free, so the time stays above.
     await pressTab();
+    expect(document.activeElement).toBe(besideBar);
+    expect(box(tip(besideBar!)).bottom).toBeLessThan(box(bubbleOf(besideBar!)).top);
+    // Where the action bar takes the corner above the bubble, the time goes below it instead.
+    // (Tab goes through the beside bar's own controls first.)
+    while (document.activeElement !== barred && besideBar!.contains(document.activeElement)) await pressTab();
     expect(document.activeElement).toBe(barred);
     expect(shown(barred!)).toBe(true);
     expect(box(tip(barred!)).top).toBeGreaterThan(box(bubbleOf(barred!)).bottom);
