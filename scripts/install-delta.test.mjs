@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { URL } from "node:url";
 import test from "node:test";
-import { appPath, closure, manifestOf, plan, readItems, refreshableBase, refreshBaseStylesheet, removeStale } from "./install-delta.mjs";
+import { appPath, closure, manifestOf, plan, readItems, refreshableBase, refreshBaseStylesheet, refreshRefusal, removeStale } from "./install-delta.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const item = (hash, paths = ["a.ts"], dependencies = [], packages = []) => ({ hash, paths, dependencies, packages });
@@ -115,6 +115,19 @@ test("a fresh base replaces a changed stylesheet before the remaining items are 
   assert.equal(updated.items["ouro-base"].hash, "new");
   assert.equal(updated.items["button-tests"].hash, "bt1");
   assert.deepEqual(plan(now, updated), { mode: "incremental", items: ["button-tests"], remove: ["button.test.tsx"] });
+});
+
+test("a refused base refresh says why, so a full add in CI can be explained", () => {
+  const before = { ...base(), "ouro-base": styledBase("old"), "ouro-theme": styledBase("theme") };
+  const now = { ...base(), "ouro-base": styledBase("new"), "ouro-theme": styledBase("theme") };
+  const manifest = manifestOf(before);
+  const legacy = JSON.parse(JSON.stringify(manifest));
+  delete legacy.items["ouro-base"].shapeHash;
+  assert.equal(refreshRefusal(now, manifest), null);
+  assert.match(refreshRefusal(now, legacy), /no shapeHash/);
+  assert.match(refreshRefusal({ ...now, "ouro-base": styledBase("new", "different") }, manifest), /beyond its CSS/);
+  assert.match(refreshRefusal(before, manifest), /did not change/);
+  assert.match(refreshRefusal({ ...now, "ouro-theme": styledBase("other") }, manifest), /not incremental/);
 });
 
 test("a base refresh is refused when the old manifest or another change cannot prove a delta safe", () => {

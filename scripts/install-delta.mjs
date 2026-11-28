@@ -98,15 +98,22 @@ export function manifestOf(items) {
 
 // Only the base's CSS changed, and all other changes still pass the ordinary delta proof.
 // Older manifests lack shapeHash and must take the full-add path.
-export function refreshableBase(items, manifest) {
+export function refreshRefusal(items, manifest) {
   const before = manifest?.items?.["ouro-base"];
   const now = items["ouro-base"];
-  if (!before || !now?.stylesheet || before.hash === now.hash || typeof before.shapeHash !== "string" || before.shapeHash !== now.shapeHash) return false;
-  if (!Array.isArray(before.dependencies) || before.dependencies.join() !== now.dependencies.join()) return false;
-  if (closure(items, "ouro-tests").has("ouro-base") || closure(manifest.items, "ouro-tests").has("ouro-base")) return false;
+  if (!before) return "the restored app has no ouro-base entry";
+  if (!now?.stylesheet) return "ouro-base no longer writes the stylesheet";
+  if (before.hash === now.hash) return "ouro-base did not change";
+  if (typeof before.shapeHash !== "string") return "the restored app's manifest has no shapeHash";
+  if (before.shapeHash !== now.shapeHash) return "ouro-base changed beyond its CSS";
+  if (!Array.isArray(before.dependencies) || before.dependencies.join() !== now.dependencies.join()) return "ouro-base's dependencies changed";
+  if (closure(items, "ouro-tests").has("ouro-base") || closure(manifest.items, "ouro-tests").has("ouro-base")) return "ouro-tests depends on ouro-base";
   const updated = { ...manifest, items: { ...manifest.items, "ouro-base": { ...before, hash: now.hash } } };
-  return plan(items, updated).mode === "incremental";
+  const rest = plan(items, updated);
+  return rest.mode === "incremental" ? null : `the other changes are not incremental: ${rest.reason}`;
 }
+
+export const refreshableBase = (items, manifest) => refreshRefusal(items, manifest) === null;
 
 // The fresh base ran the same fixture and later-add checks as a full install. Copy its whole
 // stylesheet, including the app's rule, rather than merging CSS and retaining removed declarations.
@@ -164,7 +171,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(JSON.stringify(plan(items, manifest)));
   } else if (command === "refresh-plan") {
     const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, "utf8")) : null;
-    console.log(refreshableBase(items, manifest) ? "refresh" : "full");
+    const refusal = refreshRefusal(items, manifest);
+    if (refusal) console.error(`Install delta: no stylesheet refresh, ${refusal}`);
+    console.log(refusal ? "full" : "refresh");
   } else if (command === "refresh") {
     const fresh = process.argv[5];
     if (!fresh) throw new Error("refresh needs the freshly prepared base app");
