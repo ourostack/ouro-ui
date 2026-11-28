@@ -1159,6 +1159,39 @@ test("squircle-paint finds an external descendant beside a native surface's inte
   }
 });
 
+for (const engine of [chromium, webkit]) test(`squircle-paint keeps an unclipped fallback soft shadow separate from a clipped body in ${engine.name()}`, async () => {
+  const generated = await styles(`
+    body { margin: 0; background: #eef4fa; }
+    .surface { position: absolute; left: 60px; top: 60px; width: 200px; height: 140px; border-radius: 32px;
+      clip-path: none !important; box-shadow: 0 4px 12px #0008; }
+    .surface::before { content: ""; position: absolute; inset: 0; border-radius: 32px; background: white; }
+    .outline { outline: 6px solid #cc6655; }
+    .hard-shadow { box-shadow: 0 0 0 6px #cc6655; }
+    .mixed-shadow { box-shadow: 0 4px 12px #0008, 0 0 0 6px #cc6655; }
+    .leak::after { content: ""; position: absolute; left: 0; top: 0; width: 12px; height: 12px; background: #cc6655; }
+    .square-fill::before { clip-path: none !important; border-radius: 0 !important; }
+  `);
+  const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
+  const browser = await engine.launch({ headless: true });
+  try {
+    for (const deviceScaleFactor of [1, 2]) {
+      const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor });
+      try {
+        await bindCapture(tab);
+        for (const control of ["", "outline", "hard-shadow", "mixed-shadow", "leak", "square-fill"]) {
+          await tab.setContent(`<style>${css}</style><div class="surface ${control}"></div>`);
+          const found = await tab.evaluate(findSquirclePaint);
+          assert.equal(found.length > 0, control !== "", `${engine.name()} ${deviceScaleFactor}x: ${control || "clipped body with soft shadow"}`);
+        }
+      } finally {
+        await tab.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("squircle-paint keeps a fallback popup's soft shadow separate from its content", async () => {
   const generated = await styles(`
     body { margin: 0; background: #f8f8f9; }

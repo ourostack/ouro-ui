@@ -211,7 +211,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       canvas.width = canvas.height = 0;
     }
   };
-  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, roundedBadgePaint: string | null, idealBodyPaint: string | null, badges: DOMRect[], withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, roundedEffects: boolean[], clippedEffects: boolean[]) => {
+  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, roundedBadgePaint: string | null, idealBodyPaint: string | null, badges: DOMRect[], withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, roundedEffects: boolean[], clippedEffects: boolean[], softOutsetEffects: boolean) => {
     const [a, b, c, own, noBadges, roundBadges, idealBody, noStrokes, stable, noEffects] = await Promise.all([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, roundedBadgePaint ? pixels(roundedBadgePaint) : null, idealBodyPaint ? pixels(idealBodyPaint) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null]);
     if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (roundBadges && (a.width !== roundBadges.width || a.height !== roundBadges.height)) || (idealBody && (a.width !== idealBody.width || a.height !== idealBody.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height))) {
       throw new Error("squircle-paint screenshots changed size during measurement");
@@ -286,7 +286,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
           const delta = difference(a.data, reference, index);
           const behind = difference(b.data, c.data, index);
           if (delta < 2 || (!fragmented && !outsideCorner && behind > 4)) continue;
-          if ((outsideCorner || clippedEffects[cornerIndex]) && noEffects && roundedEffects[cornerIndex] && difference(a.data, noEffects.data, index) >= 2 && difference(noEffects.data, c.data, index) < 2) continue;
+          if ((outsideCorner || clippedEffects[cornerIndex] || softOutsetEffects) && noEffects && roundedEffects[cornerIndex] && difference(a.data, noEffects.data, index) >= 2 && difference(noEffects.data, c.data, index) < 2) continue;
           if (outsideCorner && difference(a.data, c.data, index) < 2) continue;
           if (!fragmented && outsideCorner && difference(a.data, b.data, index) < 2) continue;
           if (own && noStrokes && difference(a.data, noStrokes.data, index) >= 2 && difference(noStrokes.data, own.data, index) < 2 &&
@@ -726,13 +726,14 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               restore(layer.el, "clip-path", layer.saved.get("clip-path")!);
             }
             let clippedEffects: boolean[] = [];
+            let softOutsetEffects = false;
             let roundedBadgePaint: string | null = null;
             let idealBodyPaint: string | null = null;
             const compare = async (withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, restored: string | null = null, withoutEffects: string | null = null, roundedEffects: boolean[] = []) => {
               try {
                 for (const fragment of fragments) {
                   const otherFragments = fragments.filter((other) => other !== fragment).map((other) => other.rect);
-                  const result = await differences(actual, masked, hidden, solo, withoutBadges, roundedBadgePaint, idealBodyPaint, badges, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, roundedEffects, clippedEffects);
+                  const result = await differences(actual, masked, hidden, solo, withoutBadges, roundedBadgePaint, idealBodyPaint, badges, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, roundedEffects, clippedEffects, softOutsetEffects);
                   if (result) return { ...result, x: Math.round(result.x + fragment.rect.left - r.left), y: Math.round(result.y + fragment.rect.top - r.top) };
                 }
                 return null;
@@ -750,6 +751,14 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             let roundedEffects: boolean[] = [];
             if (differs && effectLayers.length) {
               const computed = getComputedStyle(el);
+              softOutsetEffects = effectLayers.every((layer) => {
+                const effect = getComputedStyle(layer.el);
+                if (effect.outlineStyle !== "none" || effect.boxShadow === "none" || /\binset\b/.test(effect.boxShadow)) return false;
+                return effect.boxShadow.replace(/[a-z][\w-]*\([^()]*\)/gi, "color").split(",").every((shadow) => {
+                  const lengths = shadow.match(/-?(?:\d+|\d*\.\d+)px/g);
+                  return lengths?.length === 4 && parseFloat(lengths[2]!) > 0;
+                });
+              });
               const length = (value: string, dimension: number) => value.endsWith("%") ? parseFloat(value) * dimension / 100 : parseFloat(value) || 0;
               roundedEffects = initial.corners.map((corner, index) => effectLayers.every((layer) => {
                 if (layer.el === el) {
