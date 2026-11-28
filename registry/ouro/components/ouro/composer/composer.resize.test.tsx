@@ -276,6 +276,7 @@ describe("Composer resizable edge", () => {
     const frame = view.edge.closest<HTMLElement>("[data-ouro-composer-frame]")!;
     const grip = view.edge.querySelector<HTMLElement>('[data-ouro-part="resize-line"]')!;
     expect(grip.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+    expect(getComputedStyle(grip.parentElement!).borderTopWidth).toBe("0px");
     expect(getComputedStyle(view.edge).cursor).toBe("ns-resize");
     expect(getComputedStyle(frame).outlineWidth).toBe("2px");
     expect(getComputedStyle(view.edge).outlineWidth).toBe("0px");

@@ -1,12 +1,15 @@
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import axe from "axe-core";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { preloadRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import ComposerDemo from "./composer.demo";
 
 let root: Root;
 let host: HTMLDivElement;
+
+beforeAll(() => preloadRichEditor());
 
 async function render(width = "480px") {
   host = document.body.appendChild(document.createElement("div"));
@@ -22,6 +25,17 @@ afterEach(async () => {
 });
 
 describe("ComposerDemo", () => {
+  it("names the writing mode and reveals its formatting and send-key guidance", async () => {
+    await render("320px");
+    const toggle = page.getByRole("button", { name: "Long compose", exact: true });
+    await userEvent.click(toggle);
+    await expect.element(page.getByRole("toolbar", { name: "Message formatting" })).toBeVisible();
+    expect(toggle.element().getAttribute("aria-pressed")).toBe("true");
+    expect(host.querySelector("[data-ouro-composer-send-hint]")?.textContent).toContain("to preview");
+    await userEvent.click(toggle);
+    expect(toggle.element().getAttribute("aria-pressed")).toBe("false");
+  });
+
   it("keeps example recovery beside its hint without adding its action to the editor description", async () => {
     await render("320px");
     const editor = host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;

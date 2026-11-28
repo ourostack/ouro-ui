@@ -82,6 +82,21 @@ afterEach(async () => {
 });
 
 describe("Autocomplete", () => {
+  it("draws a single suggestion as one surface without a second inset frame", async () => {
+    const { control } = await render(
+      <Autocomplete triggers={[{ char: "@", label: "People", items: [{ value: "avery", label: "Avery" }] }]}>
+        <TextArea label="Invitation" />
+      </Autocomplete>,
+    );
+    await type(control, "@av");
+    await expect.poll(listbox).not.toBeNull();
+    await expect.poll(() => !listbox()!.hasAttribute("data-starting-style") && listbox()!.getAnimations().length === 0).toBe(true);
+    const popup = listbox()!.getBoundingClientRect();
+    const option = options()[0]!.getBoundingClientRect();
+    for (const edge of ["top", "right", "bottom", "left"] as const) expect(option[edge]).toBeCloseTo(popup[edge], 1);
+    expect(options()[0]!.getAttribute("aria-selected")).toBe("true");
+  });
+
   it("keeps a short suggestion beside the caret inside a narrow field", async () => {
     const { control } = await render(
       <Autocomplete triggers={[{ char: "@", label: "People", items: [{ value: "avery", label: "Avery" }] }]}>

@@ -77,7 +77,7 @@ export default function ComposerDemo(): JSX.Element {
           }}
           expanded={expanded}
           onExpandedChange={setExpanded}
-          expandLabel="Formatting"
+          expandLabel="Long compose"
           expandIcon={FormatIcon}
           sendLabel="Preview"
           hideSendLabel={false}

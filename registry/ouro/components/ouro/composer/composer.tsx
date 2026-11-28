@@ -466,7 +466,7 @@ function ComposerEdge({ label, read, onResize }: { label: string; read: () => Re
     <Tooltip content={label}>
       <div {...props} data-ouro-control="composer" data-slot="composer-resize-edge" data-ouro-part="resize-edge" className={resizeEdgeClass}>
         <TouchTarget />
-        <span aria-hidden="true" className="pointer-events-none grid h-4 w-6 place-items-center rounded-ouro-sm border border-solid border-border bg-background text-muted-foreground">
+        <span aria-hidden="true" className="pointer-events-none grid h-3 w-5 place-items-center rounded-ouro-sm bg-background text-muted-foreground">
           <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass}>
             <svg aria-hidden="true" className="h-full w-full" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="m5 5 3-3 3 3M8 2v12m-3-3 3 3 3-3" />
