@@ -1130,6 +1130,26 @@ describe("findDesignIssues: pane-edge", () => {
     ]);
   });
 
+  it("distinguishes filled field frames from a real pane notch containing a small input", () => {
+    render([["#ddd", "#fff"], ["#333", "#111"]].map(([side, main]) => `
+      <div style="display:flex;width:360px;height:180px;margin-bottom:12px">
+        <div style="width:170px;background:${side}"></div>
+        <div style="position:relative;width:190px;background:${main}">
+          <div style="position:absolute;left:8px;top:50px;width:174px;height:48px;padding:12px;box-sizing:border-box;background:${side}">
+            <input aria-label="Filter" style="width:130px;height:24px;border:0;background:transparent">
+          </div>
+        </div>
+      </div>`).join("") + `
+      <div style="display:flex;width:360px;height:180px">
+        <div id="small-field-side" style="position:relative;width:170px;background:#ddd">
+          <div style="position:absolute;right:0;top:50px;width:12px;height:80px;background:#fff">
+            <input aria-label="Small" style="width:4px;height:4px;padding:0;border:0">
+          </div>
+        </div><div id="small-field-main" style="width:190px;background:#fff"></div>
+      </div>`);
+    expect(of("pane-edge").map((issue) => issue.element)).toEqual(["div#small-field-side and div#small-field-main"]);
+  });
+
   it("compares the surfaces actually painted through translucent panes", () => {
     render(`
       <div style="display:flex;width:360px;height:200px;background:#fff">
