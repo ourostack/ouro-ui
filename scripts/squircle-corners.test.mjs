@@ -7,6 +7,24 @@ import { nestSquircleFallbacks } from "../site/scripts/color-mix-fallbacks.mts";
 
 const run = async (css) => (await postcss([squircleCorners()]).process(css, { from: undefined })).css;
 
+test("squircle corners: stroke macros inset each inner corner on its own axes and expand every declaration", async () => {
+  const out = await run(".edge{--ouro-squircle-stroke-bottom:2px;clip-path:squircle-stroke()}.other{clip-path:squircle-stroke()}");
+  assert.doesNotMatch(out, /squircle-stroke\(\)/);
+  assert.equal((out.match(/shape\(evenodd from/g) ?? []).length, 2);
+  assert.equal((out.match(/curve by/g) ?? []).length, 48);
+  const start = "move to clamp(0px, var(--ouro-squircle-stroke-left, 1px), 50%) calc(clamp(0px, var(--ouro-squircle-stroke-top, 1px), 50%) + ";
+  assert.ok(out.includes(start));
+  const inner = out.slice(out.indexOf(start)).split(", close")[0];
+  const deltas = [...inner.matchAll(/curve by (.*?) with /g)].map((match) => match[1]);
+  for (const [i, [corner, x, y]] of [
+    ["tl", "left", "top"], ["tr", "right", "top"], ["br", "right", "bottom"], ["bl", "left", "bottom"],
+  ].entries()) {
+    for (const side of [x, y]) {
+      assert.ok(deltas[i * 4].includes(`max(0px, calc(var(--sq-${corner}, 0px) - clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%)))`), `${corner}: inner ${side} radius`);
+    }
+  }
+});
+
 // Runs the dedupe plugin's generateBundle hook over one fake CSS asset, as Vite would call it.
 const dedupe = (source) => {
   const bundle = { "a.css": { type: "asset", fileName: "a.css", source } };
