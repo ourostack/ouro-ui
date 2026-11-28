@@ -9,6 +9,7 @@ import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { toneWarning } from "@/registry/ouro/lib/ouro/tones";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
+import { oneText } from "@/registry/ouro/lib/ouro/one-text";
 
 /** An icon component, such as one from `lucide-react` or `@heroicons/react`. */
 export type BadgeIcon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -306,7 +307,7 @@ export function Badge(props: BadgeProps): JSX.Element {
         <TouchTarget />
         {statusDot}
         {icon}
-        {children}
+        {oneText(children)}
       </RouterLink>
     );
   }
@@ -317,7 +318,7 @@ export function Badge(props: BadgeProps): JSX.Element {
         <TouchTarget />
         {statusDot}
         {icon}
-        {children}
+        {oneText(children)}
       </BaseButton>
     );
   }
@@ -327,7 +328,7 @@ export function Badge(props: BadgeProps): JSX.Element {
     <span data-slot="badge" {...(spanProps as HTMLAttributes<HTMLSpanElement>)} ref={ref} data-ouro="badge" className={cn(base, look, className)}>
       {statusDot}
       {icon}
-      {children}
+      {oneText(children)}
     </span>
   );
 }

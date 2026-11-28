@@ -26,6 +26,7 @@ import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { toneWarning } from "@/registry/ouro/lib/ouro/tones";
+import { oneText } from "@/registry/ouro/lib/ouro/one-text";
 
 /** An icon component, such as one from `lucide-react` or `@heroicons/react`. */
 export type ButtonIcon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -615,7 +616,7 @@ export function Button(props: ButtonProps): JSX.Element {
         className={cn("inline-flex grow items-center gap-[inherit] [justify-content:inherit]", fade)}
       >
         {StartIcon && <StartIcon aria-hidden="true" className={cn(iconClass, "-ms-0.5")} />}
-        {children}
+        {oneText(children)}
       </span>
       {EndIcon && <EndIcon aria-hidden="true" className={cn(iconClass, fade, "-me-0.5")} />}
       {loading && <Spinner fadeIn={!initialLoading} />}

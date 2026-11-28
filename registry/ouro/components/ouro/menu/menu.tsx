@@ -43,6 +43,7 @@ import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-present
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
+import { oneText } from "@/registry/ouro/lib/ouro/one-text";
 import {
   menuBackdropClass,
   menuBarClass,
@@ -962,7 +963,7 @@ function ItemBody({ children, shortcut }: { children: ReactNode; shortcut: MenuS
   return (
     <>
       <span data-ouro-menu-label="" className="flex min-w-0 flex-1 items-center gap-2">
-        {children}
+        {oneText(children)}
       </span>
       {keys && <Kbd keys={keys} aria-hidden="true" className="ms-auto" />}
     </>
