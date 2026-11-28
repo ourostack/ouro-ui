@@ -259,7 +259,7 @@ describe("stories pass Ouro check's rules", () => {
           await page.viewport(390, 844);
         }
       }
-      expect(findings).toEqual([]);
+      expect(findings, JSON.stringify(findings, null, 2)).toEqual([]);
     }, 120_000);
   });
 
