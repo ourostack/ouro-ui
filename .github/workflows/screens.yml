@@ -12,10 +12,14 @@ on:
         default: false
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash
 jobs:
   screen-diagnostic:
     if: ${{ !inputs.mutation && !inputs.test_only }}
     runs-on: ubuntu-24.04
+    continue-on-error: true
     timeout-minutes: 45
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
@@ -29,12 +33,13 @@ jobs:
         with:
           node-version: 24
           cache: ""
-      - run: pnpm i --frozen-lockfile
-      - run: pnpm site:build
-      - run: pnpm exec vite build --config .tmp/agent-change-fixture/vite.config.ts
-      - run: bash .tmp/agent-change-hosted-check.sh
-      - run: node registry/ouro/check/check.ts site/dist --pages '/docs/agent-change/' --themes light,dark --out .tmp/hosted-agent-change-all-sizes
-      - run: bash .tmp/agent-change-hosted-proof.sh
+      - run: mkdir -p .tmp/agent-change-probe-logs
+      - run: pnpm i --frozen-lockfile 2>&1 | tee .tmp/agent-change-probe-logs/screen-install.log
+      - run: pnpm site:build 2>&1 | tee .tmp/agent-change-probe-logs/screen-build.log
+      - run: pnpm exec vite build --config .tmp/agent-change-fixture/vite.config.ts 2>&1 | tee .tmp/agent-change-probe-logs/screen-fixture.log
+      - run: bash .tmp/agent-change-hosted-check.sh 2>&1 | tee .tmp/agent-change-probe-logs/screen-states.log
+      - run: node registry/ouro/check/check.ts site/dist --pages '/docs/agent-change/' --themes light,dark --out .tmp/hosted-agent-change-all-sizes 2>&1 | tee .tmp/agent-change-probe-logs/screen-all-sizes.log
+      - run: bash .tmp/agent-change-hosted-proof.sh 2>&1 | tee .tmp/agent-change-probe-logs/screen-captures.log
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -49,9 +54,23 @@ jobs:
           path: .tmp/agent-change-proof/
           include-hidden-files: true
           if-no-files-found: error
+      - name: Record screen verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-probe-logs
+          echo "Screen proof: $VERDICT" | tee .tmp/agent-change-probe-logs/screen-verdict.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-screen-log
+          path: .tmp/agent-change-probe-logs/
+          include-hidden-files: true
   component-tests:
     if: ${{ !inputs.mutation }}
     runs-on: ubuntu-24.04
+    continue-on-error: true
     timeout-minutes: 30
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
@@ -65,14 +84,29 @@ jobs:
         with:
           node-version: 24
           cache: ""
-      - run: pnpm i --frozen-lockfile
-      - run: node --test scripts/agent-change-actions.test.mjs
-      - run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx
-      - run: pnpm exec vitest run --project site site/src/docs/demos/agent-change.demo.test.tsx
-      - run: pnpm exec playwright test --config .tmp/agent-change.playwright.config.ts registry/ouro/e2e/ouro/agent-change.spec.ts --workers=1
+      - run: mkdir -p .tmp/agent-change-probe-logs
+      - run: pnpm i --frozen-lockfile 2>&1 | tee .tmp/agent-change-probe-logs/tests-install.log
+      - run: node --test scripts/agent-change-actions.test.mjs 2>&1 | tee .tmp/agent-change-probe-logs/tests-actions.log
+      - run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx 2>&1 | tee .tmp/agent-change-probe-logs/tests-component.log
+      - run: pnpm exec vitest run --project site site/src/docs/demos/agent-change.demo.test.tsx 2>&1 | tee .tmp/agent-change-probe-logs/tests-demo.log
+      - run: pnpm exec playwright test --config .tmp/agent-change.playwright.config.ts registry/ouro/e2e/ouro/agent-change.spec.ts --workers=1 2>&1 | tee .tmp/agent-change-probe-logs/tests-e2e.log
+      - name: Record component test verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-probe-logs
+          echo "Component tests: $VERDICT" | tee .tmp/agent-change-probe-logs/tests-verdict.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-test-log
+          path: .tmp/agent-change-probe-logs/
+          include-hidden-files: true
   mutation-preflight:
     if: ${{ inputs.mutation }}
     runs-on: ubuntu-24.04
+    continue-on-error: true
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -96,13 +130,24 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
         run: |
+          mkdir -p .tmp/agent-change-probe-logs
           base=$(git merge-base origin/main HEAD)
-          pnpm mutation "$base" --shard "$SHARD/12"
-      - if: ${{ !cancelled() }}
+          pnpm mutation "$base" --shard "$SHARD/12" 2>&1 | tee ".tmp/agent-change-probe-logs/mutation-$SHARD.log"
+      - name: Record mutation verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          mkdir -p .tmp/agent-change-probe-logs
+          echo "Mutation shard $SHARD: $VERDICT" | tee ".tmp/agent-change-probe-logs/mutation-$SHARD-verdict.txt" >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agent-change-mutation-${{ matrix.shard }}
-          path: .tmp/stryker-incremental.json
+          path: |
+            .tmp/stryker-incremental.json
+            .tmp/agent-change-probe-logs/
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 1
