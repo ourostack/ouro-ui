@@ -38,6 +38,17 @@ describe("Ouro check clearance", () => {
     expect(issues.some((issue) => /time/.test(issue.element) && /bubble/.test(issue.element))).toBe(true);
   });
 
+  it("finds separate inline text crossing a sibling surface in the same row", () => {
+    render(`
+      <div style="position:relative;width:200px;height:40px">
+        <span id="inline-time" style="font:12px monospace;white-space:nowrap">10:45 am</span>
+        <button id="sibling-bubble" style="position:absolute;left:45px;top:0;width:100px;height:32px;background:gray">Message</button>
+      </div>`);
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/inline-time.*sibling-bubble/), detail: expect.stringMatching(/overlaps/) }),
+    ]));
+  });
+
   it("finds text across the focused control's outline, including its offset", () => {
     const page = render(`
       <div style="display:flex;align-items:center">

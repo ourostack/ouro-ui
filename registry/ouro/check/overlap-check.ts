@@ -275,7 +275,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           const b = items[j]!;
           if (a.rect.right <= a.rect.left || a.rect.bottom <= a.rect.top || b.rect.right <= b.rect.left || b.rect.bottom <= b.rect.top) continue;
           if (a.rect.right + minimum <= b.rect.left || b.rect.right + minimum <= a.rect.left || a.rect.bottom + minimum <= b.rect.top || b.rect.bottom + minimum <= a.rect.top) continue;
-          if (related(a.block, b.block) || related(a.el, b.el) || a.cover !== b.cover) continue;
+          if (related(a.el, b.el) || a.cover !== b.cover) continue;
           const group = a.el.closest(groups);
           if (group && group === b.el.closest(groups)) continue;
           const x = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
