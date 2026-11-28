@@ -82,6 +82,20 @@ describe("MessageList time dividers", () => {
     expect(divider.getAttribute("aria-hidden")).toBeNull();
   });
 
+  it("reads a time only from a dateTime written as text, so a message without one draws no divider", async () => {
+    const { host } = await render(
+      <MessageList label="Conversation" style={{ height: 600 }}>
+        <Message id="m0" variant="chat" role="user" name="Ana" dateTime={null as unknown as string}>
+          Message 0
+        </Message>
+        <Message id="m1" variant="chat" role="assistant" name="Ouro">
+          Message 1
+        </Message>
+      </MessageList>,
+    );
+    expect(dividers(host)).toEqual([]);
+  });
+
   it("starts each day with one, saying Yesterday, the weekday within the week, and the date beyond", async () => {
     const weekAgo = at(10, 5, -9);
     const threeDays = at(18, 20, -3);
