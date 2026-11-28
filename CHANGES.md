@@ -1,0 +1,3 @@
+# Changes in this release
+
+- Fixed: [a rich Composer draws its lists' bullets and numbers](registry/ouro/components/ouro/composer/composer.rich-blocks.test.tsx "verify:testExists(registry/ouro/components/ouro/composer/composer.rich-blocks.test.tsx::Composer rich blocks > draws a list's bullets and numbers, which a CSS reset takes away)"), which the CSS reset took away, and [keeps a link followed by a colon a link](registry/ouro/components/ouro/composer/composer.rich.test.tsx "verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode with a catalogue > keeps a link followed by a colon a link: a token never spans its address)"): an emoji token never spans its address.
