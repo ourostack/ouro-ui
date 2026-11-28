@@ -146,7 +146,7 @@ describe("AgentChange", () => {
     try {
       await view.rerender(<Pane change={receipt} />);
       const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
-      expect(view.host.textContent).toContain("Turned on agent chat · Your agent");
+      expect(view.host.textContent!.replaceAll("\u00a0", " ")).toContain("Turned on agent chat · Your agent");
       expect(control.getAttribute("aria-checked")).toBe("false");
       expect(document.activeElement).toBe(elsewhere);
       await expect.poll(() => vi.mocked(Element.prototype.scrollIntoView).mock.calls.length).toBe(1);
@@ -164,6 +164,33 @@ describe("AgentChange", () => {
     } finally {
       heard.stop();
     }
+  });
+
+  it("keeps the attribution separator with its first word while long names can wrap", async () => {
+    const view = await render(<Pane change={{ ...proposal, by: "Your agent with a long name" }} />);
+    const detail = view.host.querySelector<HTMLElement>(".text-muted-foreground")!;
+    const text = detail.parentElement!;
+    text.style.flex = "none";
+    const dot = document.createRange();
+    dot.setStart(detail.firstChild!, 0);
+    dot.setEnd(detail.firstChild!, 1);
+    const by = detail.lastChild!;
+    const firstLetter = by.textContent!.startsWith("·") ? 2 : 0;
+    const first = document.createRange();
+    first.setStart(by, firstLetter);
+    first.setEnd(by, firstLetter + 1);
+    const last = document.createRange();
+    last.setStart(by, by.textContent!.length - 1);
+    last.setEnd(by, by.textContent!.length);
+    const dangling: number[] = [];
+    let wraps = false;
+    for (let width = 120; width <= 380; width += 2) {
+      text.style.width = `${width}px`;
+      if (dot.getBoundingClientRect().top !== first.getBoundingClientRect().top) dangling.push(width);
+      if (last.getBoundingClientRect().top > first.getBoundingClientRect().top) wraps = true;
+    }
+    expect(dangling).toEqual([]);
+    expect(wraps).toBe(true);
   });
 
   it("changes only the named targets, and keeps each before value until that target is visible", async () => {
@@ -307,21 +334,54 @@ describe("AgentChange", () => {
     const view = await render(pane(null, false));
     const scroller = view.host.querySelector<HTMLElement>('[data-testid="scroller"]')!;
     const setting = view.host.querySelector<HTMLElement>('[data-testid="setting"]')!;
+    const line = () => view.host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!.closest<HTMLElement>(".sticky")!;
     let visibleWhenChanged = false;
+    let lineCoversSetting = true;
+    let geometry = "";
     const watch = new MutationObserver(() => {
       if (setting.textContent !== "true") return;
       const bounds = setting.getBoundingClientRect();
       const viewport = scroller.getBoundingClientRect();
+      const receipt = line().getBoundingClientRect();
       visibleWhenChanged = bounds.top >= viewport.top && bounds.bottom <= viewport.bottom;
+      lineCoversSetting = receipt.bottom > bounds.top && receipt.top < bounds.bottom;
+      geometry = JSON.stringify({ top: bounds.top - viewport.top, bottom: bounds.bottom - viewport.bottom, scrollTop: scroller.scrollTop });
     });
     watch.observe(setting, { characterData: true, childList: true, subtree: true });
     try {
       await view.rerender(pane(receipt, true));
       await expect.poll(() => setting.textContent).toBe("true");
-      expect(visibleWhenChanged).toBe(true);
+      expect(visibleWhenChanged, geometry).toBe(true);
+      expect(lineCoversSetting).toBe(false);
+      await view.rerender(pane({ ...receipt, id: "another", targets: [] }, true));
+      expect(getComputedStyle(line()).position).toBe("sticky");
     } finally {
       watch.disconnect();
     }
+  });
+
+  it("does not reserve receipt space inside a nested scrollport that does not contain it", async () => {
+    vi.unstubAllGlobals();
+    vi.mocked(Element.prototype.scrollIntoView).mockRestore();
+    const view = await render(
+      <AgentChange change={receipt} onDismiss={() => {}}>
+        <div data-testid="scroller" style={{ height: 140, overflowY: "auto" }}>
+          <div style={{ height: 600 }} />
+          <AgentChangeTarget name="agent-chat" before={false} after={true}>
+            {(value) => <div data-testid="setting" style={{ height: 120 }}>{String(value)}</div>}
+          </AgentChangeTarget>
+        </div>
+      </AgentChange>,
+    );
+    const scroller = view.host.querySelector<HTMLElement>('[data-testid="scroller"]')!;
+    const setting = view.host.querySelector<HTMLElement>('[data-testid="setting"]')!;
+    await expect.poll(() => setting.textContent).toBe("true");
+    const viewport = scroller.getBoundingClientRect();
+    const bounds = setting.getBoundingClientRect();
+    expect(bounds.top).toBeGreaterThanOrEqual(viewport.top);
+    expect(bounds.bottom).toBeLessThanOrEqual(viewport.bottom);
+    const line = view.host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!.closest<HTMLElement>(".sticky")!;
+    expect(getComputedStyle(line).position).toBe("sticky");
   });
 
   it("shows a setting taller than its scrollport without waiting for it to fit", async () => {
@@ -467,7 +527,7 @@ describe("AgentChange", () => {
       const view = await render(<Example />);
       const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
       const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
-      expect(view.host.textContent).toContain(`${proposal.reason} · Your agent`);
+      expect(view.host.textContent!.replaceAll("\u00a0", " ")).toContain(`${proposal.reason} · Your agent`);
       expect(view.host.textContent?.match(/Your agent/g)).toHaveLength(1);
       expect(control.getAttribute("aria-checked")).toBe("false");
       await act(async () => {
@@ -485,7 +545,7 @@ describe("AgentChange", () => {
       expect(changed).toHaveBeenCalledWith(true);
       await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
       await expect.poll(() => view.host.textContent).toContain("Turned on by you");
-      expect(view.host.textContent).toContain("Turned on by you · Agent chat");
+      expect(view.host.textContent!.replaceAll("\u00a0", " ")).toContain("Turned on by you · Agent chat");
       await expect.poll(() => heard.count("Turned on by you")).toBe(1);
       expect(heard.matching("Turned on by you")[0]!.text).toBe("Turned on by you · Agent chat");
       expect(heard.count(proposal.reason)).toBe(1);
