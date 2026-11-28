@@ -19,6 +19,8 @@ test("squircle strokes preserve their painted contours", { timeout: 120_000 }, a
     { name: "oversize", radii: [16, 16, 16, 16], widths: [100, 100, 100, 100] },
     { name: "negative", radii: [16, 16, 16, 16], widths: [-1, -1, -1, -1] },
     { name: "unset" },
+    { name: "circle-control", radii: [16, 16, 16, 16], control: "16px" },
+    { name: "square-control", radii: [16, 16, 16, 16], control: "0" },
   ];
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch({ headless: true });
@@ -33,7 +35,8 @@ test("squircle strokes preserve their painted contours", { timeout: 120_000 }, a
           `.stroke{${variables};width:80px;height:64px;background:#ff4400;clip-path:squircle-stroke()}`,
           { from: undefined },
         )).css;
-        await page.setContent(`<style>html{background:white}body{margin:0}${css}</style><div class="stroke"></div>`);
+        const control = sample.control ? `.stroke{clip-path:none;border:1px solid #ff4400;border-radius:${sample.control};box-sizing:border-box;background:white}` : "";
+        await page.setContent(`<style>html{background:white}body{margin:0}${css}${control}</style><div class="stroke"></div>`);
         const clipPath = await page.locator(".stroke").evaluate((e) => globalThis.getComputedStyle(e).clipPath);
         const png = (await page.screenshot({ path: `stroke-probe/${engine.name()}-${sample.name}.png` })).toString("base64");
         const result = await page.evaluate(async ({ png, radii, widths }) => {
@@ -60,10 +63,13 @@ test("squircle strokes preserve their painted contours", { timeout: 120_000 }, a
               + (Math.max(0, radius - (bottom ? 64 - y : y)) / ry) ** 4 <= 1;
           };
           const faults = [];
+          const guardedFaults = [];
           let painted = 0;
           for (let py = 0; py < canvas.height; py++) for (let px = 0; px < canvas.width; px++) {
             const points = [0, 1].flatMap((dx) => [0, 1].map((dy) => [(px + dx) / scale, (py + dy) / scale]));
             const stroke = points.every(([x, y]) => inside(x, y, [0, 0, 0, 0]) && !inside(x, y, inset));
+            const guardedStroke = points.every(([x, y]) => inside(x, y, [0, 0, 0, 0])
+              && [-.25, .25].every(dx => [-.25, .25].every(dy => !inside(x + dx / scale, y + dy / scale, inset))));
             const blank = points.every(([x, y]) => !inside(x, y, [0, 0, 0, 0]) || inside(x, y, inset));
             const offset = (py * canvas.width + px) * 4;
             const ink = [255, 68, 0].every((v, i) => Math.abs(data[offset + i] - v) <= 4);
@@ -72,15 +78,38 @@ test("squircle strokes preserve their painted contours", { timeout: 120_000 }, a
               px, py, stroke, blank, rgba: [...data.slice(offset, offset + 4)],
               points: points.map(([x, y]) => ({ x, y, outer: inside(x, y, [0, 0, 0, 0]), inner: inside(x, y, inset) })),
             });
+            if ((guardedStroke && !ink) || (blank && ink)) guardedFaults.push([px, py]);
           }
           canvas.width = canvas.height = 0;
-          return { faults: faults.slice(0, 12), count: faults.length, painted };
+          return { faults: faults.slice(0, 12), count: faults.length, painted, guardedFaults: guardedFaults.slice(0, 12), guardedCount: guardedFaults.length };
         }, { png, radii: sample.radii ?? [0, 0, 0, 0], widths: sample.widths ?? [1, 1, 1, 1] });
         const evidence = { engine: engine.name(), version: browser.version(), sample, ...result, clipPath };
         writeFileSync(`stroke-probe/${engine.name()}-${sample.name}.json`, JSON.stringify(evidence, null, 2));
         console.info("STROKE_RASTER", JSON.stringify({ ...evidence, clipPath: clipPath === "none" ? "none" : "parsed" }));
-        if (result.faults.length || clipPath === "none" || (result.painted > 0) !== (sample.name !== "negative")) failures.push(evidence);
+        if (sample.control ? result.guardedCount === 0 : result.faults.length || clipPath === "none" || (result.painted > 0) !== (sample.name !== "negative")) failures.push(evidence);
       }
+      const variables = radius => corners.map(corner => `--sq-${corner}:${radius}px`).join(";");
+      const reference = (await postcss([squircleCorners()]).process(
+        `.reference{position:relative;width:80px;height:64px;background:#ff4400;${variables(16)};clip-path:squircle()}.reference::before{content:"";position:absolute;inset:1px;background:white;${variables(15)};clip-path:squircle()}`,
+        { from: undefined },
+      )).css;
+      await page.setContent(`<style>html{background:white}body{margin:0}${reference}</style><div class="reference"></div>`);
+      const png = (await page.screenshot({ path: `stroke-probe/${engine.name()}-legacy-reference.png` })).toString("base64");
+      const pixels = await page.evaluate(async png => {
+        const image = new globalThis.Image();
+        image.src = `data:image/png;base64,${png}`;
+        await image.decode();
+        const canvas = globalThis.document.createElement("canvas");
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext("2d");
+        context.drawImage(image, 0, 0);
+        const pixels = [25, 26].map(y => [...context.getImageData(1, y, 1, 1).data]);
+        canvas.width = canvas.height = 0;
+        return pixels;
+      }, png);
+      writeFileSync(`stroke-probe/${engine.name()}-legacy-reference.json`, JSON.stringify({ engine: engine.name(), pixels }));
+      console.info("LEGACY_REFERENCE", JSON.stringify({ engine: engine.name(), pixels }));
     } finally {
       await browser.close();
     }
