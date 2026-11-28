@@ -95,6 +95,25 @@ describe("the drawings", () => {
   });
 });
 
+describe("the Brass frame", () => {
+  it("nests its engraved line by the frame's radius less the border and inset", async () => {
+    root.setAttribute("data-theme", "brass");
+    await renderPage("/");
+    const frame = document.querySelector<HTMLElement>(".stage-frame")!;
+    try {
+      for (const radius of ["0.25rem", "1rem"]) {
+        root.style.setProperty("--radius", radius);
+        const outer = getComputedStyle(frame);
+        const inner = getComputedStyle(frame, "::after");
+        const inset = parseFloat(outer.borderLeftWidth) + parseFloat(inner.left);
+        expect(parseFloat(inner.borderTopLeftRadius)).toBeCloseTo(Math.max(0, parseFloat(outer.borderTopLeftRadius) - inset), 2);
+      }
+    } finally {
+      root.style.removeProperty("--radius");
+    }
+  });
+});
+
 describe("the hero", () => {
   it("says what Ouro UI is in six words, under what it is for, and engraves the ship's name on the porthole's ring", async () => {
     await renderPage("/");

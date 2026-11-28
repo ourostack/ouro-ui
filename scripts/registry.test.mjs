@@ -288,6 +288,9 @@ test("cssToItem converts rules and rejects what shadcn's format can't carry", ()
     cssVars: { light: { a: "1px" }, dark: { a: "2px" }, theme: { "color-a": "var(--a)" } },
     css: { ":root": { "--ouro-x": "2ms" }, ".dark": { "--ouro-x": "3ms" }, "@utility tap": { scale: "0.9" }, "@keyframes k": { from: { opacity: "0" } } },
   });
+  assert.deepEqual(cssToItem("@utility glass { color: red !important; @media (prefers-contrast: more) { background: Canvas !important; } }").css, {
+    "@utility glass": { color: "red !important", "@media (prefers-contrast: more)": { background: "Canvas !important" } },
+  });
   assert.deepEqual(cssToItem("@supports not (corner-shape: squircle) { :root { --ouro-s: 0.7; } }").css, {
     "@supports not (corner-shape: squircle)": { ":root": { "--ouro-s": "0.7" } },
   });

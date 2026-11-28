@@ -54,8 +54,18 @@ export function plainBlocks(blocks: readonly Block[]): string {
 export function plainClasses(css: string): { classes: string[]; rest: string } {
   const root = postcss.parse(css);
   const classes: string[] = [];
-  const lines = (node: postcss.Rule) => node.nodes.flatMap((decl) => (decl.type === "decl" ? [`${decl.prop}: ${decl.value}${decl.important ? " !important" : ""}`] : []));
+  const lines = (node: postcss.Container) => node.nodes?.flatMap((decl) => (decl.type === "decl" ? [`${decl.prop}: ${decl.value}${decl.important ? " !important" : ""}`] : [])) ?? [];
   const ours = (node: postcss.Rule) => node.selectors.every((selector) => selector.trim().startsWith(".ouro-"));
+  root.walkAtRules("utility", (utility) => {
+    if (utility.params !== "ouro-floating-surface") return;
+    const selector = `.${utility.params}`;
+    classes.push(rule(selector, lines(utility)));
+    utility.each((child) => {
+      if (child.type === "atrule" && child.name === "media") classes.push(`@media ${child.params} {\n${rule(selector, lines(child), "  ")}\n}`);
+      else if (child.type !== "decl" && child.type !== "comment") throw new Error(`@utility ${utility.params}: unsupported ${child.toString().split("\n")[0]}`);
+    });
+    utility.remove();
+  });
   root.walkAtRules("layer", (layer) => {
     if (layer.params !== "base") return;
     layer.each((node) => {

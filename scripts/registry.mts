@@ -539,7 +539,9 @@ export function cssToItem(source: string): { cssVars: CssVars; css?: CssTree } {
       const utility: CssTree = {};
       node.each((child) => {
         if (child.type === "rule") utility[clean(child.selector)] = declarations(child, `@utility ${node.params} ${child.selector}`, false);
-        else if (child.type === "decl") utility[child.prop] = clean(child.value);
+        else if (child.type === "decl") utility[child.prop] = `${clean(child.value)}${child.important ? " !important" : ""}`;
+        else if (child.type === "atrule" && child.name === "media") utility[`@media ${child.params}`] = declarations(child, `@utility ${node.params} @media ${child.params}`, false);
+        else if (child.type !== "comment") throw new Error(`@utility ${node.params}: unsupported ${child.toString().split("\n")[0]}`);
       });
       css[`@utility ${node.params}`] = utility;
     } else if (node.type === "atrule" && node.name === "layer" && node.params === "base") {
