@@ -428,7 +428,7 @@ export const Quoting: Story = {
 };
 
 /**
- * A long message (`defaultExpanded`): the expand button, first among the actions, or ⌘⇧X, opens a
+ * A long message (`defaultExpanded`): the long-compose toggle, or ⌘⇧X, opens a
  * taller box with the formatting bar, where Enter starts a new line and Ctrl+Enter (Command+Enter
  * on a Mac) sends. Escape, or the button again, brings back the one-line box with the same text.
  * `formatting` takes Teams' keys (⌘B, ⌘I, ⌘U, ⌘⌥X, ⌘⇧C), the bar formats through `editorRef`
@@ -437,20 +437,6 @@ export const Quoting: Story = {
 export const Expanded: Story = {
   parameters: { screenshot: { name: "composer-expanded" } },
   render: () => <LongMessage />,
-};
-
-/**
- * A long message under a blurred, translucent backdrop (`backdrop-filter`), where the box opens and
- * closes as it does anywhere: one outline, and no frame of the old or the new size held over.
- */
-export const BehindBackdrop: Story = {
-  render: () => (
-    <div style={{ padding: 24, background: "linear-gradient(135deg, var(--primary), var(--muted-foreground))" }}>
-      <div style={{ padding: 12, backdropFilter: "blur(20px) saturate(1.8)", background: "color-mix(in oklab, var(--background) 40%, transparent)" }}>
-        <LongMessage />
-      </div>
-    </div>
-  ),
 };
 
 /**
