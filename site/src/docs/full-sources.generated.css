@@ -8,6 +8,7 @@
 @source not "../../../registry/ouro/ax/cli.ts";
 @source not "../../../registry/ouro/ax/dev-commands.ts";
 @source not "../../../registry/ouro/ax/doctor.ts";
+@source not "../../../registry/ouro/ax/effects.ts";
 @source not "../../../registry/ouro/ax/example-cli.ts";
 @source not "../../../registry/ouro/ax/exit-codes.ts";
 @source not "../../../registry/ouro/ax/fixtures";
@@ -60,6 +61,7 @@
 @source not "../ax";
 @source not "../components/story-world.tsx";
 @source not "../current";
+@source not "../early-input.ts";
 @source not "../entry-server.tsx";
 @source not "../generated";
 @source not "../head.ts";

@@ -54,8 +54,7 @@
 @source not "../../../registry/ouro/components/ouro/section-header";
 @source not "../../../registry/ouro/components/ouro/select/native-select.tsx";
 @source not "../../../registry/ouro/components/ouro/share-button";
-@source not "../../../registry/ouro/components/ouro/sidebar/sidebar-layout.tsx";
-@source not "../../../registry/ouro/components/ouro/sidebar/stacked-layout.tsx";
+@source not "../../../registry/ouro/components/ouro/sidebar";
 @source not "../../../registry/ouro/components/ouro/snap-pip";
 @source not "../../../registry/ouro/components/ouro/spinner";
 @source not "../../../registry/ouro/components/ouro/swipe-actions";
@@ -155,6 +154,7 @@
 @source not "../docs/spot-art.tsx";
 @source not "../docs/tray-art.tsx";
 @source not "../docs/tries.ts";
+@source not "../early-input.ts";
 @source not "../entry-server.tsx";
 @source not "../head.ts";
 @source not "../nautilus/art/manifest.json";

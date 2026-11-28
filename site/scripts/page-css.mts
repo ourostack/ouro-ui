@@ -25,11 +25,25 @@ const docsShellOutput = join(site, "docs/shell-sources.generated.css");
 const docsFullOutput = join(site, "docs/full-sources.generated.css");
 const docsEntries = ["entry-client.tsx", "pages/docs.tsx"].map((file) => join(site, file));
 
-/** Every module specifier a source file names: static imports, re-exports, side-effect imports and dynamic imports. */
-export function specifiers(source: string): string[] {
+/** Runtime imports and re-exports, including side-effect and dynamic imports. */
+export function specifiers(source: string, name = "source.tsx"): string[] {
   const found = new Set<string>();
-  for (const match of source.matchAll(/\b(?:import|export)\s+(?:type\s+)?(?:[^"';]*?\s+from\s+)?["']([^"']+)["']/g)) found.add(match[1]!);
-  for (const match of source.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) found.add(match[1]!);
+  const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true);
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly && ts.isStringLiteralLike(node.moduleSpecifier)) {
+      found.add(node.moduleSpecifier.text);
+    } else if (ts.isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
+      found.add(node.moduleSpecifier.text);
+    } else if (ts.isImportEqualsDeclaration(node) && !node.isTypeOnly && ts.isExternalModuleReference(node.moduleReference) &&
+      node.moduleReference.expression && ts.isStringLiteralLike(node.moduleReference.expression)) {
+      found.add(node.moduleReference.expression.text);
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
+      found.add(node.arguments[0].text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
   return [...found];
 }
 
@@ -105,7 +119,7 @@ export function reachable(entries: string[], page: string, includeGlobs = false)
     seen.add(file);
     if (!/\.(tsx?|mts)$/.test(file)) return;
     const source = readFileSync(file, "utf8");
-    for (const specifier of specifiers(source)) {
+    for (const specifier of specifiers(source, file)) {
       const target = resolveSpecifier(specifier, file);
       if (target) visit(target);
     }
