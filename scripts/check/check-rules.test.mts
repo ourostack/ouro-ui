@@ -255,6 +255,43 @@ describe("Ouro check's design rules", () => {
     assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /hover of div#row/.test(finding.state ?? "") && /time/.test(finding.element)));
   });
 
+  test("clearance checks text revealed beyond the viewport without losing the hovered row", async () => {
+    const markup = `
+      <h1>Messages</h1>
+      <style>
+        #row { width: 120px; height: 40px; background: #ddd; }
+        #time { display: block; width: 32px; white-space: nowrap; visibility: hidden; font: 12px monospace; }
+        #row:hover ~ #far #time { visibility: visible; }
+      </style>
+      <div id="row">Reveal</div><div id="far" style="margin-top:1100px"><span id="time">10:45 am</span></div>`;
+    const folder = site("clearance-offscreen-state", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-offscreen-state"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    const finding = report.findings.find((entry) => entry.rule === "clearance" && /hover of div#row/.test(entry.state ?? "") && /time/.test(entry.element));
+    assert.ok(finding);
+    assert.equal(finding.closeUp, undefined);
+  });
+
+  test("checks shadow-scale when only a hover or focus shadow changes", async () => {
+    const shadows = Array.from({ length: 5 }, (_, i) =>
+      `<div style="width:24px;height:24px;margin:12px;box-shadow:0 1px ${i + 1}px #888"></div>`,
+    ).join("");
+    const markup = `
+      <h1>Actions</h1>
+      <style>#action { border: 0; } #action:hover, #action:focus-visible { outline: none; box-shadow: 0 1px 9px #888; }</style>
+      ${shadows}<button id="action">Action</button>`;
+    const folder = site("check-state-shadow", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("check-state-shadow"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    for (const state of ["hover", "focus"]) {
+      assert.ok(report.findings.some((finding) => finding.rule === "shadow-scale" && finding.state?.startsWith(`${state} of button#action`)), state);
+    }
+  });
+
   test("reports an inset framed surface with the surface-token fix at both sizes and themes", async () => {
     const markup = (fixed: boolean) => `
       <div style="width:340px;height:200px;padding:24px;overflow:hidden;border:1px solid var(--line);background:var(--shell)">

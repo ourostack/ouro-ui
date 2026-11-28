@@ -232,7 +232,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     if (!currentOnly) window.scrollTo({ top: y, behavior: "instant" });
     const items = collect().filter((item) => {
       const box = clearance && item.kind === "text" ? item.raw : item.rect;
-      return box.bottom > 0 && box.top < innerHeight;
+      return currentOnly || (box.bottom > 0 && box.top < innerHeight);
     });
     if (clearance) {
       if (!focusOnly) for (const item of items) {

@@ -90,21 +90,22 @@ function stateChanges(capture: boolean): StateChanges {
   const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation> };
   const looks = new Map<Element, StateLook>();
   const values = (style: CSSStyleDeclaration, names: string[]) => names.map((name) => style.getPropertyValue(name)).join("|");
-  const layoutProperties = ["display", "visibility", "opacity", "position", "transform", "overflow-x", "overflow-y", "clip-path", "font", "letter-spacing", "line-height", "white-space", "text-overflow", "-webkit-line-clamp", "box-sizing", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style"];
-  const paintProperties = ["color", "background-color", "background-image", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "text-decoration", "text-shadow", "filter", "backdrop-filter"];
+  const layoutProperties = ["display", "visibility", "opacity", "position", "transform", "overflow-x", "overflow-y", "clip-path", "font", "letter-spacing", "line-height", "white-space", "text-overflow", "-webkit-line-clamp", "box-sizing", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style", "cursor"];
+  const paintProperties = ["color", "background-color", "background-image", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "text-decoration", "text-shadow", "box-shadow", "filter", "backdrop-filter"];
   const ringProperties = ["outline", "outline-offset", "box-shadow"];
   for (const el of document.body.querySelectorAll("*")) {
     const style = getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     const text = [...el.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join("");
     const value = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement ? el.value : "";
+    const attributes = [...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref").map(({ name, value }) => `${name}=${value}`).sort().join("|");
     const pseudos = ["::before", "::after"].map((pseudo) => {
       const s = getComputedStyle(el, pseudo);
       if (s.content === "none" || s.content === "normal" || s.display === "none") return "";
       return [s.content, s.position, s.inset, s.width, s.height, values(s, layoutProperties), values(s, paintProperties), values(s, ringProperties)].join("|");
     }).join("/");
     looks.set(el, {
-      layout: [rect.x, rect.y, rect.width, rect.height, text, value, values(style, layoutProperties), pseudos].join("|"),
+      layout: [rect.x, rect.y, rect.width, rect.height, text, value, attributes, values(style, layoutProperties), pseudos].join("|"),
       paint: values(style, paintProperties),
       ring: values(style, ringProperties),
       visible: rect.width > 1 && rect.height > 1 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),

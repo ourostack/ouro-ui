@@ -816,9 +816,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     findings.push(f);
     const key = keyOf(f);
     if (pictured.has(key) || closeUps.get(target)! >= MAX_CLOSE_UPS) return;
+    const box = await page.evaluate(boxOf, { ref, width, height, current: Boolean(state) });
+    if (state) {
+      const viewport = await page.evaluate(() => ({ x: scrollX, y: scrollY, width: innerWidth, height: innerHeight }));
+      if (box.x >= viewport.x + viewport.width || box.y >= viewport.y + viewport.height || box.x + box.width <= viewport.x || box.y + box.height <= viewport.y) return;
+    }
     pictured.add(key);
     closeUps.set(target, closeUps.get(target)! + 1);
-    const box = await page.evaluate(boxOf, { ref, width, height, current: Boolean(state) });
     if (!state) await page.evaluate(outline, { ref, on: true });
     f.closeUp = `findings/${target.name}-${closeUps.get(target)}.png`;
     f.box = await shoot(page, join(out, raw(f.closeUp)), box, Boolean(state));
@@ -1204,8 +1208,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             current.push(...await page.evaluate(findWrapIssues, {}));
             current.push(...await page.evaluate(findPanelIssues, { clip: false }));
             current.push(...await page.evaluate(findFirstRunIssues, config.firstRun ?? {}));
-          } else if (changes.ring && state === "focus") {
-            current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true, focusOnly: true }));
+          } else if (changes.ring) {
+            if (state === "focus") current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true, focusOnly: true }));
+            current.push(...await page.evaluate(findDesignIssues, {}));
+            current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
           }
           if (!current.length) return;
           const candidates = current.filter((issue) => !atRest.has(signature(issue)));
