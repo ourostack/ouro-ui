@@ -2210,6 +2210,25 @@ test("the e2e shards run every spec, or the selected components' and the site's,
   assert.match(jobs["sweep-shard"], /fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10,11,12,13,14\]' \|\| '\[1,2,3,4\]'\)/);
 });
 
+test("an install shard's Install test step ends a hang in 12 minutes, after a watchdog names what was running and its report is uploaded", () => {
+  const block = ciJobs()["install-shard"];
+  const step = block.split(/^ {6}- /m).find((part) => part.startsWith("name: Install test"));
+  assert.match(step, /^ {8}timeout-minutes: 12$/m);
+  assert.match(step, /scripts\/watchdog\.sh 660 "\$RUNNER_TEMP\/watchdog\/report\.txt" scripts\/install-test\.sh/);
+  assert.match(block, /^ {12}\$\{\{ runner\.temp \}\}\/watchdog\/$/m);
+});
+
+test("watchdog.sh passes a finished command's status through, and for a hang writes the report and the last output, then ends it with 124", () => {
+  const scratch = scratchDir("ouro-watchdog-");
+  const report = join(scratch, "report.txt");
+  const done = spawnSync("bash", ["scripts/watchdog.sh", "5", report, "bash", "-c", "echo fine; exit 3"], { cwd: root, encoding: "utf8", env: sandboxEnv({}) });
+  assert.equal(done.status, 3);
+  assert.equal(existsSync(report), false);
+  const hung = spawnSync("bash", ["scripts/watchdog.sh", "1", report, "bash", "-c", "echo running-test-name; sleep 60"], { cwd: root, encoding: "utf8", env: sandboxEnv({}), timeout: 40000 });
+  assert.equal(hung.status, 124);
+  assert.match(readFileSync(report, "utf8"), /process tree[\s\S]*running-test-name/);
+});
+
 test("an install shard runs its share of the shipped tests by measured time, or a reduced run's, and its variant's check counts every shard's marker", () => {
   const jobs = ciJobs();
   const block = jobs["install-shard"];
@@ -2221,7 +2240,7 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   const scriptWithShow = (env) => {
     const scratch = scratchDir("ouro-install-step-");
     const show = 'show() { if [ -n "${OURO_COMPONENTS+set}" ]; then echo "components=[$OURO_COMPONENTS] $*"; else echo "components=unset $*"; fi; }';
-    const result = spawnSync("bash", ["-e", "-c", `${show}\n${script.replace("scripts/install-test.sh", "show")}`], { cwd: root, encoding: "utf8", env: sandboxEnv({ ...env, RUNNER_TEMP: scratch, PASSED: "install-passed-shadcn-nova-2", OURO_APP: "/tmp/ouro-app" }) });
+    const result = spawnSync("bash", ["-e", "-c", `${show}\n${script.replace(/scripts\/watchdog\.sh \d+ \S+ scripts\/install-test\.sh/, "show")}`], { cwd: root, encoding: "utf8", env: sandboxEnv({ ...env, RUNNER_TEMP: scratch, PASSED: "install-passed-shadcn-nova-2", OURO_APP: "/tmp/ouro-app" }) });
     return { ...result, scratch };
   };
   const full = scriptWithShow({ FULL: "true", COMPONENTS: "", VARIANT: "shadcn", REF: "abc" });
