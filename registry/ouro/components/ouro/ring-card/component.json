@@ -14,7 +14,7 @@
         "data-starting-style": {
           "kind": "motion",
           "parts": {
-            "root": {"properties": ["opacity", "transform"], "reduced": ["opacity"]}
+            "root": {"properties": ["opacity", "translate"], "reduced": ["opacity"]}
           },
           "tests": [
             "registry/ouro/components/ouro/ring-card/ring-card.test.tsx::RingCard > slides down twelve pixels on arrival and only fades under reduced motion"

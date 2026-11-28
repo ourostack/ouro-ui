@@ -208,11 +208,11 @@ describe("RingCard", () => {
       expect(card.getAttribute("data-starting-style")).toBe("");
       const duration = parseDuration(getComputedStyle(document.documentElement).getPropertyValue(reduced ? "--ouro-duration-fast" : "--ouro-duration-base"));
       if (!reduced) {
-        const transform = card.getAnimations().find((animation) => animation instanceof CSSTransition && animation.transitionProperty === "transform");
-        const from = (transform?.effect as KeyframeEffect).getKeyframes()[0]!.transform;
-        expect(new DOMMatrix(String(from)).m42).toBe(-12);
+        const translate = card.getAnimations().find((animation) => animation instanceof CSSTransition && animation.transitionProperty === "translate");
+        const from = (translate?.effect as KeyframeEffect).getKeyframes()[0]!.translate;
+        expect(String(from)).toBe("0px -12px");
       }
-      await expectMotion(card, { stem: "ring-card", state: "data-starting-style", properties: reduced ? { opacity: duration } : { opacity: duration, transform: duration }, reduced });
+      await expectMotion(card, { stem: "ring-card", state: "data-starting-style", properties: reduced ? { opacity: duration } : { opacity: duration, translate: duration }, reduced });
       await expect.poll(() => card.hasAttribute("data-starting-style")).toBe(false);
     }
   });
