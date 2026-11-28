@@ -2235,7 +2235,8 @@ describe("Message actions", () => {
     await pressTab();
     for (const spacing of ["0.25rem", "0.2rem"]) {
       host.style.setProperty("--spacing", spacing);
-      for (const button of bar.querySelectorAll<HTMLElement>("button")) {
+      const buttons = [...bar.querySelectorAll<HTMLElement>("button")];
+      for (const [index, button] of buttons.entries()) {
         expect(document.activeElement).toBe(button);
         const style = getComputedStyle(button);
         expect(style.outlineStyle).toBe("solid");
@@ -2246,6 +2247,8 @@ describe("Message actions", () => {
         expect(inner.bottom + outset).toBeLessThanOrEqual(outer.bottom);
         expect(inner.left - outset).toBeGreaterThanOrEqual(outer.left);
         expect(inner.right + outset).toBeLessThanOrEqual(outer.right);
+        if (index > 0) expect(inner.left - outset).toBeGreaterThanOrEqual(box(buttons[index - 1]!).right);
+        if (index < buttons.length - 1) expect(inner.right + outset).toBeLessThanOrEqual(box(buttons[index + 1]!).left);
         await userEvent.keyboard("{ArrowRight}");
       }
     }
