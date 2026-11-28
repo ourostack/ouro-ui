@@ -86,9 +86,26 @@ export interface AgentChangeTargetProps<Value> {
  * </AgentChange>
  *
  * @example
- * <AgentChange change={{ kind: "proposed", summary: "Send messages for me", by: "Your agent", reason: "Only you can allow messages to be sent for you." }} onDismiss={dismiss}>
+ * <AgentChange
+ *   change={{
+ *     kind: "proposed",
+ *     summary: "Send messages for me",
+ *     by: "Your agent",
+ *     reason: "Only you can allow messages to be sent for you.",
+ *   }}
+ *   onDismiss={dismiss}
+ * >
  *   <AgentChangeTarget name="send" before={false} after={sending}>
- *     {(value, personChanged) => <Switch label="Send messages for me" checked={value} onCheckedChange={(next) => { setSending(next); personChanged(next); }} />}
+ *     {(value, personChanged) => (
+ *       <Switch
+ *         label="Send messages for me"
+ *         checked={value}
+ *         onCheckedChange={(next) => {
+ *           setSending(next);
+ *           personChanged(next);
+ *         }}
+ *       />
+ *     )}
  *   </AgentChangeTarget>
  * </AgentChange>
  */
@@ -227,7 +244,7 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
           aria-hidden="true"
           data-ouro-part="highlight"
           data-ending-style={fading === activeToken || (proposed && accepted?.token === activeToken) ? "" : undefined}
-          className="pointer-events-none absolute inset-0 rounded-ouro-lg bg-primary/20 opacity-100 transition-opacity duration-(--ouro-duration-slow) ease-(--ouro-ease-out) data-ending-style:opacity-0 motion-reduce:duration-(--ouro-duration-fast)"
+          className="pointer-events-none absolute inset-0 rounded-ouro-lg bg-primary/20 opacity-100 transition-opacity duration-(--ouro-duration-slow) ease-(--ouro-ease-out) data-ending-style:opacity-0 motion-reduce:duration-(--ouro-duration-fast) forced-colors:outline-2 forced-colors:outline-dashed forced-colors:outline-[CanvasText] forced-colors:-outline-offset-2"
         />
       )}
       <div className="relative">{children(value, personChanged)}</div>

@@ -909,6 +909,7 @@ describe("AgentChange", () => {
         observers[0]!.reveal();
         await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       });
+
       expect(control.getAttribute("aria-checked")).toBe("false");
       expect(changed).not.toHaveBeenCalled();
       expect(highlight.hasAttribute("data-ending-style")).toBe(false);
@@ -929,6 +930,18 @@ describe("AgentChange", () => {
       expect(undo).toHaveBeenCalledTimes(1);
     } finally {
       heard.stop();
+    }
+  });
+
+  it("keeps the proposed setting's locator visible in forced colours", async () => {
+    const view = await render(<Pane change={proposal} after={false} />);
+    try {
+      await commands.emulateMedia({ forcedColors: "active" });
+      const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+      expect(getComputedStyle(highlight).outlineStyle).not.toBe("none");
+      expect(parseFloat(getComputedStyle(highlight).outlineWidth)).toBeGreaterThanOrEqual(1);
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
     }
   });
 
