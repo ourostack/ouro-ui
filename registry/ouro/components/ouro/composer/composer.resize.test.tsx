@@ -56,6 +56,15 @@ const wholeLines = (textarea: HTMLElement) => (height(textarea) - offset(textare
 const label = "Resize the reply box";
 
 describe("Composer resizable edge", () => {
+  it("leaves the toolbar's top edge available to its own controls", async () => {
+    const view = await render(
+      <Composer label="Reply" resizable defaultExpanded toolbar={<button type="button" data-test-harness style={{ width: 80, height: 32 }}>Bold</button>} onSend={() => {}} />,
+    );
+    const button = view.edge.closest("[data-ouro-composer-frame]")!.querySelector<HTMLButtonElement>("[data-ouro-composer-toolbar] button")!;
+    const box = button.getBoundingClientRect();
+    expect(document.elementFromPoint(box.left + box.width / 2, box.top + 1)?.closest("button")).toBe(button);
+  });
+
   it("names the resize action on hover, separately from long compose", async () => {
     const view = await render(<Composer label="Reply" resizable resizeLabel={label} defaultExpanded={false} onSend={() => {}} />);
     await userEvent.hover(view.edge);

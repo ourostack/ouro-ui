@@ -424,7 +424,7 @@ const frameClass =
 
 // The resize edge straddles the top border. Keyboard focus outlines the frame, never a separate rail.
 const resizeEdgeClass =
-  "group/edge absolute inset-x-0 -top-3 z-10 flex h-6 cursor-ns-resize touch-none items-center justify-center rounded-ouro-sm outline-0";
+  "group/edge absolute inset-x-0 -top-1 z-10 flex h-2 cursor-ns-resize touch-none items-center justify-center rounded-ouro-sm outline-0";
 const resizeLineClass =
   "pointer-events-none block h-3 w-3 opacity-80 transition-opacity duration-(--ouro-duration-fast) ease-[ease] " +
   "pointer-fine:group-hover/edge:opacity-100 group-data-[ouro-edge]/edge:opacity-100";
