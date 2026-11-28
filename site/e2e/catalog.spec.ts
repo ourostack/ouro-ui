@@ -6,6 +6,7 @@ import { auditPage } from "./audit";
 import { assetHashes, distGzip, distHashes, stableGzip } from "./bytes";
 import { diagnostics } from "./diagnostics";
 import { gateMode, judgeSizes, readBase, type Sizes, writeReport } from "../../scripts/size-gate.mjs";
+import { declarationsByRule } from "../scripts/docs-css.mts";
 
 interface BuildEntry {
   file: string;
@@ -571,8 +572,9 @@ test("each docs page links the shared shell or the whole build, and inlines only
       } else if (char === ";") {
         const declaration = text.trim();
         text = "";
-        // A descriptor (@property, @font-face) is not a declaration of a rule: the shell's copy of one is not a repeat.
-        if (declaration && !/^@(property|font-face|page)\b/.test(stack.at(-1) ?? "")) {
+        // Descriptors and keyframes are atomic: a changed definition may repeat declarations from the shell.
+        if (declaration && !/^@(property|font-face|page)\b/.test(stack.at(-1) ?? "") &&
+          !stack.some((header) => /^@(?:-webkit-)?keyframes\b/.test(header))) {
           const key = stack.join("\n");
           blocks.set(key, (blocks.get(key) ?? new Set()).add(declaration));
         }
@@ -588,6 +590,7 @@ test("each docs page links the shared shell or the whole build, and inlines only
   const shellCss = built(shellSheet);
   const shellClasses = classNames(shellCss);
   const shellDeclarations = declarationsOf(shellCss);
+  const shellKeyframes = declarationsByRule(shellCss).keyframes;
   const shellGzip = gzip(shellCss);
   console.log(`css-size docs-shell ${shellGzip} of ${CSS_CEILINGS.docsShell}`);
   cssSizes["docs-shell CSS, gzip bytes"] = { bytes: shellGzip, ceiling: CSS_CEILINGS.docsShell, budget: CSS_MARGIN };
@@ -633,6 +636,11 @@ test("each docs page links the shared shell or the whole build, and inlines only
     const own = declarationsOf(inline);
     const repeated = [...own].flatMap(([block, declarations]) => [...declarations].filter((d) => shellDeclarations.get(block)?.has(d)).map((d) => `${block} { ${d} }`));
     expect(repeated, `${name}'s inline CSS repeats declarations of the shell`).toEqual([]);
+    const repeatedKeyframes = [...declarationsByRule(inline).keyframes].flatMap(([key, frames]) => {
+      const shared = shellKeyframes.get(key);
+      return shared?.length === frames.length && frames.every((frame, index) => frame === shared[index]) ? [key] : [];
+    });
+    expect(repeatedKeyframes, `${name}'s inline CSS repeats shared keyframes`).toEqual([]);
     // Every class the page renders that the whole build styles, the shell or the page's own block styles.
     const ownClasses = classNames(inline);
     const ownProperties = propertiesOf(inline);
@@ -661,6 +669,21 @@ test("each docs page links the shared shell or the whole build, and inlines only
   for (const line of verdict.lines) console.log(`css-size-gate ${line}`);
   for (const tip of verdict.tips) console.log(`::warning title=Pull request tips a size ceiling::${tip}`);
   expect(verdict.failures, "each docs page's CSS, gzip bytes").toEqual([]);
+});
+
+test("a component page keeps the shared spin animation", async ({ page }) => {
+  const html = readFileSync(resolve("site/dist/docs/button/index.html"), "utf8").split("</head>")[0]!;
+  const sheet = /<link rel="stylesheet"[^>]*href="\/([^"]+)"/.exec(html)?.[1];
+  const inline = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1];
+  expect(sheet).toBeDefined();
+  expect(inline).toBeDefined();
+  const shell = readFileSync(resolve("site/dist", sheet!), "utf8");
+  await page.setContent(`<style>${shell}</style><style>${inline}</style><span style="animation:ouro-spin 20s linear infinite"></span>`);
+  const frames = await page.locator("span").evaluate((element) => {
+    const effect = element.getAnimations()[0]?.effect;
+    return effect instanceof KeyframeEffect ? effect.getKeyframes() : [];
+  });
+  expect(frames.some((frame) => frame["rotate"] !== undefined)).toBe(true);
 });
 
 /** Chapter I's island: its chunk and everything it imports. */
