@@ -11,6 +11,7 @@ import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
+import { measureTextContrast } from "@/registry/ouro/lib/ouro/testing/axe";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 import { expectMotion, parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 
@@ -1075,6 +1076,29 @@ describe("AgentChange", () => {
       expect(parseFloat(getComputedStyle(highlight).outlineWidth)).toBeGreaterThanOrEqual(1);
     } finally {
       await commands.emulateMedia({ forcedColors: "none" });
+    }
+  });
+
+  it("keeps a proposed setting's description readable under its locator", async () => {
+    const wasDark = document.documentElement.classList.contains("dark");
+    try {
+      for (const dark of [false, true]) {
+        document.documentElement.classList.toggle("dark", dark);
+        const view = await render(
+          <div style={{ background: "var(--background)", width: 320 }}>
+            <AgentChange change={proposal} onDismiss={() => {}}>
+              <AgentChangeTarget name="agent-chat" before={false} after={false} className="p-3">
+                {(value) => <Switch label="Agent chat" description="Your agent can send messages to people you choose without asking before each message." checked={value} onCheckedChange={() => {}} />}
+              </AgentChangeTarget>
+            </AgentChange>
+          </div>,
+        );
+        const description = view.host.querySelector<HTMLElement>('[data-slot="field-description"]')!;
+        expect(await measureTextContrast(description, 4.5), dark ? "dark" : "light").toEqual({ pass: true });
+        await view.rerender(null);
+      }
+    } finally {
+      document.documentElement.classList.toggle("dark", wasDark);
     }
   });
 
