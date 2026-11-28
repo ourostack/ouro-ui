@@ -205,9 +205,9 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     image.close();
     return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
   };
-  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutDividers: string | null) => {
-    const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noDividers] = await Promise.all([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutDividers ? pixels(withoutDividers) : null]);
-    if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height)) || (noDividers && (a.width !== noDividers.width || a.height !== noDividers.height))) {
+  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null) => {
+    const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noLines] = await Promise.all([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutLines ? pixels(withoutLines) : null]);
+    if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height)) || (noLines && (a.width !== noLines.width || a.height !== noLines.height))) {
       throw new Error("squircle-paint screenshots changed size during measurement");
     }
     if (![1, window.devicePixelRatio].some((scale) =>
@@ -223,6 +223,11 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       Math.abs(first[index + 2]! - second[index + 2]!),
       Math.abs(first[index + 3]! - second[index + 3]!),
     );
+    const snappedEdge = (position: number, start: number, end: number, halfPixel: number) => {
+      const edge = position < start ? start : end;
+      const snapped = Math.round(edge);
+      return position >= Math.min(edge, snapped) - halfPixel && position <= Math.max(edge, snapped) + halfPixel;
+    };
     for (const [cornerIndex, corner] of corners.entries()) {
       if (!corner.squircle) continue;
       const left = cornerIndex === 0 || cornerIndex === 3;
@@ -262,7 +267,9 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
           const outsideX = px < rect.left || px >= rect.right;
           const outsideY = py < rect.top || py >= rect.bottom;
           const outsideCorner = outsideX || outsideY;
-          if (noDividers && difference(a.data, noDividers.data, index) >= 2 && difference(noDividers.data, c.data, index) < 2) continue;
+          const detached = px < rect.left - clip.width / a.width / 2 || px >= rect.right + clip.width / a.width / 2 ||
+            py < rect.top - clip.height / a.height / 2 || py >= rect.bottom + clip.height / a.height / 2;
+          if (detached && noLines && difference(a.data, noLines.data, index) >= 2 && difference(noLines.data, c.data, index) < 2) continue;
           // A separate rounded badge or detached indicator is not paint from the surface.
           if (noBadges && difference(a.data, noBadges.data, index) >= 2 && difference(noBadges.data, c.data, index) < 2 && badges.some((badge) => {
             const radius = Math.min(badge.width, badge.height) / 2;
@@ -277,6 +284,10 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
           const edgeX = Math.min(Math.abs(px - rect.left), Math.abs(px - rect.right)) <= clip.width / a.width / 2 + 0.001;
           const edgeY = Math.min(Math.abs(py - rect.top), Math.abs(py - rect.bottom)) <= clip.height / a.height / 2 + 0.001;
           if ((outsideX && edgeX) || (outsideY && edgeY) || (own && difference(a.data, own.data, index) < 2 && (edgeX || edgeY))) continue;
+          // Chromium can snap an inline fragment's painted edge to a CSS pixel beyond its fractional client rect.
+          if (fragmented && own && difference(a.data, own.data, index) < 2 &&
+            ((outsideX && snappedEdge(px, rect.left, rect.right, clip.width / a.width / 2)) ||
+             (outsideY && snappedEdge(py, rect.top, rect.bottom, clip.height / a.height / 2)))) continue;
           const ownReference = own && !ownBorderImage && (native || outsideCorner);
           const reference = fragmented && !(native && ownReference) ? c.data : ownReference ? own.data : outsideCorner ? c.data : b.data;
           const delta = difference(a.data, reference, index);
@@ -757,12 +768,12 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               restore(layer.el, "clip-path", layer.saved.get("clip-path")!);
             }
             let clippedEffects: boolean[] = [];
-            let withoutDividers: string | null = null;
+            let withoutLines: string | null = null;
             const compare = async (withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, restored: string | null = null, withoutEffects: string | null = null, roundedEffects: boolean[] = [], current = actual) => {
               try {
                 for (const fragment of fragments) {
                   const otherFragments = fragments.filter((other) => other !== fragment).map((other) => other.rect);
-                  const result = await differences(current, masked, hidden, solo, withoutBadges, badges, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, roundedEffects, clippedEffects, withoutDividers);
+                  const result = await differences(current, masked, hidden, solo, withoutBadges, badges, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, roundedEffects, clippedEffects, withoutLines);
                   if (result) return { ...result, x: Math.round(result.x + fragment.rect.left - r.left), y: Math.round(result.y + fragment.rect.top - r.top) };
                 }
                 return null;
@@ -780,22 +791,56 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               const dividers = sources.flatMap((source) => ["before", "after"].flatMap((pseudo) =>
                 detachedDivider(source, getComputedStyle(source, `::${pseudo}`), r) ? [{ source, pseudo }] : [],
               ));
-              if (dividers.length) {
-                const attribute = "data-ouro-paint-divider";
-                const marker = `d${nextRef()}`;
-                const saved = new Map(dividers.map(({ source }) => [source, source.getAttribute(attribute)]));
-                const selectors = dividers.map(({ source, pseudo }) => {
-                  const token = `${marker}-${pseudo}`;
+              const ancestors: Element[] = [];
+              for (let parent = el.parentElement; parent; parent = parent.parentElement) ancestors.push(parent);
+              const underlines = fragmented ? [...new Set([...sources, ...ancestors])].filter((source) => {
+                const style = getComputedStyle(source);
+                const thickness = style.textDecorationThickness;
+                return style.textDecorationLine.split(/\s+/).includes("underline") &&
+                  /^\d+(?:\.\d+)?px$/.test(thickness) && parseFloat(thickness) > 0 && parseFloat(thickness) <= 2;
+              }) : [];
+              if (dividers.length || underlines.length) {
+                const attribute = "data-ouro-paint-line";
+                const marker = `l${nextRef()}`;
+                const saved = new Map([...dividers.map(({ source }) => source), ...underlines].map((source) => [source, source.getAttribute(attribute)]));
+                const mark = (source: Element, suffix: string) => {
+                  const token = `${marker}-${suffix}`;
                   source.setAttribute(attribute, `${source.getAttribute(attribute) ?? ""} ${token}`.trim());
-                  return `[${attribute}~="${token}"]::${pseudo}`;
-                });
+                  return `[${attribute}~="${token}"]`;
+                };
+                const dividerSelectors = dividers.map(({ source, pseudo }) => `${mark(source, pseudo)}::${pseudo}`);
+                const underlineSelectors = underlines.map((source) => mark(source, "underline"));
                 const sheet = new CSSStyleSheet();
-                sheet.replaceSync(`${selectors.join(", ")} { visibility: hidden !important; }`);
+                sheet.replaceSync([
+                  dividerSelectors.length ? `${dividerSelectors.join(", ")} { visibility: hidden !important; }` : "",
+                  underlineSelectors.length ? `${underlineSelectors.join(", ")} { text-decoration-color: transparent !important; }` : "",
+                ].join("\n"));
+                const overrides = underlines.flatMap((source) =>
+                  hasInlineStyle(source) && source.style.getPropertyPriority("text-decoration-color") === "important"
+                    ? [{
+                        source, style: source.getAttribute("style"), normalized: source.style.cssText,
+                        color: save(source, "text-decoration-color"), temporary: "",
+                      }]
+                    : [],
+                );
                 try {
+                  for (const override of overrides) {
+                    override.source.style.setProperty("text-decoration-color", "transparent", "important");
+                    override.temporary = override.source.getAttribute("style")!;
+                  }
                   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-                  withoutDividers = await capture(clip);
+                  withoutLines = await capture(clip);
                 } finally {
                   document.adoptedStyleSheets = document.adoptedStyleSheets.filter((current) => current !== sheet);
+                  for (const override of overrides) {
+                    if (override.source.getAttribute("style") === override.temporary) {
+                      if (override.style === null) override.source.removeAttribute("style");
+                      else override.source.setAttribute("style", override.style);
+                    } else {
+                      restore(override.source, "text-decoration-color", override.color);
+                      restoreStyle(override.source, override.style, override.normalized);
+                    }
+                  }
                   for (const [source, value] of saved) {
                     if (value === null) source.removeAttribute(attribute);
                     else source.setAttribute(attribute, value);
