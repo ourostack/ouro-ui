@@ -58,18 +58,23 @@ interface ReceiptLineProps {
 
 interface ScrollQueue {
   token: object;
-  pending: Set<HTMLElement>;
+  pending: Map<HTMLElement, () => void>;
   scrolled: Set<HTMLElement>;
+  completed: Set<HTMLElement>;
   current: HTMLElement | null;
   reduced: boolean;
 }
 
 function scrollNext(queue: ScrollQueue): void {
-  const target = queue.pending.values().next().value;
-  queue.current = target ?? null;
-  if (target === undefined || queue.scrolled.has(target)) return;
-  queue.scrolled.add(target);
-  target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: queue.reduced ? "instant" : "smooth" });
+  const next = queue.pending.entries().next().value;
+  queue.current = next?.[0] ?? null;
+  if (next === undefined) return;
+  const [target, start] = next;
+  if (!queue.scrolled.has(target)) {
+    queue.scrolled.add(target);
+    target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: queue.reduced ? "instant" : "smooth" });
+  }
+  start();
 }
 
 function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel, undoLabel, message, onClose }: ReceiptLineProps): JSX.Element {
@@ -150,12 +155,17 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   const [acceptedToken, setAcceptedToken] = useState<object | null>(null);
   const accept = useCallback((current: object) => setAcceptedToken(current), []);
   const queue = useRef<ScrollQueue | null>(null);
-  const registerTarget = useCallback((target: HTMLElement, current: object, reduce: boolean) => {
+  const registerTarget = useCallback((target: HTMLElement, current: object, reduce: boolean, start: () => void) => {
     if (queue.current?.token !== current) {
-      queue.current = { token: current, pending: new Set(), scrolled: new Set(), current: null, reduced: reduce };
+      queue.current = { token: current, pending: new Map(), scrolled: new Set(), completed: new Set(), current: null, reduced: reduce };
     }
     const state = queue.current;
-    state.pending.add(target);
+    state.reduced = reduce;
+    if (state.completed.has(target)) return () => {};
+    if (reduce && state.scrolled.has(target) && (state.current === null || state.current === target)) {
+      target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+    }
+    state.pending.set(target, start);
     if (state.current === null) scrollNext(state);
     return () => {
       if (queue.current !== state) return;
@@ -169,7 +179,8 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   }, []);
   const completeTarget = useCallback((target: HTMLElement, current: object) => {
     const state = queue.current;
-    if (state?.token !== current || !state.pending.delete(target) || state.current !== target) return;
+    if (state?.token !== current || state.current !== target || !state.pending.delete(target)) return;
+    state.completed.add(target);
     state.current = null;
     scrollNext(state);
   }, []);

@@ -42,7 +42,7 @@ interface ChangeContext {
   change: AgentChangeReceipt | null;
   token: object | null;
   reduced: boolean;
-  registerTarget: (target: HTMLElement, token: object, reduced: boolean) => () => void;
+  registerTarget: (target: HTMLElement, token: object, reduced: boolean, start: () => void) => () => void;
   completeTarget: (target: HTMLElement, token: object) => void;
   accept: (token: object) => void;
 }
@@ -117,41 +117,60 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
     let firstFrame = 0;
     let secondFrame = 0;
     let thirdFrame = 0;
-    let fourthFrame = 0;
     let seen = false;
     let disposed = false;
-    const observer = new IntersectionObserver((entries) => {
-      if (disposed || seen || !entries.some((entry) => entry.target === element && entry.isIntersecting)) return;
+    let position: { top: number; left: number; width: number; height: number } | null = null;
+    let stableFrames = 0;
+    // An intersection can start at the edge while smooth scrolling still hides the control.
+    const waitForScroll = () => {
+      firstFrame = 0;
+      if (disposed || seen) return;
+      const { top, left, width, height } = element.getBoundingClientRect();
+      stableFrames = position !== null && position.top === top && position.left === left && position.width === width && position.height === height
+        ? stableFrames + 1
+        : 0;
+      position = { top, left, width, height };
+      if (stableFrames < 2) {
+        firstFrame = requestAnimationFrame(waitForScroll);
+        return;
+      }
       seen = true;
       observer.disconnect();
       if (proposed) {
         completeTarget(element, activeToken);
         return;
       }
-      firstFrame = requestAnimationFrame(() => {
-        secondFrame = requestAnimationFrame(() => {
-          setRevealed(activeToken);
-          setFading(activeToken);
-          thirdFrame = requestAnimationFrame(() => {
-            fourthFrame = requestAnimationFrame(() => {
-              const animations = highlight.current?.getAnimations() ?? [];
-              void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
-                if (!disposed) completeTarget(element, activeToken);
-              });
-            });
+      setRevealed(activeToken);
+      setFading(activeToken);
+      secondFrame = requestAnimationFrame(() => {
+        thirdFrame = requestAnimationFrame(() => {
+          const animations = highlight.current?.getAnimations() ?? [];
+          void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+            if (!disposed) completeTarget(element, activeToken);
           });
         });
       });
+    };
+    const observer = new IntersectionObserver((entries) => {
+      if (disposed || seen) return;
+      const entry = entries.find((candidate) => candidate.target === element);
+      if (entry === undefined) return;
+      if (!entry.isIntersecting) {
+        cancelAnimationFrame(firstFrame);
+        firstFrame = 0;
+        position = null;
+        stableFrames = 0;
+        return;
+      }
+      if (firstFrame === 0) firstFrame = requestAnimationFrame(waitForScroll);
     });
-    observer.observe(element);
-    const unregister = registerTarget(element, activeToken, reduced);
+    const unregister = registerTarget(element, activeToken, reduced, () => observer.observe(element));
     return () => {
       disposed = true;
       observer.disconnect();
       cancelAnimationFrame(firstFrame);
       cancelAnimationFrame(secondFrame);
       cancelAnimationFrame(thirdFrame);
-      cancelAnimationFrame(fourthFrame);
       unregister();
     };
   }, [activeToken, completeTarget, proposed, reduced, registerTarget]);

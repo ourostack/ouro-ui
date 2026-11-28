@@ -209,6 +209,57 @@ describe("AgentChange", () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
+  it("waits for a scrolling setting to be fully visible before showing its new value", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    vi.unstubAllGlobals();
+    vi.mocked(Element.prototype.scrollIntoView).mockRestore();
+    const pane = (change: AgentChangeReceipt | null, after: boolean) => (
+      <div data-testid="scroller" style={{ height: 140, overflowY: "auto" }}>
+        <AgentChange change={change} onDismiss={() => {}}>
+          <div style={{ height: 600 }} />
+          <AgentChangeTarget name="agent-chat" before={false} after={after}>
+            {(value) => <div data-testid="setting" style={{ height: 120 }}>{String(value)}</div>}
+          </AgentChangeTarget>
+        </AgentChange>
+      </div>
+    );
+    const view = await render(pane(null, false));
+    const scroller = view.host.querySelector<HTMLElement>('[data-testid="scroller"]')!;
+    const setting = view.host.querySelector<HTMLElement>('[data-testid="setting"]')!;
+    let visibleWhenChanged = false;
+    const watch = new MutationObserver(() => {
+      if (setting.textContent !== "true") return;
+      const bounds = setting.getBoundingClientRect();
+      const viewport = scroller.getBoundingClientRect();
+      visibleWhenChanged = bounds.top >= viewport.top && bounds.bottom <= viewport.bottom;
+    });
+    watch.observe(setting, { characterData: true, childList: true, subtree: true });
+    try {
+      await view.rerender(pane(receipt, true));
+      await expect.poll(() => setting.textContent).toBe("true");
+      expect(visibleWhenChanged).toBe(true);
+    } finally {
+      watch.disconnect();
+    }
+  });
+
+  it("shows a setting taller than its scrollport without waiting for it to fit", async () => {
+    await commands.emulateMedia({ reducedMotion: "no-preference" });
+    vi.unstubAllGlobals();
+    vi.mocked(Element.prototype.scrollIntoView).mockRestore();
+    const view = await render(
+      <div style={{ height: 140, overflowY: "auto" }}>
+        <AgentChange change={receipt} onDismiss={() => {}}>
+          <div style={{ height: 600 }} />
+          <AgentChangeTarget name="agent-chat" before={false} after={true}>
+            {(value) => <div data-testid="tall-setting" style={{ height: 300 }}>{String(value)}</div>}
+          </AgentChangeTarget>
+        </AgentChange>
+      </div>,
+    );
+    await expect.poll(() => view.host.querySelector('[data-testid="tall-setting"]')!.textContent).toBe("true");
+  });
+
   it("selects unequal values when a changed receipt omits target names", async () => {
     const view = await render(
       <AgentChange change={{ ...receipt, targets: undefined }} onDismiss={() => {}}>
@@ -412,6 +463,37 @@ describe("AgentChange", () => {
     expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalledWith(
       expect.objectContaining({ behavior: "instant" }),
     );
+  });
+
+  it("stops a smooth scroll and keeps queued scrolls instant when motion is reduced", async () => {
+    const pane = (motion: "full" | "reduced") => (
+      <OuroProvider motion={motion}>
+        <AgentChange change={{ ...receipt, targets: ["one", "two"] }} onDismiss={() => {}}>
+          <AgentChangeTarget name="one" before={false} after={true}>{(value) => <span data-testid="one">{String(value)}</span>}</AgentChangeTarget>
+          <AgentChangeTarget name="two" before={false} after={true}>{(value) => <span data-testid="two">{String(value)}</span>}</AgentChangeTarget>
+        </AgentChange>
+      </OuroProvider>
+    );
+    const view = await render(pane("full"));
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    expect(scroll).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: "smooth" }));
+    await view.rerender(pane("reduced"));
+    expect(view.host.querySelector('[data-testid="one"]')!.textContent).toBe("true");
+    expect(view.host.querySelector('[data-testid="two"]')!.textContent).toBe("true");
+    expect(scroll).toHaveBeenCalledTimes(2);
+    expect(scroll).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: "instant" }));
+    const active = observers.findLast((observer) => !observer.disconnected && observer.target?.contains(view.host.querySelector('[data-testid="one"]')));
+    if (active === undefined) throw new Error("the first target is not being observed");
+    await act(() => active.reveal());
+    await expect.poll(() => scroll.mock.calls.length).toBe(3);
+    expect(scroll).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: "instant" }));
+    await view.rerender(pane("full"));
+    await view.rerender(pane("reduced"));
+    expect(scroll).toHaveBeenCalledTimes(4);
+    expect(scroll).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: "instant" }));
+    const lastTarget = scroll.mock.contexts[3];
+    if (!(lastTarget instanceof Element)) throw new Error("the last scroll has no target element");
+    expect(lastTarget.contains(view.host.querySelector('[data-testid="two"]'))).toBe(true);
   });
 
   it("fades the highlight with opacity only, with and without reduced motion", async () => {
