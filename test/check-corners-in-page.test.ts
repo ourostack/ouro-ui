@@ -1675,7 +1675,38 @@ it("keeps a fractional-width segment thumb and its shadow inside its own corners
     thumb.style.setProperty("clip-path", "none", "important");
     thumb.style.setProperty("overflow", "visible", "important");
     thumb.insertAdjacentHTML("beforeend", '<span style="position:absolute;inset:0;background:#c30"></span>');
-    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("span#fractional-thumb.pointer-events-none.absolute.inset-y-0.5");
+    const capture = state.__ouroPaintCapture!;
+    const captures: object[] = [];
+    state.__ouroPaintCapture = async (clip) => {
+      const image = await capture(clip);
+      const bytes = Uint8Array.from(atob(image.slice(image.indexOf(",") + 1)), (char) => char.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let red = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i]! > 150 && data[i + 1]! < 75 && data[i + 2]! < 65) red++;
+      }
+      const style = getComputedStyle(thumb);
+      captures.push({
+        clip, red, rect: thumb.getBoundingClientRect().toJSON(),
+        opacity: style.opacity, clipPath: style.clipPath, overflow: style.overflow,
+        radius: style.borderRadius, token: style.getPropertyValue("--sq-tl"),
+        solo: thumb.getAttribute("data-ouro-paint-solo"),
+        trackClip: getComputedStyle(thumb.parentElement!).clipPath,
+      });
+      return image;
+    };
+    const findings = await findSquirclePaint();
+    state.__ouroPaintCapture = capture;
+    if (!findings.some((issue) => issue.element === "span#fractional-thumb.pointer-events-none.absolute.inset-y-0.5")) {
+      throw new Error(JSON.stringify({ findings, captures }));
+    }
   } finally {
     await act(async () => root.unmount());
     restore();
