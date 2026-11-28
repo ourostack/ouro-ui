@@ -364,14 +364,20 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
   };
   const opaque = (color: string) => alpha(color) === 255;
   const detachedDivider = (element: Element, pseudo: CSSStyleDeclaration, bounds: DOMRect) => {
+    const effects = (style: CSSStyleDeclaration) =>
+      ["transform", "translate", "rotate", "scale", "offset-path", "perspective", "filter"]
+        .some((property) => {
+          const value = style.getPropertyValue(property);
+          return value !== "" && value !== "none";
+        });
     if (!(element instanceof HTMLElement) || pseudo.content !== '""' || pseudo.position !== "absolute" ||
-      pseudo.transform !== "none" || pseudo.boxShadow !== "none" || pseudo.outlineStyle !== "none" ||
-      (pseudo.filter || "none") !== "none" || (pseudo.textShadow || "none") !== "none" ||
+      effects(pseudo) || pseudo.boxShadow !== "none" || pseudo.outlineStyle !== "none" ||
+      (pseudo.textShadow || "none") !== "none" ||
       pseudo.borderImageOutset.split(/\s+/).some((value) => parseFloat(value) > 0)) return false;
     const style = getComputedStyle(element);
     if (style.position === "static") return false;
     for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) {
-      if (getComputedStyle(ancestor).transform !== "none") return false;
+      if (effects(getComputedStyle(ancestor))) return false;
     }
     const px = (value: string) => /^-?(?:\d+\.?\d*|\.\d+)px$/.test(value) ? parseFloat(value) : null;
     const [left, top, width, height, marginLeft, marginTop] =
