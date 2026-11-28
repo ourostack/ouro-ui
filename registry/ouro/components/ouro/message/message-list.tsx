@@ -3280,7 +3280,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
           return;
       }
       event.preventDefault();
-      if (goal !== undefined) move(goal);
+      if (goal !== undefined) {
+        move(goal);
+        // The reserve exists to keep the jump pill off the newest message, not to keep the pill up once a key has reached it.
+        if (goal === list.at(-1) && boxOf(goal).bottom <= view.bottom - footHeightRef.current) {
+          setJumpRoom(false);
+          setShowJump(false);
+        }
+      }
     };
     const tabKey = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Tab") return;
