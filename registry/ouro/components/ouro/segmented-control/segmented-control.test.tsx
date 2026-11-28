@@ -192,6 +192,23 @@ describe("SegmentedControl", () => {
     expect(onValueChange).not.toHaveBeenCalled();
   });
 
+  it("does not check a segment focused after focus leaves the group", async () => {
+    const onValueChange = vi.fn();
+    const { host, segments } = await render(
+      <>
+        <SegmentedControl label="View" items={items} value="list" onValueChange={onValueChange} />
+        <button>After</button>
+      </>,
+    );
+    segments[0]!.focus();
+    await userEvent.keyboard("{ArrowUp}");
+    host.querySelector("button:not([data-ouro-segment])")!.focus();
+    segments[1]!.focus();
+    expect(document.activeElement).toBe(segments[1]);
+    expect(segments[0]!.getAttribute("aria-checked")).toBe("true");
+    expect(onValueChange).not.toHaveBeenCalled();
+  });
+
   it("reports a pointer press once after an arrow key that moved nowhere", async () => {
     const onValueChange = vi.fn();
     // Controlled, with the app not yet updating value, so each report shows.
@@ -668,6 +685,11 @@ describe("SegmentedControl", () => {
     const props = { label: "View", items, value: "table" } as SegmentedControlProps;
     const { thumb } = await render(<SegmentedControl {...props} />);
     expect(getComputedStyle(thumb).opacity).toBe("0");
+  });
+
+  it("shows the thumb when an item is checked", async () => {
+    const { thumb } = await render(<SegmentedControl label="View" items={items} defaultValue="grid" />);
+    expect(getComputedStyle(thumb).opacity).toBe("1");
   });
 
   it("disables one segment, or the whole control", async () => {
