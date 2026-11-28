@@ -373,10 +373,19 @@ test("Ouro Feel's probe counts late frames against the refresh it measures, as a
     await page.setContent(`<div id="list" style="height:200px;overflow:auto">${Array.from({ length: 20 }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}</div>`);
     await page.addScriptTag({ content: probe });
     const [few, many] = await page.evaluate(async () => {
-      const { ouroFeel, performance } = globalThis;
-      const busy = (ms) => {
-        for (const end = performance.now() + ms; performance.now() < end; );
-      };
+      const globals = globalThis;
+      const { ouroFeel } = globals;
+      // The frames begin at a clock the test keeps: 16 ms apart, and 250 ms after one the page holds up. Real frames on a host
+      // under load run at any pace, so one real refresh could be as long as the hold and leave nothing late.
+      const realFrame = globals.requestAnimationFrame.bind(globals);
+      let now = 1000;
+      let hold = 0;
+      globals.requestAnimationFrame = (callback) =>
+        realFrame(() => {
+          now += 16 + hold;
+          hold = 0;
+          callback(now);
+        });
       // Too few frames to tell the refresh: no late frames are judged.
       ouroFeel.watch({ case: "few", scroller: "#list", rows: ".row" });
       for (let frame = 0; frame < 5; frame++) await ouroFeel.painted();
@@ -384,14 +393,15 @@ test("Ouro Feel's probe counts late frames against the refresh it measures, as a
       // Forty frames, two of which the page holds up for 250 ms: late at any refresh up to 166 ms.
       ouroFeel.watch({ case: "many", scroller: "#list", rows: ".row" });
       for (let frame = 0; frame < 40; frame++) {
-        if (frame === 20 || frame === 30) busy(250);
+        if (frame === 20 || frame === 30) hold = 250;
         await ouroFeel.painted();
       }
       return [few, ouroFeel.stop(true).measures];
     });
     assert.equal(few.lateFrames, undefined);
     assert.ok(few.longFrames >= 0);
-    assert.ok(many.refreshMs > 0, `refresh ${many.refreshMs} ms`);
+    assert.equal(many.refreshMs, 16);
+    assert.equal(many.lateFrames, 2);
     assert.ok(many.lateFrames >= 2, `${many.lateFrames} late frames`);
     assert.ok(many.longFrames >= 2, `${many.longFrames} long frames`);
     assert.ok(many.over16Share > 0 && many.over16Share <= 1);
@@ -534,32 +544,48 @@ test("Ouro Feel's probe leaves out a wheel event no frame began after, as a chat
   }
 });
 
-test("Ouro Feel's probe counts a wheel event's frames from the first frame that began after it, as a chat app's frame meter does", async () => {
-  const probe = stripTypeScriptTypes(readFileSync(new globalThis.URL("../feel/probe/probe.ts", import.meta.url), "utf8"));
-  const browser = await chromium.launch();
-  try {
-    const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
-    await page.setContent(`<div id="list" style="height:400px;overflow:auto">${Array.from({ length: 60 }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}</div>`);
-    await page.addScriptTag({ content: probe });
-    const measures = await page.evaluate(async () => {
-      const { document, ouroFeel, requestAnimationFrame, WheelEvent } = globalThis;
-      const list = document.getElementById("list");
-      ouroFeel.watch({ case: "wheel in a frame", scroller: list, rows: ".row" });
-      for (let frame = 0; frame < 3; frame++) await ouroFeel.painted();
-      // A wheel down the list after this frame began, so the next frame is the first after it, and that frame moves the list.
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      list.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, bubbles: true }));
-      await ouroFeel.painted();
-      list.scrollTop += 100;
-      for (let frame = 0; frame < 3; frame++) await ouroFeel.painted();
-      return ouroFeel.stop(true).measures;
-    });
-    assert.equal(measures.inputNeverMoved, 0);
-    assert.equal(measures.inputToMotionMaxFrames, 1);
-  } finally {
-    await browser.close();
-  }
-});
+/**
+ * A wheel that came just after one frame began, and the list moving once that frame's sample has run, as a page does. The
+ * wheel carries its own time, a moment after that frame's, so no host's pace can put a frame that began before it after it; the
+ * next frame is the first that began after the wheel. The list moves in the same task as the wheel, which is just after a sample,
+ * so no frame and no late sample sees the list before it moves. `late` lets that next frame be sampled first, so the move
+ * is seen one frame later.
+ */
+async function wheelThenMove(page, late) {
+  return page.evaluate(async (late) => {
+    const { document, ouroFeel, requestAnimationFrame, WheelEvent } = globalThis;
+    const list = document.getElementById("list");
+    ouroFeel.watch({ case: "wheel in a frame", scroller: list, rows: ".row" });
+    for (let frame = 0; frame < 3; frame++) await ouroFeel.painted();
+    const began = await new Promise((resolve) => requestAnimationFrame(resolve));
+    // This frame's sample, which the probe posted as its own frame began, runs before the list moves.
+    await ouroFeel.painted();
+    const wheel = new WheelEvent("wheel", { deltaY: 100, bubbles: true });
+    Object.defineProperty(wheel, "timeStamp", { value: began + 0.001 });
+    list.dispatchEvent(wheel);
+    if (late) await ouroFeel.painted();
+    list.scrollTop += 100;
+    for (let frame = 0; frame < 3; frame++) await ouroFeel.painted();
+    return { measures: ouroFeel.stop(true).measures };
+  }, late);
+}
+
+for (const [late, frames] of [[false, 1], [true, 2]]) {
+  test(`Ouro Feel's probe counts a wheel event's frames from the first frame that began after it, ${late ? "when the list moves a frame later" : "when the next frame moves the list"}, as a chat app's frame meter does`, async () => {
+    const probe = stripTypeScriptTypes(readFileSync(new globalThis.URL("../feel/probe/probe.ts", import.meta.url), "utf8"));
+    const browser = await chromium.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
+      await page.setContent(`<div id="list" style="height:400px;overflow:auto">${Array.from({ length: 60 }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}</div>`);
+      await page.addScriptTag({ content: probe });
+      const { measures } = await wheelThenMove(page, late);
+      assert.equal(measures.inputNeverMoved, 0);
+      assert.equal(measures.inputToMotionMaxFrames, frames);
+    } finally {
+      await browser.close();
+    }
+  });
+}
 
 test("Ouro Feel's probe times a wheel event dispatched after the frame it came before, to that frame's move, as a chat app's frame meter does", async () => {
   const probe = stripTypeScriptTypes(readFileSync(new globalThis.URL("../feel/probe/probe.ts", import.meta.url), "utf8"));
