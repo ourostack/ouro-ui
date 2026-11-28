@@ -311,7 +311,14 @@ function squirclePath(insets?: Insets, zeroFallback = false): string[] {
     if (i === 1 || i === 3) full.reverse();
     if (i === 1 || i === 3) placed.reverse();
     const rel = (p: [number, number], from: [number, number]) => `${n(p[0] - from[0], k, "x")} ${n(p[1] - from[1], k, "y")}`;
-    const segments = [0, 3].map((s) => `curve by ${rel(placed[s + 3]!, placed[s]!)} with ${rel(placed[s + 1]!, placed[s]!)} / ${rel(placed[s + 2]!, placed[s]!)}`);
+    const midpoint = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const segments = [0, 3].flatMap(s => {
+      const a = placed[s]!, b = placed[s + 1]!, c = placed[s + 2]!, d = placed[s + 3]!;
+      if (!insets) return [[a, b, c, d]];
+      const ab = midpoint(a, b), bc = midpoint(b, c), cd = midpoint(c, d);
+      const abc = midpoint(ab, bc), bcd = midpoint(bc, cd), centre = midpoint(abc, bcd);
+      return [[a, ab, abc, centre], [centre, bcd, cd, d]];
+    }).map(([a, b, c, d]) => `curve by ${rel(d!, a!)} with ${rel(b!, a!)} / ${rel(c!, a!)}`);
     if (insets) {
       segments.unshift(`line by ${rel(placed[0]!, full[0]!)}`);
       segments.push(`line by ${rel(full[6]!, placed[6]!)}`);
