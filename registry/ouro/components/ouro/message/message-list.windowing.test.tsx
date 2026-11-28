@@ -1988,7 +1988,10 @@ describe("MessageList windowing", () => {
     expect(older()).toBe(0);
     for (let chunk = 0; chunk < 2; chunk++) {
       const before = older();
-      flushSync(() => frames.step());
+      flushSync(() => {
+        frames.step();
+        frames.step();
+      });
       expect(older()).toBe(before);
       await expect.poll(older).toBeGreaterThan(before);
       expect(older() - before).toBeLessThanOrEqual(OLDER_CHUNK);
@@ -1996,6 +1999,25 @@ describe("MessageList windowing", () => {
     frames.release();
     await settle(scroller);
     expectBand(scroller, [199]);
+  });
+
+  it("cancels the waiting older-row task when the list unmounts", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const scheduled = vi.spyOn(window, "setTimeout");
+    const cleared = vi.spyOn(window, "clearTimeout");
+    flushSync(() => frames.step());
+    expect(scheduled).toHaveBeenCalledTimes(1);
+    const task = scheduled.mock.results[0]!.value;
+    flushSync(() => root.unmount());
+    roots.splice(roots.indexOf(root), 1);
+    expect(cleared).toHaveBeenCalledWith(task);
+    frames.release();
   });
 
   it("commits at most twice a frame as a page of older messages draws in after it lands", async () => {
