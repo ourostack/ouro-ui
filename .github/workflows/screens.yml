@@ -6,11 +6,15 @@ on:
         description: Run the component mutation preflight instead of the screen proof
         type: boolean
         default: false
+      test_only:
+        description: Run the component tests without the screen proof
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
   screen-diagnostic:
-    if: ${{ !inputs.mutation }}
+    if: ${{ !inputs.mutation && !inputs.test_only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     container:

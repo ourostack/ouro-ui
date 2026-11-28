@@ -53,19 +53,21 @@ export function Journey() {
           <div className="px-4 pt-4">
             <Heading level={2}>Agent settings</Heading>
           </div>
-          <div data-testid="settings-scroll" className="overflow-y-auto p-4 pb-12" style={{ maxHeight: "19rem", scrollPaddingBlockStart: "1rem", scrollPaddingBlockEnd: "3rem" }}>
+          <div className="p-4">
             <AgentChange change={change} onDismiss={() => {
               setChange(null);
               setOpen(false);
               requestAnimationFrame(() => message.current?.focus());
             }}>
-              <div className="grid gap-4">
-                <Switch className={settingLayout} label="Suggestions" description="Suggest next steps as you work." defaultChecked />
-                <Switch className={settingLayout} label="Saved context" description="Remember useful details between tasks." defaultChecked />
-                <Switch className={settingLayout} label="Search" description="Include your conversations in search." defaultChecked />
-                <AgentChangeTarget name="task-alerts" before={false} after={enabled} className="p-3">
-                  {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify me when a task finishes." checked={value} onCheckedChange={setEnabled} />}
-                </AgentChangeTarget>
+              <div data-testid="settings-scroll" className="overflow-y-auto pb-8" style={{ maxHeight: "14rem", scrollPaddingBlockEnd: "2rem" }}>
+                <div className="grid gap-4">
+                  <Switch className={settingLayout} label="Suggestions" description="Suggest next steps as you work." defaultChecked />
+                  <Switch className={settingLayout} label="Saved context" description="Remember useful details between tasks." defaultChecked />
+                  <Switch className={settingLayout} label="Search" description="Include your conversations in search." defaultChecked />
+                  <AgentChangeTarget name="task-alerts" before={false} after={enabled} className="p-3">
+                    {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify me when a task finishes." checked={value} onCheckedChange={setEnabled} />}
+                  </AgentChangeTarget>
+                </div>
               </div>
             </AgentChange>
           </div>

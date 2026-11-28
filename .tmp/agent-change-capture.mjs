@@ -94,18 +94,30 @@ try {
           return label?.textContent?.trim() === "Task alerts";
         });
         if (!pane || !scroller || !dismiss || !receipt || !control) throw new Error("The pane, receipt, or setting is missing");
+        const paneBounds = pane.getBoundingClientRect();
         const viewport = scroller.getBoundingClientRect();
         const line = receipt.getBoundingClientRect();
         const target = control.getBoundingClientRect();
+        const clippedRows = [...pane.querySelectorAll('[role="switch"]')].flatMap((switchControl) => {
+          const row = switchControl.closest('[data-ouro="switch"]');
+          const label = document.getElementById(switchControl.getAttribute("aria-labelledby") ?? "");
+          if (!row || !label) throw new Error("The setting has no row or label");
+          const bounds = row.getBoundingClientRect();
+          const visibleTop = Math.max(bounds.top, viewport.top);
+          const visibleBottom = Math.min(bounds.bottom, viewport.bottom);
+          return visibleTop < line.bottom - 1 && visibleBottom > line.bottom + 1 ? [label.textContent] : [];
+        });
         return {
           scrollTop: scroller.scrollTop,
-          receiptVisible: line.top >= viewport.top && line.bottom <= viewport.bottom,
-          targetVisible: target.top >= line.bottom && target.bottom <= viewport.bottom,
+          receiptVisible: line.top >= paneBounds.top && line.bottom <= paneBounds.bottom,
+          targetVisible: target.top >= viewport.top && target.top >= line.bottom && target.bottom <= viewport.bottom,
           focusStayed: document.activeElement?.getAttribute("placeholder") === "Ask your agent",
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          clippedRows,
         };
       });
       assert.ok(measured.scrollTop > 0 && measured.receiptVisible && measured.targetVisible && measured.focusStayed && measured.overflow <= 1, JSON.stringify(measured));
+      assert.deepEqual(measured.clippedRows, [], JSON.stringify(measured));
       measurements.push({ label, theme, ...measured });
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-open.png` });
       await dismiss.click();
