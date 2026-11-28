@@ -19,7 +19,7 @@ test("a person turns on a proposed person-only setting", async ({ page }) => {
   await openStory(page, "feedback-agentchange--proposed");
   const receipt = page.locator('[data-ouro="agent-change"]');
   const setting = page.getByRole("switch", { name: "Send messages for me" });
-  await expect(receipt.getByText("Only you can let your agent send messages for you.")).toBeVisible();
+  await expect(receipt.getByText("Only you can allow messages to be sent for you.")).toBeVisible();
   await expect(setting).not.toBeChecked();
   await setting.click();
   await expect(setting).toBeChecked();

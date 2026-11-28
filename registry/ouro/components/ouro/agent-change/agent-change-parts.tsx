@@ -9,7 +9,7 @@ import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 export type AgentChangeReceipt = {
   /** What changed, such as "Turned on agent chat"; for a proposal, the setting's name. */
   summary: string;
-  /** Who made a completed change, such as "Your agent". */
+  /** Who made or proposed the change, such as "Your agent". */
   by: string;
   /**
    * A distinct id for each change, including consecutive changes with the same summary.
@@ -25,7 +25,7 @@ export type AgentChangeReceipt = {
   | {
       /** An agent may propose a person-only setting, but must not turn it on itself. */
       kind: "proposed";
-      /** Why the person may want to turn it on, including who proposed it. */
+      /** Why the person must act; `by` names who proposed it. */
       reason: string;
       /** The line and announcement after the person acts, for another language or setting. @default "Turned on by you · <summary>" */
       acceptedSummary?: string | undefined;
@@ -86,7 +86,7 @@ export interface AgentChangeTargetProps<Value> {
  * </AgentChange>
  *
  * @example
- * <AgentChange change={{ kind: "proposed", summary: "Send messages for me", by: "Your agent", reason: "Only you can let your agent send messages for you." }} onDismiss={dismiss}>
+ * <AgentChange change={{ kind: "proposed", summary: "Send messages for me", by: "Your agent", reason: "Only you can allow messages to be sent for you." }} onDismiss={dismiss}>
  *   <AgentChangeTarget name="send" before={false} after={sending}>
  *     {(value, personChanged) => <Switch label="Send messages for me" checked={value} onCheckedChange={(next) => { setSending(next); personChanged(next); }} />}
  *   </AgentChangeTarget>

@@ -8,6 +8,7 @@ import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { useFocusHandoff } from "@/registry/ouro/lib/ouro/focus-handoff";
+import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 
@@ -54,15 +55,29 @@ interface ReceiptLineProps {
   undoLabel: string;
   message: AgentChangeOwnProps["message"];
   onClose: AgentChangeOwnProps["onClose"];
+  receiptRef: Ref<HTMLDivElement>;
 }
 
 interface ScrollQueue {
   token: object;
+  receipt: HTMLDivElement;
   pending: Map<HTMLElement, () => void>;
   scrolled: Set<HTMLElement>;
   completed: Set<HTMLElement>;
   current: HTMLElement | null;
   reduced: boolean;
+}
+
+function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
+  const previous = target.style.scrollMarginBlockStart;
+  const margin = getComputedStyle(target).scrollMarginBlockStart;
+  // The sticky receipt covers part of the scrollport even when the target is "in view".
+  target.style.scrollMarginBlockStart = `max(${margin}, ${queue.receipt.offsetHeight}px)`;
+  try {
+    target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: queue.reduced ? "instant" : "smooth" });
+  } finally {
+    target.style.scrollMarginBlockStart = previous;
+  }
 }
 
 function scrollNext(queue: ScrollQueue): void {
@@ -72,17 +87,18 @@ function scrollNext(queue: ScrollQueue): void {
   const [target, start] = next;
   if (!queue.scrolled.has(target)) {
     queue.scrolled.add(target);
-    target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: queue.reduced ? "instant" : "smooth" });
+    scrollTarget(queue, target);
   }
   start();
 }
 
-function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel, undoLabel, message, onClose }: ReceiptLineProps): JSX.Element {
+function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel, undoLabel, message, onClose, receiptRef }: ReceiptLineProps): JSX.Element {
   const handoff = useFocusHandoff<HTMLDivElement>();
+  const ref = useMergedRef(receiptRef, handoff);
   const announced = useRef<{ token: object; accepted: boolean } | null>(null);
   const proposed = change.kind === "proposed";
   const text = proposed && typeof change.reason === "string" ? (accepted ? change.acceptedSummary ?? "Turned on by you" : change.reason) : change.summary;
-  const detail = proposed ? (accepted && change.acceptedSummary === undefined ? change.summary : null) : change.by;
+  const detail = proposed && accepted ? (change.acceptedSummary === undefined ? change.summary : null) : change.by;
   const announcement = detail === null ? text : `${text} · ${detail}`;
   useDevWarnings(
     "AgentChange",
@@ -99,7 +115,7 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
     return announce(announcement, { onWrite: () => { announced.current = { token, accepted }; } });
   }, [accepted, announcement, token]);
   return (
-    <div ref={handoff} className="sticky top-0 z-10 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-background text-sm text-foreground">
+    <div ref={ref} className="sticky top-0 z-10 flex min-h-ouro-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-background text-sm text-foreground">
       <span className="min-w-0 [overflow-wrap:anywhere]">
         {text}{detail !== null && <> <span className="text-muted-foreground">· {detail}</span></>}
       </span>
@@ -119,8 +135,8 @@ function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel,
  * Declare an ordinary setting as an Ouro Action with `consent: "write"`; after it succeeds,
  * open the pane and supply the receipt. For a setting only the person may turn on, declare
  * turning it on as `person-only` and turning it off as `write`. Pass `kind: "proposed"` and
- * a `reason` that names who proposed it. When the person turns it on, update `after` and call
- * the target's `personChanged` callback with that value from the control's own change handler.
+ * a `reason` for the person's action; `by` names who proposed it. When the person turns it on,
+ * update `after` and call the target's `personChanged` callback with that value from the control's own change handler.
  *
  * Pass `targets` to name the changed rows, and a distinct `id` for each otherwise identical
  * receipt. Without `targets`, changed mode picks unequal values using `Object.is`, and
@@ -156,6 +172,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     : JSON.stringify(change.id === undefined ? ["details", change.kind, change.summary, change.by, change.reason, change.targets ?? null] : ["id", change.id]);
   const token = useMemo(() => identity === null ? null : {}, [identity]);
   const [acceptedToken, setAcceptedToken] = useState<object | null>(null);
+  const receiptRef = useRef<HTMLDivElement>(null);
   const accept = useCallback((current: object) => setAcceptedToken(current), []);
   const invalidated = useRef<object | null>(null);
   const invalidate = useCallback((current: object) => {
@@ -166,13 +183,13 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   const queue = useRef<ScrollQueue | null>(null);
   const registerTarget = useCallback((target: HTMLElement, current: object, reduce: boolean, start: () => void) => {
     if (queue.current?.token !== current) {
-      queue.current = { token: current, pending: new Map(), scrolled: new Set(), completed: new Set(), current: null, reduced: reduce };
+      queue.current = { token: current, receipt: receiptRef.current!, pending: new Map(), scrolled: new Set(), completed: new Set(), current: null, reduced: reduce };
     }
     const state = queue.current;
     state.reduced = reduce;
     if (state.completed.has(target)) return () => {};
     if (reduce && state.scrolled.has(target) && (state.current === null || state.current === target)) {
-      target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      scrollTarget(state, target);
     }
     state.pending.set(target, start);
     if (state.current === null) scrollNext(state);
@@ -204,7 +221,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     <AgentChangeScope change={change} token={token} reduced={reduced} registerTarget={registerTarget} completeTarget={completeTarget} accept={accept} invalidate={invalidate}>
       <div {...rest} ref={ref} data-ouro="agent-change" className={cn("grid min-w-0 gap-3", className)}>
         {change !== null && token !== null && onDismiss !== undefined && (
-          <ReceiptLine change={change} token={token} accepted={acceptedToken === token} onDismiss={onDismiss} onUndo={onUndo} dismissLabel={dismissLabel} undoLabel={undoLabel} message={message} onClose={onClose} />
+          <ReceiptLine change={change} token={token} accepted={acceptedToken === token} onDismiss={onDismiss} onUndo={onUndo} dismissLabel={dismissLabel} undoLabel={undoLabel} message={message} onClose={onClose} receiptRef={receiptRef} />
         )}
         {children}
       </div>

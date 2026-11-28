@@ -16,7 +16,7 @@ const proposed: AgentChangeReceipt = {
   kind: "proposed",
   summary: "Send messages for me",
   by: "Your agent",
-  reason: "Only you can let your agent send messages for you.",
+  reason: "Only you can allow messages to be sent for you.",
   targets: ["agent-chat"],
 };
 
