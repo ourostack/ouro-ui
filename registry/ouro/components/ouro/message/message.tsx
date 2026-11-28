@@ -1190,7 +1190,7 @@ export function Message(props: MessageProps): JSX.Element {
             data-ouro-message-time-tooltip=""
             className={cn(
               "pointer-events-none absolute z-10 rounded-ouro-md bg-foreground px-2 py-1 text-xs leading-4 whitespace-nowrap text-background tabular-nums",
-              keyed ? "block" : "hidden",
+              !keyed && "hidden",
               end ? "end-0" : "start-0",
               hasBar && beside === undefined ? "top-full mt-1.5" : "bottom-full mb-1.5",
             )}
