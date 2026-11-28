@@ -687,6 +687,15 @@ describe("SegmentedControl", () => {
     expect(getComputedStyle(thumb).opacity).toBe("0");
   });
 
+  it("tabs to the first enabled segment when no item has the value", async () => {
+    const choices = [{ ...items[0]!, disabled: true }, items[1]!, items[2]!];
+    const { segments } = await render(<SegmentedControl label="View" items={choices} value="table" />);
+    expect(segments.map((segment) => segment.tabIndex)).toEqual([-1, 0, -1]);
+    expect(segments.every((segment) => segment.getAttribute("aria-checked") === "false")).toBe(true);
+    await pressTab();
+    expect(document.activeElement).toBe(segments[1]);
+  });
+
   it("shows the thumb when an item is checked", async () => {
     const { thumb } = await render(<SegmentedControl label="View" items={items} defaultValue="grid" />);
     expect(getComputedStyle(thumb).opacity).toBe("1");
