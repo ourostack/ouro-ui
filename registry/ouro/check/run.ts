@@ -1197,31 +1197,28 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     await page.screenshot({ path: join(out, "sheets/shots", file), type: "jpeg", quality: 70, scale: "css" });
     // Pressed in a context of its own, so what a press saves (a theme, a dismissed banner) reaches no other page.
     // Only on a page with a control listed for pressing: pressing is opt-in.
-    let pressed = 0;
+    // The press, the motion and the walk each run in a context of their own, so they run side by side.
     const listed = measured && !failed && inpAt === `${width}x${height} ${theme}` && ((await page.evaluate(anyListed(config.press ?? [], config.pressAll === true)).catch(refused)) as boolean);
-    if (listed) {
-      const own = await contextFor(width, height, theme);
-      const tab = await own.newPage();
-      await reach(tab, target);
-      pressed = await press(tab, target, width, height, theme);
-      await own.close();
-      const moving = await contextFor(width, height, theme, "no-preference");
-      const stage = await moving.newPage();
-      await reach(stage, target);
-      pressed += await transit(stage, target, width, height, theme);
-      await moving.close();
-    }
-    let walked = 0;
+    const apart = async <T>(motion: "reduce" | "no-preference", work: (tab: Page) => Promise<T>) => {
+      const own = await contextFor(width, height, theme, motion);
+      try {
+        const tab = await own.newPage();
+        await reach(tab, target);
+        return await work(tab);
+      } finally {
+        await own.close();
+      }
+    };
+    const [pressed, moved, walked] = await Promise.all([
+      listed ? apart("reduce", (tab) => press(tab, target, width, height, theme)) : 0,
+      listed ? apart("no-preference", (tab) => transit(tab, target, width, height, theme)) : 0,
+      measured && !failed && config.walk !== false && inpAt === `${width}x${height} ${theme}`
+        ? apart("no-preference", (tab) => walk(tab, target, width, height, theme))
+        : 0,
+    ]);
     // On the page as checked, after its picture: what a press opens there is judged, then put away.
-    if (measured && !failed && config.walk !== false && panelsAt === `${width}x${height} ${theme}` && panelsAt !== inpAt) walked += await openPanels(page, target, width, height, theme);
-    if (measured && !failed && config.walk !== false && inpAt === `${width}x${height} ${theme}`) {
-      const own = await contextFor(width, height, theme, "no-preference");
-      const tab = await own.newPage();
-      await reach(tab, target);
-      walked += await walk(tab, target, width, height, theme);
-      await own.close();
-    }
-    const count = issues.length + pressed + walked;
+    const opened = measured && !failed && config.walk !== false && panelsAt === `${width}x${height} ${theme}` && panelsAt !== inpAt ? await openPanels(page, target, width, height, theme) : 0;
+    const count = issues.length + pressed + moved + walked + opened;
     log(`${count ? "✗" : "✓"} ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}${count ? `: ${count}` : ""}`);
     shots.push({ site: target.site, page: target.page, file, width, height, theme, count, ready, elements, rules: rulesRun });
   };
