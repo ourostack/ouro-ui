@@ -411,6 +411,23 @@ describe("Lightbox fit", () => {
     expect(onCorner(dialog)).toEqual({ right: true, top: true });
   });
 
+  it.skipIf(!CSS.supports("(anchor-scope: --ouro-lightbox-viewport) and (position-anchor: --ouro-lightbox-viewport) and (top: anchor(--ouro-lightbox-picture top)) and (inset-inline-end: calc(anchor(end) + (anchor-size(width) - anchor-size(--ouro-lightbox-picture width)) / 2 + 12px))"))(
+    "keeps the controls on a picture as it grows within a frame",
+    async () => {
+      const host = await render(true);
+      await userEvent.click(thumbnail(host));
+      await settled();
+      const dialog = popup()!;
+      const img = dialog.querySelector<HTMLImageElement>("[data-ouro-lightbox-figure] > img")!;
+      const width = parseFloat(img.style.width);
+      expect(width).toBeGreaterThan(16);
+      img.style.width = `${width - 16}px`;
+      await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
+      img.style.width = `${width}px`;
+      expect(onCorner(dialog)).toEqual({ right: true, top: true });
+    },
+  );
+
   it.each(["ltr", "rtl"])("keeps the controls centered when a resized picture moves back into its slide, %s", async (direction) => {
     document.documentElement.dir = direction;
     try {
