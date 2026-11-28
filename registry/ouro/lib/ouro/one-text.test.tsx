@@ -12,6 +12,10 @@ describe("oneText", () => {
     expect(oneText(withElement)).toBe(withElement);
     const withNull = ["a", null, "c"];
     expect(oneText(withNull)).toBe(withNull);
+    const withFalse = ["Notes", false];
+    expect(oneText(withFalse)).toBe(withFalse);
+    const withUndefined = ["Notes", undefined];
+    expect(oneText(withUndefined)).toBe(withUndefined);
   });
 
   it("hands back a single string or element as it is", () => {
