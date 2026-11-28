@@ -24,7 +24,7 @@ export default function AgentChangeDemo(): JSX.Element {
       <AgentChange change={change} onDismiss={() => setChange(null)}>
         <div className="grid gap-3">
           <AgentChangeTarget name="agent-chat" before={false} after={enabled} className="p-3">
-            {(value) => <Switch label="Agent chat" description="Let your agent help in conversations." checked={value} onCheckedChange={setEnabled} />}
+            {(value) => <Switch label="Agent chat" description="Let your agent help with chat." checked={value} onCheckedChange={setEnabled} />}
           </AgentChangeTarget>
           <div className="px-3">
             <Switch label="Updates" description="Hear when your agent finishes." defaultChecked />

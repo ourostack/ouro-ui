@@ -56,6 +56,22 @@ interface ReceiptLineProps {
   onClose: AgentChangeOwnProps["onClose"];
 }
 
+interface ScrollQueue {
+  token: object;
+  pending: Set<HTMLElement>;
+  scrolled: Set<HTMLElement>;
+  current: HTMLElement | null;
+  reduced: boolean;
+}
+
+function scrollNext(queue: ScrollQueue): void {
+  const target = queue.pending.values().next().value;
+  queue.current = target ?? null;
+  if (target === undefined || queue.scrolled.has(target)) return;
+  queue.scrolled.add(target);
+  target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: queue.reduced ? "instant" : "smooth" });
+}
+
 function ReceiptLine({ change, token, accepted, onDismiss, onUndo, dismissLabel, undoLabel, message, onClose }: ReceiptLineProps): JSX.Element {
   const handoff = useFocusHandoff<HTMLDivElement>();
   const announced = useRef<{ token: object; accepted: boolean } | null>(null);
@@ -128,11 +144,29 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   const token = useMemo(() => identity === null ? null : {}, [identity]);
   const [acceptedToken, setAcceptedToken] = useState<object | null>(null);
   const accept = useCallback((current: object) => setAcceptedToken(current), []);
-  const scrolled = useRef<object | null>(null);
-  const scrollTarget = useCallback((target: HTMLElement, current: object, reduce: boolean) => {
-    if (scrolled.current === current) return;
-    scrolled.current = current;
-    target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reduce ? "instant" : "smooth" });
+  const queue = useRef<ScrollQueue | null>(null);
+  const registerTarget = useCallback((target: HTMLElement, current: object, reduce: boolean) => {
+    if (queue.current?.token !== current) {
+      queue.current = { token: current, pending: new Set(), scrolled: new Set(), current: null, reduced: reduce };
+    }
+    const state = queue.current;
+    state.pending.add(target);
+    if (state.current === null) scrollNext(state);
+    return () => {
+      if (queue.current !== state) return;
+      state.pending.delete(target);
+      if (state.current !== target) return;
+      state.current = null;
+      queueMicrotask(() => {
+        if (queue.current === state && state.current === null) scrollNext(state);
+      });
+    };
+  }, []);
+  const completeTarget = useCallback((target: HTMLElement, current: object) => {
+    const state = queue.current;
+    if (state?.token !== current || !state.pending.delete(target) || state.current !== target) return;
+    state.current = null;
+    scrollNext(state);
   }, []);
 
   if (change !== null && onDismiss === undefined) {
@@ -142,7 +176,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     devThrow("AgentChange", "a proposed change needs a reason", process.env.NODE_ENV !== "production" ? 'change={{ kind: "proposed", summary: "...", by: "...", reason: "..." }}' : "");
   }
   return (
-    <AgentChangeScope change={change} token={token} reduced={reduced} scrollTarget={scrollTarget} accept={accept}>
+    <AgentChangeScope change={change} token={token} reduced={reduced} registerTarget={registerTarget} completeTarget={completeTarget} accept={accept}>
       <div {...rest} ref={ref} data-ouro="agent-change" className={cn("grid min-w-0 gap-3", className)}>
         {change !== null && token !== null && onDismiss !== undefined && (
           <ReceiptLine change={change} token={token} accepted={acceptedToken === token} onDismiss={onDismiss} onUndo={onUndo} dismissLabel={dismissLabel} undoLabel={undoLabel} message={message} onClose={onClose} />

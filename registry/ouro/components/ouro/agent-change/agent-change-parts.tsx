@@ -42,7 +42,8 @@ interface ChangeContext {
   change: AgentChangeReceipt | null;
   token: object | null;
   reduced: boolean;
-  scrollTarget: (target: HTMLElement, token: object, reduced: boolean) => void;
+  registerTarget: (target: HTMLElement, token: object, reduced: boolean) => () => void;
+  completeTarget: (target: HTMLElement, token: object) => void;
   accept: (token: object) => void;
 }
 
@@ -94,11 +95,12 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
     className,
     process.env.NODE_ENV !== "production" ? "style the setting through its own props; className is for layout" : "",
   );
-  const { change, token, reduced, scrollTarget, accept } = context;
+  const { change, token, reduced, registerTarget, completeTarget, accept } = context;
   const proposed = change?.kind === "proposed";
   const active = token !== null && change !== null && (change.targets === undefined ? proposed || !Object.is(before, after) : change.targets.includes(name));
   const activeToken = active ? token : null;
   const target = useRef<HTMLDivElement>(null);
+  const highlight = useRef<HTMLDivElement>(null);
   const [revealed, setRevealed] = useState<object | null>(null);
   const [fading, setFading] = useState<object | null>(null);
   const [snapshot, setSnapshot] = useState({ token: activeToken, value: after, edited: false });
@@ -114,29 +116,45 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
     if (activeToken === null || element === null) return;
     let firstFrame = 0;
     let secondFrame = 0;
+    let thirdFrame = 0;
+    let fourthFrame = 0;
     let seen = false;
     let disposed = false;
     const observer = new IntersectionObserver((entries) => {
       if (disposed || seen || !entries.some((entry) => entry.target === element && entry.isIntersecting)) return;
       seen = true;
       observer.disconnect();
-      if (proposed) return;
+      if (proposed) {
+        completeTarget(element, activeToken);
+        return;
+      }
       firstFrame = requestAnimationFrame(() => {
         secondFrame = requestAnimationFrame(() => {
           setRevealed(activeToken);
           setFading(activeToken);
+          thirdFrame = requestAnimationFrame(() => {
+            fourthFrame = requestAnimationFrame(() => {
+              const animations = highlight.current?.getAnimations() ?? [];
+              void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+                if (!disposed) completeTarget(element, activeToken);
+              });
+            });
+          });
         });
       });
     });
     observer.observe(element);
-    scrollTarget(element, activeToken, reduced);
+    const unregister = registerTarget(element, activeToken, reduced);
     return () => {
       disposed = true;
       observer.disconnect();
       cancelAnimationFrame(firstFrame);
       cancelAnimationFrame(secondFrame);
+      cancelAnimationFrame(thirdFrame);
+      cancelAnimationFrame(fourthFrame);
+      unregister();
     };
-  }, [activeToken, proposed, reduced, scrollTarget]);
+  }, [activeToken, completeTarget, proposed, reduced, registerTarget]);
 
   useEffect(() => {
     if (proposed && activeToken !== null && edited) {
@@ -147,9 +165,10 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
 
   const value = activeToken !== null && !edited && (proposed || (!reduced && revealed !== activeToken)) ? before : after;
   return (
-    <div ref={target} data-ouro-part="target" className={cn("relative min-w-0", className)}>
+    <div ref={target} className={cn("relative min-w-0", className)}>
       {activeToken !== null && (
         <div
+          ref={highlight}
           aria-hidden="true"
           data-ouro-part="highlight"
           data-ending-style={fading === activeToken || (proposed && edited) ? "" : undefined}

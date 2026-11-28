@@ -177,9 +177,35 @@ describe("AgentChange", () => {
     await act(() => observers[0]!.reveal());
     await expect.poll(() => view.host.querySelector('[data-testid="one"]')!.textContent).toBe("2");
     expect(view.host.querySelector('[data-testid="two"]')!.textContent).toBe("quiet");
+    await expect.poll(() => vi.mocked(Element.prototype.scrollIntoView).mock.calls.length).toBe(2);
+    const secondScroll = vi.mocked(Element.prototype.scrollIntoView).mock.contexts[1];
+    if (!(secondScroll instanceof Element)) throw new Error("the second scroll has no target element");
+    expect(secondScroll.contains(view.host.querySelector('[data-testid="two"]'))).toBe(true);
     await act(() => observers[1]!.reveal());
     await expect.poll(() => view.host.querySelector('[data-testid="two"]')!.textContent).toBe("loud");
-    expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalledTimes(2);
+  });
+
+  it("brings distant changed targets into view in turn without moving focus", async () => {
+    vi.unstubAllGlobals();
+    vi.mocked(Element.prototype.scrollIntoView).mockRestore();
+    const elsewhere = document.createElement("button");
+    document.body.append(elsewhere);
+    hosts.push(elsewhere);
+    elsewhere.focus();
+    const view = await render(
+      <div data-testid="scroller" style={{ height: 140, overflowY: "auto" }}>
+        <AgentChange change={{ ...receipt, targets: ["one", "two"] }} onDismiss={() => {}}>
+          <AgentChangeTarget name="one" before={false} after={true}>{(value) => <span data-testid="one">{String(value)}</span>}</AgentChangeTarget>
+          <div style={{ height: 500 }} />
+          <AgentChangeTarget name="two" before={false} after={true}>{(value) => <span data-testid="two">{String(value)}</span>}</AgentChangeTarget>
+        </AgentChange>
+      </div>,
+    );
+    await expect.poll(() => view.host.querySelector('[data-testid="one"]')!.textContent).toBe("true");
+    await expect.poll(() => view.host.querySelector('[data-testid="two"]')!.textContent).toBe("true");
+    expect(view.host.querySelector<HTMLElement>('[data-testid="scroller"]')!.scrollTop).toBeGreaterThan(0);
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it("selects unequal values when a changed receipt omits target names", async () => {
