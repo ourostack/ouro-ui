@@ -628,6 +628,8 @@ describe("AgentChange", () => {
     try {
       document.body.style.height = "100px";
       document.body.style.overflowY = "auto";
+      vi.spyOn(document.body, "clientHeight", "get").mockReturnValue(100);
+      vi.spyOn(document.body, "scrollHeight", "get").mockReturnValue(400);
       const view = await render(
         <AgentChange change={receipt} onDismiss={() => {}}>
           <div style={{ height: 300 }} />
@@ -1079,27 +1081,47 @@ describe("AgentChange", () => {
     }
   });
 
-  it("keeps a proposed setting's description readable under its locator", async () => {
+  it.each([
+    ["changed", receipt],
+    ["proposed", proposal],
+  ] as const)("keeps a %s setting's description readable beside its locator", async (_kind, change) => {
     const wasDark = document.documentElement.classList.contains("dark");
     try {
       for (const dark of [false, true]) {
         document.documentElement.classList.toggle("dark", dark);
         const view = await render(
           <div style={{ background: "var(--background)", width: 320 }}>
-            <AgentChange change={proposal} onDismiss={() => {}}>
-              <AgentChangeTarget name="agent-chat" before={false} after={false} className="p-3">
+            <AgentChange change={change} onDismiss={() => {}}>
+              <AgentChangeTarget name="agent-chat" before={false} after={change.kind !== "proposed"} className="p-3">
                 {(value) => <Switch label="Agent chat" description="Your agent can send messages to people you choose without asking before each message." checked={value} onCheckedChange={() => {}} />}
               </AgentChangeTarget>
             </AgentChange>
           </div>,
         );
         const description = view.host.querySelector<HTMLElement>('[data-slot="field-description"]')!;
+        const locator = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+        expect(locator.getBoundingClientRect().right).toBeLessThanOrEqual(description.getBoundingClientRect().left);
         expect(await measureTextContrast(description, 4.5), dark ? "dark" : "light").toEqual({ pass: true });
         await view.rerender(null);
       }
     } finally {
       document.documentElement.classList.toggle("dark", wasDark);
     }
+  });
+
+  it("places the locator outside the text in right-to-left layouts", async () => {
+    const view = await render(
+      <div dir="rtl">
+        <AgentChange change={proposal} onDismiss={() => {}}>
+          <AgentChangeTarget name="agent-chat" before={false} after={false} className="p-3">
+            {(value) => <Switch label="Agent chat" description="Messages need your permission." checked={value} onCheckedChange={() => {}} />}
+          </AgentChangeTarget>
+        </AgentChange>
+      </div>,
+    );
+    const description = view.host.querySelector<HTMLElement>('[data-slot="field-description"]')!;
+    const locator = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+    expect(locator.getBoundingClientRect().left).toBeGreaterThanOrEqual(description.getBoundingClientRect().right);
   });
 
   it("continues to the next proposed setting while the first remains highlighted", async () => {
