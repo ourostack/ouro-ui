@@ -1,7 +1,7 @@
 "use client";
 
 import { Toggle } from "@base-ui/react/toggle";
-import { useEffect, useId, useRef, useState, type JSX, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
@@ -117,9 +117,10 @@ function Segment(props: {
   const segment = (
     <Toggle
       pressed={selected}
-      // choose leaves the checked segment checked.
-      onPressedChange={() => {
-        if (!reason.off) choose(item.value);
+      // Pressing the checked segment would leave none checked. Keep it.
+      onPressedChange={(next) => {
+        // Stryker disable next-line ConditionalExpression,LogicalOperator: only the checked segment reports false, and choose ignores the checked value
+        if (next && !reason.off) choose(item.value);
       }}
       disabled={disabled || (item.disabled && !reason.off)}
       {...(reason.off ? { "data-disabled": "" } : {})}
@@ -147,7 +148,7 @@ function Segment(props: {
       )}
       {/* sr-only alone: beside relative, which sets position too, the hidden label could stay in the row and push the icon aside. */}
       <span data-slot="segmented-control-label" className={glass && !selected && item.icon !== undefined ? "sr-only" : "relative min-w-0 truncate"}>{item.label}</span>
-      {item.count !== undefined && (!glass || selected) && (
+      {item.count !== undefined && (glass ? selected : true) && (
         <span data-slot="segmented-control-count" className={countClass}>
           {item.count}
         </span>
@@ -217,6 +218,9 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     name,
     className,
     ref,
+    // Guard props (hint types), dropped here so they never reach the DOM.
+    options,
+    onChange,
   } = props;
   useAppearanceClassNameCheck(
     "SegmentedControl",
@@ -238,8 +242,8 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
           const known = (candidate: string | undefined) => candidate === undefined || items.some((item) => item.value === candidate);
           const first = items[0]?.value ?? "…";
           return [
-            props.options !== undefined && ["options is not a prop", "<SegmentedControl items={[{ value, label }]}>"],
-            props.onChange !== undefined && ["onChange is not a prop", "<SegmentedControl onValueChange={(value) => …}>"],
+            options !== undefined && ["options is not a prop", "<SegmentedControl items={[{ value, label }]}>"],
+            onChange !== undefined && ["onChange is not a prop", "<SegmentedControl onValueChange={(value) => …}>"],
             !known(value) && [`value="${value}" matches no item`, `<SegmentedControl value="${first}">`],
             !known(defaultValue) && [
               `defaultValue="${defaultValue}" matches no item`,
@@ -255,8 +259,8 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   );
   const [own, setOwn] = useState(() => defaultValue ?? items.find((item) => !item.disabled)?.value);
   const selected = value !== undefined ? value : own;
-  const selectedItem = items.find((item) => item.value === selected);
-  const tabStop = selectedItem ?? items.find((item) => !item.disabled);
+  const index = items.findIndex((item) => item.value === selected);
+  const tabStop = index === -1 ? items.find((item) => !item.disabled)?.value : selected;
   const labelId = useId();
   // Set while an arrow, Home or End key moves focus, so the segment it lands on gets checked,
   // as a radio button does. Tab and pointer focus leave the value alone.
@@ -276,9 +280,11 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     // focus follows the check, so the ring is never on a segment beside the thumb's.
     const group = document.activeElement!.closest(`[aria-labelledby="${labelId}"]`);
     if (!group || asked.current.has(selected)) return;
-    group.querySelector<HTMLElement>('[data-ouro-segment][aria-checked="true"]')?.focus();
+    const checked = group.querySelector<HTMLElement>('[data-ouro-segment][aria-checked="true"]');
+    if (checked) checked.focus();
   }, [selected, labelId]);
   // Each label shows whole; when the control has less room than its labels need, they spill out of it, and development says so.
+  const spillKey = useRef({});
   useEffect(() => {
     /* istanbul ignore else @preserve -- the else path exists only in production bundles; scripts/dev-strip.test.mjs covers it */
     if (process.env.NODE_ENV !== "production") {
@@ -293,7 +299,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
           "SegmentedControl",
           `its labels need ${need}px and it has ${room}px, so they spill out of it`,
           `{ value: "${longest.value}", label: "${longest.label.split(" ")[0]}" }`,
-          arrowed,
+          spillKey.current,
         );
       });
       // The room is the root's width; new labels run this effect again.
@@ -311,14 +317,17 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
     if (at === -1) return;
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const rtl = (event.currentTarget.closest("[dir]")?.getAttribute("dir") ?? document.documentElement.dir) === "rtl";
-    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    const step = event.key === "ArrowRight" ? (rtl ? -1 : 1) : event.key === "ArrowLeft" ? (rtl ? 1 : -1) : 0;
     const target =
-      event.key === "Home" ? 0 : event.key === "End" ? segments.length - 1 : step ? (at + (rtl ? -step : step) + segments.length) % segments.length : -1;
+      event.key === "Home" ? 0 : event.key === "End" ? segments.length - 1 : step ? (at + step + segments.length) % segments.length : -1;
     if (target === -1) return;
     event.preventDefault();
     // Stryker disable next-line OptionalChaining: target is always inside segments
     segments[target]?.focus();
   };
+  const thumbStyle = {
+    opacity: index === -1 ? 0 : undefined,
+  } as CSSProperties;
   return (
     <div data-ouro="segmented-control" className={cn(rootClass, fullWidth && "justify-items-stretch", revealOnHover && revealClass, className)}>
       <span id={labelId} className={cn(labelClass, hideLabel && "sr-only")}>
@@ -343,23 +352,21 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
         }}
         onBlurCapture={(event) => {
           // Focus leaving the group (by pointer, say) ends the arrow key's move.
+          if (!event.currentTarget.contains(event.relatedTarget)) arrowed.current = false;
           // It also ends what the person asked for here: a check the app makes after this is its own.
-          if (!event.currentTarget.contains(event.relatedTarget)) {
-            arrowed.current = false;
-            asked.current.clear();
-          }
+          if (!event.currentTarget.contains(event.relatedTarget)) asked.current.clear();
         }}
         data-glass={glass ? "" : undefined}
         // Stryker disable next-line ConditionalExpression,LogicalOperator: fullWidth is tested on the plain group; the glass class sets its own look
         className={cn(groupClass, glass && glassGroupClass, fullWidth && "grid w-full")}
       >
-        <span aria-hidden="true" data-ouro-segment-thumb="" className={thumbClass} style={selectedItem ? undefined : { opacity: 0 }} />
+        <span aria-hidden="true" data-ouro-segment-thumb="" className={thumbClass} style={thumbStyle} />
         {items.map((item) => (
           <Segment
             key={item.value}
             item={item}
-            selected={item === selectedItem}
-            tabStop={item === tabStop}
+            selected={item.value === selected}
+            tabStop={item.value === tabStop}
             disabled={disabled}
             arrowedRef={arrowed}
             choose={choose}
