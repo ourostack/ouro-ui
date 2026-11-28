@@ -421,8 +421,9 @@ test("Ouro Feel's probe times each wheel event to the first frame that moved the
     // The wheel up at the top, which the list cannot move that way, is neither a motion nor dead input.
     assert.equal(measures.inputAtEdge, 1);
     assert.equal(measures.inputNeverMoved, 0);
-    // The wheel that moved the list is no dead input, though the engine moved the list before it dispatched the event.
-    assert.equal(measures.deadInput, 0);
+    // The wheel that moved the list is dead input only when it took the 100 ms the probe counts as dead: a host that stalls a
+    // frame that long reads it so, and a pace of the host is not the probe's to decide.
+    assert.equal(measures.deadInput, measures.inputToMotionMaxMs >= 100 ? 1 : 0);
     assert.ok(measures.inputToMotionMaxFrames >= 1, `${measures.inputToMotionMaxFrames} frames`);
     assert.ok(measures.inputToMotionMaxMs >= 0 && measures.inputToMotionMaxMs < 1000, `${measures.inputToMotionMaxMs} ms`);
     assert.equal(measures.inputToMotionP95Ms, measures.inputToMotionMaxMs);
@@ -443,6 +444,69 @@ test("Ouro Feel's probe times each wheel event to the first frame that moved the
     // Timed to the last frame in ms, and never in frames, as the frame meter takes them.
     assert.ok(stuck.inputToMotionMaxMs > 0);
     assert.equal(stuck.inputToMotionMaxFrames, undefined);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("Ouro Feel's probe reads where the list stood from the last frame sampled before a wheel, when a frame that began before it is sampled after the list moved", async () => {
+  const probe = stripTypeScriptTypes(readFileSync(new globalThis.URL("../feel/probe/probe.ts", import.meta.url), "utf8"));
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
+    await page.setContent(`<div id="list" style="height:400px;overflow:auto">${Array.from({ length: 60 }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}</div>`);
+    await page.addScriptTag({ content: probe });
+    const measures = await page.evaluate(async () => {
+      const { document, ouroFeel, requestAnimationFrame, WheelEvent } = globalThis;
+      const list = document.getElementById("list");
+      ouroFeel.watch({ case: "wheel", scroller: list, rows: ".row" });
+      for (let frame = 0; frame < 3; frame++) await ouroFeel.painted();
+      // A wheel up at the top, then the list moved down by the next wheel, both in this frame's callbacks: the frame that began
+      // just before them is sampled after both.
+      const began = await new Promise((resolve) => requestAnimationFrame(resolve));
+      const wheel = (deltaY, time) => {
+        const event = new WheelEvent("wheel", { deltaY, bubbles: true });
+        Object.defineProperty(event, "timeStamp", { value: time });
+        list.dispatchEvent(event);
+      };
+      wheel(-200, began + 0.001);
+      list.scrollTop += 200;
+      wheel(200, began + 0.002);
+      for (let frame = 0; frame < 10; frame++) await ouroFeel.painted();
+      return ouroFeel.stop(true).measures;
+    });
+    assert.equal(measures.inputAtEdge, 1);
+    assert.equal(measures.inputNeverMoved, 0);
+    assert.equal(measures.deadInput, 0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("Ouro Feel's probe counts a wheel that moved the list 100 ms after it came as dead input, and one that moved it at once as none", async () => {
+  const probe = stripTypeScriptTypes(readFileSync(new globalThis.URL("../feel/probe/probe.ts", import.meta.url), "utf8"));
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
+    await page.setContent(`<div id="list" style="height:400px;overflow:auto">${Array.from({ length: 60 }, (_, i) => `<div class="row" style="height:48px">Row ${i}</div>`).join("")}</div>`);
+    await page.addScriptTag({ content: probe });
+    const dead = await page.evaluate(async () => {
+      const { document, ouroFeel, requestAnimationFrame, WheelEvent } = globalThis;
+      const list = document.getElementById("list");
+      ouroFeel.watch({ case: "wheel", scroller: list, rows: ".row" });
+      for (let frame = 0; frame < 3; frame++) await ouroFeel.painted();
+      const began = await new Promise((resolve) => requestAnimationFrame(resolve));
+      await ouroFeel.painted();
+      // The wheel's time is set 200 ms before the frame that moves the list, so no host pace changes what it took.
+      const event = new WheelEvent("wheel", { deltaY: 100, bubbles: true });
+      Object.defineProperty(event, "timeStamp", { value: began - 200 });
+      list.dispatchEvent(event);
+      list.scrollTop += 100;
+      for (let frame = 0; frame < 5; frame++) await ouroFeel.painted();
+      return ouroFeel.stop(true).measures;
+    });
+    assert.equal(dead.deadInput, 1);
+    assert.ok(dead.inputToMotionMaxMs >= 200, `${dead.inputToMotionMaxMs} ms`);
   } finally {
     await browser.close();
   }
