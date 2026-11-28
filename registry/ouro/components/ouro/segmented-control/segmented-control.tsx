@@ -255,8 +255,8 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
   );
   const [own, setOwn] = useState(() => defaultValue ?? items.find((item) => !item.disabled)?.value);
   const selected = value !== undefined ? value : own;
-  const hasSelected = items.some((item) => item.value === selected);
-  const tabStop = hasSelected ? selected : items.find((item) => !item.disabled)?.value;
+  const selectedItem = items.find((item) => item.value === selected);
+  const tabStop = (selectedItem ?? items.find((item) => !item.disabled))?.value;
   const labelId = useId();
   // Set while an arrow, Home or End key moves focus, so the segment it lands on gets checked,
   // as a radio button does. Tab and pointer focus leave the value alone.
@@ -353,7 +353,7 @@ export function SegmentedControl(props: SegmentedControlProps): JSX.Element {
         // Stryker disable next-line ConditionalExpression,LogicalOperator: fullWidth is tested on the plain group; the glass class sets its own look
         className={cn(groupClass, glass && glassGroupClass, fullWidth && "grid w-full")}
       >
-        <span aria-hidden="true" data-ouro-segment-thumb="" className={thumbClass} style={hasSelected ? undefined : { opacity: 0 }} />
+        <span aria-hidden="true" data-ouro-segment-thumb="" className={thumbClass} style={selectedItem ? undefined : { opacity: 0 }} />
         {items.map((item) => (
           <Segment
             key={item.value}
