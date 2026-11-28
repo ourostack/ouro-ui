@@ -10,13 +10,12 @@ import { findOverlaps } from "@/registry/ouro/check/overlap-check";
 import { findPanelIssues } from "@/registry/ouro/check/panel-check";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSizeIssues, type PageIssue } from "@/registry/ouro/check/size-check";
-import { finishState, focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, walkStates } from "@/registry/ouro/check/state-check";
+import { finishState, focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint } from "@/registry/ouro/check/state-check";
 import { findTextIssues } from "@/registry/ouro/check/text-check";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
 import { findWrapIssues } from "@/registry/ouro/check/wrap-check";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
-import { parkPointer } from "./story-axe.ts";
 import { renderStoryPage, settle, type ComposedStory } from "./stories.tsx";
 
 // Ouro check's rules, run in the browser over one story at rest and in its hover and focus states: the same in-page finders `ouro-check` runs on each
@@ -50,11 +49,10 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     const signature = (issue: PageIssue) => JSON.stringify([issue.rule, issue.element, issue.detail]);
     const atRest = new Set(rest.map(signature));
     const states: PageIssue[] = [];
-    await walkStates({
+    window.__ouroCheckStoryDriver = {
       targets: async () => markStateTargets(),
       remember: async () => rememberState(),
       point: async (ref) => statePoint(ref),
-      hover: async (point) => { await act(async () => commands.moveCheckPointer(point)); },
       focus: async (ref) => {
         let reached = false;
         await act(async () => { reached = focusState(ref); });
@@ -63,8 +61,8 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       capture: async () => { stateChanges(true); },
       changes: async () => stateChanges(false),
       finish: async (ref) => finishState(ref),
-      park: parkPointer,
-      restore: async () => { await act(async () => restoreState()); },
+      flush: async () => act(async () => {}),
+      restore: async () => act(async () => restoreState()),
       inspect: async (control, state, changes, context) => {
         const current = changes.layout || changes.paint ? [
           ...findOverlaps({ currentOnly: true }),
@@ -79,11 +77,20 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           ...findWrapIssues({}),
           ...findPanelIssues({ clip: false }),
           ...findFirstRunIssues(),
-        ] : changes.ring && state === "focus" ? findOverlaps({ clearance: true, currentOnly: true, focusOnly: true }) : [];
+        ] : changes.ring ? [
+          ...(state === "focus" ? findOverlaps({ clearance: true, currentOnly: true, focusOnly: true }) : []),
+          ...findDesignIssues({}),
+          ...findLayoutIssues({ clearance: true }),
+        ] : [];
         const label = `${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
         states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({ ...issue, state: label, detail: `on ${label}: ${issue.detail}` })));
       },
-    });
+    };
+    try {
+      await commands.walkStoryStates();
+    } finally {
+      delete window.__ouroCheckStoryDriver;
+    }
     return [...rest, ...states];
   } finally {
     if (holdIntervals) vi.useRealTimers();

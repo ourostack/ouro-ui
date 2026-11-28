@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commands, page } from "vitest/browser";
 import { menuItemClass, menuSheetPopupClass, menuSheetPositionerClass } from "@/registry/ouro/components/ouro/menu/menu-styles";
@@ -166,6 +167,21 @@ it("checks a row's revealed time on hover and across the bubble's focus ring", a
   expect(found).toEqual(expect.arrayContaining([
     expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of .*clearance-row/), element: expect.stringMatching(/clearance-time/) }),
     expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of .*clearance-bubble/), detail: expect.stringMatching(/focus ring/) }),
+  ]));
+}, storyScanTimeout);
+
+it("checks a time mounted by a row's React hover handler", async () => {
+  function Row() {
+    const [hovered, setHovered] = useState(false);
+    return (
+      <div id="react-row" style={{ width: 120, height: 40 }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+        {hovered && <span id="react-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>}
+      </div>
+    );
+  }
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of div#react-row/), element: expect.stringMatching(/react-time/) }),
   ]));
 }, storyScanTimeout);
 
