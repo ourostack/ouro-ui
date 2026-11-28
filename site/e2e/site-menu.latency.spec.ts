@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { LATENCY, expectPressesWithinBudget, medianCeiling } from "./latency";
+import { LATENCY, expectPressesWithinBudget, measure, medianCeiling } from "./latency";
 
 // The site menu's press answers within budget on a phone, press to the paint that draws its sheet, on a CPU throttled
 // LATENCY.throttle×: on the home page, with the stage's fish and caustics running behind the header, and on a docs page,
@@ -90,6 +90,34 @@ test.describe("interaction latency", () => {
         },
         BASELINE_MEDIAN[path]!,
       );
+    });
+  }
+});
+
+test.describe("menu layout probe", () => {
+  for (const [name, css] of [
+    ["baseline", ""],
+    ["without navigation", '[data-ouro="sheet"] nav { display: none !important; }'],
+    ["isolated navigation", '[data-ouro="sheet"] nav { contain: layout; }'],
+    ["offscreen sections", '[data-ouro="sheet"] section[data-site-menu-group] { content-visibility: auto; contain-intrinsic-size: auto 400px; }'],
+  ] as const) {
+    test(`measures ${name}`, async ({ page }) => {
+      await page.setViewportSize(PHONE);
+      await page.goto("docs/button/");
+      await expect(page.locator('[data-ouro="sheet"][hidden] nav [data-site-menu-group]').first()).toBeAttached();
+      if (css) await page.addStyleTag({ content: css });
+      const { samples, factor } = await measure(page, `menu probe ${name}`, {
+        press: () => menuButton(page).click(),
+        setUp: async (index) => {
+          if (index > 0) {
+            await page.keyboard.press("Escape");
+            await expect(page.getByRole("dialog", { name: "Menu" })).toHaveCount(0);
+          }
+          await expect(page.locator('[data-ouro="sheet"][hidden] nav [data-site-menu-group]').first()).toBeAttached();
+        },
+      });
+      const sorted = [...samples].sort((a, b) => a - b);
+      console.log(`MENU-PROBE ${name}: factor=${factor}, median=${sorted[Math.floor(sorted.length / 2)]}, p95=${sorted[Math.ceil(sorted.length * 0.95) - 1]}, samples=${samples.join(",")}`);
     });
   }
 });
