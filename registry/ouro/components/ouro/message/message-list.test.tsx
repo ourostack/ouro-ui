@@ -2535,7 +2535,7 @@ describe("MessageList keyboard", () => {
   });
 
   it("removes the jump pill in the same commit when End reaches the newest message", async () => {
-    const { scroller } = await render(<Channel height={200}>{posts(6)}</Channel>);
+    await render(<Channel height={200}>{posts(6)}</Channel>);
     button("Before").focus();
     await pressTab();
     await userEvent.keyboard("{Home}");
