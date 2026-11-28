@@ -2273,6 +2273,14 @@ test("an install shard runs its share of the shipped tests by measured time, or 
   const rerun = runStep(counting, { ...passed, SHARDS: "failure" });
   assert.equal(rerun.status, 1);
   assert.match(rerun.stdout, /^::error::an install shard of this attempt did not pass \(failure\)/m);
+  // A cancelled shard is no pass, and a retry of only some jobs leaves it cancelled: the check says a fresh full attempt is needed.
+  for (const result of ["cancelled", "skipped"]) {
+    const stale = runStep(counting, { ...passed, SHARDS: result });
+    assert.equal(stale.status, 1);
+    assert.match(stale.stdout, /^::error::an install shard of this attempt did not pass \(\w+\)/m);
+    assert.match(stale.stdout, /^::error::a retry of only some jobs leaves a cancelled or skipped shard in place: re-run all jobs of the workflow run, or push for a fresh attempt\.$/m);
+  }
+  assert.doesNotMatch(rerun.stdout, /re-run all jobs/);
   // install (…, …) is a required check: a merge queue entry is dropped the instant it reports
   // failure, too late for quarantine-retry.yml's later retry to put it back, so this gate judges
   // its own failing install-shard and install-checks jobs first, exactly as the ci job already
@@ -3661,7 +3669,9 @@ test("Docs pin points main's docs at the newest release through one pull request
   );
   const push = stepScript(pin, "Commit the docs and push their branch");
   assert.match(push, /git push -q --force origin "\$BRANCH"/);
-  assert.match(push, /41898282\+github-actions\[bot\]@users\.noreply\.github\.com/);
+  assert.match(push, /name="\$\{APP_SLUG\}\[bot\]"/, "the commit is authored as the app that opens the pull request (#3991)");
+  assert.match(pin, /APP_SLUG: \$\{\{ steps\.app\.outputs\.app-slug \}\}/, "the push step reads the app's slug from the app step");
+  assert.match(push, /41898282\+github-actions\[bot\]@users\.noreply\.github\.com/, "and as github-actions[bot] only when the app is not installed");
   const open = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(open, /gh pr list --head "\$BRANCH" --base main --state open/);
   assert.match(open, /gh pr edit "\$number" --title "\$title"/);

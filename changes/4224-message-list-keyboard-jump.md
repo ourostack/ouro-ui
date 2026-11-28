@@ -1,0 +1,1 @@
+- Fix: MessageList [keeps the newest message in place after End clears the jump pill](registry/ouro/components/ouro/message/message-list.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList keyboard > keeps the newest message in place after End and the jump pill's scroll-end clearance)").
