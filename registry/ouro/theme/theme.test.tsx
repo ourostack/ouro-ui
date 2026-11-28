@@ -161,6 +161,9 @@ describe("nested corners and floating surfaces", () => {
       <div class="rounded-ouro-control" id="capsule" style="height:var(--ouro-size-11);width:calc(var(--ouro-size-11)*4);--ouro-control-h:var(--ouro-size-11);--ouro-control-radius:var(--ouro-size-11);--ouro-fr:var(--ouro-control-r);--ouro-fi:var(--ouro-size-1_5)">
         <div class="rounded-ouro-inner" id="capsule-inner" style="height:var(--ouro-size-8);width:var(--ouro-size-16)"></div>
       </div>
+      <div class="rounded-ouro-control" id="wide-inset" style="height:var(--ouro-size-11);width:calc(var(--ouro-size-11)*4);--ouro-control-h:var(--ouro-size-11);--ouro-control-radius:var(--ouro-size-11);--ouro-fr:var(--ouro-control-r);--ouro-fi:var(--ouro-size-2_5)">
+        <div class="rounded-ouro-inner" id="wide-inset-inner" style="height:var(--ouro-size-6);width:var(--ouro-size-16)"></div>
+      </div>
       <div class="rounded-ouro-lg" id="frame" style="height:var(--ouro-size-16);width:var(--ouro-size-16);--ouro-fr:var(--radius-ouro-lg);--ouro-fi:var(--ouro-size-2)">
         <div class="rounded-ouro-inner" id="frame-inner" style="height:var(--ouro-size-12);width:var(--ouro-size-12)"></div>
       </div>
@@ -173,6 +176,7 @@ describe("nested corners and floating surfaces", () => {
     const frameInner = host.querySelector("#frame-inner")!;
     expect(radius(capsule)).toBeCloseTo(22);
     expect(radius(capsuleInner)).toBeCloseTo(16);
+    expect(radius(host.querySelector("#wide-inset-inner")!)).toBeCloseTo(12);
     expect(radius(frameInner)).toBeCloseTo(radius(frame) - 8);
     expect(radius(host.querySelector("#small")!)).toBe(0);
     for (const element of [capsuleInner, frameInner]) {
