@@ -50,6 +50,36 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("keeps adjacent inline text in one sentence together while checking separate flex items", () => {
+    render(`
+      <p><span id="word-start">un</span><strong id="word-end">broken</strong></p>
+      <div style="display:flex"><span id="flex-first">A</span><span id="flex-second">B</span></div>
+      <div style="position:relative;height:20px">
+        <span id="positioned-first" style="position:absolute;left:0">One</span>
+        <span id="positioned-second" style="position:absolute;left:5px">Two</span>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter((issue) => /word-start.*word-end/.test(issue.element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/flex-first.*flex-second/), detail: expect.stringMatching(/0px apart/) }),
+      expect.objectContaining({ element: expect.stringMatching(/positioned-first.*positioned-second/), detail: expect.stringMatching(/overlaps/) }),
+    ]));
+  });
+
+  it("checks separate inline painted fragments without splitting one marked-up sentence", () => {
+    render(`
+      <p><span id="paint-word-start" style="background:gray">un</span><strong id="paint-word-end" style="background:gray">broken</strong></p>
+      <div style="display:flex">
+        <div><span id="inline-fill-first" style="background:gray;padding:0 10px">&nbsp;</span></div>
+        <div style="margin-left:1px"><span id="inline-fill-second" style="background:gray;padding:0 10px">&nbsp;</span></div>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter((issue) => /paint-word-start.*paint-word-end/.test(issue.element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/inline-fill-first.*inline-fill-second/), detail: expect.stringMatching(/1px apart/) }),
+    ]));
+  });
+
   it("finds a separate label crossing a control inside an ordinary group", () => {
     render(`
       <div role="group" style="position:relative;width:200px;height:40px">
@@ -242,6 +272,18 @@ describe("Ouro check clearance", () => {
       expect.objectContaining({ element: expect.stringMatching(/near-edge.*near-surface/), detail: expect.stringMatching(/1px.*4px/) }),
     ]));
     expect(issues.filter((issue) => /far-edge.*far-surface/.test(issue.element))).toEqual([]);
+  });
+
+  it("measures a one-pixel divider against a neighboring surface", () => {
+    document.documentElement.style.setProperty("--spacing", "8px");
+    render(`
+      <div style="position:relative;width:80px;height:50px">
+        <div id="thin-divider" style="position:absolute;left:0;top:0;width:40px;height:1px;background:gray"></div>
+        <div id="below-divider" style="position:absolute;left:0;top:2px;width:40px;height:40px;background:gray"></div>
+      </div>`);
+    expect(findLayoutIssues({ clearance: true })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: "clearance", element: expect.stringMatching(/thin-divider.*below-divider/), detail: expect.stringMatching(/1px.*4px/) }),
+    ]));
   });
 
   it("does not measure a painted edge clipped away by its container", () => {

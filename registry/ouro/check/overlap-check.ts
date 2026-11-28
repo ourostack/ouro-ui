@@ -162,27 +162,38 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       ] as const;
       if (!background && !borders.some(([, width, color]) => width > 0 && alpha(color) > 0.05)) continue;
       if (!visible(el)) continue;
-      const box = el.getBoundingClientRect();
-      if (box.width <= 1 || box.height <= 1) continue;
       const clip = clipOf(el.parentElement!);
       const add = (raw: Item["rect"]) => {
         const rect = { left: Math.max(raw.left, clip.left), right: Math.min(raw.right, clip.right), top: Math.max(raw.top, clip.top), bottom: Math.min(raw.bottom, clip.bottom) };
-        if (rect.right - rect.left > 0.5 && rect.bottom - rect.top > 0.5) items.push({ kind: "surface", el, block: el, section: sectionOf(el), rect, raw, cover: coverOf(el) });
+        if (rect.right - rect.left > 0.5 && rect.bottom - rect.top > 0.5) items.push({ kind: "surface", el, block: blockOf(el), section: sectionOf(el), rect, raw, cover: coverOf(el) });
       };
-      if (background) add(box);
-      else for (const [side, width, color] of borders) {
-        if (width <= 0 || alpha(color) <= 0.05) continue;
-        add({
-          left: side === "right" ? box.right - width : box.left,
-          right: side === "left" ? box.left + width : box.right,
-          top: side === "bottom" ? box.bottom - width : box.top,
-          bottom: side === "top" ? box.top + width : box.bottom,
-        });
+      for (const box of style.display === "inline" ? el.getClientRects() : [el.getBoundingClientRect()]) {
+        if (box.width <= 0.5 || box.height <= 0.5) continue;
+        if (background) add(box);
+        else for (const [side, width, color] of borders) {
+          if (width <= 0 || alpha(color) <= 0.05) continue;
+          add({
+            left: side === "right" ? box.right - width : box.left,
+            right: side === "left" ? box.left + width : box.right,
+            top: side === "bottom" ? box.bottom - width : box.top,
+            bottom: side === "top" ? box.top + width : box.bottom,
+          });
+        }
       }
     }
     return items;
   };
   const related = (a: Element, b: Element) => a === b || a.contains(b) || b.contains(a);
+  const sameProse = (a: Item, b: Item) => {
+    if (a.kind === "image" || b.kind === "image" || (a.kind === "surface" && a.el === a.block) || (b.kind === "surface" && b.el === b.block) ||
+      a.block !== b.block || /flex|grid/.test(getComputedStyle(a.block).display)) return false;
+    for (const item of [a, b]) for (let node: Element | null = item.el; node && node !== item.block; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (/absolute|fixed|sticky/.test(style.position) || style.transform !== "none" ||
+        (style.position === "relative" && [style.top, style.right, style.bottom, style.left].some((side) => side !== "auto" && side !== "0px"))) return false;
+    }
+    return true;
+  };
   // Whether text sits on a backing of its own over a picture, as a label's chip does: a box between the text and the
   // picture with a nearly opaque fill, or a glass scrim, a fill of 60% or more with the picture blurred behind it. Such a
   // label reads, whatever is under it. The box is around the text, or a layer of its own painted between the two where
@@ -275,14 +286,15 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           const b = items[j]!;
           if (a.rect.right <= a.rect.left || a.rect.bottom <= a.rect.top || b.rect.right <= b.rect.left || b.rect.bottom <= b.rect.top) continue;
           if (a.rect.right + minimum <= b.rect.left || b.rect.right + minimum <= a.rect.left || a.rect.bottom + minimum <= b.rect.top || b.rect.bottom + minimum <= a.rect.top) continue;
-          if (related(a.el, b.el) || a.cover !== b.cover) continue;
+          if (related(a.el, b.el) || sameProse(a, b) || a.cover !== b.cover) continue;
           const group = a.el.closest(groups);
           if (group && group === b.el.closest(groups) &&
             ((a.kind === "surface" && b.kind === "surface") ||
               (group.matches('[data-ouro="avatar-group"]') && a.kind === "image" && b.kind === "image"))) continue;
           const x = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
           const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
-          if (a.kind === "surface" && b.kind === "surface" && (x <= 0 || h <= 0)) continue;
+          if (a.kind === "surface" && b.kind === "surface" && (x <= 0 || h <= 0) &&
+            getComputedStyle(a.el).display !== "inline" && getComputedStyle(b.el).display !== "inline") continue;
           const gap = Math.hypot(Math.max(0, -x), Math.max(0, -h));
           if (gap >= minimum) continue;
           const image = a.kind === "image" ? a : b.kind === "image" ? b : null;

@@ -86,10 +86,10 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${el.classList.length ? `.${[...el.classList].slice(0, 3).join(".")}` : ""}${words ? ` "${words.slice(0, 40)}${words.length > 40 ? "…" : ""}"` : ""}`;
   };
   // Drawn: no box around it hides it, fades it out or is closed, and it is bigger than the 1px of visually hidden text.
-  const drawn = (el: Element) => {
+  const drawn = (el: Element, thin = false) => {
     if (el.closest('[hidden], [inert], [aria-hidden="true"], template, details:not([open]) > :not(summary)')) return false;
     const r = el.getBoundingClientRect();
-    if (r.width <= 1 || r.height <= 1) return false;
+    if (r.width <= (thin ? 0.5 : 1) || r.height <= (thin ? 0.5 : 1)) return false;
     for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
       const s = getComputedStyle(n);
       if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) <= 0.05 || /^rect\(0(px)?,? 0(px)?/.test(s.clip) || s.clipPath === "inset(50%)") return false;
@@ -238,9 +238,9 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     return null;
   };
   const surfaces = [...document.body.querySelectorAll("*")].filter((el) => {
-    if (el instanceof SVGElement || getComputedStyle(el).display === "inline" || (optedOut(el, "near-miss") && (!clearance || optedOut(el, "clearance"))) || !drawn(el)) return false;
+    if (el instanceof SVGElement || getComputedStyle(el).display === "inline" || (optedOut(el, "near-miss") && (!clearance || optedOut(el, "clearance"))) || !drawn(el, clearance)) return false;
     const r = el.getBoundingClientRect();
-    return r.width >= (clearance ? 2 : 16) && r.height >= (clearance ? 2 : 16) && isSurface(el, false, clearance);
+    return (clearance || (r.width >= 16 && r.height >= 16)) && isSurface(el, false, clearance);
   });
   const rects = new Map(surfaces.map((el) => [el, el.getBoundingClientRect()]));
   const planes = new Map(surfaces.map((el) => [el, el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal, [role=tooltip], [data-ouro=tooltip]')]));
@@ -313,7 +313,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
   };
   const nearSurfaces = surfaces.filter((el) => {
     const r = rects.get(el)!;
-    return r.width >= 16 && r.height >= 16 && !optedOut(el, "near-miss") && isSurface(el);
+    return r.width >= 16 && r.height >= 16 && !optedOut(el, "near-miss") && (!clearance || isSurface(el));
   });
   const near: { a: Element; b: Element; gap: number }[] = [];
   nearSurfaces.forEach((a, i) => {
