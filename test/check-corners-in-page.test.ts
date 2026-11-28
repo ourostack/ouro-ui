@@ -1104,7 +1104,13 @@ it("keeps a detached rounded indicator distinct from square corner paint", async
   }
 }, paintTimeout);
 
-it("keeps a round badge in a painted cutout but finds an uncovered corner", async () => {
+it.each([
+  ["the painted cutout", "cutout"],
+  ["a square top-left corner", "square"],
+  ["an uncovered corner", "leak"],
+  ["a distant badge beside an uncovered corner", "distant"],
+  ["an unnotched surface", "unnotched"],
+] as const)("checks a round badge against %s", async (_description, scenario) => {
   const shape = "M 0 32 C 0 19.616 -.2944 10.4768 5.0912 5.0912 C 10.4768 -.2944 19.616 0 32 0 H 48 C 60.384 0 69.5232 -.2944 74.9088 5.0912 C 80.2944 10.4768 80 19.616 80 32 V 48 C 80 60.384 80.2944 69.5232 74.9088 74.9088 C 69.5232 80.2944 60.384 80 48 80 H 32 C 19.616 80 10.4768 80.2944 5.0912 74.9088 C -.2944 69.5232 0 60.384 0 48 Z";
   const notch = "M 88 75 A 13 13 0 1 1 62 75 A 13 13 0 1 1 88 75 Z";
   const radius = "border-radius:17.376px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px";
@@ -1116,26 +1122,24 @@ it("keeps a round badge in a painted cutout but finds an uncovered corner", asyn
   const surface = root.querySelector<HTMLElement>(".surface")!;
   const badge = root.querySelector<HTMLElement>(".badge")!;
   frame.insertAdjacentHTML("afterbegin", '<div style="position:absolute;inset:0;clip-path:inset(0);pointer-events:none"></div>');
-  expect(await findSquirclePaint()).toEqual([]);
-  for (const element of [frame, surface]) {
-    element.style.setProperty("--sq-tl", "0px");
-    element.style.borderTopLeftRadius = "0";
+  if (scenario === "square") {
+    for (const element of [frame, surface]) {
+      element.style.setProperty("--sq-tl", "0px");
+      element.style.borderTopLeftRadius = "0";
+    }
   }
-  expect(await findSquirclePaint()).toEqual([]);
-  for (const element of [frame, surface]) {
-    element.style.setProperty("--sq-tl", "32px");
-    element.style.borderTopLeftRadius = "17.376px";
+  if (scenario === "leak" || scenario === "distant") {
+    frame.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:-6px;top:-6px;width:8px;height:8px;background:#b44939"></div>');
   }
-  frame.insertAdjacentHTML("beforeend", '<div style="position:absolute;left:-6px;top:-6px;width:8px;height:8px;background:#b44939"></div>');
-  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.frame");
-  badge.style.right = "-19px";
-  badge.style.bottom = "-19px";
-  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.frame");
-  badge.style.right = "-5px";
-  badge.style.bottom = "-5px";
-  frame.lastElementChild!.remove();
-  surface.style.clipPath = `path("${shape}")`;
-  expect(await findSquirclePaint()).not.toEqual([]);
+  if (scenario === "distant") {
+    badge.style.right = "-19px";
+    badge.style.bottom = "-19px";
+  }
+  if (scenario === "unnotched") surface.style.clipPath = `path("${shape}")`;
+  const findings = await findSquirclePaint();
+  if (scenario === "leak" || scenario === "distant") expect(findings.map((issue) => issue.element)).toContain("div.frame");
+  else if (scenario === "unnotched") expect(findings).not.toEqual([]);
+  else expect(findings).toEqual([]);
 }, paintTimeout);
 
 it("keeps a round badge in a cut-out distinct from leaking square paint", async () => {
@@ -1916,37 +1920,39 @@ it("keeps real glass buttons' curved shadows distinct from square paint", async 
   }
 }, paintTimeout);
 
-it("keeps a selected segment and its shadow inside the track's corners", async () => {
-  const host = render("");
-  host.style.setProperty("--radius", "20px");
-  host.style.setProperty("--shadow-sm", "0 4px 8px rgba(0,0,0,.4)");
-  const root = createRoot(host);
-  try {
-    for (const fallback of [false, true]) {
-      const restore = fallback ? forceSquircleFallback() : () => {};
+it.each([["native", false], ["fallback", true]] as const)(
+  "keeps a selected segment and its shadow inside the track's corners: %s",
+  async (_mode, fallback) => {
+    const host = render("");
+    host.style.setProperty("--radius", "20px");
+    host.style.setProperty("--shadow-sm", "0 4px 8px rgba(0,0,0,.4)");
+    const root = createRoot(host);
+    const restore = fallback ? forceSquircleFallback() : () => {};
+    try {
+      for (const value of ["one", "two"]) {
+        await act(async () => root.render(createElement(SegmentedControl, {
+          label: "View",
+          items: [{ value: "one", label: "One" }, { value: "two", label: "Two" }],
+          value,
+          onValueChange: () => {},
+        })));
+        host.querySelector<HTMLElement>('[role="radiogroup"]')!.id = "segment-track";
+        const thumb = host.querySelector<HTMLElement>("[data-ouro-segment-thumb]")!;
+        const shadow = getComputedStyle(thumb, "::before");
+        expect(shadow.content).not.toBe("none");
+        expect(shadow.boxShadow).not.toBe("none");
+        expect((await findSquirclePaint()).map((issue) => issue.element)).not.toContain("div#segment-track.relative.isolate.m-0");
+      }
+    } finally {
       try {
-        for (const value of ["one", "two"]) {
-          await act(async () => root.render(createElement(SegmentedControl, {
-            label: "View",
-            items: [{ value: "one", label: "One" }, { value: "two", label: "Two" }],
-            value,
-            onValueChange: () => {},
-          })));
-          host.querySelector<HTMLElement>('[role="radiogroup"]')!.id = "segment-track";
-          const thumb = host.querySelector<HTMLElement>("[data-ouro-segment-thumb]")!;
-          const shadow = getComputedStyle(thumb, "::before");
-          expect(shadow.content).not.toBe("none");
-          expect(shadow.boxShadow).not.toBe("none");
-          expect((await findSquirclePaint()).map((issue) => issue.element)).not.toContain("div#segment-track.relative.isolate.m-0");
-        }
+        await act(async () => root.unmount());
       } finally {
         restore();
       }
     }
-  } finally {
-    await act(async () => root.unmount());
-  }
-}, paintTimeout);
+  },
+  paintTimeout,
+);
 
 it("keeps a fractional-width segment thumb and its shadow inside its own corners", async () => {
   const restore = forceSquircleFallback();
