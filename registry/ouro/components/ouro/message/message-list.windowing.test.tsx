@@ -2020,6 +2020,39 @@ describe("MessageList windowing", () => {
     frames.release();
   });
 
+  it("does not schedule the next older-row task if its frame runs before the previous chunk commits", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const older = () => ids(scroller).filter((id) => id < 0).length;
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const tasks: Array<() => void> = [];
+    const timeout = window.setTimeout.bind(window);
+    const scheduled = vi.spyOn(window, "setTimeout").mockImplementation((handler, delay, ...args) => {
+      if (delay === undefined && typeof handler === "function") {
+        tasks.push(() => handler(...args));
+        return -tasks.length;
+      }
+      return timeout(handler, delay, ...args);
+    });
+    flushSync(() => {
+      frames.step();
+      expect(tasks).toHaveLength(1);
+      tasks.shift()!();
+      frames.step();
+    });
+    expect(older()).toBe(OLDER_CHUNK);
+    flushSync(() => tasks.splice(0).forEach((task) => task()));
+    expect(older()).toBe(OLDER_CHUNK);
+    scheduled.mockRestore();
+    frames.release();
+    await settle(scroller);
+    expect(older()).toBeGreaterThan(OLDER_CHUNK);
+  });
+
   it("commits at most twice a frame as a page of older messages draws in after it lands", async () => {
     let commits = 0;
     const list = (from: number, count: number) => (
