@@ -16,7 +16,7 @@ afterEach(async () => {
 });
 
 const SLOT = "data-ouro-message-list-slot";
-const DIVIDER = "[data-ouro-message-list-divider]";
+const DIVIDER = '[data-slot="message-list-divider"]';
 
 /** Today at the given local hour and minute, moved by whole days. */
 const at = (hour: number, minute: number, days = 0) => {
@@ -71,13 +71,14 @@ describe("MessageList time dividers", () => {
     const divider = host.querySelector<HTMLElement>(DIVIDER)!;
     expect(divider.textContent).toBe(`Today ${time(first)}`);
     // Its day stands out from its time, both in the theme's muted colour, centred across the list.
-    expect(Number(getComputedStyle(divider.querySelector("[data-ouro-message-list-divider-day]")!).fontWeight)).toBeGreaterThan(Number(getComputedStyle(divider).fontWeight));
+    expect(Number(getComputedStyle(divider.querySelector('[data-slot="message-list-divider-day"]')!).fontWeight)).toBeGreaterThan(Number(getComputedStyle(divider).fontWeight));
     expect(getComputedStyle(divider).textAlign).toBe("center");
     const box = divider.getBoundingClientRect();
     const list = host.querySelector("[data-ouro-message-list-scroller]")!.getBoundingClientRect();
     expect(Math.abs(box.left - list.left - (list.right - box.right))).toBeLessThanOrEqual(1);
     // A screen reader reads the day and time with the conversation, as a time.
-    expect(divider.querySelector("time")!.getAttribute("dateTime")).toBe(iso(first));
+    expect(divider.matches("time")).toBe(true);
+    expect(divider.getAttribute("dateTime")).toBe(iso(first));
     expect(divider.getAttribute("aria-hidden")).toBeNull();
   });
 
@@ -140,7 +141,7 @@ describe("MessageList time dividers", () => {
     const first = at(9, 0);
     const node = chat([first, new Date(+first + 60 * 60_000)]);
     const html = renderToString(node);
-    expect(html).not.toContain("data-ouro-message-list-divider");
+    expect(html).not.toContain("message-list-divider");
     const host = document.createElement("div");
     host.innerHTML = html;
     document.body.append(host);

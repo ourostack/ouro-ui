@@ -5,7 +5,7 @@ import type { HTMLAttributes, JSX, Key, KeyboardEvent, ReactNode, Ref } from "re
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
 import type { MessageBarData, MessageBarLayer } from "@/registry/ouro/components/ouro/message/message-parts";
 import type { MessageFindLayer } from "@/registry/ouro/components/ouro/message/message-list-parts";
-import { OLDER_CHUNK, dividerLabel, isFlingKick } from "@/registry/ouro/components/ouro/message/message-list-styles";
+import { OLDER_CHUNK, isFlingKick } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { hasLazyType } from "@/registry/ouro/lib/ouro/server-element";
@@ -410,32 +410,37 @@ function withBareChildren(content: Element, messages: readonly Element[]): Eleme
 
 /** When a child of the list was sent, read from its `dateTime`; null if the browser can't read it. */
 function sentAt(child: ReactNode): Date | null {
-  if (!isValidElement<{ dateTime?: unknown }>(child) || typeof child.props.dateTime !== "string") return null;
-  const date = new Date(child.props.dateTime);
-  return Number.isNaN(date.getTime()) ? null : date;
+  const sent = (child as { props?: { dateTime?: unknown } } | null)?.props?.dateTime;
+  const date = new Date(typeof sent === "string" ? sent : NaN);
+  return Number.isNaN(+date) ? null : date;
 }
 
 /**
  * The day-and-time divider drawn before the child at `index`, or null: before the first child with a time, one that comes
  * `gap` minutes or more after the one before with a time, and one on another day than it. It reads the drawn children,
- * against the one before, so a long conversation pays for its view alone.
+ * against the one before, so a long conversation pays for its view alone. Its day says "Today", "Yesterday", the weekday
+ * within the week, else the date, with its year when it is another year's, in the reader's locale and time zone.
  */
 function dividerBefore(all: readonly ReactNode[], index: number, gap: number): JSX.Element | null {
   const date = sentAt(all[index]);
   if (date === null) return null;
   let previous: Date | null = null;
   for (let at = index - 1; at >= 0 && previous === null; at--) previous = sentAt(all[at]);
-  if (previous !== null && date.getTime() - previous.getTime() < gap * 60_000 && date.toDateString() === previous.toDateString()) return null;
-  const { day, time } = dividerLabel(date, new Date());
+  if (previous !== null && +date - +previous < gap * 60_000 && date.toDateString() === previous.toDateString()) return null;
+  const now = new Date();
+  // Midnight to midnight, rounded, so a day an hour short or long (a clock change) still counts as one.
+  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86_400_000);
+  const day =
+    days === 0 || days === 1
+      ? new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(-days, "day")
+      : date.toLocaleDateString(undefined, days > 1 && days < 7 ? { weekday: "long" } : { weekday: "short", month: "short", day: "numeric", year: date.getFullYear() === now.getFullYear() ? undefined : "numeric" });
   return (
-    <div data-ouro-message-list-divider="" data-slot="message-list-divider" className="-mb-2 pt-2 text-center text-xs text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
-      <time dateTime={(all[index] as { props: { dateTime: string } }).props.dateTime}>
-        <span data-ouro-message-list-divider-day="" data-slot="message-list-divider-day" className="font-semibold">
-          {day}
-        </span>{" "}
-        {time}
-      </time>
-    </div>
+    <time dateTime={date.toISOString()} data-slot="message-list-divider" className="-mb-2 block pt-2 text-center text-xs text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
+      <span data-slot="message-list-divider-day" className="font-semibold">
+        {day[0]!.toLocaleUpperCase() + day.slice(1)}
+      </span>{" "}
+      {date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+    </time>
   );
 }
 

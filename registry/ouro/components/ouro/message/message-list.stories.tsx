@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Lightbox } from "@/registry/ouro/components/ouro/lightbox/lightbox";
 import { Attachment } from "@/registry/ouro/components/ouro/message/attachment";
 import { Message, type MessageAction } from "@/registry/ouro/components/ouro/message/message";
@@ -334,28 +334,41 @@ const dated = [
 export const TimeDividers: Story = {
   args: { label: "Conversation with Ouro", children: null },
   render: function Render() {
-    const messages = useMemo(() => dated.map((item) => ({ ...item, date: onDay(item.day, item.hour, item.minute) })), []);
-    return (
-      <Surface>
-        <MessageList label="Conversation with Ouro" style={{ height: 520 }}>
-          {messages.map((item, index) => (
-            <Message
-              key={index}
-              variant="chat"
-              role={item.role}
-              name={item.role === "user" ? "Ana Lind" : "Ouro"}
-              time={item.date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
-              dateTime={item.date.toISOString()}
-              continued={index > 0 && messages[index - 1]!.role === item.role}
-            >
-              {item.text}
-            </Message>
-          ))}
-        </MessageList>
-      </Surface>
+    // The times are the reader's clock and time zone, which a server render doesn't have: it draws an empty box of the
+    // list's height, and the browser draws the conversation once it has hydrated, so the two never disagree.
+    const hydrated = useSyncExternalStore(
+      subscribeNever,
+      () => true,
+      () => false,
     );
+    return hydrated ? <DatedConversation /> : <div style={{ height: 520 }} />;
   },
 };
+
+const subscribeNever = () => () => {};
+
+function DatedConversation() {
+  const messages = useMemo(() => dated.map((item) => ({ ...item, date: onDay(item.day, item.hour, item.minute) })), []);
+  return (
+    <Surface>
+      <MessageList label="Conversation with Ouro" style={{ height: 520 }}>
+        {messages.map((item, index) => (
+          <Message
+            key={index}
+            variant="chat"
+            role={item.role}
+            name={item.role === "user" ? "Ana Lind" : "Ouro"}
+            time={item.date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+            dateTime={item.date.toISOString()}
+            continued={index > 0 && messages[index - 1]!.role === item.role}
+          >
+            {item.text}
+          </Message>
+        ))}
+      </MessageList>
+    </Surface>
+  );
+}
 
 /**
  * Opened at a message found by search, with `initialAnchor`: the list starts with that message in
