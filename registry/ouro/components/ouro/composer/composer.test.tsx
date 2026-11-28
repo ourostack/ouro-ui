@@ -7,8 +7,9 @@ import { commands, page, userEvent } from "vitest/browser";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Autocomplete } from "@/registry/ouro/components/ouro/autocomplete/autocomplete";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Toggle } from "@/registry/ouro/components/ouro/toggle/toggle";
 import { Composer, type ComposerEditor, type ComposerMove, type ComposerProps, type ComposerQuote } from "@/registry/ouro/components/ouro/composer/composer";
-import { clearComposerDrafts, composerDrafts, composerShortcuts, formatEdit, isApple, pressed } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { clearComposerDrafts, composerDrafts, composerShortcuts, formatEdit, isApple, pressed, preloadRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import { EmojiText, type EmojiCatalogue, type EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { Attachment } from "@/registry/ouro/components/ouro/message/attachment";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
@@ -292,6 +293,7 @@ describe("Composer", () => {
     await userEvent.click(textarea);
     expect(getComputedStyle(frame).outlineStyle).toBe("solid");
     expect(getComputedStyle(frame).outlineWidth).toBe("2px");
+    expect(getComputedStyle(frame).outlineOffset).toBe("0px");
     expect(getComputedStyle(textarea).outlineWidth).toBe("0px");
     expect(getComputedStyle(frame).borderTopStyle).toBe("solid");
     expect(getComputedStyle(textarea).borderTopWidth).toBe("0px");
@@ -457,6 +459,24 @@ describe("Composer presses around the text", () => {
     await press(frame, 6, frame.getBoundingClientRect().height - 6);
     expect(document.activeElement).toBe(textarea);
     expect(textarea.selectionStart).toBe(text.length);
+  });
+
+  it("puts the caret at the end of rich text from the footer's blank space, but leaves a disabled editor alone", async () => {
+    await preloadRichEditor();
+    const onFocus = vi.fn();
+    const view = await render(<Composer label="Reply" format="rich" defaultValue={text} onFocus={onFocus} onSend={() => {}} />);
+    const editor = view.host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    const footer = view.send.parentElement!;
+    await press(footer, 6, footer.getBoundingClientRect().height - 6);
+    expect(document.activeElement).toBe(editor);
+    expect(window.getSelection()?.anchorNode?.textContent).toBe("See you then.");
+    expect(window.getSelection()?.anchorOffset).toBe("See you then.".length);
+    await view.rerender(<Composer label="Reply" format="rich" defaultValue={text} disabled onFocus={onFocus} onSend={() => {}} />);
+    editor.blur();
+    onFocus.mockClear();
+    await press(footer, 6, footer.getBoundingClientRect().height - 6);
+    expect(document.activeElement).not.toBe(editor);
+    expect(onFocus).not.toHaveBeenCalled();
   });
 
   it("puts the caret at the end of a line on a press between the line and the send button", async () => {
@@ -1016,14 +1036,31 @@ const expandButton = () => document.querySelector<HTMLButtonElement>('[data-ouro
 const formatting = <Button variant="plain" aria-label="Bold">B</Button>;
 
 describe("Composer expanded", () => {
-  it("keeps the pressed expand control clearly inset from the frame's lower edge", async () => {
-    const { frame } = await render(<Composer label="Reply" defaultExpanded onSend={() => {}} />);
-    const button = expandButton()!;
-    const inset = frame.getBoundingClientRect().bottom - button.getBoundingClientRect().bottom - parseFloat(getComputedStyle(frame).borderBottomWidth);
-    expect(inset).toBeGreaterThanOrEqual(parseFloat(getComputedStyle(document.documentElement).fontSize) / 2);
+  it.each(["macOS", "Windows"] as const)("names the send key below the expanded box on %s and removes it when collapsed", async (platform) => {
+    onPlatform(platform);
+    const view = await render(<Composer label="Message" defaultExpanded defaultValue="Keep this draft" onSend={() => {}} />);
+    const hint = view.host.querySelector<HTMLElement>("[data-ouro-composer-send-hint]")!;
+    expect(hint).not.toBeNull();
+    const keys = hint.querySelector('[data-ouro="kbd"]')!;
+    expect(keys.textContent).toContain(platform === "macOS" ? "Command" : "Ctrl");
+    expect(keys.textContent).toContain(platform === "macOS" ? "Return" : "Enter");
+    expect(hint.textContent).toContain("to send");
+    expect(descriptions(view.textarea)).toContain(hint.textContent);
+    expect(view.frame.contains(hint)).toBe(false);
+    await userEvent.click(view.host.querySelector<HTMLButtonElement>('[data-ouro-part="expand"]')!);
+    expect(view.host.querySelector("[data-ouro-composer-send-hint]")).toBeNull();
+    expect(view.textarea.value).toBe("Keep this draft");
+    expect(descriptions(view.textarea)).toEqual([]);
   });
 
-  it("shows the expand button first among the actions, pressed while expanded, with the toolbar only while expanded", async () => {
+  it("keeps the mode toggle clear of the frame's lower edge", async () => {
+    const { frame } = await render(<Composer label="Reply" defaultExpanded onSend={() => {}} />);
+    const button = expandButton()!;
+    const gap = button.getBoundingClientRect().top - frame.getBoundingClientRect().bottom;
+    expect(gap).toBeGreaterThanOrEqual(parseFloat(getComputedStyle(document.documentElement).fontSize) / 2);
+  });
+
+  it("shows the expand toggle below the writing, pressed while expanded, with the toolbar only while expanded", async () => {
     const onExpandedChange = vi.fn();
     const { root, textarea } = await render(
       <Composer label="Reply" defaultExpanded={false} onExpandedChange={onExpandedChange} toolbar={formatting} actions={<Button variant="plain" aria-label="Emoji">:)</Button>} onSend={() => {}} />,
@@ -1035,42 +1072,57 @@ describe("Composer expanded", () => {
     expect(root.querySelector("[data-ouro-composer-toolbar]")).toBeNull();
     expect(root.hasAttribute("data-expanded")).toBe(false);
     expect(textarea.rows).toBe(1);
-    const iconPath = () => button.querySelector("svg[aria-hidden='true'] path")!.getAttribute("d");
-    const collapsedIcon = iconPath();
+    expect(button.textContent).toBe("Expand");
     await userEvent.click(button);
     expect(onExpandedChange).toHaveBeenCalledWith(true);
     expect(button.getAttribute("aria-pressed")).toBe("true");
     expect(root.getAttribute("data-expanded")).toBe("");
-    expect(iconPath()).toMatch(/^M\d/);
-    expect(collapsedIcon).toMatch(/^M\d/);
-    expect(iconPath()).not.toBe(collapsedIcon);
+    expect(button.textContent).toBe("Expand");
     expect(root.querySelector("[data-ouro-composer-toolbar]")!.textContent).toBe("B");
     expect(textarea.rows).toBe(6);
     await expect.poll(() => textarea.getBoundingClientRect().height).toBeGreaterThanOrEqual(6 * parseFloat(getComputedStyle(textarea).lineHeight));
     await userEvent.click(button);
     expect(onExpandedChange).toHaveBeenLastCalledWith(false);
     await expect.poll(() => root.querySelector("[data-ouro-composer-toolbar]")).toBeNull();
-    expect(iconPath()).toBe(collapsedIcon);
+    expect(button.textContent).toBe("Expand");
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it("draws the pressed expand button as an outlined primary Button, and the other as a plain one, and keeps focus in the text on a press", async () => {
+  it("uses Toggle's selected state and preserves text focus on a press", async () => {
     const { host } = await render(
       <>
         <Composer label="Reply" defaultExpanded={false} onSend={() => {}} />
-        <Button variant="outline" tone="primary" aria-label="Outlined" data-test-harness="">o</Button>
-        <Button variant="plain" tone="secondary" aria-label="Plain" data-test-harness="">p</Button>
+        <Toggle label="Plain" size="xs" data-test-harness="plain" />
+        <Toggle label="Selected" size="xs" defaultPressed data-test-harness="selected" />
       </>,
     );
     const look = (element: Element) => ["border-top-color", "color", "background-color"].map((property) => getComputedStyle(element).getPropertyValue(property));
-    const [outlined, plain] = [...host.querySelectorAll("[data-test-harness]")];
-    expect(look(expandButton()!)).toEqual(look(plain!));
+    const plain = host.querySelector('[data-test-harness="plain"]')!;
+    const selected = host.querySelector('[data-test-harness="selected"]')!;
+    expect(expandButton()!.textContent).toBe("Expand");
+    expect(look(expandButton()!)).toEqual(look(plain));
     await userEvent.click(expandButton()!);
-    await expect.poll(() => look(expandButton()!)).toEqual(look(outlined!));
+    await userEvent.hover(host);
+    await expect.poll(() => look(expandButton()!)).toEqual(look(selected));
     const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
     expandButton()!.dispatchEvent(down);
     expect(down.defaultPrevented).toBe(true);
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("keeps an empty quick reply and its actions on one line on a phone", async () => {
+    const { textarea, send } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />, 320);
+    const text = textarea.getBoundingClientRect();
+    const button = send.getBoundingClientRect();
+    expect(Math.abs(text.top + text.height / 2 - button.top - button.height / 2)).toBeLessThanOrEqual(2);
+  });
+
+  it("keeps an empty rich quick reply and its actions on one line on a phone", async () => {
+    await preloadRichEditor();
+    const { host, send } = await render(<Composer label="Reply" format="rich" defaultExpanded={false} onSend={() => {}} />, 320);
+    const text = host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!.getBoundingClientRect();
+    const button = send.getBoundingClientRect();
+    expect(Math.abs(text.top + text.height / 2 - button.top - button.height / 2)).toBeLessThanOrEqual(2);
   });
 
   it("can expand with onExpandedChange alone, and hides the toolbar of a collapsed composer the app controls without listening", async () => {
@@ -1198,6 +1250,7 @@ describe("Composer expanded", () => {
     expect(document.activeElement).toBe(textarea);
     expect([textarea.value, textarea.selectionStart, textarea.selectionEnd]).toEqual(["Hello world", 5, 5]);
     await pressTab();
+    await pressTab();
     expect(document.activeElement).toBe(expandButton());
     await userEvent.keyboard("{Enter}");
     expect(expandButton()!.getAttribute("aria-pressed")).toBe("false");
@@ -1262,9 +1315,11 @@ describe("Composer expanded", () => {
   });
 
   it("does not animate when expanding leaves the box its height", async () => {
-    const { root } = await render(<Composer label="Reply" defaultExpanded={false} expandedRows={1} onSend={() => {}} />, 200);
+    const { root } = await render(<Composer label="Reply" defaultExpanded={false} rows={2} expandedRows={2} onSend={() => {}} />, 200);
     const frame = root.querySelector<HTMLElement>("[data-ouro-composer-frame]")!;
+    const before = frame.getBoundingClientRect().height;
     await userEvent.click(expandButton()!);
+    expect(frame.getBoundingClientRect().height).toBe(before);
     expect(frame.getAnimations()).toEqual([]);
     expect(frame.hasAttribute("data-ouro-moving")).toBe(false);
   });
@@ -1639,6 +1694,15 @@ describe("Composer formatting", () => {
     expect(textarea.value).toBe("Ship it");
   });
 
+  it("keeps an editorRef Markdown insertion literal in a plain composer", async () => {
+    const editor = createRef<ComposerEditor>();
+    const { textarea } = await render(<Composer label="Reply" editorRef={editor} defaultValue="Ask " onSend={() => {}} />);
+    textarea.focus();
+    textarea.setSelectionRange(4, 4);
+    await act(async () => editor.current!.insert("@[Noor](noor)", { format: "markdown" }));
+    expect(textarea.value).toBe("Ask @[Noor](noor)");
+  });
+
   it("formats and inserts from editorRef, each a step that Undo takes back", async () => {
     const editor = createRef<ComposerEditor>();
     const { textarea, host } = await render(
@@ -1733,6 +1797,7 @@ describe("Composer formatting", () => {
     expect(prevented).toEqual([true, true, true]);
     const button = expandButton()!;
     expect(button.getAttribute("aria-keyshortcuts")).toContain("Shift+X");
+    await pressTab();
     await pressTab();
     expect(document.activeElement).toBe(button);
     const tooltip = () => document.querySelector('[data-ouro="tooltip"]');
@@ -2041,8 +2106,35 @@ describe("Composer with a catalogue", () => {
 });
 
 describe("Composer text at rest", () => {
+  it.each(["plain", "rich"] as const)("gives a %s draft with line breaks its own writing row without replacing its editor or caret", async (format) => {
+    if (format === "rich") await preloadRichEditor();
+    const view = await render(<Composer label="Reply" format={format} defaultExpanded={false} defaultValue="One" onSend={() => {}} />, 600);
+    const editor = view.host.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
+    editor.focus();
+    if (editor instanceof HTMLTextAreaElement) editor.setSelectionRange(3, 3);
+    else {
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+    }
+    await userEvent.keyboard("{Shift>}{Enter}{/Shift}Two");
+    expect(document.activeElement).toBe(editor);
+    expect(view.host.querySelector("textarea, [data-ouro-composer-editor]")).toBe(editor);
+    if (editor instanceof HTMLTextAreaElement) expect(editor.selectionStart).toBe(7);
+    else expect(window.getSelection()?.anchorOffset).toBe(3);
+    await expect.poll(() => view.send.parentElement!.getBoundingClientRect().top).toBeGreaterThanOrEqual(editor.getBoundingClientRect().bottom);
+    await userEvent.fill(editor, "One");
+    expect(document.activeElement).toBe(editor);
+    expect(view.send.getBoundingClientRect().top).toBeLessThan(editor.getBoundingClientRect().bottom);
+    await userEvent.fill(editor, "A long, wrapped reply. ".repeat(12));
+    expect(editor.getBoundingClientRect().height).toBeGreaterThan(parseFloat(getComputedStyle(editor).lineHeight) * 2);
+    expect(view.send.getBoundingClientRect().top).toBeLessThan(editor.getBoundingClientRect().bottom);
+  });
+
   /** Where the placeholder's capital letters centre: the line's baseline from the font's ascent and descent, less half a cap height. */
-  function capCentre(textarea: HTMLTextAreaElement) {
+  function capCentre(textarea: HTMLElement) {
     const style = getComputedStyle(textarea);
     const context = document.createElement("canvas").getContext("2d")!;
     context.font = style.font;
@@ -2061,6 +2153,34 @@ describe("Composer text at rest", () => {
     const { frame, textarea, send } = await render(<Composer label="Reply" placeholder="Message Mia" onSend={() => {}} />);
     expect(Math.abs(capCentre(textarea) - middle(frame))).toBeLessThanOrEqual(0.75);
     expect(Math.abs(middle(send) - middle(frame))).toBeLessThanOrEqual(0.75);
+  });
+
+  it.each(["plain", "rich"] as const)("centres a compact expandable %s draft beside its actions after typing", async (format) => {
+    const view = await render(<Composer label="Reply" format={format} defaultExpanded={false} onSend={() => {}} />);
+    if (format === "rich") await expect.poll(() => view.host.querySelector("[data-ouro-composer-editor]")).not.toBeNull();
+    const editor = view.host.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
+    await userEvent.fill(editor, "Hi there");
+    expect(Math.abs(capCentre(editor) - middle(view.frame))).toBeLessThanOrEqual(0.75);
+    expect(Math.abs(middle(view.send) - middle(view.frame))).toBeLessThanOrEqual(0.75);
+  });
+
+  it("keeps the visible long-compose toggle outside the writing row", async () => {
+    const view = await render(<Composer label="Reply" defaultExpanded expandLabel="Long compose" onSend={() => {}} />);
+    const mode = view.host.querySelector<HTMLButtonElement>('[data-ouro-part="expand"]')!;
+    expect(mode.textContent).toBe("Long compose");
+    expect(mode.getAttribute("aria-pressed")).toBe("true");
+    expect(mode.getAttribute("data-ouro")).toBe("toggle");
+    expect(view.frame.contains(mode)).toBe(false);
+  });
+
+  it("makes a plain draft's selected words a link and selects its address for editing", async () => {
+    const handle = createRef<ComposerEditor>();
+    const view = await render(<Composer label="Reply" defaultValue="A little light" editorRef={handle} onSend={() => {}} />);
+    view.textarea.focus();
+    view.textarea.setSelectionRange(2, 8);
+    await act(async () => handle.current!.format("link"));
+    expect(view.textarea.value).toBe("A [little](https://) light");
+    expect(view.textarea.value.slice(view.textarea.selectionStart, view.textarea.selectionEnd)).toBe("https://");
   });
 
   it("keeps the actions at the bottom when the text takes three lines", async () => {

@@ -1,10 +1,13 @@
 import { useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, server, userEvent } from "vitest/browser";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { preloadRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { expectMotion, parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
+import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 
 const roots: Root[] = [];
 let hosts: HTMLElement[] = [];
@@ -53,6 +56,30 @@ const wholeLines = (textarea: HTMLElement) => (height(textarea) - offset(textare
 const label = "Resize the reply box";
 
 describe("Composer resizable edge", () => {
+  it("names the resize action on hover, separately from long compose", async () => {
+    const view = await render(<Composer label="Reply" resizable resizeLabel={label} defaultExpanded={false} onSend={() => {}} />);
+    await userEvent.hover(view.edge);
+    await expect.poll(() => document.querySelector('[data-ouro="tooltip"]')?.textContent).toBe(label);
+  });
+
+  it("leaves a fresh edge's sizing and frame reads to the browser's frame", async () => {
+    const host = document.body.appendChild(document.createElement("div"));
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const tallest = vi.fn(() => 400);
+    const watch = watchLayoutReads();
+    try {
+      flushSync(() => root.render(<Composer label="Reply" resizable tallest={tallest} onSend={() => {}} />));
+    } finally {
+      watch.stop();
+    }
+    const frame = host.querySelector("[data-ouro-composer-frame]")!;
+    expect(tallest).not.toHaveBeenCalled();
+    expect(watch.reads.filter((read) => read.target === frame && ["offsetHeight", "clientHeight", "getBoundingClientRect"].includes(read.name))).toEqual([]);
+    await expect.poll(() => tallest.mock.calls.length).toBe(1);
+  });
+
   it("is a focusable horizontal separator named by resizeLabel, with its range in px that refreshes on focus", async () => {
     const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={2} maxRows={6} onSend={() => {}} />);
     const edge = view.edge;
@@ -123,6 +150,48 @@ describe("Composer resizable edge", () => {
     const short = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={1} onSend={() => {}} />);
     short.edge.focus();
     await expect.poll(() => short.edge.getAttribute("aria-valuemax")).toBe(String(Math.floor(window.innerHeight * 0.6)));
+  });
+
+  it("limits the whole frame with tallest, rereading the available space when the edge takes focus", async () => {
+    let ceiling = 240;
+    const tallest = vi.fn(() => ceiling);
+    const view = await render(<Composer label="Reply" resizable tallest={tallest} defaultExpanded onSend={() => {}} />);
+    const frame = view.edge.closest<HTMLElement>("[data-ouro-composer-frame]")!;
+    const chrome = height(frame) - height(view.textarea);
+    await act(async () => view.edge.focus());
+    expect(tallest).toHaveBeenLastCalledWith(frame);
+    expect(Number(view.edge.getAttribute("aria-valuemax"))).toBeCloseTo(Math.max(Number(view.edge.getAttribute("aria-valuemin")), ceiling - chrome), 0);
+    await userEvent.keyboard("{End}");
+    expect(height(frame)).toBeLessThanOrEqual(ceiling);
+    ceiling = 320;
+    await act(async () => {
+      view.edge.blur();
+      view.edge.focus();
+    });
+    await userEvent.keyboard("{End}");
+    expect(height(frame)).toBeGreaterThan(240);
+    expect(height(frame)).toBeLessThanOrEqual(ceiling);
+  });
+
+  it("never makes the ceiling shorter than its minimum writing space", async () => {
+    const view = await render(<Composer label="Reply" resizable rows={3} tallest={() => 0} onSend={() => {}} />);
+    await act(async () => view.edge.focus());
+    expect(view.edge.getAttribute("aria-valuemax")).toBe(view.edge.getAttribute("aria-valuemin"));
+    await userEvent.keyboard("{End}");
+    expect(wholeLines(view.textarea)).toBeCloseTo(3, 1);
+  });
+
+  it("keeps a rich frame under tallest using the editor's rendered line height", async () => {
+    style("[data-ouro-composer-frame] { line-height: 24px; } [data-ouro-composer-editor] { --ouro-composer-lh: 20px; line-height: 20px; }");
+    await preloadRichEditor();
+    const view = await render(<Composer label="Reply" format="rich" resizable tallest={() => 400} defaultExpanded toolbar={<span>Formatting</span>} onSend={() => {}} />);
+    const frame = view.edge.closest<HTMLElement>("[data-ouro-composer-frame]")!;
+    await expect.poll(() => frame.querySelector("[data-ouro-composer-editor]")).not.toBeNull();
+    const editor = frame.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    await act(async () => view.edge.focus());
+    await userEvent.keyboard("{End}");
+    expect(height(frame)).toBeLessThanOrEqual(400);
+    expect(wholeLines(editor)).toBeCloseTo(Math.round(wholeLines(editor)), 1);
   });
 
   it("leaves a controlled height to the app: a key reports the new height and the box stays until the app sets it", async () => {
@@ -201,11 +270,22 @@ describe("Composer resizable edge", () => {
     await expect.poll(() => wholeLines(view.textarea)).toBeCloseTo(3, 1);
   });
 
+  it("keeps resize focus on the frame and its grip short", async () => {
+    const view = await render(<Composer label="Reply" resizable resizeLabel={label} onSend={() => {}} />);
+    await act(async () => view.edge.focus());
+    const frame = view.edge.closest<HTMLElement>("[data-ouro-composer-frame]")!;
+    const grip = view.edge.querySelector<HTMLElement>('[data-ouro-part="resize-line"]')!;
+    expect(getComputedStyle(frame).outlineWidth).toBe("2px");
+    expect(getComputedStyle(view.edge).outlineWidth).toBe("0px");
+    expect(grip.getBoundingClientRect().width).toBeLessThan(view.edge.getBoundingClientRect().width);
+  });
+
   it("fades its line in on a drag with opacity only, at rest and with reduced motion", async () => {
     const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={6} onSend={() => {}} />);
     const fast = parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast"));
     const lineEl = view.edge.querySelector<HTMLElement>('[data-ouro-part="resize-line"]')!;
-    expect(getComputedStyle(lineEl).opacity).toBe("0");
+    expect(getComputedStyle(lineEl).opacity).toBe("0.4");
+    expect(lineEl.getBoundingClientRect().width).toBeLessThan(view.edge.getBoundingClientRect().width);
     try {
       for (const reduced of [false, true]) {
         await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
@@ -214,7 +294,7 @@ describe("Composer resizable edge", () => {
         await expectMotion(lineEl, { stem: "composer", state: "data-dragging", properties: { opacity: fast }, reduced });
         view.edge.removeAttribute("data-dragging");
         view.edge.removeAttribute("data-ouro-edge");
-        await expect.poll(() => getComputedStyle(lineEl).opacity).toBe("0");
+        await expect.poll(() => getComputedStyle(lineEl).opacity).toBe("0.4");
       }
     } finally {
       await commands.emulateMedia({ reducedMotion: "no-preference" });

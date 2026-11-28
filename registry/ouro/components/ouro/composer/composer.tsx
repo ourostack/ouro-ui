@@ -12,6 +12,7 @@ import { emojiTextToTokens } from "@/registry/ouro/components/ouro/emoji/emoji-s
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
 import { TextArea, type TextAreaHighlight } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
+import { Toggle } from "@/registry/ouro/components/ouro/toggle/toggle";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
@@ -85,16 +86,24 @@ export interface ComposerQuote {
 /**
  * A format Composer applies to the selected text, as light Markdown: `bold` (`**`), `italic`
  * (`_`), `underline` (`++`), `strike` (`~~`) and `code` (a backtick) wrap it in marks, `bullets`,
- * `numbers` and `quote` mark its lines, and `codeBlock` fences them.
+ * `numbers` and `quote` mark its lines, and `codeBlock` fences them. `link` opens rich link
+ * entry, or selects a Markdown link's address in a plain draft.
+ * @claim "`link` opens rich link entry" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode > opens link entry from its formatting API and keeps the selected words marked)
+ * @claim "selects a Markdown link's address" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer text at rest > makes a plain draft's selected words a link and selects its address for editing)
  */
-export type ComposerFormat = "bold" | "italic" | "underline" | "strike" | "code" | "bullets" | "numbers" | "quote" | "codeBlock";
+export type ComposerFormat = "bold" | "italic" | "underline" | "strike" | "code" | "bullets" | "numbers" | "quote" | "codeBlock" | "link";
 
 /** What an app's formatting bar, emoji button or link dialog changes the text with: `editorRef`. */
 export interface ComposerEditor {
   /** Applies a format to the selection, or takes it away when the selection has it already. */
   format: (format: ComposerFormat) => void;
-  /** Puts text in place of the selection, or at the caret: an emoji, a link. */
-  insert: (text: string) => void;
+  /**
+   * Puts text in place of the selection, or at the caret: an emoji, a link.
+   * Pass `{ format: "markdown" }` to insert rich text or a mention token; a plain composer inserts its Markdown literally.
+   * @example
+   * editor.current?.insert("@[Noor](noor) ", { format: "markdown" });
+   */
+  insert: (text: string, options?: { format: "text" | "markdown" }) => void;
 }
 
 /** The props Composer adds to the `<textarea>` attributes it passes through. */
@@ -240,8 +249,8 @@ export interface ComposerOwnProps {
   defaultExpanded?: boolean | undefined;
   /**
    * Called when the person expands or collapses it: the expand button, or Escape. With it, or with
-   * `defaultExpanded`, the expand button shows first among the actions.
-   * @claim "With it, or with `defaultExpanded`, the" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded > shows the expand button first among the actions, pressed while expanded, with the toolbar only while expanded)
+   * `defaultExpanded`, the expand toggle shows below the writing.
+   * @claim "With it, or with `defaultExpanded`, the" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded > shows the expand toggle below the writing, pressed while expanded, with the toolbar only while expanded)
    */
   onExpandedChange?: ((expanded: boolean) => void) | undefined;
   /** The expand button's name, which its tooltip shows too. @default "Expand" */
@@ -262,6 +271,13 @@ export interface ComposerOwnProps {
   resizable?: boolean | undefined;
   /** The resize edge's name, read aloud. Use it with `resizable`. @default "Resize the message box" */
   resizeLabel?: string | undefined;
+  /**
+   * The maximum height of the whole frame in px, read when the resize edge takes focus or a gesture starts.
+   * The minimum writing space still wins when it is taller. Use this to keep a reply box clear of surrounding content.
+   * @claim "The maximum height of the whole frame" registry/ouro/components/ouro/composer/composer.resize.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge > limits the whole frame with tallest, rereading the available space when the edge takes focus)
+   * @claim "The minimum writing space still wins" registry/ouro/components/ouro/composer/composer.resize.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge > never makes the ceiling shorter than its minimum writing space)
+   */
+  tallest?: ((frame: HTMLElement) => number) | undefined;
   /**
    * The text's height in px, for a composer whose app keeps it; pair it with `onHeightChange`. `null` is the `rows` height.
    * It lands on the nearest whole line.
@@ -386,7 +402,8 @@ const draftLimit = 50;
 // text has focus; the textarea inside draws neither.
 const frameClass =
   "relative box-border flex min-w-0 flex-col rounded-ouro-lg border border-solid border-input bg-card text-card-foreground " +
-  "ouro-field-cue outline-ring outline-offset-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-solid has-[[data-ouro-composer-editor]:focus-visible]:outline-2 has-[[data-ouro-composer-editor]:focus-visible]:outline-solid " +
+  "ouro-field-cue outline-ring outline-offset-0 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-solid has-[[data-ouro-composer-editor]:focus-visible]:outline-2 has-[[data-ouro-composer-editor]:focus-visible]:outline-solid " +
+  "has-[[data-ouro-part=resize-edge]:focus-visible]:outline-2 has-[[data-ouro-part=resize-edge]:focus-visible]:outline-solid " +
   "[&_textarea:focus-visible]:outline-0 group/frame " +
   // --ouro-composer-inset needs no grow-start override: animation-fill-mode both already
   // applies the reveal keyframe's own "from" (--ouro-composer-gap) the instant data-ouro-moving is
@@ -400,13 +417,12 @@ const frameClass =
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
 
-// The resize edge sits over the frame's top border: 8px tall, 4px above it. Its line shows on a mouse's hover, on keyboard focus and
-// while it is dragged, by opacity and colour only; the height itself never animates.
+// The resize edge sits over the frame's top border: 8px tall, 4px above it. The grip brightens on hover, focus and drag;
+// keyboard focus outlines the frame, never a separate rail.
 const resizeEdgeClass =
-  "group/edge absolute inset-x-0 -top-1 z-10 flex h-2 cursor-ns-resize touch-none items-center rounded-ouro-sm outline-ring " +
-  "focus-visible:outline-2 focus-visible:outline-solid";
+  "group/edge absolute inset-x-0 -top-1 z-10 flex h-2 cursor-ns-resize touch-none items-center justify-center rounded-ouro-sm outline-0";
 const resizeLineClass =
-  "pointer-events-none block h-0.5 w-full rounded-ouro-sm bg-ring opacity-0 transition-opacity duration-(--ouro-duration-fast) ease-[ease] " +
+  "pointer-events-none block h-1 w-8 rounded-ouro-sm bg-muted-foreground opacity-40 transition-opacity duration-(--ouro-duration-fast) ease-[ease] " +
   "pointer-fine:group-hover/edge:opacity-60 group-data-[ouro-edge]/edge:opacity-100";
 
 // The toolbar fades and slides up into place when the box expands, and out when it collapses; with
@@ -431,9 +447,8 @@ const quoteButtonClass =
   "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid";
 
 /** The text's line height and its padding and border in px, and its height now. */
-function textMetrics(frame: HTMLElement | null): { line: number; offset: number; now: number } | undefined {
-  const text = frame?.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]");
-  if (!text) return undefined;
+function textMetrics(frame: HTMLElement): { line: number; offset: number; now: number } {
+  const text = frame.querySelector<HTMLElement>("textarea, [data-ouro-composer-editor]")!;
   const style = getComputedStyle(text);
   const size = parseFloat(style.fontSize);
   const line = parseFloat(style.lineHeight) || size * 1.5;
@@ -444,10 +459,12 @@ function textMetrics(frame: HTMLElement | null): { line: number; offset: number;
 function ComposerEdge({ label, read, onResize }: { label: string; read: () => ResizeRange; onResize: (px: number, settled: boolean) => void }): JSX.Element {
   const { props } = useResize({ label, read, onResize });
   return (
-    <div {...props} data-ouro-control="composer" data-slot="composer-resize-edge" data-ouro-part="resize-edge" className={resizeEdgeClass}>
-      <TouchTarget />
-      <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} />
-    </div>
+    <Tooltip content={label}>
+      <div {...props} data-ouro-control="composer" data-slot="composer-resize-edge" data-ouro-part="resize-edge" className={resizeEdgeClass}>
+        <TouchTarget />
+        <span aria-hidden="true" data-slot="composer-resize-line" data-ouro-part="resize-line" className={resizeLineClass} />
+      </div>
+    </Tooltip>
   );
 }
 
@@ -496,15 +513,6 @@ const reducedQuery = "(prefers-reduced-motion: reduce)";
 // The visible height a running move has left to clear: the frame's clip-path inset from the top, in px.
 const clipTop = (frame: HTMLElement) => Number(/inset\(([\d.]+)px/.exec(getComputedStyle(frame).clipPath)?.[1] ?? /* istanbul ignore next @preserve -- a move is only read while its clip runs, so the inset is always there; 0 only guards a clip the browser reports as none */ 0);
 
-/** Arrows: out to expand, in to collapse. */
-function ExpandIcon({ expanded }: { expanded: boolean }): JSX.Element {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-5 shrink-0">
-      <path d={expanded ? "M4 11h5v5M11 4v5h5M9 11l-5 5M11 9l5-5" : "M11 4h5v5M9 16H4v-5M16 4l-5 5M4 16l5-5"} />
-    </svg>
-  );
-}
-
 /** A paper plane. */
 function SendIcon(): JSX.Element {
   return (
@@ -546,7 +554,15 @@ const onClient = () => true;
 const onServer = () => false;
 
 /**
- * A chat message box: text that grows from one line as the person writes, a send button, and
+ * A message box for a quick reply or a longer note.
+ *
+ * Use `format="rich"` for formatting, links, lists and mention pills, with Markdown text in
+ * `value` and `onSend`. Add `defaultExpanded={false}` for a long-compose toggle: the same
+ * draft and caret, a `toolbar` while expanded, and a quiet line naming the platform's send key.
+ * Add `resizable` for a draggable top edge; `tallest` keeps the whole frame within the space around it.
+ * Keep `format="plain"` (the default) for a text-only box.
+ *
+ * Text grows from one line as the person writes, with a send button and
  * room for the rest of a composer, in one frame with one focus outline. Enter sends and
  * Shift+Enter starts a new line, or `sendOn="mod-enter"` for Ctrl+Enter, and Enter never
  * sends mid-word in an input method. A press anywhere around the text, out to the frame's
@@ -556,7 +572,7 @@ const onServer = () => false;
  * box removes. `sendDisabledReason` turns sending off and says why, while the
  * person can still write, and `highlights` marks words in the text, as TextArea's do.
  *
- * The text is plain text, so emoji from an image catalogue go in as `:shortcode:` tokens: an
+ * Emoji from an image catalogue go in as `:shortcode:` tokens: an
  * `Autocomplete` trigger with `catalogue` inserts them as the person types `:` and a few
  * letters, and an `EmojiPicker` with `catalogue` in `actions` gives its `selection.token` to
  * put at the caret. `EmojiText` draws the tokens as the catalogue's images once the message
@@ -572,7 +588,7 @@ const onServer = () => false;
  * @see https://ui.ouroboros.bot/docs/composer
  *
  * @example
- * <Composer label="Message Mia" placeholder="Write a message" onSend={(text) => send(text)} />
+ * <Composer label="Message" format="rich" defaultExpanded={false} resizable resizeLabel="Resize your draft" placeholder="Write a message" onSend={(text) => send(text)} />
  *
  * @example
  * <Composer
@@ -603,6 +619,10 @@ const onServer = () => false;
  * @claim "A press anywhere around the" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer presses around the text > puts the caret at the start of the text on a press in the box's top left corner)
  * @claim "A press anywhere around the" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer presses around the text > puts the caret at the end of a line on a press between the line and the send button)
  * @claim "room for the rest of a composer" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer > draws one focus outline, on the frame, while the text has focus, and none on the text itself)
+ * @claim "formatting, links, lists and mention pills" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode > shows Markdown marks as formatting, and writes formatting back out as the same Markdown) verify:testExists(registry/ouro/components/ouro/composer/composer.rich-tokens.test.tsx::Composer rich mentions and emoji > draws an imported mention as an inset pill without changing its Markdown)
+ * @claim "Add `resizable` for a draggable top edge" registry/ouro/components/ouro/composer/composer.resize.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.resize.test.tsx::Composer resizable edge > limits the whole frame with tallest, rereading the available space when the edge takes focus)
+ * @claim "the same draft and caret" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded > keeps the text, focus and the caret when it expands and collapses)
+ * @claim "a quiet line naming the platform's send key" registry/ouro/components/ouro/composer/composer.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded > names the send key below the expanded box on %s and removes it when collapsed)
  */
 export function Composer(props: ComposerProps): JSX.Element {
   const platform = usePlatform();
@@ -638,6 +658,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     expandedMaxRows = 20,
     resizable = false,
     resizeLabel = "Resize the message box",
+    tallest,
     height: heightProp,
     defaultHeight,
     onHeightChange,
@@ -674,7 +695,7 @@ export function Composer(props: ComposerProps): JSX.Element {
   const expanded = expandedProp ?? ownExpanded;
   const baseRows = expanded ? expandedRows : rowsProp;
   const baseMaxRows = expanded ? expandedMaxRows : maxRowsProp;
-  // The text's lines and padding as drawn, which a height in px is counted in; measured before paint once the edge is on.
+  // A held height needs the text's line metrics before paint; an untouched edge needs no measurement.
   const [metrics, setMetrics] = useState<{ line: number; offset: number } | undefined>();
   const [ownHeight, setOwnHeight] = useState<number | null>(defaultHeight ?? null);
   const [dragLines, setDragLines] = useState<number | null>(null);
@@ -729,6 +750,7 @@ export function Composer(props: ComposerProps): JSX.Element {
     setOwn(kept.get(conversation) ?? defaultValue ?? "");
   }
   const text = value ?? own;
+  const blockLayout = expanded || baseRows > 1 || text.includes("\n");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const setRef = useMergedRef(ref, textareaRef);
   const richRef = useRef<RichEditorHandle | null>(null);
@@ -784,16 +806,20 @@ export function Composer(props: ComposerProps): JSX.Element {
   useLayoutEffect(() => {
     // Stryker disable next-line ConditionalExpression: heldLines reads the metrics only while resizable, so measuring without the edge changes nothing drawn.
     if (!resizable) return;
-    const next = textMetrics(frameRef.current);
+    if (heldHeight === null) return;
+    const next = textMetrics(frameRef.current!);
     // Stryker disable next-line ConditionalExpression: a changed offset alone is re-read by the next dependency change, and only a restyle between renders could tell.
-    if (next && (metrics?.line !== next.line || metrics.offset !== next.offset)) setMetrics(next);
+    if (metrics?.line !== next.line || metrics.offset !== next.offset) setMetrics(next);
   }, [resizable, metrics, baseRows, ownHeight, heldHeight]);
-  // Stryker disable next-line ObjectLiteral: the text is drawn whenever the edge is, so the fallback only keeps a read or press before the first paint from throwing.
-  const edgeMetrics = () => textMetrics(frameRef.current) ?? { line: 24, offset: 0, now: 0 };
+  const edgeMetrics = () => textMetrics(frameRef.current!);
   const readEdge = (): ResizeRange => {
     const m = edgeMetrics();
     const least = Math.round(baseRows * m.line + m.offset);
-    const most = Math.max(Math.round(baseMaxRows * m.line + m.offset), Math.floor(window.innerHeight * 0.6));
+    const frame = frameRef.current;
+    const ceiling = tallest && frame
+      ? tallest(frame) - (frame.getBoundingClientRect().height - m.now)
+      : Math.max(Math.round(baseMaxRows * m.line + m.offset), Math.floor(window.innerHeight * 0.6));
+    const most = Math.max(least, ceiling);
     return { least, most, step: m.line, offset: m.offset, now: Math.round(m.now) };
   };
   const resizeTo = (px: number, settled: boolean) => {
@@ -891,6 +917,8 @@ export function Composer(props: ComposerProps): JSX.Element {
       });
       return;
     }
+    // WebKit's plain fallback may fit itself again before that first frame has measured the box.
+    if (height.current.expanded === expanded && Number.isNaN(height.current.px)) return;
     const shown = running ? running.full - clipTop(frame) : frame.offsetHeight;
     running?.end(true);
     const toolbarElement = frame.querySelector<HTMLElement>("[data-ouro-composer-toolbar]");
@@ -972,7 +1000,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       insertText(textarea, change.from, change.to, change.text);
       textarea.setSelectionRange(change.start, change.end);
     });
-  const insert = (text: string) => richOn ? richRef.current!.insert(text) : edit((textarea) => insertText(textarea, textarea.selectionStart, textarea.selectionEnd, text));
+  const insert: ComposerEditor["insert"] = (text, options) => richOn ? richRef.current!.insert(text, options) : edit((textarea) => insertText(textarea, textarea.selectionStart, textarea.selectionEnd, text));
   useImperativeHandle(editorRef, () => ({ format, insert }));
   const keyDown = (event: KeyboardEvent<HTMLTextAreaElement | HTMLDivElement>) => {
     onKeyDown?.(event as KeyboardEvent<HTMLTextAreaElement>);
@@ -1043,7 +1071,8 @@ export function Composer(props: ComposerProps): JSX.Element {
   const notes = [sendDisabledReason !== undefined && !disabled ? `${id}-reason` : undefined, description ? `${id}-description` : undefined];
   const quoteIds = quote ? [`${id}-quote`, `${id}-excerpt`] : [];
   const removeLabel = quote && (quote.removeLabel ?? `Remove quote from ${quote.author}`);
-  const describedBy = [describedByProp, ...quoteIds, ...notes].filter(Boolean).join(" ") || undefined;
+  const sendHintId = expanded ? `${id}-send-hint` : undefined;
+  const describedBy = [describedByProp, ...quoteIds, ...notes, sendHintId].filter(Boolean).join(" ") || undefined;
   const reasonDrawn = notes[0] !== undefined && !hideSendDisabledReason;
   const reasonHidden = notes[0] !== undefined && hideSendDisabledReason;
 
@@ -1078,7 +1107,7 @@ export function Composer(props: ComposerProps): JSX.Element {
           </div>
         )}
         {/* The text's padding is the textarea's own, out to the frame's edge, so a press anywhere around the text takes the caret where it lands. At rest the padding makes the text row as tall as the actions' (the send button, lg, and its padding), so one line sits centred beside the icons; the actions stay at the bottom as the text grows. */}
-        <div data-ouro-composer-body="" className="flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*11)] [--ouro-composer-lh:1.5rem] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--spacing)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]">
+        <div data-ouro-composer-body="" className={cn("flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*11)] [--ouro-composer-lh:1.5rem] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--spacing)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]", canExpand && !blockLayout && "[--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--spacing)*4-var(--ouro-composer-lh))/2)]", canExpand && !expanded && text === "" && "items-center")}>
           {ActiveEditor ? (
             <ActiveEditor
               handleRef={richRef}
@@ -1115,7 +1144,7 @@ export function Composer(props: ComposerProps): JSX.Element {
                 "aria-activedescendant": rest["aria-activedescendant"],
               }}
               data-slot="composer-rich"
-              className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 ps-3 pe-2", expanded && "w-full flex-auto")}
+              className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 ps-3 pe-2", canExpand && !expanded && "min-w-[min(6rem,100%)] basis-24", blockLayout && "w-full flex-auto")}
             />
           ) : (
           <TextArea
@@ -1137,37 +1166,18 @@ export function Composer(props: ComposerProps): JSX.Element {
             onKeyDown={keyDown}
             onPaste={paste}
             aria-describedby={describedBy}
-            // Expanded, the text takes the whole width, and the buttons go on a row under it.
-            className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 [&_textarea]:ps-3 [&_textarea]:pe-2", expanded && "w-full flex-auto")}
+            className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 [&_textarea]:ps-3 [&_textarea]:pe-2", canExpand && !expanded && "min-w-[min(6rem,100%)] basis-24", blockLayout && "w-full flex-auto")}
           />
           )}
-          <div className={cn("ms-auto flex shrink-0 items-center gap-0.5", canExpand ? "p-2" : "p-1")}>
-            {canExpand && (
-              <Tooltip
-                content={
-                  <span className="inline-flex items-center gap-2">
-                    {expandLabel}
-                    <Kbd keys={composerShortcuts.expand} />
-                  </span>
-                }
-              >
-                <Button
-                  data-ouro-control="composer"
-                  data-ouro-part="expand"
-                  variant={expanded ? "outline" : "plain"}
-                  tone={expanded ? "primary" : "secondary"}
-                  aria-label={expandLabel}
-                  aria-pressed={expanded}
-                  aria-keyshortcuts={ariaKeyShortcuts(composerShortcuts.expand, platform)}
-                  disabled={disabled}
-                  // A press keeps focus, and the caret, in the text.
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={toggleExpanded}
-                >
-                  <ExpandIcon expanded={expanded} />
-                </Button>
-              </Tooltip>
-            )}
+          <div
+            className={cn("ms-auto flex shrink-0 items-center gap-0.5", canExpand ? "p-2" : "p-1", blockLayout && "box-border w-full justify-end")}
+            onMouseDown={(event) => {
+              if (event.target !== event.currentTarget || disabled) return;
+              event.preventDefault();
+              focusText();
+              if (!richOn) textareaRef.current!.setSelectionRange(text.length, text.length);
+            }}
+          >
             {actions}
             <Tooltip content={sendLabel}>
               <Button
@@ -1210,6 +1220,31 @@ export function Composer(props: ComposerProps): JSX.Element {
         <span id={notes[0]} data-ouro-composer-reason="" className="sr-only">
           {sendDisabledReason}
         </span>
+      )}
+      {(canExpand || expanded) && (
+        <div className="flex items-center justify-between gap-2 px-1">
+          {canExpand && (
+            <Tooltip content={<span className="inline-flex items-center gap-2">{expandLabel}<Kbd keys={composerShortcuts.expand} /></span>}>
+              <Toggle
+                data-ouro-control="composer"
+                data-ouro-part="expand"
+                label={expandLabel}
+                size="xs"
+                pressed={expanded}
+                aria-keyshortcuts={ariaKeyShortcuts(composerShortcuts.expand, platform)}
+                disabled={disabled}
+                onMouseDown={(event) => event.preventDefault()}
+                onPressedChange={toggleExpanded}
+              />
+            </Tooltip>
+          )}
+          {expanded && (
+            <div id={sendHintId} data-slot="composer-send-hint" data-ouro-composer-send-hint="" className="ms-auto flex items-center gap-1 text-xs text-muted-foreground">
+              <Kbd keys={["mod", "enter"]} />
+              <span>to send</span>
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

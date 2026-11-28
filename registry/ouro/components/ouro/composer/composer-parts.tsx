@@ -3,14 +3,14 @@
 import { CodeNode } from "@lexical/code-core";
 import { createEmptyHistoryState, registerHistory } from "@lexical/history";
 import { $createLinkNode, $isLinkNode, $toggleLink, LinkNode } from "@lexical/link";
-import { $isListItemNode, $isListNode, ListItemNode, ListNode, registerList } from "@lexical/list";
+import { $isListItemNode, $isListNode, INSERT_ORDERED_LIST_COMMAND, INSERT_UNORDERED_LIST_COMMAND, REMOVE_LIST_COMMAND, ListItemNode, ListNode, registerList } from "@lexical/list";
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
 import { $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
 import { $findMatchingParent } from "@lexical/utils";
 import { $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, COMMAND_PRIORITY_HIGH, createEditor, FOCUS_COMMAND, SKIP_DOM_SELECTION_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode } from "lexical";
 import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { FocusEventHandler, HTMLAttributes, FormEventHandler, JSX, KeyboardEvent, MutableRefObject, Ref, SyntheticEvent } from "react";
-import type { ComposerFormat } from "@/registry/ouro/components/ouro/composer/composer";
+import type { ComposerEditor, ComposerFormat } from "@/registry/ouro/components/ouro/composer/composer";
 import type { EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { emojiToken, splitEmojiText, toneOf } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
 import type { EmojiTextPart } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
@@ -21,9 +21,13 @@ import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { attachRef } from "@/registry/ouro/lib/ouro/refs";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { controlRef } from "@/registry/ouro/lib/ouro/control-ref";
+import { safeHref } from "@/registry/ouro/components/ouro/composer/composer-styles";
 
 export { RichEditor };
 export type { RichEditorHandle, RichEditorProps };
+
+const markLink = controlRef("composer", "link");
 
 // Composer's rich mode, loaded only once a composer asks for it, so a page that never does pays for none of Lexical.
 
@@ -31,8 +35,8 @@ export type { RichEditorHandle, RichEditorProps };
 interface RichEditorHandle {
   /** Applies a mark to the selection, or takes it away when the selection has it already. */
   format: (format: ComposerFormat) => void;
-  /** Puts plain text in place of the selection. */
-  insert: (text: string) => void;
+  /** Puts text or Markdown in place of the selection. */
+  insert: ComposerEditor["insert"];
   /** Puts the caret at the end of the text and focuses the editor. */
   focus: () => void;
 }
@@ -268,8 +272,8 @@ const $emojiNode = (found: Exclude<EmojiTextPart, string>) => new EmojiNode(foun
 const emojiTransformer = (catalogue: () => EmojiCatalogue | undefined): TextMatchTransformer => ({
   // Stryker disable next-line ArrayDeclaration: Lexical only checks that the class is registered, which the editor's nodes do
   dependencies: [EmojiNode],
-  importRegExp: /:[^\s:]+:/,
-  regExp: /:[^\s:]+:$/,
+  importRegExp: /:[^\s:/()[\]]+:/,
+  regExp: /:[^\s:/()[\]]+:$/,
   trigger: ":",
   replace: (node, match) => {
     // Stryker disable next-line ArrayDeclaration: with no catalogue the parts are not one emoji whatever they hold, so nothing is replaced
@@ -322,7 +326,7 @@ class MentionNode extends DecoratorNode<null> {
     person.dataset.ouroMention = "";
     person.contentEditable = "false";
     person.textContent = this.__name;
-    person.className = "font-semibold text-primary";
+    person.className = "rounded-ouro-sm bg-primary/10 px-1 py-0.5 font-semibold text-[color-mix(in_oklab,var(--primary)_80%,var(--foreground))]";
     return person;
   }
   // Stryker disable next-line BlockStatement: a mention never changes, and a node that is never dirty is never asked
@@ -415,17 +419,6 @@ function separateBlocks(markdown: string): string {
   }
   return out.join("\n");
 }
-
-// Only these addresses become links: a pasted `javascript:` address never does.
-const safeHref = (text: string): string | undefined => {
-  try {
-    const url = new URL(text);
-    if (["http:", "https:", "mailto:"].includes(url.protocol)) return url.href;
-  } catch {
-    /* not an address */
-  }
-  return undefined;
-};
 
 const htmlFormats: Record<string, TextFormatType> = { B: "bold", STRONG: "bold", I: "italic", EM: "italic", U: "underline", S: "strikethrough", DEL: "strikethrough", STRIKE: "strikethrough", CODE: "code" };
 const htmlBlocks = new Set(["P", "DIV", "LI", "BLOCKQUOTE", "PRE", "H1", "H2", "H3", "H4", "H5", "H6", "UL", "OL", "TR"]);
@@ -749,6 +742,7 @@ function definedOnly(props: HTMLAttributes<HTMLDivElement>) {
 function RichEditor({ label, value, onValueChange, placeholder, disabled, readOnly, describedBy, rows, maxRows, className, "data-slot": slot, onKeyDown, enterSends, composedRef, autoFocus, name, handleRef, controlRef, onInput, onSelect, onFocus, onBlur, markdownOffsets, catalogue, highlights, onHighlightsChange, pasteText, comboboxProps, ownAttrs }: RichEditorProps): JSX.Element {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<LexicalEditor | null>(null);
+  const insertMarkdown = useRef<((text: string) => void) | null>(null);
   // The Markdown the editor holds, and the callbacks as of the last render, which its listeners read.
   const held = useRef(value);
   const report = useRef(onValueChange);
@@ -774,7 +768,39 @@ function RichEditor({ label, value, onValueChange, placeholder, disabled, readOn
   }, [track]);
   const frameRef = useRef<HTMLDivElement | null>(null);
   // ⌘K over words that aren't an address asks for one in the editor's own popover: the selection it links, and the address typed.
-  const [linking, setLinking] = useState<{ selection: RangeSelection; address: string } | null>(null);
+  const [linking, setLinking] = useState<{ selection: RangeSelection; address: string; range: Range } | null>(null);
+  const linkAnchor = useRef<HTMLSpanElement>(null);
+  const [linkRects, setLinkRects] = useState<DOMRectInit[]>([]);
+  const askLink = () => {
+    const range = document.getSelection()?.rangeCount ? document.getSelection()!.getRangeAt(0).cloneRange() : document.createRange();
+    if (!rootRef.current!.contains(range.commonAncestorContainer)) {
+      range.selectNodeContents(rootRef.current!);
+      range.collapse(false);
+    }
+    let ask: RangeSelection | null = null;
+    editorRef.current!.update(() => void (ask = toggleLinkOfSelection()), { discrete: true });
+    if (ask) setLinking({ selection: ask, address: "", range });
+  };
+  const linkingRange = linking?.range;
+  useLayoutEffect(() => {
+    if (!linkingRange) return;
+    const frame = frameRef.current!;
+    const measure = () => {
+      const origin = frame.getBoundingClientRect();
+      const rects = textRects(linkingRange);
+      const rect = linkingRange.getBoundingClientRect();
+      setLinkRects((rects.length ? rects : [rect.height ? rect : rootRef.current!.getBoundingClientRect()]).map((rect) => ({ x: rect.left - origin.left, y: rect.top - origin.top, width: rect.width, height: rect.height })));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(frame);
+    rootRef.current!.addEventListener("scroll", measure);
+    const root = rootRef.current!;
+    return () => {
+      observer.disconnect();
+      root.removeEventListener("scroll", measure);
+    };
+  }, [linkingRange]);
   const linkHref = linking ? safeHref(linking.address) : undefined;
   // Back to the words with the caret where it was, the link added or not. With no words to wrap (the caret alone asked),
   // the typed address becomes the new link's own text instead.
@@ -836,7 +862,11 @@ function RichEditor({ label, value, onValueChange, placeholder, disabled, readOn
       namespace: "ouro-composer",
       nodes: NODES,
       // Lexical writes underline and strikethrough as classes only; bold, italic and code are elements.
-      theme: { text: { underline: "underline", strikethrough: "line-through", underlineStrikethrough: "underline line-through" } },
+      theme: {
+        text: { underline: "underline", strikethrough: "line-through", underlineStrikethrough: "underline line-through" },
+        link: "text-primary underline underline-offset-2",
+        list: { ul: "list-disc ps-5", ol: "list-decimal ps-5" },
+      },
       // Stryker disable next-line BlockStatement: Lexical reports an error only for a state it cannot reach from the commands under test.
       onError: /* istanbul ignore next @preserve -- Lexical reports an error only for a state the commands under test cannot reach. */ (error) => {
         throw error;
@@ -895,6 +925,10 @@ function RichEditor({ label, value, onValueChange, placeholder, disabled, readOn
       const at = textOffsetOf(editor, copy(), from + text.length);
       // Stryker disable next-line ObjectLiteral,BooleanLiteral: the caret is placed in the same task either way, so only when it is drawn differs
       editor.update(() => $selectText(at, at), { discrete: true });
+    };
+    insertMarkdown.current = (text) => {
+      const { start, end } = readMarkdownControl(editor, copy());
+      putMarkdown(text, start, end);
     };
     Object.assign(root, {
       setSelectionRange: (start: number, end: number) => {
@@ -997,6 +1031,9 @@ function RichEditor({ label, value, onValueChange, placeholder, disabled, readOn
         },
         COMMAND_PRIORITY_HIGH,
       ),
+      editor.registerMutationListener(LinkNode, (nodes) => {
+        for (const key of nodes.keys()) markLink(editor.getElementByKey(key));
+      }),
       editor.registerUpdateListener(({ tags }) => {
         const markdown = toMarkdown(editor);
         setEmpty(markdown === "");
@@ -1090,12 +1127,30 @@ function RichEditor({ label, value, onValueChange, placeholder, disabled, readOn
 
   useImperativeHandle(handleRef, () => ({
     format: (format) => {
+      if (readOnly) return;
+      if (format === "link") {
+        askLink();
+        return;
+      }
+      if (format === "bullets" || format === "numbers") {
+        const editor = editorRef.current!;
+        const selected = editor.getEditorState().read(() => {
+          const selection = $getSelection();
+          return $isRangeSelection(selection) ? $findMatchingParent(selection.anchor.getNode(), $isListNode)?.getListType() : undefined;
+        });
+        editor.dispatchCommand(selected === (format === "bullets" ? "bullet" : "number") ? REMOVE_LIST_COMMAND : format === "bullets" ? INSERT_UNORDERED_LIST_COMMAND : INSERT_ORDERED_LIST_COMMAND, undefined);
+        return;
+      }
       const command = markCommands[format];
       // Stryker disable next-line ConditionalExpression,LogicalOperator: Lexical drops a format command whose type is missing, and a read-only box takes none.
       if (command && !readOnly) editorRef.current!.dispatchCommand(FORMAT_TEXT_COMMAND, command);
     },
-    insert: (text) => {
+    insert: (text, options) => {
       if (readOnly) return;
+      if (options?.format === "markdown") {
+        insertMarkdown.current!(text);
+        return;
+      }
       editorRef.current!.update(() => {
         const selection = $getSelection();
         $insertWithEmoji($isRangeSelection(selection) ? selection : $getRoot().selectEnd(), text, emoji.current);
@@ -1138,7 +1193,7 @@ function RichEditor({ label, value, onValueChange, placeholder, disabled, readOn
         data-slot="composer-rich-editor"
         data-ouro-composer-editor=""
         // Lines are read from the font, so the box grows from `rows` to `maxRows` as the textarea does.
-        style={{ minHeight: `${rows}lh`, maxHeight: `${maxRows}lh` }}
+        style={{ minHeight: `calc(${rows} * var(--ouro-composer-lh))`, maxHeight: `calc(${maxRows} * var(--ouro-composer-lh))` }}
         // The capture phase is before the editor's own listener, so a key the composer takes never reaches it.
         // Stryker disable next-line BlockStatement: a press places its own caret after focus, so the flag only spares the end-of-text one.
         onPointerDownCapture={() => {
@@ -1150,10 +1205,7 @@ function RichEditor({ label, value, onValueChange, placeholder, disabled, readOn
           if (mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === "v") plainPaste.current = true;
           if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k" && !readOnly) {
             event.preventDefault();
-            let ask: RangeSelection | null = null;
-            // Stryker disable next-line ObjectLiteral,BooleanLiteral: the updater runs synchronously either way, so `ask` holds its answer by the next line regardless; discrete only changes when the resulting render flushes, which a test polling for the popover afterwards cannot tell apart.
-            editorRef.current!.update(() => void (ask = toggleLinkOfSelection()), { discrete: true });
-            if (ask) setLinking({ selection: ask, address: "" });
+            askLink();
           }
           onKeyDown(event);
           if (event.defaultPrevented) event.stopPropagation();
@@ -1177,8 +1229,13 @@ function RichEditor({ label, value, onValueChange, placeholder, disabled, readOn
           {placeholder}
         </span>
       )}
-      {linking && (
-        <Popover title="Add a link" open onOpenChange={(open) => open || endLinking(undefined)} anchor={frameRef} side="top" align="start">
+      {linking && linkRects[0] && (
+        <>
+        <span ref={linkAnchor} aria-hidden="true" data-ouro-composer-link-anchor="" className="pointer-events-none absolute" style={{ left: linkRects[0].x, top: linkRects[0].y, width: linkRects[0].width, height: linkRects[0].height }} />
+        {!linking.range.collapsed && <div aria-hidden="true" data-ouro-composer-link-selection="" className="pointer-events-none absolute inset-0 overflow-hidden">
+          {linkRects.map((rect, index) => <span key={index} className="absolute bg-primary/15" style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }} />)}
+        </div>}
+        <Popover title="Add a link" hideTitle open onOpenChange={(open) => open || endLinking(undefined)} anchor={linkAnchor} side="bottom" align="start">
           <form
             data-slot="composer-link-form"
             data-ouro-composer-link=""
@@ -1194,6 +1251,7 @@ function RichEditor({ label, value, onValueChange, placeholder, disabled, readOn
             </Button>
           </form>
         </Popover>
+        </>
       )}
     </div>
   );

@@ -400,7 +400,6 @@ function LongMessage() {
         formatting
         editorRef={editor}
         defaultValue={"Proofing times for Saturday's class:\nRye, three hours at room temperature.\nWhite, overnight in the fridge."}
-        description="Ctrl+Enter to send"
         toolbar={
           <Toolbar
             label="Formatting"
@@ -467,6 +466,20 @@ export const Resizable: Story = {
   ),
 };
 
+/**
+ * A long message under a blurred, translucent backdrop (`backdrop-filter`), where the box opens and
+ * closes as it does anywhere: one outline, and no frame of the old or the new size held over.
+ */
+export const BehindBackdrop: Story = {
+  render: () => (
+    <div style={{ padding: 24, background: "linear-gradient(135deg, var(--primary), var(--muted-foreground))" }}>
+      <div style={{ padding: 12, backdropFilter: "blur(20px) saturate(1.8)", background: "color-mix(in oklab, var(--background) 40%, transparent)" }}>
+        <LongMessage />
+      </div>
+    </div>
+  ),
+};
+
 /** Sending is off and says why; the person can still write. Enter says the reason again. */
 export const SendingOff: Story = {
   render: () => (
@@ -523,7 +536,7 @@ export const EmojiTokens: Story = {
 export const Rich: Story = {
   render: () => (
     <Surface>
-      <Composer label="Write a message" format="rich" defaultValue="Ship **it** on _Friday_" placeholder="Write a message" onSend={() => {}} />
+      <Composer label="Write a message" format="rich" defaultValue="Ship **it** on _Friday_ with [the plan](https://example.com/plan)." placeholder="Write a message" onSend={() => {}} />
     </Surface>
   ),
   play: async ({ canvasElement }) => {
