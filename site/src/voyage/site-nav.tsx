@@ -146,10 +146,11 @@ export function NavLink({ page, current, size = "md", label, hint = true, mark =
       onClick={here ? (event) => !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) && event.preventDefault() : undefined} aria-label={label ? (page.hint ?? page.label) : undefined} className={cn(row, "py-1.5 pointer-fine:py-1")}>
       <span className="grid min-w-0 flex-1 gap-0.5 text-pretty lg:whitespace-nowrap">
         <span
+          style={size === "md" ? { fontSize: "0.9375rem" } : undefined}
           className={cn(
             "text-foreground",
             size === "lg" && "font-[family-name:var(--font-heading,inherit)] text-lg leading-6 font-semibold tracking-[-0.01em]",
-            size === "md" && "text-[0.9375rem] leading-5 font-medium",
+            size === "md" && "leading-5 font-medium",
             size === "sm" && "text-sm leading-5 text-muted-foreground",
           )}
         >
