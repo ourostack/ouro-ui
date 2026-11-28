@@ -28,8 +28,8 @@
  *   checkbox's box (Checkbox and Checklist), such as circles (9999px and round).
  * - --ouro-picture-radius and rounded-ouro-picture: a square picture's size-relative squircle,
  *   matching a person's Avatar. rounded-ouro-inner uses the outer radius and inset for nested frames.
- * - --ouro-floating-surface and .ouro-floating-surface: a glass band from the theme's card,
- *   with the theme's medium shadow and solid, edged alternatives for accessibility preferences.
+ * - .ouro-floating-surface: a glass band from the local theme's card and foreground, with the
+ *   theme's medium shadow and solid, edged alternatives for accessibility preferences.
  * - --ouro-bubble-user and --ouro-bubble-user-foreground: the fill and text of the user's own chat
  *   bubble (Message), which read them before --ouro-action and the primary color. Unset by default,
  *   so the bubble follows the action color; set both as a pair that passes 4.5:1.
@@ -140,7 +140,7 @@
   --ouro-corner-shape: squircle;
   --ouro-radius-scale: 1;
   --ouro-picture-radius: 44%;
-  --ouro-floating-surface: color-mix(in oklab, var(--card, var(--background)) 75%, transparent);
+  --ouro-floating-tint: 3%;
   --ouro-message-run-gap: var(--ouro-size-2);
   --destructive-foreground: #ffffff;
   --success: #157d3c;
@@ -265,7 +265,7 @@
    */
   --ouro-row-hover: color-mix(in oklab, var(--foreground) 6%, var(--background));
   --ouro-row-pressed: color-mix(in oklab, var(--foreground) 12%, var(--background));
-  --ouro-floating-surface: color-mix(in oklab, color-mix(in oklab, var(--card, var(--background)) 90%, var(--card-foreground, var(--foreground))) 75%, transparent);
+  --ouro-floating-tint: 8%;
   --ouro-state-hover: 8%;
   --ouro-state-pressed: 14%;
   --input: oklch(1 0 0 / 15%);
@@ -295,15 +295,18 @@
 
 @layer base {
   .ouro-floating-surface {
+    --ouro-floating-surface: color-mix(in oklab, color-mix(in oklab, var(--card, var(--background)) calc(100% - var(--ouro-floating-tint)), var(--card-foreground, var(--foreground))) 75%, transparent);
     background-color: var(--ouro-floating-surface);
     color: var(--card-foreground, var(--foreground));
     border: 1px solid color-mix(in oklab, var(--border, currentColor) 60%, transparent);
     box-shadow: var(--shadow-md, none);
+    -webkit-backdrop-filter: blur(var(--blur-xl, 24px));
     backdrop-filter: blur(var(--blur-xl, 24px));
   }
   @media (prefers-reduced-transparency: reduce) {
     .ouro-floating-surface {
       background-color: var(--card, var(--background)) !important;
+      -webkit-backdrop-filter: none !important;
       backdrop-filter: none !important;
     }
   }
@@ -311,6 +314,7 @@
     .ouro-floating-surface {
       background-color: var(--card, var(--background)) !important;
       border: 1px solid var(--card-foreground, var(--foreground)) !important;
+      -webkit-backdrop-filter: none !important;
       backdrop-filter: none !important;
     }
   }
@@ -319,6 +323,7 @@
       background-color: Canvas !important;
       color: CanvasText !important;
       border: 1px solid CanvasText !important;
+      -webkit-backdrop-filter: none !important;
       backdrop-filter: none !important;
     }
   }

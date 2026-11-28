@@ -64,11 +64,13 @@ test("the plain base carries the picture token and floating surface with its pre
   assert.deepEqual(classes, ["@media (prefers-contrast: more) {\n  .ouro-surface {\n    background: var(--card) !important;\n  }\n}"]);
   const css = outputs["ouro-base.css"];
   assert.match(css, /--ouro-picture-radius: 44%/);
-  assert.match(css, /--ouro-floating-surface: color-mix\(in oklab, var\(--card/);
+  assert.match(css, /--ouro-floating-surface: color-mix\(in oklab, color-mix\(in oklab, var\(--card/);
   assert.match(css, /\.ouro-floating-surface \{[\s\S]*?box-shadow: var\(--shadow-md, none\)/);
   assert.match(css, /@media \(prefers-reduced-transparency: reduce\) \{\s*\.ouro-floating-surface/);
   assert.match(css, /@media \(prefers-contrast: more\) \{\s*\.ouro-floating-surface/);
   assert.match(css, /@media \(forced-colors: active\) \{\s*\.ouro-floating-surface/);
+  assert.match(css, /-webkit-backdrop-filter: blur\(var\(--blur-xl, 24px\)\)/);
+  assert.equal((css.match(/-webkit-backdrop-filter: none !important/g) ?? []).length, 3);
 });
 
 test("each .dark block is mirrored for the system's dark mode, at :root's specificity, unless the page chose .light or .dark", () => {

@@ -110,7 +110,7 @@ describe("findOffThemeIssues: off-theme", () => {
     </style>
     <div class="nest-old">Old nest</div><div class="nest-new">New nest</div>
     <div class="picture-old">Old picture</div><div class="picture-new">New picture</div>
-    <div class="band-old">Old band</div><div class="band-new">New band</div>
+    <div class="band-old">Old band</div><div class="ouro-floating-surface band-new">New band</div>
     <div class="lift-old">Old lift</div><div class="lift-new">New lift</div>`);
     expect(mine().map(([, element]) => element)).toEqual([
       'div.nest-old "Old nest"',
@@ -141,6 +141,15 @@ describe("findOffThemeIssues: off-theme", () => {
       ['div.radius-mixed "Mixed"', expect.stringMatching(/^\.radius-mixed sets border-radius: calc\(.+\), a fixed radius; use .+ \(rounded-\w+\)$/)],
       ['div.radius-alias "Alias"', expect.stringMatching(/^\.radius-alias sets border-radius: var\(--t-outer\), a fixed radius; use .+ \(rounded-\w+\)$/)],
     ]);
+  });
+
+  it("judges radius aliases only where their definitions apply", () => {
+    render(`<style>
+      .other { --t-frame: calc(var(--radius) - 6px); }
+      .safe { --t-frame: calc(var(--radius) - var(--spacing) * 2); border-radius: var(--t-frame); }
+      .unsafe { --t-frame: calc(var(--radius) - 6px); border-radius: var(--t-frame); }
+    </style><div class="safe">Safe</div><div class="unsafe">Unsafe</div>`);
+    expect(mine().map(([, element]) => element)).toEqual(['div.unsafe "Unsafe"']);
   });
 
   it("leaves an Ouro component's own utilities, Tailwind's theme and base layers and a drawing's colours alone, and judges an app's utility outside a component", () => {

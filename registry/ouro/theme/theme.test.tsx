@@ -182,6 +182,19 @@ describe("nested corners and floating surfaces", () => {
     }
   });
 
+  it("nests a frame against its scoped theme's radius", () => {
+    const host = mount(`
+      <div style="--radius:32px;--ouro-radius-scale:1">
+        <div class="rounded-ouro-lg" style="--ouro-fr:calc(var(--radius)*var(--ouro-radius-scale,1));--ouro-fi:var(--ouro-size-2);width:100px;height:100px">
+          <div class="rounded-ouro-inner" style="width:60px;height:60px"></div>
+        </div>
+      </div>`);
+    const frame = host.querySelector(".rounded-ouro-lg")!;
+    const inner = host.querySelector(".rounded-ouro-inner")!;
+    expect(radius(frame)).toBeCloseTo(32);
+    expect(radius(inner)).toBeCloseTo(radius(frame) - 8);
+  });
+
   it("rounds a picture by its own size, matching a person's Avatar in either engine", async () => {
     const host = mount('<div class="rounded-ouro-picture" style="width:32px;height:32px"></div>');
     const picture = host.firstElementChild!;
@@ -232,6 +245,19 @@ describe("nested corners and floating surfaces", () => {
     const behind = toRgb(getComputedStyle(probe).backgroundColor);
     const surface = toRgb(getComputedStyle(band).backgroundColor, behind);
     expect(ratio(surface, behind)).toBeGreaterThan(1.1);
+  });
+
+  it("uses the card and foreground overridden in a nested theme", () => {
+    const host = mount(`
+      <div style="--card:#000;--card-foreground:#fff"><div class="ouro-floating-surface">Dark card</div></div>
+      <div class="dark" style="--card:#fff;--card-foreground:#000"><div class="ouro-floating-surface">Light card</div></div>`);
+    for (const band of host.querySelectorAll(".ouro-floating-surface")) {
+      const style = getComputedStyle(band);
+      for (const behind of [[0, 0, 0], [255, 255, 255]] as Rgb[]) {
+        const surface = toRgb(style.backgroundColor, behind);
+        expect(ratio(toRgb(style.color, surface), surface)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   it("makes the floating band solid without blur under reduced transparency, overriding utility paint", () => {

@@ -70,7 +70,7 @@
   --ouro-corner-shape: squircle;
   --ouro-radius-scale: 1;
   --ouro-picture-radius: 44%;
-  --ouro-floating-surface: color-mix(in oklab, var(--card, var(--background)) 75%, transparent);
+  --ouro-floating-tint: 3%;
   --ouro-message-run-gap: var(--ouro-size-2);
   --destructive-foreground: #ffffff;
   --success: #157d3c;
@@ -168,7 +168,7 @@
 .dark {
   --ouro-row-hover: color-mix(in oklab, var(--foreground) 6%, var(--background));
   --ouro-row-pressed: color-mix(in oklab, var(--foreground) 12%, var(--background));
-  --ouro-floating-surface: color-mix(in oklab, color-mix(in oklab, var(--card, var(--background)) 90%, var(--card-foreground, var(--foreground))) 75%, transparent);
+  --ouro-floating-tint: 8%;
   --ouro-state-hover: 8%;
   --ouro-state-pressed: 14%;
   --input: oklch(1 0 0 / 15%);
@@ -200,7 +200,7 @@
   :root:where(:not(.light, .dark)) {
     --ouro-row-hover: color-mix(in oklab, var(--foreground) 6%, var(--background));
     --ouro-row-pressed: color-mix(in oklab, var(--foreground) 12%, var(--background));
-    --ouro-floating-surface: color-mix(in oklab, color-mix(in oklab, var(--card, var(--background)) 90%, var(--card-foreground, var(--foreground))) 75%, transparent);
+    --ouro-floating-tint: 8%;
     --ouro-state-hover: 8%;
     --ouro-state-pressed: 14%;
     --input: oklch(1 0 0 / 15%);
@@ -230,16 +230,19 @@
 }
 
 .ouro-floating-surface {
+  --ouro-floating-surface: color-mix(in oklab, color-mix(in oklab, var(--card, var(--background)) calc(100% - var(--ouro-floating-tint)), var(--card-foreground, var(--foreground))) 75%, transparent);
   background-color: var(--ouro-floating-surface);
   color: var(--card-foreground, var(--foreground));
   border: 1px solid color-mix(in oklab, var(--border, currentColor) 60%, transparent);
   box-shadow: var(--shadow-md, none);
+  -webkit-backdrop-filter: blur(var(--blur-xl, 24px));
   backdrop-filter: blur(var(--blur-xl, 24px));
 }
 
 @media (prefers-reduced-transparency: reduce) {
   .ouro-floating-surface {
     background-color: var(--card, var(--background)) !important;
+    -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
 }
@@ -248,6 +251,7 @@
   .ouro-floating-surface {
     background-color: var(--card, var(--background)) !important;
     border: 1px solid var(--card-foreground, var(--foreground)) !important;
+    -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
 }
@@ -257,6 +261,7 @@
     background-color: Canvas !important;
     color: CanvasText !important;
     border: 1px solid CanvasText !important;
+    -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
 }

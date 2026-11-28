@@ -286,11 +286,11 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
 
   // Each custom property's definitions, so a value that goes through a variable of the app's own (--brand: #6d28d9) is
   // judged by what that variable holds. The theme's, Tailwind's and Ouro's own variables are tokens.
-  const defs = new Map<string, string[]>();
-  for (const { rule } of found) {
+  const defs = new Map<string, { value: string; selector: string }[]>();
+  for (const { rule, selector } of found) {
     for (let i = 0; i < rule.style.length; i++) {
       const name = rule.style[i]!;
-      if (name.startsWith("--")) defs.set(name, [...(defs.get(name) ?? []), rule.style.getPropertyValue(name).trim()]);
+      if (name.startsWith("--")) defs.set(name, [...(defs.get(name) ?? []), { value: rule.style.getPropertyValue(name).trim(), selector }]);
     }
   }
   const tokenVar = (name: string) => {
@@ -309,7 +309,7 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
   const themeVars = new Set<string>();
   const from = [...defs.keys()].filter(tokenVar);
   while (from.length) {
-    for (const name of (defs.get(from.pop()!) ?? []).flatMap(names)) {
+    for (const name of (defs.get(from.pop()!) ?? []).flatMap(({ value }) => names(value))) {
       if (!tokenVar(name) && !themeVars.has(name)) {
         themeVars.add(name);
         from.push(name);
@@ -321,7 +321,7 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
   const themeColors = new Set(
     [...defs.entries()]
       .filter(([name]) => tokenVar(name) && colorNames.includes(name.slice(2).replace(/^color-/, "")))
-      .flatMap(([, values]) => values)
+      .flatMap(([, values]) => values.map(({ value }) => value))
       .filter((v) => !v.includes("var(") && fixedColor(v))
       .map((v) => JSON.stringify(rgb(v))),
   );
@@ -334,11 +334,21 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
     return false;
   };
   // The fixed value a variable of the app's own holds, through other variables of its own, or "".
-  const throughOwn = (value: string, test: (v: string) => boolean, depth = 0): string => {
+  const applies = (selector: string, el: Element) => {
+    try {
+      const match = plain(selector) || "*";
+      for (let n: Element | null = el; n; n = n.parentElement) if (n.matches(match)) return true;
+    } catch {
+      return false;
+    }
+    return false;
+  };
+  const throughOwn = (value: string, test: (v: string) => boolean, el: Element | null, depth = 0): string => {
     for (const name of names(value)) {
       if (depth >= 4 || tokenVar(name) || themeVars.has(name)) continue;
-      for (const d of defs.get(name) ?? []) {
-        const held = test(d) ? d : throughOwn(d, test, depth + 1);
+      for (const { value: d, selector } of defs.get(name) ?? []) {
+        if (el && !applies(selector, el)) continue;
+        const held = test(d) ? d : throughOwn(d, test, el, depth + 1);
         if (held) return held;
       }
     }
@@ -375,10 +385,9 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
         // What is measured for the token to name: the value, or what the app's own variable holds.
         const key = `${selector}\u0000${family(property)}`;
         const fallback = !value.includes("var(") && throughVar.has(key);
-        const held = fallback ? "" : kind.fixed(value, property) ? value : throughOwn(value, ownFixed);
-        if (!held) continue;
-        if (seen.has(key)) continue;
-        seen.add(key);
+        if (fallback || seen.has(key)) continue;
+        const fixed = kind.fixed(value, property);
+        if (!fixed && !throughOwn(value, ownFixed, null)) continue;
         let elements: Element[];
         try {
           elements = [...document.querySelectorAll(plain(selector) || "*")];
@@ -386,10 +395,14 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
           continue;
         }
         // A utility on an Ouro component's own element is the component's; a drawing's fills are its picture's.
-        const el = elements.find(
-          (e) => e !== probe && !(layer === "utilities" && e.closest("[data-ouro]")) && !(kind.kind === "colour" && e.closest("svg")) && !optedOut(e, kind.rule),
-        );
+        let held = "";
+        const el = elements.find((e) => {
+          if (e === probe || (layer === "utilities" && e.closest("[data-ouro]")) || (kind.kind === "colour" && e.closest("svg")) || optedOut(e, kind.rule)) return false;
+          held = fixed ? value : throughOwn(value, ownFixed, kind.kind === "radius" ? e : null);
+          return Boolean(held);
+        });
         if (!el) continue;
+        seen.add(key);
         issues.push({
           ref: ref(el),
           rule: kind.rule,
