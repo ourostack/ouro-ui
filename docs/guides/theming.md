@@ -58,6 +58,7 @@ Use `rounded-ouro-inner` for a frame inside another: it subtracts the inset from
   --ouro-fr: calc(var(--radius) * var(--ouro-radius-scale, 1));
   --ouro-fi: calc(var(--spacing) * 2);
   border-radius: var(--ouro-fr);
+  corner-shape: var(--ouro-corner-shape);
   padding: var(--ouro-fi);
 }
 ```
