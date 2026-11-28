@@ -399,14 +399,36 @@ describe("Lightbox fit", () => {
     await userEvent.click(thumbnail(host));
     await settled();
     const dialog = popup()!;
+    const header = dialog.querySelector<HTMLElement>("[data-ouro-lightbox-header]")!;
+    const viewport = dialog.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!;
+    const img = dialog.querySelector<HTMLImageElement>("[data-ouro-lightbox-figure] > img")!;
+    const stage = viewport.closest<HTMLElement>('[data-ouro="carousel"]')!;
+    const geometry = () => ({
+      width: innerWidth,
+      popup: dialog.getBoundingClientRect().toJSON(),
+      offsetWidth: dialog.offsetWidth,
+      viewport: viewport.getBoundingClientRect().toJSON(),
+      stage: stage.getBoundingClientRect().toJSON(),
+      image: img.getBoundingClientRect().toJSON(),
+      header: header.getBoundingClientRect().toJSON(),
+      inset: getComputedStyle(header).insetInlineEnd,
+      style: header.style.insetInlineEnd,
+      popupStyle: { margin: getComputedStyle(dialog).margin, width: getComputedStyle(dialog).width, transform: getComputedStyle(dialog).transform },
+    });
+    const before = geometry();
+    stage.style.paddingInlineStart = "48px";
+    stage.style.paddingInlineEnd = "8px";
+    const width = img.style.width;
+    img.style.width = `${parseFloat(width) - 2}px`;
+    await expect.poll(() => header.style.insetInlineEnd).not.toBe(before.style);
+    throw new Error(JSON.stringify({ before, shifted: geometry(), corner: onCorner(dialog) }));
     await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
     // Wider, at the same height: the picture keeps its size and moves, and the controls with it, placed in the viewer's
     // own pixels while it is drawn at half its size, as it is partway through growing from the thumbnail.
-    const header = dialog.querySelector<HTMLElement>("[data-ouro-lightbox-header]")!;
-    const before = getComputedStyle(header).insetInlineEnd;
+    const beforeInset = getComputedStyle(header).insetInlineEnd;
     dialog.style.scale = "0.5";
     await page.viewport(1500, 800);
-    await expect.poll(() => getComputedStyle(header).insetInlineEnd).not.toBe(before);
+    await expect.poll(() => getComputedStyle(header).insetInlineEnd).not.toBe(beforeInset);
     dialog.style.scale = "";
     expect(onCorner(dialog)).toEqual({ right: true, top: true });
   });
