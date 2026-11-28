@@ -168,7 +168,7 @@ describe("the chat app page", () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   }, pageScanTimeout);
 
-  it.each(["light", "dark"] as const)("separates the list and conversation with a surface step in %s", async (scheme) => {
+  it.each(["light", "dark"] as const)("separates the list, conversation and scrolled messages in %s", async (scheme) => {
     await page.viewport(3840, 2160);
     setScheme(scheme);
     const root = document.documentElement;
@@ -179,11 +179,12 @@ describe("the chat app page", () => {
       const demo = document.querySelector<HTMLElement>("[data-site-chat-demo]")!;
       demo.scrollIntoView({ block: "start" });
       await expect.poll(() => demo.querySelector('[data-ouro="thread-layout"]')).not.toBeNull();
-      const paneIssues = () => findDesignIssues({}).filter((issue) =>
-        issue.rule === "pane-edge" && demo.querySelector(`[data-ouro-check-ref~="${issue.ref}"]`));
-      expect(paneIssues()).toEqual([]);
+      await expect.poll(() => demo.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")?.scrollTop ?? 0).toBeGreaterThan(0);
+      const issues = () => findDesignIssues({}).filter((issue) =>
+        (issue.rule === "pane-edge" || issue.rule === "cut-off-edge") && demo.querySelector(`[data-ouro-check-ref~="${issue.ref}"]`));
+      expect(issues()).toEqual([]);
       await page.getByRole("radio", { name: "Empty" }).click();
-      expect(paneIssues()).toEqual([]);
+      expect(issues()).toEqual([]);
     } finally {
       if (background) root.style.setProperty("--background", background);
       else root.style.removeProperty("--background");
