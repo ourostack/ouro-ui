@@ -182,14 +182,27 @@ describe("findLayoutIssues: near-miss", () => {
     expect(found()).toEqual([["div#first and div#second", "7px"]]);
   });
 
-  it("retains a small gap on the axis a pane does not clip", () => {
+  it.each(["x", "y"])("retains a small gap on an unclipped %s axis", (axis) => {
     render(`
-      <div style="position:fixed;left:20px;top:20px">
-        <div id="outside" style="width:60px;height:40px;background:#cde"></div>
-        <div style="width:120px;height:100px;margin-top:8px;overflow-x:clip;overflow-y:visible">
-          <div id="clipped" style="position:relative;top:-0.953125px;width:60px;height:40px;background:#cde"></div>
+      <div style="position:fixed;left:20px;top:20px;${axis === "x" ? "display:flex" : ""}">
+        <div id="outside" style="width:60px;height:40px;flex-shrink:0;background:#cde"></div>
+        <div style="width:120px;height:100px;${axis === "x" ? "margin-left:8px;overflow-x:visible;overflow-y:clip" : "margin-top:8px;overflow-x:clip;overflow-y:visible"}">
+          <div id="clipped" style="position:relative;${axis === "x" ? "left" : "top"}:-0.953125px;width:60px;height:40px;background:#cde"></div>
         </div>
       </div>`);
+    expect(found()).toEqual([["div#outside and div#clipped", "7px"]]);
+  });
+
+  it("ignores an empty intersection of nested clipping panes, retaining a gap when the inner pane stops clipping", () => {
+    render(`
+      ${box("outside", 67, 20, 40, 40)}
+      <div style="position:fixed;left:20px;top:20px;width:40px;height:100px;overflow:hidden">
+        <div id="inner" style="position:relative;left:60px;width:40px;height:100px;overflow:hidden">
+          <div id="clipped" style="position:relative;left:-60px;width:100px;height:40px;background:#cde"></div>
+        </div>
+      </div>`);
+    expect(found()).toEqual([]);
+    host.querySelector<HTMLElement>("#inner")!.style.overflow = "visible";
     expect(found()).toEqual([["div#outside and div#clipped", "7px"]]);
   });
 
