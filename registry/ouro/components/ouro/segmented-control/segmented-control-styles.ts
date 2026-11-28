@@ -58,7 +58,7 @@ const groupClass =
  */
 const thumbClass =
   "pointer-events-none absolute inset-y-0.5 -z-1 overflow-clip [overflow-clip-margin:calc(var(--spacing)*0.5)] " +
-  "rounded-ouro-control rounded-[max(0px,calc(var(--ouro-control-r)-var(--spacing)*0.5))] " +
+  "rounded-ouro-control [--ouro-control-r:max(0px,calc(var(--ouro-sq-r)-var(--spacing)*0.5))] " +
   "[position-anchor:--ouro-segment] start-[anchor(start)] end-[anchor(end)] " +
   "bg-background dark:bg-[color-mix(in_oklab,var(--foreground)_16%,var(--muted))] " +
   // Comes after dark:, so under forced colours the fill is Highlight in either theme: the dark fill
