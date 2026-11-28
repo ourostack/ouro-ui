@@ -232,6 +232,46 @@ test("the phone menu skips an inactive pane without cutting its crossfade short"
   }
 });
 
+test("the phone menu waits for a measured pane before scrolling to the current page", async ({ page }) => {
+  await page.addInitScript(() => {
+    const NativeResizeObserver = window.ResizeObserver;
+    const state = window as typeof window & { releasePaneMeasurement?: () => void; pendingPaneMeasurements?: number };
+    const pending: Array<() => void> = [];
+    let holding = true;
+    state.pendingPaneMeasurements = 0;
+    state.releasePaneMeasurement = () => {
+      holding = false;
+      for (const deliver of pending.splice(0)) deliver();
+    };
+    window.ResizeObserver = class extends NativeResizeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        super((entries, observer) => {
+          const delayed = entries.filter((entry) => holding && entry.target.matches("[data-site-pane]") && entry.contentRect.height > 0);
+          const immediate = entries.filter((entry) => !delayed.includes(entry));
+          if (immediate.length) callback(immediate, observer);
+          if (delayed.length) {
+            state.pendingPaneMeasurements! += 1;
+            pending.push(() => callback(delayed, observer));
+          }
+        });
+      }
+    };
+  });
+  await open(page, "docs/tooltip/");
+  await expect(page.locator('[data-ouro="sheet"][hidden]')).toBeAttached();
+  await expect.poll(() => page.locator('[data-ouro="sheet"][hidden] [data-site-crossfade]').evaluate((element: HTMLElement) => element.style.height)).toBe("0px");
+  await menuButton(page).click();
+  await expect(sheet(page)).toBeVisible();
+  await expect(sheet(page).locator("[data-nav-pending]")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => (window as typeof window & { pendingPaneMeasurements?: number }).pendingPaneMeasurements ?? 0)).toBeGreaterThan(0);
+  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  const body = sheet(page).locator("[data-ouro-sheet-content]");
+  expect(await body.evaluate((element) => element.scrollTop)).toBe(0);
+  await page.evaluate(() => (window as typeof window & { releasePaneMeasurement: () => void }).releasePaneMeasurement());
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(sheet(page).locator('[aria-current="page"]')).toBeInViewport();
+});
+
 test("on a docs page the menu holds every component, with a search for any docs page", async ({ page }) => {
   await open(page, "docs/button/");
   await openMenu(page);
