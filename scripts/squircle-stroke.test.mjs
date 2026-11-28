@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
 import test from "node:test";
 import postcss from "postcss";
 import { chromium, webkit } from "playwright";
 import { squircleCorners } from "../registry/ouro/lib/ouro/squircle-corners.ts";
 
 test("squircle strokes preserve their painted contours", { timeout: 120_000 }, async () => {
+  mkdirSync("stroke-probe", { recursive: true });
+  const failures = [];
   const corners = ["tl", "tr", "br", "bl"];
   const sides = ["top", "right", "bottom", "left"];
   const cases = [
@@ -31,8 +34,8 @@ test("squircle strokes preserve their painted contours", { timeout: 120_000 }, a
           { from: undefined },
         )).css;
         await page.setContent(`<style>html{background:white}body{margin:0}${css}</style><div class="stroke"></div>`);
-        assert.notEqual(await page.locator(".stroke").evaluate((e) => globalThis.getComputedStyle(e).clipPath), "none");
-        const png = (await page.screenshot()).toString("base64");
+        const clipPath = await page.locator(".stroke").evaluate((e) => globalThis.getComputedStyle(e).clipPath);
+        const png = (await page.screenshot({ path: `stroke-probe/${engine.name()}-${sample.name}.png` })).toString("base64");
         const result = await page.evaluate(async ({ png, radii, widths }) => {
           const image = new globalThis.Image();
           image.src = `data:image/png;base64,${png}`;
@@ -65,16 +68,22 @@ test("squircle strokes preserve their painted contours", { timeout: 120_000 }, a
             const offset = (py * canvas.width + px) * 4;
             const ink = [255, 68, 0].every((v, i) => Math.abs(data[offset + i] - v) <= 4);
             if (stroke) painted++;
-            if ((stroke && !ink) || (blank && ink)) faults.push([px, py]);
+            if ((stroke && !ink) || (blank && ink)) faults.push({
+              px, py, stroke, blank, rgba: [...data.slice(offset, offset + 4)],
+              points: points.map(([x, y]) => ({ x, y, outer: inside(x, y, [0, 0, 0, 0]), inner: inside(x, y, inset) })),
+            });
           }
           canvas.width = canvas.height = 0;
           return { faults: faults.slice(0, 12), count: faults.length, painted };
         }, { png, radii: sample.radii ?? [0, 0, 0, 0], widths: sample.widths ?? [1, 1, 1, 1] });
-        assert.deepEqual(result.faults, [], `${engine.name()}/${sample.name}: ${JSON.stringify(result)}`);
-        assert.equal(result.painted > 0, sample.name !== "negative");
+        const evidence = { engine: engine.name(), version: browser.version(), sample, ...result, clipPath };
+        writeFileSync(`stroke-probe/${engine.name()}-${sample.name}.json`, JSON.stringify(evidence, null, 2));
+        console.info("STROKE_RASTER", JSON.stringify({ ...evidence, clipPath: clipPath === "none" ? "none" : "parsed" }));
+        if (result.faults.length || clipPath === "none" || (result.painted > 0) !== (sample.name !== "negative")) failures.push(evidence);
       }
     } finally {
       await browser.close();
     }
   }
+  assert.deepEqual(failures, [], "every compiler paint case must preserve its strict contour");
 });
