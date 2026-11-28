@@ -1312,16 +1312,44 @@ it.each([
   else expect(findings).toEqual([]);
 }, paintTimeout);
 
-
-
-
-
-
-
 function renderNativeShadow() {
   const root = render('<div style="position:relative;width:160px;height:120px"><div style="position:absolute;inset:0"></div><div class="surface" data-ouro-paint-solo="original" style="position:absolute;inset:0;background:#fff;border-radius:28px;corner-shape:squircle;box-shadow:0 4px 12px #0008"></div></div>');
   return root.querySelector<HTMLElement>(".surface")!;
 }
+
+it("keeps a shadowed surface's pseudo-element steady while measuring its corner", async () => {
+  const root = render(`<style>
+    .surface::before { content:""; position:absolute; inset:4px; border-radius:inherit; background:#c65; opacity:.6; transition:opacity 5s linear; }
+  </style><div class="surface" style="position:relative;width:160px;height:120px;overflow:hidden;background:#fff;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px;box-shadow:0 4px 12px #0008">
+    <span class="plain" style="opacity:.6;transition:opacity 5s linear">A</span>
+    <span class="important" style="opacity:.6 !important;transition:opacity 5s linear !important">B</span>
+  </div>`);
+  const surface = root.querySelector<HTMLElement>(".surface")!;
+  const plain = root.querySelector<HTMLElement>(".plain")!;
+  const important = root.querySelector<HTMLElement>(".important")!;
+  const importantStyle = important.getAttribute("style");
+  const capture = state.__ouroPaintCapture!;
+  const opacities: number[] = [];
+  state.__ouroPaintCapture = async (clip) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    if (!surface.hasAttribute("data-ouro-paint-solo") && surface.style.opacity !== "0") {
+      opacities.push(
+        Number(getComputedStyle(surface, "::before").opacity),
+        Number(getComputedStyle(plain).opacity),
+        Number(getComputedStyle(important).opacity),
+      );
+    }
+    return capture(clip);
+  };
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(opacities.length).toBeGreaterThan(3);
+    expect(opacities.every((opacity) => opacity === 0.6)).toBe(true);
+    expect(important.getAttribute("style")).toBe(importantStyle);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
 
 it("keeps a native shadow separate from a descendant's external paint", async () => {
   const surface = renderNativeShadow();
