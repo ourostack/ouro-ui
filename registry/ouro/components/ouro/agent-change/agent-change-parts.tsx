@@ -40,12 +40,12 @@ export type AgentChangeReceipt = {
 
 interface ChangeContext {
   change: AgentChangeReceipt | null;
-  token: object;
+  token: symbol;
   reduced: boolean;
-  registerTarget: (target: HTMLElement, token: object, reduced: boolean, start: () => void) => () => void;
-  completeTarget: (target: HTMLElement, token: object) => void;
-  accept: (token: object) => void;
-  invalidate: (token: object) => void;
+  registerTarget: (target: HTMLElement, token: symbol, reduced: boolean, start: () => void) => () => void;
+  completeTarget: (target: HTMLElement, token: symbol) => void;
+  accept: (token: symbol) => void;
+  invalidate: (token: symbol) => void;
 }
 
 const Context = createContext<ChangeContext | null>(null);
@@ -125,27 +125,27 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
   );
   const { change, token, reduced, registerTarget, completeTarget, accept, invalidate } = context;
   const proposed = change?.kind === "proposed";
-  const [snapshot, setSnapshot] = useState<{ token: object | null; value: Value; edited: boolean }>({ token: null, value: after, edited: false });
+  const [snapshot, setSnapshot] = useState<{ token: symbol; value: Value; edited: boolean } | null>(null);
   const active = change !== null && (
-    change.targets === undefined ? proposed || !Object.is(before, after) || snapshot.token === token : change.targets.includes(name)
+    change.targets === undefined ? proposed || !Object.is(before, after) || snapshot?.token === token : change.targets.includes(name)
   );
   const activeToken = active ? token : null;
   const target = useRef<HTMLDivElement>(null);
   const highlight = useRef<HTMLDivElement>(null);
-  const [revealed, setRevealed] = useState<object | null>(null);
-  const [fading, setFading] = useState<object | null>(null);
-  const [personChange, setPersonChange] = useState<{ token: object; value: Value } | null>(null);
-  const [accepted, setAccepted] = useState<{ token: object; value: Value } | null>(null);
-  if (snapshot.token !== activeToken) {
+  const [revealed, setRevealed] = useState<symbol | null>(null);
+  const [fading, setFading] = useState<symbol | null>(null);
+  const [personChange, setPersonChange] = useState<{ token: symbol; value: Value } | null>(null);
+  const [accepted, setAccepted] = useState<{ token: symbol; value: Value } | null>(null);
+  if (activeToken !== null && snapshot?.token !== activeToken) {
     setSnapshot({ token: activeToken, value: after, edited: false });
-  } else if (activeToken !== null && !snapshot.edited && !Object.is(snapshot.value, after)) {
+  } else if (activeToken !== null && snapshot !== null && !snapshot.edited && !Object.is(snapshot.value, after)) {
     setSnapshot({ ...snapshot, edited: true });
   }
-  const edited = snapshot.token === activeToken && (snapshot.edited || !Object.is(snapshot.value, after));
+  const edited = snapshot?.token === activeToken && snapshot.edited;
 
   useEffect(() => {
-    const element = target.current;
-    if (activeToken === null || element === null) return;
+    if (activeToken === null) return;
+    const element = target.current!;
     let firstFrame = 0;
     let secondFrame = 0;
     let thirdFrame = 0;
@@ -156,7 +156,6 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
     // An intersection can start at the edge while smooth scrolling still hides the control.
     const waitForScroll = () => {
       firstFrame = 0;
-      if (disposed || seen) return;
       const { top, left, width, height } = element.getBoundingClientRect();
       stableFrames = position !== null && position.top === top && position.left === left && position.width === width && position.height === height
         ? stableFrames + 1
@@ -176,7 +175,7 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
       setFading(activeToken);
       secondFrame = requestAnimationFrame(() => {
         thirdFrame = requestAnimationFrame(() => {
-          const animations = highlight.current?.getAnimations() ?? [];
+          const animations = highlight.current!.getAnimations();
           void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
             if (!disposed) completeTarget(element, activeToken);
           });
@@ -243,7 +242,7 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
           ref={highlight}
           aria-hidden="true"
           data-ouro-part="highlight"
-          data-ending-style={fading === activeToken || (proposed && accepted?.token === activeToken) ? "" : undefined}
+          data-ending-style={fading === activeToken || (proposed && accepted?.token === activeToken) || undefined}
           className="pointer-events-none absolute inset-0 rounded-ouro-lg bg-primary/20 opacity-100 transition-opacity duration-(--ouro-duration-slow) ease-(--ouro-ease-out) data-ending-style:opacity-0 motion-reduce:duration-(--ouro-duration-fast) forced-colors:outline-2 forced-colors:outline-dashed forced-colors:outline-[CanvasText] forced-colors:-outline-offset-2"
         />
       )}
