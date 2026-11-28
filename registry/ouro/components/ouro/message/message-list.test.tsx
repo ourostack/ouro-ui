@@ -2336,6 +2336,7 @@ const tabStops = (scroller: HTMLElement) => {
 };
 /** Within a pixel: layout lands on fractions at some zoom levels. */
 const near = (value: number, expected: number) => expect(Math.abs(value - expected)).toBeLessThanOrEqual(1);
+const nearSettled = (read: () => number, expected: number) => expect.poll(() => Math.abs(read() - expected)).toBeLessThanOrEqual(1);
 const button = (name: string) => page.getByRole("button", { name, exact: true }).element() as HTMLElement;
 /** Where an element's top and bottom sit in the list's view, in pixels from its top and its bottom. */
 function inView(scroller: HTMLElement, element: Element): { top: number; bottom: number } {
@@ -2476,14 +2477,14 @@ describe("MessageList keyboard", () => {
     expect(goal).toBeLessThan(12);
     await userEvent.keyboard("{PageUp}");
     expect(focusedId()).toBe(`post-${goal}`);
-    near(inView(scroller, messages[goal]!).top, 8);
+    await nearSettled(() => inView(scroller, messages[goal]!).top, 8);
     goal = expectUp(goal);
     await userEvent.keyboard("{PageUp}");
     expect(focusedId()).toBe(`post-${goal}`);
 
     await userEvent.keyboard("{Home}");
     expect(focusedId()).toBe("post-0");
-    near(inView(scroller, messages[0]!).top, 8);
+    await nearSettled(() => inView(scroller, messages[0]!).top, 8);
     await userEvent.keyboard("{ArrowUp}");
     expect(focusedId()).toBe("post-0");
 
@@ -2493,11 +2494,11 @@ describe("MessageList keyboard", () => {
     expect(down).toBeGreaterThan(1);
     await userEvent.keyboard("{PageDown}");
     expect(focusedId()).toBe(`post-${down}`);
-    near(inView(scroller, messages[down]!).bottom, 8);
+    await nearSettled(() => inView(scroller, messages[down]!).bottom, 8);
 
     await userEvent.keyboard("{End}");
     expect(focusedId()).toBe("post-13");
-    near(inView(scroller, messages[13]!).bottom, 8);
+    await nearSettled(() => inView(scroller, messages[13]!).bottom, 8);
   });
 
   it("moves a page at a time to the next message when the next starts more than a list's height away", async () => {
