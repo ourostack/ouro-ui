@@ -1,4 +1,4 @@
-import { createRef, useState, type ReactNode } from "react";
+import { createRef, useLayoutEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -1400,6 +1400,94 @@ describe("Composer expanded motion", () => {
     expect(moves[0]!.from).toBeCloseTo(before, 0);
     expect(frame.getBoundingClientRect().height - clipTop(frame)).toBeCloseTo(before, 0);
     await moves[0]!.playing;
+  });
+
+  it("reads the settled height on a press but not while turning a move round", async () => {
+    let pressing = false;
+    let reads = 0;
+    const changed = () => { pressing = false; };
+    const { frame } = await render(<Composer label="Reply" defaultExpanded={false} onExpandedChange={changed} onSend={() => {}} />);
+    const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!.get!;
+    Object.defineProperty(frame, "offsetHeight", {
+      configurable: true,
+      get() {
+        if (pressing) reads++;
+        return offsetHeight.call(this);
+      },
+    });
+    await act(async () => {
+      pressing = true;
+      expandButton()!.click();
+    });
+    expect(reads).toBe(1);
+    const animation = frame.getAnimations()[0]!;
+    animation.pause();
+    animation.currentTime = Number(animation.effect!.getTiming().duration) / 2;
+    await act(async () => {
+      pressing = true;
+      expandButton()!.click();
+    });
+    expect(reads).toBe(1);
+  });
+
+  it("keeps the previous height when a child presses during a controlled expansion commit", async () => {
+    const changed = vi.fn();
+    function PressOnCommit({ active }: { active: boolean }) {
+      useLayoutEffect(() => {
+        if (active) expandButton()!.click();
+      }, [active]);
+      return null;
+    }
+    const { frame, host, rerender } = await render(
+      <Composer label="Reply" expanded={false} onExpandedChange={changed} onSend={() => {}} actions={<PressOnCommit active={false} />} />,
+    );
+    const before = frame.getBoundingClientRect().height;
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    await rerender(<Composer label="Reply" expanded onExpandedChange={changed} onSend={() => {}} actions={<PressOnCommit active />} />);
+    expect(changed).toHaveBeenCalledWith(false);
+    expect(moves).toHaveLength(1);
+    expect(moves[0]!.from).toBeCloseTo(before, 0);
+    await moves[0]!.playing;
+  });
+
+  it("does not read a height before the initial measurement has run", async () => {
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
+    let pressing = false;
+    let reads = 0;
+    const changed = () => { pressing = false; };
+    try {
+      const { frame } = await render(<Composer label="Reply" defaultExpanded={false} onExpandedChange={changed} onSend={() => {}} />);
+      const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!.get!;
+      Object.defineProperty(frame, "offsetHeight", {
+        configurable: true,
+        get() {
+          if (pressing) reads++;
+          return offsetHeight.call(this);
+        },
+      });
+      await act(async () => {
+        pressing = true;
+        expandButton()!.click();
+      });
+      expect(reads).toBe(0);
+      expect(frame.hasAttribute("data-ouro-moving")).toBe(false);
+    } finally {
+      frames.mockRestore();
+    }
+  });
+
+  it("accepts a child press before the first measurement is scheduled", async () => {
+    const changed = vi.fn();
+    function PressOnMount() {
+      useLayoutEffect(() => { expandButton()!.click(); }, []);
+      return null;
+    }
+    const { root } = await render(
+      <Composer label="Reply" defaultExpanded={false} onExpandedChange={changed} onSend={() => {}} actions={<PressOnMount />} />,
+    );
+    expect(changed).toHaveBeenCalledWith(true);
+    expect(root.hasAttribute("data-expanded")).toBe(true);
   });
 
   it("starts the move back from the height the clip had left to clear when it is turned round mid-way", async () => {
