@@ -1198,8 +1198,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     // Pressed in a context of its own, so what a press saves (a theme, a dismissed banner) reaches no other page.
     // Only on a page with a control listed for pressing: pressing is opt-in.
         const listed = measured && !failed && inpAt === `${width}x${height} ${theme}` && ((await page.evaluate(anyListed(config.press ?? [], config.pressAll === true)).catch(refused)) as boolean);
-    const apart = async <T>(motion: "reduce" | "no-preference", work: (tab: Page) => Promise<T>) => {
-      const own = await contextFor(width, height, theme, motion);
+    const apart = async <T>(open: () => ReturnType<typeof contextFor>, work: (tab: Page) => Promise<T>) => {
+      const own = await open();
       try {
         const tab = await own.newPage();
         await reach(tab, target);
@@ -1211,14 +1211,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     // Press and motion time what they measure, so they keep their order; the walk times nothing and runs beside them.
     const timed = async (): Promise<[number, number]> => {
       if (!listed) return [0, 0];
-      const pressed = await apart("reduce", (tab) => press(tab, target, width, height, theme));
-      const moved = await apart("no-preference", (tab) => transit(tab, target, width, height, theme));
+      const pressed = await apart(() => contextFor(width, height, theme), (tab) => press(tab, target, width, height, theme));
+      const moved = await apart(() => contextFor(width, height, theme, "no-preference"), (tab) => transit(tab, target, width, height, theme));
       return [pressed, moved];
     };
     const [[pressed, moved], walked] = await Promise.all([
       timed(),
       measured && !failed && config.walk !== false && inpAt === `${width}x${height} ${theme}`
-        ? apart("no-preference", (tab) => walk(tab, target, width, height, theme))
+        ? apart(() => contextFor(width, height, theme, "no-preference"), (tab) => walk(tab, target, width, height, theme))
         : 0,
     ]);
     // On the page as checked, after its picture: what a press opens there is judged, then put away.
