@@ -507,6 +507,24 @@ describe("AgentChange", () => {
     expect(line.style.position).toBe("static");
   });
 
+  it("keeps the receipt sticky when it and the setting fit exactly in the scrollport", async () => {
+    const view = await render(
+      <div data-testid="scroller" style={{ height: 164, overflowY: "auto" }}>
+        <AgentChange change={receipt} onDismiss={() => {}}>
+          <div style={{ height: 300 }} />
+          <AgentChangeTarget name="agent-chat" before={false} after={true}>
+            {(value) => <div data-testid="setting" style={{ height: 120 }}>{String(value)}</div>}
+          </AgentChangeTarget>
+        </AgentChange>
+      </div>,
+    );
+    const scroller = view.host.querySelector<HTMLElement>('[data-testid="scroller"]')!;
+    const line = view.host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!.closest<HTMLElement>(".sticky")!;
+    const setting = view.host.querySelector<HTMLElement>('[data-testid="setting"]')!;
+    expect(line.offsetHeight + setting.offsetHeight).toBe(scroller.clientHeight);
+    expect(line.style.position).toBe("");
+  });
+
   it("shows a setting taller than its scrollport without waiting for it to fit", async () => {
     await commands.emulateMedia({ reducedMotion: "no-preference" });
     vi.unstubAllGlobals();
