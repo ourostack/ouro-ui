@@ -2038,6 +2038,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const range = farthest();
       const gone = slack;
       const applied = scrollOwn(-gone);
+      (window as any).__h = ((window as any).__h ?? []).concat([`release top=${scroller.scrollTop} gone=${gone} applied=${applied} taken=${taken} farthest=${farthest()} end=${end}`]);
       setSlack(0);
       // The anchors sit in the content, which the space going does not move: only the list's own scroll and the range it took
       // away are left out, so a change waiting for the resize observer is still held.
@@ -2187,6 +2188,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // A scroll of the list's height or more since the anchors were taken (to the top, to a message far off) set its own place: the held message has left the view.
       // Stryker disable next-line EqualityOperator: a scroll of exactly the list's height leaves the held message at the view's edge either way.
       const near = Math.abs(scroller.scrollTop - taken) < scroller.clientHeight;
+      (window as any).__h = ((window as any).__h ?? []).concat([`hold top=${scroller.scrollTop} taken=${taken} near=${near} pinned=${pinned.current} turning=${turning()} ws=${wheelScrolling} carried=${carriedRef.current} owed=${owed}`]);
       // Where an app turned the browser's own anchoring back on, the browser corrects.
       // Stryker disable next-line ConditionalExpression,StringLiteral: Chrome gives up its own anchoring once the list scrolls in that frame, so whether a second correction lands depends on timing a test cannot hold.
       const native = getComputedStyle(scroller).overflowAnchor === "auto";
@@ -2198,6 +2200,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Each message held that is still in the page, with where it sat in the content and how far it moved since. With each, how many
         // of the others it passed or fell behind: a message that moved on its own (a post that a reply moved to the end) passed them.
         const origin = content.getBoundingClientRect().top;
+        (window as any).__h = ((window as any).__h ?? []).concat([`anchors ${anchors.map((a) => a.node.id + '@' + a.at + (a.node.isConnected ? '' : 'X')).join()} origin=${origin}`]);
         const held = anchors.filter(({ node }) => node.isConnected).map(({ node, at }) => ({ at, moved: boxOf(node).top - origin - at }));
         const ranked = held.map((message) => ({
           moved: message.moved,
@@ -2207,6 +2210,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // The place is held by the messages that moved together, not one that moved away: of those, the one that moved least (with only
         // one other in view, the one that did not go), and the first of those that moved alike.
         const moved = (ranked.sort((a, b) => a.passed - b.passed || Math.abs(a.moved) - Math.abs(b.moved))[0]?.moved ?? 0) + owed;
+        (window as any).__h = ((window as any).__h ?? []).concat([`moved=${moved} anchors=${held.length} ranked=${JSON.stringify(ranked)}`]);
         const wheeling = turning();
         // Stryker disable next-line EqualityOperator: a move of exactly half a pixel is under what the scroll position keeps (whole pixels in WebKit), carried or not.
         if (Math.abs(moved) >= 0.5 && wheeling) {
@@ -2288,6 +2292,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // chosen by the reader or code. Chromium can coalesce several pixels of it into one event. The hold lasts through
       // its own scroll event, until the frame after next; input, focus and explicit writes always end it first.
       const stray = scroller.scrollTop - heldTop.current;
+      (window as any).__h = ((window as any).__h ?? []).concat([`scroll top=${scroller.scrollTop} stray=${stray} held=${held.current} turning=${turning()} farthest=${farthest()} end=${end} trusted=${event.isTrusted}`]);
       if (stray !== 0 && held.current && !turning() && performance.now() - inputAt.current > INPUT_MS) {
         scrollOwn(-stray);
         return;

@@ -1263,7 +1263,7 @@ describe("MessageList windowing", () => {
     return { scroller, content, clock, worst, past, items, root, style, rerender };
   }
 
-  it("holds the reader's place for a message deleted above them in the frame the space above the first message goes, before the list's own scroll is reported", async () => {
+  it.each(Array.from({ length: 20 }, (_, i) => i))("holds the reader's place for a message deleted above them in the frame the space above the first message goes, before the list's own scroll is reported %s", async () => {
     // A short view, so the space is more than half of it.
     const { scroller, content, clock, items, root, style } = await wheelToTheTop({ height: 120 });
     await frame();
@@ -1289,7 +1289,8 @@ describe("MessageList windowing", () => {
     await expect.poll(() => went).toBe(true);
     await settle(scroller);
     expect(document.getElementById(`m${gone}`)).toBeNull();
-    expect(Math.abs(reading.message.getBoundingClientRect().top - reading.top)).toBeLessThanOrEqual(1);
+    const off = Math.abs(reading.message.getBoundingClientRect().top - reading.top);
+    if (off > 1) throw new Error(`OFF ${off} reading=${reading.message.id} connected=${reading.message.isConnected} :: ${JSON.stringify((window as any).__h.slice(-30))}`);
   });
 
   it("holds the reader's place at once when something above the view that is no message changes size, as an animation frame's callbacks read it (#702)", async () => {
