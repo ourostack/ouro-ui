@@ -1050,6 +1050,29 @@ describe("AgentChange", () => {
     expect(cancelled).toHaveBeenCalledWith(frame);
   });
 
+  it("cancels the pending highlight frame when a receipt is dismissed", async () => {
+    const view = await render(<Pane change={receipt} />);
+    const frames = new Map<number, FrameRequestCallback>();
+    let nextId = 0;
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      const id = ++nextId;
+      frames.set(id, callback);
+      return id;
+    });
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => { frames.delete(id); });
+    await act(() => observers[0]!.reveal());
+    for (let i = 0; i < 3; i++) {
+      const frame = frames.entries().next().value;
+      if (frame === undefined) throw new Error("the next geometry frame was not scheduled");
+      frames.delete(frame[0]);
+      await act(() => frame[1](performance.now()));
+    }
+    expect(view.host.querySelector('[data-ouro-part="highlight"]')!.hasAttribute("data-highlighted")).toBe(true);
+    expect(frames.size).toBe(1);
+    await view.rerender(<Pane change={null} />);
+    expect(frames.size).toBe(0);
+  });
+
   it("ignores other intersections and waits again if the setting leaves view while scrolling", async () => {
     const view = await render(<Pane change={receipt} />);
     const observer = observers[0]!;
