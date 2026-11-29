@@ -481,7 +481,7 @@ export function MediaTile(props: MediaTileProps): JSX.Element {
       data-speaking={speakingShown ? "" : undefined}
       className={cn(tileClass, className)}
     >
-      <div aria-hidden="true" data-ouro-media-tile-media="" className={cn(mediaClass, fitClasses[fit], !picture && "invisible")}>
+      <div aria-hidden="true" data-ouro-media-tile-media="" className={cn(mediaClass, fitClasses[fit], !picture && "opacity-0")}>
         {children}
       </div>
       {!picture && (
