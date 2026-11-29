@@ -400,7 +400,7 @@ export function overlayOpeners(
   return [...triggers, ...plain, ...(shortcut ? [{ name: shortcut, open: () => userEvent.keyboard(shortcut) }] : [])];
 }
 
-/** Resolves once every finite animation and transition in the document has finished. */
+/** Resolves once every finite, time-driven animation and transition in the document has finished. */
 export async function settle(): Promise<void> {
   // A Navbar whose menu button shows builds its sheet, hidden, once the page is idle, in a transition no animation waits
   // for: scanned before it lands, the page changed under axe (heading-order undecided, StackedLayout/Reader at 390 px).
@@ -424,7 +424,9 @@ export async function settle(): Promise<void> {
     // A pending animation has not started yet: it is unfinished too.
     const unsettled = document
       .getAnimations()
-      .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity && (animation.playState === "running" || animation.pending));
+      .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity &&
+        !(typeof ScrollTimeline !== "undefined" && animation.timeline instanceof ScrollTimeline) &&
+        (animation.playState === "running" || animation.pending));
     // A scroll made by code is no animation: a find's smooth scroll ends, then a Jump to latest pill fades in (#3913, #3918).
     const after = scrollPositions();
     const scrolled = after !== before;

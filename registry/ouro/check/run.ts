@@ -723,7 +723,7 @@ function listenForRuntime(page: Page, url: string): () => PageIssue[] {
 // fading in would read as low contrast, and a panel sliding in as out of place.
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
-    `Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))), new Promise((done) => setTimeout(done, ${SETTLE_MS}))]).then(() => undefined)`,
+    `Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity && !(typeof ScrollTimeline !== "undefined" && a.timeline instanceof ScrollTimeline)).map((a) => a.finished.catch(() => undefined))), new Promise((done) => setTimeout(done, ${SETTLE_MS}))]).then(() => undefined)`,
   );
 }
 
