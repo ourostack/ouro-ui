@@ -883,6 +883,32 @@ describe("AgentChange", () => {
     expect(getComputedStyle(line).position).toBe("sticky");
   });
 
+  it("keeps the whole row highlight inside a scrolling viewport", async () => {
+    vi.unstubAllGlobals();
+    vi.mocked(Element.prototype.scrollIntoView).mockRestore();
+    const view = await render(
+      <AgentChange change={receipt} onDismiss={() => {}}>
+        <div data-testid="scroller" style={{ height: 140, overflowY: "auto" }}>
+          <div style={{ height: 600 }} />
+          <AgentChangeTarget name="agent-chat" before={false} after={true}>
+            {(value) => <div data-testid="setting" style={{ height: 60 }}>{String(value)}</div>}
+          </AgentChangeTarget>
+          <div style={{ height: 300 }} />
+        </div>
+      </AgentChange>,
+    );
+    const scroller = view.host.querySelector<HTMLElement>('[data-testid="scroller"]')!;
+    const setting = view.host.querySelector<HTMLElement>('[data-testid="setting"]')!;
+    const target = setting.parentElement!.parentElement!;
+    const highlight = target.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+    await expect.poll(() => setting.textContent).toBe("true");
+    const viewport = scroller.getBoundingClientRect();
+    const bounds = target.getBoundingClientRect();
+    const outset = Number.parseFloat(getComputedStyle(highlight).outlineWidth);
+    expect(bounds.top - outset).toBeGreaterThanOrEqual(viewport.top);
+    expect(bounds.bottom + outset).toBeLessThanOrEqual(viewport.bottom);
+  });
+
   it("keeps a nested target below the receipt when an outer scrollport moves upward", async () => {
     vi.unstubAllGlobals();
     vi.mocked(Element.prototype.scrollIntoView).mockRestore();
