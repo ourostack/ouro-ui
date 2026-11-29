@@ -13,34 +13,38 @@ test.describe("on a phone", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   });
 
-  test("the AgentChange demo leaves visible settings clear of the scroll edges after replay and Dismiss", async ({ page }) => {
-    await page.goto("docs/agent-change/");
-    const demo = page.locator("[data-site-demo]");
-    await expect(demo).toHaveAttribute("data-site-demo-ready", "");
-    await demo.getByRole("button", { name: "Replay change" }).tap();
-    await expect(demo.getByRole("switch", { name: "Task alerts" })).toBeChecked();
-    const highlight = demo.locator('[data-ouro-part="highlight"]');
-    await expect.poll(() => highlight.evaluate((element) => getComputedStyle(element).opacity)).toBe("0");
+  for (const action of ["Dismiss", "Undo"] as const) {
+    test(`the AgentChange demo leaves visible settings clear of the scroll edges after replay and ${action}`, async ({ page }) => {
+      await page.goto("docs/agent-change/");
+      const demo = page.locator("[data-site-demo]");
+      await expect(demo).toHaveAttribute("data-site-demo-ready", "");
+      await demo.getByRole("button", { name: "Replay change" }).tap();
+      const setting = demo.getByRole("switch", { name: "Task alerts" });
+      await expect(setting).toBeChecked();
+      const highlight = demo.locator('[data-ouro-part="highlight"]');
+      await expect.poll(() => highlight.evaluate((element) => getComputedStyle(element).opacity)).toBe("0");
 
-    const scroller = demo.getByRole("region", { name: "Settings options" });
-    const clippedRows = () => scroller.evaluate((element) => {
-      const bounds = element.getBoundingClientRect();
-      const top = bounds.top + element.clientTop;
-      const bottom = top + element.clientHeight;
-      return [...element.querySelectorAll<HTMLElement>('[data-ouro="switch"]')].flatMap((row) => {
-        const rect = row.getBoundingClientRect();
-        const visible = Math.min(rect.bottom, bottom) - Math.max(rect.top, top);
-        if (visible <= 1 || (rect.top >= top + 4 && rect.bottom <= bottom - 4)) return [];
-        return [{
-          row: row.textContent?.trim() ?? "unnamed",
-          topInset: Math.round(rect.top - top),
-          bottomInset: Math.round(bottom - rect.bottom),
-        }];
+      const scroller = demo.getByRole("region", { name: "Settings options" });
+      const clippedRows = () => scroller.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const top = bounds.top + element.clientTop;
+        const bottom = top + element.clientHeight;
+        return [...element.querySelectorAll<HTMLElement>('[data-ouro="switch"]')].flatMap((row) => {
+          const rect = row.getBoundingClientRect();
+          const visible = Math.min(rect.bottom, bottom) - Math.max(rect.top, top);
+          if (visible <= 1 || (rect.top >= top + 4 && rect.bottom <= bottom - 4)) return [];
+          return [{
+            row: row.textContent?.trim() ?? "unnamed",
+            topInset: Math.round(rect.top - top),
+            bottomInset: Math.round(bottom - rect.bottom),
+          }];
+        });
       });
+      await expect.poll(clippedRows).toEqual([]);
+      await demo.getByRole("button", { name: action }).tap();
+      if (action === "Dismiss") await expect(setting).toBeChecked();
+      else await expect(setting).not.toBeChecked();
+      await expect.poll(clippedRows).toEqual([]);
     });
-    await expect.poll(clippedRows).toEqual([]);
-    await demo.getByRole("button", { name: "Dismiss" }).tap();
-    await expect(demo.getByRole("switch", { name: "Task alerts" })).toBeChecked();
-    await expect.poll(clippedRows).toEqual([]);
-  });
+  }
 });
