@@ -3819,6 +3819,41 @@ i</span>
     }
   });
 
+  it("uses the fast comparison for a stable scroll animation but catches changed progress", async () => {
+    if (!CSS.supports("animation-timeline: scroll()")) return;
+    const page = render(`<style>
+      @keyframes check-scroll-paint { from { background:white } to { background:black } }
+      #scroll-paint { width:40px;height:40px;animation:check-scroll-paint 1s linear both;animation-timeline:scroll(nearest) }
+    </style>
+    <div id="animation-scroll" style="height:100px;overflow:auto"><div style="height:400px"><div id="scroll-paint"></div></div></div>`);
+    const scroll = page.querySelector<HTMLElement>("#animation-scroll")!;
+    const painted = page.querySelector<HTMLElement>("#scroll-paint")!;
+    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    scroll.scrollTop = 50;
+    await frame();
+    await frame();
+    expect(painted.getAnimations()).toHaveLength(1);
+    const computed = window.getComputedStyle.bind(window);
+    let pseudos = 0;
+    const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if (pseudo) pseudos++;
+      return computed(element, pseudo);
+    });
+    try {
+      stateChanges({ capture: true, fast: true });
+      pseudos = 0;
+      expect(stateChanges({ fast: true, relative: true }).paint).toBe(false);
+      expect(pseudos).toBe(0);
+      stateChanges({ capture: true, fast: true });
+      scroll.scrollTop = 200;
+      await frame();
+      await frame();
+      expect(stateChanges({ fast: true, relative: true }).paint).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("finishes newly started animations before comparing the state", () => {
     const page = render('<div id="animated"></div><button id="animation-target">Action</button>');
     const target = markStateTargets().find(({ element }) => element.includes("#animation-target"))!;
