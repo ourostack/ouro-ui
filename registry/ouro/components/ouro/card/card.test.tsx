@@ -152,6 +152,13 @@ describe("Card", () => {
     expect(getComputedStyle(backdrop).overflow).toBe("clip");
   });
 
+  it("follows an outlined card's own corner on its backdrop, even when the app changes the radius", async () => {
+    const { card } = await render(<Card size="sm" title="Cover" backdrop={<img src={pixel} alt="" />} style={{ borderRadius: 37 }} />);
+    const backdrop = card.querySelector<HTMLElement>("[data-card-backdrop]")!;
+    expect(getComputedStyle(card).borderTopLeftRadius).toBe("37px");
+    expect(getComputedStyle(backdrop).borderTopLeftRadius).toBe(getComputedStyle(card).borderTopLeftRadius);
+  });
+
   it("tints a linked backdrop card on hover inside the picture's clip, not as a square over its corners", async () => {
     const { card } = await render(<Card href="/recipes/1" title="Ribs" backdrop={<img src={pixel} alt="" />} className="min-h-40" />);
     const backdrop = card.querySelector<HTMLElement>("[data-card-backdrop]")!;
@@ -340,6 +347,17 @@ describe("Card", () => {
     expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
     const body = page.getByText("Two passkeys").element();
     expect(body.getBoundingClientRect().left).toBe(card.getBoundingClientRect().left);
+  });
+
+  it("resets a plain card header's padding over an app's base styles", async () => {
+    const style = document.createElement("style");
+    style.textContent = '@layer base { [data-card-padding-probe] [data-slot="card-header"] { padding-inline: 29px; } }';
+    document.head.append(style);
+    mounted.push(style);
+    const { card } = await render(<Card variant="plain" title="Passkeys" data-card-padding-probe="" />);
+    const header = card.querySelector<HTMLElement>('[data-slot="card-header"]')!;
+    expect(getComputedStyle(header).paddingLeft).toBe("0px");
+    expect(header.getBoundingClientRect().left).toBe(card.getBoundingClientRect().left);
   });
 
   it.each(["sm", "md"] as const)("drops the action under the title below %s with stackBelow", async (breakpoint) => {
@@ -641,6 +659,30 @@ describe("Card with href", () => {
     before.focus();
     await pressTab();
     expect(getComputedStyle(card).outlineStyle).toBe("solid");
+  });
+
+  it("draws the focus ring above a rising glass band", async () => {
+    const { card, host } = await render(
+      <Card href="#guide" title="Braising" description="Low heat" media={<AspectRatio ratio={4 / 3}><img src={pixel} alt="" /></AspectRatio>} revealDescription="rise" />,
+    );
+    host.style.setProperty("--ring", "rgb(255 0 0)");
+    expect(getComputedStyle(card, "::after").outlineStyle).toBe("none");
+    card.querySelector<HTMLElement>("[data-card-link]")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(getComputedStyle(card, "::after").outlineStyle).toBe("solid");
+    expect(getComputedStyle(card, "::after").outlineWidth).toBe("2px");
+    const image = new Image();
+    image.src = `data:image/png;base64,${await page.screenshot({ save: false, element: card, animations: "disabled" })}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const box = card.getBoundingClientRect();
+    const glass = card.querySelector<HTMLElement>("[data-card-glass]")!.getBoundingClientRect();
+    const x = Math.floor(image.width / box.width);
+    const y = Math.floor((glass.top + glass.height / 2 - box.top) * image.height / box.height);
+    expect([...context.getImageData(x, y, 1, 1).data.slice(0, 3)]).toEqual([255, 0, 0]);
   });
 
   it("opens the card from text in an element that only takes focus from code, such as a ScrollArea that fits", async () => {
