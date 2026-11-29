@@ -1256,7 +1256,9 @@ describe("MessageList windowing", () => {
       scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -300 }));
       scroller.scrollTop = within ? Math.max(0, Math.min(top - 300, carried() - 100)) : top - 300;
       const reader = top - scroller.scrollTop;
-      await frame();
+      // The next task runs after this frame paints, without waiting for a second frame on every step.
+      await rafs(1);
+      await new Promise<void>((resolve) => setTimeout(resolve));
       if (row && before !== undefined) worst = Math.max(worst, Math.abs(row.getBoundingClientRect().top - (before + reader)));
     }
     expect(scroller.scrollTop).toBe(0);
