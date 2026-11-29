@@ -231,6 +231,70 @@ describe("AgentChange", () => {
     await expect.element(page.getByRole("button", { name: action })).toHaveFocus();
   });
 
+  it("brings the setting being replayed into view when the receipt gains keyboard focus", async () => {
+    const view = await render(<Pane change={receipt} />);
+    const target = view.host.querySelector('[data-ouro-part="highlight"]')!.parentElement!;
+    const beforeReceipt = document.createElement("button");
+    view.host.prepend(beforeReceipt);
+    await act(() => beforeReceipt.focus());
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    await pressTab();
+    await expect.poll(() => scroll.mock.contexts.includes(target)).toBe(true);
+    await expect.element(page.getByRole("button", { name: "Dismiss" })).toHaveFocus();
+  });
+
+  it("brings the last completed setting into view when the receipt gains keyboard focus", async () => {
+    const view = await render(
+      <AgentChange change={{ ...receipt, targets: ["one", "two"] }} onDismiss={() => {}} showingLabel="Showing changes">
+        <AgentChangeTarget name="one" before={false} after={true}>{(value) => <span data-testid="one">{String(value)}</span>}</AgentChangeTarget>
+        <AgentChangeTarget name="two" before={false} after={true}>{(value) => <span data-testid="two">{String(value)}</span>}</AgentChangeTarget>
+      </AgentChange>,
+    );
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => observers[1]!.target).toBeDefined();
+    await act(() => observers[1]!.reveal());
+    await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const first = view.host.querySelector('[data-testid="one"]')!.parentElement!.parentElement!;
+    const second = view.host.querySelector('[data-testid="two"]')!.parentElement!.parentElement!;
+    const beforeReceipt = document.createElement("button");
+    view.host.prepend(beforeReceipt);
+    await act(() => beforeReceipt.focus());
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    await pressTab();
+    await expect.poll(() => scroll.mock.contexts.includes(second)).toBe(true);
+    expect(scroll.mock.contexts).not.toContain(first);
+  });
+
+  it("does not scroll a changed setting when the receipt is pointer-focused", async () => {
+    const view = await render(<Pane change={receipt} />);
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it("keeps a receipt without registered settings focusable without scrolling", async () => {
+    const view = await render(<AgentChange change={receipt} onDismiss={() => {}}>Settings</AgentChange>);
+    const beforeReceipt = document.createElement("button");
+    view.host.prepend(beforeReceipt);
+    await act(() => beforeReceipt.focus());
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Dismiss" })).toHaveFocus();
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
   it("does not scroll a receipt after keyboard focus has left it", async () => {
     const view = await render(<Pane change={receipt} />);
     await act(() => observers[0]!.reveal());
@@ -278,12 +342,35 @@ describe("AgentChange", () => {
     expect(scroll).not.toHaveBeenCalled();
   });
 
-  it("does not scroll a changed setting hidden before receipt focus", async () => {
+  it("does not scroll an old setting when its receipt is replaced before the focus frame", async () => {
+    const view = await render(<Pane change={receipt} />);
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const beforeReceipt = document.createElement("button");
+    view.host.prepend(beforeReceipt);
+    await act(() => beforeReceipt.focus());
+    const callbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callbacks.push(callback);
+      return callbacks.length;
+    });
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Dismiss" })).toHaveFocus();
+    expect(callbacks).toHaveLength(1);
+    await view.rerender(<Pane change={{ ...receipt, id: "replacement", targets: [] }} />);
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    callbacks[0]!(performance.now());
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
+  it.each(["display", "visibility"] as const)("does not scroll a changed setting hidden by %s before receipt focus", async (hiddenBy) => {
     const view = await render(<Pane change={receipt} />);
     await act(() => observers[0]!.reveal());
     await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
     const target = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!.parentElement!;
-    target.style.display = "none";
+    if (hiddenBy === "display") target.style.display = "none";
+    else target.style.visibility = "hidden";
     const beforeReceipt = document.createElement("button");
     view.host.prepend(beforeReceipt);
     await act(() => beforeReceipt.focus());
