@@ -59,6 +59,17 @@ const cardOverlay = (text) => replace(text,
   "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] " +
   "after:[outline:inherit] after:[outline-offset:inherit]";`,
   'const riseFocusRing = "ouro-outline-overlay";');
+const cardAllLinks = (text) => {
+  text = replace(text, `const riseFocusRing =
+  "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] " +
+  "after:[outline:inherit] after:[outline-offset:inherit]";`, "");
+  text = replace(text,
+    '  "motion-safe:has-[[data-card-link]:active]:scale-(--ouro-press-scale)";',
+    `  "motion-safe:has-[[data-card-link]:active]:scale-(--ouro-press-scale) " +
+  "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] " +
+  "after:[outline:inherit] after:[outline-offset:inherit]";`);
+  return replace(text, "        rise && riseFocusRing,\n", "");
+};
 const overlayCss = `@utility ouro-outline-overlay {
   &::after {
     content: "";
@@ -87,12 +98,11 @@ const variants = component === "item"
       ["description-media-classes", (text) => itemClasses(itemMedia(itemDescriptions(text)))],
     ]
   : [
-      ["insets", cardInsets],
-      ["backdrop", cardBackdrop],
-      ["insets-backdrop", (text) => cardBackdrop(cardInsets(text))],
-      ["overlay", cardOverlay],
-      ["overlay-insets", (text) => cardInsets(cardOverlay(text))],
-      ["overlay-both", (text) => cardBackdrop(cardInsets(cardOverlay(text)))],
+      ["all-links", cardAllLinks],
+      ["all-links-insets", (text) => cardInsets(cardAllLinks(text))],
+      ["all-links-both", (text) => cardBackdrop(cardInsets(cardAllLinks(text)))],
+      ["all-links-tints", (text) => cardTints(cardAllLinks(text))],
+      ["all-links-insets-tints", (text) => cardTints(cardInsets(cardAllLinks(text)))],
     ];
 try {
   for (const [name, change] of variants) {
