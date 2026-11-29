@@ -151,7 +151,7 @@ interface OverviewOptions {
 
 ### `renderCommand`
 
-One command's whole help, from its definition alone.
+One command's whole help, from its definition alone, and under it the flags the tool gives every command.
 
 ```ts
 function renderCommand(cli: Cli<RunContext>, cmd: CommandDef<unknown, RunContext>, width?: number): string
