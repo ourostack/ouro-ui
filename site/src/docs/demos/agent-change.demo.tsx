@@ -80,7 +80,7 @@ export default function AgentChangeDemo(): JSX.Element {
             <Heading level={2} size="lg">Agent settings</Heading>
             <Button variant="plain" size="sm" onClick={close}>Close pane</Button>
           </div>
-          <div role="region" aria-label="Settings options" className={`max-h-[min(16rem,calc(100dvh-20rem))] min-h-32 snap-y snap-mandatory scroll-pt-6 overflow-y-auto border-y border-border pt-2 [scrollbar-width:thin] ${change ? "pb-13" : "pb-9"}`}>
+          <div role="region" aria-label="Settings options" className={`max-h-[min(16rem,calc(100dvh-20rem))] min-h-32 snap-y snap-mandatory scroll-pt-0 overflow-y-auto border-y border-border pt-2 [scrollbar-width:thin] ${change ? "pb-13" : "pb-9"}`}>
             <div className="grid gap-2">
               <div className="snap-start px-3 py-2">
                 <Switch className={settingLayout} label="Activity" description="Show recent activity." defaultChecked />
