@@ -3798,8 +3798,8 @@ i</span>
     }, controller.signal);
     await expect(walk).rejects.toMatchObject({ name: "AbortError" });
     expect(events).toEqual(state === "focus"
-      ? ["begin-focus", "prepare:first", "inspect", "restore:false", "end-focus"]
-      : ["begin-hover", "prepare:first", "hover", "inspect", "restore:false", "end-hover", "park"]);
+      ? ["park", "begin-focus", "prepare:first", "inspect", "restore:false", "end-focus"]
+      : ["park", "park", "begin-hover", "prepare:first", "hover", "inspect", "restore:false", "end-hover", "park"]);
   });
 
   it("does not inspect a hover that was cancelled while the pointer was moving", async () => {
@@ -3825,7 +3825,7 @@ i</span>
     await expect(walk).rejects.toMatchObject({ name: "AbortError" });
     expect(inspect).not.toHaveBeenCalled();
     expect(restore).toHaveBeenCalledOnce();
-    expect(park).toHaveBeenCalledOnce();
+    expect(park).toHaveBeenCalledTimes(3);
   });
 
   it("rediscovers a target removed by one focus and restored by the next", async () => {
@@ -3856,21 +3856,21 @@ i</span>
     expect(seen).toContain("hover:action:focus of second");
   });
 
-  it("moves directly between sibling hover targets and parks once", async () => {
+  it("parks between sibling hover targets so each starts from rest", async () => {
     const targets = ["first", "second", "third"].map((ref) => ({ ref, element: ref, row: true, focus: false }));
     const seen: string[] = [];
-    let parks = 0;
+    const pointer: string[] = [];
     await walkStates({
       targets: async () => targets,
       prepare: async ({ ref }) => ({ point: { x: targets.findIndex((target) => target.ref === ref), y: 0 }, focused: false }),
       point: async (ref) => ({ x: targets.findIndex((target) => target.ref === ref), y: 0 }),
-      hover: async () => {},
+      hover: async ({ x }) => { pointer.push(`hover:${x}`); },
       inspect: async ({ ref }) => {
         seen.push(ref);
         return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
       },
       settle: async () => {},
-      park: async () => { parks++; },
+      park: async () => { pointer.push("park"); },
       beginHover: async () => {},
       endHover: async () => {},
       beginFocus: async () => {},
@@ -3878,7 +3878,7 @@ i</span>
       restore: async () => {},
     });
     expect(seen).toEqual(["first", "second", "third"]);
-    expect(parks).toBe(1);
+    expect(pointer).toEqual(["park", "park", "hover:0", "park", "hover:1", "park", "hover:2", "park"]);
   });
 
   it("does not revisit a target already in the current hover ancestry", async () => {
