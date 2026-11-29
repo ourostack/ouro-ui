@@ -72,6 +72,19 @@ describe("announce", () => {
     expect(regions()[0]!.textContent).toBe("Two");
   });
 
+  it("keeps an independent message when a later shared announcement replaces another", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const written = vi.fn();
+    const cancel = announce("Setting changed", { independent: true, onWrite: written });
+    announce("Loading");
+    announce("Loaded");
+    vi.advanceTimersByTime(100);
+    expect([...regions()].map((item) => item.textContent)).toEqual(["Setting changed", "Loaded"]);
+    expect(written).toHaveBeenCalledOnce();
+    cancel!();
+    expect([...regions()].map((item) => item.textContent)).toEqual(["Loaded"]);
+  });
+
   it("can cancel a pending message without cancelling a later caller's message", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const cancel = announce("Obsolete", { delayMs: 1500 });

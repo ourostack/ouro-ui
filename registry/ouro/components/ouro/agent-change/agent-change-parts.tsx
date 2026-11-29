@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from "react";
+import { sameSettingValue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
@@ -27,7 +28,7 @@ interface ChangeContext {
   change: AgentChangeReceipt | null;
   token: symbol;
   reduced: boolean;
-  registerTarget: (target: HTMLElement, token: symbol, reduced: boolean, start: () => void) => () => void;
+  registerTarget: (target: HTMLElement, token: symbol, reduced: boolean, start: (hidden: boolean) => void) => () => void;
   completeTarget: (target: HTMLElement, token: symbol) => void;
   invalidate: (token: symbol) => void;
 }
@@ -47,7 +48,17 @@ export interface AgentChangeTargetProps<Value> {
   before: Value;
   /** The app's current value, including any later change made by the person. */
   after: Value;
-  /** Renders the real control with the value the target is showing. */
+  /**
+   * Compare structured values when identity is not enough. Arrays compare their entries by default.
+   * @claim "Arrays compare their entries by default." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > keeps a receipt for equivalent array values and dismisses it for a real edit)
+   */
+  isEqual?: ((left: Value, right: Value) => boolean) | undefined;
+  /**
+   * Renders the real control with the value the target is showing.
+   * Bind the control to `after` instead if a form must always expose the current value:
+   * the row still highlights, but the control does not replay.
+   * @claim "Bind the control to `after` instead if a form must always expose the current value" registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > lets a form bind to the current value instead of replaying it)
+   */
   children: (value: Value) => ReactNode;
   /** Layout only: width, spacing or grid placement. */
   className?: string | undefined;
@@ -59,6 +70,8 @@ export interface AgentChangeTargetProps<Value> {
  * when there is no agent change to show.
  *
  * With reduced motion, the current value is shown immediately and the row highlight only fades.
+ * If the person focuses or presses a target before its replay, it uses the current value for
+ * their action. During replay the rendered value is real, including in form data.
  *
  * @example
  * <AgentChange change={change} onDismiss={() => setChange(null)}>
@@ -67,8 +80,10 @@ export interface AgentChangeTargetProps<Value> {
  *   </AgentChangeTarget>
  * </AgentChange>
  * @claim "With reduced motion, the current value is shown immediately and the row highlight only fades." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > shows after at once with reduced motion and fades the highlight without moving)
+ * @claim "If the person focuses or presses a target before its replay, it uses the current value for their action." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > uses the current setting when a person presses it before the replay)
+ * @claim "During replay the rendered value is real, including in form data." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > lets a form bind to the current value instead of replaying it)
  */
-export function AgentChangeTarget<Value>({ name, before, after, children, className }: AgentChangeTargetProps<Value>): JSX.Element {
+export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSettingValue, children, className }: AgentChangeTargetProps<Value>): JSX.Element {
   const context = useContext(Context);
   if (context === null) {
     devThrow(
@@ -91,7 +106,7 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
   const { change, token, reduced, registerTarget, completeTarget, invalidate } = context;
   const [snapshot, setSnapshot] = useState<{ token: symbol; value: Value; edited: boolean } | null>(null);
   const active = change !== null && (
-    change.targets === undefined ? !Object.is(before, after) || snapshot?.token === token : change.targets.includes(name)
+    change.targets === undefined ? !isEqual(before, after) || snapshot?.token === token : change.targets.includes(name)
   );
   const activeToken = active ? token : null;
   const target = useRef<HTMLDivElement>(null);
@@ -99,10 +114,11 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
   const [arrived, setArrived] = useState<symbol | null>(null);
   const [revealed, setRevealed] = useState<symbol | null>(null);
   const [fading, setFading] = useState<symbol | null>(null);
+  const [engaged, setEngaged] = useState<symbol | null>(null);
   if (activeToken !== null) {
     if (snapshot?.token !== activeToken) {
       setSnapshot({ token: activeToken, value: after, edited: false });
-    } else if (!snapshot.edited && !Object.is(snapshot.value, after)) {
+    } else if (!snapshot.edited && !isEqual(snapshot.value, after)) {
       setSnapshot({ ...snapshot, edited: true });
     }
   }
@@ -170,7 +186,10 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
       }
       if (firstFrame === 0) firstFrame = requestAnimationFrame(waitForScroll);
     });
-    const unregister = registerTarget(element, activeToken, reduced, () => observer.observe(element));
+    const unregister = registerTarget(element, activeToken, reduced, (hidden) => {
+      if (hidden) setRevealed(activeToken);
+      else observer.observe(element);
+    });
     return () => {
       disposed = true;
       observer.disconnect();
@@ -185,9 +204,16 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
     if (editedToken !== null) invalidate(editedToken);
   }, [editedToken, invalidate]);
 
-  const value = activeToken !== null && !edited && !reduced && revealed !== activeToken ? before : after;
+  useEffect(() => {
+    if (activeToken !== null && target.current?.contains(document.activeElement)) setEngaged(activeToken);
+  }, [activeToken]);
+
+  const engage = () => {
+    if (activeToken !== null) setEngaged(activeToken);
+  };
+  const value = activeToken !== null && !edited && !reduced && revealed !== activeToken && engaged !== activeToken ? before : after;
   return (
-    <div ref={target} className={cn("relative min-w-0", className)}>
+    <div ref={target} className={cn("relative min-w-0", className)} onFocusCapture={engage} onPointerDownCapture={engage}>
       {activeToken !== null && (
         <div
           key={activeToken.description}
