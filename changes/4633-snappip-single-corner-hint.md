@@ -1,1 +1,1 @@
-- Fixed: SnapPiP with a single allowed corner no longer says "Option-arrow keys to move it", and an empty `hint` renders no tooltip.
+- Fixed: SnapPiP with a single allowed corner drops the move hint by default, and an empty `hint` renders without a tooltip.
