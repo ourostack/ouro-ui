@@ -55,7 +55,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal): Promise<vo
   signal?.throwIfAborted();
   const initial = await driver.targets();
   signal?.throwIfAborted();
-  const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>) => {
+  const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>, origins?: Map<string, StateTarget>) => {
     signal?.throwIfAborted();
     if (ancestors.has(target.ref)) return false;
     if (ancestors.size >= 32) throw new Error(`Ouro check: state traversal exceeded 32 nested reveals at ${target.element}; make the reveal stable while it is inspected`);
@@ -77,6 +77,9 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal): Promise<vo
           const previous = visible.get(candidate.ref);
           return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
         });
+        if (visited && state === "hover") for (const candidate of newlyVisible) {
+          if (candidate.focus) origins?.set(candidate.ref, target);
+        }
         if (newlyVisible.length) {
           await visitAll(
             newlyVisible,
@@ -86,8 +89,13 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal): Promise<vo
           );
         }
         if (visited && state === "hover") {
-          const existingControls = current.filter((candidate) =>
-            candidate.focus && visible.get(candidate.ref)?.focus && candidate.ancestors?.includes(target.ref));
+          const existingControls = current.filter((candidate) => {
+            const origin = origins?.get(candidate.ref);
+            return candidate.focus && visible.get(candidate.ref)?.focus && (
+              candidate.ancestors?.includes(target.ref) ||
+              (origin && origin.ref !== target.ref && !target.ancestors?.includes(origin.ref))
+            );
+          });
           if (existingControls.length) {
             await visitAll(existingControls, target, [...context, `hover of ${target.element}`], path, true);
           }
@@ -117,11 +125,16 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal): Promise<vo
     }
     signal?.throwIfAborted();
     if (focusOnly) return;
-    const visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
+    let visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
+    const origins = new Map<string, StateTarget>();
     await driver.beginHover();
     try {
       signal?.throwIfAborted();
-      for (const target of targets) await visit(target, "hover", parentHover, context, ancestors, visible);
+      for (const target of targets) {
+        if (await visit(target, "hover", parentHover, context, ancestors, visible, origins)) {
+          visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
+        }
+      }
     } finally {
       await driver.endHover();
       const point = !signal?.aborted && parentHover && await driver.point(parentHover.ref);

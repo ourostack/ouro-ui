@@ -541,32 +541,42 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     }
   }
   // A radius as drawn: CSS shrinks one larger than half the box (a pill's 9999px) to that half.
-  const radiusOf = (el: Element) => {
-    const r = el.getBoundingClientRect();
-    return Math.min(px(getComputedStyle(el).borderTopLeftRadius), r.width / 2, r.height / 2);
-  };
+  const corners = ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"] as const;
+  const radiusOf = (style: CSSStyleDeclaration, rect: DOMRect, corner: typeof corners[number]) =>
+    Math.min(px(style[corner]), rect.width / 2, rect.height / 2);
   for (const outer of visible) {
     const os = getComputedStyle(outer);
-    const radius = radiusOf(outer);
+    const o = outer.getBoundingClientRect();
+    const radii = corners.map((corner) => radiusOf(os, o, corner));
     // Only a corner people see: a visible frame or fill, which doesn't clip what is in it, around a child near enough
     // its corner (under half the radius in) for the two curves to read as one shape.
-    if (radius < 6 || /hidden|clip/.test(os.overflow) || !filled(outer) || optedOut(outer, "nested-frame")) continue;
-    const o = outer.getBoundingClientRect();
+    if (radii.every((radius) => radius < 6) || /hidden|clip/.test(os.overflow) || !filled(outer) || optedOut(outer, "nested-frame")) continue;
     for (const inner of outer.children) {
       if (reported.has(inner) || isLayer(inner) || floatingFrom(inner, outer) || !shown(inner) || !edged(inner)) continue;
       const i = inner.getBoundingClientRect();
-      const inset = Math.max(0, Math.min(i.top - o.top, i.left - o.left));
-      if (inset >= radius / 2) continue;
-      const own = radiusOf(inner);
-      const want = Math.max(0, radius - inset);
-      if (Math.abs(own - want) > Math.max(2, radius * 0.25)) {
-        reported.add(inner);
-        issues.push({
-          ref: ref(inner),
-          rule: "nested-frame",
-          element: `${describe(inner)} in ${describe(outer)}`,
-          detail: `corner radius ${Math.round(own)}px, ${Math.round(inset)}px inside a ${Math.round(radius)}px corner: the corners nest at ${Math.round(want)}px`,
-        });
+      const distances: [number, number][] = [
+        [i.left - o.left, i.top - o.top],
+        [o.right - i.right, i.top - o.top],
+        [o.right - i.right, o.bottom - i.bottom],
+        [i.left - o.left, o.bottom - i.bottom],
+      ];
+      for (const [index, corner] of corners.entries()) {
+        const radius = radii[index]!;
+        const [horizontal, vertical] = distances[index]!;
+        if (radius < 6 || Math.max(horizontal, vertical) >= radius / 2) continue;
+        const inset = Math.max(0, Math.min(horizontal, vertical));
+        const own = radiusOf(getComputedStyle(inner), i, corner);
+        const want = Math.max(0, radius - inset);
+        if (Math.abs(own - want) > Math.max(2, radius * 0.25)) {
+          reported.add(inner);
+          issues.push({
+            ref: ref(inner),
+            rule: "nested-frame",
+            element: `${describe(inner)} in ${describe(outer)}`,
+            detail: `corner radius ${Math.round(own)}px, ${Math.round(inset)}px inside a ${Math.round(radius)}px corner: the corners nest at ${Math.round(want)}px`,
+          });
+          break;
+        }
       }
     }
   }

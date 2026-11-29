@@ -1584,6 +1584,33 @@ describe("Ouro check clearance", () => {
     expect(seen).toContain("focus:action:hover of row");
   });
 
+  it("does not refocus the same revealed control for every child of its hovered row", async () => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const first = { ref: "first", element: "first", row: true, focus: false, ancestors: ["row"] };
+    const second = { ref: "second", element: "second", row: true, focus: false, ancestors: ["row"] };
+    const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };
+    let visible = false;
+    const seen: string[] = [];
+    await walkStates({
+      targets: async () => visible ? [row, first, second, action] : [row, first, second],
+      prepare: async ({ ref }, state) => ({ point: { x: ref === "row" ? 0 : 1, y: 0 }, focused: state === "focus" }),
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => { visible = true; },
+      inspect: async ({ ref }, state, context) => {
+        seen.push(`${state}:${ref}:${context.join()}`);
+        return { layout: true, paint: false, ring: false, reach: false, added: false, revealed: state === "hover", attributes: false, stylesheets: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    });
+    expect(seen.filter((item) => item.startsWith("focus:action:"))).toEqual(["focus:action:hover of row"]);
+    expect(seen).toEqual(expect.arrayContaining(["hover:first:", "hover:second:"]));
+  });
+
   it("stops a reveal chain that never settles instead of recursing without a bound", async () => {
     const targets = Array.from({ length: 34 }, (_, index) => ({ ref: String(index), element: String(index), row: true, focus: false }));
     let visible = 1;

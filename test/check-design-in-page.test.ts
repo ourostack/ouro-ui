@@ -532,6 +532,20 @@ describe("findDesignIssues: nested-frame", () => {
     ]);
   });
 
+  it("compares the corners a filled control actually reaches, including the trailing corner", () => {
+    render(`
+      <div id="good" style="display:flex;box-sizing:border-box;width:200px;height:40px;border:1px solid #888;border-radius:12px;background:#eef">
+        <button style="width:40px;border:0;border-radius:11px 0 0 11px;background:#ddd">-</button>
+        <div style="width:120px;background:#ddd"></div>
+        <button style="width:40px;border:0;border-radius:0 11px 11px 0;background:#ddd">+</button>
+      </div>
+      <div id="bad" style="display:flex;box-sizing:border-box;width:200px;height:40px;border:1px solid #888;border-radius:12px;background:#eef">
+        <div style="width:160px"></div>
+        <button id="square-end" style="width:40px;border:0;border-radius:0;background:#ddd">+</button>
+      </div>`);
+    expect(of("nested-frame").map((issue) => issue.element)).toEqual(["button#square-end in div#bad"]);
+  });
+
   it("judges a picture's corner only where the picture runs to it: a video, a canvas, a background photo, or an opaque or JPEG corner", async () => {
     const [opaque, clear] = [await picture(200, 60), await picture(200, 60, null)];
     // The same file from another loopback name the test server answers on: another site, whose pixels the page can't read.
