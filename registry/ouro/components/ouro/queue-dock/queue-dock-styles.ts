@@ -38,6 +38,7 @@ const defaultQueueDockLabels: { heading: (count: number) => string; empty: strin
  * past the middle, with an ellipsis when cut.
  *
  * @internal
+ * @claim "A message's start, for a button's name" registry/ouro/components/ouro/queue-dock/queue-dock.test.tsx verify:testExists(registry/ouro/components/ouro/queue-dock/queue-dock.test.tsx::QueueDock > names a button by the message's start: whole, or cut after a word, or at 39 characters when no word ends past the middle)
  */
 function shortText(text: string): string {
   const line = text.replace(/\s+/g, " ").trim();
@@ -51,6 +52,7 @@ function shortText(text: string): string {
  * The dock: a quiet surface above the Composer, its list scrolling once it is taller than about four messages.
  *
  * @internal
+ * @claim "The dock: a quiet surface above the Composer" registry/ouro/components/ouro/queue-dock/queue-dock.test.tsx verify:testExists(registry/ouro/components/ouro/queue-dock/queue-dock.test.tsx::QueueDock > scrolls its list once it is taller than about four messages, and keeps the heading in view)
  */
 const dockClass =
   "box-border grid min-w-0 gap-1 rounded-ouro-xl border border-solid border-border bg-muted/50 px-3 py-2 text-base sm:pointer-fine:text-sm " +
@@ -63,6 +65,7 @@ const listClass = "@container m-0 grid max-h-60 min-w-0 list-none gap-1 overflow
  * A message: its text, with its buttons beside it from 24rem and under it in a narrower dock.
  *
  * @internal
+ * @claim "A message: its text, with its buttons" registry/ouro/components/ouro/queue-dock/queue-dock.test.tsx verify:testExists(registry/ouro/components/ouro/queue-dock/queue-dock.test.tsx::QueueDock > puts its buttons beside each message in a wide dock and under it in a narrow one)
  */
 const itemClass = "grid min-w-0 grid-cols-1 items-center gap-x-2 @sm:grid-cols-[minmax(0,1fr)_auto]";
 

@@ -96,6 +96,7 @@ describe("QueueDock", () => {
           { id: "a", text: "Twenty-one characters and nineteen more." },
           { id: "b", text: "https://example.com/recipes/a-very-long-path-with-no-spaces-at-all" },
           { id: "c", text: "Hi there, https://example.com/recipes/a-very-long-path" },
+          { id: "d", text: "abcdefghijklmnopqrst xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
         ]}
         onRemove={() => {}}
       />,
@@ -103,6 +104,8 @@ describe("QueueDock", () => {
     await expect.element(page.getByRole("button", { name: "Remove “Twenty-one characters and nineteen more.”" })).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Remove “https://example.com/recipes/a-very-long…”" })).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Remove “Hi there, https://example.com/recipes/a…”" })).toBeVisible();
+    // A word that ends exactly at the middle is too early to cut after.
+    await expect.element(page.getByRole("button", { name: "Remove “abcdefghijklmnopqrst xxxxxxxxxxxxxxxxxx…”" })).toBeVisible();
   });
 
   it("offers Edit and Send now only with their handlers, and renders nothing with no messages", async () => {
@@ -174,7 +177,10 @@ describe("QueueDock", () => {
       await act(async () => vi.advanceTimersByTime(500));
       // A new inline heading, as an app that translates passes on every render.
       await view.rerender(<QueueDock items={queued} onRemove={() => {}} labels={{ heading: (count) => `${count} queued` }} />);
-      await act(async () => vi.advanceTimersByTime(2000));
+      // It waits a moment after the action, so the screen reader first says what the action itself made it say.
+      await act(async () => vi.advanceTimersByTime(900));
+      expect(heard.count("2 queued")).toBe(0);
+      await act(async () => vi.advanceTimersByTime(1100));
       expect(heard.count("2 queued")).toBe(1);
     } finally {
       heard.stop();

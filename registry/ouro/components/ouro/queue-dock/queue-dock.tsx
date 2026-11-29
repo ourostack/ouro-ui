@@ -29,7 +29,11 @@ export interface QueuedMessage {
 
 /** Props for {@link QueueDock}. */
 export interface QueueDockProps {
-  /** The messages waiting, in the order they will be sent. With none the dock renders nothing. */
+  /**
+   * The messages waiting, in the order they will be sent. With none the dock renders nothing.
+   *
+  * @claim "With none the dock renders nothing" registry/ouro/components/ouro/queue-dock/queue-dock.test.tsx verify:testExists(registry/ouro/components/ouro/queue-dock/queue-dock.test.tsx::QueueDock > offers Edit and Send now only with their handlers, and renders nothing with no messages)
+   */
   items: readonly QueuedMessage[];
   /** Called with a message's id when the person presses Remove: take it out of `items`. */
   onRemove: (id: string) => void;
@@ -37,11 +41,15 @@ export interface QueueDockProps {
    * Called with a message's id when the person presses Edit. Take it out of `items`, so it can't be sent while they
    * edit it, put its text in your Composer after any draft there, and focus the Composer; sending it queues it again
    * at the end. Without it there is no Edit.
+   *
+  * @claim "Without it there is no Edit" registry/ouro/components/ouro/queue-dock/queue-dock.test.tsx verify:testExists(registry/ouro/components/ouro/queue-dock/queue-dock.test.tsx::QueueDock > offers Edit and Send now only with their handlers, and renders nothing with no messages)
    */
   onEdit?: ((id: string) => void) | undefined;
   /**
    * Called with a message's id when the person presses Send now: send it at once, without waiting for the agent's turn
    * to end, and take it out of `items`. Without it there is no Send now.
+   *
+  * @claim "Without it there is no Send now" registry/ouro/components/ouro/queue-dock/queue-dock.test.tsx verify:testExists(registry/ouro/components/ouro/queue-dock/queue-dock.test.tsx::QueueDock > offers Edit and Send now only with their handlers, and renders nothing with no messages)
    */
   onSendNow?: ((id: string) => void) | undefined;
   /** Its words, for apps in other languages. */
