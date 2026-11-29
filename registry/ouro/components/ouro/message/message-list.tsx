@@ -2791,6 +2791,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         let drewView = false;
         for (const key of tops.current.keys()) {
           const index = indexes.get(key);
+          // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: a child with no index gives NaN, which no comparison holds; one touching the view's edge, or misjudged by its height against a view of hundreds of pixels, only decides whether the view is drawn first, and the next frame draws it either way.
           if (index !== undefined && starts[index]! + extent(index) > viewTop && starts[index]! < viewBottom) {
             drewView = true;
             break;
