@@ -14,8 +14,10 @@ curl -kfsS --retry 30 --retry-delay 1 --retry-connrefused \
   'https://127.0.0.1:46174/docs/agent-change/' > /dev/null
 node .tmp/agent-change-capture.mjs
 node .tmp/agent-change-record.mjs
+node .tmp/agent-change-record.mjs --docs
 node .tmp/agent-change-motion.mjs
 node .tmp/agent-change-reduced.mjs
+node .tmp/agent-change-reduced.mjs --docs
 node .tmp/agent-change-short-viewport.mjs
 node .tmp/agent-change-keyboard.mjs
 node .tmp/agent-change-cross-renderer.mjs

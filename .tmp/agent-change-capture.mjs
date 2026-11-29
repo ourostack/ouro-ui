@@ -88,6 +88,7 @@ try {
       const demo = page.locator('section[aria-label="Live demo"]');
       await demo.scrollIntoViewIfNeeded();
       const docsMessage = demo.getByRole("textbox", { name: "Message" });
+      await demo.screenshot({ path: `${out}/docs-${label}-${theme}-before.png` });
       await docsMessage.fill("Turn task alerts on");
       await docsMessage.press("Enter");
       assert.equal(await docsMessage.evaluate((element) => document.activeElement === element), true);
@@ -105,6 +106,15 @@ try {
       await page.waitForFunction(() => document.activeElement?.getAttribute("name") === "message");
       await settle(demo);
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-dismissed.png` });
+      const review = demo.getByRole("button", { name: "Review change" });
+      await review.click();
+      await demo.getByText(/^Task alerts: off to on/).waitFor();
+      await demo.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
+      assert.equal(await review.evaluate((element) => document.activeElement === element), true);
+      await settle(demo);
+      await demo.screenshot({ path: `${out}/docs-${label}-${theme}-reviewed.png` });
+      await demo.getByRole("button", { name: "Dismiss settings" }).click();
+      await docsPane.waitFor({ state: "detached" });
       await docsMessage.fill("Turn task alerts off");
       await docsMessage.press("Enter");
       await demo.getByText(/^Task alerts: on to off/).waitFor();

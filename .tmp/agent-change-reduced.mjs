@@ -3,6 +3,8 @@ import { writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
 const out = ".tmp/agent-change-proof";
+const docs = process.argv.includes("--docs");
+const prefix = docs ? "docs-demo" : "journey";
 const browser = await chromium.launch({ headless: true, ignoreDefaultArgs: ["--hide-scrollbars"] });
 const results = [];
 
@@ -12,16 +14,18 @@ try {
       viewport: { width: 390, height: 844 },
       deviceScaleFactor: 2,
       reducedMotion: "reduce",
+      ignoreHTTPSErrors: true,
     });
     const page = await context.newPage();
-    await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
+    await page.goto(docs ? "https://127.0.0.1:46174/docs/agent-change/" : "http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
     await page.evaluate(async (dark) => {
       document.documentElement.classList.toggle("dark", dark);
       await document.fonts.ready;
     }, theme === "dark");
+    if (docs) await page.getByRole("region", { name: "Live demo" }).scrollIntoViewIfNeeded();
     const message = page.getByRole("textbox", { name: "Message" });
     await message.fill("Turn task alerts on");
-    await page.screenshot({ path: `${out}/journey-phone-${theme}-reduced-before.png` });
+    await page.screenshot({ path: `${out}/${prefix}-phone-${theme}-reduced-before.png` });
     await page.evaluate(() => {
       window.__reducedChanges = [];
       window.__reducedScroll = [];
@@ -68,11 +72,11 @@ try {
     assert.ok(result.highlightTransitionDuration.split(",").every((duration) => parseFloat(duration) > 0 && parseFloat(duration) <= 0.15), JSON.stringify(result));
     assert.ok(result.highlightTransitionDelay.split(",").every((delay) => parseFloat(delay) === 0), JSON.stringify(result));
     assert.equal(result.focusStayed, true, JSON.stringify(result));
-    await page.screenshot({ path: `${out}/journey-phone-${theme}-reduced.png` });
+    await page.screenshot({ path: `${out}/${prefix}-phone-${theme}-reduced.png` });
     results.push({ theme, ...result });
     await context.close();
   }
-  await writeFile(`${out}/reduced-motion.json`, `${JSON.stringify(results, null, 2)}\n`);
+  await writeFile(`${out}/${docs ? "docs-demo-" : ""}reduced-motion.json`, `${JSON.stringify(results, null, 2)}\n`);
 } finally {
   await browser.close();
 }

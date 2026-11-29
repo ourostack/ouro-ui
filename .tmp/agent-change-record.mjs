@@ -4,20 +4,24 @@ import { chromium } from "playwright";
 import sharp from "sharp";
 
 const out = ".tmp/agent-change-proof";
+const docs = process.argv.includes("--docs");
+const prefix = docs ? "docs-demo" : "journey";
 const browser = await chromium.launch({ headless: true, ignoreDefaultArgs: ["--hide-scrollbars"] });
 const context = await browser.newContext({
   viewport: { width: 390, height: 844 },
   deviceScaleFactor: 2,
   isMobile: true,
   hasTouch: true,
+  ignoreHTTPSErrors: true,
   recordVideo: { dir: out, size: { width: 390, height: 844 } },
 });
 let video;
 try {
   const page = await context.newPage();
   video = page.video();
-  await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
+  await page.goto(docs ? "https://127.0.0.1:46174/docs/agent-change/" : "http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready);
+  if (docs) await page.getByRole("region", { name: "Live demo" }).scrollIntoViewIfNeeded();
   const message = page.getByRole("textbox", { name: "Message" });
   await message.focus();
   await page.evaluate(() => {
@@ -50,7 +54,7 @@ try {
   const pane = page.getByRole("region", { name: "Agent settings" });
   await pane.getByText(/^Task alerts: off to on/).waitFor();
   await page.waitForFunction(() => window.__agentChangeTrace.some((item) => item.checked === "false" && item.visible));
-  await page.screenshot({ path: `${out}/journey-phone-before-setting.png` });
+  await page.screenshot({ path: `${out}/${prefix}-phone-before-setting.png` });
   await page.waitForFunction(() => window.__agentChangeTrace.some((item) => {
     const offset = parseFloat(item.translate);
     return item.checked === "true" && offset > 0 && offset < 16;
@@ -65,7 +69,7 @@ try {
     const offset = parseFloat(item.translate);
     return item.checked === "true" && offset > 0 && offset < 16;
   }), "The natural recording did not sample the switch's intermediate motion");
-  await writeFile(`${out}/journey-motion.json`, `${JSON.stringify(trace, null, 2)}\n`);
+  await writeFile(`${out}/${prefix}-motion.json`, `${JSON.stringify(trace, null, 2)}\n`);
   await page.waitForTimeout(900);
   await pane.getByRole("button", { name: "Dismiss" }).tap();
   await pane.waitFor({ state: "detached" });
@@ -76,7 +80,7 @@ try {
   await context.close();
 }
 
-if (!video) throw new Error("The browser did not record the synthetic journey");
+if (!video) throw new Error("The browser did not record the journey");
 const source = await readFile(await video.path());
 const encoder = await browser.newPage();
 const encoded = await encoder.evaluate(async (data) => {
@@ -145,8 +149,9 @@ const encoded = await encoder.evaluate(async (data) => {
   });
   return { mp4, start, frames };
 }, source.toString("base64"));
-await writeFile(`${out}/journey-phone.mp4`, Buffer.from(encoded.mp4, "base64"));
-await writeFile(`${out}/journey-video.json`, `${JSON.stringify({
+await writeFile(`${out}/${prefix}-phone.mp4`, Buffer.from(encoded.mp4, "base64"));
+await writeFile(`${out}/${prefix}-video.json`, `${JSON.stringify({
+  source: docs ? "Built AgentChange docs demo" : "Synthetic consumer fixture",
   trimmedSeconds: encoded.start,
   frameTimesMs: encoded.frames.map((frame) => frame.time),
 }, null, 2)}\n`);
@@ -165,5 +170,5 @@ const layers = encoded.frames.flatMap((frame, index) => {
 await sharp({ create: { width: columns * cellWidth, height: Math.ceil(encoded.frames.length / columns) * cellHeight, channels: 4, background: "#ffffff" } })
   .composite(layers)
   .png()
-  .toFile(`${out}/journey-video-frames.png`);
+  .toFile(`${out}/${prefix}-video-frames.png`);
 await browser.close();
