@@ -269,7 +269,7 @@ test("every declaration in ouro-base.css reaches the ouro-base item, under the a
         if (!named.has(prelude)) missing.push(prelude);
         continue;
       }
-      const at = prelude.startsWith("@") && !prelude.startsWith("@utility") && !prelude.startsWith("@theme");
+      const at = prelude.startsWith("@") && !prelude.startsWith("@theme");
       if (at) visit(child, prelude === "@layer base" ? wrappers : [...wrappers, prelude]);
       for (const decl of child.decls) {
         const key = `${wrappers.join(" ")}|${prelude}|${decl.prop}`;
@@ -312,6 +312,9 @@ test("cssToItem converts rules and rejects what shadcn's format can't carry", ()
   });
   assert.deepEqual(cssToItem("@supports not (corner-shape: squircle) { :root { --ouro-s: 0.7; } }").css, {
     "@supports not (corner-shape: squircle)": { ":root": { "--ouro-s": "0.7" } },
+  });
+  assert.deepEqual(cssToItem("@utility fade { color: red; @media (forced-colors: active) { color: CanvasText !important; } }").css, {
+    "@utility fade": { color: "red", "@media (forced-colors: active)": { color: "CanvasText !important" } },
   });
   assert.deepEqual(cssToItem("@container style(--corner-shape: round) { [data-x] > [data-y] { clip-path: inset(0); } }").css, {
     "@container style(--corner-shape: round)": { "[data-x] > [data-y]": { "clip-path": "inset(0)" } },
