@@ -24,7 +24,7 @@ interface Node {
 
 const CLIP = "(clip-path: shape(from 0 0, close))";
 const MISSING = `(not (corner-shape: squircle)) and ${CLIP}`;
-const ENCLOSING_CIRCLE = 0.543;
+const ENCLOSING_CIRCLE = 0.6;
 const UNIFORM_RADIUS = "--ouro-r";
 const KEYS = ["tl", "tr", "br", "bl"] as const;
 const RADIUS_PROPERTIES = ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"] as const;

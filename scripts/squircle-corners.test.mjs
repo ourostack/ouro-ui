@@ -36,7 +36,7 @@ const dedupe = (source) => {
 test("squircle corners: a rounded rule records its radii and shrinks its own, and gets one clip path in the lowest layer", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}}");
   assert.match(out, /^@layer squircle-corners;@property --sq-notch/);
-  assert.match(out, /\.card\{--ouro-r:12px;--sq-tl:var\(--ouro-r\);--sq-tr:var\(--ouro-r\);--sq-br:var\(--ouro-r\);--sq-bl:var\(--ouro-r\);border-radius:calc\(var\(--ouro-r\) \* 0\.543\)/);
+  assert.match(out, /\.card\{--ouro-r:12px;--sq-tl:var\(--ouro-r\);--sq-tr:var\(--ouro-r\);--sq-br:var\(--ouro-r\);--sq-bl:var\(--ouro-r\);border-radius:calc\(var\(--ouro-r\) \* 0\.6\)/);
   assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{\.card\{corner-shape:var\(--sq-s-tl, squircle\)/);
   assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0 var\(--sq-tl\), curve by/);
   assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\)\}/);
@@ -60,7 +60,7 @@ test("squircle corners: keyframes, nested rules, slash radii, longhands and var 
 
 test("squircle corners: two rules in the same place that round to the same radii share one fallback sibling, written once", async () => {
   const out = await run("@layer utilities{.a{border-radius:8px}.b{color:red}.c{border-radius:8px}}");
-  const sibling = /\.a,\.c\{--ouro-r:8px;--sq-tl:var\(--ouro-r\);--sq-tr:var\(--ouro-r\);--sq-br:var\(--ouro-r\);--sq-bl:var\(--ouro-r\);border-radius:calc\(var\(--ouro-r\) \* 0\.543\)[^}]*\}/;
+  const sibling = /\.a,\.c\{--ouro-r:8px;--sq-tl:var\(--ouro-r\);--sq-tr:var\(--ouro-r\);--sq-br:var\(--ouro-r\);--sq-bl:var\(--ouro-r\);border-radius:calc\(var\(--ouro-r\) \* 0\.6\)[^}]*\}/;
   assert.match(out, sibling);
   // written once: no second, separate .a{...} or .c{...} fallback sibling remains
   assert.equal((out.match(/--ouro-r:8px/g) ?? []).length, 1);
@@ -127,7 +127,7 @@ test("squircle corners: the fallback keeps a control's own radius variable intac
       });
       assert.equal(radii[0], 20, `${engine.name()}: control radius`);
       assert.equal(radii[1], 20, `${engine.name()}: fallback curve`);
-      assert.ok(Math.abs(radii[2] - 10.86) < 0.01, `${engine.name()}: enclosing border`);
+      assert.ok(Math.abs(radii[2] - 12) < 0.01, `${engine.name()}: enclosing border`);
     } finally {
       await browser.close();
     }
@@ -201,7 +201,7 @@ test("squircle corners: separate longhand classes preserve each other's corners"
       });
       assert.deepEqual(corners.clip, [20, 20, 12, 12], `${engine.name()}: opposite corner clips compose`);
       corners.border.forEach((actual, index) => {
-        assert.ok(Math.abs(actual - corners.clip[index] * 0.543) < 0.01, `${engine.name()}: the enclosing border follows each corner`);
+        assert.ok(Math.abs(actual - corners.clip[index] * 0.6) < 0.01, `${engine.name()}: the enclosing border follows each corner`);
       });
     } finally {
       await browser.close();
@@ -279,7 +279,7 @@ test("squircle corners: grouping fallback rules preserves the source cascade", a
         });
         assert.deepEqual(important.slice(0, 4), [12, 20, 20, 20], `${engine.name()}: a longhand overrides only its corner of an important radius`);
         important.slice(4).forEach((radius, index) => {
-          assert.ok(Math.abs(radius - important[index] * 0.543) < 0.01, `${engine.name()}: each enclosing border follows its clip`);
+          assert.ok(Math.abs(radius - important[index] * 0.6) < 0.01, `${engine.name()}: each enclosing border follows its clip`);
         });
       }
     } finally {
@@ -309,7 +309,7 @@ test("squircle corners: a later circle clears an earlier squircle", async () => 
       await tab.locator(".surface").evaluate((element) => { element.classList.add("later"); });
       const later = await read();
       assert.equal(later[0], 12, `${engine.name()}: a still-later squircle wins`);
-      assert.ok(Math.abs(parseFloat(later[1]) - 6.516) < 0.01, `${engine.name()}: its enclosing border wins too`);
+      assert.ok(Math.abs(parseFloat(later[1]) - 7.2) < 0.01, `${engine.name()}: its enclosing border wins too`);
     } finally {
       await browser.close();
     }
@@ -363,7 +363,7 @@ test("squircle corners: fallback radii honor important declarations", async () =
         return ["--sq-tl", "--sq-tr", "border-top-left-radius", "border-top-right-radius"].map((property) => parseFloat(style.getPropertyValue(property)));
       });
       assert.deepEqual(corners.slice(0, 2), [20, 10], `${engine.name()}: important radii keep their clip`);
-      assert.ok(Math.abs(corners[2] - 10.86) < 0.01 && Math.abs(corners[3] - 5.43) < 0.01, `${engine.name()}: their enclosing borders match`);
+      assert.ok(Math.abs(corners[2] - 12) < 0.01 && Math.abs(corners[3] - 6) < 0.01, `${engine.name()}: their enclosing borders match`);
     } finally {
       await browser.close();
     }
@@ -378,7 +378,7 @@ test("squircle corners: fallback scaling works in a shadow root and leaves unsup
     const browser = await engine.launch({ headless: true });
     const tab = await browser.newPage();
     try {
-      for (const [css, expected] of [[fallback, 10.86], [dedupe(fallback + fallback), 10.86], [unsupported, 20]]) {
+      for (const [css, expected] of [[fallback, 12], [dedupe(fallback + fallback), 12], [unsupported, 20]]) {
         await tab.setContent("<div id=host></div>");
         const radius = await tab.locator("#host").evaluate((host, style) => {
           const root = host.attachShadow({ mode: "open" });
@@ -490,4 +490,11 @@ test("squircle corners: nested support pairs keep selector and pseudo-element sp
       await browser.close();
     }
   }
+});
+
+test("squircle corners: a vendor pseudo-element selector gets a rule of its own, so no engine drops the shared list", async () => {
+  const out = await run(".a{border-radius:8px}.b::-moz-color-swatch{border-radius:8px}");
+  const layer = out.slice(out.indexOf("@layer squircle-corners{"));
+  assert.match(layer, /\.a\{corner-shape:var\(--sq-s-tl, squircle\)[^}]*\}\.b::-moz-color-swatch\{corner-shape:/);
+  assert.match(layer, /\.a\{--sq-clip:[^}]*\}\.b::-moz-color-swatch\{--sq-clip:/);
 });
