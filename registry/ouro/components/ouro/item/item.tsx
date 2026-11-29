@@ -474,7 +474,7 @@ export function Item(props: ItemProps): JSX.Element {
         sizes[size],
         (linked || pressable) && linkRoot,
         (linked || pressable) && raiseControlsClass,
-        linked && variant === "plain" && !choosable && "px-2",
+        linked && variant === "plain" && "px-2",
         choosable && variant === "plain" && choosableRoot,
         choosable && selected && selectedRoot,
         reveal && "group/item",
