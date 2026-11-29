@@ -8,7 +8,8 @@ import { scratchDir } from "./scratch.mjs";
 import { changedLines, dryRunMinutes, runtimeIdentity, inScope, mutationRunners, HEAVY_TEST_SECONDS, SHARD_TARGET_SECONDS, shardUnits, spanningMutants, splitRange, unitChanges, unitExclusions, countDisables, describeSurvivor, disableProblems, estimateMutants, mutateRanges, mutates, parseShard, runtimeSource, survivors, testFilesFor } from "./mutation.mjs";
 import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
-import { ignoreReason, inOtherShard, isClassList, keepDryRun, storedDryRun, testPhases } from "./mutation/plugins.mjs";
+import { TestStatus } from "@stryker-mutator/api/test-runner";
+import { ignoreReason, inOtherShard, isClassList, keepDryRun, storedDryRun, testPhases, VitestBrowserRunner } from "./mutation/plugins.mjs";
 import { dependencyFiles, dependencyHash, dryRunKey, harnessFiles, mergeReports, parseTestSeconds, planShards, pruneChangedFiles, recordSources, recordTests, scopeReport, shardCost, shardCount, strykerTimeout, hangRates, testSeconds, testsOf, timeoutRate, unmeasuredSeconds } from "./mutation/cache.mjs";
 
 test("runtimeSource takes component and lib code, and leaves tests, stories, types and the test kit", () => {
@@ -157,6 +158,85 @@ test("testPhases runs a mutant against its own file's tests, then its importers'
   assert.deepEqual(testPhases(byFile, ""), [[spec("focus-handoff.test.tsx"), spec("alert.test.tsx")], [spec("toaster.test.tsx")]]);
 });
 
+function mutationTestModule(specification, state = "passed") {
+  return {
+    project: specification.project,
+    moduleId: specification.moduleId,
+    children: {
+      allTests: () => [{
+        fullName: specification.moduleId,
+        result: () => ({ state, errors: state === "failed" ? [{ message: "failed" }] : [] }),
+        diagnostic: () => ({ duration: 1 }),
+      }],
+    },
+    errors: () => [],
+  };
+}
+
+test("VitestBrowserRunner runs browser projects in turn and returns only this run's tests", async () => {
+  const specification = (project, moduleId) => ({ project: { name: project }, moduleId });
+  const chromium = specification("ouro-chromium", "one.test.tsx");
+  const touch = specification("ouro-touch", "two.touch.test.tsx");
+  const moreChromium = specification("ouro-chromium", "three.test.tsx");
+  const modules = [
+    mutationTestModule(specification("ouro-chromium", "old.test.tsx"), "failed"),
+    mutationTestModule(specification("ouro-chromium", "two.touch.test.tsx"), "failed"),
+  ];
+  const calls = [];
+  let release;
+  const hold = new Promise((resolve) => (release = resolve));
+  const runner = new VitestBrowserRunner({});
+  runner.vitest = {
+    async runTestSpecifications(specifications, allTestsRun) {
+      assert.equal(allTestsRun, false);
+      calls.push(specifications);
+      if (calls.length === 1) await hold;
+      modules.push(...specifications.map((spec) => mutationTestModule(spec)));
+      return { testModules: [...modules], unhandledErrors: [] };
+    },
+  };
+  const run = runner.run(10_000, [chromium, touch, moreChromium]);
+  try {
+    assert.deepEqual(calls, [[chromium, moreChromium]]);
+  } finally {
+    release();
+  }
+  const result = await run;
+  assert.deepEqual(calls, [[chromium, moreChromium], [touch]]);
+  assert.deepEqual(result.tests.map(({ name, status }) => [name, status]), [
+    ["one.test.tsx", TestStatus.Success],
+    ["three.test.tsx", TestStatus.Success],
+    ["two.touch.test.tsx", TestStatus.Success],
+  ]);
+  assert.deepEqual(result.errors, []);
+});
+
+test("VitestBrowserRunner stops after a failing project or its shared deadline", async () => {
+  const specifications = [
+    { project: { name: "ouro-chromium" }, moduleId: "one.test.tsx" },
+    { project: { name: "ouro-touch" }, moduleId: "two.touch.test.tsx" },
+  ];
+  for (const kind of ["test", "unhandled", "timeout"]) {
+    const calls = [];
+    const runner = new VitestBrowserRunner({});
+    runner.vitest = {
+      runTestSpecifications(batch) {
+        calls.push(batch);
+        if (kind === "timeout") return new Promise(() => {});
+        return Promise.resolve({
+          testModules: batch.map((spec) => mutationTestModule(spec, kind === "test" ? "failed" : "passed")),
+          unhandledErrors: kind === "unhandled" ? [new Error("unhandled")] : [],
+        });
+      },
+    };
+    const result = await runner.run(kind === "timeout" ? 0 : 10_000, specifications);
+    assert.deepEqual(calls, [[specifications[0]]], kind);
+    if (kind === "timeout") assert.deepEqual(result, { timeout: true });
+    else if (kind === "test") assert.equal(result.tests[0].status, TestStatus.Failed);
+    else assert.match(String(result.errors[0]), /unhandled/);
+  }
+});
+
 /** Each string in `source` (TSX) with whether the ouro-classes ignorer leaves it out. */
 function strings(source) {
   const found = [];
@@ -289,10 +369,9 @@ test("shardCount takes the fewest shards from the minimum that plan each at the 
   assert.ok(planShards(files, shardCount(files, seconds, { min: 6, max: 16, target: 0 }), seconds).every((shard) => shard.length > 0));
 });
 
-test("the shard target stays at 900 s, since a lower one only plans more shards", () => {
-  assert.equal(SHARD_TARGET_SECONDS, 900);
-  // A lower target only plans more shards, and most large changes already plan the 24-shard cap.
-  assert.ok(SHARD_TARGET_SECONDS <= 15 * 60);
+test("the shard target is 400 s, so a shard planned at it runs inside the 10-minute critical path even at the fitted model's 1.6 times", () => {
+  assert.equal(SHARD_TARGET_SECONDS, 400);
+  assert.ok(SHARD_TARGET_SECONDS * 1.6 <= 11 * 60);
   assert.match(readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../.github/workflows/ci.yml"), "utf8"), /node scripts\/mutation\.mjs HEAD\^1 --count "\$min\/24"/);
 });
 

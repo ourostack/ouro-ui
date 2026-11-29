@@ -7,7 +7,8 @@ import type { PageIssue } from "./size-check.ts";
 //
 //   off-theme   a rule the app wrote sets a colour, a corner radius, a shadow or a font to a fixed value where the page
 //               defines the theme token for it: a colour as hex, rgb(), oklch() or a name, or Tailwind's palette
-//               (var(--color-red-500)) rather than the theme's colours; a radius in px or rem; a shadow of its own; a
+//               (var(--color-red-500)) rather than the theme's colours; a radius with a fixed length, even in a formula
+//               beside a token; a shadow of its own; a
 //               font family by name. A theme change then never reaches it. The finding names the nearest token: the
 //               closest theme colour, radius step or font, or the theme's shadows. A drawing's fills and strokes (in
 //               an SVG) are its picture's own colours
@@ -106,6 +107,24 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
   const radiusSteps = radiusTokens.map((step) => ({ step, px: parseFloat(computed("border-top-left-radius", radiusValue(step))) }));
   const spacingPx = spacing ? px("var(--spacing)") : 0;
   const lengths = (value: string) => [...value.matchAll(/(-?\d*\.?\d+(?:e[+-]?\d+)?)(px|rem|em)\b/gi)].map(([, n, unit]) => ({ n: Number(n), unit: unit! }));
+  // A token's fallback belongs to the token; inspect only lengths outside var(), including nested fallbacks.
+  const withoutVars = (value: string) => {
+    let out = "";
+    for (let i = 0; i < value.length;) {
+      if (value.slice(i, i + 4).toLowerCase() !== "var(") {
+        out += value[i++];
+        continue;
+      }
+      let depth = 1;
+      i += 4;
+      while (i < value.length && depth > 0) {
+        if (value[i] === "(") depth++;
+        if (value[i] === ")") depth--;
+        i++;
+      }
+    }
+    return out;
+  };
 
   // Colours. Each property takes the tokens that fit what it paints, and the class that sets them: text a foreground, a
   // fill a surface, a border or an outline the line tokens; a fill or stroke in an SVG, an accent or a caret any token.
@@ -161,9 +180,10 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
       test: (p) => /^border-.*radius$/.test(p),
       on: radiusTokens.length > 0,
       // A pill's 9999px or calc(infinity * 1px), and a circle's 50%, are shapes, not steps.
-      fixed: (v) => !v.includes("var(") && !/infinity/i.test(v) && lengths(v).some(({ n, unit }) => n !== 0 && !(unit === "px" && n >= 999)),
-      suggest: (v) => {
-        const want = parseFloat(computed("border-top-left-radius", v.split(/\s+/)[0]!));
+      fixed: (v) => !/infinity/i.test(v) && lengths(withoutVars(v)).some(({ n, unit }) => n !== 0 && !(unit === "px" && n >= 999)),
+      suggest: (v, _p, el) => {
+        const measured = parseFloat(computed("border-radius", v));
+        const want = Number.isFinite(measured) ? measured : parseFloat(getComputedStyle(el).borderTopLeftRadius);
         const best = radiusSteps.reduce((a, b) => (Math.abs(b.px - want) < Math.abs(a.px - want) ? b : a));
         return `${radiusValue(best.step)} (rounded-${best.step})`;
       },
@@ -266,11 +286,11 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
 
   // Each custom property's definitions, so a value that goes through a variable of the app's own (--brand: #6d28d9) is
   // judged by what that variable holds. The theme's, Tailwind's and Ouro's own variables are tokens.
-  const defs = new Map<string, string[]>();
-  for (const { rule } of found) {
+  const defs = new Map<string, { value: string; selector: string }[]>();
+  for (const { rule, selector } of found) {
     for (let i = 0; i < rule.style.length; i++) {
       const name = rule.style[i]!;
-      if (name.startsWith("--")) defs.set(name, [...(defs.get(name) ?? []), rule.style.getPropertyValue(name).trim()]);
+      if (name.startsWith("--")) defs.set(name, [...(defs.get(name) ?? []), { value: rule.style.getPropertyValue(name).trim(), selector }]);
     }
   }
   const tokenVar = (name: string) => {
@@ -279,7 +299,7 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
     // namespaces (--shadow-glow, --radius-card, --text-muted) is the app's.
     return (
       colorNames.includes(bare.replace(/^color-/, "")) ||
-      /^(?:radius(?:-(?:xs|sm|md|lg|xl|[2-4]xl))?|shadow-(?:2xs|xs|sm|md|lg|xl|2xl)|font-(?:sans|serif|mono|heading)|spacing|text-(?:xs|sm|base|lg|xl|[2-9]xl)(?:--.*)?)$/.test(bare) ||
+      /^(?:radius(?:-(?:xs|sm|md|lg|xl|[2-4]xl|ouro-(?:sm|md|lg|xl|[2-4]xl)))?|shadow-(?:2xs|xs|sm|md|lg|xl|2xl)|font-(?:sans|serif|mono|heading)|spacing|text-(?:xs|sm|base|lg|xl|[2-9]xl)(?:--.*)?)$/.test(bare) ||
       /^(?:ouro-|tw-|chart-|sidebar|avatar-|leading-|tracking-|default-|animate-|ease-|blur-|container-|breakpoint-|inset-shadow-|drop-shadow-|perspective-|aspect-)/.test(bare)
     );
   };
@@ -289,7 +309,7 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
   const themeVars = new Set<string>();
   const from = [...defs.keys()].filter(tokenVar);
   while (from.length) {
-    for (const name of (defs.get(from.pop()!) ?? []).flatMap(names)) {
+    for (const name of (defs.get(from.pop()!) ?? []).flatMap(({ value }) => names(value))) {
       if (!tokenVar(name) && !themeVars.has(name)) {
         themeVars.add(name);
         from.push(name);
@@ -301,7 +321,7 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
   const themeColors = new Set(
     [...defs.entries()]
       .filter(([name]) => tokenVar(name) && colorNames.includes(name.slice(2).replace(/^color-/, "")))
-      .flatMap(([, values]) => values)
+      .flatMap(([, values]) => values.map(({ value }) => value))
       .filter((v) => !v.includes("var(") && fixedColor(v))
       .map((v) => JSON.stringify(rgb(v))),
   );
@@ -314,11 +334,23 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
     return false;
   };
   // The fixed value a variable of the app's own holds, through other variables of its own, or "".
-  const throughOwn = (value: string, test: (v: string) => boolean, depth = 0): string => {
+  const applies = (selector: string, el: Element) => {
+    const matches = (candidate: string) => {
+      for (let n: Element | null = el; n; n = n.parentElement) if (n.matches(candidate)) return true;
+      return false;
+    };
+    try {
+      return matches(plain(selector).replace(/([>+~])\s*(?=,|$)/g, "$1 *") || "*");
+    } catch {
+      return matches(selector);
+    }
+  };
+  const throughOwn = (value: string, test: (v: string) => boolean, el: Element | null, depth = 0): string => {
     for (const name of names(value)) {
       if (depth >= 4 || tokenVar(name) || themeVars.has(name)) continue;
-      for (const d of defs.get(name) ?? []) {
-        const held = test(d) ? d : throughOwn(d, test, depth + 1);
+      for (const { value: d, selector } of defs.get(name) ?? []) {
+        if (el && !applies(selector, el)) continue;
+        const held = test(d) ? d : throughOwn(d, test, el, depth + 1);
         if (held) return held;
       }
     }
@@ -355,10 +387,9 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
         // What is measured for the token to name: the value, or what the app's own variable holds.
         const key = `${selector}\u0000${family(property)}`;
         const fallback = !value.includes("var(") && throughVar.has(key);
-        const held = fallback ? "" : kind.fixed(value, property) ? value : throughOwn(value, ownFixed);
-        if (!held) continue;
-        if (seen.has(key)) continue;
-        seen.add(key);
+        if (fallback || seen.has(key)) continue;
+        const fixed = kind.fixed(value, property);
+        if (!fixed && !throughOwn(value, ownFixed, null)) continue;
         let elements: Element[];
         try {
           elements = [...document.querySelectorAll(plain(selector) || "*")];
@@ -366,10 +397,14 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
           continue;
         }
         // A utility on an Ouro component's own element is the component's; a drawing's fills are its picture's.
-        const el = elements.find(
-          (e) => e !== probe && !(layer === "utilities" && e.closest("[data-ouro]")) && !(kind.kind === "colour" && e.closest("svg")) && !optedOut(e, kind.rule),
-        );
+        let held = "";
+        const el = elements.find((e) => {
+          if (e === probe || (layer === "utilities" && e.closest("[data-ouro]")) || (kind.kind === "colour" && e.closest("svg")) || optedOut(e, kind.rule)) return false;
+          held = fixed ? value : throughOwn(value, ownFixed, kind.kind === "radius" ? e : null);
+          return Boolean(held);
+        });
         if (!el) continue;
+        seen.add(key);
         issues.push({
           ref: ref(el),
           rule: kind.rule,

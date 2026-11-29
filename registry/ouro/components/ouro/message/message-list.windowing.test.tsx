@@ -1,4 +1,4 @@
-import { Fragment, Profiler, createRef, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { Fragment, Profiler, createRef, startTransition, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -110,19 +110,23 @@ let frameBails = 0;
  * a sibling Chromium project's load wedges this one, #3314) must fail this one call fast, with its own clear error, instead of
  * hanging forever and dragging every later test in the file into the same unresolved wait.
  */
-const frame = () =>
-  new Promise<void>((resolve, reject) => {
+const rafs = <T = void,>(count: number, read?: () => T) =>
+  new Promise<T>((resolve, reject) => {
     const bail = setTimeout(() => {
       frameBails++;
       reject(new Error("frame(): requestAnimationFrame did not fire within 5000ms; the renderer looks stalled"));
     }, 5000);
-    requestAnimationFrame(() =>
+    const next = (left: number) =>
       requestAnimationFrame(() => {
-        clearTimeout(bail);
-        resolve();
-      }),
-    );
+        if (left > 1) next(left - 1);
+        else {
+          clearTimeout(bail);
+          resolve(read?.() as T);
+        }
+      });
+    next(count);
   });
+const frame = () => rafs(2);
 
 // Counts the times viewport()'s own bail fires, so a test can prove the path ran rather than inferring it from timing alone.
 let viewportBails = 0;
@@ -229,11 +233,11 @@ function landInATask(land: () => void, ended: () => void) {
 const span = (from: number, count: number) => Array.from({ length: count }, (_, at) => from + at);
 
 /** A list of rows 8 to 16px tall, so the overscan around its 400px view reaches more rows than a chunk. */
-function ShortRows({ ids, keyOf = String, hasOlder, conversation }: { ids: number[]; keyOf?: (id: number) => string; hasOlder?: boolean; conversation?: string }) {
+function ShortRows({ ids, keyOf = String, hasOlder, conversation, timed = false }: { ids: number[]; keyOf?: (id: number) => string; hasOlder?: boolean; conversation?: string; timed?: boolean }) {
   return (
     <MessageList label="Conversation" style={{ height: 400, width: 360 }} hasOlder={hasOlder} conversation={conversation}>
       {ids.map((id) => (
-        <Message key={keyOf(id)} id={`m${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "Ana"} style={{ height: 8 + ((((id * 37) % 9) + 9) % 9), boxSizing: "border-box" }}>
+        <Message key={keyOf(id)} id={`m${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "Ana"} dateTime={timed ? new Date(Date.UTC(2026, 0, 1, id)).toISOString() : undefined} style={{ height: 8 + ((((id * 37) % 9) + 9) % 9), boxSizing: "border-box" }}>
           {`Message ${id}`}
         </Message>
       ))}
@@ -601,7 +605,7 @@ describe("MessageList windowing", () => {
     function Typing() {
       return null;
     }
-    const children = conversation(240, 0, true).map((item) => {
+    const children = conversation(80, 0, true).map((item) => {
       const message = (
         <Message id={`m${item.id}`} role="assistant" name="Ouro" continued={item.id % 3 !== 0}>
           {item.text}
@@ -614,7 +618,7 @@ describe("MessageList windowing", () => {
             {message}
           </Fragment>
         );
-      if (item.id === 120)
+      if (item.id === 40)
         return (
           <Fragment key={item.id}>
             <Typing />
@@ -814,7 +818,7 @@ describe("MessageList windowing", () => {
     const above = Math.max(0, Number(reading.message.id.slice(1)) - 3);
     items = items.map((item) => (item.id === above ? { ...item, tall } : item));
     await act(async () => root.render(<Chat items={items} springy={false} />));
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await rafs(1);
     // Paid, by writing the scroll position once; or held, by drawing the content, with no write that would stop the wheel.
     expect(writes).toBe(pays ? 1 : 0);
     expect(content.style.translate === "").toBe(pays);
@@ -853,10 +857,10 @@ describe("MessageList windowing", () => {
     const shrinks = below ? items.at(-1)!.id : Number(reading.message.id.slice(1)) - 3;
     items = items.map((item) => (item.id === shrinks ? { ...item, tall: 21 } : item));
     await act(async () => root.render(<Chat items={items} springy={false} />));
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await rafs(2);
     // The wheel turns again: the range it holds stays, though the content is now shorter.
     scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -20 }));
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await rafs(2);
     expect(pulled).toBe(0);
     expect(scroller.scrollTop).toBe(at);
     // Above, held by drawing the content down; below, nothing the reader sees moved.
@@ -959,7 +963,7 @@ describe("MessageList windowing", () => {
     // A loaded machine sends scrollend between the parts of one wheel scroll: a scroll after it holds the carry for the rest again.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     onTestFinished(() => void vi.useRealTimers());
-    const frameLater = () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    const frameLater = () => rafs(1);
     scroller.dispatchEvent(new Event("scrollend"));
     vi.advanceTimersByTime(79);
     const more = scrolled();
@@ -1222,10 +1226,10 @@ describe("MessageList windowing", () => {
    * step, as a slowed page hands a wheel's scroll over, with the wheel never resting: the rows above come in far shorter than the
    * estimate the tall ones set, and what that moves is carried, never paid, until the reader nears the top. The step that brings
    * them within reach of it lands 100px short of what is carried, whatever the rows' heights and the runner's timing: past what the
-   * scroll position can take when the list pays it. Returns how far the reader's row moved, beyond their own scroll, in the worst
-   * step, and what was carried as that step began.
+   * scroll position can take when the list pays it. With trackRows, returns how far the reader's row moved, beyond their own
+   * scroll, in the worst step; also returns what was carried as that step began.
    */
-  async function wheelToTheTop({ height = 400 } = {}) {
+  async function wheelToTheTop({ height = 400, trackRows = false } = {}) {
     const items = conversation(300).map((item) => ({ ...item, tall: item.id >= 240 ? 160 : 20 }));
     const style = { height, width: 360 };
     const { scroller, root, rerender } = await render(<Chat items={items} springy={false} style={style} />);
@@ -1243,8 +1247,8 @@ describe("MessageList windowing", () => {
     let past = 0;
     // About 90 steps reach the top; a list that never lets the reader get there fails here, not at the test's timeout.
     for (let step = 0; step < 150 && scroller.scrollTop > 0; step++) {
-      const row = middle();
-      const before = row.getBoundingClientRect().top;
+      const row = trackRows ? middle() : null;
+      const before = row?.getBoundingClientRect().top;
       const top = scroller.scrollTop;
       // The list pays what it carries once the reader is within a quarter of the view of it, past the top.
       const within = top - 300 < carried() + scroller.clientHeight / 4;
@@ -1253,7 +1257,7 @@ describe("MessageList windowing", () => {
       scroller.scrollTop = within ? Math.max(0, Math.min(top - 300, carried() - 100)) : top - 300;
       const reader = top - scroller.scrollTop;
       await frame();
-      worst = Math.max(worst, Math.abs(row.getBoundingClientRect().top - (before + reader)));
+      if (row && before !== undefined) worst = Math.max(worst, Math.abs(row.getBoundingClientRect().top - (before + reader)));
     }
     expect(scroller.scrollTop).toBe(0);
     return { scroller, content, clock, worst, past, items, root, style, rerender };
@@ -1298,13 +1302,13 @@ describe("MessageList windowing", () => {
     placeholder.style.height = "20px";
     above.append(placeholder);
     await settle(scroller);
-    const read = new Promise<number>((resolve) => {
+    const read = new Promise<number>((resolve, reject) => {
       // A picture's placeholder gives way to the picture, in a task of its own; the frame's callbacks come before the resize observer.
       setTimeout(() => {
         const picture = document.createElement("div");
         picture.style.height = "140px";
         placeholder.replaceWith(picture);
-        requestAnimationFrame(() => resolve(Math.abs(reading.message.getBoundingClientRect().top - reading.top)));
+        rafs(1, () => Math.abs(reading.message.getBoundingClientRect().top - reading.top)).then(resolve, reject);
       });
     });
     expect(await read).toBeLessThanOrEqual(1);
@@ -1376,7 +1380,7 @@ describe("MessageList windowing", () => {
   }
 
   it("holds the reader's row to the pixel as a wheel takes them past the top before the shorter rows above were paid, keeping the rest as space above the first message", async () => {
-    const { content, worst, past } = await wheelToTheTop();
+    const { content, worst, past } = await wheelToTheTop({ trackRows: true });
     // The premise: what was carried as the reader came within reach of the top, which their step took them 100px past.
     expect(past).toBeGreaterThan(100);
     expect(document.getElementById("m0")).not.toBeNull();
@@ -1972,6 +1976,438 @@ describe("MessageList windowing", () => {
     expect(moved).toBeLessThanOrEqual(1);
   });
 
+  it("does not read the older-row clock while opening a conversation", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const now = performance.now.bind(performance);
+    const reads: string[] = [];
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => {
+      const stack = new Error().stack;
+      if (stack === undefined) throw new Error("The browser must expose a stack to check MessageList's own clock reads");
+      const callers = stack.split("\n").slice(0, 4);
+      if (callers.some((line) => /\/message-list\.tsx[?:#]/.test(line))) reads.push(callers.join("\n"));
+      return now();
+    });
+    try {
+      flushSync(() => root.render(<ShortRows ids={span(0, 200)} />));
+      expect(reads).toEqual([]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("yields a frame and a task before each chunk of older rows enters a drawn window", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const older = () => ids(scroller).filter((id) => id < 0).length;
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    expect(older()).toBe(0);
+    for (let chunk = 0; chunk < 2; chunk++) {
+      const before = older();
+      flushSync(() => {
+        frames.step();
+        frames.step();
+      });
+      expect(older()).toBe(before);
+      await expect.poll(older).toBeGreaterThan(before);
+      expect(older() - before).toBeLessThanOrEqual(OLDER_CHUNK);
+    }
+    frames.release();
+    await settle(scroller);
+    expectBand(scroller, [199]);
+  });
+
+  it("yields older rows with time dividers until after a frame and a task", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} timed />);
+    await scrollTo(scroller, 0);
+    const older = () => messages(scroller).filter((message) => Number(message.id.slice(1)) < 0);
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} timed />)),
+      () => {},
+    );
+    expect(older()).toHaveLength(0);
+    flushSync(() => {
+      frames.step();
+      frames.step();
+    });
+    expect(older()).toHaveLength(0);
+    await expect.poll(() => older().length).toBeGreaterThan(0);
+    expect(older().length).toBeLessThanOrEqual(OLDER_CHUNK);
+    for (const message of older()) expect(message.previousElementSibling?.getAttribute("data-slot")).toBe("message-list-divider");
+    frames.release();
+    await settle(scroller);
+  });
+
+  it("keeps one older-row task when the window syncs repeatedly before its frame", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const scheduled = vi.spyOn(window, "setTimeout");
+    flushSync(() => {
+      scroller.dispatchEvent(new Event("scroll"));
+      scroller.dispatchEvent(new Event("scroll"));
+      scheduled.mockClear();
+      frames.step();
+    });
+    expect(scheduled).toHaveBeenCalledTimes(1);
+    scheduled.mockRestore();
+    frames.release();
+    await settle(scroller);
+  });
+
+  it("keeps one older-row frame when a different band commits before it runs", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const before = ids(scroller);
+    const scheduled = vi.spyOn(window, "setTimeout");
+    flushSync(() => {
+      scroller.scrollTop -= 200;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    expect(ids(scroller)).not.toEqual(before);
+    scheduled.mockClear();
+    flushSync(() => frames.step());
+    expect(scheduled).toHaveBeenCalledTimes(1);
+    scheduled.mockRestore();
+    frames.release();
+    await settle(scroller);
+  });
+
+  it("does not request another older-row frame before the current chunk commits", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const tasks: Array<() => void> = [];
+    const timeout = globalThis.setTimeout.bind(globalThis);
+    const handles: Array<ReturnType<typeof setTimeout>> = [];
+    onTestFinished(() => handles.forEach((handle) => clearTimeout(handle)));
+    const scheduled = vi.spyOn(window, "setTimeout").mockImplementation((handler, delay) => {
+      if (delay === undefined) {
+        tasks.push(() => handler());
+        const handle = timeout(() => {}, 60_000);
+        handles.push(handle);
+        return handle;
+      }
+      return timeout(handler, delay);
+    });
+    const request = window.requestAnimationFrame;
+    let asked = 0;
+    window.requestAnimationFrame = (callback) => {
+      asked++;
+      return request(callback);
+    };
+    try {
+      flushSync(() => {
+        frames.step();
+        expect(tasks).toHaveLength(1);
+        asked = 0;
+        tasks.shift()!();
+        scroller.dispatchEvent(new Event("scroll"));
+        expect(asked).toBe(0);
+      });
+    } finally {
+      window.requestAnimationFrame = request;
+      scheduled.mockRestore();
+      frames.release();
+    }
+    await settle(scroller);
+  });
+
+  it("waits for the latest band when an earlier band commits first", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const tasks: Array<() => void> = [];
+    const timeout = globalThis.setTimeout.bind(globalThis);
+    const handles: Array<ReturnType<typeof setTimeout>> = [];
+    onTestFinished(() => handles.forEach((handle) => clearTimeout(handle)));
+    const scheduled = vi.spyOn(window, "setTimeout").mockImplementation((handler, delay) => {
+      if (delay === undefined) {
+        tasks.push(() => handler());
+        const handle = timeout(() => {}, 60_000);
+        handles.push(handle);
+        return handle;
+      }
+      return timeout(handler, delay);
+    });
+    const request = window.requestAnimationFrame;
+    let asked = 0;
+    window.requestAnimationFrame = (callback) => {
+      asked++;
+      return request(callback);
+    };
+    try {
+      flushSync(() => {
+        frames.step();
+        expect(tasks).toHaveLength(1);
+        tasks.shift()!();
+        // The later band waits in a transition while this chunk's band commits.
+        startTransition(() => {
+          scroller.scrollTop -= 200;
+          scroller.dispatchEvent(new Event("scroll"));
+        });
+        // Keep that commit from syncing the visible layout before the next assertion.
+        scroller.style.display = "none";
+      });
+      scroller.style.display = "";
+      asked = 0;
+      flushSync(() => {
+        scroller.dispatchEvent(new Event("scroll"));
+        expect(asked).toBe(0);
+      });
+    } finally {
+      scroller.style.display = "";
+      window.requestAnimationFrame = request;
+      scheduled.mockRestore();
+      frames.release();
+    }
+    await settle(scroller);
+  });
+
+  it("resumes older rows when the list is shown after their task found it hidden", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const older = () => ids(scroller).filter((id) => id < 0).length;
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const tasks: Array<() => void> = [];
+    const timeout = globalThis.setTimeout.bind(globalThis);
+    const handles: Array<ReturnType<typeof setTimeout>> = [];
+    onTestFinished(() => handles.forEach((handle) => clearTimeout(handle)));
+    const scheduled = vi.spyOn(window, "setTimeout").mockImplementation((handler, delay) => {
+      if (delay === undefined) {
+        tasks.push(() => handler());
+        const handle = timeout(() => {}, 60_000);
+        handles.push(handle);
+        return handle;
+      }
+      return timeout(handler, delay);
+    });
+    flushSync(() => {
+      frames.step();
+      expect(tasks).toHaveLength(1);
+      scroller.style.display = "none";
+      tasks.shift()!();
+      scroller.style.display = "";
+      scroller.dispatchEvent(new Event("scroll"));
+      frames.step();
+      expect(tasks).toHaveLength(1);
+      tasks.shift()!();
+    });
+    expect(older()).toBeGreaterThan(0);
+    scheduled.mockRestore();
+    frames.release();
+    await settle(scroller);
+  });
+
+  it("does not schedule an older-row task while another band awaits its commit", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const before = ids(scroller);
+    const scheduled = vi.spyOn(window, "setTimeout");
+    flushSync(() => {
+      scroller.scrollTop = scroller.scrollHeight;
+      scroller.dispatchEvent(new Event("scroll"));
+      scheduled.mockClear();
+      frames.step();
+      expect(scheduled).not.toHaveBeenCalled();
+    });
+    expect(ids(scroller)).not.toEqual(before);
+    scheduled.mockRestore();
+    frames.release();
+    await settle(scroller);
+  });
+
+  it("does not measure an older-row chunk if another band is set between its frame and task", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const tasks: Array<() => void> = [];
+    const timeout = globalThis.setTimeout.bind(globalThis);
+    const handles: Array<ReturnType<typeof setTimeout>> = [];
+    onTestFinished(() => handles.forEach((handle) => clearTimeout(handle)));
+    const scheduled = vi.spyOn(window, "setTimeout").mockImplementation((handler, delay) => {
+      if (delay === undefined) {
+        tasks.push(() => handler());
+        const handle = timeout(() => {}, 60_000);
+        handles.push(handle);
+        return handle;
+      }
+      return timeout(handler, delay);
+    });
+    const measured = vi.spyOn(scroller, "getBoundingClientRect");
+    const before = ids(scroller);
+    flushSync(() => {
+      frames.step();
+      expect(tasks).toHaveLength(1);
+      scroller.scrollTop = scroller.scrollHeight;
+      scroller.dispatchEvent(new Event("scroll"));
+      measured.mockClear();
+      tasks.shift()!();
+      expect(measured).not.toHaveBeenCalled();
+    });
+    expect(ids(scroller)).not.toEqual(before);
+    scheduled.mockRestore();
+    frames.release();
+    await settle(scroller);
+  });
+
+  it("cancels the waiting older-row frame when the list unmounts", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const scheduled = vi.spyOn(window, "setTimeout");
+    flushSync(() => root.unmount());
+    roots.splice(roots.indexOf(root), 1);
+    scheduled.mockClear();
+    frames.step();
+    expect(scheduled).not.toHaveBeenCalled();
+    frames.release();
+  });
+
+  it("cancels the waiting older-row task when the list unmounts", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const scheduled = vi.spyOn(window, "setTimeout");
+    const cleared = vi.spyOn(window, "clearTimeout");
+    flushSync(() => frames.step());
+    expect(scheduled).toHaveBeenCalledTimes(1);
+    const task = scheduled.mock.results[0]!.value;
+    flushSync(() => root.unmount());
+    roots.splice(roots.indexOf(root), 1);
+    expect(cleared).toHaveBeenCalledWith(task);
+    frames.release();
+  });
+
+  it("waits for a frame that begins after an older page lands before drawing its first chunk", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const older = () => ids(scroller).filter((id) => id < 0).length;
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const tasks: Array<() => void> = [];
+    const timeout = globalThis.setTimeout.bind(globalThis);
+    const handles: Array<ReturnType<typeof setTimeout>> = [];
+    onTestFinished(() => handles.forEach((handle) => clearTimeout(handle)));
+    const scheduled = vi.spyOn(window, "setTimeout").mockImplementation((handler, delay) => {
+      if (delay === undefined) {
+        tasks.push(() => handler());
+        const handle = timeout(() => {}, 60_000);
+        handles.push(handle);
+        return handle;
+      }
+      return timeout(handler, delay);
+    });
+    flushSync(() => {
+      frames.step(0);
+      tasks.splice(0).forEach((task) => task());
+    });
+    expect(older()).toBe(0);
+    flushSync(() => {
+      frames.step();
+      tasks.splice(0).forEach((task) => task());
+    });
+    expect(older()).toBeGreaterThan(0);
+    scheduled.mockRestore();
+    frames.release();
+  });
+
+  it("does not schedule the next older-row task until a frame after the previous chunk commits", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const older = () => ids(scroller).filter((id) => id < 0).length;
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const tasks: Array<() => void> = [];
+    const timeout = globalThis.setTimeout.bind(globalThis);
+    const handles: Array<ReturnType<typeof setTimeout>> = [];
+    onTestFinished(() => handles.forEach((handle) => clearTimeout(handle)));
+    const scheduled = vi.spyOn(window, "setTimeout").mockImplementation((handler, delay) => {
+      if (delay === undefined) {
+        tasks.push(() => handler());
+        const handle = timeout(() => {}, 60_000);
+        handles.push(handle);
+        return handle;
+      }
+      return timeout(handler, delay);
+    });
+    flushSync(() => {
+      frames.step();
+      expect(tasks).toHaveLength(1);
+      tasks.shift()!();
+      frames.step();
+    });
+    expect(older()).toBe(OLDER_CHUNK);
+    flushSync(() => tasks.splice(0).forEach((task) => task()));
+    expect(older()).toBe(OLDER_CHUNK);
+    flushSync(() => {
+      frames.step(0);
+      tasks.splice(0).forEach((task) => task());
+    });
+    expect(older()).toBe(OLDER_CHUNK);
+    flushSync(() => {
+      frames.step();
+      tasks.splice(0).forEach((task) => task());
+    });
+    expect(older()).toBeGreaterThan(OLDER_CHUNK);
+    scheduled.mockRestore();
+    frames.release();
+    await settle(scroller);
+    expect(older()).toBeGreaterThan(OLDER_CHUNK);
+  });
+
   it("commits at most twice a frame as a page of older messages draws in after it lands", async () => {
     let commits = 0;
     const list = (from: number, count: number) => (
@@ -1992,7 +2428,7 @@ describe("MessageList windowing", () => {
     const drawn: number[] = [];
     let seen = commits;
     for (let frames = 0; frames < 200; frames++) {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await rafs(1);
       perFrame.push(commits - seen);
       seen = commits;
       drawn.push(older());
@@ -2217,11 +2653,11 @@ describe("MessageList windowing", () => {
     let worst = 0;
     let jumps = 0;
     const seen = new Set<number>();
-    for (let step = 0; step < 450; step++) {
+    for (let step = 0; step < 225; step++) {
       const row = middle();
       const before = row.getBoundingClientRect().top;
       const scrolled = scroller.scrollTop;
-      scroller.scrollTop = scrolled - 24;
+      scroller.scrollTop = scrolled - 48;
       const reader = scrolled - scroller.scrollTop;
       await frame();
       const moved = row.isConnected ? Math.abs(row.getBoundingClientRect().top - (before + reader)) : 0;

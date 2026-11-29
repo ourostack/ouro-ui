@@ -493,12 +493,14 @@ function fileEntry(path: string): RegistryFile {
 
 /**
  * Converts a theme CSS file to shadcn's item format: :root and .dark colors and @theme inline
- * to cssVars; --ouro-* tokens, @utility, @layer base, @supports, @container and @keyframes to css.
+ * to cssVars; --ouro-* tokens, @utility, @layer base, @supports, @container, @property and @keyframes to css.
  */
 export function cssToItem(source: string): { cssVars: CssVars; css?: CssTree } {
   const cssVars: Required<CssVars> = { light: {}, dark: {}, theme: {} };
   const css: CssTree = {};
   const clean = (value: string) => value.replace(/\s+/g, " ").trim();
+  // postcss keeps `!important` apart from the value, so a declaration written with it would lose it in the item.
+  const valueOf = (decl: postcss.Declaration) => clean(decl.important ? `${decl.value} !important` : decl.value);
   // A file may open the same at-rule twice (`@supports not (corner-shape: squircle)` sets the 0.7 radius factor in one
   // block and draws the surfaces in another): the second block joins the first, rule by rule, instead of replacing it,
   // or the first block's rules never reach the item.
@@ -515,7 +517,7 @@ export function cssToItem(source: string): { cssVars: CssVars; css?: CssTree } {
       if (child.type === "comment") return;
       if (child.type !== "decl") throw new Error(`${where}: only declarations are supported, found ${child.toString().split("\n")[0]}`);
       if (customOnly && !child.prop.startsWith("--")) throw new Error(`${where}: only custom properties are supported, found ${child.prop}`);
-      out[customOnly ? child.prop.slice(2) : child.prop] = clean(child.value);
+      out[customOnly ? child.prop.slice(2) : child.prop] = valueOf(child);
     });
     return out;
   };
@@ -539,7 +541,8 @@ export function cssToItem(source: string): { cssVars: CssVars; css?: CssTree } {
       const utility: CssTree = {};
       node.each((child) => {
         if (child.type === "rule") utility[clean(child.selector)] = declarations(child, `@utility ${node.params} ${child.selector}`, false);
-        else if (child.type === "decl") utility[child.prop] = clean(child.value);
+        else if (child.type === "decl") utility[child.prop] = valueOf(child);
+        else if (child.type === "atrule" && child.name === "media") utility[`@media ${child.params}`] = declarations(child, `@utility ${node.params} @media ${child.params}`, false);
       });
       css[`@utility ${node.params}`] = utility;
     } else if (node.type === "atrule" && node.name === "layer" && node.params === "base") {
@@ -569,9 +572,11 @@ export function cssToItem(source: string): { cssVars: CssVars; css?: CssTree } {
         if (frame.type === "rule") frames[frame.selector] = declarations(frame, `@keyframes ${node.params}`, false);
       });
       css[`@keyframes ${node.params}`] = frames;
+    } else if (node.type === "atrule" && node.name === "property") {
+      css[`@property ${node.params}`] = declarations(node, `@property ${node.params}`, false);
     } else {
       const name = node.type === "atrule" ? `@${node.name}` : node.type === "rule" ? node.selector : node.type;
-      throw new Error(`Unsupported CSS in a theme file: ${name}. shadcn items carry :root, .dark, @theme inline, @utility, @layer base, @supports, @container and @keyframes.`);
+      throw new Error(`Unsupported CSS in a theme file: ${name}. shadcn items carry :root, .dark, @theme inline, @utility, @layer base, @supports, @container, @property and @keyframes.`);
     }
   });
   const vars = Object.fromEntries(Object.entries(cssVars).filter(([, values]) => Object.keys(values).length > 0)) as CssVars;
@@ -1120,10 +1125,12 @@ export function unreadableOnGitHub(root: string, registry: Registry): string[] {
   const paths = [...new Set(registry.items.flatMap((item) => (item.files ?? []).map((file) => file.path)))].filter((path) => !uncommitted.includes(path)).sort();
   if (paths.length === 0) return [];
   const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-  const tracked = new Set(git("ls-files", "--", ...paths).split("\n").filter(Boolean));
+  // Chunks keep each command under Windows' command-line limit.
+  const chunks = Array.from({ length: Math.ceil(paths.length / 100) }, (_, index) => paths.slice(index * 100, index * 100 + 100));
+  const tracked = new Set(chunks.flatMap((chunk) => git("ls-files", "--", ...chunk).split("\n").filter(Boolean)));
   const lfs = new Set(
-    git("check-attr", "filter", "--", ...paths)
-      .split("\n")
+    chunks
+      .flatMap((chunk) => git("check-attr", "filter", "--", ...chunk).split("\n"))
       .filter((line) => line.endsWith(": filter: lfs"))
       .map((line) => line.slice(0, -": filter: lfs".length)),
   );

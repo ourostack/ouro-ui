@@ -40,11 +40,27 @@ const bar = () => document.querySelector<HTMLElement>('[data-ouro-part="bar"]');
 const hover = (id: string) => userEvent.hover(document.getElementById(id)!.querySelector("[data-ouro-message-content]")!);
 const fast = () => parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast"));
 
-// A fade long enough that a loaded runner's round trip to the browser cannot outlast it.
+// Give the fast token a longer duration for tests that inspect the fade.
 const slowFade = (duration = "1s") => document.documentElement.style.setProperty("--ouro-duration-fast", duration);
 
 async function shown(id: string) {
   await expect.poll(async () => (await hover(id), document.getElementById(id)!.contains(bar()))).toBe(true);
+}
+
+async function unhoverAndHoldExit(leaving: HTMLElement) {
+  // Pause in the page as the exit starts, before the pointer action's round trip can outlast it.
+  const watch = new MutationObserver(() => {
+    if (leaving.hasAttribute("data-ending-style")) {
+      for (const animation of leaving.getAnimations()) animation.pause();
+    }
+  });
+  watch.observe(leaving, { attributes: true, attributeFilter: ["data-ending-style"] });
+  try {
+    await userEvent.unhover(document.body);
+    expect(leaving.getAnimations().map((animation) => animation.playState)).toEqual(["paused"]);
+  } finally {
+    watch.disconnect();
+  }
 }
 
 describe("MessageList bar fade", () => {
@@ -78,10 +94,21 @@ describe("MessageList bar fade", () => {
     await render();
     await shown("m0");
     await expect.poll(() => bar()!.getAnimations().length).toBe(0);
-    await userEvent.unhover(document.body);
     const leaving = bar()!;
+    await unhoverAndHoldExit(leaving);
+    expect(bar()).toBe(leaving);
     expect(leaving.hasAttribute("data-ending-style")).toBe(true);
-    await expectMotion(leaving, { stem: "message", state: "data-ending-style", properties: { opacity: fast() }, reduced });
+    const fade = leaving.getAnimations()[0]!;
+    fade.currentTime = fast() / 2;
+    await expect.poll(() => {
+      const opacity = Number(getComputedStyle(leaving).opacity);
+      return opacity > 0 && opacity < 1;
+    }).toBe(true);
+    expect(bar()).toBe(leaving);
+    fade.currentTime = fast() * 0.95;
+    const motion = expectMotion(leaving, { stem: "message", state: "data-ending-style", properties: { opacity: fast() }, reduced });
+    fade.finish();
+    await motion;
     await expect.poll(() => bar()).toBeNull();
     expect(document.querySelector("[data-ouro-message-bar-slot]")?.parentNode ?? null).toBeNull();
   }
@@ -181,8 +208,12 @@ describe("MessageList bar fade", () => {
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => document.querySelector('[role="menuitem"]')).toBeNull();
     await shown("m0");
-    await userEvent.unhover(document.body);
-    expect(bar()!.hasAttribute("data-ending-style")).toBe(true);
+    const leaving = bar()!;
+    await unhoverAndHoldExit(leaving);
+    expect(bar()).toBe(leaving);
+    expect(leaving.hasAttribute("data-ending-style")).toBe(true);
+    for (const animation of leaving.getAnimations()) animation.finish();
+    await expect.poll(() => bar()).toBeNull();
   });
 
   it("moves the bar from one message to the next without a fade", async () => {

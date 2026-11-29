@@ -52,14 +52,30 @@ describe("MessageList arrival", () => {
       const ids = [`u1-${reduced}`, `a1-${reduced}`];
       const render = await start(ids);
       const sent = `u2-${reduced}`;
-      await render([...ids, sent]);
-      expect(getComputedStyle(bubble(sent)).transformOrigin).not.toBe("");
-      await expectMotion(bubble(sent), {
-        stem: "message",
-        state: "data-starting-style",
-        properties: reduced ? { opacity: fast() } : { opacity: bounce(), transform: bounce() },
-        reduced,
+      const held = new Set<Animation>();
+      // Capture the state before async act can outlive the arrival.
+      const observer = new MutationObserver(() => {
+        for (const animation of document.getElementById(sent)?.getAnimations({ subtree: true }) ?? []) {
+          held.add(animation);
+          animation.pause();
+        }
       });
+      observer.observe(document.body, { childList: true, subtree: true });
+      let motion: Promise<void>;
+      try {
+        await render([...ids, sent]);
+        expect(getComputedStyle(bubble(sent)).transformOrigin).not.toBe("");
+        motion = expectMotion(bubble(sent), {
+          stem: "message",
+          state: "data-starting-style",
+          properties: reduced ? { opacity: fast() } : { opacity: bounce(), transform: bounce() },
+          reduced,
+        });
+      } finally {
+        observer.disconnect();
+        for (const animation of held) animation.play();
+      }
+      await motion;
       await expect.poll(() => document.getElementById(sent)!.hasAttribute("data-starting-style")).toBe(false);
     }
   });

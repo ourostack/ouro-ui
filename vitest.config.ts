@@ -15,6 +15,7 @@ import { commands } from "./registry/ouro/lib/ouro/testing/commands.ts";
 import { ouroTestProjects } from "./registry/ouro/lib/ouro/testing/vitest.ts";
 import { quarantinedFilesNow } from "./scripts/quarantined-files.mjs";
 import { conformanceCommands } from "./test/conformance/commands.ts";
+import { squircleCommands } from "./test/squircle-command.ts";
 
 const quarantinedList = quarantinedFilesNow();
 const quarantinedOnly = process.env["OURO_QUARANTINED_ONLY"] === "1";
@@ -72,13 +73,16 @@ export default defineConfig({
       "@base-ui/react/collapsible",
       "@base-ui/react/combobox",
       "@base-ui/react/context-menu",
+      "@base-ui/react/csp-provider",
       "@base-ui/react/dialog",
+      "@base-ui/react/direction-provider",
       "@base-ui/react/drawer",
       "@base-ui/react/field",
       "@base-ui/react/fieldset",
       "@base-ui/react/form",
       "@base-ui/react/menu",
       "@base-ui/react/menubar",
+      "@base-ui/react/merge-props",
       "@base-ui/react/navigation-menu",
       "@base-ui/react/number-field",
       "@base-ui/react/otp-field",
@@ -97,7 +101,10 @@ export default defineConfig({
       "@base-ui/react/toggle",
       "@base-ui/react/toggle-group",
       "@base-ui/react/tooltip",
+      "clsx",
+      "react-dom/client",
       "recharts",
+      "tailwind-merge",
       // The hydration check's frames (test/conformance/frame.tsx) import it only once they load,
       // too late for Vite's scan: found mid-run, it reloads the page and drops the next test file.
       "react-dom/server",
@@ -140,6 +147,7 @@ export default defineConfig({
         ...project,
         test: {
           ...project.test,
+          browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...squircleCommands, ...(mutation ? mutationCommands : {}) } },
           // A whole-file quarantine entry's file runs only in the one non-blocking job (OURO_QUARANTINED_ONLY=1).
           ...(quarantinedOnly ? { include: quarantinedList } : {}),
           exclude: [...(project.test?.exclude ?? configDefaults.exclude), themeTests, conformanceTests, ...(quarantinedOnly ? [] : quarantinedList)],
@@ -149,7 +157,6 @@ export default defineConfig({
                 // side and fails one finger test at random (issue #3982): one file at a time.
                 ...(project.test?.name === "ouro-touch" ? { fileParallelism: false } : {}),
                 setupFiles: [...[project.test?.setupFiles ?? []].flat(), "./scripts/mutation/setup.ts"],
-                browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...mutationCommands } },
               }
             : {}),
         },

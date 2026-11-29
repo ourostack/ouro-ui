@@ -8,13 +8,13 @@ Every Ouro HX component and every core claim, on web, Apple, Android and Windows
 
 | | Web | Apple | Android | Windows |
 |---|---|---|---|---|
-| Kit | this repository | [ourostack/ouro-ui-apple v1.12.0](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.12.0 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.12.0") | [ourostack/ouro-ui-android v0.12.1](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.12.1") | [ourostack/ouro-ui-windows v0.12.1](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.12.1") |
+| Kit | this repository | [ourostack/ouro-ui-apple v1.12.1](https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.12.1 "verify:equals(scripts/parity-data/platforms.json#apple.tag)=v1.12.1") | [ourostack/ouro-ui-android v0.12.1](https://github.com/ourostack/ouro-ui-android/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#android.tag)=v0.12.1") | [ourostack/ouro-ui-windows v0.12.1](https://github.com/ourostack/ouro-ui-windows/releases/tag/v0.12.1 "verify:equals(scripts/parity-data/platforms.json#windows.tag)=v0.12.1") |
 
-Components: Web has 139 of 143, Apple has 21 of 143, Android has 27 of 143, Windows has 30 of 143.[^matrix]
+Components: Web has 145 of 149, Apple has 21 of 149, Android has 27 of 149, Windows has 30 of 149.[^matrix]
 
 Claims covered: Web 7 of 14, Apple 14 of 14, Android 7 of 14, Windows 7 of 14.[^matrix]
 
-Gap cells: 376.[^matrix]
+Gap cells: 394.[^matrix]
 
 ### Components
 
@@ -137,6 +137,7 @@ Gap cells: 376.[^matrix]
 | [family-footer](https://ui.ouroboros.bot/docs/family-footer/) | `family-footer` | Not yet | Not yet | Not yet |
 | [hero](https://ui.ouroboros.bot/docs/hero/) | `hero` | Not yet | Not yet | Not yet |
 | [porthole](https://ui.ouroboros.bot/docs/porthole/) | `porthole` | Not yet | Not yet | Not yet |
+| [ring-card](https://ui.ouroboros.bot/docs/ring-card/) | `ring-card` | Not yet | Not yet | Not yet |
 | [a2ui-surface](https://ui.ouroboros.bot/docs/a2ui-surface/) | `a2ui-surface` | Not yet | Not yet | Not yet |
 | [thread-rail](https://ui.ouroboros.bot/docs/thread-rail/) | `thread-rail` | Not yet | Not yet | Not yet |
 | [ouro-mcp-app](https://ui.ouroboros.bot/docs/ouro-mcp-app/) | `ouro-mcp-app` | Not yet | Not yet | Not yet |
@@ -159,6 +160,11 @@ Gap cells: 376.[^matrix]
 | [thinking-block](https://ui.ouroboros.bot/docs/thinking-block/) | `thinking-block` | Not yet | Not yet | Not yet |
 | [tool-call](https://ui.ouroboros.bot/docs/tool-call/) | `tool-call` | Not yet | Not yet | Not yet |
 | [tool-call-group](https://ui.ouroboros.bot/docs/tool-call-group/) | `tool-call-group` | Not yet | Not yet | Not yet |
+| [permission-prompt](https://ui.ouroboros.bot/docs/permission-prompt/) | `permission-prompt` | Not yet | Not yet | Not yet |
+| [plan-approval](https://ui.ouroboros.bot/docs/plan-approval/) | `plan-approval` | Not yet | Not yet | Not yet |
+| [queue-dock](https://ui.ouroboros.bot/docs/queue-dock/) | `queue-dock` | Not yet | Not yet | Not yet |
+| [subagent-thread](https://ui.ouroboros.bot/docs/subagent-thread/) | `subagent-thread` | Not yet | Not yet | Not yet |
+| [todo-list](https://ui.ouroboros.bot/docs/todo-list/) | `todo-list` | Not yet | Not yet | Not yet |
 | immersive-controls | Not yet | `OuroImmersiveControls` | Not yet | Not yet |
 | list-button | Not yet | Not yet | Not yet | `OuroListButton` |
 | nav-button | Not yet | Not yet | Not yet | `OuroNavButton` |
