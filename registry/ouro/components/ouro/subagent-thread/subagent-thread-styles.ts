@@ -27,6 +27,7 @@ function subagentStatusFix(status: string): string {
  * @internal
  */
 function stepsWords(steps: number | undefined): string | undefined {
+  // Stryker disable next-line ConditionalExpression: Number.isInteger also turns undefined away, so the first test only narrows the type.
   if (steps === undefined || !Number.isInteger(steps) || steps < 0) return undefined;
   return `${steps} ${steps === 1 ? "step" : "steps"}`;
 }

@@ -76,6 +76,8 @@ describe("SubagentThread", () => {
     expect(view.part("note")!.textContent).toBe("Found three, all under 40 minutes.");
     expect(view.row.querySelector('[data-ouro="spinner"]')).toBeNull();
     expect(view.part("icon")!.firstElementChild!.getAttribute("d")).toBe("m3.5 8.5 3 3 6-7");
+    // The tick alone: no cross or clock drawn over it.
+    expect(view.part("icon")!.childElementCount).toBe(1);
     expect(getComputedStyle(view.part("icon")!).color).toBe(shade("var(--success)"));
     await view.rerender(<SubagentThread name="Research helper" task="Find three weeknight dinners" status="done" />);
     expect(view.part("note")).toBeNull();
@@ -93,11 +95,14 @@ describe("SubagentThread", () => {
     expect(view.part("note")!.textContent).toBe("Failed: Couldn't read the shared calendar.");
     expect(getComputedStyle(view.part("status")!).color).toBe(shade("var(--destructive)"));
     expect(view.part("icon")!.firstElementChild!.getAttribute("d")).toBe("m4.5 4.5 7 7m0-7-7 7");
+    expect(view.part("icon")!.childElementCount).toBe(1);
     await view.rerender(<SubagentThread {...run} status="waiting" latest="Asking to add a package" />);
     await expect.element(page.getByRole("article", { name: /^Research helper Find three weeknight dinners ?, waiting for you$/ })).toBeVisible();
     expect(view.part("note")!.textContent).toBe("Waiting for you: Asking to add a package");
     expect(getComputedStyle(view.part("status")!).color).toBe(shade("var(--warning)"));
     expect(view.part("icon")!.querySelector("circle")).not.toBeNull();
+    // The clock alone: its face and hands, and no tick or cross.
+    expect([...view.part("icon")!.children].map((child) => child.tagName)).toEqual(["circle", "path"]);
     // Words alone when there is nothing to add.
     await view.rerender(<SubagentThread name="Research helper" task="Find three weeknight dinners" status="failed" />);
     expect(view.part("note")!.textContent).toBe("Failed");
@@ -201,11 +206,20 @@ describe("SubagentThread", () => {
     await render(<SubagentThread {...run} status="error" />);
     // @ts-expect-error unknown is not a status.
     await render(<SubagentThread {...run} status="unknown" />);
+    for (const guess of ["pending", "working", "complete", "success", "blocked"]) {
+      // @ts-expect-error none of these is a status.
+      await render(<SubagentThread {...run} status={guess} />);
+    }
     expect(said()).toEqual(
       expect.arrayContaining([
         '[ouro-ui] SubagentThread: status="completed" is not a status; use "running", "done", "failed" or "waiting". Fix: <SubagentThread status="done">.',
         '[ouro-ui] SubagentThread: status="error" is not a status; use "running", "done", "failed" or "waiting". Fix: <SubagentThread status="failed">.',
         '[ouro-ui] SubagentThread: status="unknown" is not a status; use "running", "done", "failed" or "waiting". Fix: <SubagentThread status="done">.',
+        '[ouro-ui] SubagentThread: status="pending" is not a status; use "running", "done", "failed" or "waiting". Fix: <SubagentThread status="running">.',
+        '[ouro-ui] SubagentThread: status="working" is not a status; use "running", "done", "failed" or "waiting". Fix: <SubagentThread status="running">.',
+        '[ouro-ui] SubagentThread: status="complete" is not a status; use "running", "done", "failed" or "waiting". Fix: <SubagentThread status="done">.',
+        '[ouro-ui] SubagentThread: status="success" is not a status; use "running", "done", "failed" or "waiting". Fix: <SubagentThread status="done">.',
+        '[ouro-ui] SubagentThread: status="blocked" is not a status; use "running", "done", "failed" or "waiting". Fix: <SubagentThread status="waiting">.',
       ]),
     );
   });

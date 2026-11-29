@@ -32,15 +32,15 @@ export interface SubagentThreadProps {
   status: ToolCallStatus | (string & { 'Use "running", "done", "failed" or "waiting"': never });
   /** What they are doing right now, shown while they run or wait: "Reading recipes/roast.md". */
   latest?: ReactNode;
-  /** What came of it, shown once they are done or have failed: "Found three, all under 40 minutes." */
+  /** What came of it, shown once they are done or have failed: "Found three weeknight dinners." */
   summary?: ReactNode;
   /** How many steps they have taken so far, such as tool calls: "12 steps". */
   steps?: number | undefined;
   /** How long they have worked, in seconds, shown short: "1m 4s". */
   duration?: number | undefined;
   /**
-   * Opens their thread, everything they did, in your `ThreadRail` beside the conversation. Without it the row has no
-   * button.
+   * Called when the person presses Open thread: open the helper's thread in your `ThreadRail` beside the conversation.
+   * The button shows only when you pass it.
    */
   onOpen?: (() => void) | undefined;
   /** Whether their thread is open now: the button is filled, and says so to a screen reader (`aria-expanded`). */
