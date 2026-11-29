@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
-import { chromium } from "playwright";
+import { chromium, devices } from "playwright";
 
 const number = process.env.MOBILE_PR;
 const alts = JSON.parse(process.env.MOBILE_ALTS ?? "[]");
@@ -11,7 +11,7 @@ assert.ok(["Open", "Merged"].includes(expectedState));
 await mkdir(".tmp/agent-change-mobile", { recursive: true });
 
 const browser = await chromium.launch({ headless: true });
-const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+const context = await browser.newContext({ ...devices["Pixel 7"], viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
 try {
   const page = await context.newPage();
   const response = await page.goto(`https://github.com/ourostack/ouro-ui/pull/${number}`, { waitUntil: "domcontentloaded" });
@@ -44,12 +44,13 @@ try {
     const element = await player.elementHandle();
     assert.ok(element);
     await player.evaluate((node) => node.load());
-    await page.waitForFunction((node) => node.readyState >= 1 && node.videoWidth > 0, element);
+    await page.waitForFunction((node) => node.readyState >= 2 && node.videoWidth > 0, element);
     video = await player.evaluate((node) => ({ width: node.videoWidth, height: node.videoHeight, duration: node.duration }));
     assert.ok(video.duration > 0 && Number.isFinite(video.duration));
+    await player.screenshot({ path: ".tmp/agent-change-mobile/video.png" });
   }
   await writeFile(".tmp/agent-change-mobile/result.json", `${JSON.stringify({
-    client: "Signed-out Chromium, 390px mobile viewport; not GitHub Mobile.",
+    client: "Signed-out Chromium emulating an Android phone at 390px; not GitHub Mobile.",
     url: `https://github.com/ourostack/ouro-ui/pull/${number}`,
     state: expectedState,
     images,
