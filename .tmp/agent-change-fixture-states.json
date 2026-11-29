@@ -45,7 +45,7 @@
       ],
       "dismissed": [
         "role=button[name=\"Send\"]",
-        "role=button[name=\"Dismiss\"]"
+        "role=button[name=\"Dismiss settings\"]"
       ],
       "undone": [
         "role=button[name=\"Send\"]",
@@ -54,7 +54,7 @@
     },
     "/?story=changed": {
       "dismissed": [
-        "role=button[name=\"Dismiss\"]"
+        "role=button[name=\"Dismiss settings\"]"
       ],
       "undone": [
         "role=button[name=\"Undo\"]"
@@ -62,7 +62,7 @@
     },
     "/?story=journey&auto=1": {
       "dismissed": [
-        "role=button[name=\"Dismiss\"]"
+        "role=button[name=\"Dismiss settings\"]"
       ],
       "undone": [
         "role=button[name=\"Undo\"]"
