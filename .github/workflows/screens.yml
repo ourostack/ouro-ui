@@ -26,6 +26,10 @@ on:
         description: Run the new scroll and hidden-target cases only
         type: boolean
         default: false
+      static_only:
+        description: Run documentation, registry, type, lint and claim checks
+        type: boolean
+        default: false
       focus_pattern:
         description: Test-name pattern for focused browser checks
         type: string
@@ -232,6 +236,26 @@ jobs:
       - env:
           FOCUS_PATTERN: ${{ inputs.focus_pattern }}
         run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx registry/ouro/lib/ouro/announce.test.ts --testNamePattern "$FOCUS_PATTERN"
+  static-checks:
+    if: ${{ inputs.static_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm run docs --check
+      - run: pnpm registry --check
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm claims:check
   mutation-preflight:
     if: ${{ inputs.mutation && !inputs.live && !inputs.mobile_pr }}
     runs-on: ubuntu-24.04
