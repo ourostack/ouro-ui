@@ -532,6 +532,25 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   }
   const minimum = clearance ? probe.getBoundingClientRect().width : 0;
   probe.remove();
+  const nearbyPairs = (items: Item[], gap: number): [Item, Item][] => {
+    const ordered = items.map((item, index) => ({ item, index }))
+      .filter(({ item }) => item.rect.right > item.rect.left && item.rect.bottom > item.rect.top)
+      .sort((a, b) => a.item.rect.top - b.item.rect.top || a.index - b.index);
+    const active: typeof ordered = [];
+    const pairs: [number, number][] = [];
+    for (const current of ordered) {
+      let keep = 0;
+      for (const previous of active) if (previous.item.rect.bottom + gap > current.item.rect.top) active[keep++] = previous;
+      active.length = keep;
+      for (const previous of active) {
+        if (previous.item.rect.right + gap <= current.item.rect.left || current.item.rect.right + gap <= previous.item.rect.left) continue;
+        pairs.push(previous.index < current.index ? [previous.index, current.index] : [current.index, previous.index]);
+      }
+      active.push(current);
+    }
+    pairs.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    return pairs.map(([a, b]) => [items[a]!, items[b]!]);
+  };
   const total = Math.max(document.documentElement.scrollHeight, document.body.scrollHeight);
   const step = Math.max(200, Math.floor(innerHeight * 0.8));
   const positions: number[] = [];
@@ -583,13 +602,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         else if (!intentional && ink.right > ink.left && ink.bottom > ink.top && spill > 1) addClearance(item.el, null, "spill", `text paints ${Math.round(spill * 10) / 10}px outside its box; increase the box or fit the text`);
       }
       const groups = '[role=tablist], [data-ouro="toggle-group"], [data-ouro="button-group"], [data-ouro="segmented-control"], [data-ouro="tabs"], [data-ouro="pagination"], [data-ouro="otp-field"], [data-ouro="avatar-group"], [data-ouro="avatar"][data-shape="group"]';
-      if (!focusOnly) for (let i = 0; i < items.length; i++) {
-        for (let j = i + 1; j < items.length; j++) {
-          const a = items[i]!;
-          const b = items[j]!;
+      if (!focusOnly) for (const [a, b] of nearbyPairs(items, minimum)) {
           if (a.kind === "effect" || b.kind === "effect") continue;
-          if (a.rect.right <= a.rect.left || a.rect.bottom <= a.rect.top || b.rect.right <= b.rect.left || b.rect.bottom <= b.rect.top) continue;
-          if (a.rect.right + minimum <= b.rect.left || b.rect.right + minimum <= a.rect.left || a.rect.bottom + minimum <= b.rect.top || b.rect.bottom + minimum <= a.rect.top) continue;
           if (related(a.el, b.el) || sameProse(a, b) || separateCovers(a, b) ||
             floatingOverScroll(a.el, b.el) || floatingOverScroll(b.el, a.el)) continue;
           if (a.kind === "surface" && b.kind === "surface" &&
@@ -630,7 +644,6 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             ? `paint overlaps by ${Math.round(Math.min(x, h) * 10) / 10}px; move the elements apart and leave at least ${Math.round(minimum * 10) / 10}px`
             : `${Math.round(gap * 10) / 10}px apart; leave at least ${Math.round(minimum * 10) / 10}px, the theme's smallest spacing step`;
           addClearance(a.el, b.el, "pair", detail);
-        }
       }
       const active = document.activeElement;
       if (active && active !== document.body && active.matches(":focus-visible")) {
@@ -729,10 +742,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       }
       continue;
     }
-    for (let i = 0; i < items.length; i++) {
-      for (let j = i + 1; j < items.length; j++) {
-        const a = items[i]!;
-        const b = items[j]!;
+    for (const [a, b] of nearbyPairs(items, 0)) {
         if (a.kind === "image" && b.kind === "image") continue;
         const x = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
         const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
@@ -747,7 +757,6 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         const ref = `o${counter.__ouroCheckRef}`;
         for (const el of [a.el, b.el]) el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${ref}`.trim());
         found.set(element, { ref, rule: "overlap", element, detail: `${Math.round(x)}×${Math.round(h)}px at scroll ${y}` });
-      }
     }
   }
   if (!currentOnly) window.scrollTo({ top: original, behavior: "instant" });
