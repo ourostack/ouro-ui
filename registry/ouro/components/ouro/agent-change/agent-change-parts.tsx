@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type JSX, type MouseEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type JSX, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { fillsVisibleArea, sameSettingValue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
@@ -29,6 +29,7 @@ interface ChangeContext {
   change: AgentChangeReceipt | null;
   token: symbol;
   reduced: boolean;
+  receiptRef: RefObject<HTMLDivElement | null>;
   registerTarget: (target: HTMLElement, token: symbol, reduced: boolean, start: (hidden: boolean) => void) => () => void;
   completeTarget: (target: HTMLElement, token: symbol) => void;
   invalidate: (token: symbol) => void;
@@ -105,7 +106,7 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
       : // Stryker disable next-line StringLiteral: appearance checks ignore the hint in production.
         "",
   );
-  const { change, token, reduced, registerTarget, completeTarget, invalidate } = context;
+  const { change, token, reduced, receiptRef, registerTarget, completeTarget, invalidate } = context;
   const [snapshot, setSnapshot] = useState<{ token: symbol; value: Value; edited: boolean } | null>(null);
   const [selection, setSelection] = useState<{ token: symbol; selected: boolean } | null>(null);
   const differs = !isEqual(before, after);
@@ -155,7 +156,7 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
         firstFrame = requestAnimationFrame(waitForScroll);
         return;
       }
-      if (latest === null || !fillsVisibleArea(element, latest)) {
+      if (latest === null || !fillsVisibleArea(element, latest, receiptRef.current)) {
         position = null;
         stableFrames = 0;
         return;
@@ -223,7 +224,7 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
       cancelAnimationFrame(thirdFrame);
       unregister();
     };
-  }, [activeToken, completeTarget, reduced, registerTarget]);
+  }, [activeToken, completeTarget, receiptRef, reduced, registerTarget]);
 
   useEffect(() => {
     if (editedToken !== null) invalidate(editedToken);
@@ -240,20 +241,19 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
     if (activeToken !== null && engaged !== activeToken) flushSync(() => setEngaged(activeToken));
   };
   const engageOnClick = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.target instanceof HTMLInputElement && event.target.type === "checkbox") return;
-    engageBeforeAction();
-  };
-  const engageOnChange = (event: FormEvent<HTMLDivElement>) => {
     const control = event.target;
-    if (activeToken === null || engaged === activeToken || !(control instanceof HTMLInputElement) || control.type !== "checkbox") return;
-    // Native checkboxes toggle before click capture; change capture has already queued their onChange.
-    control.checked = !control.checked;
-    flushSync(() => setEngaged(activeToken));
-    control.checked = !control.checked;
+    if (activeToken !== null && engaged !== activeToken && control instanceof HTMLInputElement && control.type === "checkbox") {
+      // Native checkboxes toggle before click capture; apply that toggle to the current value.
+      control.checked = !control.checked;
+      flushSync(() => setEngaged(activeToken));
+      control.checked = !control.checked;
+      return;
+    }
+    engageBeforeAction();
   };
   const value = activeToken !== null && !edited && !reduced && revealed !== activeToken && engaged !== activeToken ? before : after;
   return (
-    <div ref={target} className={cn("relative min-w-0", className)} onFocusCapture={engage} onPointerDownCapture={engageBeforeAction} onClickCapture={engageOnClick} onChangeCapture={engageOnChange} onKeyDownCapture={engageBeforeAction}>
+    <div ref={target} className={cn("relative min-w-0", className)} onFocusCapture={engage} onPointerDownCapture={engageBeforeAction} onClickCapture={engageOnClick} onKeyDownCapture={engageBeforeAction}>
       {activeToken !== null && (
         <div
           key={activeToken.description}

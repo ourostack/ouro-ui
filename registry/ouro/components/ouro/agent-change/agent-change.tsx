@@ -205,10 +205,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
       const state = queue.current;
       queueMicrotask(() => {
         if (paddingLease.current !== lease) return;
-        if (state?.token === token) {
-          releaseScroll(state);
-          restoreScrollPadding(state);
-        }
+        if (state?.token === token) restoreScrollPadding(state);
         paddingLease.current = null;
       });
     };
@@ -232,7 +229,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     );
   }
   return (
-    <AgentChangeScope change={change} token={token} reduced={reduced} registerTarget={registerTarget} completeTarget={completeTarget} invalidate={invalidate}>
+    <AgentChangeScope change={change} token={token} reduced={reduced} receiptRef={receiptRef} registerTarget={registerTarget} completeTarget={completeTarget} invalidate={invalidate}>
       <div {...rest} ref={ref} data-ouro="agent-change" className={cn("grid min-w-0 gap-3", className)}>
         {change !== null && (
           <ReceiptLine change={change} token={token} showing={hasReplay && finishedToken !== token} onDismiss={onDismiss} onUndo={onUndo} dismissLabel={dismissLabel} undoLabel={undoLabel} showingLabel={showingLabel ?? change.summary} message={message} onClose={onClose} receiptRef={receiptRef} />
