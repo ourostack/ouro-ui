@@ -94,6 +94,21 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("ignores an inert action entirely outside a clipping container, but reports a visible box with cut text", () => {
+    render(`
+      <div style="position:relative;width:120px;height:40px;overflow:clip">
+        <button id="hidden-action" inert style="position:absolute;left:120px;width:80px;height:40px">Hidden action</button>
+      </div>
+      <div style="position:relative;width:120px;height:40px;overflow:clip">
+        <button id="cut-action" style="position:absolute;left:110px;width:80px;height:40px;white-space:nowrap">Cut action</button>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter((issue) => /hidden-action/.test(issue.element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/cut-action/), detail: expect.stringMatching(/clipped/) }),
+    ]));
+  });
+
   it("keeps adjacent inline text in one sentence together while checking separate flex items", () => {
     render(`
       <p><span id="word-start">un</span><strong id="word-end">broken</strong></p>

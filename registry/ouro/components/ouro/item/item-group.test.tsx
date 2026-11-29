@@ -78,6 +78,27 @@ describe("ItemGroup", () => {
     expect(getComputedStyle(group.querySelector('[data-ouro="item"]')!).paddingInlineStart).toBe("0px");
   });
 
+  it.each(["divided", "plain", "outline"] as const)("keeps a linked row's text clear of its focus ring in a %s group", async (variant) => {
+    const { group } = await render(
+      <ItemGroup label="Recipes" variant={variant}>
+        <div><Item href="#soup" title="Lentil soup" description="Forty minutes" /></div>
+      </ItemGroup>,
+    );
+    const row = group.querySelector<HTMLElement>('[data-ouro="item"]')!;
+    const link = row.querySelector<HTMLAnchorElement>("a")!;
+    await act(async () => link.focus({ focusVisible: true } as FocusOptions));
+    const edge = parseFloat(getComputedStyle(row).outlineWidth);
+    expect(edge).toBeGreaterThan(0);
+    const bounds = row.getBoundingClientRect();
+    for (const element of [link, row.querySelector<HTMLElement>('[id$="_description"]')!]) {
+      const ink = document.createRange();
+      ink.selectNodeContents(element);
+      const box = ink.getBoundingClientRect();
+      expect(box.left - bounds.left).toBeGreaterThanOrEqual(edge);
+      expect(bounds.right - box.right).toBeGreaterThanOrEqual(edge);
+    }
+  });
+
   it("frames the rows in a bordered surface and pads them with variant=outline", async () => {
     const { group } = await render(
       <ItemGroup aria-label="Tokens" variant="outline">

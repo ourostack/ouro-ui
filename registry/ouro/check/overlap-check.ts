@@ -387,6 +387,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         if (item.kind !== "text" || item.block === document.body) continue;
         const style = getComputedStyle(item.block);
         const box = item.block.getBoundingClientRect();
+        const outerClip = clipOf(item.block.parentElement ?? item.block);
+        if (item.el.closest("[inert]") && (box.right <= outerClip.left || box.left >= outerClip.right || box.bottom <= outerClip.top || box.top >= outerClip.bottom)) continue;
         const across = /auto|scroll/.test(style.overflowX) && item.block.scrollWidth > item.block.clientWidth ? 0 : Math.max(box.left - item.raw.left, item.raw.right - box.right);
         const down = /auto|scroll/.test(style.overflowY) && item.block.scrollHeight > item.block.clientHeight ? 0 : Math.max(box.top - item.raw.top, item.raw.bottom - box.bottom);
         const spill = Math.max(across, down);
