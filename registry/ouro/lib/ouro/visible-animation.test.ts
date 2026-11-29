@@ -135,6 +135,18 @@ describe("visibleAnimation", () => {
     expect(running(icon!)).toBe(true);
   });
 
+  it.each(["toggle", "focusin", "focusout", "pointerover", "pointerout", "input", "change", "animationend", "animationcancel"])("refreshes visibility on %s without an attribute mutation", async (type) => {
+    const [icon] = render('<style>.panel:has(input:checked) {opacity:0}</style><div class="panel"><input type="checkbox"><svg></svg></div>');
+    await frames();
+    const input = host.querySelector("input")!;
+    input.checked = true;
+    input.dispatchEvent(new Event(type, { bubbles: true }));
+    expect(running(icon!)).toBe(false);
+    input.checked = false;
+    input.dispatchEvent(new Event(type, { bubbles: true }));
+    expect(running(icon!)).toBe(true);
+  });
+
   it("pauses after a fade out and resumes during a fade in, without a loop at rest", async () => {
     const [icon] = render('<div style="transition:opacity 160ms linear"><svg></svg></div>');
     const ancestor = icon!.parentElement!;
@@ -174,13 +186,16 @@ describe("visibleAnimation", () => {
   });
 
   it("stops sampling a removed fading subtree while another icon stays mounted", async () => {
-    const [first, second] = render('<div style="transition:opacity 1s linear"><svg></svg></div><svg></svg>');
+    const [first, second] = render("<div><svg></svg></div><svg></svg>");
     const ancestor = first!.parentElement!;
     await frames();
-    const started = new Promise<void>((done) => ancestor.addEventListener("transitionrun", () => done(), { once: true }));
-    ancestor.style.opacity = "0";
-    await started;
+    // Hold the lifecycle open: a native transitioncancel could hide a stale sampler on removal.
+    const queued = vi.spyOn(window, "requestAnimationFrame");
+    const cancelled = vi.spyOn(window, "cancelAnimationFrame");
+    ancestor.dispatchEvent(new TransitionEvent("transitionrun", { propertyName: "opacity", bubbles: true }));
+    expect(queued).toHaveBeenCalledOnce();
     cleanups.shift()!();
+    expect(cancelled).toHaveBeenCalledWith(queued.mock.results[0]!.value);
     ancestor.remove();
     await frames();
     const read = vi.spyOn(second!, "getBoundingClientRect");
@@ -189,15 +204,20 @@ describe("visibleAnimation", () => {
   });
 
   it("keeps sampling the remaining fade when a different fading icon leaves", async () => {
-    const [first, second] = render('<div style="transition:opacity 160ms linear"><svg></svg></div><div style="transition:opacity 160ms linear"><svg></svg></div>');
+    const [first, second] = render("<div><svg></svg></div><div><svg></svg></div><svg></svg>");
     await frames();
-    const started = [first!, second!].map((icon) => new Promise<void>((done) => icon.parentElement!.addEventListener("transitionrun", () => done(), { once: true })));
-    first!.parentElement!.style.opacity = "0";
-    second!.parentElement!.style.opacity = "0";
-    await Promise.all(started);
+    for (const icon of [first!, second!]) icon.parentElement!.dispatchEvent(new TransitionEvent("transitionrun", { propertyName: "opacity", bubbles: true }));
     cleanups.shift()!();
     first!.parentElement!.remove();
-    await expect.poll(() => running(second!)).toBe(false);
+    await frames();
+    const read = vi.spyOn(second!, "getBoundingClientRect");
+    await frames();
+    expect(read).toHaveBeenCalled();
+    second!.parentElement!.dispatchEvent(new TransitionEvent("transitionend", { propertyName: "opacity", bubbles: true }));
+    await frames();
+    read.mockClear();
+    await frames();
+    expect(read).not.toHaveBeenCalled();
   });
 
   it("ignores transitions unrelated to an icon's visibility", async () => {
