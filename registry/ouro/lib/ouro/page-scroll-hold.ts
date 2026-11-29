@@ -35,6 +35,27 @@ let pressedBy: Event | undefined;
 let clicked: { trigger: HTMLElement; view: Window } | undefined;
 /** The page's own inline `scroll-behavior` while the hold has made its scrolls instant, else null. */
 let behavior: string | null = null;
+/** What a wheel or a touch on each page does while a hold listens there: frees the page for the person's scroll. */
+const scrolling = new WeakMap<Document, () => void>();
+/** The pages whose wheel and touch listeners are in. */
+const watched = new WeakSet<Document>();
+
+/**
+ * Puts a page's wheel and touch listeners in once, for good, before any press: WebKit rebuilds a page's event
+ * regions when its first touch listener goes in, which inside a press makes the popup's first frame late.
+ * Passive, they cost a scroll nothing, and do nothing while no hold listens.
+ */
+function watch(document: Document) {
+  if (watched.has(document)) return;
+  watched.add(document);
+  const intent = () => scrolling.get(document)?.();
+  // Stryker disable next-line BooleanLiteral: passive only tells the browser the listener never cancels the event, which none does.
+  const capture = { capture: true, passive: true };
+  document.addEventListener("wheel", intent, capture);
+  document.addEventListener("touchmove", intent, capture);
+}
+
+if (typeof document !== "undefined") watch(document);
 
 /**
  * Makes the page's scrolls instant. A smooth scroll's first step can reach the screen before its
@@ -258,16 +279,15 @@ function listen(view: Window): () => void {
     // Stryker disable next-line BooleanLiteral: passive only tells the browser the listener never cancels the event, which none does.
     passive: true,
   };
-  document.addEventListener("wheel", free, capture);
-  document.addEventListener("touchmove", free, capture);
+  watch(document);
+  scrolling.set(document, free);
   document.addEventListener("pointerdown", onPointerDown, capture);
   document.addEventListener("click", onClick, capture);
   // Bubbling, on the window: after the popup's own handlers, which mark the keys they used.
   view.addEventListener("keydown", onKeyDown);
   document.addEventListener("scroll", onScroll);
   return () => {
-    document.removeEventListener("wheel", free, capture);
-    document.removeEventListener("touchmove", free, capture);
+    scrolling.delete(document);
     document.removeEventListener("pointerdown", onPointerDown, capture);
     document.removeEventListener("click", onClick, capture);
     view.removeEventListener("keydown", onKeyDown);
