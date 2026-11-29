@@ -168,7 +168,7 @@ function blocks(lines: readonly string[], depth: number): MarkdownBlock[] {
     }
     if (QUOTE.test(line)) {
       const quoted: string[] = [];
-      // Stryker disable next-line ConditionalExpression: past the last line QUOTE reads "undefined", which is no quote.
+      // Stryker disable next-line ConditionalExpression,EqualityOperator: past the last line QUOTE reads "undefined", which is no quote.
       while (i < lines.length && QUOTE.test(lines[i]!)) quoted.push(lines[i++]!.replace(QUOTE, ""));
       out.push({ type: "quote", children: blocks(quoted, depth + 1) });
       continue;
@@ -285,7 +285,7 @@ function scanMarks(text: string): Marks {
       continue;
     }
     if (char === "[") open.push(at);
-    // Stryker disable next-line ConditionalExpression: a `]` with no `[` sets a key nothing looks up.
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: a `]` with no `[` sets a key nothing looks up.
     if (char === "]" && open.length > 0) brackets.set(open.pop()!, at);
     if (char !== "*" && char !== "_" && char !== "~") continue;
     const length = runAt(text, at);

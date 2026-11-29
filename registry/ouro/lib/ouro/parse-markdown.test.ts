@@ -114,6 +114,16 @@ describe("parseMarkdown", () => {
     expect(runs("~~a~~~")).toEqual([text("~~a~~~")]);
     expect(runs("**a*")).toEqual([text("**a*")]);
     expect(runs("`a `")).toEqual([{ type: "code", text: "a " }]);
+    expect(runs("` a`")).toEqual([{ type: "code", text: " a" }]);
+    expect(runs("a_b_")).toEqual([text("a_b_")]);
+    expect(runs("HTTPS://x.example and https://x.example/a)b")).toEqual([
+      { type: "link", href: "https://x.example/", children: [text("HTTPS://x.example")] },
+      text(" and "),
+      { type: "link", href: "https://x.example/a)b", children: [text("https://x.example/a)b")] },
+    ]);
+    for (const target of ["https://x.example/a(bc)d", "https://x.example  \"T\"", "https://x.example 'Title'", "https://x.example \"T\" "]) {
+      expect(runs(`[a](${target})`)).toEqual([{ type: "link", href: target.startsWith("https://x.example/") ? target : "https://x.example/", children: [text("a")] }]);
+    }
     expect(runs("<http://x.example> or http://y.example")).toEqual([
       { type: "link", href: "http://x.example/", children: [text("http://x.example")] },
       text(" or "),
@@ -238,7 +248,10 @@ describe("parseMarkdown", () => {
     // At 32 levels the blocks are still read; past it they stay text.
     expect(JSON.stringify(parseMarkdown(">".repeat(32) + " **x**"))).toContain('"type":"strong"');
     expect(JSON.stringify(parseMarkdown(">".repeat(33) + " **x**"))).toContain('"text":"**x**"');
-    expect(JSON.stringify(parseMarkdown(`${">".repeat(33)} a\n${">".repeat(33)} b`))).toContain('"text":"a\\nb"');
+    // Past the limit, the lines left are one paragraph of words, trimmed.
+    let deepest: unknown = parseMarkdown(`${">".repeat(33)}  a\n${">".repeat(33)} b `);
+    for (let level = 0; level < 33; level++) deepest = (deepest as [{ children: unknown }])[0].children;
+    expect(deepest).toEqual([paragraph(text("a\nb"))]);
   });
 
   it("reads each block only where it starts, and ends a paragraph at any other block", () => {
