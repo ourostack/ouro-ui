@@ -16,6 +16,15 @@ function render(html: string): HTMLDivElement {
   return host;
 }
 
+/** Spaces the letters of #time so its text paints 50px wide in any engine's monospace font. */
+function fitTimeTo50(page: HTMLElement): void {
+  const time = page.querySelector<HTMLElement>("#time")!;
+  const text = document.createRange();
+  text.selectNodeContents(time);
+  const count = time.textContent!.length;
+  time.style.letterSpacing = `${(50 - text.getBoundingClientRect().width) / count}px`;
+}
+
 afterEach(() => {
   host?.remove();
   host = undefined;
@@ -266,12 +275,12 @@ describe("Ouro check clearance", () => {
         <span id="time" style="display:block;width:32px;white-space:nowrap;font:12px/20px monospace">1:23 pm</span>
         <div id="bubble" style="width:100px;height:40px;margin-left:4px;background:#ddd"></div>
       </div>`);
+    fitTimeTo50(page);
     const time = page.querySelector<HTMLElement>("#time")!;
     const text = document.createRange();
     text.selectNodeContents(time);
     expect(time.getBoundingClientRect().width).toBe(32);
-    expect(text.getBoundingClientRect().width).toBeGreaterThanOrEqual(49);
-    expect(text.getBoundingClientRect().width).toBeLessThan(52);
+    expect(text.getBoundingClientRect().width).toBeCloseTo(50, 0);
     const issues = clearance();
     expect(issues.some((issue) => /time/.test(issue.element) && /outside|overflow|spill/.test(issue.detail))).toBe(true);
     expect(issues.some((issue) => /time/.test(issue.element) && /bubble/.test(issue.element))).toBe(true);
@@ -1083,6 +1092,7 @@ i</span>
         <span id="time" style="display:block;width:32px;white-space:nowrap;font:12px/20px monospace">1:23 pm</span>
         <button id="bubble" style="width:100px;height:40px;margin-left:4px;outline:2px solid blue;outline-offset:2px">Message</button>
       </div>`);
+    fitTimeTo50(page);
     page.querySelector("button")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
     expect(clearance()).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/time/), detail: expect.stringMatching(/focus ring/) }),
