@@ -134,6 +134,21 @@ describe("CodeBlock", () => {
     expect(pre.getBoundingClientRect().width).toBe(text.width);
   });
 
+  it("keeps the message copy button clear when the theme increases its spacing", async () => {
+    const { host, block, pre } = await render(
+      <div data-ouro-message-content="" style={{ width: 400 }}>
+        <CodeBlock code={long} />
+      </div>,
+    );
+    const message = host.querySelector<HTMLElement>("[data-ouro-message-content]")!;
+    message.style.setProperty("--spacing", "6px");
+    message.style.setProperty("--ouro-gap-min", "12px");
+    await userEvent.hover(block);
+    const copy = block.querySelector<HTMLButtonElement>('[data-ouro-part="copy"]')!;
+    copy.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(copy.getBoundingClientRect().left - pre.getBoundingClientRect().right).toBeGreaterThanOrEqual(12);
+  });
+
   it.each(["ltr", "rtl"] as const)("shows both cut-off edges of scrolling code inside a message in %s", async (direction) => {
     const { pre } = await render(
       <div data-ouro-message-content="" dir={direction} style={{ width: 240 }}>
