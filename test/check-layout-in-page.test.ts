@@ -271,6 +271,33 @@ describe("findLayoutIssues: near-miss", () => {
     expect(pair()).toHaveLength(1);
   });
 
+  it("keeps an exact nine-pixel inset at a fractional frame height, but still finds a shorter gap", () => {
+    const root = document.documentElement;
+    const previous = root.style.getPropertyValue("--ouro-gap-min");
+    root.style.setProperty("--ouro-gap-min", "9px");
+    try {
+      render(`<div id="precise-frame" style="position:fixed;left:18px;top:18px;width:380px;height:224.734375px;box-sizing:border-box;border:1px solid #444;background:#eee">
+        <div id="precise-control" style="position:absolute;left:9px;top:9px;width:360px;height:56.234375px;background:#888"></div>
+      </div>`);
+      const pair = () => of("near-miss", { clearance: true }).filter(({ element }) => element.includes("precise-frame") && element.includes("precise-control"));
+      expect(pair()).toEqual([]);
+      const frame = host.querySelector<HTMLElement>("#precise-frame")!;
+      const control = host.querySelector<HTMLElement>("#precise-control")!;
+      control.style.top = "8.984375px";
+      expect(pair()).toHaveLength(1);
+      frame.style.transform = "scale(.75)";
+      control.style.left = "12px";
+      control.style.width = "354px";
+      control.style.top = "12px";
+      expect(pair()).toEqual([]);
+      control.style.top = "11.984375px";
+      expect(pair()).toHaveLength(1);
+    } finally {
+      if (previous) root.style.setProperty("--ouro-gap-min", previous);
+      else root.style.removeProperty("--ouro-gap-min");
+    }
+  });
+
   it("separates a modal plane from its background without hiding gaps within either plane", () => {
     render(`
       ${box("behind", 10, 20, 60, 30)}

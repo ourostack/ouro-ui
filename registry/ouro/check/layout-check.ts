@@ -270,8 +270,26 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
       parseFloat(size) + (style.boxSizing === "border-box" ? 0 : padding + border);
     const width = borderBox(style.width, parseFloat(style.paddingLeft) + parseFloat(style.paddingRight), left + right);
     const height = borderBox(style.height, parseFloat(style.paddingTop) + parseFloat(style.paddingBottom), top + bottom);
-    const scaleX = width > 0 ? box.width / width : 1;
-    const scaleY = height > 0 ? box.height / height : 1;
+    let scaleX = 1;
+    let scaleY = 1;
+    let axisAligned = true;
+    for (let node: Element | null = el; node; node = node.parentElement) {
+      const current = getComputedStyle(node);
+      const transform = new DOMMatrixReadOnly(current.transform === "none" ? undefined : current.transform);
+      const rotate = current.getPropertyValue("rotate");
+      if (!transform.is2D || transform.b !== 0 || transform.c !== 0 || transform.a < 0 || transform.d < 0 ||
+        (rotate !== "" && rotate !== "none" && parseFloat(rotate) !== 0)) { axisAligned = false; break; }
+      const individual = current.getPropertyValue("scale");
+      const scales = individual && individual !== "none" ? individual.split(/\s+/).map(Number) : [1];
+      if (scales.some((value) => !Number.isFinite(value) || value < 0)) { axisAligned = false; break; }
+      const zoom = parseFloat(current.getPropertyValue("zoom")) || 1;
+      scaleX *= transform.a * scales[0]! * zoom;
+      scaleY *= transform.d * (scales[1] ?? scales[0]!) * zoom;
+    }
+    if (!axisAligned) {
+      scaleX = width > 0 ? box.width / width : 1;
+      scaleY = height > 0 ? box.height / height : 1;
+    }
     const html = el as HTMLElement;
     const leftInset = left + Math.max(0, html.clientLeft - Math.round(left));
     const topInset = top + Math.max(0, html.clientTop - Math.round(top));
