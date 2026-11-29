@@ -66,7 +66,7 @@ export default function AgentChangeDemo(): JSX.Element {
               <div className="snap-start px-3 py-2">
                 <Switch className={settingLayout} label="Suggestions" description="Suggest next steps as you work." defaultChecked />
               </div>
-              <AgentChange className="snap-start" change={change} onDismiss={() => setChange(null)} onUndo={() => { setEnabled(false); setChange(null); }}>
+              <AgentChange className="snap-end" change={change} onDismiss={() => setChange(null)} onUndo={() => { setEnabled(false); setChange(null); }}>
                 <AgentChangeTarget name="task-alerts" before={false} after={enabled} className="p-3">
                   {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify me when a task finishes." checked={value} onCheckedChange={setEnabled} />}
                 </AgentChangeTarget>
