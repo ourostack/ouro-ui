@@ -233,11 +233,11 @@ function landInATask(land: () => void, ended: () => void) {
 const span = (from: number, count: number) => Array.from({ length: count }, (_, at) => from + at);
 
 /** A list of rows 8 to 16px tall, so the overscan around its 400px view reaches more rows than a chunk. */
-function ShortRows({ ids, keyOf = String, hasOlder, conversation }: { ids: number[]; keyOf?: (id: number) => string; hasOlder?: boolean; conversation?: string }) {
+function ShortRows({ ids, keyOf = String, hasOlder, conversation, timed = false }: { ids: number[]; keyOf?: (id: number) => string; hasOlder?: boolean; conversation?: string; timed?: boolean }) {
   return (
     <MessageList label="Conversation" style={{ height: 400, width: 360 }} hasOlder={hasOlder} conversation={conversation}>
       {ids.map((id) => (
-        <Message key={keyOf(id)} id={`m${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "Ana"} style={{ height: 8 + ((((id * 37) % 9) + 9) % 9), boxSizing: "border-box" }}>
+        <Message key={keyOf(id)} id={`m${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "Ana"} dateTime={timed ? new Date(Date.UTC(2026, 0, 1, id)).toISOString() : undefined} style={{ height: 8 + ((((id * 37) % 9) + 9) % 9), boxSizing: "border-box" }}>
           {`Message ${id}`}
         </Message>
       ))}
@@ -2022,6 +2022,28 @@ describe("MessageList windowing", () => {
     frames.release();
     await settle(scroller);
     expectBand(scroller, [199]);
+  });
+
+  it("yields older rows with time dividers until after a frame and a task", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} timed />);
+    await scrollTo(scroller, 0);
+    const older = () => messages(scroller).filter((message) => Number(message.id.slice(1)) < 0);
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} timed />)),
+      () => {},
+    );
+    expect(older()).toHaveLength(0);
+    flushSync(() => {
+      frames.step();
+      frames.step();
+    });
+    expect(older()).toHaveLength(0);
+    await expect.poll(() => older().length).toBeGreaterThan(0);
+    expect(older().length).toBeLessThanOrEqual(OLDER_CHUNK);
+    for (const message of older()) expect(message.previousElementSibling?.getAttribute("data-slot")).toBe("message-list-divider");
+    frames.release();
+    await settle(scroller);
   });
 
   it("keeps one older-row task when the window syncs repeatedly before its frame", async () => {
