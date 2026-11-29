@@ -67,7 +67,7 @@ const walkStoryStates: BrowserCommand<[]> = async (ctx) => {
             );
           },
           park: () => ctx.page.mouse.move(-1, -1),
-          restore: () => driver.evaluate((value) => value.restore()),
+          restore: (keepScroll) => driver.evaluate((value, keep) => value.restore(keep), keepScroll),
         }, controller.signal);
       } finally {
         await shadow.close();

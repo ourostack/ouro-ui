@@ -1992,6 +1992,23 @@ i</span>
     }
   });
 
+  it("keeps an unchanged hover's scroll until the enclosing state is restored", () => {
+    const page = render('<div id="stable-scroller" style="height:40px;overflow:auto"><div style="height:200px"></div></div>');
+    const scroller = page.querySelector<HTMLElement>("#stable-scroller")!;
+    rememberState();
+    try {
+      scroller.scrollTop = 100;
+      rememberState();
+      expect(stateScrolled()).toBe(false);
+      expect(stateScrolled({ includeBaseline: true })).toBe(true);
+      expect(restoreState(true)).toBe(false);
+      expect(scroller.scrollTop).toBe(100);
+    } finally {
+      restoreState();
+    }
+    expect(scroller.scrollTop).toBe(0);
+  });
+
   it("does not mutate the page when its saved focus and scroll have not changed", () => {
     const root = document.documentElement;
     const modality = root.getAttribute("data-ouro-modality");
@@ -2227,12 +2244,12 @@ i</span>
       beginFocus: async () => { events.push("begin-focus"); },
       endFocus: async () => { events.push("end-focus"); },
       park: async () => { events.push("park"); },
-      restore: async () => { events.push("restore"); },
+      restore: async (keepScroll) => { events.push(`restore:${Boolean(keepScroll)}`); },
     }, controller.signal);
     await expect(walk).rejects.toMatchObject({ name: "AbortError" });
     expect(events).toEqual(state === "focus"
-      ? ["begin-focus", "prepare:first", "inspect", "restore", "end-focus"]
-      : ["begin-hover", "prepare:first", "hover", "inspect", "restore", "end-hover", "park"]);
+      ? ["begin-focus", "prepare:first", "inspect", "restore:false", "end-focus"]
+      : ["begin-hover", "prepare:first", "hover", "inspect", "restore:false", "end-hover", "park"]);
   });
 
   it("does not inspect a hover that was cancelled while the pointer was moving", async () => {

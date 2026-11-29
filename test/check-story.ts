@@ -88,8 +88,8 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     if (mode === "states") releaseStateFindings(rest.map((issue) => issue.ref));
     const states: PageIssue[] = [];
     const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    const restore = () => act(async () => {
-      if (restoreState()) await nextFrame();
+    const restore = (keepScroll = false) => act(async () => {
+      if (restoreState(keepScroll)) await nextFrame();
     });
     await act(async () => {});
     await commands.prepareStoryPointer();
@@ -101,7 +101,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         rememberState();
         if (state !== "focus") {
           const point = statePoint(control.ref);
-          const relative = stateScrolled();
+          const relative = stateScrolled({ includeBaseline: true });
           return { point, focused: false, relative, changes: relative && !point ? stateChanges({ relative: true }) : undefined };
         }
         findThemeIssues({ focusRef: control.ref, captureFocus: true });

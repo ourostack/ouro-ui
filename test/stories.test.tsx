@@ -1,5 +1,5 @@
 import { startTransition, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, server } from "vitest/browser";
 import { menuItemClass, menuSheetPopupClass, menuSheetPositionerClass } from "@/registry/ouro/components/ouro/menu/menu-styles";
 import { knownFindings, knownFor } from "./check-known.ts";
@@ -24,6 +24,64 @@ it("checks a row already hovered when scrolling brings it under the pointer", as
   expect(found).toEqual(expect.arrayContaining([
     expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of div#scrolled-row/), element: expect.stringMatching(/scrolled-time/) }),
   ]));
+}, storyScanTimeout);
+
+it("visits offscreen rows without repeatedly resetting an unchanged scroll, then restores it", async () => {
+  let scroller: HTMLDivElement | null = null;
+  const found = await checkStory(() => (
+    <>
+      <style>{`
+        #stable-scroll-row-7:hover #stable-scroll-time { visibility:visible }
+        #stable-scroll-time { visibility:hidden; width:32px; white-space:nowrap; font:12px monospace }
+      `}</style>
+      <div
+        ref={(element) => {
+          if (!element || scroller === element) return;
+          scroller = element;
+          vi.spyOn(element, "scrollTo");
+        }}
+        style={{ width: 180, height: 80, overflow: "auto" }}
+      >
+        {Array.from({ length: 8 }, (_, index) => (
+          <div id={`stable-scroll-row-${index}`} key={index} style={{ display: "flex", height: 40 }}>
+            {index === 7 ? <><span id="stable-scroll-time">10:45 am</span><div style={{ width: 80, background: "gray" }} /></> : `Row ${index}`}
+          </div>
+        ))}
+      </div>
+    </>
+  ));
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of div#stable-scroll-row-7/), element: expect.stringMatching(/stable-scroll-time/) }),
+  ]));
+  expect(scroller!.scrollTop).toBe(0);
+  expect(vi.mocked(scroller!.scrollTo).mock.calls.length).toBeLessThanOrEqual(3);
+}, storyScanTimeout);
+
+it("checks paint added by a scroll listener before moving to the next row", async () => {
+  let scroller: HTMLDivElement | null = null;
+  function Rows() {
+    const [scrolled, setScrolled] = useState(false);
+    return (
+      <div
+        ref={(element) => { scroller = element; }}
+        onScroll={(event) => {
+          const moved = event.currentTarget.scrollTop > 0;
+          startTransition(() => setScrolled(moved));
+        }}
+        style={{ width: 180, height: 80, overflow: "auto" }}
+      >
+        <div style={{ position: "sticky", top: 0, height: 0 }}>
+          {scrolled && <span id="scroll-listener-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>}
+        </div>
+        {Array.from({ length: 8 }, (_, index) => <div key={index} style={{ height: 40 }}>Row {index}</div>)}
+      </div>
+    );
+  }
+  const found = await checkStory(Rows);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of /), element: expect.stringMatching(/scroll-listener-time/) }),
+  ]));
+  expect(scroller!.scrollTop).toBe(0);
 }, storyScanTimeout);
 
 it("checks paint revealed by hovering a disabled control", async () => {

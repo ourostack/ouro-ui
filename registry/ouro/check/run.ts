@@ -1026,8 +1026,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const judgeStates = async (page: Page, target: Target, width: number, height: number, theme: string, atRest: ReadonlySet<string>, opening?: string) => {
     let found = 0;
     const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
-    const restore = async () => {
-      if (await page.evaluate(restoreState)) await frame();
+    const restore = async (keepScroll = false) => {
+      if (await page.evaluate(restoreState, keepScroll)) await frame();
     };
     const shadow = await watchShadowRoots(page);
     try {
@@ -1037,7 +1037,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         await page.evaluate(rememberState);
         if (state !== "focus") {
           const point = await page.evaluate(statePoint, control.ref);
-          const relative = await page.evaluate(stateScrolled, false);
+          const relative = await page.evaluate(stateScrolled, { includeBaseline: true });
           return { point, focused: false, relative, changes: relative && !point ? await page.evaluate(stateChanges, { relative: true }) : undefined };
         }
         await page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true });

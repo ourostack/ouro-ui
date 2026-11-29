@@ -49,7 +49,7 @@ interface StateDriver {
   hover: (point: { x: number; y: number }) => Promise<void>;
   inspect: (target: StateTarget, state: StateKind, context: readonly string[], relative?: boolean, fast?: boolean) => Promise<StateChanges>;
   park: () => Promise<void>;
-  restore: () => Promise<void>;
+  restore: (keepScroll?: boolean) => Promise<void>;
 }
 
 async function walkStates(driver: StateDriver, signal?: AbortSignal): Promise<void> {
@@ -61,6 +61,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal): Promise<vo
     if (ancestors.has(target.ref)) return false;
     if (ancestors.size >= 32) throw new Error(`Ouro check: state traversal exceeded 32 nested reveals at ${target.element}; make the reveal stable while it is inspected`);
     const path = new Set([...ancestors, target.ref]);
+    let keepScroll = false;
     try {
       const { point, focused, revealed = false, changes, relative } = await driver.prepare(target, state);
       signal?.throwIfAborted();
@@ -70,8 +71,12 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal): Promise<vo
         visited = true;
       } else if (state === "focus" && focused) visited = true;
       signal?.throwIfAborted();
-      const changed = visited && (await driver.inspect(target, state, context, relative)).revealed;
+      const inspected = visited ? await driver.inspect(target, state, context, relative) : changes;
+      const changed = Boolean(visited && inspected?.revealed);
       signal?.throwIfAborted();
+      keepScroll = state === "hover" && !parentHover && context.length === 0 && Boolean(relative) && Boolean(inspected
+        && !revealed && !changes?.revealed && !inspected.layout && !inspected.paint && !inspected.ring
+        && !inspected.reach && !inspected.added && !inspected.revealed && !inspected.attributes && !inspected.stylesheets);
       if (revealed || changes?.revealed || changed) {
         const current = await driver.targets();
         const newlyVisible = current.filter((candidate) => {
@@ -104,7 +109,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal): Promise<vo
       }
       return revealed || Boolean(changes?.revealed) || changed;
     } finally {
-      await driver.restore();
+      await driver.restore(keepScroll && !signal?.aborted);
     }
   };
   const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], ancestors: ReadonlySet<string>, focusOnly = false) => {
@@ -705,12 +710,14 @@ function rememberState(): void {
   });
 }
 
-function stateScrolled(captureAnimations = false): boolean {
+function stateScrolled(request: boolean | { includeBaseline?: boolean } = false): boolean {
   const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckAnimations?: Set<Animation> };
   const state = saved.__ouroCheckState?.at(-1);
   if (!state) throw new Error("Ouro check: remember the state before checking its scroll position");
-  if (captureAnimations) saved.__ouroCheckAnimations = new Set(document.getAnimations());
-  return state.scrolls.some(({ el, left, top }) => el.scrollLeft !== left || el.scrollTop !== top);
+  if (request === true) saved.__ouroCheckAnimations = new Set(document.getAnimations());
+  const baseline = typeof request === "object" && request.includeBaseline ? saved.__ouroCheckState?.at(-2) : undefined;
+  return [state, ...(baseline ? [baseline] : [])].some(({ scrolls }) =>
+    scrolls.some(({ el, left, top }) => el.scrollLeft !== left || el.scrollTop !== top));
 }
 
 function statePoint(ref: string): { x: number; y: number } | null {
@@ -788,7 +795,7 @@ function focusState(ref: string): boolean {
   return document.activeElement === el || (document.activeElement !== null && el.contains(document.activeElement));
 }
 
-function restoreState(): boolean {
+function restoreState(keepScroll = false): boolean {
   const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState };
   const state = saved.__ouroCheckState?.pop();
   if (!state) return false;
@@ -802,7 +809,7 @@ function restoreState(): boolean {
     (document.activeElement as HTMLElement | SVGElement).blur();
     changed = true;
   }
-  for (const { el, left, top } of state.scrolls) {
+  for (const { el, left, top } of keepScroll ? [] : state.scrolls) {
     if (el.isConnected && (el.scrollLeft !== left || el.scrollTop !== top)) {
       el.scrollTo({ left, top, behavior: "instant" });
       changed = true;
