@@ -455,13 +455,27 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
         parts.push(selector.slice(start).trim());
         return parts;
       };
-      const visit = (rules: CSSRuleList, nested = false): boolean => {
+      const withParent = (selector: string, parent: string) => {
+        let bracket = 0, quote = "", escaped = false, used = false, result = "";
+        for (const char of selector) {
+          if (escaped) { result += char; escaped = false; continue; }
+          if (char === "\\") { result += char; escaped = true; continue; }
+          if (quote) { result += char; if (char === quote) quote = ""; continue; }
+          if (char === '"' || char === "'") { result += char; quote = char; continue; }
+          if (char === "[") bracket++;
+          else if (char === "]") bracket--;
+          if (char === "&" && !bracket) { result += `:is(${parent})`; used = true; }
+          else result += char;
+        }
+        return used ? result : `:is(${parent}) ${result}`;
+      };
+      const visit = (rules: CSSRuleList, parent?: string): boolean => {
         for (const rule of rules) {
           if (rule instanceof CSSImportRule) return false;
           if (rule.cssText.startsWith("@scope")) return false;
           if (rule instanceof CSSStyleRule) {
-            const dynamicSelectors = split(rule.selectorText).filter(stateful);
-            if (nested && dynamicSelectors.length) return false;
+            const selector = parent ? split(rule.selectorText).map((part) => withParent(part, parent)).join(", ") : rule.selectorText;
+            const dynamicSelectors = split(selector).filter(stateful);
             for (const selector of dynamicSelectors) {
               const modern = selector.indexOf("::");
               const legacy = /:(?:before|after|first-line|first-letter)$/.exec(selector)?.index ?? -1;
@@ -471,10 +485,10 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
               if (!query) return false;
               queries.push(query);
             }
-            if ("cssRules" in rule && !visit((rule as CSSStyleRule & { cssRules: CSSRuleList }).cssRules, true)) return false;
+            if ("cssRules" in rule && !visit((rule as CSSStyleRule & { cssRules: CSSRuleList }).cssRules, selector)) return false;
           } else if ("cssRules" in rule) {
             if (rule instanceof CSSMediaRule) media.push({ query: rule.conditionText, matches: matchMedia(rule.conditionText).matches });
-            if (!visit((rule as CSSGroupingRule).cssRules, nested)) return false;
+            if (!visit((rule as CSSGroupingRule).cssRules, parent)) return false;
           }
         }
         return true;

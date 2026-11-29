@@ -1922,13 +1922,15 @@ i</span>
     const page = render(`
       <style>
         #nested-host, #other-host {
-          & #nested-control {
-            &:hover + #nested-dependent { color:red }
+          @media (min-width: 1px) {
+            & #nested-control[data-code="a&b"] {
+              &:hover + #nested-dependent { color:red }
+            }
           }
         }
       </style>
       <div id="nested-host">
-        <button id="nested-control" style="width:80px;height:40px">Action</button>
+        <button id="nested-control" data-code="a&b" style="width:80px;height:40px">Action</button>
         <div id="nested-dependent">Dependent</div>
       </div>
       <div id="nested-unrelated">Unrelated</div>`);
