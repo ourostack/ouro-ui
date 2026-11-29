@@ -89,6 +89,12 @@ describe("Kbd", () => {
     for (const glyph of kbd.querySelectorAll("[data-glyph]")) expect(glyph.getAttribute("aria-hidden")).toBe("true");
   });
 
+  it.each(["mod", "cmd", "meta", "command"])("names the Command key %s for screen readers on Apple platforms", async (key) => {
+    onPlatform("macOS");
+    const { kbd } = await render(<Kbd keys={[key]} />);
+    expect(kbd.textContent).toBe("⌘Command");
+  });
+
   it.each([
     [["mod"], "⌘", "Ctrl"],
     [["cmd"], "⌘", "Win"],

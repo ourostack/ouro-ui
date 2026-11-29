@@ -61,7 +61,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty') || { echo "::error::Could not list the pin pull request."; exit 1; }
+          # GitHub's GraphQL can answer a list with a 504 for a moment; a failed push-time check would leave a stale pin pull request stale, so retry.
+          listed=""
+          for try in 1 2 3 4 5; do
+            if number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty'); then listed=1; break; fi
+            if [ "$try" -lt 5 ]; then sleep "${LIST_RETRY_SECONDS:-15}"; fi
+          done
+          [ -n "$listed" ] || { echo "::error::Could not list the pin pull request."; exit 1; }
           if [ -z "$number" ]; then
             echo "refresh=false" >> "$GITHUB_OUTPUT"
             exit 0
