@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
+import { findSquirclePaint, type PaintClip } from "@/registry/ouro/check/squircle-paint";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { cleanupPage, describeViolations, loadPageCode, pageScanTimeout, renderPage, scan, setScheme, settle } from "../../test/render";
 import { headTags, redirectPage, showsMono } from "../head";
@@ -208,6 +209,25 @@ describe("the header and the theme section", () => {
       expect(presets.getByRole("button", { pressed: true }).elements()).toHaveLength(1);
     }
   });
+
+  it("keeps a preset specimen and its shadow inside the button's corners", async () => {
+    await renderPage("/");
+    const specimen = document.querySelector<HTMLElement>("[data-site-preset]")!.cloneNode(true) as HTMLElement;
+    await cleanupPage();
+    const frame = document.createElement("div");
+    frame.className = "site-specimens";
+    frame.style.cssText = "position:fixed;left:40px;top:40px;width:180px";
+    frame.append(specimen);
+    document.body.append(frame);
+    const state = window as unknown as { __ouroPaintCapture?: (clip: PaintClip) => Promise<string> };
+    state.__ouroPaintCapture = (clip) => commands.squircleCapture(clip);
+    try {
+      expect((await findSquirclePaint()).filter((issue) => issue.element.startsWith("button."))).toEqual([]);
+    } finally {
+      delete state.__ouroPaintCapture;
+      frame.remove();
+    }
+  }, 30_000);
 
   it("names the sky-following look Sky, a name like its neighbours', not a state", async () => {
     root.setAttribute("data-theme", "pearl");
