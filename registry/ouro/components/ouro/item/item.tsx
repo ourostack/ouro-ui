@@ -372,7 +372,6 @@ export function Item(props: ItemProps): JSX.Element {
   const linked = href !== undefined;
   const pressable = !linked && onSelect !== undefined;
   const interactive = linked || pressable;
-  const linkedMarker = interactive ? "" : undefined;
   // A row in a list a person chooses from: a button row, or a link row told whether it is the one shown.
   const choosable = pressable || (linked && selected !== undefined);
   const descriptionId = `${useId()}description`;
@@ -467,8 +466,8 @@ export function Item(props: ItemProps): JSX.Element {
       onClick: (event: MouseEvent<HTMLElement>) => (rest.onClick?.(event), followStretchedLink(event)),
       onAuxClick: (event: MouseEvent<HTMLElement>) => (rest.onAuxClick?.(event), followStretchedLink(event)),
       "data-ouro": "item",
-      "data-linked": linkedMarker,
-      "data-follows-link": linkedMarker,
+      "data-linked": interactive ? "" : undefined,
+      "data-follows-link": interactive ? "" : undefined,
       "data-choosable": choosable ? "" : undefined,
       className: cn(
         "relative isolate grid min-w-0 list-none items-center gap-x-4 gap-y-2",
