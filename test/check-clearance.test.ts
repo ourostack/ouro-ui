@@ -3751,6 +3751,34 @@ i</span>
     expect(seen).toEqual(expect.arrayContaining(["hover:first:", "hover:second:"]));
   });
 
+  it("focuses a hovered control itself without refocusing another control revealed earlier", async () => {
+    const first = { ref: "first", element: "first", row: false, focus: true };
+    const second = { ref: "second", element: "second", row: false, focus: true };
+    const action = { ref: "action", element: "action", row: false, focus: true };
+    let visible = false;
+    const seen: string[] = [];
+    await walkStates({
+      targets: async () => visible ? [first, second, action] : [first, second],
+      prepare: async ({ ref }, state) => ({ point: { x: ref === "first" ? 1 : 2, y: 0 }, focused: state === "focus" }),
+      point: async () => ({ x: 1, y: 0 }),
+      hover: async ({ x }) => { if (x === 1) visible = true; },
+      inspect: async ({ ref }, state, context) => {
+        seen.push(`${state}:${ref}:${context.join()}`);
+        return { layout: false, paint: state === "hover" && ref !== "action", ring: false, reach: false,
+          added: false, revealed: state === "hover" && ref === "first", attributes: false, stylesheets: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    });
+    expect(seen).toContain("focus:second:hover of second");
+    expect(seen).not.toContain("focus:action:hover of second");
+  });
+
   it("stops a reveal chain that never settles instead of recursing without a bound", async () => {
     const targets = Array.from({ length: 34 }, (_, index) => ({ ref: String(index), element: String(index), row: true, focus: false }));
     let visible = 1;
