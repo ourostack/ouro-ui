@@ -174,8 +174,8 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
         {text}{"\u00a0"}<span className="text-muted-foreground">·{"\u00a0"}{change.by}</span>
       </span>
       <span className="flex max-w-full flex-wrap items-center gap-x-3 [flex-basis:max-content]">
-        {onUndo && <Button variant="plain" size="inline" data-ouro-control="agent-change" data-ouro-part="undo" onClick={onUndo}>{undoLabel}</Button>}
-        <Button variant="plain" size="inline" data-ouro-control="agent-change" data-ouro-part="dismiss" onClick={() => onDismiss("dismiss")}>{dismissLabel}</Button>
+        {onUndo && <Button variant="plain" size="inline" className="pointer-coarse:my-0 pointer-coarse:min-h-ouro-11 pointer-coarse:min-w-ouro-11" data-ouro-control="agent-change" data-ouro-part="undo" onClick={onUndo}>{undoLabel}</Button>}
+        <Button variant="plain" size="inline" className="pointer-coarse:my-0 pointer-coarse:min-h-ouro-11 pointer-coarse:min-w-ouro-11" data-ouro-control="agent-change" data-ouro-part="dismiss" onClick={() => onDismiss("dismiss")}>{dismissLabel}</Button>
       </span>
     </div>
   );
