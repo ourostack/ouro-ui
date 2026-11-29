@@ -1,0 +1,1 @@
+- Fix: pause hidden loading icons in Spinner, Button, Combobox, Freshness, MessageList, Porthole and SyncStatus; add Ouro check's `hidden-animation` rule. [Source](../registry/ouro/check/animation-check.ts "verify:fileLine(registry/ouro/check/animation-check.ts, /rule: \"hidden-animation\"/)")
