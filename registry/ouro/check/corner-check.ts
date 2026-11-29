@@ -100,7 +100,20 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     s[`border${side}Style`] !== "none" && parseFloat(s[`border${side}Width`]) > 0 && rgba(s[`border${side}Color`])[3]! > 12;
   const paintedOutline = (s: CSSStyleDeclaration) =>
     s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && rgba(s.outlineColor)[3]! > 12;
-  const paintedEffect = (s: CSSStyleDeclaration) => paintedOutline(s) || s.boxShadow !== "none";
+  const shadowPaint = new Map<string, boolean>();
+  const paintedShadow = ({ boxShadow }: CSSStyleDeclaration) => {
+    const cached = shadowPaint.get(boxShadow);
+    if (cached !== undefined) return cached;
+    const painted = boxShadow.split(/,(?![^()]*\))/).some((shadow) => {
+      const lengths = /-?(?:\d*\.?\d+)px/g;
+      if (!shadow.match(lengths)?.some((length) => parseFloat(length) !== 0)) return false;
+      const colour = shadow.replace(lengths, "").replace(/\binset\b/g, "").trim();
+      return rgba(colour)[3]! > 0;
+    });
+    shadowPaint.set(boxShadow, painted);
+    return painted;
+  };
+  const paintedEffect = (s: CSSStyleDeclaration) => paintedOutline(s) || paintedShadow(s);
   const paintedBox = (el: Element) => {
     const s = getComputedStyle(el);
     return paintedFill(el, s) || (["Top", "Right", "Bottom", "Left"] as const).some((side) => paintedSide(s, side)) || paintedEffect(s);
@@ -187,7 +200,7 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     const sx = html.offsetWidth ? rect.width / html.offsetWidth : 1;
     const sy = html.offsetHeight ? rect.height / html.offsetHeight : 1;
     const length = (value: string, dimension: number, scale: number) => value.endsWith("%") ? (parseFloat(value) / 100) * dimension : (parseFloat(value) || 0) * scale;
-    const shadowOnly = s.boxShadow !== "none" && !paintedFill(el, s) && !paintedOutline(s) &&
+    const shadowOnly = paintedShadow(s) && !paintedFill(el, s) && !paintedOutline(s) &&
       !(["Top", "Right", "Bottom", "Left"] as const).some((side) => paintedSide(s, side)) && !el.matches("img, video, canvas");
     const corners = names.map(({ name, key, property, shape }) => {
       const token = `--sq-${key}`;
@@ -312,7 +325,7 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     const own = getComputedStyle(inner.el!);
     const horizontalSide = index === 0 || index === 3 ? "Left" : "Right";
     const verticalSide = index < 2 ? "Top" : "Bottom";
-    const shadowCovered = own.boxShadow === "none" || (
+    const shadowCovered = !paintedShadow(own) || (
       !/\binset\b/.test(own.boxShadow) && own.backgroundImage === "none" &&
       rgba(own.backgroundColor)[3] === 255 && Number(own.opacity) === 1
     );
