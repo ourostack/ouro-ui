@@ -229,7 +229,7 @@ test("the install test and the heavy tier run for every risky path, and skip onl
 });
 
 test("every file under scripts/, test/ and .github/ is scoped to the tiers it reaches or explicitly runs everything", () => {
-  const files = spawnSync("git", ["ls-files", "-z", "scripts", "test", ".github"], { cwd: root, encoding: "utf8" }).stdout.split("\0").filter(Boolean);
+  const files = spawnSync("git", ["ls-files", "-z", "scripts", "test", ".github", "evidence"], { cwd: root, encoding: "utf8" }).stdout.split("\0").filter(Boolean);
   assert.ok(files.length > 100);
   assert.deepEqual(files.filter((path) => !classify(path)), [], "put each new file in scoped or runsAll in scripts/ci-paths.mjs");
   for (const rule of scoped) assert.ok(files.some((path) => rule.pattern.test(path)), `${rule.pattern} matches no file`);

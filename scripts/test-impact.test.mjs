@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { classify } from "./ci-paths.mjs";
 import { storyFileSelected } from "../test/story-selection.ts";
 import { conformanceShards, decideReducedRun, e2eArgs, runBrowserShard, storyFolders, testImpact, vitestArgs } from "./test-impact.mjs";
 import { treeFiles } from "./tree.mjs";
@@ -380,4 +382,33 @@ test("in this repository, a reduced run checks conformance on one shard for a fe
   const button = testImpact([`${components}/button/button.tsx`]);
   assert.equal(button.full, false);
   assert.equal(conformanceShards(button.rendered), "[1,2,3]");
+});
+
+test("a test file that renders no story and that no other file imports, and the evidence folder, keep a pull request a reduced run", () => {
+  for (const path of ["test/field-contract.test.tsx", "test/check-known.test.ts", "test/stock-theme.test.tsx", "evidence/4351-scroll-publication.json"]) {
+    const impact = testImpact([path]);
+    assert.equal(impact.full, false, path);
+    assert.deepEqual(impact.components, [], path);
+  }
+});
+
+test("a test file that renders the stories, or that another file imports, still runs everything", () => {
+  for (const path of ["test/stories.test.tsx", "test/controls.test.tsx", "test/mount-reads.test.tsx", "test/check-story.ts", "test/themes/nova-dark.test.ts", "test/conformance/rtl.test.tsx"]) {
+    assert.equal(testImpact([path]).full, true, path);
+  }
+});
+
+test("no test file a rule narrows renders a story or is imported by another file, so its change cannot reach a dependent", () => {
+  const tracked = spawnSync("git", ["ls-files"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout.split("\n").filter(Boolean);
+  const narrowed = tracked.filter((path) => /^test\/[^/]+\.test\.tsx?$/.test(path) && classify(path)?.scope === "scoped");
+  assert.ok(narrowed.length > 20);
+  const readable = tracked.filter((path) => /\.(tsx?|mts|mjs|json|ya?ml)$/.test(path) && !path.startsWith("docs/"));
+  const harness = /story-selection|\/slice|ouroStories|renderStory|import\.meta\.glob|control-suite|theme-fixtures|check-story|check-sweep|\/stories["']/;
+  const sources = new Map(readable.map((path) => [path, readFileSync(join(root, path), "utf8")]));
+  for (const path of narrowed) {
+    assert.equal(harness.test(sources.get(path)), false, `${path} renders the stories: leave it out of the narrowed rule in scripts/ci-paths.mjs`);
+    const stem = path.replace(/^test\//, "").replace(/\.tsx?$/, "");
+    const importers = [...sources].filter(([other, text]) => other !== path && text.includes(`${stem}"`) && /import|from|require/.test(text)).map(([other]) => other);
+    assert.deepEqual(importers, [], `${path} is imported: leave it out of the narrowed rule in scripts/ci-paths.mjs`);
+  }
 });
