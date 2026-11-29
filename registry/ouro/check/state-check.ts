@@ -81,7 +81,9 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     for (const character of JSON.stringify([...route, state, keyOf(target)])) {
       hash = Math.imul(hash ^ character.codePointAt(0)!, 0x01000193) >>> 0;
     }
-    return hash % partition.count === partition.index;
+    hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
+    hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
+    return ((hash ^ (hash >>> 16)) >>> 0) % partition.count === partition.index;
   };
   const replacement = (target: StateTarget, state: StateKind, before: readonly StateTarget[], after: readonly StateTarget[]) => {
     const same = (candidate: StateTarget) => (target.identity ?? target.element) === (candidate.identity ?? candidate.element) &&
