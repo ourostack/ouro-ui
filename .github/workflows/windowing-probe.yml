@@ -131,10 +131,10 @@ jobs:
       env:
         OURO_SYSTEM_PACKAGES: image
     strategy:
-      max-parallel: 4
+      max-parallel: 8
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -150,7 +150,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           HEADROOM_CHANGED: test/stories.test.tsx
-        run: time pnpm exec vitest run test/stories.test.tsx --project ouro-chromium --shard="$SHARD/4" -t 'passes Ouro check' --reporter=json --outputFile=sweep-result.json
+        run: time pnpm exec vitest run test/stories.test.tsx --project ouro-chromium --shard="$SHARD/16" -t 'passes Ouro check' --reporter=json --outputFile=sweep-result.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -222,10 +222,10 @@ jobs:
         OURO_SYSTEM_PACKAGES: image
         OURO_THEMES: "1"
     strategy:
-      max-parallel: 6
+      max-parallel: 8
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -240,7 +240,7 @@ jobs:
         shell: bash
         env:
           SHARD: ${{ matrix.shard }}
-        run: time pnpm exec vitest run test/themes/nova-check.test.tsx --project themes --shard="$SHARD/6" -t 'passes Ouro check' --reporter=json --outputFile=nova-result.json
+        run: time pnpm exec vitest run test/themes/nova-check.test.tsx --project themes --shard="$SHARD/16" -t 'passes Ouro check' --reporter=json --outputFile=nova-result.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
