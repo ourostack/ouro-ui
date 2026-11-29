@@ -26,7 +26,7 @@ node registry/ouro/check/check.ts merge "${outputs[@]}" \
   --config .tmp/agent-change-fixture-states.json --out .tmp/hosted-agent-change-merged
 node <<'NODE'
 const report = require("./.tmp/hosted-agent-change-merged/report.json");
-if (report.scanned.pages !== 8 || report.scanned.visits !== 32 || report.scanned.ready !== 32) {
+if (report.scanned.pages !== 10 || report.scanned.visits !== 40 || report.scanned.ready !== 40) {
   throw new Error(`Incomplete state sweep: ${JSON.stringify(report.scanned)}`);
 }
 console.log(`Complete state sweep: ${report.scanned.pages} states, ${report.scanned.visits} visits, ${report.scanned.rules} rules.`);

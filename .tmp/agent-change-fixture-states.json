@@ -46,6 +46,11 @@
       "dismissed": [
         "role=button[name=\"Replay change\"]",
         "role=button[name=\"Dismiss\"]"
+      ],
+      "closed": [
+        "role=button[name=\"Replay change\"]",
+        "role=button[name=\"Dismiss\"]",
+        "role=button[name=\"Close\"]"
       ]
     },
     "/?story=changed": {
@@ -57,8 +62,12 @@
       ]
     },
     "/?story=journey&auto=1": {
-      "returned": [
+      "dismissed": [
         "role=button[name=\"Dismiss\"]"
+      ],
+      "returned": [
+        "role=button[name=\"Dismiss\"]",
+        "role=button[name=\"Close\"]"
       ]
     }
   }

@@ -64,6 +64,10 @@ try {
   await writeFile(`${out}/journey-motion.json`, `${JSON.stringify(trace, null, 2)}\n`);
   await page.waitForTimeout(900);
   await pane.getByRole("button", { name: "Dismiss" }).click();
+  await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
+  await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "switch");
+  await page.waitForTimeout(600);
+  await pane.getByRole("button", { name: "Close" }).click();
   await page.getByText("Task alerts are on.").waitFor();
   await page.waitForFunction(() => document.activeElement?.getAttribute("placeholder") === "Ask your agent");
   await page.waitForTimeout(600);

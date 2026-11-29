@@ -66,28 +66,28 @@ export function Journey() {
         <section aria-label="Agent settings" className="overflow-hidden rounded-ouro-xl border border-border bg-background">
           <div className="flex items-center justify-between gap-3 px-4 pt-4">
             <Heading level={2}>Agent settings</Heading>
-            {change === null && <Button variant="plain" size="sm" onClick={() => {
-              setOpen(false);
-              requestAnimationFrame(() => message.current?.focus());
-            }}>Close</Button>}
-          </div>
-          <div className="p-4">
-            <AgentChange change={change} onDismiss={() => {
+            <Button variant="plain" size="sm" onClick={() => {
               setChange(null);
               setOpen(false);
               setReported(true);
               requestAnimationFrame(() => message.current?.focus());
-            }}>
-              <div data-testid="settings-scroll" className="max-h-64 overflow-y-auto rounded-ouro-lg bg-muted pb-2 [&_[data-slot=field-description]]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] md:max-h-none md:bg-transparent md:pb-3" style={{ paddingInline: "0.75rem", paddingBlockStart: "0.5rem", scrollPaddingBlockStart: "0.5rem", scrollPaddingBlockEnd: "0.5rem", scrollSnapType: "y mandatory", scrollbarGutter: "stable" }}>
+            }}>Close</Button>
+          </div>
+          <div className="p-4">
+            <AgentChange change={change} onDismiss={() => setChange(null)}>
+              <div data-testid="settings-scroll" className="max-h-[min(21rem,60vh)] overflow-y-auto rounded-ouro-lg bg-muted pb-2 [&_[data-slot=field-description]]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] md:max-h-none md:bg-transparent md:pb-3" style={{ paddingInline: "0.75rem", paddingBlockStart: "0.5rem", scrollPaddingBlockStart: "0.5rem", scrollPaddingBlockEnd: "0.5rem", scrollSnapType: "y mandatory", scrollbarGutter: "stable" }}>
                 <div className="grid md:gap-4">
-                  <div className="grid min-h-20 content-center border-b border-border/60 px-2 md:min-h-0 md:pb-3" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Suggestions" description="Suggest next steps." defaultChecked /></div>
-                  <div className="grid min-h-20 content-center border-b border-border/60 px-2 md:min-h-0 md:pb-3" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Saved context" description="Remember useful details." defaultChecked /></div>
-                  <div className="grid min-h-20 content-center border-b border-border/60 px-2 md:min-h-0 md:pb-3" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Search" description="Include conversations in search." defaultChecked /></div>
+                  <div className="grid min-h-20 content-center px-2 md:min-h-0" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Suggestions" description="Suggest next steps." defaultChecked /></div>
+                  <div className="grid min-h-20 content-center px-2 md:min-h-0" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Saved context" description="Remember useful details." defaultChecked /></div>
+                  <div className="grid min-h-20 content-center px-2 md:min-h-0" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Search" description="Include conversations in search." defaultChecked /></div>
+                  <div className="grid min-h-20 content-center px-2 md:min-h-0" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Activity" description="Show recent activity." defaultChecked /></div>
                   <div className="grid min-h-20 content-center md:min-h-0" style={{ scrollSnapAlign: "start" }}>
                     <AgentChangeTarget name="task-alerts" before={false} after={enabled} className="px-2 py-1">
                       {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify me when a task finishes." checked={value} onCheckedChange={setEnabled} />}
                     </AgentChangeTarget>
                   </div>
+                  <div className="grid min-h-20 content-center px-2 md:min-h-0" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Sounds" description="Play a sound for alerts." defaultChecked /></div>
+                  <div className="grid min-h-20 content-center px-2 md:min-h-0" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Weekly summary" description="Summarize the week's activity." defaultChecked /></div>
                 </div>
               </div>
             </AgentChange>

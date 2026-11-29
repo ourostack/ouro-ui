@@ -32,17 +32,22 @@ try {
     });
     await demo.screenshot({ path: `${output}/${name}-changed.png` });
     await demo.getByRole("button", { name: "Dismiss" }).click();
-    await demo.getByText("Task alerts are on.").waitFor();
-    const message = await demo.getByRole("textbox", { name: "Message" }).elementHandle();
-    await page.waitForFunction((element) => element === document.activeElement, message);
+    await setting.and(page.locator('[aria-checked="true"]')).waitFor();
+    assert.equal(await demo.getByRole("button", { name: "Dismiss" }).count(), 0);
+    const control = await setting.elementHandle();
+    await page.waitForFunction((element) => element === document.activeElement, control);
     await demo.screenshot({ path: `${output}/${name}-dismissed.png` });
     await demo.getByRole("button", { name: "Replay change" }).click();
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
     await demo.getByRole("button", { name: "Undo" }).click();
-    await demo.getByText("You undid the change. Task alerts are off.").waitFor();
-    await page.waitForFunction((element) => element === document.activeElement, message);
+    await setting.and(page.locator('[aria-checked="false"]')).waitFor();
+    await page.waitForFunction((element) => element === document.activeElement, control);
     await demo.screenshot({ path: `${output}/${name}-undone.png` });
-    console.log(`${name}: page rendered the change, Dismiss preserved it, Undo reversed it, and focus returned`);
+    await demo.getByRole("button", { name: "Close" }).click();
+    await demo.getByText("Task alerts are off.").waitFor();
+    const message = await demo.getByRole("textbox", { name: "Message" }).elementHandle();
+    await page.waitForFunction((element) => element === document.activeElement, message);
+    console.log(`${name}: page rendered the change, Dismiss preserved it, Undo reversed it, and Close returned focus`);
     await context.close();
   }
 } finally {
