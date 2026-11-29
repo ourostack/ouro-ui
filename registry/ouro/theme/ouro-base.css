@@ -506,7 +506,7 @@
 }
 
 @utility ouro-act {
-  min-height: calc(var(--ouro-ma-h, var(--spacing) * 9) + var(--spacing) * 2 + var(--ouro-ma-b, 0px));
+  min-height: calc(max(var(--ouro-ma-h, var(--spacing) * 9), var(--ouro-size-6)) + 2 * max(var(--spacing), 4px) + var(--ouro-ma-b, 0px));
 }
 
 /* The fade a row that scrolls sideways draws over its cut-off end, in a left-to-right page (FamilyBar's row). An
