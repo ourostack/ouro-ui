@@ -658,6 +658,24 @@ i</span>
     expect(clearance().filter(pair)).not.toEqual([]);
   });
 
+  it("only hides the part of text covered by a sticky child's opaque backing", () => {
+    const page = render(`
+      <div style="position:relative;width:200px;height:100px">
+        <div style="position:sticky;top:0;z-index:1">
+          <div style="width:160px;height:30px;background:white">
+            <span id="sticky-label" style="position:absolute;top:5px;left:8px;font:20px/20px sans-serif">Navbar</span>
+          </div>
+        </div>
+        <div id="under-heading" style="position:absolute;left:8px;top:18px;font:20px/20px sans-serif">Heading</div>
+      </div>`);
+    const pair = ({ element }: { element: string }) => /sticky-label/.test(element) && /under-heading/.test(element);
+    expect(findOverlaps({ currentOnly: true }).filter(pair)).toEqual([]);
+    expect(clearance().filter(pair)).toEqual([]);
+    page.querySelector<HTMLElement>("#sticky-label")!.style.top = "20px";
+    expect(findOverlaps({ currentOnly: true }).filter(pair)).not.toEqual([]);
+    expect(clearance().filter(pair)).not.toEqual([]);
+  });
+
   it("measures text ink between separate lines rather than treating their touching line boxes as paint", () => {
     render(`
       <div style="display:flex;flex-direction:column;font:16px/16px sans-serif">
