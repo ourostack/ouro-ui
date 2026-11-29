@@ -16,30 +16,38 @@ for (const [name, engine] of [["chromium", chromium], ["webkit", webkit]]) {
                 scroll-padding-block-end: 24px; }
               #receipt { height: 44px; position: sticky; top: 0; background: white; z-index: 1 }
               .row { height: ${pitch - 16}px; margin-bottom: 16px; scroll-snap-align: start }
-              #target { height: 48px; outline: 8px solid red }
+              #target { position: relative; height: 48px; outline: 8px solid red }
+              #anchor { position: absolute; inset: 0 }
               #tail { height: 160px }
             </style>
             <div id="scroller">
               ${sticky ? '<div id="receipt">Receipt</div>' : ""}
               <div class="row">One</div><div class="row">Two</div>
-              <div class="row"><div id="target">Changed setting</div></div>
+              <div class="row"><div id="target"><div id="anchor"></div>Changed setting</div></div>
               <div class="row">Four</div><div id="tail"></div>
             </div>
           `);
           const result = await page.evaluate(async ({ snapMode, paddingMode }) => {
             const scroller = document.querySelector("#scroller");
             const target = document.querySelector("#target");
+            const anchor = document.querySelector("#anchor");
             const receipt = document.querySelector("#receipt");
             const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             target.style.scrollMarginBlockStart = `${(receipt?.offsetHeight ?? 0) + 8}px`;
             target.style.scrollMarginBlockEnd = "8px";
-            if (snapMode !== "original") target.style.scrollSnapAlign = "center none";
+            if (snapMode !== "original") {
+              anchor.style.scrollSnapAlign = "center none";
+              anchor.style.scrollMarginBlockStart = target.style.scrollMarginBlockStart;
+              anchor.style.scrollMarginBlockEnd = target.style.scrollMarginBlockEnd;
+            }
             if (paddingMode !== "original") scroller.style.scrollPaddingBlockStart = `${Math.max(parseFloat(getComputedStyle(scroller).scrollPaddingBlockStart), (receipt?.offsetHeight ?? 0) + 8)}px`;
             target.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
             if (snapMode !== "held") {
               target.style.scrollMarginBlockStart = "";
               target.style.scrollMarginBlockEnd = "";
-              target.style.scrollSnapAlign = "";
+              anchor.style.scrollSnapAlign = "";
+              anchor.style.scrollMarginBlockStart = "";
+              anchor.style.scrollMarginBlockEnd = "";
             }
             await frame();
             const viewport = scroller.getBoundingClientRect();
