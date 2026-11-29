@@ -303,6 +303,16 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           const image = a.kind === "image" ? a : b.kind === "image" ? b : null;
           const other = image === a ? b : a;
           if (image && other.kind !== "image" && backed(other, image)) continue;
+          if (a.kind === "image" && b.kind === "image") {
+            const presence = a.el.closest("[data-ouro-avatar-presence]") ?? b.el.closest("[data-ouro-avatar-presence]");
+            const picture = presence?.contains(a.el) ? b.el : a.el;
+            const surface = picture.closest("[data-ouro-avatar-surface][data-ouro-bite]");
+            const avatar = surface?.closest('[data-ouro="avatar"]');
+            if (presence && avatar && presence.closest('[data-ouro="avatar"]') === avatar) {
+              const style = getComputedStyle(surface!);
+              if (style.clipPath !== "none" || style.maskImage !== "none") continue;
+            }
+          }
           const detail = x > 0 && h > 0
             ? `paint overlaps by ${Math.round(Math.min(x, h) * 10) / 10}px; move the elements apart and leave at least ${Math.round(minimum * 10) / 10}px`
             : `${Math.round(gap * 10) / 10}px apart; leave at least ${Math.round(minimum * 10) / 10}px, the theme's smallest spacing step`;

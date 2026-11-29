@@ -255,6 +255,27 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("keeps a presence mark on its clipped avatar picture without hiding neighboring pictures", () => {
+    render(`
+      <div data-ouro="avatar" style="position:relative;width:60px;height:60px">
+        <span data-ouro-avatar-surface data-ouro-bite style="position:absolute;inset:0;clip-path:circle(40%)">
+          <img id="avatar-photo" alt="" style="width:60px;height:60px">
+        </span>
+        <span data-ouro-avatar-presence style="position:absolute;right:0;bottom:0">
+          <svg id="avatar-presence" width="20" height="20"></svg>
+        </span>
+      </div>
+      <div style="position:relative;width:60px;height:60px">
+        <img id="other-photo" alt="" style="position:absolute;width:60px;height:60px">
+        <svg id="other-mark" style="position:absolute;right:0;bottom:0" width="20" height="20"></svg>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter((issue) => /avatar-photo.*avatar-presence/.test(issue.element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/other-photo.*other-mark/), detail: expect.stringMatching(/overlaps/) }),
+    ]));
+  });
+
   it.each([
     ["shadow", "box-shadow:0 0 0 4px blue", ""],
     ["pseudo-element", "", '<style>.pseudo-ring:focus-visible::after{content:"";position:absolute;inset:-4px;border:2px solid blue;pointer-events:none}</style>'],
@@ -378,7 +399,7 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
-  it("visits rows, images and controls without treating an Avatar's decorative slices as rows", () => {
+  it("visits rows and focusable controls, including photo rows with hover handlers", () => {
     render(`
       <div id="photo-row" style="display:flex">
         <span id="photo" role="img" aria-label="Group" style="display:inline-flex;width:80px;height:40px">
@@ -389,14 +410,26 @@ describe("Ouro check clearance", () => {
           <div id="nested-row" role="row" style="width:40px;height:40px"></div>
           <button id="photo-control">Action</button>
         </span>
+        <span id="focusable-image" role="img" aria-label="Focusable" tabindex="0" style="display:inline-block;width:40px;height:40px"></span>
       </div>`);
     const targets = markStateTargets();
     expect(targets.some(({ element, row }) => row && element.includes("#photo-row"))).toBe(true);
     expect(targets.some(({ element, row }) => row && element.includes("span#photo "))).toBe(true);
+    expect(targets.some(({ element, focus }) => focus && element.includes("#focusable-image"))).toBe(true);
     expect(targets.some(({ element, focus }) => focus && element.includes("#photo-control"))).toBe(true);
     expect(targets.some(({ element, row }) => row && element.includes("#photo-slice"))).toBe(true);
     expect(targets.filter(({ element, row }) => row && element.includes("#avatar-slice"))).toEqual([]);
     expect(targets.some(({ element, row }) => row && element.includes("#nested-row"))).toBe(true);
+  });
+
+  it("checks an avatar whose hover handler reveals content", async () => {
+    const page = render('<span data-ouro="avatar" id="hover-avatar" role="img" style="display:inline-block;width:80px;height:40px"></span>');
+    page.querySelector("#hover-avatar")!.addEventListener("mouseenter", (event) => {
+      (event.currentTarget as HTMLElement).insertAdjacentHTML("beforeend", '<span style="display:block">Revealed</span>');
+    });
+    const target = markStateTargets().find(({ element }) => element.includes("#hover-avatar"));
+    expect(target).toBeDefined();
+    expect((await changesOnHover(target!.ref)).revealed).toBe(true);
   });
 
   it("rechecks a hover handler that changes a form value without changing the DOM", async () => {
