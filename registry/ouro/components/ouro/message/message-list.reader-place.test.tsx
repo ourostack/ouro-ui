@@ -121,8 +121,11 @@ it("keeps the reader's place across a band change with time dividers", async () 
   await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
   scroller.scrollTop -= 4000;
   const chosen = scroller.scrollTop;
-  moveDuringBandChange(chosen);
-  expect(scroller.scrollTop).toBe(chosen);
+  const writes = vi.spyOn(scroller, "scrollTop", "set");
+  const moved = moveDuringBandChange(chosen);
+  expect(moved.top).toBe(chosen - 500);
+  // The next window sync may move the scroll again to correct estimated row heights.
+  expect(writes.mock.calls.slice(0, 2)).toEqual([[moved.top], [chosen]]);
   const view = scroller.getBoundingClientRect();
   const dividers = [...scroller.querySelectorAll<HTMLElement>("[data-slot=message-list-divider]")];
   expect(dividers.some((divider) => {
