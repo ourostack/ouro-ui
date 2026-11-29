@@ -1429,6 +1429,8 @@ i</span>
       </div>`);
     const pair = (issue: { element: string }) => /offscreen-avatar-surface.*offscreen-avatar-presence|offscreen-avatar-presence.*offscreen-avatar-surface/.test(issue.element);
     expect(clearance().filter(pair)).toEqual([]);
+    page.querySelector<HTMLElement>('[data-ouro="avatar"]')!.style.transform = "translate(12px, -6px) rotate(21deg) scale(1.2, 0.8)";
+    expect(clearance().filter(pair)).toEqual([]);
     page.querySelector<HTMLElement>("#offscreen-avatar-surface")!.style.clipPath = "inset(0)";
     expect(clearance().filter(pair)).toEqual(expect.arrayContaining([
       expect.objectContaining({ detail: expect.stringMatching(/overlaps/) }),
