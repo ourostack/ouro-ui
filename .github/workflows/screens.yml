@@ -87,7 +87,7 @@ jobs:
       - run: mkdir -p .tmp/agent-change-probe-logs
       - run: pnpm i --frozen-lockfile 2>&1 | tee .tmp/agent-change-probe-logs/screen-install.log
       - run: pnpm site:build 2>&1 | tee .tmp/agent-change-probe-logs/screen-build.log
-      - run: pnpm exec playwright test --config .tmp/agent-change-site.playwright.config.ts site/e2e/demos.spec.ts --grep "the AgentChange demo leaves" --workers=1 2>&1 | tee .tmp/agent-change-probe-logs/site-demo-test.log
+      - run: pnpm exec playwright test --config .tmp/agent-change-site.playwright.config.ts site/e2e/demos.spec.ts --grep "the AgentChange demo (leaves|keeps)" --workers=1 2>&1 | tee .tmp/agent-change-probe-logs/site-demo-test.log
       - run: pnpm exec vite build --config .tmp/agent-change-fixture/vite.config.ts 2>&1 | tee .tmp/agent-change-probe-logs/screen-fixture.log
       - if: ${{ !inputs.capture_only }}
         run: bash .tmp/agent-change-hosted-check.sh 2>&1 | tee .tmp/agent-change-probe-logs/screen-states.log
