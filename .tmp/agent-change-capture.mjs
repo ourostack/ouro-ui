@@ -5,7 +5,7 @@ import { chromium } from "playwright";
 const out = process.env.AGENT_CHANGE_PROOF_OUT ?? ".tmp/agent-change-proof";
 await mkdir(out, { recursive: true });
 const measurements = [];
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, ignoreDefaultArgs: ["--hide-scrollbars"] });
 
 async function capture(page, element, path) {
   const box = await element.boundingBox();

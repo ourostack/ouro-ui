@@ -3,7 +3,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
 const out = ".tmp/agent-change-proof";
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, ignoreDefaultArgs: ["--hide-scrollbars"] });
 const context = await browser.newContext({
   viewport: { width: 390, height: 844 },
   deviceScaleFactor: 2,

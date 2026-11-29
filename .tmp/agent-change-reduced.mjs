@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
 const out = ".tmp/agent-change-proof";
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, ignoreDefaultArgs: ["--hide-scrollbars"] });
 const results = [];
 
 try {
@@ -64,7 +64,7 @@ try {
     assert.equal(result.firstValue, "true", JSON.stringify(result));
     assert.equal(result.scrollBehavior, "instant", JSON.stringify(result));
     assert.ok(result.thumbTransitionDuration.split(",").every((duration) => parseFloat(duration) === 0), JSON.stringify(result));
-    assert.deepEqual(result.highlightTransition.split(",").map((property) => property.trim()), ["background-color", "opacity"], JSON.stringify(result));
+    assert.deepEqual(result.highlightTransition.split(",").map((property) => property.trim()), ["background-color", "outline-color", "opacity"], JSON.stringify(result));
     assert.ok(result.highlightTransitionDuration.split(",").every((duration) => parseFloat(duration) > 0 && parseFloat(duration) <= 0.15), JSON.stringify(result));
     assert.ok(result.highlightTransitionDelay.split(",").every((delay) => parseFloat(delay) === 0), JSON.stringify(result));
     assert.equal(result.focusStayed, true, JSON.stringify(result));
