@@ -13,7 +13,7 @@ test.describe("on a phone", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   });
 
-  test("the AgentChange demo leaves visible settings clear of the scroll edges after replay", async ({ page }) => {
+  test("the AgentChange demo leaves visible settings clear of the scroll edges after replay and Dismiss", async ({ page }) => {
     await page.goto("docs/agent-change/");
     const demo = page.locator("[data-site-demo]");
     await expect(demo).toHaveAttribute("data-site-demo-ready", "");
@@ -23,7 +23,7 @@ test.describe("on a phone", () => {
     await expect.poll(() => highlight.evaluate((element) => getComputedStyle(element).opacity)).toBe("0");
 
     const scroller = demo.getByRole("region", { name: "Settings options" });
-    await expect.poll(() => scroller.evaluate((element) => {
+    const clippedRows = () => scroller.evaluate((element) => {
       const bounds = element.getBoundingClientRect();
       const top = bounds.top + element.clientTop;
       const bottom = top + element.clientHeight;
@@ -37,6 +37,10 @@ test.describe("on a phone", () => {
           bottomInset: Math.round(bottom - rect.bottom),
         }];
       });
-    })).toEqual([]);
+    });
+    await expect.poll(clippedRows).toEqual([]);
+    await demo.getByRole("button", { name: "Dismiss" }).tap();
+    await expect(demo.getByRole("switch", { name: "Task alerts" })).toBeChecked();
+    await expect.poll(clippedRows).toEqual([]);
   });
 });
