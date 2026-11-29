@@ -152,6 +152,13 @@ describe("Card", () => {
     expect(getComputedStyle(backdrop).overflow).toBe("clip");
   });
 
+  it("follows an outlined card's own corner on its backdrop, even when the app changes the radius", async () => {
+    const { card } = await render(<Card size="sm" title="Cover" backdrop={<img src={pixel} alt="" />} style={{ borderRadius: 37 }} />);
+    const backdrop = card.querySelector<HTMLElement>("[data-card-backdrop]")!;
+    expect(getComputedStyle(card).borderTopLeftRadius).toBe("37px");
+    expect(getComputedStyle(backdrop).borderTopLeftRadius).toBe(getComputedStyle(card).borderTopLeftRadius);
+  });
+
   it("tints a linked backdrop card on hover inside the picture's clip, not as a square over its corners", async () => {
     const { card } = await render(<Card href="/recipes/1" title="Ribs" backdrop={<img src={pixel} alt="" />} className="min-h-40" />);
     const backdrop = card.querySelector<HTMLElement>("[data-card-backdrop]")!;
@@ -340,6 +347,17 @@ describe("Card", () => {
     expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
     const body = page.getByText("Two passkeys").element();
     expect(body.getBoundingClientRect().left).toBe(card.getBoundingClientRect().left);
+  });
+
+  it("resets a plain card header's padding over an app's base styles", async () => {
+    const style = document.createElement("style");
+    style.textContent = '@layer base { [data-card-padding-probe] [data-slot="card-header"] { padding-inline: 29px; } }';
+    document.head.append(style);
+    mounted.push(style);
+    const { card } = await render(<Card variant="plain" title="Passkeys" data-card-padding-probe="" />);
+    const header = card.querySelector<HTMLElement>('[data-slot="card-header"]')!;
+    expect(getComputedStyle(header).paddingLeft).toBe("0px");
+    expect(header.getBoundingClientRect().left).toBe(card.getBoundingClientRect().left);
   });
 
   it.each(["sm", "md"] as const)("drops the action under the title below %s with stackBelow", async (breakpoint) => {
