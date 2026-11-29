@@ -76,21 +76,17 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
             const setting = demo.getByRole("switch", { name: "Task alerts" });
             await setting.and(page.locator('[aria-checked="true"]')).waitFor();
             await demo.getByText(/^Task alerts on/).waitFor();
-            await page.waitForFunction(() => {
-              const highlight = document.querySelector('[data-ouro-part="highlight"]');
-              return highlight && getComputedStyle(highlight).opacity === "0";
-            });
             const scroller = page.getByTestId("settings-scroll");
             const after = await geometry(scroller);
-            if (engine === "chromium" && [390, 1280].includes(width)) {
-              await demo.getByRole("region", { name: "Agent settings" }).screenshot({ path: `.tmp/agent-change-geometry-captures/${width}-${name}-active.png` });
-            }
             const dismiss = demo.getByRole("button", { name: "Dismiss" });
             for (let count = 0; count < 12 && !(await dismiss.evaluate((element) => document.activeElement === element)); count++) {
               await pressTab(page);
             }
             const keyboard = await geometry(scroller);
             const dismissFocused = await dismiss.evaluate((element) => document.activeElement === element);
+            if (engine === "chromium" && [390, 1280].includes(width)) {
+              await demo.getByRole("region", { name: "Agent settings" }).screenshot({ path: `.tmp/agent-change-geometry-captures/${width}-${name}-active.png` });
+            }
             await demo.getByRole("button", { name: "Undo" }).click();
             await setting.and(page.locator('[aria-checked="false"]')).waitFor();
             const undo = await geometry(scroller);
