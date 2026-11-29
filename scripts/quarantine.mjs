@@ -26,9 +26,11 @@
 //       fails when an entry lacks its test (project, file, title), its issue URL, its owner or
 //       its expiry (an ISO 8601 date-time)
 //   node scripts/quarantine.mjs retry [--also <check>]... <run id>...
-//       after scripts/required-ci.sh (or CI's own run) failed on these runs: exits 0 once it has
-//       started the retry (the caller then waits for it and judges again), 1 when nothing may be
-//       retried. Needs gh with GH_TOKEN and GITHUB_REPOSITORY.
+//       after scripts/required-ci.sh (or CI's own run) failed on these runs: starts the retry when
+//       one is allowed, and otherwise says why not. Exits 0 either way, since not retrying a real
+//       failure is the right answer (the caller judges the runs again); 1 only when the retry
+//       itself breaks (a bad quarantine file, a rerun GitHub refused). Needs gh with GH_TOKEN and
+//       GITHUB_REPOSITORY.
 //   node scripts/quarantine.mjs plan [--also <check>]... <run id>...
 //       says what retry would do for these runs, and does nothing
 //   node scripts/quarantine.mjs judge <run id> <job id>...
@@ -296,13 +298,14 @@ function makeExplainer(entries, { pullRetry = false } = {}) {
  * lists each quarantined failure as `{ entry, test, run, job, url }`.
  */
 export function retryPlan({ runs, contexts, entries }) {
-  const failing = contexts.filter((context) => !passes(context, runs.flatMap((run) => run.jobs.filter((job) => job.name === context).map((job) => job.conclusion))));
+  // A check no run has a job for comes from another workflow's run (conformance exemptions,
+  // release note), which is not given here: scripts/required-ci.sh judges it, not this.
+  const conclusions = (context) => runs.flatMap((run) => run.jobs.filter((job) => job.name === context).map((job) => job.conclusion));
+  const failing = contexts.filter((context) => conclusions(context).length > 0 && !passes(context, conclusions(context)));
   if (failing.length === 0) return { retry: false, problems: ["no check failed"], retried: [] };
   const { explain, problems, retried, pulls } = makeExplainer(entries, { pullRetry: true });
   for (const context of failing) {
-    const instances = runs.flatMap((run) => run.jobs.filter((job) => job.name === context && job.conclusion !== "success").map((job) => ({ run, job })));
-    if (instances.length === 0) problems.push(`${context} is not in the runs`);
-    for (const { run, job } of instances) explain(run, job, jobGraph(run.workflow));
+    for (const run of runs) for (const job of run.jobs) if (job.name === context && job.conclusion !== "success") explain(run, job, jobGraph(run.workflow));
   }
   for (const run of runs) {
     if (run.attempt > 1 && (retried.some((entry) => entry.run === run.id) || pulls.some((pull) => pull.run === run.id))) problems.push(`run ${run.id} is already on attempt ${run.attempt}: a quarantined test is retried only once (a failed image pull too)`);
@@ -420,7 +423,7 @@ async function retry(args, { dryRun = false } = {}) {
   const plan = retryPlan({ runs, contexts, entries });
   if (!plan.retry) {
     console.log(`Not retried: ${plan.problems.join("; ")}`);
-    return 1;
+    return 0;
   }
   if (dryRun) {
     for (const retried of plan.retried) console.log(`Would record: ${record(retried)}`);

@@ -1,18 +1,21 @@
 // A page's own Tailwind build scans only what the page can render. site/src/styles.css scans every
-// registry component and every site file, because the docs show them all. Two stylesheets leave
+// registry component and every site file, because the docs show them all. Three stylesheets leave
 // out, with `@source not`, what their pages never render, from the same import graph:
 //
 // - The voyage (site/src/voyage/voyage-tailwind.css) leaves out each registry component, each source
 //   file of a component it does render, and each part of the site the voyage's graph never reaches.
 // - The docs' shell (site/src/docs/shell.css), which every docs page links once, leaves out what
 //   the docs' entry and page modules never reach. A component's own page adds its demo's classes
-//   inline (site/scripts/docs-css.mts); the components index and the live demo page link styles.css.
+//   inline (site/scripts/docs-css.mts).
+// - The full docs build follows glob-loaded demos too, but leaves out unrelated site pages.
 //
-//   node site/scripts/page-css.mts           writes both generated lists
-//   node site/scripts/page-css.mts --check   fails when either is stale (site:build runs it)
+//   node site/scripts/page-css.mts           writes the generated lists
+//   node site/scripts/page-css.mts --check   fails when one is stale (site:build runs it)
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { ignoredFolders } from "../../scripts/tree.mjs";
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const site = join(repo, "site/src");
@@ -20,14 +23,49 @@ const components = join(repo, "registry/ouro/components/ouro");
 const registry = join(repo, "registry/ouro");
 const output = join(site, "voyage/voyage-sources.generated.css");
 const docsShellOutput = join(site, "docs/shell-sources.generated.css");
+const docsFullOutput = join(site, "docs/full-sources.generated.css");
 const docsEntries = ["entry-client.tsx", "pages/docs.tsx"].map((file) => join(site, file));
 
-/** Every module specifier a source file names: static imports, re-exports, side-effect imports and dynamic imports. */
-export function specifiers(source: string): string[] {
+/** Runtime imports and re-exports, including side-effect and dynamic imports. */
+export function specifiers(source: string, name = "source.tsx"): string[] {
   const found = new Set<string>();
-  for (const match of source.matchAll(/\b(?:import|export)\s+(?:type\s+)?(?:[^"';]*?\s+from\s+)?["']([^"']+)["']/g)) found.add(match[1]!);
-  for (const match of source.matchAll(/\bimport\(\s*["']([^"']+)["']\s*\)/g)) found.add(match[1]!);
+  const file = ts.createSourceFile(name, source, ts.ScriptTarget.Latest, true);
+  const visit = (node: ts.Node) => {
+    if (ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly && ts.isStringLiteralLike(node.moduleSpecifier)) {
+      found.add(node.moduleSpecifier.text);
+    } else if (ts.isExportDeclaration(node) && !node.isTypeOnly && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
+      found.add(node.moduleSpecifier.text);
+    } else if (ts.isImportEqualsDeclaration(node) && !node.isTypeOnly && ts.isExternalModuleReference(node.moduleReference) &&
+      node.moduleReference.expression && ts.isStringLiteralLike(node.moduleReference.expression)) {
+      found.add(node.moduleReference.expression.text);
+    } else if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
+      found.add(node.arguments[0].text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
   return [...found];
+}
+
+/** Paths named by Vite's glob imports, including typed and array forms. */
+export function globSpecifiers(source: string): string[] {
+  if (!source.includes("import.meta.glob")) return [];
+  const found: string[] = [];
+  const file = ts.createSourceFile("sources.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+      ts.isMetaProperty(node.expression.expression) && node.expression.expression.keywordToken === ts.SyntaxKind.ImportKeyword &&
+      node.expression.expression.name.text === "meta" && node.expression.name.text === "glob") {
+      const argument = node.arguments[0];
+      const paths = argument && ts.isArrayLiteralExpression(argument) ? argument.elements : argument ? [argument] : [];
+      if (paths.length === 0 || paths.some((path) => !ts.isStringLiteralLike(path))) throw new Error("CSS source globs must name literal paths.");
+      for (const path of paths) if (ts.isStringLiteralLike(path)) found.push(path.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
 }
 
 const EXTENSIONS = ["", ".tsx", ".ts", ".mts", "/index.tsx", "/index.ts"];
@@ -47,14 +85,38 @@ function resolveSpecifier(specifier: string, from: string): string | undefined {
 }
 
 const inside = (file: string, dir: string) => file === dir || file.startsWith(`${dir}/`);
-const children = (dir: string) => readdirSync(dir).sort().map((name) => join(dir, name));
+// A folder .gitignore ignores (a test's .tmp scratch) is never part of the source, so it cannot change the lists.
+const children = (dir: string) =>
+  readdirSync(dir)
+    .filter((name) => !ignoredFolders.has(name))
+    .sort()
+    .map((name) => join(dir, name));
+
+/** Files matched by a local, single-directory Vite glob; unsupported patterns fail rather than omit a demo. */
+function resolveGlob(specifier: string, from: string): string[] {
+  if (!specifier.includes("*")) {
+    const file = resolveSpecifier(specifier, from);
+    if (!file) throw new Error(`Cannot resolve ${specifier} from ${relative(repo, from)}.`);
+    return [file];
+  }
+  const path = specifier.startsWith("@/") ? join(repo, specifier.slice(2)) : resolve(dirname(from), specifier);
+  const directory = dirname(path);
+  const name = basename(path);
+  if (directory.includes("*") || name.includes("**") || /[?[\]{}]/.test(path)) {
+    throw new Error(`Unsupported CSS source glob ${specifier} in ${relative(repo, from)}.`);
+  }
+  const pattern = new RegExp(`^${name.split("*").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
+  const files = children(directory).filter((file) => pattern.test(basename(file)));
+  if (files.length === 0) throw new Error(`CSS source glob ${specifier} in ${relative(repo, from)} matches no files.`);
+  return files;
+}
 
 /**
  * Every file the voyage's module graph reaches, dynamic imports included: from the client entry
  * (which renders the page) and the page module, but not into the other pages' modules, which the
  * entry imports only to render those pages.
  */
-export function reachable(entries: string[], page: string): Set<string> {
+export function reachable(entries: string[], page: string, includeGlobs = false): Set<string> {
   const seen = new Set<string>();
   const pages = join(site, "pages");
   const visit = (file: string) => {
@@ -62,9 +124,16 @@ export function reachable(entries: string[], page: string): Set<string> {
     if (inside(file, pages) && file !== page) return;
     seen.add(file);
     if (!/\.(tsx?|mts)$/.test(file)) return;
-    for (const specifier of specifiers(readFileSync(file, "utf8"))) {
+    const source = readFileSync(file, "utf8");
+    for (const specifier of specifiers(source, file)) {
       const target = resolveSpecifier(specifier, file);
       if (target) visit(target);
+    }
+    if (includeGlobs) {
+      for (const glob of globSpecifiers(source)) {
+        if (glob.startsWith("!") || !/\.(tsx?|mts)$/.test(glob)) continue;
+        for (const target of resolveGlob(glob, file)) visit(target);
+      }
     }
   };
   for (const entry of entries) visit(entry);
@@ -93,8 +162,9 @@ export function unreached(files: Set<string>): string[] {
     else within(dir);
   }
   for (const dir of children(registry)) {
-    if (dir === components || !statSync(dir).isDirectory()) continue;
+    if (dir === dirname(components) || !statSync(dir).isDirectory()) continue;
     if (!reachedAny(dir)) left.push(dir);
+    else within(dir);
   }
   // The site, folder by folder: a folder the graph partly reaches is followed into.
   const walk = (dir: string) => {
@@ -135,10 +205,23 @@ export function generateDocsShell(): string {
   );
 }
 
+/** The full docs: every page and glob-loaded demo, without unrelated site sources. */
+export function generateDocsFull(): string {
+  return render(
+    unreached(reachable(docsEntries, docsEntries[1]!, true)),
+    docsFullOutput,
+    [
+      "Generated by site/scripts/page-css.mts from the docs' import graph and its glob-loaded demos. Do not edit.",
+      "What the full docs never render, so their Tailwind build (full.css) scans none of it.",
+    ],
+  );
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const outputs = [
     ["site/src/voyage/voyage-sources.generated.css", output, generate()],
     ["site/src/docs/shell-sources.generated.css", docsShellOutput, generateDocsShell()],
+    ["site/src/docs/full-sources.generated.css", docsFullOutput, generateDocsFull()],
   ] as const;
   if (process.argv.includes("--check")) {
     for (const [name, file, css] of outputs) {

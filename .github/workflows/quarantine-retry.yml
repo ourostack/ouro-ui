@@ -4,7 +4,10 @@ name: Quarantine retry
 # and when every failure is a quarantined test whose issue is open and not expired, it reruns the
 # failed jobs once and records the retry on the test's issue. A failure quarantine.mjs cannot wholly
 # explain (an unlisted test, a closed or expired entry, a failure beyond a named test, a second
-# failure on the same run) is left alone: it stays red, as a real failure should.
+# failure on the same run) is left alone: CI's run stays red, as a real failure should, and this one
+# ends green, saying why it did not retry, since that decision was right. It fails only when the
+# retry itself breaks. It checks out main, as workflow_run does by default, so every run is judged
+# by main's own script and quarantine list, never by an older copy on the branch the run built.
 on:
   workflow_run:
     workflows: [CI]
@@ -36,7 +39,6 @@ jobs:
             scripts/ci-budget.mjs
             scripts/run-jobs.mjs
             .github/quarantine.json
-          ref: ${{ github.event.workflow_run.head_sha }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24

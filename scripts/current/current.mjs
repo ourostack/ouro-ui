@@ -610,7 +610,16 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
   if (pr) {
     if (pr.title !== name || pr.body !== text) pr = await gh.patch(`repos/${repo}/pulls/${pr.number}`, { title: name, body: text });
   } else {
-    pr = await gh.post(`repos/${repo}/pulls`, { title: name, body: text, head: BRANCH, base });
+    try {
+      pr = await gh.post(`repos/${repo}/pulls`, { title: name, body: text, head: BRANCH, base });
+    } catch (error) {
+      // A request that GitHub answered with a server error may still have opened the pull request, and the retry then
+      // meets "already exists": that pull request is this run's own, so it is the one to carry on with.
+      if (error.status !== 422 || !/already exists/i.test(error.message)) throw error;
+      const found = await openPr(gh, repo, info.owner.login);
+      if (!found) throw error;
+      pr = found.title !== name || found.body !== text ? await gh.patch(`repos/${repo}/pulls/${found.number}`, { title: name, body: text }) : found;
+    }
   }
   if (review) {
     // A repository that asked for review after the pull request armed auto-merge has it turned off, so a person decides.

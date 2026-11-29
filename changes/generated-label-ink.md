@@ -1,0 +1,1 @@
+- Ouro check treats [painted generated labels](scripts/check/check.test.mts "verify:fileLine(scripts/check/check.test.mts, /off-centre-ink recognises painted pseudo-label words/)") as words, while still reporting displaced icons beside hidden labels or badges.

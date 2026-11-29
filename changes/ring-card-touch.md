@@ -1,0 +1,1 @@
+- Fix: [RingCard keeps inline replies clear of each call choice's full touch target on coarse pointers](registry/ouro/e2e/ouro/ring-card.spec.ts "verify:testExists(registry/ouro/e2e/ouro/ring-card.spec.ts::RingCard coarse pointers > keeps each call choice's full touch target separate from an inline reply)").

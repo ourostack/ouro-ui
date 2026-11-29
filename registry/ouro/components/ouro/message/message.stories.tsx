@@ -185,7 +185,7 @@ function ChatConversation({ bubble = "filled" }: { bubble?: MessageBubble }) {
   const actions = actionsFor(react, () => setReplying("Replying to Mara Quill"));
   return (
     <Surface>
-      <MessageList label="Chat with Mara Quill and Theo Brandt" style={{ height: 476 }}>
+      <MessageList label="Chat with Mara Quill and Theo Brandt" timeDividers={false} style={{ height: 476 }}>
         <Message variant="chat" bubble={bubble} role="assistant" name="Mara Quill" presence="available" presenceLabel="Available" time="9:41 AM" dateTime="2026-05-04T09:41" actions={actions} menu={menu}>
           Morning! The venue confirmed the long table for Friday.
         </Message>
@@ -244,7 +244,7 @@ export const Chat: Story = {
 export const ChatLeaving: Story = {
   render: () => (
     <Surface>
-      <MessageList label="Chat with Mara Quill" style={{ height: 160 }}>
+      <MessageList label="Chat with Mara Quill" timeDividers={false} style={{ height: 160 }}>
         <Message variant="chat" role="assistant" name="Mara Quill" time="9:41 AM" dateTime="2026-05-04T09:41" actions={actionsFor(() => {}, () => {})}>
           Morning! The venue confirmed the long table for Friday.
         </Message>
@@ -308,7 +308,7 @@ const repliers = [{ name: "Mara Quill" }, { name: "Theo Brandt" }, { name: "Priy
 function Channel({ children, label }: { children: ReactNode; label: string }) {
   return (
     <div style={{ background: "var(--background)", color: "var(--foreground)", border: "1px solid var(--border)", borderRadius: "calc(var(--radius) + 4px)", padding: "0 12px", maxWidth: 720 }}>
-      <MessageList label={label}>{children}</MessageList>
+      <MessageList label={label} timeDividers={false}>{children}</MessageList>
     </div>
   );
 }
@@ -555,7 +555,7 @@ function NotSentConversation() {
   const [state, setState] = useState<"failed" | "sent" | "deleted">("failed");
   return (
     <Surface>
-      <MessageList label="Chat with Mara Quill" style={{ height: 260 }}>
+      <MessageList label="Chat with Mara Quill" timeDividers={false} style={{ height: 260 }}>
         <Message variant="chat" role="assistant" name="Mara Quill" time="9:41 AM" dateTime="2026-05-04T09:41">
           Are you joining the design review?
         </Message>

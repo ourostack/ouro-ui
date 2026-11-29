@@ -69,7 +69,7 @@ const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}\u2800]|(?![\t\n\r])\p
 /** A hidden character may sit inside a word or stand between words, so a line is read with them removed and with them as spaces. */
 const FILLER = INVISIBLE;
 /** The "No AI co-author credit" ruleset's pattern for a commit message, as the ruleset writes it. */
-const RULESET_CREDIT = /co-authored-by:[^\n]*(copilot|claude|anthropic|openai|chatgpt|codex|gemini|cursor|devin)/i;
+export const RULESET_CREDIT = /co-authored-by:[^\n]*(\[bot\]|copilot)/i;
 const GENERATED = /(?<![a-z])generated\s+(?:with|by)(?![a-z])(.*)$/i;
 const ROBOT_FOOTER = /🤖.*(?<![a-z])generated(?![a-z])/iu;
 
