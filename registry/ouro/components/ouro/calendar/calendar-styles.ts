@@ -166,9 +166,9 @@ function monthGrid(month: string, firstDay: number): Array<Array<string | null>>
  */
 const dayClass =
   "press relative m-0 box-border inline-flex size-ouro-11 items-center justify-center pointer-fine:size-ouro-9 " +
-  "rounded-ouro-md border-0 bg-transparent p-0 font-[inherit] text-sm leading-none text-foreground tabular-nums " +
+  "rounded-ouro-md border-[length:max(2px,calc(var(--spacing,0.25rem)*0.25))] border-transparent bg-transparent bg-clip-padding p-0 font-[inherit] text-sm leading-none text-foreground tabular-nums " +
   "cursor-pointer select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
-  "outline-ring outline-offset-2 focus-visible:z-1 focus-visible:outline-2 focus-visible:outline-solid " +
+  "outline-ring -outline-offset-2 focus-visible:z-1 focus-visible:outline-2 focus-visible:outline-solid " +
   "not-aria-disabled:not-data-selected:pointer-fine:hover:bg-accent not-aria-disabled:not-data-selected:pointer-fine:hover:text-accent-foreground " +
   "motion-safe:not-aria-disabled:active:scale-(--ouro-press-scale) " +
   "aria-[current=date]:font-semibold aria-[current=date]:underline aria-[current=date]:underline-offset-4 " +
@@ -176,7 +176,7 @@ const dayClass =
   "data-selected:bg-primary data-selected:text-primary-foreground " +
   // Forced colours drop the fills: the chosen days take the system's highlight pair, and the days
   // between a range's ends a border.
-  "forced-colors:data-in-range:border forced-colors:data-in-range:border-solid " +
+  "forced-colors:data-in-range:border-dashed forced-colors:data-in-range:[border-color:Highlight] " +
   "forced-colors:data-selected:bg-[Highlight] forced-colors:data-selected:text-[HighlightText] " +
   "aria-disabled:cursor-not-allowed aria-disabled:line-through aria-disabled:opacity-50";
 

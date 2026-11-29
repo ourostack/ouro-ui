@@ -635,22 +635,28 @@ describe("NavigationRail fit", () => {
     const rail = await render(<NavigationRail label="Main" items={many} currentPath="/chat" />, tight);
     expect(rail.shown.map(labelOf)).toEqual(["Activity", "Chat", "Calendar", "More"]);
     // The resize observer reports the items moved under More a frame later, and measures then, where layout is free.
-    await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const frames = () => act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await frames();
     for (let count = 1; count <= 10; count++) {
       const reads = watchLayoutReads();
-      await rail.rerender(<NavigationRail label="Main" items={withCount(count)} currentPath="/chat" />);
+      // Commits at once and stops: the commit is what reads nothing. A resize report of the new count's width comes
+      // later, after layout, and on a loaded host lands inside an awaited render, where it measures by design.
+      rail.renderNow(<NavigationRail label="Main" items={withCount(count)} currentPath="/chat" />);
       reads.stop();
+      await frames();
       expect(reads.names()).toEqual([]);
       expect(rail.items[0]!.querySelector("[data-ouro-navigation-rail-count]")!.textContent).toBe(String(count));
     }
     // A parent that renders again with a new array of the same items, then with a new icon.
     const same = watchLayoutReads();
-    await rail.rerender(<NavigationRail label="Main" items={withCount(10).map((entry) => ({ ...entry }))} currentPath="/chat" />);
+    rail.renderNow(<NavigationRail label="Main" items={withCount(10).map((entry) => ({ ...entry }))} currentPath="/chat" />);
     same.stop();
+    await frames();
     expect(same.names()).toEqual([]);
     const newIcon = watchLayoutReads();
-    await rail.rerender(<NavigationRail label="Main" items={withCount(10).map((entry) => (entry.type !== "separator" && entry.label === "Chat" ? { ...entry, icon: icon("chat-new") } : entry))} currentPath="/chat" />);
+    rail.renderNow(<NavigationRail label="Main" items={withCount(10).map((entry) => (entry.type !== "separator" && entry.label === "Chat" ? { ...entry, icon: icon("chat-new") } : entry))} currentPath="/chat" />);
     newIcon.stop();
+    await frames();
     expect(newIcon.names()).toEqual([]);
     expect(rail.items[1]!.querySelector("[data-icon]")!.getAttribute("data-icon")).toBe("chat-new");
   });
