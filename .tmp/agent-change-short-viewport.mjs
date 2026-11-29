@@ -70,12 +70,38 @@ try {
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
+    await page.screenshot({ path: `${output}/journey-short-viewport-${theme}.png` });
     assert.ok(result.receipt.top >= 0 && result.receipt.bottom <= result.height, JSON.stringify(result));
     assert.ok(result.target.top >= result.receipt.bottom && result.target.bottom <= result.height, JSON.stringify(result));
     assert.ok(result.conversationVisible && result.headingVisible && result.closeVisible && result.focusStayed && result.overflow <= 1, JSON.stringify(result));
     assert.deepEqual(result.clippedRows, [], JSON.stringify(result));
-    await page.screenshot({ path: `${output}/journey-short-viewport-${theme}.png` });
-    results.push({ theme, ...result });
+    await pane.getByRole("button", { name: "Dismiss" }).click();
+    await setting.and(page.locator('[aria-checked="true"]')).waitFor();
+    const scroller = page.getByTestId("settings-scroll");
+    await scroller.evaluate(async (element) => {
+      let previous = -1;
+      let stable = 0;
+      while (stable < 6) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        stable = element.scrollTop === previous ? stable + 1 : 0;
+        previous = element.scrollTop;
+      }
+    });
+    const dismissed = await scroller.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const top = bounds.top + element.clientTop;
+      const bottom = top + element.clientHeight;
+      return [...element.querySelectorAll('[data-ouro="switch"]')].flatMap((row) => {
+        const rect = row.getBoundingClientRect();
+        const visible = Math.min(rect.bottom, bottom) - Math.max(rect.top, top);
+        if (visible <= 1 || (rect.top >= top - 1 && rect.bottom <= bottom + 1)) return [];
+        const control = row.querySelector('[role="switch"]');
+        return [document.getElementById(control?.getAttribute("aria-labelledby") ?? "")?.textContent ?? "unnamed"];
+      });
+    });
+    await page.screenshot({ path: `${output}/journey-short-viewport-${theme}-dismissed.png` });
+    assert.deepEqual(dismissed, [], JSON.stringify({ theme, dismissed }));
+    results.push({ theme, ...result, dismissed });
     await context.close();
   }
   await writeFile(`${output}/short-viewport.json`, `${JSON.stringify({
