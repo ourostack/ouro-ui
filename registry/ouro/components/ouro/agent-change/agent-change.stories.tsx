@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRef, useState } from "react";
 import { AgentChange, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change";
 import { AgentChangeTarget } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
@@ -15,9 +16,9 @@ const changed: AgentChangeReceipt = {
 
 const proposed: AgentChangeReceipt = {
   kind: "proposed",
-  summary: "Send messages for me",
+  summary: "Send messages without asking",
   by: "Your agent",
-  reason: "I'd like to turn this on, but only you can allow me to send messages.",
+  reason: "Only you can allow sending messages without asking each time. Turn on the switch to allow it.",
   targets: ["send-messages"],
 };
 
@@ -30,6 +31,7 @@ function Settings({ proposal = false }: { proposal?: boolean }) {
   const [undone, setUndone] = useState(false);
   const pane = useRef<HTMLDivElement>(null);
   const message = useRef<HTMLInputElement>(null);
+  const setting = useRef<HTMLElement>(null);
   const dismiss = () => {
     const returnFocus = pane.current?.contains(document.activeElement);
     setChange(null);
@@ -45,7 +47,15 @@ function Settings({ proposal = false }: { proposal?: boolean }) {
       {!paneOpen && (
         <Message role="assistant" name="Your agent" avatar={false}>
           {proposal
-            ? enabled ? "I can send messages to people you choose without asking each time." : "I won't send messages for you."
+            ? enabled ? "I can send messages to people you choose without asking each time." : (
+                <>
+                  Sending without asking stays off.{" "}
+                  <Button variant="plain" size="inline" onClick={() => {
+                    setPaneOpen(true);
+                    requestAnimationFrame(() => setting.current?.focus());
+                  }}>Open agent settings</Button>{" "}if you change your mind.
+                </>
+              )
             : undone ? "You undid the change. Task alerts are off." : enabled ? "Task alerts are on." : "Task alerts are off."}
         </Message>
       )}
@@ -63,10 +73,11 @@ function Settings({ proposal = false }: { proposal?: boolean }) {
               <AgentChangeTarget name={proposal ? "send-messages" : "task-alerts"} before={false} after={enabled} className="p-3">
                 {(value, personChanged) => (
                   <Switch
+                    ref={setting}
                     className={settingLayout}
-                    label={proposal ? "Send messages for me" : "Task alerts"}
+                    label={proposal ? "Send messages without asking" : "Task alerts"}
                     description={proposal
-                      ? "Your agent can send messages to people you choose without asking before each message."
+                      ? "Your agent can send messages to people you choose without asking you each time."
                       : "Notify me when a task finishes."}
                     checked={value}
                     onCheckedChange={(next) => { setEnabled(next); personChanged(next); }}

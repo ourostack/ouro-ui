@@ -93,7 +93,7 @@ const proposal = {
   id: "proposal-1",
   kind: "proposed" as const,
   summary: "Agent chat",
-  reason: "Only you can allow messages to be sent for you.",
+  reason: "Only you can allow sending messages without asking each time.",
   by: "Your agent",
   targets: ["agent-chat"],
 };

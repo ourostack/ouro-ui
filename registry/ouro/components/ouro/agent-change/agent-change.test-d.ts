@@ -14,7 +14,7 @@ expectTypeOf<{
   kind: "proposed";
   summary: "Agent chat";
   by: "Your agent";
-  reason: "Only you can allow messages to be sent for you.";
+  reason: "Only you can allow sending messages without asking each time.";
   acceptedSummary: "Enabled by you";
 }>().toExtend<AgentChangeReceipt>();
 expectTypeOf<{ name: "agent-chat"; before: false; after: boolean; children: (value: boolean) => string }>().toExtend<AgentChangeTargetProps<boolean>>();
