@@ -382,8 +382,8 @@ export interface ComposerOwnProps {
    */
   acceptPicture?: ((file: File) => boolean | string | Promise<boolean | string>) | undefined;
   /**
-   * Told the pictures in the text, each with the file that was pasted or dropped, whenever they
-   * change. The Markdown has each as `![alt](src)`.
+   * Told the pictures in the text, with the file that was pasted or dropped, whenever they
+   * change. The Markdown writes a picture as `![alt](src)`.
    *
    * @example
    * <Composer format="rich" onPicturesChange={(pictures) => upload(pictures.flatMap((p) => p.file ?? []))} />
