@@ -206,7 +206,6 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
             // viewport, but let a later hover or focus reveal its own offscreen controls normally.
             Boolean((scrolled ?? relative) && visited),
             splitHover,
-            judge,
           );
         }
         if (visited && state === "hover" && descend) {
@@ -231,19 +230,19 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       }
     }
   };
-  const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, owner?: number, focusOnly = false, snapshot?: StateTarget[], visibleOnly = false, splitFocus = false, includeHover = true) => {
+  const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, owner?: number, focusOnly = false, snapshot?: StateTarget[], visibleOnly = false, splitTargets = false) => {
     signal?.throwIfAborted();
     const partitionRoots = Boolean(partition && partition.count > 1 && !shareRoots && !ancestors.size && owner === undefined);
     const belongs = (candidate: StateTarget, state: StateKind) => partitionRoots && shareGroup
       ? hashOf(candidate, state, route) % groupCount === group
       : owns(candidate, state, route, !ancestors.size);
     const focusTargets = targets.filter((candidate) => candidate.focus &&
-      (!(splitFocus || partitionRoots) || belongs(candidate, "focus")));
-    const hoverTargets = focusOnly || (splitFocus && !includeHover) ? [] :
-      targets.filter((candidate) => !partitionRoots || belongs(candidate, "hover"));
+      (!(splitTargets || partitionRoots) || belongs(candidate, "focus")));
+    const hoverTargets = focusOnly ? [] :
+      targets.filter((candidate) => !(splitTargets || partitionRoots) || belongs(candidate, "hover"));
     if (!focusTargets.length && !hoverTargets.length) return;
     const before = snapshot ?? await driver.targets();
-    const visitOwner = splitFocus ? partition?.index : owner;
+    const visitOwner = splitTargets ? partition?.index : owner;
     let afterFocus: StateTarget[] | void = undefined;
     if (focusTargets.length) {
       await driver.beginFocus();

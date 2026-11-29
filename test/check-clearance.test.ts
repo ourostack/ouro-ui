@@ -2888,6 +2888,7 @@ i</span>
       expect(scans.filter((scan) => scan.some((entry) => focus.includes(entry))).length).toBeGreaterThan(1);
       const hover = actions[index]!.map(({ ref }) => `hover:${ref}`);
       expect(scans.flat().filter((entry) => hover.includes(entry)).sort()).toEqual(hover.sort());
+      expect(scans.filter((scan) => scan.some((entry) => hover.includes(entry))).length).toBeGreaterThan(1);
     }
   });
 
