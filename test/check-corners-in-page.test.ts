@@ -2503,6 +2503,8 @@ it("separates a fractional badge raster edge from square paint", async () => {
   };
   try {
     expect(await findSquirclePaint()).toEqual([]);
+    surface.querySelector("span")!.remove();
+    expect(await findSquirclePaint()).toEqual([]);
     badge.insertAdjacentHTML("beforeend", '<span style="position:absolute;left:34px;top:2px;width:8px;height:8px;background:#d11"></span>');
     square = true;
     expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
