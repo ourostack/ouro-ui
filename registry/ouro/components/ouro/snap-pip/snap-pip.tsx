@@ -125,8 +125,9 @@ export interface SnapPiPProps {
   aspectRatio?: number | undefined;
   /**
    * How to move it from the keyboard, read after its name and corner, and shown beside it as a
-   * tooltip. Translate it with the rest of your interface.
-   * @default "Option-arrow keys to move it"
+   * tooltip. Translate it with the rest of your interface. With a single allowed corner the
+   * default is an empty string, which hides the tooltip.
+   * @default "Option-arrow keys to move it" when several corners are allowed
    */
   hint?: string | undefined;
   /**
@@ -253,7 +254,7 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
     inset = 16,
     keepOut,
     aspectRatio = 16 / 10,
-    hint = "Option-arrow keys to move it",
+    hint: hintProp,
     cornerLabels = defaultCornerLabels,
     collapsed: collapsedProp,
     defaultCollapsed = false,
@@ -270,6 +271,7 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
   const reduced = useReducedMotion();
   const allowed = (cornersProp ?? corners).filter(isCorner);
   const allowedCorners = allowed.length > 0 ? allowed : corners;
+  const hint = hintProp ?? (allowedCorners.length > 1 ? "Option-arrow keys to move it" : "");
   const [ownCorner, setOwnCorner] = useState<SnapPiPCorner>(
     isCorner(defaultCorner) && allowedCorners.includes(defaultCorner) ? defaultCorner : allowedCorners.includes("bottom-right") ? "bottom-right" : allowedCorners[0]!,
   );
@@ -752,21 +754,23 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
         </Button>
       )}
       <span id={descriptionId} className="sr-only">
-        {`${cornerLabels[corner]}. ${hint}`}
+        {hint ? `${cornerLabels[corner]}. ${hint}` : cornerLabels[corner]}
       </span>
       {/* The hint beside it, toward the middle of the stage. Pressing it leaves the picture be. */}
-      <span
-        aria-hidden="true"
-        data-ouro="snap-pip-hint"
-        data-side={bottom ? "top" : "bottom"}
-        data-open={hintOpen ? "" : undefined}
-        className={hintClass}
-        style={{ [right ? "right" : "left"]: 0 }}
-        onPointerDown={(event) => event.stopPropagation()}
-        onDoubleClick={(event) => event.stopPropagation()}
-      >
-        <span className={hintTextClass}>{hint}</span>
-      </span>
+      {hint ? (
+        <span
+          aria-hidden="true"
+          data-ouro="snap-pip-hint"
+          data-side={bottom ? "top" : "bottom"}
+          data-open={hintOpen ? "" : undefined}
+          className={hintClass}
+          style={{ [right ? "right" : "left"]: 0 }}
+          onPointerDown={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          <span className={hintTextClass}>{hint}</span>
+        </span>
+      ) : null}
     </div>
   );
 }
