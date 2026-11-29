@@ -29,6 +29,44 @@ export function sameSettingValue(first: unknown, second: unknown): boolean {
     && first.every((value, index) => Object.is(value, second[index]));
 }
 
+export function fillsVisibleArea(target: HTMLElement, entry: IntersectionObserverEntry): boolean {
+  if (!entry.isIntersecting) return false;
+  const root = entry.rootBounds;
+  let left = root?.left ?? 0;
+  let right = root?.right ?? window.innerWidth;
+  let top = root?.top ?? 0;
+  let bottom = root?.bottom ?? window.innerHeight;
+  for (let parent = target.parentElement; parent && parent !== document.documentElement; parent = parent.parentElement) {
+    const style = getComputedStyle(parent);
+    const contain = /paint|strict|content/.test(style.contain);
+    const clipX = contain || /auto|scroll|hidden|clip/.test(style.overflowX);
+    const clipY = contain || /auto|scroll|hidden|clip/.test(style.overflowY);
+    if (!clipX && !clipY) continue;
+    const bounds = parent.getBoundingClientRect();
+    const scaleX = parent.offsetWidth ? bounds.width / parent.offsetWidth : 1;
+    const scaleY = parent.offsetHeight ? bounds.height / parent.offsetHeight : 1;
+    const x = bounds.left + parent.clientLeft * scaleX;
+    const y = bounds.top + parent.clientTop * scaleY;
+    if (clipX) {
+      left = Math.max(left, x);
+      right = Math.min(right, x + parent.clientWidth * scaleX);
+    }
+    if (clipY) {
+      top = Math.max(top, y);
+      bottom = Math.min(bottom, y + parent.clientHeight * scaleY);
+    }
+  }
+  const width = Math.max(0, right - left);
+  const height = Math.max(0, bottom - top);
+  if (width === 0 || height === 0) return false;
+  const bounds = entry.boundingClientRect;
+  const visible = entry.intersectionRect;
+  const widthTolerance = bounds.width > width ? Math.max(1, bounds.width / 100) : 0.5;
+  const heightTolerance = bounds.height > height ? Math.max(1, bounds.height / 100) : 0.5;
+  return visible.width + widthTolerance >= Math.min(bounds.width, width)
+    && visible.height + heightTolerance >= Math.min(bounds.height, height);
+}
+
 function scrollParent(target: HTMLElement): HTMLElement {
   for (let node = target.parentElement; node && node !== document.body; node = node.parentElement) {
     const { overflowY } = getComputedStyle(node);
