@@ -221,8 +221,8 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     const outline = `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor} ${s.outlineOffset}`;
     const focusOutline = baseline && (baseline[0] === "none" || baseline[0] === "hidden") && baseline[0] !== outline;
     const outlined = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && !clear(s.outlineColor) &&
-      !focusOutline && !(parseFloat(s.outlineOffset) >= 0 && innerEdge &&
-        (el.matches(":focus-visible") || (!baseline && el.matches(":focus-within"))));
+      !focusOutline && !(parseFloat(s.outlineOffset) >= 0 && innerEdge && !baseline &&
+        (el.matches(":focus-visible") || el.matches(":focus-within")));
     const ring = /0px 0px 0px [1-9]/;
     const ringed = ring.test(s.boxShadow.replace(/[^,]*inset[^,]*/g, "")) && (!baseline || ring.test(baseline[1] ?? ""));
     return filled || (partial && s.backgroundImage !== "none") || framed || outlined || ringed;

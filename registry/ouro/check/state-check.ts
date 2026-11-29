@@ -335,7 +335,7 @@ interface SelectorCache {
 
 type TargetKind = (el: Element, style?: CSSStyleDeclaration, rect?: DOMRect, candidate?: boolean) => { focus: boolean; row: boolean } | null;
 
-function stateChanges(request: boolean | { awaitingExit?: boolean; capture?: boolean; discoverOnly?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
+function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
   const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckEnding?: Set<Element>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckSelectorCache?: SelectorCache; __ouroCheckTargetKind?: TargetKind };
   const profile = (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile;
   if (typeof request !== "boolean" && request.finish) {
@@ -344,19 +344,17 @@ function stateChanges(request: boolean | { awaitingExit?: boolean; capture?: boo
     const animations = new Set([
       ...(el?.getAnimations({ subtree: true }) ?? []),
       ...document.getAnimations().filter((animation) => !saved.__ouroCheckAnimations?.has(animation)),
-      ...(request.awaitingExit ? ending.flatMap((element) => element.getAnimations({ subtree: true })) : []),
+      ...ending.flatMap((element) => element.getAnimations({ subtree: true })),
     ]);
-    let finished = false;
     for (const animation of animations) {
       if (animation.effect?.getTiming().iterations === Infinity || animation.playState === "finished") continue;
       try {
         animation.finish();
-        finished = true;
       } catch (error) {
         if (!(error instanceof DOMException) || error.name !== "InvalidStateError") throw error;
       }
     }
-    if ((finished || request.awaitingExit) && ending.length) {
+    if (ending.length) {
       return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false, awaitingExit: true };
     }
   }

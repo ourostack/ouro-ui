@@ -3702,15 +3702,26 @@ i</span>
     stateChanges(true);
     closing.setAttribute("data-ending-style", "");
     try {
-      expect(stateChanges({ finish: target.ref, awaitingExit: true }).awaitingExit).toBe(true);
+      expect(stateChanges({ finish: target.ref }).awaitingExit).toBe(true);
       expect(exit.playState).toBe("finished");
       expect(unrelated.playState).toBe("running");
       closing.remove();
-      expect(stateChanges({ finish: target.ref, awaitingExit: true }).awaitingExit).toBeUndefined();
+      expect(stateChanges({ finish: target.ref }).awaitingExit).toBeUndefined();
     } finally {
       exit.cancel();
       unrelated.cancel();
     }
+  });
+
+  it("waits for a newly ending overlay even before its exit animation starts", () => {
+    const page = render('<div id="closing"></div><button id="outside">Action</button>');
+    const target = markStateTargets().find(({ element }) => element.includes("#outside"))!;
+    const closing = page.querySelector<HTMLElement>("#closing")!;
+    stateChanges(true);
+    closing.setAttribute("data-ending-style", "");
+    expect(stateChanges({ finish: target.ref }).awaitingExit).toBe(true);
+    closing.remove();
+    expect(stateChanges({ finish: target.ref }).awaitingExit).toBeUndefined();
   });
 
   it("does not wait for an ending marker that predates the interaction", () => {
