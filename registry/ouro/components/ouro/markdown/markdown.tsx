@@ -191,7 +191,8 @@ function renderBlock(block: MarkdownBlock, key: number, context: Context): React
             key: String(column),
             header: headers[column]!,
             align: block.align[column],
-            wrap: true,
+            // Only a column with long text wraps: a wrapping column is at least 192px wide, and short ones fit as they are.
+            wrap: block.rows.some((row) => plainText(row[column]!).length > 32),
             cell: (row: MarkdownInline[][]) => renderInline(row[column]!, context),
           }))}
           rows={block.rows}

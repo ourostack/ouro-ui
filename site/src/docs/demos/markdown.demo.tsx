@@ -3,7 +3,7 @@ import { Markdown } from "@/registry/ouro/components/ouro/markdown/markdown";
 
 // The live demo at the top of docs/markdown/: the component as an app would use it, with its props, nothing else.
 
-const reply = `### Three dinners for Thursday
+const reply = `# Three dinners for Thursday
 
 All three take **under 40 minutes**, and two share the oven at *200°C*.
 

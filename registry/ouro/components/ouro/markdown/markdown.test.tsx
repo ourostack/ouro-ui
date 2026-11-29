@@ -171,6 +171,19 @@ describe("Markdown", () => {
     expect(Number.parseFloat(getComputedStyle(view.parts("code-span")[0]!).fontSize)).toBeCloseTo(19 * 0.875, 1);
   });
 
+  it("wraps only a table column whose text runs long, so a short table takes only the width it needs", async () => {
+    const view = await render(<Markdown>{`| Dinner | Notes |\n|--|--|\n| Dal | ${"Rinse the lentils first, then cook them slowly with the onions."} |`}</Markdown>, 480);
+    const [dinner, notes] = [...view.root.querySelectorAll("tbody tr:first-child > *")] as HTMLElement[];
+    expect(getComputedStyle(dinner!).whiteSpace).toBe("nowrap");
+    expect(getComputedStyle(notes!).whiteSpace).toBe("normal");
+    const scroller = view.root.querySelector("table")!.parentElement!;
+    expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
+    // Over 32 characters is long.
+    await view.rerender(<Markdown>{`| A | B |\n|--|--|\n| ${"x".repeat(32)} | ${"y".repeat(33)} |`}</Markdown>);
+    const [short, long] = [...view.root.querySelectorAll("tbody tr:first-child > *")] as HTMLElement[];
+    expect([getComputedStyle(short!).whiteSpace, getComputedStyle(long!).whiteSpace]).toEqual(["nowrap", "normal"]);
+  });
+
   it("keeps a long word and a wide table inside its width", async () => {
     const view = await render(
       <Markdown>{`${"a".repeat(200)} https://example.com/${"b".repeat(150)}\n\n| ${Array.from({ length: 8 }, (_, i) => `Column ${i}`).join(" | ")} |\n|${"--|".repeat(8)}\n| ${Array.from({ length: 8 }, () => "some words here").join(" | ")} |`}</Markdown>,

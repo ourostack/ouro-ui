@@ -14,7 +14,7 @@ function Surface({ children }: { children: ReactNode }) {
   );
 }
 
-const reply = `## Three dinners for Thursday
+const reply = `# Three dinners for Thursday
 
 All three take **under 40 minutes**, and two use the oven at *the same temperature*, so you can bake them side by side.
 
