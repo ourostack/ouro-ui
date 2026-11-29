@@ -275,3 +275,16 @@ describe("Command recents", () => {
     expect(fairShare([100, 90, 300], 300)).toBe(110);
   });
 });
+
+describe("Command recents Escape in the dialog", () => {
+  it("returns from a chip to the search without closing the palette", async () => {
+    const onOpenChange = vi.fn();
+    await render(<Command title="Go to" open onOpenChange={onOpenChange} recents={[{ label: "Pie", onSelect: () => {} }]} items={[{ label: "Bread", onSelect: () => {} }]} />);
+    await expect.poll(() => document.activeElement === input()).toBe(true);
+    await userEvent.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(chips()[0]);
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(input());
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+});
