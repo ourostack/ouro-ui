@@ -215,7 +215,8 @@ export function main([base, head] = [], { git = runGit, log = console.log, actio
     log(`${prefix}attribution: ${error.message}`);
     return 1;
   }
-  const text = env.PR_TITLE !== undefined;
+  // A pull request always has a title; the merge queue's event has none, so the workflow's expression leaves it empty.
+  const text = Boolean(env.PR_TITLE);
   const found = problems(commits, { messages: !text });
   if (text) found.push(...textProblems(env.PR_TITLE, env.PR_BODY ?? ""));
   for (const { sha, field, problem, fix } of found) log(`${prefix}attribution: commit ${sha.slice(0, 12)}, ${field}: ${problem}. Fix: ${fix}`);
