@@ -33,13 +33,6 @@ async function visitFixture(page, story, theme) {
   }, theme === "dark");
 }
 
-async function headingTypography(story) {
-  return story.getByRole("heading", { name: "Agent settings" }).evaluate((heading) => {
-    const style = getComputedStyle(heading);
-    return { family: style.fontFamily, weight: style.fontWeight, size: style.fontSize, lineHeight: style.lineHeight, fontStatus: document.fonts.status };
-  });
-}
-
 try {
   for (const [label, width, height] of [["phone", 390, 844], ["desktop", 1280, 800]]) {
     for (const theme of ["light", "dark"]) {
@@ -74,39 +67,8 @@ try {
       await settle(demo);
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-dismissed.png` });
 
-      await visitFixture(page, "proposed", theme);
-      const proposal = page.locator('[data-ouro="agent-change"]');
-      await proposal.getByText("Only you can allow sending without asking each time.").waitFor();
-      const story = page.getByRole("region", { name: "Agent settings" });
-      await story.scrollIntoViewIfNeeded();
-      await settle(story);
-      const proposedHeading = await headingTypography(story);
-      assert.equal(proposedHeading.fontStatus, "loaded");
-      await capture(page, story, `${out}/proposal-${label}-${theme}.png`);
-      await page.getByRole("button", { name: "Dismiss" }).click();
-      await page.getByText("Sending without asking stays off.", { exact: false }).waitFor();
-      const conversation = page.getByRole("heading", { name: "Conversation" }).locator("xpath=..");
-      await settle(conversation);
-      await capture(page, conversation, `${out}/proposal-${label}-${theme}-declined.png`);
-      await page.getByRole("button", { name: "Review sending without asking" }).click();
-      const recovered = page.getByRole("switch", { name: "Send messages without asking" });
-      assert.equal(await recovered.isChecked(), false);
-      await page.waitForFunction((element) => document.activeElement === element, await recovered.elementHandle());
-      await page.locator('[data-ouro-part="highlight"][data-highlighted]').waitFor();
-      await settle(story);
-      await capture(page, story, `${out}/proposal-${label}-${theme}-recovered.png`);
-      await visitFixture(page, "proposed", theme);
-      await page.getByRole("switch", { name: "Send messages without asking" }).click();
-      await proposal.getByText("Turned on by you").waitFor();
-      await settle(story);
-      assert.deepEqual(await headingTypography(story), proposedHeading);
-      await capture(page, story, `${out}/accepted-${label}-${theme}.png`);
-      await page.getByRole("button", { name: "Dismiss" }).click();
-      await page.getByText("I can send messages to people you choose without asking each time.").waitFor();
-      await settle(conversation);
-      await capture(page, conversation, `${out}/accepted-${label}-${theme}-dismissed.png`);
-
       await visitFixture(page, "changed", theme);
+      const conversation = page.getByRole("heading", { name: "Conversation" }).locator("xpath=..");
       await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
       const changed = page.getByRole("region", { name: "Agent settings" });
       await changed.scrollIntoViewIfNeeded();

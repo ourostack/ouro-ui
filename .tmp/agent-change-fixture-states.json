@@ -56,14 +56,6 @@
         "role=button[name=\"Undo\"]"
       ]
     },
-    "/?story=proposed": {
-      "accepted": [
-        "role=switch[name=\"Send messages without asking\"]"
-      ],
-      "dismissed": [
-        "role=button[name=\"Dismiss\"]"
-      ]
-    },
     "/?story=journey&auto=1": {
       "returned": [
         "role=button[name=\"Dismiss\"]"

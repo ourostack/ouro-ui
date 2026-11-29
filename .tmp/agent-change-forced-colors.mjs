@@ -9,7 +9,7 @@ try {
   for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]) {
     const browser = await browserType.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, forcedColors: "active" });
-    await page.goto("http://127.0.0.1:46175/?story=proposed", { waitUntil: "networkidle" });
+    await page.goto("http://127.0.0.1:46175/?story=changed", { waitUntil: "networkidle" });
     for (const dark of [false, true]) {
       await page.evaluate((value) => document.documentElement.classList.toggle("dark", value), dark);
       const actual = await page.evaluate(() => {
