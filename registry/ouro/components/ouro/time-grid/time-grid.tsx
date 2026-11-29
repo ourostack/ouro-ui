@@ -1203,7 +1203,17 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const bottom = Math.max(...folded.map((placed) => placed.bottom));
     const element = () => rootRef.current!.querySelector<HTMLElement>(`[data-ouro-event-key="${CSS.escape(key)}"]`)!;
     return (
-      <li key={key} data-slot="time-grid-more-item" className="pointer-events-auto absolute end-0" style={{ top: minutesTall(top), height: `calc(${minutesTall(bottom - top)} - var(--spacing, 0.25rem) * 0.5)`, width: chipWidth }}>
+      <li
+        key={key}
+        data-slot="time-grid-more-item"
+        className="pointer-events-auto absolute"
+        style={{
+          top: minutesTall(top),
+          height: `calc(${minutesTall(bottom - top)} - var(--spacing, 0.25rem) * 0.5)`,
+          insetInlineEnd: "calc(var(--spacing, 0.25rem) * 0.5)",
+          width: `max(0px, calc(${chipWidth} - var(--spacing, 0.25rem) * 0.5))`,
+        }}
+      >
         <Menu
           side="right"
           className="max-w-xs"

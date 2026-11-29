@@ -893,7 +893,9 @@ describe("TimeGrid", () => {
       const perMinute = () => (first.getBoundingClientRect().height + 2) / 180;
       await expect.poll(() => (slot.getBoundingClientRect().top - first.getBoundingClientRect().top) / perMinute()).toBeCloseTo(15, 0);
       await expect.poll(() => (slot.getBoundingClientRect().height + 2) / perMinute()).toBeCloseTo(225, 0);
-      expect(slot.getBoundingClientRect().width).toBeCloseTo(2 * rem, 0);
+      const day = slot.closest<HTMLElement>("[data-ouro-time-grid-day]")!.getBoundingClientRect();
+      const chipBox = slot.getBoundingClientRect();
+      expect(chipBox.width + day.right - chipBox.right).toBeCloseTo(2 * rem, 0);
       expect(chip()!.getAttribute("aria-label")).toMatch(/^\+2 more events 9:15\D*1:00/);
       const strip = slot.getBoundingClientRect().left;
       for (const element of shown().map((_, index) => events()[index]!)) expect(element.getBoundingClientRect().right).toBeLessThanOrEqual(strip + 1);
