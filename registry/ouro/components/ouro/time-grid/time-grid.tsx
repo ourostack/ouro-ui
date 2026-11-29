@@ -996,7 +996,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   // An opaque timed event hides a slot below it: omit the hover preview there and show the focused slot's time in the header.
   // Background events sit in the lane the preview starts after, so they do not cover it.
   const coveredAt = (column: number, from: number) => timed[column]!.some((placed) => placed.top < from + slotMinutes && placed.bottom > from);
-  const coveredCursor = cursor && cursor.day >= 0 && coveredAt(cursor.day, cursor.minutes) ? cursor : null;
+  const coveredCursor = cursor && coveredAt(cursor.day, cursor.minutes) ? cursor : null;
 
   const columns = `var(--ouro-time-grid-gutter) repeat(${Math.max(days.length, 1)}, minmax(0, 1fr))`;
   const lanes = allDay.reduce((most, piece) => Math.max(most, piece.lane + 1), 1);

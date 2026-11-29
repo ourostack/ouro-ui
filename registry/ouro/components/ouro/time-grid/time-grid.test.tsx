@@ -3550,6 +3550,18 @@ describe("TimeGrid slot preview", () => {
     await hover(grid, 10 * 60 + 5, 5);
     await expect.poll(() => previewText(grid)).toBe("10:00 AM");
   });
+
+  it("gives other days their full hover preview while today's clears the now marker", async () => {
+    const { grid } = await render({ view: "week", onSlotSelect: vi.fn() });
+    const days = [...grid.querySelectorAll<HTMLElement>("[data-ouro-time-grid-slots]")];
+    const inset = (day: number) => days[day]!.querySelector<HTMLElement>("[data-ouro-time-grid-slot]")!.getBoundingClientRect().left - days[day]!.getBoundingClientRect().left;
+    await hover(grid, 10 * 60 + 41, 4);
+    await expect.poll(() => days[4]!.querySelector("[data-ouro-time-grid-slot]") !== null).toBe(true);
+    const todayInset = inset(4);
+    await hover(grid, 10 * 60 + 41, 5);
+    await expect.poll(() => days[5]!.querySelector("[data-ouro-time-grid-slot]") !== null).toBe(true);
+    expect(todayInset - inset(5)).toBeGreaterThanOrEqual(4);
+  });
 });
 
 describe("TimeGridNav", () => {
