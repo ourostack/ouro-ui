@@ -293,6 +293,8 @@ it("keeps the request, pane controls, and changed row visible in a short viewpor
 it.each([
   { width: 320, height: 568, paneWidth: 230 },
   { width: 390, height: 500, paneWidth: 300 },
+  { width: 390, height: 600, paneWidth: 300 },
+  { width: 390, height: 700, paneWidth: 300 },
   { width: 390, height: 844, paneWidth: 300 },
   { width: 1280, height: 800, paneWidth: 560 },
 ])("keeps the receipt and neighboring settings whole at $width by $height px", async ({ width, height, paneWidth }) => {
@@ -324,6 +326,7 @@ it.each([
   await expect.poll(clearEdges).toEqual({ receiptVisible: true, clipped: [] });
   await userEvent.click(page.getByRole("button", { name: "Undo" }));
   await expect.element(setting).not.toBeChecked();
+  await expect.element(setting).toHaveFocus();
   await expect.poll(clearEdges).toEqual({ receiptVisible: true, clipped: [] });
   const heading = page.getByRole("heading", { name: "Agent settings" }).element();
   const lineHeight = Number.parseFloat(getComputedStyle(heading).lineHeight);
