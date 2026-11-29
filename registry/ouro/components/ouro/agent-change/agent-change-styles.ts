@@ -69,16 +69,18 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
   if (sharesScroller && !fits) queue.receipt.style.position = "static";
   else queue.receipt.style.removeProperty("position");
   const nested = scroller !== receiptScroller;
-  const previousStart = target.style.scrollMarginBlockStart;
-  const previousEnd = target.style.scrollMarginBlockEnd;
+  const previousStart = target.style.getPropertyValue("scroll-margin-block-start");
+  const previousStartPriority = target.style.getPropertyPriority("scroll-margin-block-start");
+  const previousEnd = target.style.getPropertyValue("scroll-margin-block-end");
+  const previousEndPriority = target.style.getPropertyPriority("scroll-margin-block-end");
   const previousPadding = receiptScroller.style.scrollPaddingBlockStart;
   const previousPriority = receiptScroller.style.getPropertyPriority("scroll-padding-block-start");
   const { scrollMarginBlockStart, scrollMarginBlockEnd } = getComputedStyle(target);
   const padding = getComputedStyle(receiptScroller).scrollPaddingBlockStart;
   const receiptSpace = fits ? receiptHeight : 0;
   // Request breathing room around the highlighted row where the scrollport allows it.
-  target.style.scrollMarginBlockStart = `max(${scrollMarginBlockStart}, ${(nested ? 0 : receiptSpace) + 8}px)`;
-  target.style.scrollMarginBlockEnd = `max(${scrollMarginBlockEnd}, 8px)`;
+  target.style.setProperty("scroll-margin-block-start", `max(${scrollMarginBlockStart}, ${(nested ? 0 : receiptSpace) + 8}px)`, previousStartPriority);
+  target.style.setProperty("scroll-margin-block-end", `max(${scrollMarginBlockEnd}, 8px)`, previousEndPriority);
   let centerSnap = false;
   if (snapsVertically(scroller)) {
     const top = scroller === document.documentElement ? 0 : scroller.getBoundingClientRect().top + scroller.clientTop;
@@ -135,8 +137,8 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
       scroll();
     }
   } finally {
-    target.style.scrollMarginBlockStart = previousStart;
-    target.style.scrollMarginBlockEnd = previousEnd;
+    target.style.setProperty("scroll-margin-block-start", previousStart, previousStartPriority);
+    target.style.setProperty("scroll-margin-block-end", previousEnd, previousEndPriority);
   }
 }
 
