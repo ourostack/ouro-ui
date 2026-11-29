@@ -2,7 +2,7 @@ import type { BrowserCommand } from "vitest/node";
 import { movePointer, watchShadowRoots } from "../registry/ouro/check/pointer.ts";
 import { walkStates, type StateDriver, type StatePartition } from "../registry/ouro/check/state-check.ts";
 
-export type StoryStateDriver = Omit<StateDriver, "hover" | "park"> & { settle: () => Promise<void>; cancelled: () => boolean };
+export type StoryStateDriver = Omit<StateDriver, "hover" | "park" | "available"> & Required<Pick<StateDriver, "available">> & { settle: () => Promise<void>; cancelled: () => boolean };
 
 const offsets = new WeakMap<object, { x: number; y: number }>();
 const walks = new WeakMap<object, { controller: AbortController; done: Promise<void> }>();
@@ -63,6 +63,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
       try {
         await walkStates({
           targets: () => measured("targets", () => driver.evaluate((value) => value.targets())),
+          available: (ref) => measured("available", () => driver.evaluate((value, name) => value.available(name), ref)),
           prepare: (target, state) => measured(`prepare:${state}`, () => driver.evaluate((value, args) => value.prepare(args.target, args.state), { target, state })),
           beginFocus: () => driver.evaluate((value) => value.beginFocus()),
           endFocus: () => driver.evaluate((value) => value.endFocus()),

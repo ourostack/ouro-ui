@@ -11,7 +11,7 @@ import { findPanelIssues } from "@/registry/ouro/check/panel-check";
 import { findDeadZones } from "@/registry/ouro/check/reach-check";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSizeIssues, type PageIssue } from "@/registry/ouro/check/size-check";
-import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, type StatePartition } from "@/registry/ouro/check/state-check";
+import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, type StatePartition } from "@/registry/ouro/check/state-check";
 import { findTextIssues } from "@/registry/ouro/check/text-check";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
@@ -97,6 +97,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     const driver: StoryStateDriver = {
       cancelled: () => signal.aborted,
       targets: async () => markStateTargets(),
+      available: async (ref) => stateTargetAvailable(ref),
       prepare: async (control, state) => {
         rememberState();
         if (state !== "focus") {

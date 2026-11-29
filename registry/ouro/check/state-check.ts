@@ -1,4 +1,4 @@
-export { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates };
+export { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, walkStates };
 export type { StateChanges, StateDriver, StateKind, StatePartition, StateTarget };
 
 import type { FocusRingBaseline } from "./theme-check.ts";
@@ -48,6 +48,7 @@ interface StatePreparation {
 
 interface StateDriver {
   targets: () => Promise<StateTarget[]>;
+  available?: (ref: string) => Promise<boolean>;
   prepare: (target: StateTarget, state: StateKind) => Promise<StatePreparation>;
   beginFocus: () => Promise<void>;
   endFocus: () => Promise<void>;
@@ -109,7 +110,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       } else if (state === "focus" && focused) visited = true;
       signal?.throwIfAborted();
       const missing = !visited && parentHover && !replayed && !changes?.revealed
-        ? !(await driver.targets()).some((candidate) => candidate.ref === target.ref)
+        ? !(driver.available ? await driver.available(target.ref) : (await driver.targets()).some((candidate) => candidate.ref === target.ref))
         : false;
       if (missing && parentHover) {
         prepared = false;
@@ -850,6 +851,13 @@ function markStateTargets(): StateTarget[] {
     el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${ref}`.trim());
   }
   return targets;
+}
+
+function stateTargetAvailable(ref: string): boolean {
+  const kind = (window as unknown as { __ouroCheckTargetKind?: TargetKind }).__ouroCheckTargetKind;
+  if (!kind) throw new Error("Ouro check: discover state targets before checking one");
+  const el = document.querySelector(`[data-ouro-check-ref~="${ref}"]`);
+  return Boolean(el && kind(el));
 }
 
 function rememberState(): void {

@@ -22,7 +22,7 @@ import { findOverlaps } from "./overlap-check.ts";
 import { movePointer, watchShadowRoots } from "./pointer.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
-import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates } from "./state-check.ts";
+import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, walkStates } from "./state-check.ts";
 import { findSquirclePaint, type PaintClip } from "./squircle-paint.ts";
 import { findTextIssues } from "./text-check.ts";
 import { findLayoutIssues } from "./layout-check.ts";
@@ -1033,6 +1033,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     try {
       await walkStates({
       targets: () => page.evaluate(markStateTargets),
+      available: (ref) => page.evaluate(stateTargetAvailable, ref),
       prepare: async (control, state) => {
         await page.evaluate(rememberState);
         if (state !== "focus") {

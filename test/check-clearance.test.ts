@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, page as browserPage, userEvent } from "vitest/browser";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
-import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates } from "@/registry/ouro/check/state-check";
+import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, walkStates } from "@/registry/ouro/check/state-check";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
 
@@ -2429,6 +2429,19 @@ i</span>
     expect(targets.filter(({ element }) => /#label/.test(element))).toEqual([]);
   });
 
+  it("checks whether a previously discovered target is still eligible", () => {
+    const page = render('<div id="available-row" style="width:100px;height:40px">Row</div>');
+    const row = page.querySelector<HTMLElement>("#available-row")!;
+    const target = markStateTargets().find(({ element }) => element.startsWith("div#available-row"))!;
+    expect(stateTargetAvailable(target.ref)).toBe(true);
+    row.hidden = true;
+    expect(stateTargetAvailable(target.ref)).toBe(false);
+    row.hidden = false;
+    expect(stateTargetAvailable(target.ref)).toBe(true);
+    row.remove();
+    expect(stateTargetAvailable(target.ref)).toBe(false);
+  });
+
   it("visits only targets newly revealed by the current state", async () => {
     const targets = ["first", "second", "action"].map((ref) => ({ ref, element: ref, row: true, focus: false }));
     const seen: string[] = [];
@@ -2712,6 +2725,42 @@ i</span>
       restore: async () => {},
     });
     expect(seen).toContain("focus:later:hover of row");
+  });
+
+  it("checks a missing action directly before replaying its parent hover", async () => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };
+    let visible = false;
+    let hiddenOnce = false;
+    const available: string[] = [];
+    const seen: string[] = [];
+    await walkStates({
+      targets: async () => visible ? [row, action] : [row],
+      available: async (ref) => { available.push(ref); return visible; },
+      prepare: async (target, state) => {
+        if (target.ref === "action" && state === "focus" && !hiddenOnce) {
+          hiddenOnce = true;
+          visible = false;
+          return { point: null, focused: false };
+        }
+        return { point: { x: 0, y: 0 }, focused: state === "focus" };
+      },
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => { visible = true; },
+      inspect: async (target, state, context) => {
+        seen.push(`${state}:${target.ref}:${context.join()}`);
+        return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: target.ref === "row" && state === "hover", attributes: false, stylesheets: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    });
+    expect(available).toEqual(["action"]);
+    expect(seen).toContain("focus:action:hover of row");
   });
 
   it("does not refocus the same revealed control for every child of its hovered row", async () => {
