@@ -648,9 +648,9 @@ describe("Card with href", () => {
       <Card href="#guide" title="Braising" description="Low heat" media={<AspectRatio ratio={4 / 3}><img src={pixel} alt="" /></AspectRatio>} revealDescription="rise" />,
     );
     host.style.setProperty("--ring", "rgb(255 0 0)");
-    expect(getComputedStyle(card, "::after").visibility).toBe("hidden");
+    expect(getComputedStyle(card, "::after").outlineStyle).toBe("none");
     card.querySelector<HTMLElement>("[data-card-link]")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
-    expect(getComputedStyle(card, "::after").visibility).toBe("visible");
+    expect(getComputedStyle(card, "::after").outlineStyle).toBe("solid");
     expect(getComputedStyle(card, "::after").outlineWidth).toBe("2px");
     const image = new Image();
     image.src = `data:image/png;base64,${await page.screenshot({ save: false, element: card, animations: "disabled" })}`;

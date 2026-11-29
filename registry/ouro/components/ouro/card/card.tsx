@@ -191,12 +191,11 @@ const backdropTint = { none: "transparent", hovered: "color-mix(in oklab, var(--
 // the cover, a link in the body) sits above it (`raiseControlsClass`). A linked Item
 // inside is raised whole, so its own stretched link keeps covering its row.
 const linkRoot =
-  "press cursor-pointer motion-safe:has-[[data-card-link]:active]:scale-(--ouro-press-scale)";
-const linkFocusRing =
-  "outline-ring -outline-offset-2 has-[[data-card-link]:focus-visible]:outline-2 has-[[data-card-link]:focus-visible]:outline-solid";
+  "press cursor-pointer outline-ring -outline-offset-2 has-[[data-card-link]:focus-visible]:outline-2 has-[[data-card-link]:focus-visible]:outline-solid " +
+  "motion-safe:has-[[data-card-link]:active]:scale-(--ouro-press-scale)";
 const riseFocusRing =
   "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] " +
-  "after:outline-ring after:-outline-offset-2 after:outline-2 after:invisible has-[[data-card-link]:focus-visible]:after:visible";
+  "after:[outline:inherit] after:[outline-offset:inherit]";
 
 // zoomMedia and revealDescription follow the card's hover with a mouse and keyboard focus anywhere in it.
 // Only pictures grow: a control over the media keeps its place above the card's link.
@@ -443,7 +442,7 @@ export function Card(props: CardProps): JSX.Element {
         variants[variant],
         rootSizes[variant][size],
         linked && linkRoot,
-        linked && (rise ? riseFocusRing : linkFocusRing),
+        rise && riseFocusRing,
         (zoom || reveal) && "group/card",
         linked && raiseControlsClass,
         className,
