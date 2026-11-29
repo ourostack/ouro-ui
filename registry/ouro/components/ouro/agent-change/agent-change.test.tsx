@@ -1,4 +1,4 @@
-import { StrictMode, useState, type ReactNode } from "react";
+import { memo, StrictMode, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1442,6 +1442,43 @@ describe("AgentChange", () => {
     }
   });
 
+  it("skips a removed waiting target and lets it be registered again", () => {
+    vi.spyOn(document, "scrollingElement", "get").mockReturnValue(null);
+    const { targets } = scrollFixture("auto", 80, 300);
+    const starts = [vi.fn(), vi.fn(), vi.fn()];
+    const first = makeScrollQueue(targets[0]!, starts[0]!);
+    const removed = makeScrollQueue(targets[1]!, starts[1]!);
+    const third = makeScrollQueue(targets[2]!, starts[2]!);
+    const queues = [first, removed, third];
+    try {
+      queues.forEach(scrollNext);
+      removed.pending.delete(targets[1]!);
+      removed.current = null;
+      releaseScroll(first);
+      expect(starts.map((start) => start.mock.calls.length)).toEqual([1, 0, 1]);
+      removed.pending.set(targets[1]!, starts[1]!);
+      scrollNext(removed);
+      releaseScroll(third);
+      expect(starts.map((start) => start.mock.calls.length)).toEqual([1, 1, 1]);
+    } finally {
+      queues.forEach((queue) => releaseScroll(queue));
+    }
+  });
+
+  it("releases the shared scroll lock when a waiting target fails to start", () => {
+    vi.spyOn(document, "scrollingElement", "get").mockReturnValue(null);
+    const { targets } = scrollFixture("auto", 80, 300);
+    const starts = [vi.fn(), vi.fn(() => { throw new Error("start failed"); }), vi.fn()];
+    const queues = targets.map((target, index) => makeScrollQueue(target, starts[index]!));
+    try {
+      queues.forEach(scrollNext);
+      expect(() => releaseScroll(queues[0]!)).toThrow("start failed");
+      expect(starts.map((start) => start.mock.calls.length)).toEqual([1, 1, 1]);
+    } finally {
+      queues.forEach((queue) => releaseScroll(queue));
+    }
+  });
+
   it("updates an active scroll without rescrolling, except when reduced motion takes effect", () => {
     vi.spyOn(document, "scrollingElement", "get").mockReturnValue(null);
     const { targets } = scrollFixture("auto", 80, 300);
@@ -2293,6 +2330,16 @@ describe("AgentChange", () => {
     expect(fillsVisibleArea(target, entry, null)).toBe(true);
   });
 
+  it("does not measure ancestors that cannot clip the setting", () => {
+    const { targets } = scrollFixture("visible", 80, 80);
+    const target = targets[0]!;
+    const ancestor = target.parentElement!;
+    const entry = visibilityEntry(target, []);
+    const measure = vi.spyOn(ancestor, "getBoundingClientRect");
+    expect(fillsVisibleArea(target, entry)).toBe(true);
+    expect(measure).not.toHaveBeenCalled();
+  });
+
   it("uses the observer's viewport rather than clipping again to the document element", () => {
     const root = document.documentElement;
     const originalStyle = root.getAttribute("style");
@@ -2851,7 +2898,7 @@ describe("AgentChange", () => {
     expect(view.host.querySelector("output")!.textContent).toBe("false");
   });
 
-  it("uses the current value for a custom button activated without pointer or keyboard events", async () => {
+  it.each(["button", "checkbox"])("uses the current value for a custom button with a %s type property", async (type) => {
     function Setting() {
       const [enabled, setEnabled] = useState(true);
       return (
@@ -2865,6 +2912,7 @@ describe("AgentChange", () => {
     }
     const view = await render(<Setting />);
     const control = view.host.querySelector("button:not([data-ouro-control])")!;
+    Object.defineProperty(control, "type", { value: type, configurable: true });
     expect(control.textContent).toBe("false");
     await act(() => control.click());
     expect(view.host.querySelector("output")!.textContent).toBe("false");
@@ -2924,6 +2972,7 @@ describe("AgentChange", () => {
     { clicked: "first", handler: "onClick" },
     { clicked: "second", handler: "onClick" },
   ])("selects the $clicked native radio through $handler for click-only activation before replay", async ({ clicked, handler }) => {
+    const observed: boolean[] = [];
     function Setting() {
       const [choice, setChoice] = useState("second");
       return (
@@ -2931,8 +2980,8 @@ describe("AgentChange", () => {
           <AgentChangeTarget name="agent-chat" before="first" after={choice}>
             {(value) => (
               <>
-                <input type="radio" name="choice" aria-label="First" checked={value === "first"} onChange={() => { if (handler === "onChange") setChoice("first"); }} onClick={(event) => { if (handler === "onClick" && event.currentTarget.checked) setChoice("first"); }} />
-                <input type="radio" name="choice" aria-label="Second" checked={value === "second"} onChange={() => { if (handler === "onChange") setChoice("second"); }} onClick={(event) => { if (handler === "onClick" && event.currentTarget.checked) setChoice("second"); }} />
+                <input type="radio" name="choice" aria-label="First" checked={value === "first"} onChange={() => { if (handler === "onChange") setChoice("first"); }} onClick={(event) => { observed.push(event.currentTarget.checked); if (handler === "onClick" && event.currentTarget.checked) setChoice("first"); }} />
+                <input type="radio" name="choice" aria-label="Second" checked={value === "second"} onChange={() => { if (handler === "onChange") setChoice("second"); }} onClick={(event) => { observed.push(event.currentTarget.checked); if (handler === "onClick" && event.currentTarget.checked) setChoice("second"); }} />
               </>
             )}
           </AgentChangeTarget>
@@ -2943,6 +2992,7 @@ describe("AgentChange", () => {
     const view = await render(<Setting />);
     const control = view.host.querySelector<HTMLInputElement>(`input[aria-label="${clicked === "first" ? "First" : "Second"}"]`)!;
     await act(() => control.click());
+    expect(observed).toEqual([true]);
     expect(view.host.querySelector("output")!.textContent).toBe(clicked);
     expect(control.checked).toBe(true);
   });
@@ -2969,6 +3019,65 @@ describe("AgentChange", () => {
     await act(() => control.click());
     expect(view.host.querySelector("output")!.textContent).toBe(String(expected));
     expect(control.checked).toBe(expected);
+  });
+
+  it.each([false, true])("keeps a memoized checkbox bound to the current %s value working during replay", async (initial) => {
+    const Control = memo(function Control({ checked, onCheckedChange }: { checked: boolean; onCheckedChange: (value: boolean) => void }) {
+      return <input type="checkbox" checked={checked} onChange={(event) => onCheckedChange(event.currentTarget.checked)} />;
+    });
+    function Setting() {
+      const [enabled, setEnabled] = useState(initial);
+      return (
+        <AgentChange change={receipt} onDismiss={() => {}}>
+          <AgentChangeTarget name="agent-chat" before={!initial} after={enabled}>
+            {() => <Control checked={enabled} onCheckedChange={setEnabled} />}
+          </AgentChangeTarget>
+          <output>{String(enabled)}</output>
+        </AgentChange>
+      );
+    }
+    const view = await render(<Setting />);
+    const control = view.host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(control.checked).toBe(initial);
+    await act(() => control.click());
+    expect(control.checked).toBe(!initial);
+    expect(view.host.querySelector("output")!.textContent).toBe(String(!initial));
+  });
+
+  it.each([
+    { clicked: "first", changes: ["first"] },
+    { clicked: "second", changes: [] },
+  ])("keeps native change events for a memoized radio bound to the current value when $clicked is clicked", async ({ clicked, changes }) => {
+    const observed: string[] = [];
+    const Controls = memo(function Controls({ value, onValueChange }: { value: string; onValueChange: (value: string) => void }) {
+      return (
+        <>
+          {["first", "second"].map((option) => (
+            <input key={option} type="radio" name="choice" value={option} checked={value === option} onChange={(event) => {
+              observed.push(event.currentTarget.value);
+              onValueChange(event.currentTarget.value);
+            }} />
+          ))}
+        </>
+      );
+    });
+    function Setting() {
+      const [choice, setChoice] = useState("second");
+      return (
+        <AgentChange change={receipt} onDismiss={() => {}}>
+          <AgentChangeTarget name="agent-chat" before="first" after={choice}>
+            {() => <Controls value={choice} onValueChange={setChoice} />}
+          </AgentChangeTarget>
+          <output>{choice}</output>
+        </AgentChange>
+      );
+    }
+    const view = await render(<Setting />);
+    const control = view.host.querySelector<HTMLInputElement>(`input[value="${clicked}"]`)!;
+    await act(() => control.click());
+    expect(observed).toEqual(changes);
+    expect(view.host.querySelector("output")!.textContent).toBe(clicked);
+    expect(control.checked).toBe(true);
   });
 
   it.each(["onChange", "onClick"])("keeps a native checkbox's %s working when there is no receipt", async (handler) => {
