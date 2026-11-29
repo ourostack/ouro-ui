@@ -41,7 +41,12 @@ jobs:
         env:
           FILE: ${{ inputs.file }}
           FILTER: ${{ inputs.filter }}
-        run: node --test --test-name-pattern="$FILTER" "$FILE"
+        run: |
+          if [ "$FILE" = scripts/check/pointer.test.mts ]; then
+            node --test --experimental-test-coverage --test-coverage-include=registry/ouro/check/pointer.ts --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 --test-name-pattern="$FILTER" "$FILE"
+          else
+            node --test --test-name-pattern="$FILTER" "$FILE"
+          fi
   measure:
     if: inputs.scope == 'stories'
     runs-on: ubuntu-24.04
