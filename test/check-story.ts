@@ -87,13 +87,6 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     const atRest = new Set(rest.map(signature));
     const states: PageIssue[] = [];
     const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    const profile = (window as unknown as { __ouroCheckProfile?: { kind: string; elapsed: number; changes?: unknown }[] }).__ouroCheckProfile;
-    const measure = <T,>(kind: string, run: () => T): T => {
-      const start = performance.now();
-      const result = run();
-      profile?.push({ kind, elapsed: performance.now() - start });
-      return result;
-    };
     const restore = () => act(async () => {
       if (restoreState()) await nextFrame();
     });
@@ -117,38 +110,32 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         return { point: null, focused, relative, changes: relative && !focused ? stateChanges({ relative: true }) : undefined };
       },
       beginFocus: async () => {
-        const start = performance.now();
         rememberState();
         stateChanges({ capture: true, fast: true });
-        profile?.push({ kind: "capture focus", elapsed: performance.now() - start });
       },
       endFocus: restore,
       beginHover: async () => {
-        const start = performance.now();
         rememberState();
         stateChanges({ capture: true, fast: true });
-        profile?.push({ kind: "capture hover", elapsed: performance.now() - start });
       },
       endHover: restore,
       point: async (ref) => statePoint(ref),
       restore,
       settle: async () => { await act(nextFrame); },
       inspect: async (control, state, context, relative, fast) => {
-        const start = performance.now();
         const changes = stateChanges({ finish: control.ref, relative, fast: Boolean(fast) });
-        const snapshotTime = performance.now() - start;
         const current: PageIssue[] = [];
         if (changes.layout || (changes.paint && !changes.focusStackOnly)) {
           current.push(
-            ...measure("overlap", () => findOverlaps({ currentOnly: true })),
-            ...measure("clearance", () => findOverlaps({ clearance: true, currentOnly: true })),
-            ...await measure("size", () => findSizeIssues({ measures: [] })),
-            ...await measure("fades", () => findImageFades()),
-            ...measure("design", () => findDesignIssues({})),
-            ...measure("layout", () => findLayoutIssues({ clearance: true })),
-            ...measure("theme", () => findThemeIssues({ maxControls: 0 })),
-            ...measure("panel", () => findPanelIssues({ clip: false })),
-            ...measure("reach", () => findDeadZones({ currentOnly: true })),
+            ...findOverlaps({ currentOnly: true }),
+            ...findOverlaps({ clearance: true, currentOnly: true }),
+            ...await findSizeIssues({ measures: [] }),
+            ...await findImageFades(),
+            ...findDesignIssues({}),
+            ...findLayoutIssues({ clearance: true }),
+            ...findThemeIssues({ maxControls: 0 }),
+            ...findPanelIssues({ clip: false }),
+            ...findDeadZones({ currentOnly: true }),
           );
           if (changes.layout) current.push(...findTextIssues(), ...findWrapIssues({}), ...findFirstRunIssues());
           if (changes.layout || changes.reach) current.push(...findInteractionIssues());
@@ -160,8 +147,6 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         }
         if (changes.added || changes.attributes || changes.stylesheets) current.push(...findOffThemeIssues({ maxIssues: 100000 }));
         if (state === "focus") current.push(...findThemeIssues({ focusRef: control.ref }));
-        profile?.push({ kind: `${state} snapshot`, elapsed: snapshotTime, changes });
-        profile?.push({ kind: `${state} rules`, elapsed: performance.now() - start - snapshotTime, changes });
         const label = `${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
         states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({ ...issue, state: label, detail: `on ${label}: ${issue.detail}` })));
         return changes;
