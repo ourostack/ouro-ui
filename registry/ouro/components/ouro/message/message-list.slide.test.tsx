@@ -83,6 +83,11 @@ describe("MessageList slide to see times", () => {
     expect(content.style.transform).toBe("");
   });
 
+  it("leaves a finger's vertical scroll and pinch to the browser, and its horizontal drag to the slide", async () => {
+    const { scroller } = await render(<Chat />);
+    expect(getComputedStyle(scroller).touchAction).toBe("pan-y pinch-zoom");
+  });
+
   it("slides every bubble aside with a drag to show its time in the trailing margin, resists past its width, and springs back", async () => {
     const { host, scroller, content } = await render(<Chat />);
     const [x, y] = gap(scroller);
