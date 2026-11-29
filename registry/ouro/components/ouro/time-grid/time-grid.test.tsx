@@ -1763,6 +1763,25 @@ describe("TimeGrid", () => {
       expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
     });
 
+    it("keeps an occupied keyboard slot's time and day visible without covering the event", async () => {
+      const event = { id: "busy", title: "Architecture forum", start: at(12, "10:00"), end: at(12, "11:00") };
+      const { grid } = await open({ view: "day", events: [event] });
+      const cursor = grid.querySelector<HTMLElement>("[data-ouro-time-grid-cursor]")!;
+      const time = grid.querySelector<HTMLElement>('[data-slot="time-grid-slot-text"]')!;
+      const header = grid.querySelector<HTMLElement>("[data-ouro-time-grid-head]")!;
+      const occupied = grid.querySelector<HTMLElement>('[data-ouro-event-key]')!;
+      expect(plain(time.textContent)).toBe("10:30 AM");
+      expect(header.contains(time)).toBe(true);
+      expect(grid.querySelector<HTMLElement>("[data-ouro-time-grid-cursor-day]")?.textContent?.trim()).toContain("12");
+      const a = time.getBoundingClientRect();
+      const b = occupied.getBoundingClientRect();
+      expect(a.right <= b.left - 2 || b.right <= a.left - 2 || a.bottom <= b.top - 2 || b.bottom <= a.top - 2).toBe(true);
+      expect(named(grid)).toBe("Thursday, March 12, 10:30 AM");
+      await userEvent.keyboard("{ArrowDown}");
+      expect(cursor.querySelector('[data-slot="time-grid-slot-text"]')?.textContent).toContain("11:00");
+      expect(grid.querySelector("[data-ouro-time-grid-cursor-day]")).toBeNull();
+    });
+
     it("scrolls a slot clear of the sticky day header", async () => {
       const { grid } = await open();
       const cursor = grid.querySelector<HTMLElement>("[data-ouro-time-grid-cursor]")!;
