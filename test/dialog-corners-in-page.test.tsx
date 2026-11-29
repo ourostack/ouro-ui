@@ -33,23 +33,7 @@ it.each(["light", "dark"])("Dialog preserves its exposed inherited fallback corn
     expect(inner.getPropertyValue("--sq-bl")).toBe(outer.getPropertyValue("--sq-bl"));
     expect(inner.borderBottomLeftRadius).toBe(outer.borderBottomLeftRadius);
     expect(inner.borderTopLeftRadius).toBe("0px");
-    const masks: object[] = [];
-    const visit = (rules: CSSRuleList, conditions: string[]) => {
-      for (const rule of rules) {
-        if (rule instanceof CSSStyleRule && rule.style.getPropertyValue("--sq-clip")) {
-          masks.push({ selectorEnd: rule.selectorText.slice(-250), matches: body.matches(rule.selectorText), conditions });
-        }
-        if (rule instanceof CSSGroupingRule) visit(rule.cssRules, rule instanceof CSSSupportsRule ? [...conditions, `${rule.conditionText}=${CSS.supports(rule.conditionText)}`] : conditions);
-      }
-    };
-    for (const style of document.querySelectorAll("style")) if (style.sheet) visit(style.sheet.cssRules, []);
-    expect(inner.clipPath, JSON.stringify({
-      inheritedPath: inner.getPropertyValue("--sq-clip"),
-      outerClip: outer.clipPath,
-      supportsShape: CSS.supports("clip-path", "shape(from 0 0, close)"),
-      rawStyleCount: [...document.querySelectorAll("style")].filter((style) => /--sq-clip\s*:/.test(style.textContent ?? "")).length,
-      masks,
-    })).not.toBe("none");
+    expect(inner.clipPath).not.toBe("none");
     expect(getComputedStyle(scroller).borderBottomLeftRadius).toBe(inner.borderBottomLeftRadius);
   } finally {
     await act(async () => root.unmount());

@@ -93,24 +93,24 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         const key = JSON.stringify(declarations);
         let group = byBody.get(key);
         if (!group) byBody.set(key, (group = { declarations, selectors: [] }));
-        group.selectors.push(rule.selector!);
+        group.selectors.push(...(rule.selectors ?? splitSelectors(rule.selector!)));
         for (const s of rule.selectors ?? []) selectors.add(s);
       });
       for (const [parent, byBody] of groups) {
         for (const group of byBody.values()) {
-          const sibling = { selector: group.selectors.join(","), nodes: group.declarations };
-          const wrap = { name: "supports", params: MISSING, nodes: [sibling] };
+          const nodes = selectorGroups(group.selectors).map((selector) => ({ selector, nodes: group.declarations }));
+          const wrap = { name: "supports", params: MISSING, nodes };
           parent.append(wrap);
         }
       }
       if (selectors.size === 0) return;
-      const list = [...selectors].join(",\n");
+      const lists = selectorGroups(selectors);
       const layer = {
         name: "layer",
         params: "squircle-corners",
         nodes: [
-          { name: "supports", params: "(corner-shape: squircle)", nodes: [{ selector: list, nodes: [{ prop: "corner-shape", value: "squircle" }] }] },
-          { name: "supports", params: MISSING, nodes: [{ selector: list, nodes: [{ prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" }] }] },
+          { name: "supports", params: "(corner-shape: squircle)", nodes: lists.map((selector) => ({ selector, nodes: [{ prop: "corner-shape", value: "squircle" }] })) },
+          { name: "supports", params: MISSING, nodes: lists.map((selector) => ({ selector, nodes: [{ prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" }] })) },
         ],
       };
       root.append(layer);
@@ -122,6 +122,30 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
 }
 
 interface CssAsset { type: string; fileName: string; source: string | Uint8Array }
+
+// Forgiving lists isolate unsupported selectors; pseudo-elements need their own rules outside :is().
+function selectorGroups(selectors: Iterable<string>): string[] {
+  const groups = new Map<string, string[]>();
+  for (const selector of selectors) {
+    let depth = 0, quote = "", end = selector.length;
+    for (let i = 0; i < selector.length; i++) {
+      const char = selector[i]!;
+      if (char === "\\") { i++; continue; }
+      if (quote) { if (char === quote) quote = ""; continue; }
+      if (char === '"' || char === "'") { quote = char; continue; }
+      if (char === "(" || char === "[") depth++;
+      else if (char === ")" || char === "]") depth--;
+      else if (depth === 0 && char === ":" && selector[i + 1] === ":") { end = i; break; }
+    }
+    const suffix = selector.slice(end);
+    let prefix = selector.slice(0, end).trim();
+    if (!prefix || /[>+~|]$/.test(prefix)) prefix += "*";
+    let group = groups.get(suffix);
+    if (!group) groups.set(suffix, (group = []));
+    group.push(`:is(${prefix})${suffix}`);
+  }
+  return [...groups.values()].map((group) => group.join(",\n"));
+}
 
 /**
  * A Vite plugin that collapses duplicate `squircleCorners()` output within a built CSS file.
@@ -196,7 +220,7 @@ function dedupeStyleRules(body: string): string {
   return order.map((declBody) => {
     const seen = new Set<string>();
     const merged = bySelectors.get(declBody)!.filter((s) => (seen.has(s) ? false : (seen.add(s), true)));
-    return `${merged.join(",")}{${declBody}}`;
+    return selectorGroups(merged).map((selectors) => `${selectors}{${declBody}}`).join("");
   }).join("");
 }
 
