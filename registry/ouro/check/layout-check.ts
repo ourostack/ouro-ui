@@ -386,6 +386,31 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     }
     return false;
   };
+  const adjoiningShell = (sidebar: Element, header: Element) => {
+    if (!header.hasAttribute("data-ouro-sidebar-layout-header")) return false;
+    const layout = header.parentElement;
+    const cell = sidebar.closest("[data-ouro-sidebar-layout-sidebar]");
+    const nav = sidebar.matches("nav") ? sidebar : sidebar.parentElement;
+    if (!layout?.matches('[data-ouro="sidebar-layout"]') || cell?.parentElement !== layout ||
+      !nav?.matches("nav") || !nav.parentElement?.matches('[data-ouro="sidebar"]') || !cell.contains(nav) ||
+      (sidebar !== nav && sidebar.matches(controls))) return false;
+    const a = rects.get(sidebar)!;
+    const b = rects.get(header)!;
+    return ((a.right === b.left || b.right === a.left) && Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)) ||
+      ((a.bottom === b.top || b.bottom === a.top) && Math.min(a.right, b.right) > Math.max(a.left, b.left));
+  };
+  const joinedSidebar = (a: Element, b: Element) => {
+    const nav = a.parentElement;
+    if (nav !== b.parentElement || !nav?.matches("nav") || !nav.parentElement?.matches('[data-ouro="sidebar"]') ||
+      (a.nextElementSibling !== b && b.nextElementSibling !== a) || a.matches(controls) || b.matches(controls)) return false;
+    const styles = [getComputedStyle(a), getComputedStyle(b)];
+    if (clear(styles[0]!.backgroundColor) || styles[0]!.backgroundColor !== styles[1]!.backgroundColor ||
+      styles.some((s) => s.backgroundImage !== "none" || s.outlineStyle !== "none" || s.boxShadow !== "none" || bordersOf(s).some(paintedBorder))) return false;
+    const first = rects.get(a)!;
+    const second = rects.get(b)!;
+    return first.left === second.left && first.right === second.right &&
+      (first.bottom === second.top || second.bottom === first.top);
+  };
   const tableRowEdge = (cell: Element, row: Element) => {
     if (!cell.matches("td, th") || !row.matches("tr")) return false;
     const ownRow = cell.parentElement;
@@ -495,6 +520,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
         const rb = rects.get(b)!;
         if (ra.right + clearanceMin <= rb.left || rb.right + clearanceMin <= ra.left || ra.bottom + clearanceMin <= rb.top || rb.bottom + clearanceMin <= ra.top) continue;
         if (optedOut(b, "clearance") || planes.get(a) !== planes.get(b) || a.contains(b) || b.contains(a) || sameJoinedGroup(a, b) ||
+          adjoiningShell(a, b) || adjoiningShell(b, a) || joinedSidebar(a, b) ||
           tableRowEdge(a, b) || tableRowEdge(b, a) || collapsedCellBorders(a, b) || hiddenFrom(a, b) || hiddenFrom(b, a)) continue;
         let gap = Infinity;
         for (const pa of painted.get(a)!) for (const pb of painted.get(b)!) {

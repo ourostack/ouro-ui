@@ -708,6 +708,40 @@ i</span>
     ]));
   });
 
+  it("recognizes the adjoining sidebar and header of one shell, not a control at their edge", () => {
+    render(`
+      <div data-ouro="sidebar-layout" style="display:grid;grid-template-columns:100px 100px">
+        <div data-ouro-sidebar-layout-sidebar>
+          <div data-ouro="sidebar"><nav id="shell-nav" style="height:100px;background:#ddd">
+            <div id="shell-nav-header" style="height:40px;background:white"></div>
+            <button id="shell-intruder" style="position:relative;left:85px;width:15px;height:20px;background:black"></button>
+          </nav></div>
+        </div>
+        <header id="shell-header" data-ouro-sidebar-layout-header style="height:40px;background:white;border-bottom:1px solid black"></header>
+      </div>`);
+    const issues = findLayoutIssues({ clearance: true }).filter(({ rule }) => rule === "clearance");
+    expect(issues.filter(({ element }) => /shell-header/.test(element) && /shell-nav(?:\b|-header)/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/shell-intruder.*shell-header|shell-header.*shell-intruder/) }),
+    ]));
+  });
+
+  it("recognizes a sidebar's continuous footer surface but still checks a gap or a different surface", () => {
+    const root = render(`
+      <div data-ouro="sidebar"><nav style="display:flex;flex-direction:column;width:100px;background:#ddd">
+        <div id="shell-collapse" style="height:25px;background:white"></div>
+        <div id="shell-account" style="height:25px;background:white"></div>
+      </nav></div>`);
+    const pair = ({ element, rule }: { element: string; rule: string }) =>
+      rule === "clearance" && /shell-collapse.*shell-account/.test(element);
+    expect(findLayoutIssues({ clearance: true }).filter(pair)).toEqual([]);
+    root.querySelector<HTMLElement>("nav")!.style.gap = "1px";
+    expect(findLayoutIssues({ clearance: true }).filter(pair)).not.toEqual([]);
+    root.querySelector<HTMLElement>("nav")!.style.gap = "0";
+    root.querySelector<HTMLElement>("#shell-account")!.style.backgroundColor = "black";
+    expect(findLayoutIssues({ clearance: true }).filter(pair)).not.toEqual([]);
+  });
+
   it("recognizes stepped calendar event surfaces without hiding text or unrelated paint over them", () => {
     render(`
       <div data-ouro="time-grid" style="position:relative;width:220px;height:80px">
