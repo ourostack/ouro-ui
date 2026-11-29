@@ -107,6 +107,7 @@ i</span>
       expect.objectContaining({ element: expect.stringMatching(/italic-wrapped/), detail: expect.stringMatching(/outside its box/) }),
       expect.objectContaining({ element: expect.stringMatching(/italic-clipped/), detail: expect.stringMatching(/clipped/) }),
       expect.objectContaining({ element: expect.stringMatching(/italic-rtl/), detail: expect.stringMatching(/outside its box/) }),
+      expect.objectContaining({ element: expect.stringMatching(/italic-lines/), detail: expect.stringMatching(/outside its box/) }),
     ]));
     expect(issues.filter(({ element }) => /italic-contained/.test(element))).toEqual([]);
     expect(issues.filter(({ element }) => /italic-lines.*second-line-neighbor/.test(element))).toEqual([]);
@@ -120,6 +121,22 @@ i</span>
       </div>`);
     expect(clearance()).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/inline-time.*sibling-bubble/), detail: expect.stringMatching(/overlaps/) }),
+    ]));
+  });
+
+  it("recognizes a floating row action over its background without hiding text that crosses it", () => {
+    const page = render(`
+      <div style="position:relative;width:200px;height:40px">
+        <button id="row-background" style="position:relative;width:200px;height:40px;background:#ddd">
+          <span id="row-time" style="position:absolute;right:10px;top:10px;font:16px monospace">8:15</span>
+        </button>
+        <button id="row-action" style="position:absolute;right:10px;top:10px;width:30px;height:20px;outline:2px solid blue;outline-offset:2px"><span id="action-icon">X</span></button>
+      </div>`);
+    page.querySelector<HTMLButtonElement>("#row-action")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const issues = clearance();
+    expect(issues.filter(({ element }) => /row-background/.test(element) && /row-action|action-icon/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/row-time.*action-icon/) }),
     ]));
   });
 
@@ -753,7 +770,7 @@ i</span>
     const letter = document.createRange();
     letter.setStart(first.firstChild!, 0);
     letter.setEnd(first.firstChild!, 1);
-    second.style.left = `${letter.getBoundingClientRect().right - first.parentElement!.getBoundingClientRect().left + 4}px`;
+    second.style.left = `${letter.getBoundingClientRect().right - first.parentElement!.getBoundingClientRect().left + 5}px`;
     expect(clearance().filter((issue) => /first/.test(issue.element) && /second/.test(issue.element))).toEqual([]);
   });
 

@@ -222,18 +222,23 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       }
       // A glyph box is taller than its line when the line height is tight; only the line itself counts.
       const style = getComputedStyle(parent);
-      let boxes = [...range.getClientRects()].filter(intersects);
-      let boxText: string[] | undefined = boxes.length === 1 ? [text.trim()] : undefined;
-      if (clearance && style.whiteSpace === "pre-wrap" && boxes.length > 1) {
+      const allBoxes = [...range.getClientRects()].filter((box) => box.width > 1 && box.height > 1);
+      let boxes = allBoxes.filter(intersects);
+      let boxText: string[] | undefined = allBoxes.length === 1 ? [text.trim()] : undefined;
+      if (clearance && style.whiteSpace === "pre-wrap" && allBoxes.length > 1) {
         boxes = [];
-        boxText = [];
+        const words: string[] = [];
+        let singleLineWords = true;
         for (const match of text.matchAll(/\S+/gu)) {
           range.setStart(node, match.index);
           range.setEnd(node, match.index + match[0].length);
-          const wordBoxes = [...range.getClientRects()].filter(intersects);
+          const allWordBoxes = [...range.getClientRects()].filter((box) => box.width > 1 && box.height > 1);
+          if (allWordBoxes.length !== 1) singleLineWords = false;
+          const wordBoxes = allWordBoxes.filter(intersects);
           boxes.push(...wordBoxes);
-          boxText.push(...wordBoxes.map(() => match[0]));
+          words.push(...wordBoxes.map(() => match[0]));
         }
+        boxText = singleLineWords ? words : undefined;
       }
       if (!boxes.length || !visible(parent)) continue;
       const block = blockOf(parent);
@@ -477,6 +482,14 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   };
   const inFront = (a: Element, b: Element) => behind(b, a) ||
     (!behind(a, b) && Boolean(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const floatingSibling = (foreground: Element, background: Element) => {
+    const control = foreground.closest('button, a[href], [role="button"]');
+    if (!control || control.parentElement !== background.parentElement ||
+      !/^(absolute|fixed)$/.test(getComputedStyle(control).position) || !inFront(control, background)) return false;
+    const a = control.getBoundingClientRect();
+    const b = background.getBoundingClientRect();
+    return a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5;
+  };
   const steppedEvents = (a: Item, b: Item) => {
     const first = a.el.closest("[data-ouro-event-key]");
     const second = b.el.closest("[data-ouro-event-key]");
@@ -688,6 +701,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             getComputedStyle(a.el).display !== "inline" && getComputedStyle(b.el).display !== "inline") continue;
           const gap = Math.hypot(Math.max(0, -x), Math.max(0, -h));
           if (gap >= minimum) continue;
+          if ((a.kind === "surface" && floatingSibling(b.el, a.el)) ||
+            (b.kind === "surface" && floatingSibling(a.el, b.el))) continue;
           if ((a.kind === "surface" && b.kind !== "surface" && behind(a.el, b.el)) ||
             (b.kind === "surface" && a.kind !== "surface" && behind(b.el, a.el))) continue;
           if ((a.kind === "image" && insideSvgHole(a, b.rect, minimum)) ||
@@ -746,6 +761,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
               if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) ||
                 separateCovers(item, { kind: "surface", el: owner, block: owner, section: sectionOf(owner), rect: ownerBox, raw: ownerBox, cover: ownerCover })) continue;
               if (behind(item.el, owner) || (item.kind === "surface" && behindPositioned(item.el, owner)) ||
+                (item.kind === "surface" && floatingSibling(owner, item.el)) ||
                 floatingOverScroll(item.el, owner, true) || floatingOverScroll(owner, item.el, true)) continue;
               if (owner.parentElement === active.parentElement && active.contains(item.el) &&
                 (active.compareDocumentPosition(owner) & Node.DOCUMENT_POSITION_FOLLOWING) && !behind(owner, item.el)) continue;
