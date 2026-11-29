@@ -1,7 +1,8 @@
 "use client";
 
-import { Children, cloneElement, isValidElement, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Children, cloneElement, Component, isValidElement, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { HTMLAttributes, JSX, Key, KeyboardEvent, ReactNode, Ref } from "react";
+import { flushSync } from "react-dom";
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
 import type { MessageBarData, MessageBarLayer } from "@/registry/ouro/components/ouro/message/message-parts";
 import type { MessageFindLayer } from "@/registry/ouro/components/ouro/message/message-list-parts";
@@ -369,6 +370,23 @@ const tabbableSelector =
  * message would land on the message again.
  */
 const guards = '[data-base-ui-focus-guard][tabindex="0"], [data-floating-ui-focus-guard][tabindex="0"]';
+
+interface BandSnapshot {
+  top: number;
+  own: number | null;
+  reader: number | null;
+}
+
+/** Reads the reader's position before React changes a band. Mounted only after reader input. */
+class BeforeBand extends Component<{ read: () => BandSnapshot | null; take: (snapshot: BandSnapshot | null) => void }, unknown, BandSnapshot | null> {
+  override getSnapshotBeforeUpdate(): BandSnapshot | null {
+    return this.props.read();
+  }
+  override componentDidUpdate(_props: unknown, _state: unknown, snapshot?: BandSnapshot | null): void {
+    this.props.take(snapshot ?? null);
+  }
+  override render = () => undefined;
+}
 
 /** The elements under `root` that Tab stops on, in document order. */
 function tabbables(root: Element): HTMLElement[] {
@@ -1540,7 +1558,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Every key the list held when its first or newest ones last changed, and the conversation they were: another conversation is a new
   // `conversation`, or without one, messages that share no key with those. Whether the list has held messages, and how many times
   // it has switched to another conversation since.
-  const [track, setTrack] = useState(() => ({
+  const initialTrack = () => ({
     first: top,
     recent,
     keys: new Set(all.map(keyOf)),
@@ -1555,7 +1573,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // Stryker disable next-line ConditionalExpression,EqualityOperator: the first messages of a list that mounted empty, taken for a switch, reset only what it already holds (the edge, the band, no focus, no jump), and the keyboard effect's first sync clears `switched` before anything reads it.
     held: all.length > 0,
     switches: 0,
-  }));
+  });
+  const [track, setTrack] = useState<ReturnType<typeof initialTrack> & { guardEnabled?: boolean | undefined }>(initialTrack);
   // Messages that share no key with `keys`: another conversation's, or the first ones.
   const strangers = (keys: ReadonlySet<Key | null>) => !all.some((child) => keyOf(child) !== null && keys.has(keyOf(child)));
   const changed = top !== track.first || recent.length !== track.recent.length || recent.some((key, at) => key !== track.recent[at]);
@@ -1632,6 +1651,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       held: track.held || all.length > 0,
       // Stryker disable next-line ArithmeticOperator: only a change of the count runs the layout effect, and a count that goes down by one each switch changes as a count that goes up does; it is never compared with another.
       switches: track.switches + (opening ? 1 : 0),
+      guardEnabled: track.guardEnabled,
     });
   }
   const latest = useRef(all);
@@ -1666,6 +1686,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     wide.current = false;
     // A reveal on its way finds nothing in the conversation before.
     settleRef.current(false);
+    if (reader.current.guard !== undefined) reader.current.guard.top = null;
     reopen.current!();
   }, [track.switches]);
 
@@ -2508,7 +2529,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // scrollbar. A scroll made by code (find in page, a screen reader, a test tool, the app) is none of these.
   // `code` is whether the last scroll was neither theirs nor the list's own (`ownTop`, where it last put the scroll position).
   // Stryker disable next-line ObjectLiteral: an empty start reads as no input, no scroll going and nothing held, as these do.
-  const reader = useRef({
+  const reader = useRef<{ at: number; going: boolean; held: boolean; code: boolean; guard?: { top: number | null; snapshot: BandSnapshot | null } }>({
     // Stryker disable next-line UnaryOperator: at most the first scroll after the list mounts is taken for the reader's, and its scrollend hands the next to code.
     at: -Infinity,
     // Stryker disable next-line BooleanLiteral: at most the first scroll after the list mounts is taken for the reader's, and its scrollend hands the next to code.
@@ -2823,20 +2844,44 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // The keyboard's marks for the messages that come into the page go in first: a mark is a write, and a read of the layout
     // after the write flushes the styles again. The counts they place by were taken above.
     keyboardMark.current?.();
+    if (track.guardEnabled) {
+      // Input initialized the guard; BeforeBand only snapshots a changed band.
+      const guard = reader.current.guard!;
+      const before = guard.snapshot;
+      guard.snapshot = null;
+      // WebKit can move a reader's scroll position when a band swaps rows for space, without a list or app write.
+      if (before !== null && before.reader === before.top && guard.top === before.reader && ownTop.current === before.own && scroller.scrollTop !== before.top && getComputedStyle(scroller).overflowAnchor !== "auto") {
+        const movedUp = Math.sign(scroller.scrollTop - before.top) === -1;
+        const clamped = movedUp && scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 1;
+        if (!clamped) {
+          scroller.scrollTop = before.top;
+          ownTop.current = scroller.scrollTop;
+        }
+      }
+    }
     windowSync.current(false);
   });
   useLayoutEffect(() => {
     const scroller = scrollerRef.current!;
     const content = contentRef.current!;
     const state = reader.current;
-    const byReader = () => void (state.at = performance.now());
+    const byReader = () => {
+      state.at = performance.now();
+      if (state.guard === undefined) {
+        state.guard = { top: null, snapshot: null };
+        // Mount the snapshot before this reader action can change the band.
+        flushSync(() => setTrack((now) => ({ ...now, guardEnabled: true })));
+      }
+    };
     const press = () => ((state.held = true), byReader());
     const release = () => void (state.held = false);
     const onScroll = () => {
       // Stryker disable next-line EqualityOperator: a scroll exactly at the gap is the reader's or code's alike.
       if (performance.now() - state.at <= READER_GAP) state.going = true;
       // The list's own move (following the end, keeping the reader's place) leaves the last scroll's say.
-      if (scroller.scrollTop !== ownTop.current) state.code = !state.going && !state.held;
+      const moved = scroller.scrollTop !== ownTop.current;
+      if (moved) state.code = !state.going && !state.held;
+      if (state.guard !== undefined) state.guard.top = moved && !state.code ? scroller.scrollTop : null;
       ownTop.current = null;
       // Stryker disable next-line BooleanLiteral: a scroll moves nothing the window measures, so measuring again on it only costs the time.
       windowSync.current!(true);
@@ -3435,6 +3480,19 @@ export function MessageList(props: MessageListProps): JSX.Element {
 
   return (
     <div {...rest} data-ouro="message-list" className={cn("relative box-border flex min-h-0 flex-col [--ouro-message-list-bubble:var(--ouro-message-list-bubble-default,var(--background))]", hasFind && findMarks, className)}>
+      {track.guardEnabled && (
+        <BeforeBand
+          read={() => {
+            // Reader input mounts this only after the scroller and its first window sync exist.
+            return windowed && synced.current!.band !== band
+              ? { top: scrollerRef.current!.scrollTop, own: ownTop.current, reader: reader.current.guard!.top }
+              : null;
+          }}
+          take={(snapshot) => {
+            reader.current.guard!.snapshot = snapshot;
+          }}
+        />
+      )}
       {/* Holds the scroller and its focus ring, drawn over it, so content that sticks to an edge never covers the ring. */}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* No browser scroll anchoring; the layout effect above keeps the reader's place instead. Positioned, so

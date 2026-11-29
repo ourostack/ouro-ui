@@ -16,6 +16,7 @@ import { ouroTestProjects } from "./registry/ouro/lib/ouro/testing/vitest.ts";
 import { quarantinedFilesNow } from "./scripts/quarantined-files.mjs";
 import { conformanceCommands } from "./test/conformance/commands.ts";
 import { checkCommands } from "./test/check-commands.ts";
+import { squircleCommands } from "./test/squircle-command.ts";
 
 const quarantinedList = quarantinedFilesNow();
 const quarantinedOnly = process.env["OURO_QUARANTINED_ONLY"] === "1";
@@ -150,7 +151,7 @@ export default defineConfig({
           // A whole-file quarantine entry's file runs only in the one non-blocking job (OURO_QUARANTINED_ONLY=1).
           ...(quarantinedOnly ? { include: quarantinedList } : {}),
           exclude: [...(project.test?.exclude ?? configDefaults.exclude), themeTests, conformanceTests, ...(quarantinedOnly ? [] : quarantinedList)],
-          browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...checkCommands, ...(mutation ? mutationCommands : {}) } },
+          browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...checkCommands, ...squircleCommands, ...(mutation ? mutationCommands : {}) } },
           ...(mutation
             ? {
                 // A dry run over a shared file's 100-odd importers runs their touch files side by

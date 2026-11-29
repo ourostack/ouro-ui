@@ -614,6 +614,8 @@ test("Ouro Feel's probe counts a wheel event's frames from the first frame that 
       for (let frame = 0; frame < 3; frame++) await ouroFeel.painted();
       // The event's clock can round to the frame's time; pin it just after, and move before the next frame paints.
       const began = await new Promise((resolve) => requestAnimationFrame(resolve));
+      // The probe takes an event's stamp only when the clock has reached it, so wait for the clock to pass the stamp.
+      while (globalThis.performance.now() < began + 1);
       const wheel = new WheelEvent("wheel", { deltaY: 100, bubbles: true });
       Object.defineProperty(wheel, "timeStamp", { value: began + 1 });
       list.dispatchEvent(wheel);
