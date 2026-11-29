@@ -182,7 +182,7 @@ export default function AgentChangeDemo(): JSX.Element {
             <Heading level={2} size="md">Agent settings</Heading>
             {(!agentOpened || change === null) && <Button variant="plain" size="sm" onClick={close}>Close</Button>}
           </div>
-          <div className="border-y border-border">
+          <div className="border-t border-border">
             <ScrollArea label="Settings options" className="min-h-40 max-h-[min(16rem,calc(100dvh-23rem))] [&_[data-scroll-viewport]]:snap-y [&_[data-scroll-viewport]]:snap-mandatory [&_[data-scroll-viewport]]:scroll-pt-0 [&_[data-ouro-part=highlight]]:snap-end!">
               <div className={`grid gap-2 ${change ? "pb-4" : "pb-24"}`}>
                 <div className="snap-start px-3 py-2">
