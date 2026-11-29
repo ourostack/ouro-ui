@@ -819,7 +819,7 @@ function RichEditor({ value, onValueChange, disabled, readOnly, onKeyDown, enter
   // ⌘⇧V was pressed, so the paste that follows takes the clipboard's text alone.
   const plainPaste = useRef(false);
   const showEmpty = useRef(onEmptyChange);
-  // Stryker disable next-line BlockStatement: the box passes its state setter, which React keeps the same from render to render.
+  // Stryker disable next-line BlockStatement,CallExpression: the box passes its state setter, which React keeps the same from render to render.
   useEffect(() => {
     showEmpty.current = onEmptyChange;
   });
@@ -844,7 +844,6 @@ function RichEditor({ value, onValueChange, disabled, readOnly, onKeyDown, enter
     const typed = root as unknown as { value: string; selectionStart: number; selectionEnd: number };
     const before = { text: typed.value, start: typed.selectionStart, end: typed.selectionEnd };
     held.current = before.text;
-    root.replaceChildren();
     // Some sequences never fire compositionend after an input method commits a word (ourostack/ouro-ui#3843): a plain insertText while composition is still open is the only other signal that word landed, so a later Enter's stale isComposing is not trusted past it.
     let composing = false;
     const compositionStart = () => {

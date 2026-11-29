@@ -97,6 +97,18 @@ describe("Composer rich mode, before its editor has loaded", () => {
     await expect.poll(() => seen.at(-1)).toBe("hi!");
   });
 
+  it("reports the words typed before the editor binds again as it binds, when the app's value is still behind them", async () => {
+    const seen: string[] = [];
+    const host = draw({ value: "", onValueChange: (value) => void seen.push(value) });
+    const box = host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    box.focus();
+    flushSync(() => document.execCommand("insertText", false, "hi"));
+    expect(seen).toEqual(["hi"]);
+    await expect.poll(() => bound(box)).toBe(true);
+    expect(seen).toEqual(["hi", "hi"]);
+    expect(box.textContent).toBe("hi");
+  });
+
   it("answers value and selection, and inserts through editorRef, before the editor binds", async () => {
     const handle = createRef<ComposerEditor>();
     const seen: string[] = [];

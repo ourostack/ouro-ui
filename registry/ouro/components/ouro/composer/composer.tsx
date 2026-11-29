@@ -1,7 +1,7 @@
 "use client";
 
 import "@/registry/ouro/lib/ouro/last-input";
-import { Children, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Children, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { ClipboardEvent, FocusEventHandler, FormEventHandler, HTMLAttributes, JSX, KeyboardEvent, MouseEvent, ReactElement, ReactNode, Ref, RefObject, TextareaHTMLAttributes } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
@@ -546,6 +546,9 @@ function definedOnly(props: HTMLAttributes<HTMLDivElement>) {
   return Object.fromEntries(Object.entries(props).filter(([, value]) => value !== undefined));
 }
 
+// Stryker disable next-line ArrayDeclaration: any list that never changes runs an effect once, as an empty one does.
+const MOUNT_ONLY: never[] = [];
+
 // Until the rich editor binds, its box holds plain lines, one to each paragraph, drawn as the editor draws them.
 /** The box's text, and the offset in it of a point in its DOM (the end when the point isn't in it). */
 function readBox(root: Node, stop: Node | null = null, stopAt = 0): { text: string; at: number } {
@@ -554,7 +557,7 @@ function readBox(root: Node, stop: Node | null = null, stopAt = 0): { text: stri
   const visit = (node: Node, top: boolean) => {
     node.childNodes.forEach((child, i) => {
       if (top && i > 0) text += "\n";
-      if (node === stop && i === stopAt && at < 0) at = text.length;
+      if (node === stop && i === stopAt) at = text.length;
       if (child === stop && child instanceof Text) at = text.length + stopAt;
       if (child instanceof Text) text += child.data;
       else if (child.nodeName === "BR") text += child.nextSibling ? "\n" : "";
@@ -688,13 +691,12 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
     drawBox(root, value);
     const from = focusFrom.current;
     if (from) {
-      // Stryker disable next-line ObjectLiteral,BooleanLiteral: a headless browser has nothing to scroll here, so a test cannot tell preventScroll from its absence; a long page stays where it was.
+      // Stryker disable next-line ObjectLiteral,BooleanLiteral,CallExpression: a headless browser has nothing to scroll here, so a test cannot tell preventScroll from its absence, and the selection placed next focuses an editable box in either engine; the call keeps a long page where it was.
       root.focus({ preventScroll: true });
       select(from.start, from.end);
     } else if (autoFocus) focusEnd();
     // The box is drawn and focused once, at mount, as the editor binds to it once.
-    // Stryker disable next-line ArrayDeclaration: any list that never changes runs the effect once, as an empty one does.
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, MOUNT_ONLY); // eslint-disable-line react-hooks/exhaustive-deps
   // A value the app sets, such as a draft read or the empty one after a send, replaces what the box holds, until the editor
   // takes that over.
   useLayoutEffect(() => {
@@ -982,15 +984,15 @@ export function Composer(props: ComposerProps): JSX.Element {
   // The plain box's caret if it had focus as it went, read as React detaches its ref, before it leaves the page: the
   // editor's box that mounts in its place (hydration, or an app turning rich on) then takes that focus and caret.
   const plainFocus = useRef<{ start: number; end: number } | null>(null);
-  const ownTextarea = useCallback((element: HTMLTextAreaElement | null) => {
+  // Kept from the first render, so React never detaches and reattaches the ref as the Composer redraws.
+  const [ownTextarea] = useState(() => (element: HTMLTextAreaElement | null) => {
     textareaRef.current = element;
     plainFocus.current = null;
     return () => {
       plainFocus.current = element && document.activeElement === element ? { start: element.selectionStart, end: element.selectionEnd } : null;
       textareaRef.current = null;
     };
-    // Stryker disable next-line ArrayDeclaration: any list that never changes keeps the callback, as an empty one does.
-  }, []);
+  });
   const setRef = useMergedRef(ref, ownTextarea);
   const richRef = useRef<RichEditorHandle | null>(null);
   // Some sequences commit an input method's word as a plain insertText with no compositionend (ourostack/ouro-ui#3843): the rich editor sets this once it sees that happen, so a later Enter whose isComposing still reads true (the browser's own composition session never closed) is trusted as composing only until then.
