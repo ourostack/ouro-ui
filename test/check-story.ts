@@ -119,9 +119,8 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
             await act(nextFrame);
             point = statePoint({ ref: control.ref, visibleOnly: true });
           }
-          const changes = scrolled || (relative && !point) ? stateChanges({ relative: true }) : undefined;
+          const changes = scrolled || (relative && !point) ? stateChanges({ relative: true, captureAfter: Boolean(scrolled && point) }) : undefined;
           if (changes?.revealed && !changes.targetsUnchanged) changes.targets = markStateTargets();
-          if (scrolled && point) stateChanges({ capture: true, fast: true });
           return { point, focused: false, relative, scrolled, changes };
         }
         findThemeIssues({ focusRef: control.ref, captureFocus: true });

@@ -1060,9 +1060,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             await frame();
             point = await timed("point", () => page.evaluate(statePoint, { ref: control.ref, visibleOnly: true as const }));
           }
-          const changes = scrolled || (relative && !point) ? await timed("scroll-changes", async () => page.evaluate(stateChanges, { relative: true, fast: await shadow.safe() })) : undefined;
+          const changes = scrolled || (relative && !point) ? await timed("scroll-changes", async () => page.evaluate(stateChanges, { relative: true, fast: await shadow.safe(), captureAfter: Boolean(scrolled && point) })) : undefined;
           if (changes?.revealed && !changes.targetsUnchanged) changes.targets = await page.evaluate(markStateTargets);
-          if (scrolled && point) await timed("scroll-capture", () => page.evaluate(stateChanges, { capture: true, fast: true }));
           return { point, focused: false, relative, scrolled, changes };
         }
         await timed("focus-capture", () => page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true }));

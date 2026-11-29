@@ -366,7 +366,7 @@ interface SelectorCache {
 
 type TargetKind = (el: Element, style?: CSSStyleDeclaration, rect?: DOMRect, candidate?: boolean) => { focus: boolean; row: boolean } | null;
 
-function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
+function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boolean; discoverOnly?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
   const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckEnding?: Set<Element>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckSelectorCache?: SelectorCache; __ouroCheckTargetKind?: TargetKind };
   if (typeof request !== "boolean" && request.finish) {
     const el = document.querySelector(`[data-ouro-check-ref~="${request.finish}"]`);
@@ -398,6 +398,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     }
   }
   const capture = request === true || (typeof request !== "boolean" && request.capture === true);
+  const captureAfter = typeof request !== "boolean" && request.captureAfter === true;
   const sheets = [...new Set([...document.styleSheets, ...document.adoptedStyleSheets])].map((sheet) => {
     let rules = "";
     try {
@@ -702,6 +703,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     if (!request.fast) saved.__ouroCheckFast.hover = undefined;
   }
   let affected: Set<Element> | undefined;
+  let fastAfter: FastState | undefined;
   if (!capture && typeof request !== "boolean" && request.fast && saved.__ouroCheckFast && saved.__ouroCheckLooks && saved.__ouroCheckSheets === stylesheetLook) {
     const before = saved.__ouroCheckFast;
     const now = quickState(before);
@@ -713,6 +715,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       now.selection?.anchor === before.selection?.anchor && now.selection?.anchorOffset === before.selection?.anchorOffset &&
       now.selection?.focus === before.selection?.focus && now.selection?.focusOffset === before.selection?.focusOffset;
     if (comparable) {
+      fastAfter = now;
       const changed = new Set<Element>();
       for (const [index, node] of now.nodes.entries()) {
         const previous = before.nodes[index]!;
@@ -729,11 +732,17 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
         if (element && element !== document.body && element !== document.documentElement) changed.add(element);
       }
       if (!changed.size) {
-        delete saved.__ouroCheckLooks;
-        delete saved.__ouroCheckAnimations;
-        delete saved.__ouroCheckEnding;
-        delete saved.__ouroCheckSheets;
-        delete saved.__ouroCheckFast;
+        if (captureAfter) {
+          saved.__ouroCheckFast = now;
+          saved.__ouroCheckAnimations = new Set(document.getAnimations());
+          saved.__ouroCheckEnding = new Set(document.querySelectorAll("[data-ending-style]"));
+        } else {
+          delete saved.__ouroCheckLooks;
+          delete saved.__ouroCheckAnimations;
+          delete saved.__ouroCheckEnding;
+          delete saved.__ouroCheckSheets;
+          delete saved.__ouroCheckFast;
+        }
         return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
       }
       affected = new Set(changed);
@@ -767,11 +776,21 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       const state = hoverLook ?? quickState();
       saved.__ouroCheckFast.hover = state ? { state, sheets: stylesheetLook, revealed } : undefined;
     }
-    delete saved.__ouroCheckLooks;
-    delete saved.__ouroCheckAnimations;
-    delete saved.__ouroCheckEnding;
-    delete saved.__ouroCheckSheets;
-    delete saved.__ouroCheckFast;
+    if (captureAfter) {
+      saved.__ouroCheckLooks = affected && before ? new Map([...before, ...looks]) : looks;
+      saved.__ouroCheckAnimations = new Set(document.getAnimations());
+      saved.__ouroCheckEnding = new Set(document.querySelectorAll("[data-ending-style]"));
+      saved.__ouroCheckSheets = stylesheetLook;
+      const fast = fastAfter ?? quickState();
+      if (fast) saved.__ouroCheckFast = fast;
+      else delete saved.__ouroCheckFast;
+    } else {
+      delete saved.__ouroCheckLooks;
+      delete saved.__ouroCheckAnimations;
+      delete saved.__ouroCheckEnding;
+      delete saved.__ouroCheckSheets;
+      delete saved.__ouroCheckFast;
+    }
     return { layout: false, paint: false, ring: false, reach: false, added: false, revealed, attributes: false, stylesheets: false, targetsUnchanged };
   }
   const looks = new Map<Element, StateLook>();
