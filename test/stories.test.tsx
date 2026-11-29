@@ -2,13 +2,15 @@ import { startTransition, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, server } from "vitest/browser";
 import { menuItemClass, menuSheetPopupClass, menuSheetPositionerClass } from "@/registry/ouro/components/ouro/menu/menu-styles";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { knownFindings, knownFor } from "./check-known.ts";
 import { checkStory, stopStoryCheck } from "./check-story.ts";
 import { sweepStoryCheck } from "./check-sweep.ts";
 import { describeFindings, parkPointer, scan, scanStory, scanStoryViolations, storyScanTimeout } from "./story-axe.ts";
-import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, selectedStories, setScheme, settle, stories, story, storyFiles } from "./stories.tsx";
+import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, renderStoryPage, selectedStories, setScheme, settle, stories, story, storyFiles } from "./stories.tsx";
 import { stateWork } from "./slice-core.ts";
 import { sliced } from "./slice.ts";
+import { applyThemeFixture } from "./theme-fixtures.ts";
 
 it("checks a row already hovered when scrolling brings it under the pointer", async () => {
   const found = await checkStory(() => (
@@ -199,6 +201,28 @@ it("does not recheck an unchanged scrolled page for each later focus", async () 
   ));
   expect(reads.first).toBeGreaterThan(0);
   expect(reads.later).toBeLessThan(reads.first / 2);
+}, storyScanTimeout);
+
+it("keeps the streaming story's growing reply from creating a stray page scroll", async () => {
+  const size = [window.innerWidth, window.innerHeight] as const;
+  await page.viewport(1280, 800);
+  const removeTheme = applyThemeFixture("nova");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const host = await renderStoryPage(story("Markdown/Streaming"));
+    const shortScrolls: number[] = [];
+    for (let step = 0; step < 100 && host.querySelector('[data-ouro="markdown"][aria-busy="true"]'); step++) {
+      await act(() => vi.advanceTimersByTime(40));
+      const down = document.documentElement.scrollHeight - window.innerHeight;
+      if (down > 0 && down <= 8) shortScrolls.push(down);
+    }
+    expect(host.querySelector('[data-ouro="markdown"][aria-busy="true"]')).toBeNull();
+    expect(shortScrolls).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+    removeTheme();
+    await page.viewport(...size);
+  }
 }, storyScanTimeout);
 
 it("checks paint added by a scroll listener before moving to the next row", async () => {
