@@ -127,10 +127,11 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         findThemeIssues({ focusRef: control.ref, captureFocus: true });
         let focused = false;
         await act(async () => { focused = focusState(request); });
-        const relative = stateScrolled();
+        const relative = stateScrolled({ includeBaseline: true });
+        const scrolled = relative && stateScrolled();
         const changes = relative && !focused ? stateChanges({ relative: true }) : undefined;
         if (changes?.revealed && !changes.targetsUnchanged) changes.targets = markStateTargets();
-        return { point: null, focused, relative, changes };
+        return { point: null, focused, relative, scrolled, changes };
       },
       beginFocus: async () => {
         rememberState();

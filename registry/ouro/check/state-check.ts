@@ -174,7 +174,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       const paintedHover = visited && state === "hover" && Boolean(inspected &&
         (inspected.layout || inspected.paint || inspected.ring || inspected.stylesheets));
       // Scrolling may reveal a whole virtual list, so its targets need their own shares.
-      const shareScroll = Boolean(partition && partition.count > 1 && owner === undefined && state === "focus" && relative);
+      const shareScroll = Boolean(partition && partition.count > 1 && owner === undefined && state === "focus" && (scrolled ?? relative));
       const discover = judge || shareScroll || shareHover;
       keepScroll = (state === "focus" && Boolean(relative)) ||
         (state === "hover" && !parentHover && context.length === 0 && Boolean(relative) && Boolean(inspected
