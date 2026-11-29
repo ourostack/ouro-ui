@@ -78,33 +78,31 @@ function visibleControl(target: HTMLElement): HTMLElement | null {
   return [...target.querySelectorAll<HTMLElement>(tabbable)].find(isVisibleControl) ?? null;
 }
 
-function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, undoLabel, showingLabel, message, onClose, receiptRef, queue }: ReceiptLineProps): JSX.Element {
-  const handoff = useCallback((element: HTMLDivElement | null) => {
-    if (element === null) return;
-    return () => {
-      const state = queue.current;
-      if (state?.token === token && element.contains(element.ownerDocument.activeElement)) {
-        const targets = new Set([
-          ...(state.current === null ? [] : [state.current]),
-          ...[...state.completed].reverse(),
-          ...state.pending.keys(),
-        ]);
-        for (const target of targets) {
-          const control = visibleControl(target);
-          if (control !== null) {
-            queueMicrotask(() => {
-              if (control.isConnected && control.ownerDocument.activeElement === control.ownerDocument.body
-                && isVisibleControl(control)) {
-                control.focus({ preventScroll: true });
-              }
-            });
-            break;
+function handOffReceipt(element: HTMLDivElement, queue: RefObject<ScrollQueue | null>, token: symbol): void {
+  const state = queue.current;
+  if (state?.token === token && element.contains(element.ownerDocument.activeElement)) {
+    const targets = new Set([
+      ...(state.current === null ? [] : [state.current]),
+      ...[...state.completed].reverse(),
+      ...state.pending.keys(),
+    ]);
+    for (const target of targets) {
+      const control = visibleControl(target);
+      if (control !== null) {
+        queueMicrotask(() => {
+          if (control.ownerDocument.activeElement === control.ownerDocument.body && isVisibleControl(control)) {
+            control.focus({ preventScroll: true });
           }
-        }
+        });
+        break;
       }
-      handOffFocus(element);
-    };
-  }, [queue, token]);
+    }
+  }
+  handOffFocus(element);
+}
+
+function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, undoLabel, showingLabel, message, onClose, receiptRef, queue }: ReceiptLineProps): JSX.Element {
+  const handoff = useCallback((element: HTMLDivElement) => () => handOffReceipt(element, queue, token), [queue, token]);
   const ref = useMergedRef(receiptRef, handoff);
   const announced = useRef<symbol | null>(null);
   const text = showing ? showingLabel : change.summary;

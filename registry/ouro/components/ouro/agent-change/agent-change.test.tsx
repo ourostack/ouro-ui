@@ -401,6 +401,70 @@ describe("AgentChange", () => {
     await expect.element(page.getByRole("button", { name: "Next action" })).toHaveFocus();
   });
 
+  it("does not scroll the pane when focus moves to a partly visible changed setting", async () => {
+    let scrollAtDismiss = -1;
+    function Settings() {
+      const [change, setChange] = useState<AgentChangeReceipt | null>(receipt);
+      const scroller = useRef<HTMLDivElement>(null);
+      const setting = useRef<HTMLButtonElement>(null);
+      return (
+        <AgentChange change={change} onDismiss={() => {
+          const pane = scroller.current!;
+          const control = setting.current!;
+          pane.scrollTop += control.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom - 8;
+          scrollAtDismiss = pane.scrollTop;
+          setChange(null);
+        }}>
+          <div ref={scroller} data-testid="focus-scroll" style={{ height: 80, width: 240, overflow: "auto" }}>
+            <div style={{ height: 160 }} />
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => <button ref={setting} type="button" style={{ height: 40 }}>Agent chat {String(value)}</button>}
+            </AgentChangeTarget>
+            <div style={{ height: 160 }} />
+          </div>
+        </AgentChange>
+      );
+    }
+
+    const view = await render(<Settings />);
+    await act(() => observers[0]!.reveal());
+    await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+    const control = page.getByRole("button", { name: "Agent chat true" });
+    await expect.element(control).toHaveFocus();
+    const pane = view.host.querySelector<HTMLDivElement>('[data-testid="focus-scroll"]')!;
+    const bounds = pane.getBoundingClientRect();
+    const controlBounds = view.host.querySelector<HTMLButtonElement>('[data-testid="focus-scroll"] button')!.getBoundingClientRect();
+    expect(controlBounds.bottom).toBeGreaterThan(bounds.bottom);
+    expect((controlBounds.top + controlBounds.bottom) / 2).toBeLessThan(bounds.bottom);
+    expect(pane.scrollTop).toBe(scrollAtDismiss);
+  });
+
+  it("hands focus elsewhere when a changed setting becomes covered during dismissal", async () => {
+    function Settings() {
+      const [change, setChange] = useState<AgentChangeReceipt | null>(receipt);
+      const cover = useRef<HTMLDivElement>(null);
+      return (
+        <AgentChange change={change} onDismiss={() => {
+          setChange(null);
+          queueMicrotask(() => { cover.current!.style.display = "block"; });
+        }}>
+          <Switch label="Suggestions" defaultChecked />
+          <div style={{ position: "relative" }}>
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={() => {}} />}
+            </AgentChangeTarget>
+            <div ref={cover} style={{ position: "absolute", inset: 0, display: "none" }} />
+          </div>
+        </AgentChange>
+      );
+    }
+
+    await render(<Settings />);
+    await act(() => observers[0]!.reveal());
+    await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+    await expect.element(page.getByRole("switch", { name: "Suggestions" })).toHaveFocus();
+  });
+
   it("does no layout reads or observation while change is null, and renders the current value", async () => {
     Reflect.deleteProperty(window, Symbol.for("ouro-ui.theme-checked"));
     const reads = watchLayoutReads();
