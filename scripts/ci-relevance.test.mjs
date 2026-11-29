@@ -229,18 +229,19 @@ test("the install test and the heavy tier run for every risky path, and skip onl
 });
 
 test("every file under scripts/, test/ and .github/ is scoped to the tiers it reaches or explicitly runs everything", () => {
-  const files = spawnSync("git", ["ls-files", "-z", "scripts", "test", ".github"], { cwd: root, encoding: "utf8" }).stdout.split("\0").filter(Boolean);
+  const files = spawnSync("git", ["ls-files", "-z", "scripts", "test", ".github", "evidence"], { cwd: root, encoding: "utf8" }).stdout.split("\0").filter(Boolean);
   assert.ok(files.length > 100);
   assert.deepEqual(files.filter((path) => !classify(path)), [], "put each new file in scoped or runsAll in scripts/ci-paths.mjs");
   for (const rule of scoped) assert.ok(files.some((path) => rule.pattern.test(path)), `${rule.pattern} matches no file`);
 });
 
 test("a change to a CI helper, a Node script test or another workflow starts no browser, install or heavy tier, and a path that reaches them still does", () => {
-  for (const path of ["scripts/main-green.mjs", "scripts/workflows.test.mjs", ".github/workflows/release.yml", "test/__screenshots__/a/b-linux.png"]) {
+  for (const path of ["scripts/main-green.mjs", "scripts/fetch-newest-release.sh", "scripts/workflows.test.mjs", ".github/workflows/release.yml", "test/__screenshots__/a/b-linux.png"]) {
     assert.equal(runs("browser", [path]), false, path);
     assert.equal(runs("installs", [path]), false, path);
   }
   assert.equal(runs("heavy", ["scripts/main-green.mjs"]), false);
+  assert.equal(runs("heavy", ["scripts/fetch-newest-release.sh"]), false);
   assert.equal(runs("heavy", ["scripts/latency-shards.mjs"]), true);
   assert.equal(runs("browser", ["scripts/shard.mjs"]), true);
   assert.equal(runs("installs", ["scripts/install-test.sh"]), true);

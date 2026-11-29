@@ -173,6 +173,30 @@ describe("findLayoutIssues: near-miss", () => {
     ]);
   });
 
+  it("separates a modal plane from its background without hiding gaps within either plane", () => {
+    render(`
+      ${box("behind", 10, 20, 60, 30)}
+      ${box("back-a", 10, 160, 60, 30)}${box("back-b", 74, 160, 60, 30)}
+      <div role="dialog" aria-modal="true" style="position:fixed;left:40px;top:0;width:240px;height:120px;background:white;z-index:2">
+        ${box("front-a", 74, 20, 60, 30)}${box("front-b", 138, 20, 60, 30)}
+      </div>`);
+    expect(found()).toEqual([["div#back-a and div#back-b", "4px"], ["div#front-a and div#front-b", "4px"]]);
+    host.querySelector('[role="dialog"]')!.removeAttribute("aria-modal");
+    expect(found()).toContainEqual(["div#behind and div#front-a", "4px"]);
+  });
+
+  it("keeps a modal's inner spacing separate from a surface outside its unfilled frame", () => {
+    render(`
+      <div id="background" style="position:fixed;left:10px;top:10px;width:200px;height:100px;background:#eee">
+        <div role="alertdialog" aria-modal="true">
+          ${box("inside", 14, 30, 60, 30)}
+        </div>
+      </div>`);
+    expect(found()).toEqual([]);
+    host.querySelector('[role="alertdialog"]')!.removeAttribute("aria-modal");
+    expect(found()).toEqual([["div#background and div#inside", "4px"]]);
+  });
+
   it("finds a picture, an outlined box, a ringed one and a framed one as surfaces, and one finding for two cards with parts in them", () => {
     render(`
       <img id="p" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="position:fixed;left:10px;top:10px;width:60px;height:30px">
@@ -268,10 +292,29 @@ describe("findLayoutIssues: near-miss", () => {
     const scroller = host.querySelector("#scroller")!;
     scroller.scrollTop = 174;
     expect(found()).toEqual([]);
+    // The same pair with the button first in the document, so the scrolling side is the second of the pair.
+    host.append(host.querySelector("#jump")!.cloneNode(true));
+    host.querySelector("#jump")!.remove();
+    host.prepend(host.lastElementChild!);
+    expect(found()).toEqual([]);
     host.innerHTML = `
       ${box("bubble2", 10, 136, 60, 30)}
       ${box("jump2", 10, 170, 60, 30)}`;
     expect(found()).toEqual([["div#bubble2 and div#jump2", "4px"]]);
+  });
+
+  it("finds content that scrolls a few pixels short of a bar that sits in the page after the scroller, since that bar does not float", () => {
+    render(`
+      <div id="pane" style="position:fixed;left:10px;top:10px;width:200px">
+        <div id="scroller" style="height:200px;overflow-y:auto;background:#eee">
+          <div style="height:300px"></div>
+          <div id="bubble" style="width:60px;height:30px;background:#cde"></div>
+          <div style="height:300px"></div>
+        </div>
+        <div id="bar" style="width:60px;height:30px;background:#cde"></div>
+      </div>`);
+    host.querySelector("#scroller")!.scrollTop = 134;
+    expect(found()).toContainEqual(["div#bubble and div#bar", "4px"]);
   });
 
   it("passes a surface a box around it clips wholly away, as one scrolled out of its pane, with what is outside that box, but finds two the box hides, one in a box with no box of its own, and a fixed or absolute one, or one in a fixed box, that escapes it", () => {

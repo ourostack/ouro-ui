@@ -5,6 +5,7 @@ import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { CodeBlock } from "@/registry/ouro/components/ouro/code-block/code-block";
 import { EmojiText, type EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { Lightbox } from "@/registry/ouro/components/ouro/lightbox/lightbox";
+import { Link } from "@/registry/ouro/components/ouro/link/link";
 import { Attachment } from "@/registry/ouro/components/ouro/message/attachment";
 import { Message, type MessageAction, type MessageBubble } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
@@ -92,8 +93,7 @@ const launchTasks = [
 ];
 
 /**
- * A table and a line of code wider than the bubble scroll sideways, and fade out at the side
- * where they go on, so they never look cut off. Shown at a phone's width.
+ * A table and a line of code wider than the bubble scroll sideways. Shown at a phone's width.
  */
 export const WideContent: Story = {
   render: () => (
@@ -185,7 +185,7 @@ function ChatConversation({ bubble = "filled" }: { bubble?: MessageBubble }) {
   const actions = actionsFor(react, () => setReplying("Replying to Mara Quill"));
   return (
     <Surface>
-      <MessageList label="Chat with Mara Quill and Theo Brandt" style={{ height: 476 }}>
+      <MessageList label="Chat with Mara Quill and Theo Brandt" timeDividers={false} style={{ height: 476 }}>
         <Message variant="chat" bubble={bubble} role="assistant" name="Mara Quill" presence="available" presenceLabel="Available" time="9:41 AM" dateTime="2026-05-04T09:41" actions={actions} menu={menu}>
           Morning! The venue confirmed the long table for Friday.
         </Message>
@@ -217,7 +217,7 @@ function ChatConversation({ bubble = "filled" }: { bubble?: MessageBubble }) {
           continued
           actions={actions}
           menu={menu}
-          footer={<span style={{ fontSize: 12, color: "var(--muted-foreground)" }}>Edited</span>}
+          footer={<span style={{ fontSize: 12, color: "color-mix(in oklab, var(--muted-foreground) 80%, var(--foreground))" }}>Edited</span>}
           statusMark={<span style={{ fontSize: 12, color: "color-mix(in oklab, var(--muted-foreground) 80%, var(--foreground))" }}>Seen</span>}
         >
           I will print the seating plan tonight.
@@ -244,7 +244,7 @@ export const Chat: Story = {
 export const ChatLeaving: Story = {
   render: () => (
     <Surface>
-      <MessageList label="Chat with Mara Quill" style={{ height: 160 }}>
+      <MessageList label="Chat with Mara Quill" timeDividers={false} style={{ height: 160 }}>
         <Message variant="chat" role="assistant" name="Mara Quill" time="9:41 AM" dateTime="2026-05-04T09:41" actions={actionsFor(() => {}, () => {})}>
           Morning! The venue confirmed the long table for Friday.
         </Message>
@@ -307,8 +307,8 @@ const repliers = [{ name: "Mara Quill" }, { name: "Theo Brandt" }, { name: "Priy
 /** A channel's own surface: posts run edge to edge on it, with no gap of the story's own between them. */
 function Channel({ children, label }: { children: ReactNode; label: string }) {
   return (
-    <div style={{ background: "var(--background)", color: "var(--foreground)", border: "1px solid var(--border)", borderRadius: "calc(var(--radius) + 4px)", padding: "4px 12px", maxWidth: 720 }}>
-      <MessageList label={label}>{children}</MessageList>
+    <div style={{ background: "var(--background)", color: "var(--foreground)", border: "1px solid var(--border)", borderRadius: "calc(var(--radius) + 4px)", padding: "0 12px", maxWidth: 720 }}>
+      <MessageList label={label} timeDividers={false}>{children}</MessageList>
     </div>
   );
 }
@@ -442,7 +442,7 @@ export const Thread: Story = {
       <Message variant="post" role="assistant" name="Jonah Vale" presence="busy" presenceLabel="In a meeting" time="7:30 AM" subject="Agenda for Friday's design review">
         We will look at the new onboarding flow first, then the settings page. Add your questions to this thread before Thursday so we can group them.
       </Message>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, paddingInlineStart: 44, fontSize: 12, color: "var(--muted-foreground)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, paddingInlineStart: 44, fontSize: 12, color: "color-mix(in oklab, var(--muted-foreground) 80%, var(--foreground))" }}>
         <span>3 replies</span>
         <span style={{ flex: 1, borderTop: "1px solid var(--border)" }} />
       </div>
@@ -486,7 +486,7 @@ function FlatChannelMessages() {
           }
         />
         {/* An hour and a half later: a quiet time says why the gap is there, so the message under it needs no time of its own. */}
-        <p style={{ margin: 0, textAlign: "center", fontSize: 12, color: "var(--muted-foreground)" }}>
+        <p style={{ margin: 0, textAlign: "center", fontSize: 12, color: "color-mix(in oklab, var(--muted-foreground) 80%, var(--foreground))" }}>
           <time dateTime="2026-05-04T10:31">10:31 AM</time>
         </p>
         <Message variant="chat" role="user" name="Priya Okafor">
@@ -555,7 +555,7 @@ function NotSentConversation() {
   const [state, setState] = useState<"failed" | "sent" | "deleted">("failed");
   return (
     <Surface>
-      <MessageList label="Chat with Mara Quill" style={{ height: 260 }}>
+      <MessageList label="Chat with Mara Quill" timeDividers={false} style={{ height: 260 }}>
         <Message variant="chat" role="assistant" name="Mara Quill" time="9:41 AM" dateTime="2026-05-04T09:41">
           Are you joining the design review?
         </Message>
@@ -628,6 +628,40 @@ export const QuoteContext: Story = {
       </Message>
       <Message variant="chat" role="user" name="Priya Okafor" time="9:45 AM" dateTime="2026-05-04T09:45" quote={{ author: "Theo Brandt", excerpt: "I have one. I will bring it with the speakers.", at: "2026-05-04T09:43:00Z", atText: "9:43 AM", onActivate: () => {} }}>
         Perfect, thank you.
+      </Message>
+    </Surface>
+  ),
+};
+
+export const WithLinkedQuote: Story = {
+  render: () => (
+    <Surface>
+      <Message id="lantern-thread" variant="post" role="assistant" name="Fern Moss" subject="Lantern delivery" time="9:20 AM">
+        Confirm the delivery window here.
+      </Message>
+      <Message id="lantern-note" tabIndex={-1} variant="chat" role="assistant" name="Fern Moss" time="9:30 AM" dateTime="2026-11-27T09:30:00Z">
+        The lanterns arrive at noon.
+      </Message>
+      <Message
+        variant="chat"
+        role="user"
+        name="Robin Vale"
+        time="9:35 AM"
+        quote={{
+          author: "Fern Moss",
+          excerpt: "The lanterns arrive at noon.",
+          at: "2026-11-27T09:30:00Z",
+          atText: "Today",
+          href: "#lantern-note",
+          onOpen: () => {
+            const target = document.getElementById("lantern-note");
+            target?.scrollIntoView({ behavior: "instant", block: "nearest" });
+            target?.focus({ preventScroll: true });
+          },
+          context: <>Replied in thread: <Link href="#lantern-thread" inline tone="secondary">Lantern delivery</Link></>,
+        }}
+      >
+        I will clear a shelf.
       </Message>
     </Surface>
   ),

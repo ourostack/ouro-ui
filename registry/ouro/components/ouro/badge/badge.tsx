@@ -9,6 +9,7 @@ import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { toneWarning } from "@/registry/ouro/lib/ouro/tones";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
+import { oneText } from "@/registry/ouro/lib/ouro/one-text";
 
 /** An icon component, such as one from `lucide-react` or `@heroicons/react`. */
 export type BadgeIcon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -174,7 +175,8 @@ const countOverlayClass = "absolute end-(--ouro-count-x,-6px) top-(--ouro-count-
 // below, so Button (which shares the same two formulas byte for byte) and every tone here
 // collapse onto one pair of generated rules instead of one pair per tone.
 const softToneClass =
-  "[--ouro-bd:transparent] [--ouro-bg:color-mix(in_oklab,var(--ouro-tone)_10%,transparent)] text-[color-mix(in_oklab,var(--ouro-tone)_80%,var(--foreground))] contrast-more:[--ouro-bd:currentColor]";
+  "[--ouro-bd:transparent] [--ouro-bg:color-mix(in_oklab,var(--ouro-tone)_10%,transparent)] text-[color-mix(in_oklab,var(--ouro-tone)_80%,var(--foreground))] " +
+  "[:is([data-scroll-viewport],[data-ouro-message-list-scroller])_&]:text-[color-mix(in_oklab,var(--ouro-tone)_70%,var(--foreground))] contrast-more:[--ouro-bd:currentColor]";
 const outlineToneClass = "[--ouro-bd:color-mix(in_oklab,var(--ouro-tone)_45%,transparent)] [--ouro-bg:transparent]";
 const looks = {
   solid: {
@@ -305,7 +307,7 @@ export function Badge(props: BadgeProps): JSX.Element {
         <TouchTarget />
         {statusDot}
         {icon}
-        {children}
+        {oneText(children)}
       </RouterLink>
     );
   }
@@ -316,7 +318,7 @@ export function Badge(props: BadgeProps): JSX.Element {
         <TouchTarget />
         {statusDot}
         {icon}
-        {children}
+        {oneText(children)}
       </BaseButton>
     );
   }
@@ -326,7 +328,7 @@ export function Badge(props: BadgeProps): JSX.Element {
     <span data-slot="badge" {...(spanProps as HTMLAttributes<HTMLSpanElement>)} ref={ref} data-ouro="badge" className={cn(base, look, className)}>
       {statusDot}
       {icon}
-      {children}
+      {oneText(children)}
     </span>
   );
 }

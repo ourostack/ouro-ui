@@ -157,8 +157,10 @@ export function describe(arg: { selector: string; only?: number }): Described {
     const labelled = (el.textContent ?? "").trim().length > 0;
     const ownIcons = [...el.querySelectorAll("svg")].filter((icon) => icon.closest("[data-ouro]") === root);
     const shapeOf = (labelled ? `h${px(String(rect.height))}` : sizeOf) + (ownIcons.length ? "+icon" : "") + (el.closest("main") ? "" : "+chrome");
+    // TypingIndicator overlaps its avatars with a separating ring; standalone avatars have no ring.
+    const avatarContext = name === "avatar" && el.closest("[data-ouro='typing-indicator']") ? "typing " : "";
     // Size comes from props that leave no attribute, and a preset repaints its subtree, so both belong to the key.
-    const key = `${inGroup ? "grouped " : ""}${name}|${el.dataset["ouroPart"] ?? ""}|${el.tagName.toLowerCase()}|${attrs}|${shapeOf}|${theme}|${labelled ? rgb(cs.color) : ""}`;
+    const key = `${inGroup ? "grouped " : ""}${avatarContext}${name}|${el.dataset["ouroPart"] ?? ""}|${el.tagName.toLowerCase()}|${attrs}|${shapeOf}|${theme}|${labelled ? rgb(cs.color) : ""}`;
     const radii = [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomLeftRadius, cs.borderBottomRightRadius];
     const rounded = radii.some((r) => parseFloat(r) > 0);
     const corner = cs.getPropertyValue("corner-shape");
@@ -190,7 +192,9 @@ export function describe(arg: { selector: string; only?: number }): Described {
       }
     }
     const text = (el.textContent ?? "").trim().length > 0;
-    const byDesign = name === "item" || inGroup;
+    // A chat bubble's corners follow its place in a run of messages (joined corners where the run goes on), so two pages
+    // draw the same bubble with different corners by design.
+    const byDesign = name === "item" || inGroup || (name === "message" && el.dataset["ouroPart"] === "bubble");
     const control = el.hasAttribute("data-ouro-control");
     const named = !control || name === "avatar" || name === "avatar-group";
     const children = [...el.children].flatMap((child) => {

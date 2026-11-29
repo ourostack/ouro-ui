@@ -1411,6 +1411,13 @@ describe("docs", () => {
     await expect.element(page.getByRole("heading", { name: "1. Update every Ouro component, with its tests", level: 3 })).toBeVisible();
     await expect.element(page.getByText("useOuro", { exact: true })).toBeVisible();
   });
+
+  it("names the first column of the comparison", async () => {
+    const host = await renderPage("/docs/agent-native/");
+    const headers = [...host.querySelectorAll("main table thead th")].map((header) => header.textContent?.trim());
+    expect(headers).toHaveLength(3);
+    expect(headers[0]).toBe("Capability");
+  });
 });
 
 describe.each([
