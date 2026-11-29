@@ -10,7 +10,12 @@
 //
 //   node scripts/changes.mjs check <changes dir> [--since <last release tag>]
 //
-// fails (a GitHub ::error:: line, exit 1) when a fragment holds a line that is not a top-level
+//   node scripts/changes.mjs lint <changes dir>
+//
+// runs only the line-format half of check, with no release to compare against: ci.yml runs it on every pull request
+// and merge group, so a fragment that would stop the next release (#4269) stops its own pull request instead.
+//
+// check fails (a GitHub ::error:: line, exit 1) when a fragment holds a line that is not a top-level
 // `- ` item (one line per change; anything else would not reach the notes), or when every
 // change the fragments list was already at the last release's tag. Fragments stay on main
 // after the release that used them, so no pull request has to delete them. The last release's
@@ -86,7 +91,15 @@ export function changesProblem(markdown, lastNotes) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [mode, dir, flag, ref] = process.argv.slice(2);
-  const usage = "usage: changes.mjs check <changes dir> [--since <last release tag>] | assemble <changes dir> [--since <last release tag>]";
+  const usage = "usage: changes.mjs check <changes dir> [--since <last release tag>] | assemble <changes dir> [--since <last release tag>] | lint <changes dir>";
+  if (mode === "lint" && dir && flag === undefined) {
+    const stray = fragmentProblems(dir);
+    if (stray.length > 0) {
+      console.log(`::error::Each changes/ fragment line is one change: a top-level \`- \` line, with no wrapped lines, sub-items or other text. Fix: ${stray.join(" | ")}`);
+      process.exit(1);
+    }
+    process.exit(0);
+  }
   if ((mode !== "check" && mode !== "assemble") || !dir || (flag !== undefined && (flag !== "--since" || !ref))) {
     console.error(usage);
     process.exit(2);

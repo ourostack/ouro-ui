@@ -1,4 +1,4 @@
-import { createRef, useState, type ReactNode } from "react";
+import { createRef, useLayoutEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -1145,7 +1145,7 @@ describe("Composer expanded", () => {
 
   it("leaves a rich composer's editor a multiline textbox with its placeholder without an Autocomplete, and a combobox with neither inside one", async () => {
     const bare = await render(<Composer label="Bare rich" format="rich" placeholder="Say hi" onSend={() => {}} />);
-    await expect.poll(() => bare.host.querySelector("[data-ouro-composer-editor]")).not.toBeNull();
+    await expect.poll(() => bare.host.querySelector("[data-ouro-composer-editor][data-lexical-editor]")).not.toBeNull();
     const plain = bare.host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
     expect(plain.getAttribute("role")).toBe("textbox");
     expect(plain.getAttribute("aria-multiline")).toBe("true");
@@ -1157,7 +1157,7 @@ describe("Composer expanded", () => {
         <Composer label="Wrapped rich" format="rich" placeholder="Say hi" onSend={() => {}} />
       </Autocomplete>,
     );
-    await expect.poll(() => wrapped.host.querySelector("[data-ouro-composer-editor]")).not.toBeNull();
+    await expect.poll(() => wrapped.host.querySelector("[data-ouro-composer-editor][data-lexical-editor]")).not.toBeNull();
     const boxed = wrapped.host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
     expect(boxed.getAttribute("role")).toBe("combobox");
     expect(boxed.hasAttribute("aria-multiline")).toBe(false);
@@ -1170,7 +1170,7 @@ describe("Composer expanded", () => {
         <Composer label="Reply rich" format="rich" onSend={() => {}} />
       </Autocomplete>,
     );
-    const find = () => host.querySelector<HTMLElement>("[data-ouro-composer-editor]");
+    const find = () => host.querySelector<HTMLElement>("[data-ouro-composer-editor][data-lexical-editor]");
     await expect.poll(find).not.toBeNull();
     const box = find()!;
     expect(box.getAttribute("role")).toBe("combobox");
@@ -1377,6 +1377,117 @@ describe("Composer expanded motion", () => {
     expect(moves[1]!.from).toBeCloseTo(moves[0]!.to, 0);
     expect(moves[1]!.to).toBeLessThan(moves[1]!.from);
     await moves[1]!.playing;
+  });
+
+  it.each(["button", "shortcut"])("starts an expansion by %s at the current height after the text rewraps", async (control) => {
+    onPlatform("Windows");
+    const text = "A long draft that rewraps when its container gets narrower. ".repeat(5);
+    const { host, frame, textarea } = await render(<Composer label="Reply" defaultExpanded={false} defaultValue={text} onSend={() => {}} />, 600);
+    const initial = frame.getBoundingClientRect().height;
+    host.style.width = "240px";
+    await expect.poll(() => frame.getBoundingClientRect().height).toBeGreaterThan(initial + 10);
+    const before = frame.getBoundingClientRect().height;
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    await act(async () => {
+      if (control === "button") expandButton()!.click();
+      else {
+        textarea.focus();
+        textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "X", code: "KeyX", ctrlKey: true, shiftKey: true, bubbles: true }));
+      }
+    });
+    expect(moves).toHaveLength(1);
+    expect(moves[0]!.from).toBeCloseTo(before, 0);
+    expect(frame.getBoundingClientRect().height - clipTop(frame)).toBeCloseTo(before, 0);
+    await moves[0]!.playing;
+  });
+
+  it("reads the settled height on a press but not while turning a move round", async () => {
+    let pressing = false;
+    let reads = 0;
+    const changed = () => { pressing = false; };
+    const { frame } = await render(<Composer label="Reply" defaultExpanded={false} onExpandedChange={changed} onSend={() => {}} />);
+    const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!.get!;
+    Object.defineProperty(frame, "offsetHeight", {
+      configurable: true,
+      get() {
+        if (pressing) reads++;
+        return offsetHeight.call(this);
+      },
+    });
+    await act(async () => {
+      pressing = true;
+      expandButton()!.click();
+    });
+    expect(reads).toBe(1);
+    const animation = frame.getAnimations()[0]!;
+    animation.pause();
+    animation.currentTime = Number(animation.effect!.getTiming().duration) / 2;
+    await act(async () => {
+      pressing = true;
+      expandButton()!.click();
+    });
+    expect(reads).toBe(1);
+  });
+
+  it("keeps the previous height when a child presses during a controlled expansion commit", async () => {
+    const changed = vi.fn();
+    function PressOnCommit({ active }: { active: boolean }) {
+      useLayoutEffect(() => {
+        if (active) expandButton()!.click();
+      }, [active]);
+      return null;
+    }
+    const { frame, host, rerender } = await render(
+      <Composer label="Reply" expanded={false} onExpandedChange={changed} onSend={() => {}} actions={<PressOnCommit active={false} />} />,
+    );
+    const before = frame.getBoundingClientRect().height;
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    await rerender(<Composer label="Reply" expanded onExpandedChange={changed} onSend={() => {}} actions={<PressOnCommit active />} />);
+    expect(changed).toHaveBeenCalledWith(false);
+    expect(moves).toHaveLength(1);
+    expect(moves[0]!.from).toBeCloseTo(before, 0);
+    await moves[0]!.playing;
+  });
+
+  it("does not read a height before the initial measurement has run", async () => {
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
+    let pressing = false;
+    let reads = 0;
+    const changed = () => { pressing = false; };
+    try {
+      const { frame } = await render(<Composer label="Reply" defaultExpanded={false} onExpandedChange={changed} onSend={() => {}} />);
+      const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!.get!;
+      Object.defineProperty(frame, "offsetHeight", {
+        configurable: true,
+        get() {
+          if (pressing) reads++;
+          return offsetHeight.call(this);
+        },
+      });
+      await act(async () => {
+        pressing = true;
+        expandButton()!.click();
+      });
+      expect(reads).toBe(0);
+      expect(frame.hasAttribute("data-ouro-moving")).toBe(false);
+    } finally {
+      frames.mockRestore();
+    }
+  });
+
+  it("accepts a child press before the first measurement is scheduled", async () => {
+    const changed = vi.fn();
+    function PressOnMount() {
+      useLayoutEffect(() => { expandButton()!.click(); }, []);
+      return null;
+    }
+    const { root } = await render(
+      <Composer label="Reply" defaultExpanded={false} onExpandedChange={changed} onSend={() => {}} actions={<PressOnMount />} />,
+    );
+    expect(changed).toHaveBeenCalledWith(true);
+    expect(root.hasAttribute("data-expanded")).toBe(true);
   });
 
   it("starts the move back from the height the clip had left to clear when it is turned round mid-way", async () => {

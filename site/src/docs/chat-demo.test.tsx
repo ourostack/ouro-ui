@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { cleanupPage, describeViolations, pageScanTimeout, renderPage, scan, setScheme } from "../../test/render";
+import { findDesignIssues } from "@/registry/ouro/check/design-check";
 import { clearComposerDrafts } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { routes } from "../routes";
@@ -166,6 +167,30 @@ describe("the chat app page", () => {
     const violations = await scan();
     expect(violations, describeViolations(violations)).toEqual([]);
   }, pageScanTimeout);
+
+  it.each(["light", "dark"] as const)("separates the list, conversation and scrolled messages in %s", async (scheme) => {
+    await page.viewport(3840, 2160);
+    setScheme(scheme);
+    const root = document.documentElement;
+    const background = root.style.getPropertyValue("--background");
+    if (scheme === "light") root.style.setProperty("--background", "#f8f8fc");
+    try {
+      await renderPage("/docs/chat-demo/");
+      const demo = document.querySelector<HTMLElement>("[data-site-chat-demo]")!;
+      demo.scrollIntoView({ block: "start" });
+      await expect.poll(() => demo.querySelector('[data-ouro="thread-layout"]')).not.toBeNull();
+      await expect.poll(() => demo.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")?.scrollTop ?? 0).toBeGreaterThan(0);
+      const issues = () => findDesignIssues({}).filter((issue) =>
+        (issue.rule === "pane-edge" || issue.rule === "cut-off-edge") && demo.querySelector(`[data-ouro-check-ref~="${issue.ref}"]`));
+      expect(issues()).toEqual([]);
+      await page.getByRole("radio", { name: "Empty" }).click();
+      expect(issues()).toEqual([]);
+    } finally {
+      if (background) root.style.setProperty("--background", background);
+      else root.style.removeProperty("--background");
+      await page.viewport(390, 844);
+    }
+  });
 
   it("keeps the list pane's divider under forced colours, as ConversationList draws no frame of its own", async () => {
     await commands.emulateMedia({ forcedColors: "active" });

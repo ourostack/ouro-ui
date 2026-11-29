@@ -52,8 +52,8 @@ Ouro AX is the part of Ouro UI for agents: it is for the interfaces an agent use
 - **The evaluation gate.** A claim is `must` only when an agent evaluation shows agents failing without it, or when it guards against a stated safety, compatibility or integrity hazard.
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-ax#v1.3.661         # the kit and the X-ray, in lib/ouro/ax/ and scripts/ouro/ax/
-npx shadcn@latest add ourostack/ouro-ui/ouro-ax-tests#v1.3.661   # with their node:test tests
+npx shadcn@latest add ourostack/ouro-ui/ouro-ax#v1.3.680         # the kit and the X-ray, in lib/ouro/ax/ and scripts/ouro/ax/
+npx shadcn@latest add ourostack/ouro-ui/ouro-ax-tests#v1.3.680   # with their node:test tests
 ```
 
 Guides: [Ouro AX](docs/guides/ax.md), [add AX to an app you already have](docs/guides/ax-standalone.md), [make your CLI conformant](docs/guides/ax-adopt.md), [the claims](docs/guides/ax-standard.md), [the X-ray](docs/guides/ax-conformance.md), [the evaluation](docs/guides/ax-eval.md), and [what an agent harness owes its model](docs/guides/agent-harness.md). The items' pages are in [docs/ax](docs/ax/).
@@ -80,13 +80,13 @@ Ouro UI has a kit for the web (this repository) and one for Apple ([ourostack/ou
 
 ```sh
 # In an app set up with shadcn init (see Quick start):
-npx shadcn@latest add ourostack/ouro-ui/ouro-base#v1.3.661  # once per app: the tokens
-npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.661     # then any component
+npx shadcn@latest add ourostack/ouro-ui/ouro-base#v1.3.680  # once per app: the tokens
+npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.680     # then any component
 ```
 
 New to shadcn? [Quick start](#quick-start) has the `init` line.
 
-Browse first with `npx shadcn@latest search 'ourostack/ouro-ui#v1.3.661'` (list the items) and `npx shadcn@latest view 'ourostack/ouro-ui/dialog#v1.3.661'` (read one). The same commands and the item list, for agents: [llms.txt](https://ui.ouroboros.bot/llms.txt).
+Browse first with `npx shadcn@latest search 'ourostack/ouro-ui#v1.3.680'` (list the items) and `npx shadcn@latest view 'ourostack/ouro-ui/dialog#v1.3.680'` (read one). The same commands and the item list, for agents: [llms.txt](https://ui.ouroboros.bot/llms.txt).
 
 Ouro HX is copy-in source in the shadcn/ui registry format: the shadcn CLI copies each component into your app, and your app's own Tailwind CSS v4 compiles its classes.[^tailwind-4] Like shadcn/ui's own items, a component item installs only the component's source; its tests are a separate, optional item. The components read shadcn's theme variables (`--primary`, `--background`, `--radius`…), so an app that already has a shadcn theme keeps it. The copied files are yours to change ([Changing a component](docs/guides/installing.md#changing-a-component)).
 
@@ -109,8 +109,8 @@ These are the paths in your app once the CLI has installed a component, with you
 # Existing Vite/Next app with Tailwind CSS v4 and an "@/*" path alias:
 npx shadcn@latest init --base base --preset nova --yes --no-monorepo
 # Once per app, before your first component: the tokens every component needs.
-npx shadcn@latest add ourostack/ouro-ui/ouro-base#v1.3.661
-npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.661
+npx shadcn@latest add ourostack/ouro-ui/ouro-base#v1.3.680
+npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.680
 ```
 
 - Add `ouro-base` once, before your first component. It and two optional items are the only ones that write to your stylesheet: `ouro-theme`, Ouro's look, and `ouro-plain`, classes for markup that is not an Ouro component, such as rows built as strings.[^ouro-base-only] So no later add touches it (from v0.8.0; in v0.7.0 every component still installs it, and an add can rewrite the stylesheet).[^ouro-base-only][^v0.8.0][^v0.7.0] [Installing](docs/guides/installing.md) says what it writes.
@@ -118,12 +118,12 @@ npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.661
 - Pass `--base base`: Ouro HX is built on Base UI. Don't pass `-t`/`--template` in an existing app; it adds shadcn's `components/ui/button.tsx`.
 - New Vite app? Add `@tailwindcss/vite`, `@import "tailwindcss";`, a Vite `@` alias, and `"paths": { "@/*": ["./src/*"] }` in both `tsconfig.json` and `tsconfig.app.json` (no `baseUrl` on TypeScript 6 or 7) before `init`. shadcn reads the root file, and `tsc -b` builds the app one.
 - `--preset nova` lets `init` run without prompts. It sets shadcn's starting theme, font and icons (nova adds the Geist font, `lucide-react` and `tw-animate-css`), which Ouro components read like any shadcn theme. The install test runs `nova` and `vega`; other presets are untested.
-- A GitHub source is `owner/repo#ref`; an item is `owner/repo/item#ref`. `@v1.3.661`, `github:` and `/tree/` URLs don't work.
+- A GitHub source is `owner/repo#ref`; an item is `owner/repo/item#ref`. `@v1.3.680`, `github:` and `/tree/` URLs don't work.
 
 ### Check what you built
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.661
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.680
 node scripts/ouro/check/check.ts dist   # your built folder
 ```
 
@@ -138,7 +138,7 @@ In a React Router app, `OuroProvider` needs a small adapter, because the router'
 `OuroProvider` routes `href`s through `next/link` and groups tooltips. It comes with every component that renders links (`button`, `link`, `card`, `item`, `table` and the navigation components) and with `tooltip`.[^provider-deps] With only other components installed, such as `dialog` above, add it by name (v0.7.0 has no such item: there it comes with every component):[^v0.7.0]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/lib-ouro-provider#v1.3.661
+npx shadcn@latest add ourostack/ouro-ui/lib-ouro-provider#v1.3.680
 ```
 
 Put it in a client file, because a Server Component can't pass `Link`, a function, to a client component. `app/providers.tsx`:
@@ -177,15 +177,15 @@ export default function RootLayout({ children }: { children: ReactNode }) {
 
 ### Details
 
-- Every install needs a release tag: `npx shadcn@latest add ourostack/ouro-ui/<item>#v1.3.661`, or the `@ouro` namespace below.[^main-no-registry] The CLI reads `registry.json` at this repository's root at the ref you give, and only a [release](https://github.com/ourostack/ouro-ui/releases) commit has one: a tag such as `#v1.3.661` installs the item and every Ouro dependency (`ouro-lib`, `button` and so on) at that tag.[^release-pins] Without a ref, or with a branch or a commit, the CLI stops with "did not return a root registry.json file", because `main` commits none.[^main-no-registry]
-- Or add the `@ouro` namespace to `components.json` once, `"registries": { "@ouro": "https://ui.ouroboros.bot/r/{name}.json" }`, and run `npx shadcn@latest add @ouro/ouro-base @ouro/dialog` (`@ouro/ouro-base` once per app, as above). The namespace serves the newest release, the same code as `#v1.3.661`.[^namespace]
+- Every install needs a release tag: `npx shadcn@latest add ourostack/ouro-ui/<item>#v1.3.680`, or the `@ouro` namespace below.[^main-no-registry] The CLI reads `registry.json` at this repository's root at the ref you give, and only a [release](https://github.com/ourostack/ouro-ui/releases) commit has one: a tag such as `#v1.3.680` installs the item and every Ouro dependency (`ouro-lib`, `button` and so on) at that tag.[^release-pins] Without a ref, or with a branch or a commit, the CLI stops with "did not return a root registry.json file", because `main` commits none.[^main-no-registry]
+- Or add the `@ouro` namespace to `components.json` once, `"registries": { "@ouro": "https://ui.ouroboros.bot/r/{name}.json" }`, and run `npx shadcn@latest add @ouro/ouro-base @ouro/dialog` (`@ouro/ouro-base` once per app, as above). The namespace serves the newest release, the same code as `#v1.3.680`.[^namespace]
 - Components land in `components/ouro/<component>/`, beside shadcn's `components/ui/`, and the helpers they import in `lib/ouro/`, one file each: a component installs only the helpers it imports.[^lands] No component installs `ouro-base`; you add it once, as above.[^ouro-base-only] If you skip it, overlays have no backdrop or motion and fields no border, and in development the first Ouro HX component to mount logs the command to run.[^theme-check]
 - `init` is shadcn's: it writes `lib/utils.ts` and adds `cn`, `class-variance-authority`, `lucide-react` and `tw-animate-css`. Ouro HX doesn't use them; keep them for shadcn components. Ouro never writes to `components/ui/`, so don't pass `--overwrite` on a first install.[^not-ui]
-- Tests are optional. Each component's Vitest browser tests, type tests, stories and Playwright spec are its `-tests` item, with the tests of everything the component installs[^tests-closure]: `npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.661 ourostack/ouro-ui/dialog-tests#v1.3.661`. CI verifies 100% line and branch coverage of the installed runtime files for five sets: button, dialog, sheet, the forms set and their union (the [Testing guide](https://ui.ouroboros.bot/docs/testing/) lists the forms set).[^subsets] Other items receive their full test dependency closure but are not measured individually. `ouro-tests` adds every component with all of its tests in one command.[^ouro-tests] The install message of `ouro-testing` (the test kit the `-tests` items bring) lists the config files to add, then run `npx vitest run`.
+- Tests are optional. Each component's Vitest browser tests, type tests, stories and Playwright spec are its `-tests` item, with the tests of everything the component installs[^tests-closure]: `npx shadcn@latest add ourostack/ouro-ui/dialog#v1.3.680 ourostack/ouro-ui/dialog-tests#v1.3.680`. CI verifies 100% line and branch coverage of the installed runtime files for five sets: button, dialog, sheet, the forms set and their union (the [Testing guide](https://ui.ouroboros.bot/docs/testing/) lists the forms set).[^subsets] Other items receive their full test dependency closure but are not measured individually. `ouro-tests` adds every component with all of its tests in one command.[^ouro-tests] The install message of `ouro-testing` (the test kit the `-tests` items bring) lists the config files to add, then run `npx vitest run`.
 - The tests need Vitest 4.1.11 or later in browser mode, Playwright 1.58.1 or later, axe-core 4.13.0 or later and Storybook 10.2.10 or later.[^minimums] Ouro HX's own CI runs them on Vitest 5 only; Vitest 4 is the stated minimum, not a tested one.[^vitest-5][^minimums] A `-tests` item names those tools without a version, so the CLI installs one only when your app lacks it and never changes a version you have.[^test-versions] v0.7.0's items still carry versions: after `add`, restore every test-tool version you had pinned (`git diff package.json`).[^v0.7.0] [Testing](docs/guides/testing.md) has the requirements, what to do on Vitest 4, and how to find Ouro HX's fields in your own tests.[^testing-guide]
 - In a Vite or React Router app the components keep their `"use client";` line, which is harmless there. [Installing](docs/guides/installing.md#vite-and-react-router-apps-the-use-client-notice) says why, and how to drop Rollup's notice about it.
-- For the Ouro look, add `ourostack/ouro-ui/ouro-theme#v1.3.661`. Skip it to keep your app's shadcn theme.
-- To update to the newest release, list the changed files with `npx shadcn@latest add ourostack/ouro-ui/<item>#v1.3.661 --dry-run` (or `@ouro/<item>`), review each one marked overwrite with `--diff <path>`, then add the item again at the same ref with `--overwrite` (with its `-tests` item if you have it: `add <item> <item>-tests --overwrite`) and reapply your edits. Coming from v0.1.0? Follow [Upgrading from v0.1.0](#upgrading-from-v010) instead.
+- For the Ouro look, add `ourostack/ouro-ui/ouro-theme#v1.3.680`. Skip it to keep your app's shadcn theme.
+- To update to the newest release, list the changed files with `npx shadcn@latest add ourostack/ouro-ui/<item>#v1.3.680 --dry-run` (or `@ouro/<item>`), review each one marked overwrite with `--diff <path>`, then add the item again at the same ref with `--overwrite` (with its `-tests` item if you have it: `add <item> <item>-tests --overwrite`) and reapply your edits. Coming from v0.1.0? Follow [Upgrading from v0.1.0](#upgrading-from-v010) instead.
 - To have updates come to you instead, install [Ouro Current](https://ui.ouroboros.bot/current/), our own Dependabot for Ouro UI: when Ouro UI, Ouro UI core or Ouro UI for Apple releases, it opens one pull request, "Update to Ouro UI vX", with auto-merge on, and your checks decide whether it merges.[^ouro-current] How it finds and moves the pins: [scripts/current](scripts/current/README.md).
 
 ### Upgrading from v0.1.0
@@ -196,6 +196,8 @@ v0.1.0 installed each component with its tests, and v0.2.0 moves some shared hel
 #### What changed, by version
 
 What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release notes list every change.[^upgrade-releases]
+
+- **After v1.3.661 (nested corners):** `rounded-ouro-inner` now clamps the outer radius less its inset at zero instead of the `sm` step.[^upgrade-nested-corners] If your updated stylesheet still has the old `sm` clamp in `@utility rounded-ouro-inner`, replace its declarations with `--corner-shape: inherit`, `border-radius: max(0px, calc(var(--ouro-fr, var(--radius-ouro-md)) - var(--ouro-fi, 0px)))` and `corner-shape: var(--corner-shape, var(--ouro-corner-shape))`. Ouro Current may keep existing utility lines when it cannot move `ouro-base` to its own file.[^upgrade-current-utility] Ouro check also reports a fixed length mixed into a radius formula; replace it with a spacing token.[^upgrade-radius-math]
 
 - **v0.2.0:** each component's tests became an optional `<name>-tests` item, some helpers moved to new files (step 4), and v0.1.0's self-referential theme lines can go (step 2).[^upgrade-v0.2.0]
 - **v0.3.0:** sheets and dialogs stack at `--ouro-layer`, a z-index of 50 by default, instead of level 0, so an app element at z-index 1 to 49 that used to show above an open sheet or dialog now sits under it.[^upgrade-v0.3.0] Raise the token in a `:root` rule of your own if your app has fixed bars above z-50 (see "Theme" in the README), and drop any portal z-index workaround. A controlled `Dialog` opened by a touch or pen tap focuses its popup instead of its first input, and `ConfirmDialog`'s `finalFocus` applies only after a confirmed action; drop workarounds for either. Every coverage hint is `/* istanbul ignore … @preserve */`, so a build plugin that kept the hints can go.[^upgrade-hints] A `-tests` item sets Vitest to `^5`.
@@ -229,7 +231,7 @@ What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release
 
 - **After v1.3.9:** Ouro check has new gated rules (`giant-picture`, `cramped-heading`, `nested-frame`, `baked-corner`, `type-scale`, `shadow-scale`, `grey-on-colour`, `heading-hierarchy`, `jank`, `repaint` and, for a site on the web, `https`), and `blurry-image` covers videos, so a run that passed can now report findings.[^upgrade-design-checks] Fix them, or let a rule report without failing while you do: waive it in `ouro-check.json` with the reason, and remove the waiver once its findings are fixed. `jank` walks every page at one size and theme; `"walk": false` turns it off.[^upgrade-design-checks]
 
-- **After v1.3.570:** Ouro check's `nested-frame` finds a lighter framed surface further inside a frame, so a run that passed can now report findings.[^upgrade-inset-frame] Use a step between theme surface tokens and remove the extra border. `Alert` uses a surface instead of a border.[^upgrade-alert-surface] ToolCall's output uses a surface without a second border.[^upgrade-tool-call-surface]
+- **After v1.3.570:** Ouro check reports `cut-off-edge` and `pane-edge`, and `nested-frame` finds a lighter framed surface further inside a frame, so a run that passed can now report findings.[^upgrade-edge-check][^upgrade-inset-frame] Use a step between theme surface tokens and remove the extra border. `Alert` uses a surface instead of a border.[^upgrade-alert-surface] ToolCall's output uses a surface without a second border.[^upgrade-tool-call-surface] Sidebar's column and ThreadRail use the accent surface instead of a dividing line.[^upgrade-sidebar-surface][^upgrade-thread-surface] ScrollArea and MessageList use the muted surface on a page; a message bubble uses the page surface there, and an app can set `--ouro-scroller-surface` to another fill.[^upgrade-scroller-surface] The token is now unset by default, so app CSS that reads it directly needs `var(--ouro-scroller-surface, var(--muted))` for a fallback.[^upgrade-scroller-surface] Soft badges and plain primary actions use stronger ink on scrolling surfaces to stay readable.[^upgrade-scroller-ink] A scrolling ToggleGroup and a table inside another person's chat bubble use a distinct surface where their content is clipped.[^upgrade-nested-scroll-surface] EmojiPicker's scrolling grid uses the muted surface in light mode and the page surface in dark mode.[^upgrade-emoji-surface] ThreadLayout insets the conversation beside an open rail on wide layouts.[^upgrade-thread-inset]
 
 - **After v1.3.9 (Navbar):** on a page below a link, `Navbar` and `NavigationMenu` mark that link `aria-current="true"`, not `"page"`, so a test that expected `"page"` on a section's link finds `"true"`; the current page is underlined in the primary colour instead of a bar at the start edge.[^upgrade-v1.3.10]
 
@@ -263,7 +265,7 @@ What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release
 - **After v1.3.49 (Dialog):** a `Dialog` opened from the keyboard whose body has nothing to focus now gives first focus to a field in its footer (an input, a text area or a select), where it gave it to Close, so a test that expected Close there now finds the field.[^upgrade-dialog-footer-field]
 - **After v1.3.506 (squircles):** the `[data-ouro-surface]` span, `--ouro-corner-fallback` and `registerSquirclePolyfill()` are gone: one mechanism draws squircles, `squircleCorners()` in your build's PostCSS plugins (`lib-squircle-corners`; `css: { postcss: { plugins: [squircleCorners()] } }` in Vite).[^upgrade-squircles] Without it a WebKit app gets plain circular corners, and Ouro check's `squircle-missing` (`--engine webkit`) reports them. Delete a call to `registerSquirclePolyfill()` and any test that reads `[data-ouro-surface]`; read colours from the element itself.
 
-- **ouro-plain (classes for plain markup):** the classes for markup that is not an Ouro component (`ouro-focus-ring`, `ouro-row`, `ouro-disclosure`, `ouro-skip-link`, `ouro-reveal`, `ouro-nav-link` and the rest) moved from `ouro-base` into their own item, `ouro-plain`, so an app built only from components no longer carries their CSS.[^upgrade-plain] An app that uses them adds `ouro-plain` once, after `ouro-base`: `npx shadcn@latest add ourostack/ouro-ui/ouro-plain#v1.3.661`. Adding `ouro-base` again leaves the rules it wrote before in your stylesheet, so nothing is lost before you add `ouro-plain`, and adding `ouro-plain` merges into them.[^upgrade-plain]
+- **ouro-plain (classes for plain markup):** the classes for markup that is not an Ouro component (`ouro-focus-ring`, `ouro-row`, `ouro-disclosure`, `ouro-skip-link`, `ouro-reveal`, `ouro-nav-link` and the rest) moved from `ouro-base` into their own item, `ouro-plain`, so an app built only from components no longer carries their CSS.[^upgrade-plain] An app that uses them adds `ouro-plain` once, after `ouro-base`: `npx shadcn@latest add ourostack/ouro-ui/ouro-plain#v1.3.680`. Adding `ouro-base` again leaves the rules it wrote before in your stylesheet, so nothing is lost before you add `ouro-plain`, and adding `ouro-plain` merges into them.[^upgrade-plain]
 
 - **After v1.3.239 (trigger or open):** on Dialog, ConfirmDialog, Sheet, EditSheet, Popover and EmojiPicker, `open` beside `trigger` is typed as the literal "Pass trigger, or open and onOpenChange, not both" instead of `never`, so passing both is a type error that names the fix.[^upgrade-trigger-or-open] A wrapper that reads `open` from the whole props type (`DialogProps["open"]`, or `open` destructured from `DialogProps`) now gets that literal too: read it from the controlled mode's type, `DialogControlledProps["open"]`, or narrow it with `typeof open === "boolean"`.
 
@@ -299,10 +301,10 @@ Review the diff of your Tailwind CSS file too, the one `components.json` names i
 
 Update every Ouro component in your app, not only the items you typed: v0.1.0 added each component's dependencies too, so an app that added only `dialog` also has `button` and `sheet`. Each component is one `.tsx` file in your `components/ouro/` folder (`dialog/` holds `dialog` and `confirm-dialog`, and `text/` holds `text` and `heading`).[^upgrade-v0.1.0] Add each one as `<name>` and `<name>-tests`, plus `ouro-base`, in one command at the same ref, with `--overwrite` (without it the CLI stops to ask about each file). For the app that added only `dialog`, that is `ouro-base button button-tests dialog dialog-tests sheet sheet-tests`. No component installs `ouro-base` any more, so this is where your stylesheet gets the tokens added since v0.1.0.[^upgrade-v0.8.0]
 
-This command finds the components, prints them and adds them. If it finds none, it stops before adding anything[^upgrade-none]; run it in the folder with `components.json`. If you use the Ouro theme, add `ourostack/ouro-ui/ouro-theme#v1.3.661` to the `add` in it.
+This command finds the components, prints them and adds them. If it finds none, it stops before adding anything[^upgrade-none]; run it in the folder with `components.json`. If you use the Ouro theme, add `ourostack/ouro-ui/ouro-theme#v1.3.680` to the `add` in it.
 
 ```sh
-( p() { npx shadcn@latest info --json | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>console.log(JSON.parse(s).config.resolvedPaths[process.argv[1]]))' "$1"; }; ouro="$(p components)/ouro"; items=$(find "$ouro" -name '*.tsx' ! -name '*-parts.tsx' ! -name '*.test.tsx' ! -name '*.stories.tsx' 2>/dev/null | sed -E 's|.*/(.*)\.tsx$|\1|' | sort); [ -n "$items" ] || { echo "No Ouro components in $ouro. Run this in the folder with components.json." >&2; exit 1; }; echo "Updating: $(echo "$items" | paste -sd " " -)"; npx shadcn@latest add $(echo "$items" | sed -E 's|.*|ourostack/ouro-ui/&#v1.3.661 ourostack/ouro-ui/&-tests#v1.3.661|') ourostack/ouro-ui/ouro-base#v1.3.661 --overwrite )
+( p() { npx shadcn@latest info --json | node -e 'let s="";process.stdin.on("data",c=>s+=c).on("end",()=>console.log(JSON.parse(s).config.resolvedPaths[process.argv[1]]))' "$1"; }; ouro="$(p components)/ouro"; items=$(find "$ouro" -name '*.tsx' ! -name '*-parts.tsx' ! -name '*.test.tsx' ! -name '*.stories.tsx' 2>/dev/null | sed -E 's|.*/(.*)\.tsx$|\1|' | sort); [ -n "$items" ] || { echo "No Ouro components in $ouro. Run this in the folder with components.json." >&2; exit 1; }; echo "Updating: $(echo "$items" | paste -sd " " -)"; npx shadcn@latest add $(echo "$items" | sed -E 's|.*|ourostack/ouro-ui/&#v1.3.680 ourostack/ouro-ui/&-tests#v1.3.680|') ourostack/ouro-ui/ouro-base#v1.3.680 --overwrite )
 ```
 
 This keeps the tests v0.1.0 installed, deletes none of your files and adds no component you didn't have. shadcn may print `Skipped N files: (files might be identical, use --overwrite to overwrite)` even with `--overwrite`: those files already equal the release's, so nothing was missed.[^upgrade-shadcn-add] The `-tests` items name Vitest, Storybook and Playwright without a version, so the versions in your `package.json` stay as they are. v0.7.0's items still carry versions: after an add at v0.7.0, restore every test-tool version you had pinned (`git diff package.json`): Vitest and its companions, Playwright and Storybook.[^upgrade-v0.7.0] The tests need Vitest 4.1.11 or later, Playwright 1.58.1 or later and Storybook 10.2.10 or later; update those yourself if yours are older (the README's "Details" links the Testing page).[^upgrade-minimums] The specs in `e2e/ouro` now import `test` and `expect` from `e2e/ouro-fixtures.ts`, a file of yours: add it with the one line `export { expect, test } from "@playwright/test";`, or export your own fixtures from it.
@@ -378,6 +380,9 @@ Then type check and build your app. CI runs steps 1 to 3 on a v0.1.0 app, with t
 [^upgrade-blurry]: test:scripts/check/check-pages.test.mts::Ouro check > never waives a blurry picture, and lists each one, with the file it needs, in the images report; test:scripts/images/images.test.mts::Ouro images' refusal of pictures too small to draw sharp > writes nothing for a refused picture, and the rest as before verify:testExists(scripts/check/check-pages.test.mts::Ouro check > never waives a blurry picture, and lists each one, with the file it needs, in the images report) verify:testExists(scripts/images/images.test.mts::Ouro images' refusal of pictures too small to draw sharp > writes nothing for a refused picture, and the rest as before)
 [^upgrade-design-checks]: registry/ouro/check/run.ts verify:fileLine(registry/ouro/check/run.ts, /^  "giant-picture": "giant picture",$/) verify:testExists(scripts/check/check-rules.test.mts::Ouro check's design rules > fails each seed case where a person saw it, with numbers that say why)
 [^upgrade-radius-scale]: https://github.com/ourostack/ouro-ui/releases/tag/v1.3.85; https://github.com/ourostack/ouro-ui/releases/tag/v1.3.111 verify:urlOk(https://github.com/ourostack/ouro-ui/releases/tag/v1.3.85) verify:urlOk(https://github.com/ourostack/ouro-ui/releases/tag/v1.3.111)
+[^upgrade-nested-corners]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a control and a frame by their own radii less the inset, down to zero, as squircles verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a control and a frame by their own radii less the inset, down to zero, as squircles)
+[^upgrade-current-utility]: scripts/current/pins.mjs; scripts/current/stylesheet.mjs verify:testExists(scripts/current/current.test.mjs::a utility the app has from the previous tag gains a line the new tag adds to it, once, and keeps its own lines)
+[^upgrade-radius-math]: test:test/check-token-in-page.test.ts::findOffThemeIssues: off-theme > finds fixed lengths mixed into radius formulas, even through aliases, without judging token fallbacks verify:testExists(test/check-token-in-page.test.ts::findOffThemeIssues: off-theme > finds fixed lengths mixed into radius formulas, even through aliases, without judging token fallbacks)
 [^upgrade-surface]: https://github.com/ourostack/ouro-ui/releases/tag/v1.3.88 verify:urlOk(https://github.com/ourostack/ouro-ui/releases/tag/v1.3.88)
 [^upgrade-shimmer]: registry/ouro/theme/ouro-base.css verify:fileLine(registry/ouro/theme/ouro-base.css, /@keyframes ouro-skeleton-breathe/) verify:testExists(registry/ouro/components/ouro/skeleton/skeleton.test.tsx::Skeleton > holds still for a second, then breathes by opacity only, and holds still with reduced motion)
 [^upgrade-avatar-colors]: registry/ouro/theme/ouro-base.css verify:fileLine(registry/ouro/theme/ouro-base.css, /--avatar-8:/) verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar colors > picks the same hue for the same name, and spreads names across the hues)
@@ -418,6 +423,14 @@ Then type check and build your app. CI runs steps 1 to 3 on a v0.1.0 app, with t
 [^upgrade-text-area-py]: registry/ouro/components/ouro/text-field/text-area.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-area.test.tsx::TextArea development messages > warns that a py class leaves autoGrow's bounds out of step, and not for the padding variable)
 [^upgrade-card-click]: registry/ouro/components/ouro/card/card.test.tsx verify:testExists(registry/ouro/components/ouro/card/card.test.tsx::Card with href > opens its link from a click anywhere on it, though the app positions its body over the media, with the same button and keys)
 [^upgrade-scripts-ouro]: scripts/registry.test.mjs verify:testExists(scripts/registry.test.mjs::Ouro check installs under scripts/ouro/check/, beside the Ouro AX items its imports name, as ouro-images does) verify:testExists(scripts/current/current.test.mjs::Ouro HX moves Ouro check and the X-ray to scripts/ouro where their items now install, deleting the old copies and fixing package.json)
+[^upgrade-edge-check]: test/check-design-in-page.test.ts verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: cut-off-edge > finds a scroll list whose rows disappear into the same surface before the window edge) verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: pane-edge > finds adjoining large panes split by a line or by no surface step)
+[^upgrade-sidebar-surface]: registry/ouro/components/ouro/sidebar/sidebar.test.tsx verify:testExists(registry/ouro/components/ouro/sidebar/sidebar.test.tsx::Sidebar > uses a surface step, not a line, beside the page and at its scrolling edges)
+[^upgrade-scroller-surface]: registry/ouro/components/ouro/scroll-area/scroll-area.surface.test.tsx; registry/ouro/components/ouro/message/message-list.surface.test.tsx verify:testExists(registry/ouro/components/ouro/scroll-area/scroll-area.surface.test.tsx::ScrollArea surface > paints its viewport with the muted surface, opaque, on the page (%s)) verify:testExists(registry/ouro/components/ouro/scroll-area/scroll-area.surface.test.tsx::ScrollArea surface > follows the token an app sets on the surface behind it) verify:testExists(registry/ouro/components/ouro/scroll-area/scroll-area.surface.test.tsx::ScrollArea surface > uses the nested dark theme's muted surface without overriding an app's surface token) verify:testExists(registry/ouro/components/ouro/message/message-list.surface.test.tsx::MessageList surface > paints its scroller with the muted surface, opaque, on the page (%s))
+[^upgrade-thread-inset]: test:registry/ouro/components/ouro/thread-layout/thread-layout.test.tsx::ThreadLayout > keeps a surface step beside a plain or scrolling conversation (%s) verify:testExists(registry/ouro/components/ouro/thread-layout/thread-layout.test.tsx::ThreadLayout > keeps a surface step beside a plain or scrolling conversation (%s))
+[^upgrade-nested-scroll-surface]: registry/ouro/components/ouro/toggle/toggle-group.overflow.test.tsx; registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/toggle/toggle-group.overflow.test.tsx::ToggleGroup overflow scroll > distinguishes a clipped row from the page surface in %s) verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message chat > keeps a wide table's scrolling surface distinct from its bubble in %s)
+[^upgrade-thread-surface]: registry/ouro/components/ouro/thread-layout/thread-layout.test.tsx verify:testExists(registry/ouro/components/ouro/thread-layout/thread-layout.test.tsx::ThreadLayout > separates the rail with a surface step instead of a line at both widths)
+[^upgrade-emoji-surface]: registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker surfaces > steps the scrolling grid away from the surrounding popup (%s))
+[^upgrade-scroller-ink]: test/stock-theme.test.tsx; registry/ouro/components/ouro/scroll-area/scroll-area.surface.test.tsx verify:testExists(test/stock-theme.test.tsx::keeps a selected reaction and soft badge readable on tinted scrollers with a warm primary) verify:testExists(registry/ouro/components/ouro/scroll-area/scroll-area.surface.test.tsx::ScrollArea surface > keeps a plain primary action readable on its surface without changing the page action)
 [^upgrade-inset-frame]: test/check-design-in-page.test.ts verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: nested-frame > finds a lighter framed card inside a clipping frame even when it is inset well beyond the hug gap)
 [^upgrade-alert-surface]: test:registry/ouro/components/ouro/alert/alert.test.tsx::Alert > uses a surface instead of a border, and keeps an edge in forced colours verify:testExists(registry/ouro/components/ouro/alert/alert.test.tsx::Alert > uses a surface instead of a border, and keeps an edge in forced colours)
 [^upgrade-tool-call-surface]: test:registry/ouro/components/ouro/tool-call/tool-call.test.tsx::ToolCall > shows output on a surface without a second border, keeping its edge in forced colours verify:testExists(registry/ouro/components/ouro/tool-call/tool-call.test.tsx::ToolCall > shows output on a surface without a second border, keeping its edge in forced colours)
@@ -498,6 +511,7 @@ Components:
 `link`,
 `live-captions`,
 `local-date`,
+`markdown`,
 `media-tile`,
 `menu`,
 `message`,
@@ -519,12 +533,14 @@ Components:
 `porthole`,
 `preview-bar`,
 `progress`,
+`queue-dock`,
 `radio-group`,
 `reaction-bar`,
 `read-receipt`,
 `relative-time`,
 `reorderable`,
 `resizable`,
+`ring-card`,
 `route-progress`,
 `row`,
 `scroll-area`,
@@ -544,6 +560,7 @@ Components:
 `spinner`,
 `stack`,
 `stacked-layout`,
+`subagent-thread`,
 `swipe-actions`,
 `switch`,
 `sync-status`,
@@ -562,6 +579,7 @@ Components:
 `timer`,
 `timer-tray`,
 `toaster`,
+`todo-list`,
 `toggle`,
 `toggle-group`,
 `tool-call`,
@@ -645,6 +663,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-mcp-app`,
 `lib-measure-interaction`,
 `lib-navigation-key`,
+`lib-one-text`,
 `lib-open-mode`,
 `lib-ouro-build-source`,
 `lib-ouro-build-source-info`,
@@ -652,6 +671,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-ouro-provider`,
 `lib-page-direction`,
 `lib-page-scroll-hold`,
+`lib-parse-markdown`,
 `lib-people-cache`,
 `lib-platform`,
 `lib-portal-container`,
@@ -931,16 +951,21 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **Emoji** — One emoji from an image catalogue, drawn as an `<img>` the size of the text around it, named by its `alt` (the emoji's name). [Docs](docs/Emoji.md)
 - **EmojiPicker** — An emoji picker for reactions and for putting emoji into text. [Docs](docs/EmojiPicker.md)
 - **EmojiText** — A message's text with its emoji drawn from an image catalogue: each token (`:party:`, an emoji's first shortcode or else its id, as `EmojiPicker` and `Autocomplete` put into a `Composer`) and each emoji's `text` the catalogue lists becomes the emoji's image, which screen readers hear by name. [Docs](docs/EmojiText.md)
+- **Markdown** — An agent's reply, written in Markdown, drawn with Ouro's own parts: headings, paragraphs, lists, quotes, tables and rules, with bold, italic, strikethrough, inline code and links; fenced code is a CodeBlock with Copy. [Docs](docs/Markdown.md)
 - **Message** — One message in a chat: who wrote it, their avatar and what they wrote, with any attachments under it. [Docs](docs/Message.md)
 - **MessageList** — A conversation: `Message`s in a scrolling, labeled region that opens at the newest one. [Docs](docs/MessageList.md)
 - **PermissionPrompt** — An agent asking the person's permission before it acts: what it wants to do, exactly what it would run, why, and how risky it is, with Allow once and Deny. [Docs](docs/PermissionPrompt.md)
 - **PlanApproval** — An agent's plan, waiting for the person before the agent starts on it: Approve, or Request changes, which opens a field to say what should change. [Docs](docs/PlanApproval.md)
+- **QueueDock** — The messages a person typed while their agent was busy, waiting above the Composer to go next, in order. [Docs](docs/QueueDock.md)
 - **ReactionBar** — A message's reactions: each one's emoji and how many chose it, with the person's own pressed and tinted, and quick reactions to add with a single press. [Docs](docs/ReactionBar.md)
 - **readFailure** — Whether a failed read's HTTP status is the service's (`"failed"`: no answer, signed out, throttled, timed out or failing, so every read waits) or this person's (`"missing"`: the service refused them alone, so they are kept as missing and no one waits). [Docs](docs/readFailure.md)
 - **ReadReceipt** — Who has seen a message, as small faces under it: the first three readers, overlapping, then "+N" for the rest. [Docs](docs/ReadReceipt.md)
+- **RingCard** — An incoming call, with the caller and the person's choice of audio, video or decline. [Docs](docs/RingCard.md)
+- **SubagentThread** — A piece of work your agent handed to a helper agent, as a row in the conversation: who, what for, and where it stands, with what they are doing now while they run and what came of it once they finish, how many steps they took and for how long. [Docs](docs/SubagentThread.md)
 - **ThinkingBlock** — An agent's reasoning before its reply: open while it streams in, then closed to one quiet line, "Thought for 12 seconds", that the person can open again. [Docs](docs/ThinkingBlock.md)
 - **ThreadRail** — A thread beside its conversation: a labelled landmark with a header and a close button. [Docs](docs/ThreadRail.md)
 - **ThreadSummary** — The line under a post that leads to its thread: who replied, "N replies" (a button that opens the thread) and when the last reply came. [Docs](docs/ThreadSummary.md)
+- **TodoList** — An agent's plan, step by step: each step with whether it is to do, under way or done, under one line that counts them, "Plan · 2 of 5". [Docs](docs/TodoList.md)
 - **ToolCall** — One call an agent made to a tool, as a row in its conversation: a status icon, what it did, a summary of the arguments and how long it took. [Docs](docs/ToolCall.md)
 - **ToolCallGroup** — Several tool calls an agent made in a row, under one line: "Ran 3 tools", with how many failed. [Docs](docs/ToolCallGroup.md)
 - **TypingIndicator** — The line under a chat that says who is writing: their faces, pulsing dots and "Ned Land is writing…". [Docs](docs/TypingIndicator.md)

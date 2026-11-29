@@ -23,7 +23,7 @@ function richEditorModule(): RichModule | undefined {
 }
 
 /**
- * Loads the rich editor ahead of time, so the first `<Composer format="rich">` draws the editor from its first render and takes focus once.
+ * Loads the rich editor ahead of time, so the first `<Composer format="rich">` has the editor bound to its box from its first render, drawing formatting rather than Markdown marks, and takes focus once.
  * Call it once at launch in an app that will show a rich Composer; calling it again loads nothing more. The page's own import of `composer-parts` does not fill this cache.
  *
  * @example

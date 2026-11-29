@@ -1,0 +1,1 @@
+- Composer [starts an expansion at its current height after the text rewraps](registry/ouro/components/ouro/composer/composer.test.tsx "verify:testExists(registry/ouro/components/ouro/composer/composer.test.tsx::Composer expanded motion > starts an expansion by %s at the current height after the text rewraps)").

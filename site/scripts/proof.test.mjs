@@ -93,7 +93,7 @@ test("the install command adds a component the latest release has", () => {
   // The same answer as git itself gives at that tag, or, on the release commit for it, whose tag CI
   // there runs before, the commit's own registry.json, released at that version.
   const own = read("registry.json");
-  const expected = `v${JSON.parse(own).version}` === release ? own : execFileSync("git", ["show", `${release}:registry.json`], { encoding: "utf8" });
+  const expected = `v${JSON.parse(own).version}` === release ? own : execFileSync("git", ["show", `${release}:registry.json`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   assert.equal(registryAt(release), expected);
 });
 
@@ -196,6 +196,25 @@ exec "${realGit}" "$@"
   }
   assert.ok(Date.now() - started < 10_000, `took ${Date.now() - started} ms`);
   assert.equal(readFileSync(calls, "utf8"), "x\nx\n");
+});
+
+test("a tag's registry.json larger than Node's default 1 MiB buffer is read whole (v1.3.692's was 1,049,102 bytes)", () => {
+  const dir = releaseCheckout("9.9.9");
+  const registry = JSON.parse(readFileSync(join(dir, "registry.json"), "utf8"));
+  registry.padding = "x".repeat(1_100_000);
+  writeFileSync(join(dir, "registry.json"), `${JSON.stringify(registry)}\n`);
+  const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+  git("add", ".");
+  git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "Release v9.9.5");
+  git("tag", "v9.9.5");
+  assert.equal(JSON.parse(registryAt("v9.9.5", dir)).padding.length, 1_100_000);
+});
+
+test("a registry.json past the read's buffer fails with the overflow, never as a missing tag fetched again", () => {
+  const dir = releaseCheckout("9.9.9");
+  const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+  git("tag", "v9.9.6");
+  assert.throws(() => registryAt("v9.9.6", dir, 0, 1, 1_000, 100), (error) => error.code === "ENOBUFS" && !/git fetch of/.test(error.message));
 });
 
 test("a fetch slower than the old 10 s bound but inside the new default of 16 s still brings the tag in, as v1.3.506's would have (#3375)", () => {
