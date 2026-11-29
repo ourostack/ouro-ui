@@ -3,11 +3,14 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { webkit } from "playwright";
 import { stateCss } from "../feel/fixture/states.ts";
 import { fallbackCss } from "../test/squircle-fallback.ts";
 import { scratchDir } from "./scratch.mjs";
 
 const corners = (...args) => {
+  // The measure opens Playwright's WebKit; importing it here also runs this file where CI has browsers (scripts/shard.mjs).
+  assert.ok(existsSync(webkit.executablePath()), `Playwright's WebKit is not installed at ${webkit.executablePath()}: run pnpm exec playwright install webkit.`);
   const out = scratchDir("feel-corners-");
   const run = spawnSync(process.execPath, ["feel/corners.mts", "--story", "button/Playground", "--scale", "1", "--out", out, ...args], { encoding: "utf8" });
   return { status: run.status, output: run.stdout + run.stderr, out, report: existsSync(join(out, "corners-report.json")) ? JSON.parse(readFileSync(join(out, "corners-report.json"), "utf8")) : undefined };
