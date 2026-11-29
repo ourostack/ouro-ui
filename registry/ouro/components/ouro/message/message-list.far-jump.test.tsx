@@ -1,4 +1,4 @@
-import { createRef, type Ref } from "react";
+import { createRef, useLayoutEffect, type Ref } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, expect, it, vi } from "vitest";
@@ -315,6 +315,36 @@ it("does not read the far-jump clock while opening a conversation", () => {
   } finally {
     clock.mockRestore();
   }
+});
+
+it("keeps the opening schedule when a scroll arrives before the first band commits", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  let initialTop = 0;
+  function EarlyScroll() {
+    useLayoutEffect(() => {
+      const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      initialTop = scroller.scrollTop;
+      jump(scroller, 0);
+    }, []);
+    return list("m");
+  }
+  const frames = holdFrames();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  flushSync(() => root.render(<EarlyScroll />));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  expect(initialTop).toBeGreaterThan(0);
+  const openingOutside = outsideView(scroller).length;
+  flushSync(() => {
+    frames.step(0);
+    vi.runOnlyPendingTimers();
+  });
+  expect(outsideView(scroller).length).toBeGreaterThan(openingOutside);
+  vi.useRealTimers();
+  frames.release();
 });
 
 it("keeps the overscan on a scroll that still meets the drawn band", async () => {
