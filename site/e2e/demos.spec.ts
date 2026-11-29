@@ -65,6 +65,12 @@ for (const [width, height, touch] of [[320, 568, true], [390, 500, true], [390, 
           await message.fill("Turn task alerts on");
           await message.press("Enter");
           await expect(demo.getByText("Task alerts are already on.")).toBeVisible();
+          await message.fill("Show task alerts");
+          await message.press("Enter");
+          await expect(setting).toBeChecked();
+          await expect(demo.getByRole("button", { name: "Close" })).toBeVisible();
+          await expect(demo.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
+          await expect(message).toBeFocused();
         } else {
           await expect(setting).not.toBeChecked();
           await expect(demo.getByText("Undid: task alerts are off.")).toBeVisible();
@@ -83,7 +89,7 @@ for (const [width, height, touch] of [[320, 568, true], [390, 500, true], [390, 
         await message.press("Enter");
         const setting = demo.getByRole("switch", { name: "Task alerts" });
         await expect(setting).toBeChecked();
-        await expect(demo.locator('[data-ouro-part="dismiss"]').locator("..").locator("..")).toContainText("Task alerts on");
+        await expect(demo.locator('[data-ouro-part="dismiss"]').locator("..").locator("..")).toContainText("Task alerts: off to on");
         await expect(message).toBeFocused();
         const dismiss = demo.getByRole("button", { name: "Dismiss" });
         for (let count = 0; count < 12 && !(await dismiss.evaluate((element) => document.activeElement === element)); count++) {

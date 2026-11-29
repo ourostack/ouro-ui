@@ -49,7 +49,7 @@ function Settings() {
       <Message role="user" name="You" avatar={false}>Turn task alerts back on.</Message>
       {!paneOpen && (
         <Message role="assistant" name="Your agent" avatar={false}>
-          Task alerts are {enabled ? "on" : "off"}.
+          {undone ? "Undid: task alerts are off." : `Task alerts are ${enabled ? "on" : "off"}.`}
         </Message>
       )}
       {paneOpen && undone && <Message role="assistant" name="Your agent" avatar={false}>Undid: task alerts are off.</Message>}
@@ -60,11 +60,12 @@ function Settings() {
         <section ref={pane} aria-label="Agent settings" className="grid gap-4 rounded-ouro-xl border border-border bg-background p-4">
           <div className="flex items-center justify-between gap-3">
             <Heading level={2}>Agent settings</Heading>
-            <Button variant="plain" size="sm" onClick={close}>Close</Button>
+            {change === null && <Button variant="plain" size="sm" onClick={close}>Close</Button>}
           </div>
           <AgentChange
+            className="[&>.sticky]:px-3"
             change={change}
-            onDismiss={() => setChange(null)}
+            onDismiss={(reason) => { if (reason === "dismiss") close(); else setChange(null); }}
             onUndo={() => { setEnabled(false); setChange(null); setUndone(true); }}
           >
             <div style={{ display: "grid", gap: 12 }}>
