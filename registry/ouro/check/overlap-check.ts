@@ -330,6 +330,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     const box = surface.getBoundingClientRect();
     const determinant = matrix.a * matrix.d - matrix.b * matrix.c;
     if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-8) return null;
+    // The transformed box's extrema recover its screen-space origin, including ancestor transforms.
     const left = Math.min(0, matrix.a * width, matrix.c * height, matrix.a * width + matrix.c * height);
     const top = Math.min(0, matrix.b * width, matrix.d * height, matrix.b * width + matrix.d * height);
     const inverse = new DOMMatrix([matrix.a, matrix.b, matrix.c, matrix.d, box.left - left, box.top - top]).inverse();
