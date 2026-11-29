@@ -493,9 +493,17 @@
   mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent);
 }
 
-@utility ouro-fade-edges {
-  /* fade-ok: fades a scrolling row of links, not a picture; gradient-ok: a mask showing the row is cut off at both edges. */
-  mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
+@utility ouro-fade-scroll {
+  /* fade-ok: fades a scrolling row of links, not a picture; gradient-ok: the masks show which edges are cut off. */
+  &[data-before], &:dir(rtl)[data-more] {
+    mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent);
+  }
+  &[data-more], &:dir(rtl)[data-before] {
+    mask-image: linear-gradient(to right, #000 calc(100% - 3rem), transparent);
+  }
+  &[data-before][data-more] {
+    mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
+  }
 }
 
 /* Spinner motion, namespaced so it never collides with an app's keyframes. */
