@@ -13,6 +13,7 @@ type TodoStatus = "pending" | "in_progress" | "done";
  * What a screen reader hears after each step, for its status.
  *
  * @internal
+ * @claim "What a screen reader hears after each step" registry/ouro/components/ouro/todo-list/todo-list.test.tsx verify:testExists(registry/ouro/components/ouro/todo-list/todo-list.test.tsx::TodoList > says each step's status in words and shows it by an icon)
  */
 const statusWords: Readonly<Record<TodoStatus, string>> = {
   pending: "to do",
@@ -71,6 +72,7 @@ const itemClass = "grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x
  *
  * @example
  * todoListAx.reads.map((read) => read.id); // ["plan"]
+ * @claim "An agent may read the plan" registry/ouro/components/ouro/todo-list/todo-list.test.tsx verify:testExists(registry/ouro/components/ouro/todo-list/todo-list.test.tsx::TodoList > declares the plan as a read and offers no action)
  * @claim "It offers no action" registry/ouro/components/ouro/todo-list/todo-list.test.tsx verify:testExists(registry/ouro/components/ouro/todo-list/todo-list.test.tsx::TodoList > declares the plan as a read and offers no action)
  */
 const todoListAx = defineComponentAx({

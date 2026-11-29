@@ -28,13 +28,21 @@ export interface TodoItem {
 
 /** Props for {@link TodoList}. */
 export interface TodoListProps {
-  /** The agent's steps, in its order. With none, TodoList renders nothing. */
+  /**
+   * The agent's steps, in its order. With none, TodoList renders nothing.
+   *
+   * @claim "With none, TodoList renders nothing" registry/ouro/components/ouro/todo-list/todo-list.test.tsx verify:testExists(registry/ouro/components/ouro/todo-list/todo-list.test.tsx::TodoList > lists each step with its status under a line that counts the done ones)
+   */
   items: readonly TodoItem[];
   /** The title's first word, before the count: "Plan · 2 of 5". @default "Plan" */
   label?: string | undefined;
   /** Whether it is open, when you control it. Pair it with `onOpenChange`. */
   open?: boolean | undefined;
-  /** Opens it first and keeps it open after every step is done, until the person closes it. */
+  /**
+   * Opens it first and keeps it open after every step is done, until the person closes it.
+   *
+   * @claim "Opens it first and keeps it open" registry/ouro/components/ouro/todo-list/todo-list.test.tsx verify:testExists(registry/ouro/components/ouro/todo-list/todo-list.test.tsx::TodoList > opens first with defaultOpen, and follows open when it is controlled)
+   */
   defaultOpen?: boolean | undefined;
   /** Called with the new state when the person opens or closes it. */
   onOpenChange?: ((open: boolean) => void) | undefined;
@@ -54,7 +62,7 @@ export interface TodoListProps {
  * An agent's plan, step by step: each step with whether it is to do, under way or done, under one line that counts
  * them, "Plan · 2 of 5". It is open while any step is left, and folds to that line once every step is done; once the
  * person opens or closes it, their choice holds. Each step's status is said in words to a screen reader, not only
- * by its icon. It is a Collapsible, so the title is a 44px row on touch screens.
+ * by its icon. It is built on Collapsible.
  *
  * Its agent side, `todoListAx` in `todo-list-styles.ts`, lets an agent read the plan. It offers no action: the
  * agent writes its plan through its own runtime.
@@ -72,6 +80,7 @@ export interface TodoListProps {
  * ]} />
  * @claim "under one line that counts them" registry/ouro/components/ouro/todo-list/todo-list.test.tsx verify:testExists(registry/ouro/components/ouro/todo-list/todo-list.test.tsx::TodoList > lists each step with its status under a line that counts the done ones)
  * @claim "It is open while any step is left" registry/ouro/components/ouro/todo-list/todo-list.test.tsx verify:testExists(registry/ouro/components/ouro/todo-list/todo-list.test.tsx::TodoList > is open while a step is left, folds once every step is done, and keeps the person's choice)
+ * @claim "It offers no action" registry/ouro/components/ouro/todo-list/todo-list.test.tsx verify:testExists(registry/ouro/components/ouro/todo-list/todo-list.test.tsx::TodoList > declares the plan as a read and offers no action)
  * @claim "Each step's status is said in words" registry/ouro/components/ouro/todo-list/todo-list.test.tsx verify:testExists(registry/ouro/components/ouro/todo-list/todo-list.test.tsx::TodoList > says each step's status in words and shows it by an icon)
  */
 export function TodoList(props: TodoListProps): JSX.Element | null {
