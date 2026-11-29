@@ -8,7 +8,7 @@ import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field
 import { Heading } from "@/registry/ouro/components/ouro/text/heading";
 
 const changed: AgentChangeReceipt = {
-  summary: "Turned on task alerts",
+  summary: "Task alerts: off to on",
   by: "Your agent",
   targets: ["task-alerts"],
 };
@@ -17,7 +17,7 @@ const proposed: AgentChangeReceipt = {
   kind: "proposed",
   summary: "Send messages for me",
   by: "Your agent",
-  reason: "Only you can allow your agent to send messages.",
+  reason: "I'd like to turn this on, but only you can allow me to send messages.",
   targets: ["send-messages"],
 };
 
@@ -27,6 +27,7 @@ function Settings({ proposal = false }: { proposal?: boolean }) {
   const [enabled, setEnabled] = useState(!proposal);
   const [change, setChange] = useState<AgentChangeReceipt | null>(proposal ? proposed : changed);
   const [paneOpen, setPaneOpen] = useState(true);
+  const [undone, setUndone] = useState(false);
   const pane = useRef<HTMLDivElement>(null);
   const message = useRef<HTMLInputElement>(null);
   const dismiss = () => {
@@ -45,7 +46,7 @@ function Settings({ proposal = false }: { proposal?: boolean }) {
         <Message role="assistant" name="Your agent" avatar={false}>
           {proposal
             ? enabled ? "I can send messages to people you choose without asking each time." : "I won't send messages for you."
-            : enabled ? "Task alerts are on." : "Task alerts are off."}
+            : undone ? "You undid the change. Task alerts are off." : enabled ? "Task alerts are on." : "Task alerts are off."}
         </Message>
       )}
       <TextField ref={message} label="Message" placeholder="Ask your agent" />
@@ -56,7 +57,7 @@ function Settings({ proposal = false }: { proposal?: boolean }) {
             ref={pane}
             change={change}
             onDismiss={dismiss}
-            onUndo={proposal ? undefined : () => { setEnabled(false); dismiss(); }}
+            onUndo={proposal ? undefined : () => { setEnabled(false); setUndone(true); dismiss(); }}
           >
             <div style={{ display: "grid", gap: 12 }}>
               <AgentChangeTarget name={proposal ? "send-messages" : "task-alerts"} before={false} after={enabled} className="p-3">
