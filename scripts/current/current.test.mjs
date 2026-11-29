@@ -440,7 +440,7 @@ test("a utility with declarations and nested media rules is written whole when t
   assert.equal(kept.text, css.replace("    color: Mark;\n", "    color: Mark;\n    border: 1px solid CanvasText;\n"), "the app's own values stay and the missing nested line comes in");
   assert.equal(applyItem(kept.text, item).text, kept.text, "a second run changes nothing");
   const bare = applyItem(":root {\n  --ouro-layer: 50;\n}\n\n@utility fade {\n  color: blue;\n}\n", item);
-  assert.match(bare.text, /@utility fade \{\n  color: blue;\n  @media \(forced-colors: active\) \{\n    color: CanvasText;\n    border: 1px solid CanvasText;\n  \}\n\}/);
+  assert.match(bare.text, /@utility fade \{\n {2}color: blue;\n {2}@media \(forced-colors: active\) \{\n {4}color: CanvasText;\n {4}border: 1px solid CanvasText;\n {2}\}\n\}/);
 });
 
 test("rules added to the same block keep the item's order: a wider @media step after a narrower one, so the wider wins", () => {
