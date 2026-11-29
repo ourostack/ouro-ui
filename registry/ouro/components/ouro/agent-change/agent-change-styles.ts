@@ -43,7 +43,7 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
   const { scrollMarginBlockStart, scrollMarginBlockEnd } = getComputedStyle(target);
   const padding = getComputedStyle(receiptScroller).scrollPaddingBlockStart;
   const receiptSpace = fits ? receiptHeight : 0;
-  // The highlight's 8px outline extends beyond the target's box.
+  // Request breathing room around the highlighted row where the scrollport allows it.
   target.style.scrollMarginBlockStart = `max(${scrollMarginBlockStart}, ${(nested ? 0 : receiptSpace) + 8}px)`;
   target.style.scrollMarginBlockEnd = `max(${scrollMarginBlockEnd}, 8px)`;
   const scroll = () => target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: queue.reduced ? "instant" : "smooth" });

@@ -980,12 +980,18 @@ describe("AgentChange", () => {
     await expect.poll(() => setting.textContent).toBe("true");
     const viewport = scroller.getBoundingClientRect();
     const bounds = target.getBoundingClientRect();
-    const outset = Number.parseFloat(getComputedStyle(highlight).outlineWidth);
+    const style = getComputedStyle(highlight);
+    const outset = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
     expect(bounds.top - outset).toBeGreaterThanOrEqual(viewport.top);
     expect(bounds.bottom + outset).toBeLessThanOrEqual(viewport.bottom);
   });
 
-  it("keeps the whole highlight visible when settings snap to their rows", async () => {
+  it.each([
+    { padding: 0, shared: false },
+    { padding: 12, shared: false },
+    { padding: 0, shared: true },
+    { padding: 12, shared: true },
+  ])("keeps a snapping highlight visible with $padding px scroll padding and shared receipt $shared", async ({ padding, shared }) => {
     vi.unstubAllGlobals();
     vi.mocked(Element.prototype.scrollIntoView).mockRestore();
     const originalViewport = { width: window.innerWidth, height: window.innerHeight };
@@ -993,32 +999,38 @@ describe("AgentChange", () => {
     try {
       const row = { scrollSnapAlign: "start", borderBottom: "1px solid", paddingBottom: 12 } as const;
       const layout = "grid-cols-[minmax(0,1fr)_auto] [&>[data-slot=switch]]:col-start-2 [&>[data-slot=switch]]:row-start-1 [&>[data-slot=field-label-wrap]]:col-start-1 [&>[data-slot=field-description]]:col-start-1";
-      const view = await render(
-        <AgentChange change={receipt} onDismiss={() => {}}>
-          <div data-testid="scroller" style={{ width: 326, height: 160, boxSizing: "border-box", overflowY: "auto", paddingInline: 12, paddingBlockStart: 12, paddingBlockEnd: 112, scrollPaddingBlockStart: 12, scrollPaddingBlockEnd: 24, scrollSnapType: "y mandatory", scrollbarWidth: "thin", scrollbarGutter: "stable" }}>
-            <div style={{ display: "grid", gap: 16 }}>
-              <div style={row}><Switch className={layout} label="Suggestions" description="Suggest next steps as you work." defaultChecked /></div>
-              <div style={row}><Switch className={layout} label="Saved context" description="Remember useful details between tasks." defaultChecked /></div>
-              <div style={row}>
-                <AgentChangeTarget name="agent-chat" before={false} after={true}>
-                  {(value) => <Switch className={layout} label="Task alerts" description="Notify me when a task finishes." checked={value} onCheckedChange={() => {}} />}
-                </AgentChangeTarget>
-              </div>
-              <div style={{ scrollSnapAlign: "start" }}><Switch className={layout} label="Search" description="Include your conversations in search." defaultChecked /></div>
-            </div>
+      const scrollerStyle = { width: 326, height: 160, boxSizing: "border-box", overflowY: "auto", paddingInline: 12, paddingBlockStart: 12, paddingBlockEnd: 112, scrollPaddingBlockStart: padding, scrollPaddingBlockEnd: 24, scrollSnapType: "y mandatory", scrollbarWidth: "thin", scrollbarGutter: "stable" } as const;
+      const settings = (
+        <div style={{ display: "grid", gap: 16 }}>
+          <div style={row}><Switch className={layout} label="Suggestions" description="Suggest next steps as you work." defaultChecked /></div>
+          <div style={row}><Switch className={layout} label="Saved context" description="Remember useful details between tasks." defaultChecked /></div>
+          <div style={row}>
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => <Switch className={layout} label="Task alerts" description="Notify me when a task finishes." checked={value} onCheckedChange={() => {}} />}
+            </AgentChangeTarget>
           </div>
-        </AgentChange>,
+          <div style={{ scrollSnapAlign: "start" }}><Switch className={layout} label="Search" description="Include your conversations in search." defaultChecked /></div>
+        </div>
       );
+      const pane = (
+        <AgentChange change={receipt} onDismiss={() => {}}>
+          {shared ? settings : <div data-testid="scroller" style={scrollerStyle}>{settings}</div>}
+        </AgentChange>
+      );
+      const view = await render(shared ? <div data-testid="scroller" style={scrollerStyle}>{pane}</div> : pane);
       const scroller = view.host.querySelector<HTMLElement>('[data-testid="scroller"]')!;
       const setting = view.host.querySelector<HTMLElement>('[data-ouro-control="switch"][role="switch"][aria-checked="false"]')!;
       const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
       await expect.poll(() => setting.getAttribute("aria-checked")).toBe("true");
       const viewport = scroller.getBoundingClientRect();
       const bounds = highlight.getBoundingClientRect();
-      const outset = Number.parseFloat(getComputedStyle(highlight).outlineWidth);
-      expect(bounds.top - outset).toBeGreaterThanOrEqual(viewport.top);
+      const style = getComputedStyle(highlight);
+      const outset = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
+      const line = view.host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!.closest<HTMLElement>(".sticky")!;
+      expect(bounds.top - outset).toBeGreaterThanOrEqual(shared ? line.getBoundingClientRect().bottom : viewport.top);
       expect(bounds.bottom + outset).toBeLessThanOrEqual(viewport.bottom);
       expect(getComputedStyle(scroller).scrollSnapType).toContain("mandatory");
+      expect(getComputedStyle(scroller).scrollPaddingBlockStart).toBe(`${padding}px`);
     } finally {
       await page.viewport(originalViewport.width, originalViewport.height);
     }
