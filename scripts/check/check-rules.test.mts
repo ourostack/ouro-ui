@@ -181,6 +181,45 @@ test("shares focused controls beneath a painted hover between a root's partition
   }
 });
 
+test("visits each row once when many rows already fill the partitions", async () => {
+  const rows = Array.from({ length: 30 }, (_, index) => ({ ref: `row-${index}`, element: `row-${index}`, row: true, focus: false }));
+  const actions = rows.map((row) => Array.from({ length: 2 }, (_, index) => ({
+    ref: `${row.ref}-action-${index}`, element: `${row.ref}-action-${index}`, row: false, focus: true, ancestors: [row.ref],
+  })));
+  const visited: string[] = [];
+  const judged: string[] = [];
+  for (let index = 0; index < 9; index++) {
+    let active = -1;
+    const saved: number[] = [];
+    await walkStates({
+      targets: async () => active < 0 ? rows : [...rows, ...actions[active]!],
+      prepare: async (target, state) => {
+        saved.push(active);
+        const row = rows.findIndex((candidate) => target.ref === candidate.ref || target.ancestors?.includes(candidate.ref));
+        return { point: { x: row, y: 0 }, focused: state === "focus" };
+      },
+      point: async () => ({ x: active, y: 0 }),
+      hover: async ({ x }) => { active = x; },
+      inspect: async (target, state, context, _relative, _fast, judge = true) => {
+        if (target.row && state === "hover") visited.push(target.ref);
+        if (judge && context.length) judged.push(`${state}:${target.ref}`);
+        return { layout: false, paint: false, ring: false, reach: false, added: false,
+          revealed: target.row && state === "hover", attributes: false, stylesheets: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => { active = -1; },
+      restore: async () => { active = saved.pop()!; },
+    }, undefined, { index, count: 9 });
+  }
+  assert.deepEqual(visited.sort(), rows.map(({ ref }) => ref).sort());
+  const expected = actions.flatMap((group) => group.flatMap(({ ref }) => [`focus:${ref}`, `hover:${ref}`]));
+  assert.deepEqual(judged.sort(), expected.sort());
+});
+
 describe("Ouro check's design rules", () => {
   test("clearance catches the gutter spill, its focus ring and a gap below the theme's smallest step in every state", async (t) => {
     const folder = site("clearance", Object.fromEntries(
