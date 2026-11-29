@@ -9,6 +9,48 @@ import { describeFindings, parkPointer, scan, scanStory, scanStoryViolations, st
 import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, selectedStories, setScheme, settle, stories, story, storyFiles } from "./stories.tsx";
 import { sliced } from "./slice.ts";
 
+it("checks a row already hovered when scrolling brings it under the pointer", async () => {
+  const found = await checkStory(() => (
+    <>
+      <style>{"#scrolled-time { visibility: hidden } #scrolled-row:hover #scrolled-time { visibility: visible }"}</style>
+      <div style={{ width: 120, height: 40, overflow: "auto" }}>
+        <div id="first-scroll-row" style={{ height: 40 }}>First</div>
+        <div id="scrolled-row" style={{ height: 40 }}>
+          <span id="scrolled-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+        </div>
+      </div>
+    </>
+  ));
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of div#scrolled-row/), element: expect.stringMatching(/scrolled-time/) }),
+  ]));
+}, storyScanTimeout);
+
+it.each(["before", "on hover"])("checks paint from a closed shadow root attached %s", async (when) => {
+  const attached = new WeakSet<HTMLElement>();
+  const attach = (element: HTMLElement) => {
+    if (attached.has(element)) return;
+    attached.add(element);
+    element.attachShadow({ mode: "closed" }).innerHTML = "<style>:host(:hover){--shadow-paint:var(--foreground)}</style><slot></slot>";
+  };
+  const found = await checkStory(() => (
+    <div style={{ display: "flex", gap: 8 }}>
+      <div
+        id="closed-shadow-row"
+        ref={(element) => { if (element && when === "before") attach(element); }}
+        onMouseEnter={(event) => { if (when === "on hover") attach(event.currentTarget); }}
+        style={{ position: "relative", width: 32, height: 40 }}
+      >
+        <span id="closed-shadow-paint" style={{ position: "absolute", left: 32, width: 16, height: 20, background: "var(--shadow-paint, transparent)" }} />
+      </div>
+      <div id="closed-shadow-bubble" style={{ width: 80, height: 40, background: "var(--foreground)" }} />
+    </div>
+  ));
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of div#closed-shadow-row/), element: expect.stringMatching(/closed-shadow-paint.*closed-shadow-bubble/) }),
+  ]));
+}, storyScanTimeout);
+
 // Every Storybook story renders and passes axe with zero violations (spec §8:
 // "axe checks in every story"), closed and with each of its overlays open.
 // Runs in Chromium and WebKit, at a phone width and a desktop width, so both

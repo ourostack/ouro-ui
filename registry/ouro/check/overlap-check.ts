@@ -310,7 +310,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             const avatar = surface?.closest('[data-ouro="avatar"]');
             if (presence && avatar && presence.closest('[data-ouro="avatar"]') === avatar) {
               const style = getComputedStyle(surface!);
-              if (style.clipPath !== "none" || style.maskImage !== "none") continue;
+              if (!["", "none"].includes(style.clipPath) || !["", "none"].includes(style.maskImage)) continue;
             }
           }
           const detail = x > 0 && h > 0

@@ -27,17 +27,17 @@ afterEach(() => {
 
 const clearance = () => findOverlaps({ clearance: true, currentOnly: true }).filter((issue) => issue.rule === "clearance");
 
-async function changesOnHover(ref: string) {
+async function changesOnHover(ref: string, fast = false) {
   await commands.prepareStoryPointer();
   await commands.parkStoryPointer();
   rememberState();
-  stateChanges(true);
+  stateChanges({ capture: true, fast });
   rememberState();
   try {
     const point = statePoint(ref);
     if (!point) throw new Error("The hover target has no reachable point");
     await commands.moveStoryPointer(point);
-    return stateChanges({ finish: ref });
+    return stateChanges({ finish: ref, fast });
   } finally {
     await commands.parkStoryPointer();
     restoreState();
@@ -46,6 +46,32 @@ async function changesOnHover(ref: string) {
 }
 
 describe("Ouro check clearance", () => {
+  it("moves between hover targets with trusted events and no press or release", async () => {
+    const page = render(`
+      <div id="pointer-first" style="display:inline-block;width:60px;height:40px"></div>
+      <div id="pointer-second" style="display:inline-block;width:60px;height:40px"></div>`);
+    const events: { type: string; target: string; trusted: boolean }[] = [];
+    for (const type of ["pointerenter", "mouseenter", "pointerdown", "pointerup", "mousedown", "mouseup", "click"]) {
+      for (const target of page.querySelectorAll<HTMLElement>("#pointer-first, #pointer-second")) {
+        target.addEventListener(type, (event) => events.push({ type, target: target.id, trusted: event.isTrusted }));
+      }
+    }
+    await commands.prepareStoryPointer();
+    await commands.parkStoryPointer();
+    for (const target of page.querySelectorAll<HTMLElement>("#pointer-first, #pointer-second")) {
+      const box = target.getBoundingClientRect();
+      await commands.moveStoryPointer({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
+      expect(target.matches(":hover")).toBe(true);
+    }
+    expect(events).toEqual([
+      { type: "pointerenter", target: "pointer-first", trusted: true },
+      { type: "mouseenter", target: "pointer-first", trusted: true },
+      { type: "pointerenter", target: "pointer-second", trusted: true },
+      { type: "mouseenter", target: "pointer-second", trusted: true },
+    ]);
+    await commands.parkStoryPointer();
+  });
+
   it("finds text that paints beyond its own 32px gutter and into a neighboring surface", () => {
     render(`
       <div style="display:flex;align-items:center">
@@ -429,7 +455,7 @@ describe("Ouro check clearance", () => {
     });
     const target = markStateTargets().find(({ element }) => element.includes("#hover-avatar"));
     expect(target).toBeDefined();
-    expect((await changesOnHover(target!.ref)).revealed).toBe(true);
+    expect((await changesOnHover(target!.ref, true)).revealed).toBe(true);
   });
 
   it("rechecks a hover handler that changes a form value without changing the DOM", async () => {
@@ -438,7 +464,7 @@ describe("Ouro check clearance", () => {
     const input = page.querySelector<HTMLInputElement>("input")!;
     row.addEventListener("mouseenter", () => { input.value = "after"; });
     const target = markStateTargets().find(({ element }) => element.includes("#value-row"))!;
-    expect((await changesOnHover(target.ref)).layout).toBe(true);
+    expect((await changesOnHover(target.ref, true)).layout).toBe(true);
   });
 
   it("checks a validity change made by a hover handler without changing the form value", async () => {
@@ -448,7 +474,7 @@ describe("Ouro check clearance", () => {
     const input = page.querySelector<HTMLInputElement>("#validity-input")!;
     page.querySelector("#validity-row")!.addEventListener("mouseenter", () => input.setCustomValidity("Invalid"));
     const target = markStateTargets().find(({ element }) => element.includes("#validity-row"))!;
-    expect((await changesOnHover(target.ref)).layout).toBe(true);
+    expect((await changesOnHover(target.ref, true)).layout).toBe(true);
   });
 
   it("checks a light-DOM child's paint changed by a closed shadow root on hover", async () => {
@@ -465,7 +491,33 @@ describe("Ouro check clearance", () => {
     await animation.finished;
     row.addEventListener("mouseenter", () => animation.cancel());
     const target = markStateTargets().find(({ element }) => element.includes("#animation-row"))!;
-    expect((await changesOnHover(target.ref)).layout).toBe(true);
+    expect((await changesOnHover(target.ref, true)).layout).toBe(true);
+  });
+
+  it("rechecks a hover that changes a stylesheet through CSSOM", async () => {
+    const page = render('<style>#cssom-target { width:20px;height:20px }</style><div id="cssom-row" style="width:160px;height:40px">Row</div><div id="cssom-target"></div>');
+    const sheet = page.querySelector<HTMLStyleElement>("style")!.sheet!;
+    page.querySelector("#cssom-row")!.addEventListener("mouseenter", () => {
+      sheet.insertRule("#cssom-target { transform:translateX(10px) }", sheet.cssRules.length);
+    });
+    const target = markStateTargets().find(({ element }) => element.includes("#cssom-row"))!;
+    expect(await changesOnHover(target.ref, true)).toMatchObject({ layout: true, stylesheets: true });
+  });
+
+  it("notices a hover that changes which selector in a list wins", async () => {
+    render(`
+      <style>#specific-row:hover, .specific-row { background:red } .specific-row { background:blue }</style>
+      <div id="specific-row" class="specific-row" style="width:80px;height:40px"></div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#specific-row"))!;
+    expect((await changesOnHover(target.ref, true)).paint).toBe(true);
+  });
+
+  it.each(["::after", ":after"])("notices a hover that draws a %s pseudo-element", async (pseudo) => {
+    render(`
+      <style>#pseudo-row:hover${pseudo} { content:"";position:absolute;inset:0;background:red }</style>
+      <div id="pseudo-row" style="position:relative;width:80px;height:40px"></div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#pseudo-row"))!;
+    expect((await changesOnHover(target.ref, true)).paint).toBe(true);
   });
 
   it("keeps comparing with rest after an earlier hover leaves a change behind", async () => {
@@ -536,6 +588,30 @@ describe("Ouro check clearance", () => {
       <style>#vector-paint:hover circle { fill:red }</style>
       <div id="vector-paint" style="width:50px;height:50px"><svg width="50" height="50"><circle cx="25" cy="25" r="20" fill="black"></circle></svg></div>`);
     const target = page.querySelector<HTMLElement>("#vector-paint")!;
+    stateChanges(true);
+    await userEvent.hover(target);
+    expect(stateChanges(false).paint).toBe(true);
+    await userEvent.unhover(target);
+  });
+
+  it.each([
+    { name: "background position", base: "background:linear-gradient(red,blue) 0 0/20px 20px", hover: "background-position:10px 0", change: "paint" as const },
+    { name: "border color", base: "border-top:2px solid red", hover: "border-top-color:blue", change: "paint" as const },
+    { name: "mask position", base: "mask:linear-gradient(black,transparent) 0 0/20px 20px", hover: "mask-position:10px 0", change: "layout" as const },
+  ])("notices a hover that changes $name", async ({ base, hover, change }) => {
+    const page = render(`<style>#paint-detail { ${base} } #paint-detail:hover { ${hover} }</style><div id="paint-detail" style="width:50px;height:50px"></div>`);
+    const target = page.querySelector<HTMLElement>("#paint-detail")!;
+    stateChanges(true);
+    await userEvent.hover(target);
+    expect(stateChanges(false)[change]).toBe(true);
+    await userEvent.unhover(target);
+  });
+
+  it("notices a hover that changes a vector shape's stroke", async () => {
+    const page = render(`
+      <style>#stroke-paint:hover path { stroke-width:4px }</style>
+      <div id="stroke-paint" style="width:50px;height:50px"><svg width="50" height="50"><path d="M5 5 L45 45" stroke="black" stroke-width="1"></path></svg></div>`);
+    const target = page.querySelector<HTMLElement>("#stroke-paint")!;
     stateChanges(true);
     await userEvent.hover(target);
     expect(stateChanges(false).paint).toBe(true);
@@ -727,6 +803,65 @@ describe("Ouro check clearance", () => {
       restore: async () => {},
     });
     expect(seen).toEqual(["first:", "action:hover of first", "second:"]);
+  });
+
+  it.each([true, false])("visits a control revealed by scrolling, even when the row is reachable: %s", async (reachable) => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const action = { ref: "action", element: "action", row: false, focus: true };
+    let revealed = false;
+    const seen: string[] = [];
+    await walkStates({
+      targets: async () => revealed ? [row, action] : [row],
+      prepare: async ({ ref }, state) => {
+        if (ref === "row" && state === "hover") {
+          revealed = true;
+          return { point: reachable ? { x: 0, y: 0 } : null, focused: false, revealed: true };
+        }
+        return { point: { x: 1, y: 0 }, focused: true };
+      },
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => {},
+      inspect: async ({ ref }, state) => {
+        seen.push(`${state}:${ref}`);
+        return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    });
+    expect(seen).toContain("focus:action");
+    expect(seen).toContain("hover:action");
+  });
+
+  it("compares the state after scrolling without losing a newly revealed control", () => {
+    const page = render('<div id="scroller" style="height:40px;overflow:auto"><div style="height:200px"></div></div>');
+    const scroller = page.querySelector<HTMLElement>("#scroller")!;
+    rememberState();
+    try {
+      stateChanges(true);
+      scroller.scrollTop = 100;
+      expect(stateChanges({ relative: true }).layout).toBe(false);
+      stateChanges(true);
+      scroller.insertAdjacentHTML("beforeend", "<button>New action</button>");
+      expect(stateChanges({ relative: true }).revealed).toBe(true);
+    } finally {
+      restoreState();
+    }
+  });
+
+  it("does not mistake document scrolling for a layout change", () => {
+    render('<div style="height:3000px">Tall page</div>');
+    rememberState();
+    try {
+      stateChanges(true);
+      window.scrollTo(0, 200);
+      expect(stateChanges({ relative: true }).layout).toBe(false);
+    } finally {
+      restoreState();
+    }
   });
 
   it("discovers stable focus targets once rather than once per control", async () => {

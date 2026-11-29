@@ -11,13 +11,14 @@ import { findPanelIssues } from "@/registry/ouro/check/panel-check";
 import { findDeadZones } from "@/registry/ouro/check/reach-check";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSizeIssues, type PageIssue } from "@/registry/ouro/check/size-check";
-import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates } from "@/registry/ouro/check/state-check";
+import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled } from "@/registry/ouro/check/state-check";
 import { findTextIssues } from "@/registry/ouro/check/text-check";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
 import { findWrapIssues } from "@/registry/ouro/check/wrap-check";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { renderStoryPage, settle, type ComposedStory } from "./stories.tsx";
+import type { StoryStateDriver } from "./check-commands.ts";
 
 // Ouro check's rules, run in the browser over one story at rest and in its hover and focus states: the same in-page finders `ouro-check` runs on each
 // page of an app (registry/ouro/check/run.ts, `checkPage`), so a component Ouro check would fail fails here first.
@@ -52,19 +53,18 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     const atRest = new Set(rest.map(signature));
     const states: PageIssue[] = [];
     await commands.prepareStoryPointer();
-    await walkStates({
+    const driver: StoryStateDriver = {
       targets: async () => markStateTargets(),
       prepare: async (control, state) => {
         await act(async () => {});
         rememberState();
         const point = statePoint(control.ref);
-        if (state === "hover" && !point) return { point, focused: false };
-        if (state !== "focus") return { point, focused: false };
-        if (stateScrolled(true)) stateChanges(true);
+        const relative = stateScrolled();
+        if (state !== "focus") return { point, focused: false, relative, changes: relative && !point ? stateChanges({ relative: true }) : undefined };
         findThemeIssues({ focusRef: control.ref, captureFocus: true });
         let focused = false;
         await act(async () => { focused = focusState(control.ref); });
-        return { point, focused };
+        return { point, focused, relative, changes: relative && !focused ? stateChanges({ relative: true }) : undefined };
       },
       beginFocus: async () => {
         rememberState();
@@ -73,16 +73,14 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       endFocus: async () => act(async () => restoreState()),
       beginHover: async () => {
         rememberState();
-        stateChanges(true);
+        stateChanges({ capture: true, fast: true });
       },
       endHover: async () => act(async () => restoreState()),
       point: async (ref) => statePoint(ref),
-      hover: (point) => commands.moveStoryPointer(point),
-      park: () => commands.parkStoryPointer(),
       restore: async () => act(async () => restoreState()),
-      inspect: async (control, state, context) => {
+      inspect: async (control, state, context, relative, fast) => {
         await act(async () => {});
-        const changes = stateChanges({ finish: control.ref });
+        const changes = stateChanges({ finish: control.ref, relative, fast: Boolean(fast && state === "hover" && !control.focus) });
         const current: PageIssue[] = [];
         if (changes.layout || changes.paint) {
           current.push(
@@ -112,7 +110,15 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({ ...issue, state: label, detail: `on ${label}: ${issue.detail}` })));
         return changes;
       },
-    });
+    };
+    const page = window as unknown as { __ouroCheckStoryDriver?: StoryStateDriver };
+    if (page.__ouroCheckStoryDriver) throw new Error("Ouro check: a story state walk is already running");
+    page.__ouroCheckStoryDriver = driver;
+    try {
+      await commands.walkStoryStates();
+    } finally {
+      delete page.__ouroCheckStoryDriver;
+    }
     return [...rest, ...states];
   } finally {
     if (holdIntervals) vi.useRealTimers();

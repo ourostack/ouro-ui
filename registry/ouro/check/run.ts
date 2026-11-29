@@ -18,6 +18,7 @@ import { findPopupJumps, watchPopups } from "./popup-check.ts";
 import { beginTrace, findTransitionFaults, stepTrace, TRANSITION_LIMITS } from "./transition-check.ts";
 import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion, type MotionReading } from "./motion-check.ts";
 import { findOverlaps } from "./overlap-check.ts";
+import { movePointer, watchShadowRoots } from "./pointer.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
 import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates } from "./state-check.ts";
@@ -997,16 +998,18 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   const judgeStates = async (page: Page, target: Target, width: number, height: number, theme: string, atRest: ReadonlySet<string>, opening?: string) => {
     let found = 0;
-    await walkStates({
+    const shadow = await watchShadowRoots(page);
+    try {
+      await walkStates({
       targets: () => page.evaluate(markStateTargets),
       prepare: async (control, state) => {
         await page.evaluate(rememberState);
         const point = await page.evaluate(statePoint, control.ref);
-        if (state === "hover" && !point) return { point, focused: false };
-        if (state !== "focus") return { point, focused: false };
-        if (await page.evaluate(stateScrolled, true)) await page.evaluate(stateChanges, true);
+        const relative = await page.evaluate(stateScrolled, false);
+        if (state !== "focus") return { point, focused: false, relative, changes: relative && !point ? await page.evaluate(stateChanges, { relative: true }) : undefined };
         await page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true });
-        return { point, focused: await page.evaluate(focusState, control.ref) };
+        const focused = await page.evaluate(focusState, control.ref);
+        return { point, focused, relative, changes: relative && !focused ? await page.evaluate(stateChanges, { relative: true }) : undefined };
       },
       beginFocus: async () => {
         await page.evaluate(rememberState);
@@ -1015,15 +1018,15 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       endFocus: () => page.evaluate(restoreState),
       beginHover: async () => {
         await page.evaluate(rememberState);
-        await page.evaluate(stateChanges, true);
+        await page.evaluate(stateChanges, { capture: true, fast: true });
       },
       endHover: () => page.evaluate(restoreState),
       point: (ref) => page.evaluate(statePoint, ref),
-      hover: ({ x, y }) => page.mouse.move(x, y),
+      hover: ({ x, y }) => movePointer(page, x, y),
       park: () => page.mouse.move(-1, -1),
       restore: () => page.evaluate(restoreState),
-      inspect: async (control, state, context) => {
-        const changes = await page.evaluate(stateChanges, { finish: control.ref });
+      inspect: async (control, state, context, relative) => {
+        const changes = await page.evaluate(stateChanges, { finish: control.ref, relative, fast: state === "hover" && !control.focus && await shadow.safe() });
         const current: PageIssue[] = [];
         if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
         if (changes.layout || changes.paint) {
@@ -1068,7 +1071,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         }
         return changes;
       },
-    });
+      });
+    } finally {
+      await shadow.close();
+    }
     return found;
   };
   const judgePanels = async (page: Page, target: Target, opener: string | null, width: number, height: number, theme: string) => {

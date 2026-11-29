@@ -29,6 +29,9 @@ interface StateChanges {
 interface StatePreparation {
   point: { x: number; y: number } | null;
   focused: boolean;
+  revealed?: boolean;
+  changes?: StateChanges | undefined;
+  relative?: boolean | undefined;
 }
 
 interface StateDriver {
@@ -40,7 +43,7 @@ interface StateDriver {
   endHover: () => Promise<void>;
   point: (ref: string) => Promise<{ x: number; y: number } | null>;
   hover: (point: { x: number; y: number }) => Promise<void>;
-  inspect: (target: StateTarget, state: StateKind, context: readonly string[]) => Promise<StateChanges>;
+  inspect: (target: StateTarget, state: StateKind, context: readonly string[], relative?: boolean, fast?: boolean) => Promise<StateChanges>;
   park: () => Promise<void>;
   restore: () => Promise<void>;
 }
@@ -52,23 +55,29 @@ async function walkStates(driver: StateDriver): Promise<void> {
     if (ancestors.size >= 32) throw new Error(`Ouro check: state traversal exceeded 32 nested reveals at ${target.element}; make the reveal stable while it is inspected`);
     const path = new Set([...ancestors, target.ref]);
     try {
-      const { point, focused } = await driver.prepare(target, state);
-      if (state === "hover") {
-        if (!point) return false;
+      const { point, focused, revealed = false, changes, relative } = await driver.prepare(target, state);
+      let visited = false;
+      if (state === "hover" && point) {
         await driver.hover(point);
-      } else if (!focused) return false;
-      const changes = await driver.inspect(target, state, context);
-      if (changes.revealed) {
+        visited = true;
+      } else if (state === "focus" && focused) visited = true;
+      const changed = visited && (await driver.inspect(target, state, context, relative)).revealed;
+      if (revealed || changes?.revealed || changed) {
         const current = await driver.targets();
         const newlyVisible = current.filter((candidate) => {
           const previous = visible.get(candidate.ref);
           return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
         });
         if (newlyVisible.length) {
-          await visitAll(newlyVisible, state === "hover" ? target : parentHover, [...context, `${state} of ${target.element}`], path);
+          await visitAll(
+            newlyVisible,
+            visited && state === "hover" ? target : parentHover,
+            visited ? [...context, `${state} of ${target.element}`] : context,
+            path,
+          );
         }
       }
-      return changes.revealed;
+      return revealed || Boolean(changes?.revealed) || changed;
     } finally {
       await driver.restore();
     }
@@ -109,12 +118,14 @@ interface SavedState {
   looks: Map<Element, StateLook> | undefined;
   animations: Set<Animation> | undefined;
   sheets: string | undefined;
+  fast: FastState | undefined;
   scrolls: { el: Element; left: number; top: number }[];
   pressed: { el: Element; focus: string | null; within: string | null }[];
 }
 
 interface StateLook {
   layout: string;
+  scrollLayout: string;
   paint: string;
   ring: string;
   attributes: string;
@@ -123,9 +134,19 @@ interface StateLook {
   visible: boolean;
 }
 
-function stateChanges(request: boolean | { finish: string }): StateChanges {
-  const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckThemeAttributes?: Set<string> };
-  if (typeof request !== "boolean") {
+interface FastState {
+  nodes: { element: Element; value: string; relative: string }[];
+  selectors: { query: string; matches: Element[] }[];
+  media: { query: string; matches: boolean }[];
+  active: Element | null;
+  selection: { anchor: Node | null; anchorOffset: number; focus: Node | null; focusOffset: number } | null;
+  location: string;
+  fonts: FontFaceSetLoadStatus;
+}
+
+function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; finish?: string; relative?: boolean | undefined }): StateChanges {
+  const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string> };
+  if (typeof request !== "boolean" && request.finish) {
     const el = document.querySelector(`[data-ouro-check-ref~="${request.finish}"]`);
     const animations = new Set([...(el?.getAnimations({ subtree: true }) ?? []), ...document.getAnimations().filter((animation) => !saved.__ouroCheckAnimations?.has(animation))]);
     for (const animation of animations) {
@@ -137,7 +158,151 @@ function stateChanges(request: boolean | { finish: string }): StateChanges {
       }
     }
   }
-  const capture = request === true;
+  const capture = request === true || (typeof request !== "boolean" && request.capture === true);
+  const sheets = [...new Set([...document.styleSheets, ...document.adoptedStyleSheets])].map((sheet) => {
+    let rules = "";
+    try {
+      rules = [...sheet.cssRules].map((rule) => rule.cssText).join("\n");
+    } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== "SecurityError") throw error;
+    }
+    return [sheet.href, sheet.disabled, sheet.media.mediaText, rules];
+  });
+  const stylesheetLook = JSON.stringify(sheets);
+  const quickNode = (element: Element, boxes: Map<Element, DOMRect>) => {
+    const box = element.getBoundingClientRect();
+    boxes.set(element, box);
+    const parent = element.parentElement;
+    const parentBox = parent ? boxes.get(parent) ?? parent.getBoundingClientRect() : undefined;
+    const relativeX = parentBox ? box.x - parentBox.x + (parent !== document.scrollingElement ? parent?.scrollLeft ?? 0 : 0) : box.x + window.scrollX;
+    const relativeY = parentBox ? box.y - parentBox.y + (parent !== document.scrollingElement ? parent?.scrollTop ?? 0 : 0) : box.y + window.scrollY;
+    const attributes = [...element.attributes].filter(({ name }) => name !== "data-ouro-check-ref").map(({ name, value }) => [name, value]);
+    const text = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent);
+    const value = element instanceof HTMLInputElement ? [element.value, element.checked, element.indeterminate, element.validity.valid]
+      : element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement ? [element.value, element.validity.valid]
+        : element instanceof HTMLOptionElement ? [element.selected]
+          : element instanceof HTMLImageElement ? [element.currentSrc, element.complete, element.naturalWidth, element.naturalHeight] : [];
+    const common = [attributes, text, value, box.width, box.height];
+    return {
+      element,
+      value: JSON.stringify([...common, box.x, box.y, element.scrollLeft, element.scrollTop]),
+      relative: JSON.stringify([...common, relativeX, relativeY]),
+    };
+  };
+  const quickState = (baseline?: FastState): FastState | undefined => {
+    if (document.getAnimations().length || document.querySelector("animate, animateMotion, animateTransform, set")) return undefined;
+    const boxes = new Map<Element, DOMRect>();
+    const nodes = [document.documentElement, document.body, ...document.body.querySelectorAll("*")].map((element) => quickNode(element, boxes));
+    const media: { query: string; matches: boolean }[] = [];
+    const queries: string[] = [];
+    if (baseline) {
+      queries.push(...baseline.selectors.map(({ query }) => query));
+      media.push(...baseline.media.map(({ query }) => ({ query, matches: matchMedia(query).matches })));
+    } else {
+      const structural = new Set(["is", "where", "not", "has", "root", "scope", "empty", "first-child", "last-child", "only-child", "nth-child", "nth-last-child", "first-of-type", "last-of-type", "only-of-type", "nth-of-type", "nth-last-of-type", "lang", "dir", "before", "after", "first-line", "first-letter"]);
+      const stateful = (selector: string) => {
+        let bracket = 0, quote = "", escaped = false;
+        for (let i = 0; i < selector.length; i++) {
+          const char = selector[i]!;
+          if (escaped) { escaped = false; continue; }
+          if (char === "\\") { escaped = true; continue; }
+          if (quote) { if (char === quote) quote = ""; continue; }
+          if (char === '"' || char === "'") { quote = char; continue; }
+          if (char === "[") bracket++;
+          else if (char === "]") bracket--;
+          else if (!bracket && char === ":" && selector[i - 1] !== ":" && selector[i + 1] !== ":") {
+            const name = /^[\w-]+/.exec(selector.slice(i + 1))?.[0]?.toLowerCase();
+            if (name && !structural.has(name)) return true;
+          }
+        }
+        return false;
+      };
+      const split = (selector: string) => {
+        const parts: string[] = [];
+        let start = 0, depth = 0, bracket = 0, quote = "", escaped = false;
+        for (let i = 0; i < selector.length; i++) {
+          const char = selector[i]!;
+          if (escaped) { escaped = false; continue; }
+          if (char === "\\") { escaped = true; continue; }
+          if (quote) { if (char === quote) quote = ""; continue; }
+          if (char === '"' || char === "'") { quote = char; continue; }
+          if (char === "[") bracket++;
+          else if (char === "]") bracket--;
+          else if (!bracket && char === "(") depth++;
+          else if (!bracket && char === ")") depth--;
+          else if (!bracket && !depth && char === ",") { parts.push(selector.slice(start, i).trim()); start = i + 1; }
+        }
+        parts.push(selector.slice(start).trim());
+        return parts;
+      };
+      const visit = (rules: CSSRuleList, nested = false): boolean => {
+        for (const rule of rules) {
+          if (rule instanceof CSSImportRule) return false;
+          if (rule instanceof CSSStyleRule) {
+            const dynamicSelectors = split(rule.selectorText).filter(stateful);
+            if (nested && dynamicSelectors.length) return false;
+            for (const selector of dynamicSelectors) {
+              const modern = selector.indexOf("::");
+              const legacy = /:(?:before|after|first-line|first-letter)$/.exec(selector)?.index ?? -1;
+              const pseudo = modern < 0 ? legacy : modern;
+              if (pseudo >= 0 && !/^:{1,2}[\w-]+$/.test(selector.slice(pseudo))) return false;
+              const query = pseudo < 0 ? selector : selector.slice(0, pseudo);
+              if (!query) return false;
+              queries.push(query);
+            }
+            if ("cssRules" in rule && !visit((rule as CSSStyleRule & { cssRules: CSSRuleList }).cssRules, true)) return false;
+          } else if ("cssRules" in rule) {
+            if (rule instanceof CSSMediaRule) media.push({ query: rule.conditionText, matches: matchMedia(rule.conditionText).matches });
+            if (!visit((rule as CSSGroupingRule).cssRules, nested)) return false;
+          }
+        }
+        return true;
+      };
+      for (const sheet of new Set([...document.styleSheets, ...document.adoptedStyleSheets])) {
+        try {
+          if (!visit(sheet.cssRules)) return undefined;
+        } catch (error) {
+          if (error instanceof DOMException && error.name === "SecurityError") return undefined;
+          throw error;
+        }
+      }
+    }
+    const selectors: FastState["selectors"] = [];
+    for (const query of queries) {
+      try {
+        selectors.push({ query, matches: [...document.querySelectorAll(query)] });
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "SyntaxError") return undefined;
+        throw error;
+      }
+    }
+    const selection = document.getSelection();
+    return {
+      nodes, selectors, media, active: document.activeElement,
+      selection: selection ? { anchor: selection.anchorNode, anchorOffset: selection.anchorOffset, focus: selection.focusNode, focusOffset: selection.focusOffset } : null,
+      location: location.href, fonts: document.fonts.status,
+    };
+  };
+  if (!capture && typeof request !== "boolean" && request.fast && saved.__ouroCheckFast && saved.__ouroCheckSheets === stylesheetLook) {
+    const before = saved.__ouroCheckFast;
+    const now = quickState(before);
+    const same = now && now.nodes.length === before.nodes.length &&
+      now.nodes.every((node, index) => node.element === before.nodes[index]!.element &&
+        (request.relative ? node.relative === before.nodes[index]!.relative : node.value === before.nodes[index]!.value)) &&
+      now.selectors.every(({ matches }, index) => matches.length === before.selectors[index]!.matches.length &&
+        matches.every((element, item) => element === before.selectors[index]!.matches[item])) &&
+      now.media.every(({ matches }, index) => matches === before.media[index]!.matches) &&
+      now.active === before.active && now.location === before.location && now.fonts === before.fonts &&
+      now.selection?.anchor === before.selection?.anchor && now.selection?.anchorOffset === before.selection?.anchorOffset &&
+      now.selection?.focus === before.selection?.focus && now.selection?.focusOffset === before.selection?.focusOffset;
+    if (same) {
+      delete saved.__ouroCheckLooks;
+      delete saved.__ouroCheckAnimations;
+      delete saved.__ouroCheckSheets;
+      delete saved.__ouroCheckFast;
+      return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
+    }
+  }
   const looks = new Map<Element, StateLook>();
   const values = (style: CSSStyleDeclaration, names: string[]) => names.map((name) => style.getPropertyValue(name)).join("|");
   const layoutProperties = ["display", "visibility", "position", "transform", "overflow-x", "overflow-y", "clip", "clip-path", "contain", "mask-image", "mask-position", "mask-size", "mask-repeat", "font", "letter-spacing", "line-height", "white-space", "text-transform", "text-overflow", "-webkit-line-clamp", "box-sizing", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style", "cursor", "--spacing"];
@@ -147,15 +312,25 @@ function stateChanges(request: boolean | { finish: string }): StateChanges {
   const transient = new Set(["tabindex", "data-focus", "data-focus-visible", "data-focused", "data-hover", "data-hovered", "data-highlighted", "data-popup-open", "data-ouro-modality", "data-ouro-pressed-focus", "data-ouro-pressed-within"]);
   const watched = saved.__ouroCheckThemeAttributes;
   const range = document.createRange();
+  const boxes = new Map<Element, DOMRect>();
   for (const el of [document.documentElement, document.body, ...document.body.querySelectorAll("*")]) {
     const style = getComputedStyle(el);
     const rect = el.getBoundingClientRect();
+    boxes.set(el, rect);
     const textNodes = [...el.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
     const text = textNodes.map((node) => node.textContent).join("");
-    const ink = textNodes.filter((node) => node.textContent?.trim()).flatMap((node) => {
+    const textBoxes = textNodes.filter((node) => node.textContent?.trim()).flatMap((node) => {
       range.selectNodeContents(node);
-      return [...range.getClientRects()].map((box) => [box.x, box.y, box.width, box.height].join(","));
-    }).join("|");
+      return [...range.getClientRects()];
+    });
+    const ink = textBoxes.map((box) => [box.x, box.y, box.width, box.height].join(",")).join("|");
+    const relativeInk = textBoxes.map((box) => [box.x - rect.x + el.scrollLeft, box.y - rect.y + el.scrollTop, box.width, box.height].join(",")).join("|");
+    const parent = el.parentElement;
+    const parentBox = parent ? boxes.get(parent) ?? parent.getBoundingClientRect() : undefined;
+    const parentScrollX = parent && parent !== document.scrollingElement ? parent.scrollLeft : 0;
+    const parentScrollY = parent && parent !== document.scrollingElement ? parent.scrollTop : 0;
+    const relativeX = parentBox ? rect.x - parentBox.x + parentScrollX : rect.x + window.scrollX;
+    const relativeY = parentBox ? rect.y - parentBox.y + parentScrollY : rect.y + window.scrollY;
     const value = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement ? el.value : "";
     const attrs = [...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref");
     const attributes = [style.display, ...attrs.filter(({ name }) => name === "tabindex" || !transient.has(name)).map(({ name, value }) => `${name}=${value}`)].sort().join("|");
@@ -173,8 +348,11 @@ function stateChanges(request: boolean | { finish: string }): StateChanges {
         ring: values(s, ringProperties),
       };
     });
+    const layoutStyle = values(style, layoutProperties);
+    const pseudoLayout = pseudos.map((pseudo) => pseudo.layout);
     looks.set(el, {
-      layout: [rect.x, rect.y, rect.width, rect.height, text, ink, value, semantic, values(style, layoutProperties), ...pseudos.map((pseudo) => pseudo.layout)].join("|"),
+      layout: [rect.x, rect.y, rect.width, rect.height, text, ink, value, semantic, layoutStyle, ...pseudoLayout].join("|"),
+      scrollLayout: [relativeX, relativeY, rect.width, rect.height, text, relativeInk, value, semantic, layoutStyle, ...pseudoLayout].join("|"),
       paint: [values(style, paintProperties), el instanceof SVGElement ? values(style, vectorProperties) : "", ...pseudos.map((pseudo) => pseudo.paint)].join("|"),
       ring: [values(style, ringProperties), ...pseudos.map((pseudo) => pseudo.ring)].join("|"),
       attributes,
@@ -183,20 +361,13 @@ function stateChanges(request: boolean | { finish: string }): StateChanges {
       visible: rect.width > 1 && rect.height > 1 && Number(style.opacity) > 0.05 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
     });
   }
-  const sheets = [...new Set([...document.styleSheets, ...document.adoptedStyleSheets])].map((sheet) => {
-    let rules = "";
-    try {
-      rules = [...sheet.cssRules].map((rule) => rule.cssText).join("\n");
-    } catch (error) {
-      if (!(error instanceof DOMException) || error.name !== "SecurityError") throw error;
-    }
-    return [sheet.href, sheet.disabled, sheet.media.mediaText, rules];
-  });
-  const stylesheetLook = JSON.stringify(sheets);
   if (capture) {
     saved.__ouroCheckLooks = looks;
     saved.__ouroCheckAnimations = new Set(document.getAnimations());
     saved.__ouroCheckSheets = stylesheetLook;
+    const fast = typeof request !== "boolean" && request.fast ? quickState() : undefined;
+    if (fast) saved.__ouroCheckFast = fast;
+    else delete saved.__ouroCheckFast;
     return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
   }
   const before = saved.__ouroCheckLooks;
@@ -204,7 +375,8 @@ function stateChanges(request: boolean | { finish: string }): StateChanges {
   for (const [el, now] of looks) {
     const was = before?.get(el);
     if (!was) changed.added = true;
-    if (!was || now.layout !== was.layout || now.visible !== was.visible) changed.layout = true;
+    const layout = typeof request !== "boolean" && request.relative ? "scrollLayout" : "layout";
+    if (!was || now[layout] !== was[layout] || now.visible !== was.visible) changed.layout = true;
     if (!was || now.paint !== was.paint) changed.paint = true;
     if (!was || now.ring !== was.ring) changed.ring = true;
     if (!was || now.tabIndex !== was.tabIndex) changed.reach = true;
@@ -214,6 +386,7 @@ function stateChanges(request: boolean | { finish: string }): StateChanges {
   delete saved.__ouroCheckLooks;
   delete saved.__ouroCheckAnimations;
   delete saved.__ouroCheckSheets;
+  delete saved.__ouroCheckFast;
   return changed;
 }
 
@@ -258,7 +431,7 @@ function rememberState(): void {
     focus: el.getAttribute("data-ouro-pressed-focus"),
     within: el.getAttribute("data-ouro-pressed-within"),
   }));
-  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string };
+  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState };
   (saved.__ouroCheckState ??= []).push({
     active: document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement ? document.activeElement : null,
     modality: document.documentElement.getAttribute("data-ouro-modality"),
@@ -266,6 +439,7 @@ function rememberState(): void {
     looks: saved.__ouroCheckLooks,
     animations: saved.__ouroCheckAnimations,
     sheets: saved.__ouroCheckSheets,
+    fast: saved.__ouroCheckFast,
     scrolls: scrollers.map((el) => ({ el, left: el.scrollLeft, top: el.scrollTop })),
     pressed,
   });
@@ -314,7 +488,7 @@ function focusState(ref: string): boolean {
 }
 
 function restoreState(): void {
-  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string };
+  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState };
   const state = saved.__ouroCheckState?.pop();
   if (!state) return;
   if (state.active?.isConnected && state.active !== document.body) state.active.focus({ preventScroll: true });
@@ -338,5 +512,7 @@ function restoreState(): void {
   else delete saved.__ouroCheckAnimations;
   if (state.sheets !== undefined) saved.__ouroCheckSheets = state.sheets;
   else delete saved.__ouroCheckSheets;
+  if (state.fast) saved.__ouroCheckFast = state.fast;
+  else delete saved.__ouroCheckFast;
   if (!saved.__ouroCheckState?.length) delete saved.__ouroCheckState;
 }
