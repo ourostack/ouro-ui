@@ -81,7 +81,7 @@ it.each(["light", "dark"] as const)("keeps the v0.2.0 upgrade entry readable on 
   setScheme(scheme);
   const host = await renderPage("/docs/updating/");
   await settle();
-  const entry = [...host.querySelectorAll("p")].find((paragraph) => paragraph.textContent?.includes("each component's tests became an optional"));
+  const entry = [...host.querySelectorAll("li")].find((item) => item.textContent?.includes("each component's tests became an optional"));
   expect(entry).toBeDefined();
   expect(await measureTextContrast(entry!, 4.5)).toEqual({ pass: true });
 }, pageScanTimeout);
