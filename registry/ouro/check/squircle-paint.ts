@@ -205,9 +205,9 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     image.close();
     return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
   };
-  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined, withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null) => {
-    const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noLines] = await Promise.all([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutLines ? pixels(withoutLines) : null]);
-    if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height)) || (noLines && (a.width !== noLines.width || a.height !== noLines.height))) {
+  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined, withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, withoutNativePaint: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null) => {
+    const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noNativePaint, noLines] = await Promise.all([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutNativePaint ? pixels(withoutNativePaint) : null, withoutLines ? pixels(withoutLines) : null]);
+    if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height)) || (noNativePaint && (a.width !== noNativePaint.width || a.height !== noNativePaint.height)) || (noLines && (a.width !== noLines.width || a.height !== noLines.height))) {
       throw new Error("squircle-paint screenshots changed size during measurement");
     }
     if (![1, window.devicePixelRatio].some((scale) =>
@@ -305,6 +305,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             if (variation > Math.max(1, delta / 4)) continue;
           }
           if ((outsideCorner || clippedEffects[cornerIndex]) && noEffects && roundedEffects[cornerIndex] && difference(a.data, noEffects.data, index) >= 2 && difference(noEffects.data, c.data, index) < 2) continue;
+          if (own && noNativePaint && roundedEffects[cornerIndex] &&
+            difference(a.data, own.data, index) >= 2 && difference(noNativePaint.data, own.data, index) < 2) continue;
           if (outsideCorner && difference(a.data, c.data, index) < 2) continue;
           if (!fragmented && outsideCorner && difference(a.data, b.data, index) < 2) continue;
           if (own && noStrokes && difference(a.data, noStrokes.data, index) >= 2 && difference(noStrokes.data, own.data, index) < 2 &&
@@ -863,11 +865,11 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             let clippedEffects: boolean[] = [];
             let withoutLines: string | null = null;
             let clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined;
-            const compare = async (withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, restored: string | null = null, withoutEffects: string | null = null, roundedEffects: boolean[] = [], current = actual) => {
+            const compare = async (withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, restored: string | null = null, withoutEffects: string | null = null, roundedEffects: boolean[] = [], withoutNativePaint: string | null = null, current = actual) => {
               try {
                 for (const fragment of fragments) {
                   const otherFragments = fragments.filter((other) => other !== fragment).map((other) => other.rect);
-                  const result = await differences(current, masked, hidden, solo, withoutBadges, badges, clippedBadgeBackground, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, roundedEffects, clippedEffects, withoutLines);
+                  const result = await differences(current, masked, hidden, solo, withoutBadges, badges, clippedBadgeBackground, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, withoutNativePaint, roundedEffects, clippedEffects, withoutLines);
                   if (result) return { ...result, x: Math.round(result.x + fragment.rect.left - r.left), y: Math.round(result.y + fragment.rect.top - r.top) };
                 }
                 return null;
@@ -1008,6 +1010,48 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               }
               differs = await compare(null, [], null, null, withoutEffects, roundedEffects);
             }
+            let withoutNativePaint: string | null = null;
+            if (differs && withoutEffects && initial.native) {
+              const matching = sources.filter((source): source is HTMLElement => {
+                if (!(source instanceof HTMLElement) || source === el) return false;
+                const rect = source.getBoundingClientRect();
+                if (![rect.left - r.left, rect.top - r.top, rect.right - r.right, rect.bottom - r.bottom].every((distance) => Math.abs(distance) < 0.01)) return false;
+                const shape = geometry(source);
+                if (!shape?.native) return false;
+                return shape.corners.every((corner, index) => {
+                  const expected = initial.corners[index]!;
+                  return corner.squircle === expected.squircle &&
+                    Math.abs(corner.x * rect.width / shape.width - expected.x * scaleX) < 0.01 &&
+                    Math.abs(corner.y * rect.height / shape.height - expected.y * scaleY) < 0.01;
+                });
+              });
+              if (matching.length > 0) {
+                // Remove only matching native fills and borders; square descendants and effects stay in the comparison.
+                const properties = ["background-color", "background-image", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "transition"];
+                const saved = matching.map((source) => ({
+                  source, style: source.getAttribute("style"), normalized: source.style.cssText,
+                  values: new Map(properties.map((property) => [property, save(source, property)])),
+                }));
+                const replacement = (property: string) => property === "background-image" || property === "transition" ? "none" : "transparent";
+                try {
+                  for (const { source } of saved) {
+                    for (const property of properties) source.style.setProperty(property, replacement(property), "important");
+                  }
+                  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                  withoutNativePaint = await captureFrame();
+                } finally {
+                  for (const { source, style, normalized, values } of saved) {
+                    for (const property of properties) {
+                      if (source.style.getPropertyValue(property) === replacement(property) && source.style.getPropertyPriority(property) === "important") {
+                        restore(source, property, values.get(property)!);
+                      }
+                    }
+                    restoreStyle(source, style, normalized);
+                  }
+                }
+                differs = await compare(null, [], null, null, withoutEffects, roundedEffects, withoutNativePaint);
+              }
+            }
             let withoutStrokes: string | null = null;
             if (differs && strokes.length) {
               const saved = strokes.map(({ node }) => ({
@@ -1030,7 +1074,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   restoreStyle(node, style, normalized);
                 }
               }
-              differs = await compare(null, [], withoutStrokes, null, withoutEffects, roundedEffects);
+              differs = await compare(null, [], withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint);
             }
             let withoutBadges: string | null = null;
             let badgeRects: DOMRect[] = [];
@@ -1102,7 +1146,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                     restoreStyle(candidate, original, normalized);
                   }
                 }));
-                differs = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects);
+                differs = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint);
               }
             }
             let changed = false;
@@ -1110,16 +1154,16 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             if (differs) {
               const restored = await captureFrame();
-              differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects);
+              differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects, withoutNativePaint);
               changed = !differs;
             } else {
               const restored = await captureFrame();
               if (restored !== actual) {
-                let restoredDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, restored);
+                let restoredDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint, restored);
                 if (restoredDifference && !solo) {
                   solo = await captureSolo();
-                  differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects);
-                  restoredDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, restored);
+                  differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects, withoutNativePaint);
+                  restoredDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, withoutNativePaint, restored);
                 }
                 changed = !differs && restoredDifference !== null;
               }
