@@ -233,6 +233,19 @@ describe("home page", () => {
     expect(heights).toEqual(heights.map(() => chip));
   });
 
+  it("keeps the header's wordmark corners inset equally from the theme chip", async () => {
+    await page.viewport(1280, 800);
+    const host = await renderPage("/docs/density/");
+    const trigger = host.querySelector<HTMLElement>(".site-theme-picker [data-ouro-part='trigger']")!;
+    const wordmark = [...trigger.querySelectorAll<HTMLElement>('[data-slot="theme-picker-wordmark"]')]
+      .find((item) => item.getBoundingClientRect().width > 0)!;
+    const outer = trigger.getBoundingClientRect();
+    const inner = wordmark.getBoundingClientRect();
+    const horizontalInset = inner.left - outer.left;
+    expect(Math.abs(horizontalInset - (inner.top - outer.top))).toBeLessThanOrEqual(1);
+    expect(Math.abs(horizontalInset - (outer.bottom - inner.bottom))).toBeLessThanOrEqual(1);
+  });
+
   it("keeps the chosen look's wordmark on the header's theme chip while another look is previewed", async () => {
     await page.viewport(1280, 800);
     const host = await renderPage("/docs/density/");
