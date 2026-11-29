@@ -1,1 +1,1 @@
-- Docs: the TimeGrid demo's made-up week has an event on Saturday and Sunday too, so a reader on a weekend sees events on today's day.
+- Docs: the TimeGrid demo shows the week its events are in on a Sunday too, where a locale whose week starts on Sunday showed the next, empty work week.
