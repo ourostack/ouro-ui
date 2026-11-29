@@ -26,11 +26,18 @@
 // a page of 30 at a time took over 100 requests a sweep, one after another, so a sweep took
 // minutes and a cancel came minutes after the failure (ourostack/ouro-ui#4646). When the API
 // answers 403 or 429, or says fewer than RESERVE requests or points are left, it stops watching.
+// Every SELF_EVERY_MS it also reads main's copy of this file (one more request): once main's differs,
+// it dispatches a fresh watcher from main and stops, and that one takes its place in the
+// concurrency group. A watcher runs for hours while pull request runs keep coming, and each
+// watcher waiting behind it is replaced by the next, so without this a fix to the watcher waited
+// hours to run: #4646's fix merged at 22:24 and the watcher started at 20:48 swept the old way until
+// it was cancelled at 23:14 (ourostack/ouro-ui#4668).
 //
 //   node scripts/ci-fail-fast.mjs   in GitHub Actions: GITHUB_REPOSITORY, and GH_TOKEN with
 //                                   actions: write; watches every open pull request CI run
 import { execFileSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
@@ -62,6 +69,13 @@ export function decide(jobs, attempt) {
 export const SWEEP_MS = 30_000;
 /** The shared watcher's own limit: it gives up (and the next pull request run starts another) under its job's time limit. */
 export const SWEEP_DEADLINE_MS = 320 * 60_000;
+
+/** This file, as main's copy of it is read. */
+export const SELF = "scripts/ci-fail-fast.mjs";
+/** How often the watcher reads main's copy of itself: every 5 minutes, 12 requests an hour. */
+export const SELF_EVERY_MS = 5 * 60_000;
+/** Git's blob ID for a file's text, which the contents API gives as main's copy's `sha`. */
+export const blobId = (text) => createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest("hex");
 
 /** The notice and step summary line: which job failed, so the cancelled ones read as what followed. */
 export const cancelNote = (failed) => `${failed.join(", ")} failed, so fail-fast cancelled the rest of this pull request's run to free its runners. The failed job's own log says why.`;
@@ -141,13 +155,14 @@ function queuedRuns(gh, repo) {
 }
 
 /**
- * Watches every open pull request CI run until none is in progress or waiting for a runner, the API rate limits it, or the
- * deadline passes: once a run has a counted job that failed and finished, cancels that run. Never
- * throws. `gh` is as for `watch`.
- * @returns {Promise<"idle" | "rate-limited" | "deadline">}
+ * Watches every open pull request CI run until none is in progress or waiting for a runner, the API rate limits it,
+ * main carries another copy of this file than `self` (its blob ID; none, never), or the deadline passes: once a run
+ * has a counted job that failed and finished, cancels that run. Never throws. `gh` is as for `watch`.
+ * @returns {Promise<"idle" | "rate-limited" | "superseded" | "deadline">}
  */
-export async function sweep({ gh, repo, wait = sleep, now = Date.now, log = console.log, summary = () => {} }) {
+export async function sweep({ gh, repo, self = null, wait = sleep, now = Date.now, log = console.log, summary = () => {} }) {
   const end = now() + SWEEP_DEADLINE_MS;
+  let selfAt = now() + SELF_EVERY_MS;
   // Run attempts already cancelled or finished: until the API stops listing them as in progress, they are not asked for again.
   const settled = new Set();
   while (now() < end) {
@@ -183,6 +198,20 @@ export async function sweep({ gh, repo, wait = sleep, now = Date.now, log = cons
           log(`::warning::${verdict.failed.join(", ")} failed in run ${id}, but cancelling it did not work (${firstLine(error)}).`);
         }
       }
+      if (self && now() >= selfAt) {
+        selfAt = now() + SELF_EVERY_MS;
+        const main = gh(["api", `repos/${repo}/contents/${SELF}?ref=main`, "--jq", ".sha"]).trim();
+        if (main !== self) {
+          try {
+            gh(["api", "-X", "POST", `repos/${repo}/actions/workflows/ci-fail-fast.yml/dispatches`, "-f", "ref=main"]);
+            log(`::notice::Main has another copy of ${SELF}, so this watcher started one from main to take its place, and stopped.`);
+            return "superseded";
+          } catch (error) {
+            if (rateLimited(said(error))) throw error;
+            log(`::warning::Main has another copy of ${SELF}, but starting a watcher from main did not work (${firstLine(error)}); this one keeps watching.`);
+          }
+        }
+      }
     } catch (error) {
       if (error instanceof RateLimit || rateLimited(said(error))) {
         log(`::warning::Stopped watching: the API is rate limiting this repository's runs (${firstLine(error)}), and the required checks need what is left.`);
@@ -203,7 +232,8 @@ async function main() {
     return 2;
   }
   const gh = (args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-  await sweep({ gh, repo, summary: (text) => out && appendFileSync(out, text) });
+  const self = blobId(readFileSync(fileURLToPath(import.meta.url), "utf8"));
+  await sweep({ gh, repo, self, summary: (text) => out && appendFileSync(out, text) });
   return 0;
 }
 
