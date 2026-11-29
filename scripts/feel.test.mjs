@@ -495,7 +495,9 @@ test("Ouro Feel's probe counts a wheel that moved the list 100 ms after it came 
       const list = document.getElementById("list");
       ouroFeel.watch({ case: "wheel", scroller: list, rows: ".row" });
       for (let frame = 0; frame < 3; frame++) await ouroFeel.painted();
-      const began = await new Promise((resolve) => requestAnimationFrame(resolve));
+      let began = await new Promise((resolve) => requestAnimationFrame(resolve));
+      // A page younger than 200 ms has no time that far back: the probe reads a zero or negative time as none and uses now.
+      while (began < 300) began = await new Promise((resolve) => requestAnimationFrame(resolve));
       await ouroFeel.painted();
       // The wheel's time is set 200 ms before the frame that moves the list, so no host pace changes what it took.
       const event = new WheelEvent("wheel", { deltaY: 100, bubbles: true });
