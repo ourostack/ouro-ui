@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, server } from "vitest/browser";
 import { knownFindings, knownFor } from "./check-known.ts";
 import { checkStory, stopStoryCheck } from "./check-story.ts";
@@ -85,6 +85,33 @@ describe("stories pass Ouro check's rules", () => {
       expect.objectContaining({ state: expect.stringMatching(/^hover of div#animation-row/) }),
       expect.objectContaining({ state: expect.stringMatching(/^focus of button/) }),
     ]));
+  }, storyScanTimeout);
+
+  it("keeps a retained focus scroll from triggering another full-page scan", async () => {
+    let focused = 0;
+    let fullScans = 0;
+    const Story = () => (
+      <div style={{ height: 80, overflow: "auto" }}>
+        <div style={{ height: 200 }} />
+        <div style={{ display: "flex" }}>
+          <button id="retained-scroll-first">First</button>
+          <button id="retained-scroll-second" onFocus={() => { focused++; }}>Second</button>
+        </div>
+      </div>
+    );
+    const query = document.querySelectorAll.bind(document);
+    const spy = vi.spyOn(document, "querySelectorAll").mockImplementation((selector) => {
+      if (selector === '[aria-modal="true"], dialog:modal' && document.activeElement?.id === "retained-scroll-second" &&
+        !document.querySelector(":hover")) fullScans++;
+      return query(selector);
+    });
+    try {
+      await checkStory(Story, "padded", undefined, "states");
+      expect(focused).toBeGreaterThan(0);
+      expect(fullScans).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
   }, storyScanTimeout);
 
   it("checks a running progress bar after it appears without its trickle preventing a stable scan", async () => {
