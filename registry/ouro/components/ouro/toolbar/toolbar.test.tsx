@@ -412,6 +412,16 @@ describe("Toolbar", () => {
 });
 
 describe("Toolbar overflow", () => {
+  it("draws no end slot for an end that is null or left out", async () => {
+    const slot = (host: HTMLElement) => host.querySelector('[data-slot="toolbar-end"]');
+    const left = await render(<Toolbar label="Call" items={formatting} />, 900);
+    expect(slot(left.host)).toBeNull();
+    const none = await render(<Toolbar label="Call" items={formatting} end={null} />, 900);
+    expect(slot(none.host)).toBeNull();
+    const shown = await render(<Toolbar label="Call" items={formatting} end="Done" />, 900);
+    expect(slot(shown.host)).not.toBeNull();
+  });
+
   it("keeps the end slot in the bar at every width, with its own Tab stop, while the items and More share what is left", async () => {
     const leave = <button type="button">Leave</button>;
     const view = await render(<Toolbar label="Call" size="sm" items={formatting} end={leave} />, 900);
