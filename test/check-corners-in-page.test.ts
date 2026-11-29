@@ -269,6 +269,22 @@ it("ignores changing pixels away from a glass surface's corners", async () => {
   expect(await findSquirclePaint()).toEqual([]);
 }, paintTimeout);
 
+it("keeps overlapping rounded faces and their rings separate", async () => {
+  const root = render(`<div style="display:flex;background:#f5f6f7">
+    <span class="face" style="position:relative;width:50px;height:50px;border-radius:44%;corner-shape:squircle;box-shadow:0 0 0 2px #fff"><span style="position:absolute;inset:0;border-radius:44%;corner-shape:squircle;background:#efb"></span></span>
+    <span class="face" style="position:relative;width:50px;height:50px;margin-left:-10px;border-radius:44%;corner-shape:squircle;box-shadow:0 0 0 2px #fff"><span style="position:absolute;inset:0;border-radius:44%;corner-shape:squircle;background:#ace"></span></span>
+    <span class="face" style="position:relative;width:50px;height:50px;margin-left:-10px;border-radius:44%;corner-shape:squircle;box-shadow:0 0 0 2px #fff"><span style="position:absolute;inset:0;border-radius:44%;corner-shape:squircle;background:#fed"></span></span>
+  </div>`);
+  root.style.left = "40.5px";
+  root.style.top = "40.828125px";
+  expect(await findSquirclePaint()).toEqual([]);
+  const fill = root.querySelectorAll<HTMLElement>(".face > span")[1]!;
+  fill.style.borderRadius = "0";
+  if (CSS.supports("corner-shape: squircle")) {
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("span.face");
+  }
+}, paintTimeout);
+
 it.each([
   ["a clean corner", false],
   ["a square child", true],
