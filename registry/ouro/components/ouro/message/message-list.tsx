@@ -2469,7 +2469,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // A far jump waits for its view-only band to commit before asking for the frame that widens it.
   const farJump = useRef(false);
   const widening = useRef<{ frame: number; timer?: ReturnType<typeof setTimeout> } | null>(null);
-  const widen = (after?: number) => {
+  const widen = (after = -Infinity) => {
     // Stryker disable next-line ConditionalExpression: a second request in the same frame draws the same rows a frame later.
     if (widening.current !== null) return;
     // A frame, then a task: the one after the browser paints the frame the list opened in.
@@ -2477,7 +2477,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const pending: { frame: number; timer?: ReturnType<typeof setTimeout> } = { frame: 0 };
     widening.current = pending;
     const frame = (time: number) => {
-      if (after !== undefined && time <= after) {
+      if (time <= after) {
         pending.frame = requestAnimationFrame(frame);
         return;
       }
@@ -2746,12 +2746,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (scroller.clientHeight > 0) lastView = scroller.clientHeight;
       // As it opens, only what the view shows draws, so the frame it opens in is short; the rows past its edges draw after
       // that frame is painted.
-      // A far jump's view must commit before the frame that widens it; opening keeps its original scheduling.
-      if (!wide.current && (!farJump.current || setting.current === null)) {
-        const after = farJump.current ? performance.now() : undefined;
-        farJump.current = false;
-        widen(after);
-      }
+      // A far jump widens below, once its view's band has committed; opening keeps its original scheduling.
+      if (!wide.current && !farJump.current) widen();
       const placed = tops.current.entries().next().value;
       // Every child drawn draws nothing (the app hid them all): nothing to place by, until one draws.
       /* istanbul ignore if @preserve -- the newest message always draws; this only keeps a list whose messages are all hidden from drawing every child */

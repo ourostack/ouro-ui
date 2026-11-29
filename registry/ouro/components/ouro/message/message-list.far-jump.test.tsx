@@ -1,17 +1,18 @@
+import { createRef, type Ref } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
-import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { MessageList, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 
 const roots: Root[] = [];
 const hosts: HTMLElement[] = [];
 
-function list(prefix: string, onMount?: (id: number) => void, height = 400, timed = false) {
+function list(prefix: string, onMount?: (id: number) => void, height = 400, timed = false, actionsRef?: Ref<MessageListActions>) {
   return (
-    <MessageList label="Conversation" conversation={prefix} estimatedItemHeight={40} style={{ height, width: 360 }}>
+    <MessageList label="Conversation" conversation={prefix} actionsRef={actionsRef} estimatedItemHeight={40} style={{ height, width: 360 }}>
       {Array.from({ length: 300 }, (_, id) => (
         <Message key={`${prefix}${id}`} id={`${prefix}${id}`} ref={(node) => { if (node) onMount?.(id); }} role="assistant" name="Ouro" dateTime={timed ? new Date(Date.UTC(2026, 0, 1, id)).toISOString() : undefined} style={{ height: 40, boxSizing: "border-box" }}>
           {`Message ${id}`}
@@ -27,13 +28,13 @@ afterEach(async () => {
   for (const host of hosts.splice(0)) host.remove();
 });
 
-async function open(onMount?: (id: number) => void, height = 400, timed = false) {
+async function open(onMount?: (id: number) => void, height = 400, timed = false, actionsRef?: Ref<MessageListActions>) {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
-  await act(async () => root.render(list("m", onMount, height, timed)));
+  await act(async () => root.render(list("m", onMount, height, timed, actionsRef)));
   const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
   let last = "";
   await expect.poll(async () => {
@@ -191,6 +192,56 @@ it("keeps the current view when a second jump returns before the first band comm
   frames.release();
 });
 
+it("waits for a returned band's pending commit before widening it", async () => {
+  const scroller = await open();
+  const frames = holdFrames();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  flushSync(() => jump(scroller, scroller.scrollTop - 4000));
+  const chosen = scroller.scrollTop;
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => {
+    jump(scroller, chosen - 4000);
+    jump(scroller, chosen);
+    scroller.dispatchEvent(new Event("scroll"));
+    frames.step();
+    vi.runOnlyPendingTimers();
+  });
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => {
+    frames.step();
+    vi.runOnlyPendingTimers();
+  });
+  expect(outsideView(scroller).length).toBeGreaterThan(0);
+  vi.useRealTimers();
+  frames.release();
+});
+
+it("does not ask for another widening frame after the far-jump band widens", async () => {
+  const scroller = await open();
+  const frames = holdFrames();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const request = window.requestAnimationFrame;
+  let requests = 0;
+  window.requestAnimationFrame = (callback) => {
+    requests++;
+    return request(callback);
+  };
+  try {
+    flushSync(() => jump(scroller, scroller.scrollTop - 4000));
+    expect(outsideView(scroller).length).toBe(0);
+    flushSync(() => {
+      frames.step();
+      vi.runOnlyPendingTimers();
+    });
+    expect(outsideView(scroller).length).toBeGreaterThan(0);
+    expect(requests).toBe(1);
+  } finally {
+    window.requestAnimationFrame = request;
+    vi.useRealTimers();
+    frames.release();
+  }
+});
+
 it("opens another conversation without inheriting a far jump's frame delay", async () => {
   const scroller = await open();
   const frames = holdFrames();
@@ -225,6 +276,20 @@ it("widens again after scrolling inside an empty view at the end", async () => {
   });
   expect(outsideView(scroller).length).toBeGreaterThan(0);
   vi.useRealTimers();
+  frames.release();
+});
+
+it("does not treat the list's own scroll confirmation as another far jump", async () => {
+  const actions = createRef<MessageListActions>();
+  const scroller = await open(undefined, 8, false, actions);
+  flushSync(() => jump(scroller, 0));
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(10);
+  const frames = holdFrames();
+  flushSync(() => {
+    actions.current!.jumpToNewest();
+    scroller.dispatchEvent(new Event("scroll"));
+  });
+  expect(outsideView(scroller).length).toBeGreaterThan(0);
   frames.release();
 });
 
