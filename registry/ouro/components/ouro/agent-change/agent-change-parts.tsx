@@ -247,7 +247,7 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
       && (control.type === "checkbox" || control.type === "radio")) {
       // Apply the native click to the current value so React observes its real change event.
       const checkbox = control.type === "checkbox";
-      control.checked = checkbox && !control.checked;
+      if (checkbox) control.checked = !control.checked;
       flushSync(() => setEngaged(activeToken));
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "checked")!.set!.call(control, checkbox ? !control.checked : true);
       return;

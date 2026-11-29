@@ -129,7 +129,7 @@ function beginScroll(request: ScrollRequest): void {
 function startWaitingScroll(lock: ScrollLock): void {
   while (lock.current === null && lock.waiting.length > 0) {
     const request = lock.waiting.shift()!;
-    if (request.queue.current !== request.target || !request.queue.pending.has(request.target)) {
+    if (request.queue.current !== request.target) {
       scrollRequests.delete(request.queue);
       continue;
     }
