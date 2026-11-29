@@ -16,6 +16,7 @@ import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcemen
 import { measureTextContrast } from "@/registry/ouro/lib/ouro/testing/axe";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 import { expectMotion, parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
 const hosts: HTMLElement[] = [];
@@ -219,10 +220,13 @@ describe("AgentChange", () => {
     await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
     const target = view.host.querySelector('[data-ouro-part="highlight"]')?.parentElement;
     expect(target).toBeInstanceOf(HTMLElement);
+    const beforeReceipt = document.createElement("button");
+    view.host.prepend(beforeReceipt);
+    await act(() => beforeReceipt.focus());
     const scroll = vi.mocked(Element.prototype.scrollIntoView);
     scroll.mockClear();
-    const button = view.host.querySelector<HTMLButtonElement>(`[data-ouro-part="${action.toLowerCase()}"]`)!;
-    await act(() => button.focus());
+    await pressTab();
+    if (action === "Dismiss") await pressTab();
     await expect.poll(() => scroll.mock.contexts.includes(target!)).toBe(true);
     await expect.element(page.getByRole("button", { name: action })).toHaveFocus();
   });
@@ -231,16 +235,23 @@ describe("AgentChange", () => {
     const view = await render(<Pane change={receipt} />);
     await act(() => observers[0]!.reveal());
     await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
-    const dismiss = view.host.querySelector<HTMLButtonElement>('[data-ouro-part="dismiss"]')!;
+    const beforeReceipt = document.createElement("button");
+    view.host.prepend(beforeReceipt);
     const elsewhere = document.createElement("button");
     view.host.append(elsewhere);
+    await act(() => beforeReceipt.focus());
+    const callbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callbacks.push(callback);
+      return callbacks.length;
+    });
     const scroll = vi.mocked(Element.prototype.scrollIntoView);
     scroll.mockClear();
-    await act(() => {
-      dismiss.focus();
-      elsewhere.focus();
-    });
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Dismiss" })).toHaveFocus();
+    expect(callbacks).toHaveLength(1);
+    await act(() => elsewhere.focus());
+    callbacks[0]!(performance.now());
     expect(scroll).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(elsewhere);
   });
@@ -249,13 +260,16 @@ describe("AgentChange", () => {
     const view = await render(<Pane change={receipt} />);
     await act(() => observers[0]!.reveal());
     await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const beforeReceipt = document.createElement("button");
+    view.host.prepend(beforeReceipt);
+    await act(() => beforeReceipt.focus());
     const callbacks: FrameRequestCallback[] = [];
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
       callbacks.push(callback);
       return callbacks.length;
     });
-    const dismiss = view.host.querySelector<HTMLButtonElement>('[data-ouro-part="dismiss"]')!;
-    await act(() => dismiss.focus());
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Dismiss" })).toHaveFocus();
     expect(callbacks).toHaveLength(1);
     await view.rerender(<Pane change={null} />);
     const scroll = vi.mocked(Element.prototype.scrollIntoView);
