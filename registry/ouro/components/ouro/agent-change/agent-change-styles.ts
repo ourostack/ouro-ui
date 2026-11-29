@@ -90,8 +90,8 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
   try {
     if (centerSnap) {
       // The highlight is removed with the receipt, so the app's snap rows stay unchanged.
-      const highlight = target.querySelector<HTMLElement>(':scope > [data-ouro-part="highlight"]');
-      if (highlight === null) {
+      const highlight = target.firstElementChild;
+      if (!(highlight instanceof HTMLElement) || highlight.dataset.ouroPart !== "highlight") {
         devThrow(
           "AgentChange",
           "the changed setting has no highlight",
