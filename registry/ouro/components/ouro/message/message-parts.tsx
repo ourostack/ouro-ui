@@ -672,6 +672,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
     return { open, stop, grab, draw, shape, show, release, begin, base: () => base, sign: () => sign, held: (on?: boolean) => (on === undefined ? held : (held = on)), wheel(event: WheelEvent) {
       const scale = event.deltaMode === 1 ? WHEEL_LINE : 1;
       if (!wheelTimer) {
+        // Stryker disable next-line ConditionalExpression: sign only ever comes from direction(), so reading it again while the slide is open gives the same value.
         if (offset === 0) sign = direction();
         if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) || event.deltaX * sign <= 0 || sideways(event.target as Element, scroller.current!)) return;
         show();
