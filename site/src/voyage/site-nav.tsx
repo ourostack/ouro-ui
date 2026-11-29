@@ -2,6 +2,7 @@ import { lazy, startTransition, Suspense, useEffect, useId, useLayoutEffect, use
 import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { href } from "../paths";
+import { useSheetShown } from "./sheet-shown";
 
 /*
  * The site's navigation, by platform and by part (Compass): the bar's four panels (Platforms, Parts, Proof, Docs) and the
@@ -397,6 +398,31 @@ function Crossfade({ shown, panes }: { shown: string; panes: ReadonlyArray<{ id:
   );
 }
 
+/**
+ * Holds a long list back until the frame after the sheet that holds it shows, so the press that opens the sheet draws the
+ * sheet and the lists below its fold fill in on the next frame instead of being laid out in the press's own (#4148). Until
+ * then it is marked pending, so the menu's scroll to the current page waits for it. Outside a sheet it shows at once.
+ */
+function Deferred({ children }: { children: ReactNode }): JSX.Element {
+  const box = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+  const frame = useRef(0);
+  useLayoutEffect(() => {
+    if (!box.current?.closest('[data-ouro="sheet"]')) setReady(true);
+  }, []);
+  useSheetShown(box, (on) => {
+    cancelAnimationFrame(frame.current);
+    if (on) frame.current = requestAnimationFrame(() => setReady(true));
+    else setReady(false);
+  });
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  return (
+    <div ref={box} data-nav-pending={ready ? undefined : ""} className="contents">
+      {ready ? children : null}
+    </div>
+  );
+}
+
 /** A section of the phone's menu: its name as a heading with its own page, then its pages. Space sets it apart. */
 function PhoneSection({ page, current, children }: { page: NavPage; current: string; children: ReactNode }): JSX.Element {
   const id = useId();
@@ -438,10 +464,12 @@ export function PhoneNav({ current, more }: { current: string; more?: Readonly<R
         ]}
       />
       <PhoneSection page={NAV_PROOF} current={current}>
-        <ProofPanel current={current} compact />
+        <Deferred>
+          <ProofPanel current={current} compact />
+        </Deferred>
       </PhoneSection>
       <PhoneSection page={NAV_DOCS} current={current}>
-        {more?.["Docs"] ?? <DocsPanel current={current} compact />}
+        <Deferred>{more?.["Docs"] ?? <DocsPanel current={current} compact />}</Deferred>
       </PhoneSection>
     </div>
   );
