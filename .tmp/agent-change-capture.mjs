@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
-const out = ".tmp/agent-change-proof";
+const out = process.env.AGENT_CHANGE_PROOF_OUT ?? ".tmp/agent-change-proof";
 await mkdir(out, { recursive: true });
 const measurements = [];
 const browser = await chromium.launch({ headless: true });
@@ -16,6 +16,13 @@ async function capture(page, element, path) {
   const right = Math.min(viewport.width, Math.ceil(box.x + box.width) + 16);
   const bottom = Math.min(viewport.height, Math.ceil(box.y + box.height) + 16);
   await page.screenshot({ path, clip: { x, y, width: right - x, height: bottom - y } });
+}
+
+async function settle(element) {
+  await element.evaluate(async (root) => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await Promise.all(root.getAnimations({ subtree: true }).map((animation) => animation.finished));
+  });
 }
 
 try {
@@ -55,6 +62,7 @@ try {
       await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
       await page.getByRole("switch", { name: "Send messages for me" }).click();
       await proposal.getByText("Turned on by you").waitFor();
+      await settle(story);
       await capture(page, story, `${out}/accepted-${label}-${theme}.png`);
       await page.getByRole("button", { name: "Dismiss" }).click();
       await page.getByText("I can send messages to people you choose without asking each time.").waitFor();
@@ -65,9 +73,12 @@ try {
       await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
       const changed = page.getByRole("region", { name: "Agent settings" });
       await changed.scrollIntoViewIfNeeded();
+      await changed.getByText("Turned on task alerts").waitFor();
+      await settle(changed);
       await capture(page, changed, `${out}/story-${label}-${theme}-changed.png`);
       await page.getByRole("button", { name: "Undo" }).click();
       await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="false"]')).waitFor();
+      await settle(changed);
       await capture(page, changed, `${out}/story-${label}-${theme}-undone.png`);
 
       await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
