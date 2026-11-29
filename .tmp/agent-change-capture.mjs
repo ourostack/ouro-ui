@@ -50,6 +50,15 @@ try {
         ignoreHTTPSErrors: true,
       });
       const page = await context.newPage();
+      await page.goto("https://127.0.0.1:46174/docs/switch/", { waitUntil: "networkidle" });
+      await page.evaluate(() => document.fonts.ready);
+      const switchDemo = page.locator('section[aria-label="Live demo"]');
+      await switchDemo.scrollIntoViewIfNeeded();
+      await switchDemo.getByRole("switch", { name: "Cooking timers" }).and(page.locator('[aria-checked="true"]')).waitFor();
+      await switchDemo.getByRole("switch", { name: "Keep screen awake" }).and(page.locator('[aria-checked="false"]')).waitFor();
+      await settle(switchDemo);
+      await switchDemo.screenshot({ path: `${out}/switch-${label}-${theme}.png` });
+
       await page.goto("https://127.0.0.1:46174/docs/agent-change/", { waitUntil: "networkidle" });
       await page.evaluate(() => document.fonts.ready);
       const demo = page.locator('section[aria-label="Live demo"]');
