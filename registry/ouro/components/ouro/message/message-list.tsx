@@ -2782,9 +2782,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const state = reader.current;
     const byReader = () => {
       state.at = performance.now();
-      if (state.guard === undefined && viewRef.current.windowed) {
+      if (state.guard === undefined) {
         state.guard = { top: null, snapshot: null };
-        // Mount the snapshot before this input can produce its first scroll and band change.
+        // Mount the snapshot before this reader action can change the band.
         flushSync(() => setTrack((now) => ({ ...now, guardEnabled: true })));
       }
     };
@@ -2794,8 +2794,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line EqualityOperator: a scroll exactly at the gap is the reader's or code's alike.
       if (performance.now() - state.at <= READER_GAP) state.going = true;
       // The list's own move (following the end, keeping the reader's place) leaves the last scroll's say.
-      if (scroller.scrollTop !== ownTop.current) state.code = !state.going && !state.held;
-      if (state.guard !== undefined) state.guard.top = scroller.scrollTop !== ownTop.current && !state.code ? scroller.scrollTop : null;
+      const moved = scroller.scrollTop !== ownTop.current;
+      if (moved) state.code = !state.going && !state.held;
+      if (state.guard !== undefined) state.guard.top = moved && !state.code ? scroller.scrollTop : null;
       ownTop.current = null;
       // Stryker disable next-line BooleanLiteral: a scroll moves nothing the window measures, so measuring again on it only costs the time.
       windowSync.current!(true);
