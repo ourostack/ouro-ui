@@ -236,6 +236,35 @@ i</span>
     if (parseFloat(getComputedStyle(select).paddingLeft) === 0) expect(clearance().filter(pair)).not.toEqual([]);
   });
 
+  it("recognizes a textarea's mirrored highlights without hiding other paint or a crossed focus ring", () => {
+    const page = render(`
+      <div data-ouro-highlights style="position:relative;width:180px;height:60px">
+        <textarea id="highlight-input" style="box-sizing:border-box;width:180px;height:60px;background:rgba(50,50,50,.3);outline:2px solid blue;outline-offset:-2px">A marked word</textarea>
+        <div data-ouro-highlights-layer aria-hidden="true" style="position:absolute;inset:0;padding:8px;pointer-events:none">
+          <span id="highlight-mark" style="background:rgba(255,255,0,.1);color:transparent;text-decoration:underline;text-decoration-color:black">marked</span>
+        </div>
+        <span id="highlight-intruder" style="position:absolute;left:0;top:35px;width:8px;height:8px;background:red"></span>
+      </div>`);
+    const textarea = page.querySelector<HTMLTextAreaElement>("#highlight-input")!;
+    textarea.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const issues = clearance();
+    expect(issues.filter(({ element }) => /highlight-input/.test(element) && /highlight-mark/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/highlight-input.*highlight-intruder|highlight-intruder.*highlight-input/), detail: expect.stringMatching(/focus ring/) }),
+    ]));
+    const layer = page.querySelector<HTMLElement>("[data-ouro-highlights-layer]")!;
+    layer.removeAttribute("aria-hidden");
+    expect(clearance().filter(({ element }) => /highlight-input/.test(element) && /highlight-mark/.test(element))).not.toEqual([]);
+    layer.setAttribute("aria-hidden", "true");
+    const mark = page.querySelector<HTMLElement>("#highlight-mark")!;
+    mark.style.position = "absolute";
+    mark.style.left = "0";
+    mark.style.top = "8px";
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/highlight-mark.*highlight-input/), detail: expect.stringMatching(/focus ring/) }),
+    ]));
+  });
+
   it("keeps a floating scroll control separate from the content under it, including its focus ring", () => {
     const page = render(`
       <div style="position:relative;width:180px;height:80px">

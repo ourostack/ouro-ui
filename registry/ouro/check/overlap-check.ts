@@ -653,6 +653,22 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       ink.bottom <= top + parseFloat(style.paddingTop) ||
       ink.top >= bottom - parseFloat(style.paddingBottom);
   };
+  const mirroredHighlights = (mark: Item, control: Item) => {
+    if (control.kind !== "surface" || !(control.el instanceof HTMLTextAreaElement)) return false;
+    const root = control.el.parentElement;
+    const layer = mark.el.closest('[data-ouro-highlights-layer][aria-hidden="true"]');
+    if (!root?.hasAttribute("data-ouro-highlights") || layer?.parentElement !== root ||
+      getComputedStyle(layer).pointerEvents !== "none") return false;
+    const box = control.el.getBoundingClientRect();
+    const overlay = layer.getBoundingClientRect();
+    if (Math.max(Math.abs(box.left - overlay.left), Math.abs(box.right - overlay.right),
+      Math.abs(box.top - overlay.top), Math.abs(box.bottom - overlay.bottom)) > 1) return false;
+    const style = getComputedStyle(control.el);
+    return mark.rect.left >= box.left + parseFloat(style.borderLeftWidth) + minimum - 0.5 &&
+      mark.rect.right <= box.right - parseFloat(style.borderRightWidth) - minimum + 0.5 &&
+      mark.rect.top >= box.top + parseFloat(style.borderTopWidth) + minimum - 0.5 &&
+      mark.rect.bottom <= box.bottom - parseFloat(style.borderBottomWidth) - minimum + 0.5;
+  };
   const nearbyPairs = (items: Item[], gap: number): [Item, Item][] => {
     const ordered = items.map((item, index) => ({ item, index }))
       .filter(({ item }) => item.rect.right > item.rect.left && item.rect.bottom > item.rect.top)
@@ -751,6 +767,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           if ((a.kind === "image" && insideSvgHole(a, b.rect, minimum)) ||
             (b.kind === "image" && insideSvgHole(b, a.rect, minimum))) continue;
           if (formDecoration(a, b) || formDecoration(b, a)) continue;
+          if (mirroredHighlights(a, b) || mirroredHighlights(b, a)) continue;
           if ((a.kind === "image" && (backed(b, a) || markedPicture(b, a) || pictureScrim(b, a))) ||
             (b.kind === "image" && (backed(a, b) || markedPicture(a, b) || pictureScrim(a, b)))) continue;
           if ((decorativePicture(a) && !inFront(a.el, b.el) && backed(b, a, true)) ||
