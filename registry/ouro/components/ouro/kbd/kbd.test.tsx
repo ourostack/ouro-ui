@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { type CSSProperties, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -190,6 +190,17 @@ describe("Kbd", () => {
     expect(getComputedStyle(kbd).display).toBe("inline-flex");
     expect(parseFloat(getComputedStyle(kbd).fontSize)).toBeLessThan(20);
     expect(parseFloat(getComputedStyle(kbd).fontSize)).toBeGreaterThan(14);
+  });
+
+  it("keeps adjacent keys at least the theme's smallest spacing step apart", async () => {
+    onPlatform("macOS");
+    const { kbd } = await render(
+      <div style={{ fontSize: 12, "--spacing": "8px" } as CSSProperties}>
+        <Kbd keys={["shift", "enter"]} />
+      </div>,
+    );
+    const keys = [...kbd.querySelectorAll(":scope > kbd")];
+    expect(keys[1]!.getBoundingClientRect().left - keys[0]!.getBoundingClientRect().right).toBeGreaterThanOrEqual(4);
   });
 
   it("forwards a ref and lets app layout classes win", async () => {
