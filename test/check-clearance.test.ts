@@ -3733,6 +3733,33 @@ i</span>
     }
   });
 
+  it.each([
+    { fast: false, revealed: false },
+    { fast: false, revealed: true },
+    { fast: true, revealed: false },
+    { fast: true, revealed: true },
+  ])("checks the next state after scrolling, with fast=$fast and a scroll reveal=$revealed", ({ fast, revealed }) => {
+    const page = render(`
+      <style>#after-scroll:focus { background:red }</style>
+      <div id="scroller" style="height:40px;overflow:auto">
+        <div style="height:200px"><button id="after-scroll">Action</button></div>
+      </div>`);
+    const scroller = page.querySelector<HTMLElement>("#scroller")!;
+    rememberState();
+    try {
+      stateChanges({ capture: true, fast });
+      scroller.scrollTop = 100;
+      if (revealed) scroller.insertAdjacentHTML("beforeend", "<button>New action</button>");
+      expect(stateChanges({ relative: true, fast, captureAfter: true }).revealed).toBe(revealed);
+      page.querySelector<HTMLButtonElement>("#after-scroll")!.focus({ preventScroll: true });
+      const focused = stateChanges({ relative: true, fast });
+      expect(focused.layout).toBe(false);
+      expect(focused.paint).toBe(true);
+    } finally {
+      restoreState();
+    }
+  });
+
   it("does not mistake document scrolling for a layout change", () => {
     render('<div style="height:3000px">Tall page</div>');
     rememberState();
