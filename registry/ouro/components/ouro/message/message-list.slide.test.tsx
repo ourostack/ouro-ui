@@ -5,6 +5,7 @@ import { commands } from "vitest/browser";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 import { expectGestureSettle, expectMotion } from "@/registry/ouro/lib/ouro/testing/motion";
 
 // How far the messages slide before they resist, in px: the time column's width.
@@ -42,15 +43,22 @@ const bubbles = (host: Element) => [...host.querySelectorAll<HTMLElement>('[data
 // How far the content is slid along x, from its computed transform.
 const slid = (content: HTMLElement) => new DOMMatrix(getComputedStyle(content).transform === "none" ? undefined : getComputedStyle(content).transform).m41;
 
-function Chat({ dir, count = 6 }: { dir?: "rtl"; count?: number }) {
+function Chat({ dir, count = 6, maxWidth, wide }: { dir?: "rtl"; count?: number; maxWidth?: number; wide?: boolean }) {
   return (
     <div dir={dir} style={{ width: 480 }}>
-      <MessageList label="Conversation" style={{ height: 420 }} springy={false}>
+      <MessageList label="Conversation" style={{ height: 420 }} springy={false} maxWidth={maxWidth}>
         {Array.from({ length: count }, (_, index) => (
           <Message key={index} variant="chat" role={index % 2 ? "assistant" : "user"} name={index % 2 ? "Mara Quill" : "You"} time={`9:${10 + index} AM`} dateTime={`2026-05-04T09:${10 + index}`}>
             {`Message ${index}`}
           </Message>
         ))}
+        {wide && (
+          <Message variant="chat" role="assistant" name="Mara Quill" time="9:40 AM" dateTime="2026-05-04T09:40">
+            <div data-testid="wide" style={{ width: 200, overflowX: "auto" }}>
+              <div style={{ width: 600 }}>A table wider than its bubble</div>
+            </div>
+          </Message>
+        )}
       </MessageList>
     </div>
   );
@@ -63,10 +71,10 @@ function gap(scroller: HTMLElement): [number, number] {
   return [Math.round((box.left + box.right) / 2), Math.round(bubble.top + bubble.height / 2)];
 }
 
-async function wheelX(scroller: HTMLElement, deltaX: number, deltaY = 0) {
+async function wheelX(scroller: HTMLElement, deltaX: number, deltaY = 0, on: Element = scroller) {
   const [x, y] = gap(scroller);
   await act(async () => {
-    scroller.dispatchEvent(new WheelEvent("wheel", { deltaX, deltaY, clientX: x, clientY: y, bubbles: true }));
+    on.dispatchEvent(new WheelEvent("wheel", { deltaX, deltaY, clientX: x, clientY: y, bubbles: true }));
   });
 }
 
@@ -95,6 +103,9 @@ describe("MessageList slide to see times", () => {
     await commands.drag({ from: [x, y], to: [x - 40, y], steps: 8, durationMs: 400, hold: true });
     // Followed one to one inside its width: every bubble moves together.
     await expect.poll(() => slid(content)).toBeCloseTo(-40, 0);
+    // While it slides, the drag selects no text, and the scroller never scrolls sideways to the times past its edge.
+    expect(getComputedStyle(content).userSelect).toBe("none");
+    expect(getComputedStyle(scroller).overflowX).toBe("hidden");
     bubbles(host).forEach((bubble, index) => expect(bubble.getBoundingClientRect().left).toBeCloseTo(before[index]! - 40, 0));
     // Each message in view shows its own time, hidden from screen readers, which hear each message's time already.
     const shown = times(host);
@@ -125,6 +136,18 @@ describe("MessageList slide to see times", () => {
     expect(slid(content)).toBe(0);
     await expect.poll(() => times(host)).toEqual([]);
     expect(content.style.transform).toBe("");
+    expect(getComputedStyle(content).userSelect).not.toBe("none");
+    expect(getComputedStyle(scroller).overflowX).not.toBe("hidden");
+  });
+
+  it("slides toward the end with a drag in a right-to-left list", async () => {
+    const { scroller, content } = await render(<Chat dir="rtl" />);
+    const [x, y] = gap(scroller);
+    await commands.drag({ from: [x, y], to: [x + 40, y], steps: 8, durationMs: 400, hold: true });
+    await expect.poll(() => slid(content)).toBeCloseTo(40, 0);
+    await commands.pointerPress({ action: "up" });
+    await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
+    expect(slid(content)).toBe(0);
   });
 
   it("leaves a mouse's drag on a bubble to the text, and a drag toward the start does nothing", async () => {
@@ -171,6 +194,45 @@ describe("MessageList slide to see times", () => {
     await expect.poll(() => times(host)).toEqual([]);
   });
 
+  it("catches the bubbles where they are with a new swipe while they spring back, and holds them", async () => {
+    const { host, scroller, content } = await render(<Chat />);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const frames = holdFrames();
+    await wheelX(scroller, 60);
+    await act(async () => vi.advanceTimersByTime(200));
+    await act(async () => frames.step(50));
+    const caught = -slid(content);
+    expect(caught).toBeGreaterThan(0);
+    expect(caught).toBeLessThan(60);
+    await wheelX(scroller, 1);
+    expect(content.hasAttribute("data-ouro-settling")).toBe(false);
+    // The spring it caught never runs again: the bubbles stay where the swipe has them, their times showing.
+    await act(async () => frames.step(2000));
+    expect(-slid(content)).toBeCloseTo(caught + 1, 0);
+    expect(times(host).length).toBeGreaterThan(0);
+    frames.release();
+    await act(async () => vi.advanceTimersByTime(200));
+    await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
+  });
+
+  it("leaves a swipe inside something that scrolls sideways to it, and slides inside a page that scrolls sideways", async () => {
+    const { host, scroller, content } = await render(
+      <div style={{ width: 480, overflowX: "auto" }}>
+        <div style={{ width: 900 }}>
+          <Chat wide />
+        </div>
+      </div>,
+    );
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await wheelX(scroller, 40, 0, host.querySelector('[data-testid="wide"]')!);
+    expect(slid(content)).toBe(0);
+    expect(times(host)).toEqual([]);
+    await wheelX(scroller, 40);
+    await expect.poll(() => slid(content)).toBeCloseTo(-40, 0);
+    await act(async () => vi.advanceTimersByTime(200));
+    await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
+  });
+
   it("slides toward the start in a right-to-left list, its times in the left margin", async () => {
     const { host, scroller, content } = await render(<Chat dir="rtl" />);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -190,7 +252,8 @@ describe("MessageList slide to see times", () => {
 
   it("with reduced motion fades the times in beside their bubbles and slides nothing", async () => {
     await commands.emulateMedia({ reducedMotion: "reduce" });
-    const { host, scroller, content } = await render(<Chat />);
+    // Narrower than its scroller, so the list's own box, which holds the times, is not the scroller's.
+    const { host, scroller, content } = await render(<Chat maxWidth={400} />);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const before = bubbles(host).map((bubble) => bubble.getBoundingClientRect().left);
     await wheelX(scroller, 60);
@@ -199,9 +262,15 @@ describe("MessageList slide to see times", () => {
     expect(getComputedStyle(layer).opacity).toBe("1");
     bubbles(host).forEach((bubble, index) => expect(bubble.getBoundingClientRect().left).toBe(before[index]));
     expect(content.hasAttribute("data-ouro-settling")).toBe(false);
-    // Each time sits beside its own bubble, on the side away from the list's edge, clear of every bubble.
+    // Each time sits beside its own bubble, 8px off it on the side away from the list's edge, inside the list and clear of every bubble.
+    const list = content.getBoundingClientRect();
+    expect(times(host).length).toBeGreaterThan(0);
     for (const time of times(host)) {
       const at = time.getBoundingClientRect();
+      expect(at.left).toBeGreaterThanOrEqual(list.left);
+      expect(at.right).toBeLessThanOrEqual(list.right);
+      const own = bubbles(host).find((bubble) => Math.abs(bubble.getBoundingClientRect().top + bubble.getBoundingClientRect().height / 2 - (at.top + at.height / 2)) < 1)!.getBoundingClientRect();
+      expect(Math.min(Math.abs(at.left - own.right - 8), Math.abs(own.left - at.right - 8))).toBeLessThan(1);
       for (const bubble of bubbles(host)) {
         const box = bubble.getBoundingClientRect();
         expect(at.right <= box.left || at.left >= box.right || at.bottom <= box.top || at.top >= box.bottom).toBe(true);
@@ -212,6 +281,35 @@ describe("MessageList slide to see times", () => {
     expect(layer.hasAttribute("data-open")).toBe(false);
     expect(layer.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty)).toEqual(["opacity"]);
     await expect.poll(() => times(host)).toEqual([]);
+  });
+
+  it("with reduced motion keeps the times a new swipe shows while they fade out", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    const { host, scroller } = await render(<Chat />);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await wheelX(scroller, 60);
+    const layer = host.querySelector<HTMLElement>('[data-slot="message-list-times"]')!;
+    await expect.poll(() => getComputedStyle(layer).opacity).toBe("1");
+    await act(async () => vi.advanceTimersByTime(200));
+    expect(layer.getAnimations()).toHaveLength(1);
+    await wheelX(scroller, 10);
+    await expect.poll(() => getComputedStyle(layer).opacity).toBe("1");
+    expect(layer.hasAttribute("data-open")).toBe(true);
+    expect(times(host).length).toBeGreaterThan(0);
+  });
+
+  it("with reduced motion goes quietly when the list leaves mid-fade", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    const { host, scroller } = await render(<Chat />);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await wheelX(scroller, 60);
+    const layer = host.querySelector<HTMLElement>('[data-slot="message-list-times"]')!;
+    await expect.poll(() => getComputedStyle(layer).opacity).toBe("1");
+    await act(async () => vi.advanceTimersByTime(200));
+    const fade = layer.getAnimations()[0]!.finished;
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    // Gone with the list, the fade is cancelled, so nothing reaches for the list after it.
+    await expect(fade).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("with reduced motion lets go of a flick released before its times are drawn", async () => {

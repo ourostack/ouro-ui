@@ -580,7 +580,6 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
     let running: SpringHandle | null = null;
     let wheelTotal = 0;
     let wheelTimer = 0;
-    let fades = 0;
     let held = false;
     const list = () => content.current!;
     // The times fade in as they show, and with reduced motion fade out on release.
@@ -593,6 +592,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
     const direction = () => (getComputedStyle(list()).direction === "rtl" ? -1 : 1);
     const draw = (to: number) => {
       offset = to;
+      // Stryker disable next-line ArithmeticOperator: sign is 1 or -1, so dividing by it is multiplying by it.
       if (!still) list().style.transform = `translateX(${-to * sign}px)`;
     };
     const shape = (pulled: number) => (pulled <= SLIDE ? pulled : SLIDE + rubberband(pulled - SLIDE, scroller.current!.clientWidth));
@@ -610,7 +610,6 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
         offset = running.stop().value;
         running = null;
       }
-      fades++;
       // Already showing: a new drag or swipe takes them from where they are.
       if (offset > 0) {
         if (still) open(true);
@@ -647,16 +646,15 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
         // Let go before the times were drawn: nothing to fade.
         const layer = layerRef.current;
         if (!layer) return hide();
-        // Gone once the fade has run, unless a new swipe showed them again meanwhile.
-        const fade = ++fades;
-        void Promise.all(layer.getAnimations().map((animation) => animation.finished)).then(() => fade === fades && hide(), () => undefined);
+        // Gone once the fade has run. A new swipe that shows them meanwhile reverses the fade, which cancels it, so they stay.
+        void Promise.all(layer.getAnimations().map((animation) => animation.finished)).then(hide, () => undefined);
         return;
       }
       running = spring({ from: offset, to: 0, velocity, element: list(), onUpdate: draw, onRest: hide, reduced: false });
     };
     // A drag that starts toward the list's end, with nothing showing, is not this gesture.
     const begin = (delta: number) => {
-      if (offset === 0) sign = direction();
+      sign = direction();
       if (delta * sign >= 0 && offset === 0) return false;
       show();
       base = offset;
@@ -666,11 +664,10 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
     const stop = () => {
       running?.stop();
       window.clearTimeout(wheelTimer);
-      fades++;
     };
     // A mouse's drag selects no text while it slides.
     const grab = () => void (list().style.userSelect = "none");
-    return { open, stop, grab, draw, shape, show, release, begin, base: () => base, sign: () => sign, offset: () => offset, held: (on?: boolean) => (on === undefined ? held : (held = on)), wheel(event: WheelEvent) {
+    return { open, stop, grab, draw, shape, show, release, begin, base: () => base, sign: () => sign, held: (on?: boolean) => (on === undefined ? held : (held = on)), wheel(event: WheelEvent) {
       const scale = event.deltaMode === 1 ? WHEEL_LINE : 1;
       if (!wheelTimer) {
         if (offset === 0) sign = direction();
