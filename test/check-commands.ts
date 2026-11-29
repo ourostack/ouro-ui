@@ -56,6 +56,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
       if (!value) throw new Error("Ouro check: the story state driver is not installed");
       return value;
     });
+    if (profile) await frame.evaluate(() => { (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile = {}; });
     try {
       if (await driver.evaluate((value) => value.cancelled())) controller.abort();
       controller.signal.throwIfAborted();
@@ -76,7 +77,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
           inspect: async (target, state, context, relative, _fast, judge, discoverBefore) => {
             await measured("inspect:settle", () => driver.evaluate((value) => value.settle()));
             const fast = await measured("inspect:shadow", () => shadow.safe());
-            return measured(`inspect:${state}:${judge === false ? "discover" : "judge"}`, () => driver.evaluate(
+            return measured(`inspect:${state}:${judge === false ? "discover" : "judge"}:${fast ? "fast" : "full"}`, () => driver.evaluate(
               (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast, args.judge, args.discoverBefore),
               { target, state, context, relative, fast, judge, discoverBefore },
             ));
@@ -89,6 +90,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
       }
     } finally {
       await driver.dispose();
+      if (profile) process.stderr.write(`OURO_CHECK_IN_PAGE ${JSON.stringify(await frame.evaluate(() => (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile))}\n`);
     }
   } finally {
     if (profile) process.stderr.write(`OURO_CHECK_PROFILE ${JSON.stringify(Object.fromEntries(timings))}\n`);

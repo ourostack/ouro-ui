@@ -89,7 +89,13 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     const states: PageIssue[] = [];
     const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const restore = async (keepScroll = false, refreshTargets = false) => {
-      if (restoreState(keepScroll, true)) {
+      const needsFlush = restoreState(keepScroll, true);
+      const profile = (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile;
+      if (profile) {
+        const key = needsFlush ? "restoreFlush" : "restoreNoop";
+        profile[key] = (profile[key] ?? 0) + 1;
+      }
+      if (needsFlush) {
         await act(async () => {
           if (restoreState(keepScroll)) await nextFrame();
         });
@@ -139,7 +145,13 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       settle: async () => { await act(nextFrame); },
       inspect: async (control, state, context, relative, fast, judge, discoverBefore) => {
         const discoverOnly = judge === false && (state === "focus" || !relative || context.length > 0);
+        const profile = (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile;
+        const start = profile ? performance.now() : 0;
         const changes = stateChanges({ finish: control.ref, relative, fast: Boolean(fast), hover: state === "hover", discoverOnly });
+        if (profile) {
+          profile.stateChangesMs = (profile.stateChangesMs ?? 0) + performance.now() - start;
+          profile.stateChangesCount = (profile.stateChangesCount ?? 0) + 1;
+        }
         const withTargets = () => {
           if ((discoverBefore || changes.revealed) && !changes.targetsUnchanged) changes.targets = markStateTargets();
           return changes;

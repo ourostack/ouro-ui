@@ -314,6 +314,7 @@ type TargetKind = (el: Element, style?: CSSStyleDeclaration, rect?: DOMRect, can
 
 function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
   const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckSelectorCache?: SelectorCache; __ouroCheckTargetKind?: TargetKind };
+  const profile = (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile;
   if (typeof request !== "boolean" && request.finish) {
     const el = document.querySelector(`[data-ouro-check-ref~="${request.finish}"]`);
     const animations = new Set([...(el?.getAnimations({ subtree: true }) ?? []), ...document.getAnimations().filter((animation) => !saved.__ouroCheckAnimations?.has(animation))]);
@@ -359,7 +360,10 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     };
   };
   const quickState = (baseline?: FastState): FastState | undefined => {
-    if (document.compatMode !== "CSS1Compat" || document.getAnimations().length || document.querySelector("animate, animateMotion, animateTransform, set")) return undefined;
+    if (profile) profile.quick = (profile.quick ?? 0) + 1;
+    const animations = document.getAnimations();
+    if (animations.length && profile) profile.animated = (profile.animated ?? 0) + 1;
+    if (document.compatMode !== "CSS1Compat" || animations.length || document.querySelector("animate, animateMotion, animateTransform, set")) return undefined;
     const watched = saved.__ouroCheckThemeAttributes;
     const cached = !baseline && saved.__ouroCheckSelectorCache?.sheets === stylesheetLook ? saved.__ouroCheckSelectorCache : undefined;
     const css = baseline || cached ? "" : sheets.map((sheet) => sheet[3]).join("\n").replace(
@@ -380,7 +384,10 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       queries.push(...baseline.selectors.map(({ query }) => query));
       media.push(...baseline.media.map(({ query }) => ({ query, matches: matchMedia(query).matches })));
     } else if (cached) {
-      if (!cached.usable) return undefined;
+      if (!cached.usable) {
+        if (profile) profile.unsupported = (profile.unsupported ?? 0) + 1;
+        return undefined;
+      }
       queries.push(...cached.selectors.map(({ query }) => query));
       const possible = new Map(cached.selectors.map(({ query, possible }) => [query, possible]));
       withoutState = (selector) => possible.get(selector) ?? null;
@@ -561,6 +568,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       now.selection?.anchor === before.selection?.anchor && now.selection?.anchorOffset === before.selection?.anchorOffset &&
       now.selection?.focus === before.selection?.focus && now.selection?.focusOffset === before.selection?.focusOffset;
     if (comparable) {
+      if (profile) profile.comparable = (profile.comparable ?? 0) + 1;
       const changed = new Set<Element>();
       for (const [index, { matches }] of now.selectors.entries()) {
         const previous = before.selectors[index]!.matches;
@@ -573,6 +581,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
         if (element && element !== document.body && element !== document.documentElement) changed.add(element);
       }
       if (!changed.size) {
+        if (profile) profile.unchanged = (profile.unchanged ?? 0) + 1;
         delete saved.__ouroCheckLooks;
         delete saved.__ouroCheckAnimations;
         delete saved.__ouroCheckSheets;
@@ -581,6 +590,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       }
       affected = new Set(changed);
       for (const element of changed) for (const descendant of element.querySelectorAll("*")) affected.add(descendant);
+      if (profile) profile.affected = (profile.affected ?? 0) + affected.size;
     }
   }
   const transient = new Set(["tabindex", "data-focus", "data-focus-visible", "data-focused", "data-hover", "data-hovered", "data-highlighted", "data-popup-open", "data-ouro-modality", "data-ouro-pressed-focus", "data-ouro-pressed-within"]);
