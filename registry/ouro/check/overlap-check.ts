@@ -25,13 +25,14 @@ interface OverlapOptions {
 }
 
 interface Item {
-  kind: "text" | "image" | "surface";
+  kind: "text" | "image" | "surface" | "effect";
   el: Element;
   block: Element;
   section: Element;
   rect: { left: number; right: number; top: number; bottom: number };
   raw: { left: number; right: number; top: number; bottom: number };
   cover: Element | null;
+  effect?: "shadow" | "pseudo";
 }
 
 function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly = false, focusOnly = false }: OverlapOptions = {}): PageIssue[] {
@@ -104,6 +105,38 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     }
     return null;
   };
+  const svgPaint = (svg: SVGSVGElement) => {
+    const boxes: Item["rect"][] = [];
+    for (const shape of svg.querySelectorAll("path, rect, circle, ellipse, line, polyline, polygon, text, image, use, foreignObject")) {
+      if (!(shape instanceof SVGGraphicsElement) || shape.closest("defs, clipPath, mask, marker, symbol, pattern") || !visible(shape)) continue;
+      const style = getComputedStyle(shape);
+      const fill = style.fill !== "none" && Number(style.fillOpacity) > 0.05;
+      const stroke = style.stroke !== "none" && Number(style.strokeOpacity) > 0.05 ? parseFloat(style.strokeWidth) : 0;
+      if (!fill && !stroke) continue;
+      const box = shape.getBBox();
+      const matrix = shape.getScreenCTM();
+      if (!matrix) continue;
+      const corners = [
+        new DOMPoint(box.x, box.y), new DOMPoint(box.x + box.width, box.y),
+        new DOMPoint(box.x, box.y + box.height), new DOMPoint(box.x + box.width, box.y + box.height),
+      ].map((point) => point.matrixTransform(matrix));
+      const scaleX = style.vectorEffect === "non-scaling-stroke" ? 1 : Math.hypot(matrix.a, matrix.c);
+      const scaleY = style.vectorEffect === "non-scaling-stroke" ? 1 : Math.hypot(matrix.b, matrix.d);
+      boxes.push({
+        left: Math.min(...corners.map((point) => point.x)) - stroke * scaleX / 2,
+        right: Math.max(...corners.map((point) => point.x)) + stroke * scaleX / 2,
+        top: Math.min(...corners.map((point) => point.y)) - stroke * scaleY / 2,
+        bottom: Math.max(...corners.map((point) => point.y)) + stroke * scaleY / 2,
+      });
+    }
+    if (!boxes.length) return null;
+    return {
+      left: Math.min(...boxes.map((box) => box.left)),
+      right: Math.max(...boxes.map((box) => box.right)),
+      top: Math.min(...boxes.map((box) => box.top)),
+      bottom: Math.max(...boxes.map((box) => box.bottom)),
+    };
+  };
   const collect = (near?: Item["rect"]) => {
     const intersects = (box: Item["rect"]) => !near ||
       (box.left < near.right && box.right > near.left && box.top < near.bottom && box.bottom > near.top);
@@ -139,22 +172,71 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     }
     for (const el of document.querySelectorAll("img, svg")) {
       if (el.tagName.toLowerCase() === "svg" && el.parentElement?.closest("svg")) continue;
-      const box = el.getBoundingClientRect();
-      if (!intersects(box) || box.width < (clearance ? 2 : 40) || box.height < (clearance ? 2 : 40) || !visible(el)) continue;
+      const box = clearance && el instanceof SVGSVGElement ? svgPaint(el) : el.getBoundingClientRect();
+      if (!box) continue;
+      if (!intersects(box) || box.right - box.left < (clearance ? 2 : 40) || box.bottom - box.top < (clearance ? 2 : 40) || !visible(el)) continue;
       // As drawn: what a clipping box around it (a scroller, a collapsed "see more") cuts away doesn't count.
-      const clip = clipOf(el.parentElement!);
+      const clip = clipOf(el);
       const rect = { left: Math.max(box.left, clip.left), right: Math.min(box.right, clip.right), top: Math.max(box.top, clip.top), bottom: Math.min(box.bottom, clip.bottom) };
       if (rect.right - rect.left > 1 && rect.bottom - rect.top > 1) items.push({ kind: "image", el, block: el, section: sectionOf(el), rect, raw: box, cover: coverOf(el) });
     }
     if (clearance) for (const el of document.body.querySelectorAll("*")) {
       if (el instanceof SVGElement || el.matches("img, picture")) continue;
-      if (near && !intersects(el.getBoundingClientRect())) continue;
       const style = getComputedStyle(el);
       if (style.display === "contents") continue;
+      const bounds = el.getBoundingClientRect();
       const alpha = (color: string) => {
         const [, , , value = "1"] = color.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
         return color === "transparent" ? 0 : Number(value);
       };
+      if (document.activeElement?.matches(":focus-visible") && visible(el)) {
+        const addEffect = (raw: Item["rect"], clip: Item["rect"], effect: "shadow" | "pseudo") => {
+          const rect = { left: Math.max(raw.left, clip.left), right: Math.min(raw.right, clip.right), top: Math.max(raw.top, clip.top), bottom: Math.min(raw.bottom, clip.bottom) };
+          if (intersects(rect) && rect.right - rect.left > 0.5 && rect.bottom - rect.top > 0.5) {
+            items.push({ kind: "effect", effect, el, block: blockOf(el), section: sectionOf(el), rect, raw, cover: coverOf(el) });
+          }
+        };
+        for (const shadow of style.boxShadow.split(/,(?![^()]*\))/)) {
+          if (shadow === "none" || /\binset\b/.test(shadow)) continue;
+          const colors = shadow.match(/(?:rgba?|oklch|oklab|lab|lch|hsla?|color)\([^)]*\)|#[0-9a-f]+/gi) ?? [];
+          if (colors.length && !colors.some((color) => alpha(color) > 0.05)) continue;
+          const lengths = (shadow.replace(/(?:rgba?|oklch|oklab|lab|lch|hsla?|color)\([^)]*\)|#[0-9a-f]+/gi, "").match(/-?(?:\d+\.?\d*|\.\d+)px/g) ?? []).map(parseFloat);
+          const [x = 0, y = 0, blur = 0, spread = 0] = lengths;
+          const edge = spread + blur / 2;
+          addEffect({ left: bounds.left + x - edge, right: bounds.right + x + edge, top: bounds.top + y - edge, bottom: bounds.bottom + y + edge }, clipOf(el.parentElement!), "shadow");
+        }
+        for (const pseudo of ["::before", "::after"]) {
+          const part = getComputedStyle(el, pseudo);
+          if (part.content === "none" || part.content === "normal" || part.display === "none" || part.visibility === "hidden" ||
+            Number(part.opacity) <= 0.05 || !/^(absolute|fixed)$/.test(part.position)) continue;
+          const paints = alpha(part.backgroundColor) > 0.05 || part.backgroundImage !== "none" ||
+            [part.borderTopWidth, part.borderRightWidth, part.borderBottomWidth, part.borderLeftWidth].some((width) => parseFloat(width) > 0) ||
+            !/^(['"])\1$/.test(part.content);
+          if (!paints) continue;
+          let containing: Element | null = part.position === "fixed" ? null : el;
+          while (containing && getComputedStyle(containing).position === "static") containing = containing.parentElement;
+          const parent = containing?.getBoundingClientRect() ?? { left: 0, top: 0, width: innerWidth, height: innerHeight };
+          const width = parseFloat(part.width) + (part.boxSizing === "border-box" ? 0 : parseFloat(part.paddingLeft) + parseFloat(part.paddingRight) + parseFloat(part.borderLeftWidth) + parseFloat(part.borderRightWidth));
+          const height = parseFloat(part.height) + (part.boxSizing === "border-box" ? 0 : parseFloat(part.paddingTop) + parseFloat(part.paddingBottom) + parseFloat(part.borderTopWidth) + parseFloat(part.borderBottomWidth));
+          if (!Number.isFinite(width) || !Number.isFinite(height)) continue;
+          const left = parent.left + (containing?.clientLeft ?? 0) +
+            (part.left !== "auto" ? parseFloat(part.left) : parent.width - (containing?.clientLeft ?? 0) - parseFloat(part.right) - width);
+          const top = parent.top + (containing?.clientTop ?? 0) +
+            (part.top !== "auto" ? parseFloat(part.top) : parent.height - (containing?.clientTop ?? 0) - parseFloat(part.bottom) - height);
+          if (!Number.isFinite(left) || !Number.isFinite(top)) continue;
+          const [originX = 0, originY = 0] = part.transformOrigin.split(" ").map(parseFloat);
+          const matrix = new DOMMatrix(part.transform === "none" ? undefined : part.transform);
+          const corners = [new DOMPoint(0, 0), new DOMPoint(width, 0), new DOMPoint(0, height), new DOMPoint(width, height)].map((point) => {
+            const transformed = new DOMPoint(point.x - originX, point.y - originY).matrixTransform(matrix);
+            return { x: left + originX + transformed.x, y: top + originY + transformed.y };
+          });
+          addEffect({
+            left: Math.min(...corners.map((point) => point.x)), right: Math.max(...corners.map((point) => point.x)),
+            top: Math.min(...corners.map((point) => point.y)), bottom: Math.max(...corners.map((point) => point.y)),
+          }, clipOf(el), "pseudo");
+        }
+      }
+      if (near && !intersects(bounds)) continue;
       const fill = alpha(style.backgroundColor) > 0.05 && style.backgroundColor !== getComputedStyle(el.parentElement!).backgroundColor;
       const background = fill || style.backgroundImage !== "none";
       const borders = [
@@ -196,6 +278,34 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     return items;
   };
   const related = (a: Element, b: Element) => a === b || a.contains(b) || b.contains(a);
+  const stacks = new Map<Element, { element: Element; level: number }[]>();
+  const stackOf = (element: Element) => {
+    const cached = stacks.get(element);
+    if (cached) return cached;
+    const stack: { element: Element; level: number }[] = [];
+    for (let node: Element | null = element; node && node !== document.documentElement; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      const parentDisplay = node.parentElement ? getComputedStyle(node.parentElement).display : "";
+      const numbered = style.zIndex !== "auto" && (style.position !== "static" || /flex|grid/.test(parentDisplay));
+      if (numbered || /fixed|sticky/.test(style.position) || Number(style.opacity) < 1 || style.transform !== "none" ||
+        style.filter !== "none" || style.backdropFilter !== "none" || style.isolation === "isolate" ||
+        style.mixBlendMode !== "normal" || style.perspective !== "none" || style.clipPath !== "none" ||
+        style.maskImage !== "none" || /\b(paint|layout|strict|content)\b/.test(style.contain)) {
+        stack.unshift({ element: node, level: numbered ? Number(style.zIndex) : 0 });
+      }
+    }
+    stacks.set(element, stack);
+    return stack;
+  };
+  const behind = (a: Element, b: Element) => {
+    const first = stackOf(a);
+    const second = stackOf(b);
+    let shared = 0;
+    while (shared < first.length && shared < second.length && first[shared]!.element === second[shared]!.element) shared++;
+    const aLevel = first[shared]?.level ?? 0;
+    const bLevel = second[shared]?.level ?? 0;
+    return aLevel < bLevel;
+  };
   const sameProse = (a: Item, b: Item) => {
     if (a.kind === "image" || b.kind === "image" || (a.kind === "surface" && a.el === a.block) || (b.kind === "surface" && b.el === b.block) ||
       a.block !== b.block || /flex|grid/.test(getComputedStyle(a.block).display)) return false;
@@ -264,7 +374,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   const original = scrollY;
   for (const y of positions) {
     if (!currentOnly) window.scrollTo({ top: y, behavior: "instant" });
-    const items = focusOnly ? [] : collect().filter((item) => {
+    const items = (focusOnly ? [] : collect()).filter((item) => {
       const box = clearance && item.kind === "text" ? item.raw : item.rect;
       return currentOnly || (box.bottom > 0 && box.top < innerHeight);
     });
@@ -276,17 +386,27 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         const across = /auto|scroll/.test(style.overflowX) && item.block.scrollWidth > item.block.clientWidth ? 0 : Math.max(box.left - item.raw.left, item.raw.right - box.right);
         const down = /auto|scroll/.test(style.overflowY) && item.block.scrollHeight > item.block.clientHeight ? 0 : Math.max(box.top - item.raw.top, item.raw.bottom - box.bottom);
         const spill = Math.max(across, down);
-        let scrollX = false;
-        let scrollY = false;
         let intentional = false;
+        const remaining = { ...item.raw };
+        let clippedX = 0;
+        let clippedY = 0;
         for (let node: Element | null = item.el; node && node !== document.body; node = node.parentElement) {
           const s = getComputedStyle(node);
-          scrollX ||= /auto|scroll/.test(s.overflowX) && node.scrollWidth > node.clientWidth + 1;
-          scrollY ||= /auto|scroll/.test(s.overflowY) && node.scrollHeight > node.clientHeight + 1;
+          const box = node.getBoundingClientRect();
+          if (s.overflowX !== "visible") {
+            const cut = Math.min(remaining.right - remaining.left, Math.max(box.left - remaining.left, remaining.right - box.right, 0));
+            if (!(/auto|scroll/.test(s.overflowX) && node.scrollWidth > node.clientWidth + 1)) clippedX = Math.max(clippedX, cut);
+            remaining.left = Math.max(remaining.left, box.left);
+            remaining.right = Math.min(remaining.right, box.right);
+          }
+          if (s.overflowY !== "visible") {
+            const cut = Math.min(remaining.bottom - remaining.top, Math.max(box.top - remaining.top, remaining.bottom - box.bottom, 0));
+            if (!(/auto|scroll/.test(s.overflowY) && node.scrollHeight > node.clientHeight + 1)) clippedY = Math.max(clippedY, cut);
+            remaining.top = Math.max(remaining.top, box.top);
+            remaining.bottom = Math.min(remaining.bottom, box.bottom);
+          }
           intentional ||= s.textOverflow === "ellipsis" || !["", "none"].includes(s.getPropertyValue("-webkit-line-clamp"));
         }
-        const clippedX = scrollX ? 0 : Math.min(item.raw.right - item.raw.left, Math.max(item.rect.left - item.raw.left, item.raw.right - item.rect.right, 0));
-        const clippedY = scrollY ? 0 : Math.min(item.raw.bottom - item.raw.top, Math.max(item.rect.top - item.raw.top, item.raw.bottom - item.rect.bottom, 0));
         const clipped = Math.max(clippedX, clippedY);
         if (!intentional && clipped > 1) addClearance(item.el, null, "clip", `text is clipped by ${Math.round(clipped * 10) / 10}px; increase its clipping box or fit the text`);
         else if (!intentional && spill > 1) addClearance(item.el, null, "spill", `text paints ${Math.round(spill * 10) / 10}px outside its box; increase the box or fit the text`);
@@ -296,6 +416,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         for (let j = i + 1; j < items.length; j++) {
           const a = items[i]!;
           const b = items[j]!;
+          if (a.kind === "effect" || b.kind === "effect") continue;
           if (a.rect.right <= a.rect.left || a.rect.bottom <= a.rect.top || b.rect.right <= b.rect.left || b.rect.bottom <= b.rect.top) continue;
           if (a.rect.right + minimum <= b.rect.left || b.rect.right + minimum <= a.rect.left || a.rect.bottom + minimum <= b.rect.top || b.rect.bottom + minimum <= a.rect.top) continue;
           if (related(a.el, b.el) || sameProse(a, b) || a.cover !== b.cover) continue;
@@ -312,6 +433,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             getComputedStyle(a.el).display !== "inline" && getComputedStyle(b.el).display !== "inline") continue;
           const gap = Math.hypot(Math.max(0, -x), Math.max(0, -h));
           if (gap >= minimum) continue;
+          if ((a.kind === "surface" && b.kind !== "surface" && behind(a.el, b.el)) ||
+            (b.kind === "surface" && a.kind !== "surface" && behind(b.el, a.el))) continue;
           const image = a.kind === "image" ? a : b.kind === "image" ? b : null;
           const other = image === a ? b : a;
           if (image && other.kind !== "image" && backed(other, image)) continue;
@@ -356,6 +479,11 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             for (const item of focusOnly ? collect(outer) : items) {
               if (item.rect.right <= item.rect.left || item.rect.bottom <= item.rect.top) continue;
               if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) || item.cover !== ownerCover) continue;
+              if (behind(item.el, owner)) continue;
+              if (item.effect === "shadow" && owner.contains(item.el) && !behind(owner, item.el)) {
+                const box = item.el.getBoundingClientRect();
+                if (box.left >= ownerBox.left - 0.5 && box.right <= ownerBox.right + 0.5 && box.top >= ownerBox.top - 0.5 && box.bottom <= ownerBox.bottom + 0.5) continue;
+              }
               if (item.kind === "image" && owner.contains(item.el) && item.rect.left >= ownerBox.left - 0.5 && item.rect.right <= ownerBox.right + 0.5 && item.rect.top >= ownerBox.top - 0.5 && item.rect.bottom <= ownerBox.bottom + 0.5) continue;
               const crossing = Math.max(0, ...bands.map((band) => {
                 const width = Math.min(band.right, item.rect.right) - Math.max(band.left, item.rect.left);

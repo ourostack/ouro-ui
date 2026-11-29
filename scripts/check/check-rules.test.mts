@@ -483,6 +483,33 @@ describe("Ouro check's design rules", () => {
     assert.ok(!unwalked.findings.some((finding) => /popup-action/.test(finding.state ?? "")));
   });
 
+  test("keeps a focus-dismissed popup open while checking its controls", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <button id="open" type="button" aria-haspopup="menu" aria-controls="popup">Open</button>
+      <div id="popup" role="menu" aria-label="Actions" hidden>
+        <button id="popup-action" type="button">Action<span id="popup-time">10:45 am</span></button>
+      </div>
+      <style>
+        #popup-time { display:none; width:32px; white-space:nowrap; font:12px monospace }
+        #popup-action:hover #popup-time, #popup-action:focus-visible #popup-time { display:block }
+      </style>
+      <script>
+        const open = document.querySelector("#open"), popup = document.querySelector("#popup");
+        open.addEventListener("click", () => { popup.hidden = false; });
+        open.addEventListener("blur", (event) => { if (!popup.contains(event.relatedTarget)) popup.hidden = true; });
+      </script>`;
+    const folder = site("focus-dismissed-popup", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("focus-dismissed-popup"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: true }, axe: false, chromium, log: quiet,
+    });
+    for (const state of ["hover", "focus"]) {
+      assert.ok(report.findings.some((finding) => finding.rule === "clearance" &&
+        finding.state?.includes(`${state} of button#popup-action`) && /popup-time/.test(finding.element)), `${state}: ${JSON.stringify(report.findings)}`);
+    }
+  });
+
   test("checks the focus indicator of a control revealed by hovering a row", async () => {
     const markup = `
       <h1>Actions</h1>

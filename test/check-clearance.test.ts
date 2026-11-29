@@ -263,6 +263,18 @@ describe("Ouro check clearance", () => {
     expect(issues.filter((issue) => /ellipsis|scroll/.test(issue.element))).toEqual([]);
   });
 
+  it("finds an inner clip even when an outer ancestor scrolls", () => {
+    render(`
+      <div style="width:150px;height:60px;overflow-x:auto">
+        <div style="width:400px"><div style="width:32px;overflow:hidden">
+          <span id="inner-cut" style="display:block;width:100px;white-space:nowrap;font:12px monospace">10:45 am</span>
+        </div></div>
+      </div>`);
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/inner-cut/), detail: expect.stringMatching(/clipped/) }),
+    ]));
+  });
+
   it("finds text that is entirely clipped by its container", () => {
     render('<div style="width:32px;height:24px;overflow:hidden"><span id="lost" style="display:block;width:100px;white-space:nowrap;transform:translateX(40px)">10:45 am</span></div>');
     expect(clearance()).toEqual(expect.arrayContaining([
@@ -299,18 +311,35 @@ describe("Ouro check clearance", () => {
   it("finds separate pictures that overlap but leaves a designed picture group alone", () => {
     render(`
       <div style="position:relative;width:100px;height:40px">
-        <svg id="first-picture" style="position:absolute;left:0" width="32" height="32"></svg>
-        <svg id="second-picture" style="position:absolute;left:24px" width="32" height="32"></svg>
+        <svg id="first-picture" style="position:absolute;left:0" width="32" height="32"><rect width="32" height="32"></rect></svg>
+        <svg id="second-picture" style="position:absolute;left:24px" width="32" height="32"><rect width="32" height="32"></rect></svg>
       </div>
       <div data-ouro="avatar-group" style="position:relative;width:100px;height:40px">
-        <svg id="group-first" style="position:absolute;left:0" width="32" height="32"></svg>
-        <svg id="group-second" style="position:absolute;left:24px" width="32" height="32"></svg>
+        <svg id="group-first" style="position:absolute;left:0" width="32" height="32"><rect width="32" height="32"></rect></svg>
+        <svg id="group-second" style="position:absolute;left:24px" width="32" height="32"><rect width="32" height="32"></rect></svg>
       </div>`);
     const issues = clearance();
     expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/first-picture.*second-picture/), detail: expect.stringMatching(/overlaps/) }),
     ]));
     expect(issues.filter((issue) => /group-first.*group-second/.test(issue.element))).toEqual([]);
+  });
+
+  it("measures an SVG's painted shape rather than its transparent viewport", () => {
+    render(`
+      <div style="display:flex;align-items:center">
+        <svg id="inset-icon" width="24" height="24" viewBox="0 0 24 24"><circle cx="8" cy="12" r="4" fill="black"></circle></svg>
+        <span id="inset-label">Label</span>
+      </div>
+      <div style="display:flex;align-items:center;margin-top:8px">
+        <svg id="full-icon" width="24" height="24" viewBox="0 0 24 24"><circle cx="20" cy="12" r="4" fill="black"></circle></svg>
+        <span id="full-label">Label</span>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter((issue) => /(?=.*inset-icon)(?=.*inset-label)/.test(issue.element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/(?=.*full-icon)(?=.*full-label)/) }),
+    ]));
   });
 
   it("keeps the hairline between one group avatar's picture slices without hiding neighboring avatars", () => {
@@ -336,12 +365,12 @@ describe("Ouro check clearance", () => {
           <img id="avatar-photo" alt="" style="width:60px;height:60px">
         </span>
         <span data-ouro-avatar-presence style="position:absolute;right:0;bottom:0">
-          <svg id="avatar-presence" width="20" height="20"></svg>
+          <svg id="avatar-presence" width="20" height="20"><rect width="20" height="20"></rect></svg>
         </span>
       </div>
       <div style="position:relative;width:60px;height:60px">
         <img id="other-photo" alt="" style="position:absolute;width:60px;height:60px">
-        <svg id="other-mark" style="position:absolute;right:0;bottom:0" width="20" height="20"></svg>
+        <svg id="other-mark" style="position:absolute;right:0;bottom:0" width="20" height="20"><rect width="20" height="20"></rect></svg>
       </div>`);
     const issues = clearance();
     expect(issues.filter((issue) => /avatar-photo.*avatar-presence/.test(issue.element))).toEqual([]);
@@ -363,6 +392,59 @@ describe("Ouro check clearance", () => {
     page.querySelector("button")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
     expect(clearance()).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/time/), detail: expect.stringMatching(/focus ring/) }),
+    ]));
+  });
+
+  it.each([
+    ["pseudo-element", "#ring-neighbor::before { content:''; position:absolute; inset:0; background:red }", "left:55px;width:8px"],
+    ["shadow", "#ring-neighbor { background:red; box-shadow:0 0 0 7px red }", "left:45px;width:8px"],
+  ])("finds a neighboring %s crossing a focus ring", (_kind, paint, geometry) => {
+    const page = render(`
+      <style>
+        #ring-control:focus-visible { outline:2px solid blue; outline-offset:2px }
+        ${paint}
+      </style>
+      <div style="position:relative;height:60px">
+        <button id="ring-control" style="position:absolute;z-index:1;left:60px;top:10px;width:100px;height:40px;border:0;background:transparent"></button>
+        <div id="ring-neighbor" style="position:absolute;z-index:2;${geometry};top:15px;height:15px;pointer-events:none"></div>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#ring-control"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(focusState(target.ref)).toBe(true);
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/ring-neighbor.*ring-control/), detail: expect.stringMatching(/focus ring/) }),
+    ]));
+    page.querySelector<HTMLButtonElement>("#ring-control")!.blur();
+  });
+
+  it("does not mistake paint behind a focus ring for a crossing", () => {
+    const page = render(`
+      <style>#front-control:focus-visible { outline:2px solid blue; outline-offset:2px }</style>
+      <div style="position:relative;isolation:isolate;height:60px">
+        <button id="front-control" style="position:absolute;left:60px;top:10px;width:100px;height:40px;border:0;background:transparent"></button>
+        <div id="back-paint" style="position:absolute;z-index:-1;left:55px;top:15px;width:8px;height:15px;background:red"></div>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#front-control"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(focusState(target.ref)).toBe(true);
+    expect(clearance().filter((issue) => /back-paint.*front-control/.test(issue.element) && /focus ring/.test(issue.detail))).toEqual([]);
+    page.querySelector<HTMLButtonElement>("#front-control")!.blur();
+  });
+
+  it("allows a backing painted behind a sibling label without hiding foreground collisions", () => {
+    render(`
+      <div style="position:relative;isolation:isolate;width:120px;height:40px">
+        <span id="back-label" style="position:relative">Label</span>
+        <span id="backing" style="position:absolute;z-index:-1;inset:0;background:gray"></span>
+      </div>
+      <div style="position:relative;isolation:isolate;width:120px;height:40px">
+        <span id="front-label" style="position:relative">Label</span>
+        <span id="covering" style="position:absolute;z-index:1;inset:0;background:gray"></span>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter((issue) => /(?=.*back-label)(?=.*backing)/.test(issue.element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/(?=.*front-label)(?=.*covering)/) }),
     ]));
   });
 
@@ -865,6 +947,21 @@ describe("Ouro check clearance", () => {
     expect(focusState(target.ref)).toBe(true);
     expect(findLayoutIssues({ clearance: true }).filter((issue) => issue.rule === "near-miss" && /surface.*outlined/.test(issue.element))).toEqual([]);
     page.querySelector<HTMLButtonElement>("#outlined")!.blur();
+  });
+
+  it("keeps a persistent outline as a surface when its focus color changes", () => {
+    const page = render(`
+      <style>#persistent { outline:2px solid black; outline-offset:2px } #persistent:focus-visible { outline-color:blue }</style>
+      <div id="persistent" tabindex="0" style="display:flow-root;width:160px;height:80px">
+        <div id="persistent-child" style="width:32px;height:32px;margin-top:4px;background:gray"></div>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => /^div#persistent(?: |$)/.test(element))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(focusState(target.ref)).toBe(true);
+    expect(findLayoutIssues({}).filter((issue) => issue.rule === "near-miss")).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/persistent.*persistent-child/) }),
+    ]));
+    page.querySelector<HTMLElement>("#persistent")!.blur();
   });
 
   it("restores keyboard focus, modality and a scroller after judging another control", () => {

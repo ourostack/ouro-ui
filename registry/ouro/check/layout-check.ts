@@ -211,10 +211,11 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     const framed = partial ? borders.some(paintedBorder) : borders.every(paintedBorder);
     const baseline = (window as unknown as { __ouroCheckFocusRings?: FocusRingBaseline }).__ouroCheckFocusRings?.looks.get(el)?.[0].split("|");
     const outline = `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor} ${s.outlineOffset}`;
-    const focusOutline = baseline && baseline[0] !== outline;
+    const focusOutline = baseline && (baseline[0] === "none" || baseline[0] === "hidden") && baseline[0] !== outline;
     const outlined = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && !clear(s.outlineColor) &&
       !(parseFloat(s.outlineOffset) >= 0 && (focusOutline || (!baseline && innerEdge && el.matches(":focus-within"))));
-    const ringed = /0px 0px 0px [1-9]/.test(s.boxShadow.replace(/[^,]*inset[^,]*/g, "")) && (!baseline || baseline[1] === s.boxShadow);
+    const ring = /0px 0px 0px [1-9]/;
+    const ringed = ring.test(s.boxShadow.replace(/[^,]*inset[^,]*/g, "")) && (!baseline || ring.test(baseline[1] ?? ""));
     return filled || (partial && s.backgroundImage !== "none") || framed || outlined || ringed;
   };
   // A control's own parts (Switch's track and thumb, a custom checkbox's box and mark, a slider's track and thumb)

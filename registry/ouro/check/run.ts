@@ -974,7 +974,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   // the page loads, not again under each popup the runner opens.
   const panelsSeen = new Set<string>();
   const signature = (issue: PageIssue) => JSON.stringify([issue.rule, issue.element, issue.detail]);
-  const shownRules = async (page: Page, target: Target, width: number) => {
+  const shownRules = async (page: Page, target: Target, width: number, focusControls = true) => {
     const shown: PageIssue[] = [];
     shown.push(...await page.evaluate(findOverlaps, {}));
     shown.push(...await page.evaluate(findOverlaps, { clearance: true }));
@@ -984,7 +984,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     shown.push(...await page.evaluate(findDesignIssues, {}));
     shown.push(...await page.evaluate(findTextIssues));
     shown.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
-    shown.push(...await page.evaluate(findThemeIssues, {}));
+    shown.push(...await page.evaluate(findThemeIssues, focusControls ? {} : { maxControls: 0 }));
     const tokens = await page.evaluate(findOffThemeIssues, { maxIssues: 100000 });
     shown.push(...tokens);
     shown.push(...await page.evaluate(findInteractionIssues));
@@ -1106,7 +1106,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await settle(page);
       await page.mouse.move(-1, -1);
       found += await judgePanels(page, target, step.element, width, height, theme);
-      const { shown, panels } = await shownRules(page, target, width);
+      const { shown, panels } = await shownRules(page, target, width, false);
       const panelFindings = new Set(panels.map(signature));
       const opened = shown.filter((issue) => !pageRest.has(signature(issue)) && !panelFindings.has(signature(issue)));
       const refs = [...new Set(opened.map((issue) => issue.ref))];

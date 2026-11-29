@@ -162,7 +162,13 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
       const active = document.activeElement;
       const focused = active instanceof HTMLElement || active instanceof SVGElement ? active : null;
       const wasFocused = focused && el.contains(focused);
-      if (wasFocused) focused.blur();
+      if (wasFocused) {
+        const controlled = (el.getAttribute("aria-controls") ?? "").split(/\s+/).map((id) => document.getElementById(id)).filter((popup): popup is HTMLElement => Boolean(popup));
+        const alternate = controlled.flatMap((popup) => [...popup.querySelectorAll<HTMLElement>(focusable)])
+          .find((candidate) => !candidate.matches(":disabled") && drawn(candidate));
+        if (alternate) alternate.focus({ preventScroll: true });
+        if (document.activeElement === focused) focused.blur();
+      }
       settle(el);
       saved.__ouroCheckFocusLooks.set(el, looks(el));
       const box = el.getBoundingClientRect();
