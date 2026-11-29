@@ -792,14 +792,16 @@ function releaseStateFindings(refs: string[]): void {
 }
 
 function markStateTargets(): StateTarget[] {
-  const controls = 'a[href], area[href], button, input:not([type=hidden]), select, textarea, summary, audio[controls], video[controls], [tabindex], [contenteditable]:not([contenteditable=false]), [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=checkbox], [role=switch], [role=radio], [role=option], [role=slider], [role=spinbutton], [role=textbox], [role=searchbox], [role=combobox], [role=treeitem]';
+  const interactive = 'a[href], area[href], button, input:not([type=hidden]), select, textarea, summary, audio[controls], video[controls], [contenteditable]:not([contenteditable=false]), [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=checkbox], [role=switch], [role=radio], [role=option], [role=slider], [role=spinbutton], [role=textbox], [role=searchbox], [role=combobox], [role=treeitem]';
+  const controls = `${interactive}, [tabindex]`;
   const rows = 'article, li, tr, [role=row], [role=listitem], div, span, section, p, label, header, footer, main, nav, aside, figure';
   const counter = window as unknown as { __ouroCheckRef?: number; __ouroCheckTargets?: WeakMap<Element, string>; __ouroCheckTargetKind?: TargetKind };
   counter.__ouroCheckTargetKind ??= (el, style, rect, candidate) => {
     if (!(el instanceof HTMLElement || el instanceof SVGElement) || (!candidate && !el.matches(`${controls}, ${rows}`)) ||
       el.closest('[hidden], [inert], [aria-hidden=true]') || !el.checkVisibility({ visibilityProperty: true })) return null;
     const control = el.matches(controls);
-    const focus = control && !(el as HTMLButtonElement).disabled && !el.closest("fieldset[disabled]");
+    const tooltip = el.matches('[role=tooltip], [data-ouro=tooltip]') && el.tabIndex < 0 && !el.matches(interactive);
+    const focus = control && !tooltip && !(el as HTMLButtonElement).disabled && !el.closest("fieldset[disabled]");
     const semanticRow = el.matches('article, li, tr, [role=row], [role=listitem]');
     const rowCandidate = (control && !focus) || semanticRow || (el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") &&
       /^(block|inline-block|flex|inline-flex|grid|inline-grid|flow-root|table-row|list-item)$/.test((style ?? getComputedStyle(el)).display));

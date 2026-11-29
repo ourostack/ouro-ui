@@ -82,6 +82,21 @@ describe("Ouro check clearance", () => {
     }
   });
 
+  it("does not focus a tooltip surface but keeps roving controls focusable", () => {
+    render(`
+      <div id="ouro-tooltip" data-ouro="tooltip" tabindex="-1">Tip</div>
+      <div id="aria-tooltip" role="tooltip" tabindex="-1">Tip</div>
+      <button id="roving-button" tabindex="-1">Action</button>
+      <div id="roving-option" role="option" tabindex="-1">Option</div>
+    `);
+    const targets = markStateTargets();
+    const focus = (id: string) => targets.find(({ element }) => element.includes(`#${id}`))?.focus;
+    expect(focus("ouro-tooltip")).toBe(false);
+    expect(focus("aria-tooltip")).toBe(false);
+    expect(focus("roving-button")).toBe(true);
+    expect(focus("roving-option")).toBe(true);
+  });
+
   it("does not scroll to an unreachable row, but still reaches a pointer-enabled child", () => {
     const page = render(`
       <style>#pointer-pseudo::before { content:""; position:absolute; inset:0; pointer-events:auto }</style>
