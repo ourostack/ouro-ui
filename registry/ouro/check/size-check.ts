@@ -221,6 +221,7 @@ async function findSizeIssues({ measures = [], density = Math.min(2, window.devi
     for (let n: Element | null = el.parentElement; n && n !== document.body; n = n.parentElement) {
       if (n.matches(scrollers) || scrolls(n)) return null;
       const s = getComputedStyle(n);
+      if (s.display === "contents") continue;
       const x = s.overflowX !== "visible";
       const y = s.overflowY !== "visible";
       if (x || y) return { box: n, x, y };
