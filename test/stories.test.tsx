@@ -140,6 +140,40 @@ it("visits offscreen rows without repeatedly resetting an unchanged scroll, then
   expect(vi.mocked(scroller!.scrollTo).mock.calls.length).toBeLessThanOrEqual(3);
 }, storyScanTimeout);
 
+it("keeps a painted hover's scroll for the next row without losing either reveal", async () => {
+  let scroller: HTMLDivElement | null = null;
+  const found = await checkStory(() => (
+    <>
+      <style>{`
+        .retained-painted-row:hover { background:#ddd }
+        .retained-painted-time { display:block; width:32px; white-space:nowrap; visibility:hidden; font:12px monospace }
+        .retained-painted-row:hover .retained-painted-time { visibility:visible }
+      `}</style>
+      <div
+        ref={(element) => {
+          if (!element || scroller === element) return;
+          scroller = element;
+          vi.spyOn(element, "scrollTo");
+        }}
+        style={{ width: 180, height: 80, overflow: "auto" }}
+      >
+        {Array.from({ length: 8 }, (_, index) => (
+          <div className="retained-painted-row" key={index} style={{ display: "flex", height: 40 }}>
+            {index >= 6 ? <><span id={`retained-painted-time-${index}`} className="retained-painted-time">10:45 am</span><div style={{ width: 80, background: "gray" }} /></> : `Row ${index}`}
+          </div>
+        ))}
+      </div>
+    </>
+  ));
+  for (const index of [6, 7]) {
+    expect(found).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of /), element: expect.stringMatching(new RegExp(`retained-painted-time-${index}`)) }),
+    ]));
+  }
+  expect(scroller!.scrollTop).toBe(0);
+  expect(vi.mocked(scroller!.scrollTo).mock.calls.length).toBeLessThanOrEqual(3);
+}, storyScanTimeout);
+
 it("checks paint added by a scroll listener before moving to the next row", async () => {
   let scroller: HTMLDivElement | null = null;
   function Rows() {
