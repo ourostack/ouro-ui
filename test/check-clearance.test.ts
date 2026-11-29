@@ -3860,7 +3860,7 @@ i</span>
       @keyframes check-pseudo-paint { from { background:white } to { background:black } }
       #paused-pseudo::before { content:"";display:block;width:40px;height:40px;animation:check-pseudo-paint 100s linear paused both }
     </style><div id="paused-pseudo"></div>`);
-    const animation = page.querySelector("#paused-pseudo")!.getAnimations()[0]!;
+    const animation = page.querySelector("#paused-pseudo")!.getAnimations({ subtree: true })[0]!;
     expect((animation.effect as KeyframeEffect).pseudoElement).toBe("::before");
     animation.currentTime = 500;
     const computed = window.getComputedStyle.bind(window);
@@ -3917,7 +3917,7 @@ i</span>
     scroll.scrollTop = 50;
     await frame();
     await frame();
-    expect(painted.getAnimations()).toHaveLength(1);
+    expect(painted.getAnimations({ subtree: true })).toHaveLength(1);
     const computed = window.getComputedStyle.bind(window);
     let pseudos = 0;
     const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {

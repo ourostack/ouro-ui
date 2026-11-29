@@ -530,13 +530,15 @@ describe("findLayoutIssues: near-miss", () => {
     expect(pair("clearance")).toHaveLength(1);
   });
 
-  it("does not mistake a stuck header's scrolling content for a design gap", () => {
+  it.each(["direct", "wrapped"])("does not mistake a stuck header's %s scrolling content for a design gap", (layout) => {
     render(`
       <div id="scrollport" style="position:fixed;left:10px;top:10px;width:160px;height:80px;overflow:auto">
+        ${layout === "wrapped" ? '<div style="display:flow-root">' : ""}
         <div id="sticky-header" style="position:sticky;top:0;margin-top:10px;width:60px;height:30px;background:#abc"></div>
         <div id="space" style="height:37px"></div>
         <div id="scrolling-row" style="width:60px;height:30px;background:#cde"></div>
         <div style="height:200px"></div>
+        ${layout === "wrapped" ? "</div>" : ""}
       </div>`);
     const scrollport = host.querySelector<HTMLElement>("#scrollport")!;
     const header = host.querySelector<HTMLElement>("#sticky-header")!;
