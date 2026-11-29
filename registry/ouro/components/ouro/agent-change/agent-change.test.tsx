@@ -542,6 +542,34 @@ describe("AgentChange", () => {
     expect(contains).toHaveBeenCalledTimes(2);
   });
 
+  it("explains a missing snap highlight and restores the setting's margins", () => {
+    const host = document.createElement("div");
+    const receiptLine = document.createElement("div");
+    const scroller = document.createElement("div");
+    const spacer = document.createElement("div");
+    const target = document.createElement("div");
+    scroller.style.cssText = "height: 100px; overflow-y: auto; scroll-snap-type: y mandatory";
+    spacer.style.height = "400px";
+    target.style.cssText = "height: 40px; scroll-margin-block-start: 12px; scroll-margin-block-end: 20px";
+    scroller.append(spacer, target);
+    host.append(receiptLine, scroller);
+    document.body.append(host);
+    hosts.push(host);
+    const queue: ScrollQueue = {
+      token: Symbol("receipt"),
+      receipt: receiptLine,
+      pending: new Map(),
+      scrolled: new Set(),
+      completed: new Set(),
+      current: target,
+      reduced: false,
+      finish: vi.fn(),
+    };
+    expect(() => scrollTarget(queue, target)).toThrow("[ouro-ui] AgentChange: the changed setting has no highlight. Fix: do not remove AgentChange's highlight from the DOM.");
+    expect(target.style.scrollMarginBlockStart).toBe("12px");
+    expect(target.style.scrollMarginBlockEnd).toBe("20px");
+  });
+
   it("ignores completion for an older receipt or a different queued setting", () => {
     const first = document.createElement("div");
     const second = document.createElement("div");
@@ -1036,6 +1064,29 @@ describe("AgentChange", () => {
     } finally {
       await page.viewport(originalViewport.width, originalViewport.height);
     }
+  });
+
+  it("does not recenter a snapping setting that is already visible", async () => {
+    vi.unstubAllGlobals();
+    vi.mocked(Element.prototype.scrollIntoView).mockRestore();
+    const pane = (change: AgentChangeReceipt | null) => (
+      <div data-testid="scroller" style={{ height: 240, overflowY: "auto", scrollSnapType: "y mandatory" }}>
+        <AgentChange change={change} onDismiss={() => {}}>
+          <div style={{ height: 30, scrollSnapAlign: "start" }} />
+          <AgentChangeTarget name="agent-chat" before={false} after={true}>
+            {(value) => <div data-testid="setting" style={{ height: 40 }}>{String(value)}</div>}
+          </AgentChangeTarget>
+          <div style={{ height: 500, scrollSnapAlign: "start" }} />
+        </AgentChange>
+      </div>
+    );
+    const view = await render(pane(null));
+    const scroller = view.host.querySelector<HTMLElement>('[data-testid="scroller"]')!;
+    const initial = scroller.scrollTop;
+    await view.rerender(pane(receipt));
+    await expect.poll(() => view.host.querySelector('[data-testid="setting"]')!.textContent).toBe("true");
+    expect(Math.abs(scroller.scrollTop - initial)).toBeLessThanOrEqual(1);
+    expect(getComputedStyle(scroller).scrollSnapType).toContain("mandatory");
   });
 
   it("keeps a nested target below the receipt when an outer scrollport moves upward", async () => {

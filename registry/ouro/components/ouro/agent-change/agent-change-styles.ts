@@ -1,3 +1,5 @@
+import { devThrow } from "@/registry/ouro/lib/ouro/dev";
+
 export interface ScrollQueue {
   token: symbol;
   receipt: HTMLDivElement;
@@ -32,7 +34,8 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
   }
   const sharesScroller = receiptScroller.contains(queue.receipt);
   const receiptHeight = sharesScroller ? queue.receipt.offsetHeight : 0;
-  const fits = target.getBoundingClientRect().height + receiptHeight <= receiptScroller.clientHeight;
+  const bounds = target.getBoundingClientRect();
+  const fits = bounds.height + receiptHeight <= receiptScroller.clientHeight;
   // When both cannot fit, let the line scroll away rather than cover the setting's change.
   if (sharesScroller && !fits) queue.receipt.style.position = "static";
   else queue.receipt.style.removeProperty("position");
@@ -46,8 +49,33 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
   // Request breathing room around the highlighted row where the scrollport allows it.
   target.style.scrollMarginBlockStart = `max(${scrollMarginBlockStart}, ${(nested ? 0 : receiptSpace) + 8}px)`;
   target.style.scrollMarginBlockEnd = `max(${scrollMarginBlockEnd}, 8px)`;
-  const scroll = () => target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: queue.reduced ? "instant" : "smooth" });
+  const snapAxis = getComputedStyle(scroller).scrollSnapType.split(" ")[0];
+  let centerSnap = false;
+  if (snapAxis === "y" || snapAxis === "block" || snapAxis === "both") {
+    const top = scroller === document.documentElement ? 0 : scroller.getBoundingClientRect().top + scroller.clientTop;
+    const bottom = top + scroller.clientHeight;
+    const clearTop = sharesScroller && !nested && fits ? Math.max(top, queue.receipt.getBoundingClientRect().bottom) : top;
+    centerSnap = bounds.height + (nested ? 0 : receiptSpace) <= scroller.clientHeight && (bounds.top < clearTop || bounds.bottom > bottom);
+  }
+  const scroll = () => target.scrollIntoView({ block: centerSnap ? "center" : "nearest", inline: "nearest", behavior: queue.reduced ? "instant" : "smooth" });
   try {
+    if (centerSnap) {
+      // The highlight is removed with the receipt, so the app's snap rows stay unchanged.
+      const highlight = target.querySelector<HTMLElement>(':scope > [data-ouro-part="highlight"]');
+      if (highlight === null) {
+        devThrow(
+          "AgentChange",
+          "the changed setting has no highlight",
+          process.env.NODE_ENV !== "production"
+            ? "do not remove AgentChange's highlight from the DOM"
+            : // Stryker disable next-line StringLiteral: devThrow ignores its fix in production.
+              "",
+        );
+      }
+      highlight.style.scrollSnapAlign = "center none";
+      highlight.style.scrollMarginBlockStart = target.style.scrollMarginBlockStart;
+      highlight.style.scrollMarginBlockEnd = target.style.scrollMarginBlockEnd;
+    }
     if (nested) {
       receiptScroller.style.scrollPaddingBlockStart = `max(${padding === "auto" ? "0px" : padding}, ${receiptSpace}px)`;
       try {
