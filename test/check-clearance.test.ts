@@ -1677,6 +1677,28 @@ i</span>
     expect(findOverlaps({ currentOnly: true }).filter((issue) => /row-text.*button/.test(issue.element))).toEqual([]);
   });
 
+  it("recognizes a menu over later page content without hiding paint raised above it", () => {
+    const page = render(`
+      <div style="position:relative;isolation:isolate;width:180px;height:60px">
+        <div id="early-menu" role="menu" style="position:absolute;inset:0 auto auto 0;width:120px;height:40px;background:white">Menu words</div>
+        <p id="later-content" style="margin:0;width:120px;height:40px;background:gray">Page words</p>
+      </div>`);
+    const menu = page.querySelector<HTMLElement>("#early-menu")!;
+    const content = page.querySelector<HTMLElement>("#later-content")!;
+    const box = content.getBoundingClientRect();
+    const top = () => document.elementFromPoint(box.left + 5, box.top + 5);
+    const pair = ({ element }: { element: string }) => /early-menu.*later-content|later-content.*early-menu/.test(element);
+    expect(top()?.closest("#early-menu")).toBe(menu);
+    expect(findOverlaps({ currentOnly: true }).filter(pair)).toEqual([]);
+    expect(clearance().filter(pair)).toEqual([]);
+
+    content.style.position = "relative";
+    content.style.zIndex = "2";
+    expect(top()?.closest("#later-content")).toBe(content);
+    expect(findOverlaps({ currentOnly: true }).filter(pair)).not.toEqual([]);
+    expect(clearance().filter(pair)).not.toEqual([]);
+  });
+
   it("treats a tooltip as an overlay while still judging gaps inside it", () => {
     render(`
       <div style="display:flex;align-items:center">
