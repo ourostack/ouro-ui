@@ -3507,6 +3507,24 @@ i</span>
     }
   });
 
+  it("compares fixed and nonpainting elements without treating a retained scroll as a layout change", () => {
+    const page = render(`
+      <div style="display:none">Hidden</div>
+      <div id="fixed-on-scroll" style="position:fixed;top:8px;left:8px;width:40px;height:20px">Fixed</div>
+      <div style="height:3000px">Tall page</div>`);
+    rememberState();
+    try {
+      stateChanges(true);
+      window.scrollTo(0, 200);
+      expect(stateChanges({ relative: true }).layout).toBe(false);
+      stateChanges(true);
+      page.querySelector<HTMLElement>("#fixed-on-scroll")!.style.top = "20px";
+      expect(stateChanges({ relative: true }).layout).toBe(true);
+    } finally {
+      restoreState();
+    }
+  });
+
   it("discovers stable focus targets once rather than once per control", async () => {
     const targets = Array.from({ length: 12 }, (_, index) => ({ ref: String(index), element: String(index), row: false, focus: true }));
     let discoveries = 0;

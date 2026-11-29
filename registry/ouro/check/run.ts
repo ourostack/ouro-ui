@@ -1030,7 +1030,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     let found = 0;
     const profiling = process.env.OURO_CHECK_PROFILE === "site";
     let visits = 0;
-    if (profiling) await page.evaluate(() => { (window as unknown as { __ouroCheckTrace?: unknown[] }).__ouroCheckTrace = []; });
+    if (profiling) await page.evaluate(() => {
+      (window as unknown as { __ouroCheckTrace?: unknown[] }).__ouroCheckTrace = [];
+      (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile = {};
+    });
     const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     const restore = async (keepScroll = false) => {
       if (await page.evaluate(restoreState, keepScroll)) await frame();
@@ -1120,8 +1123,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         if (decisions.length) current.push(...await page.evaluate(findDecisionIssues, decisions));
         if (changes.added || changes.attributes || changes.stylesheets) current.push(...await page.evaluate(findOffThemeIssues, { maxIssues: 100000 }));
         if (profiling && (visits % 20 === 1 || (state === "hover" && context.length === 0 && visits < 140) || performance.now() - started > 3000)) {
-          const trace = await page.evaluate(() => (window as unknown as { __ouroCheckTrace?: unknown[] }).__ouroCheckTrace);
-          process.stderr.write(`SITE_INSPECT ${JSON.stringify({ visits, state, element: control.element, context, relative, ms: Math.round(performance.now() - started), changes, count: current.length, trace })}\n`);
+          const stats = await page.evaluate(() => {
+            const details = window as unknown as { __ouroCheckTrace?: unknown[]; __ouroCheckProfile?: Record<string, number> };
+            return { trace: details.__ouroCheckTrace, profile: details.__ouroCheckProfile };
+          });
+          process.stderr.write(`SITE_INSPECT ${JSON.stringify({ visits, state, element: control.element, context, relative, ms: Math.round(performance.now() - started), changes, count: current.length, ...stats })}\n`);
         }
         if (!current.length) return changes;
         try {
