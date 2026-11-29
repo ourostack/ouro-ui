@@ -1,12 +1,13 @@
-import { writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { chromium, webkit } from "playwright";
 import { pressTab } from "../registry/ouro/e2e/ouro/story.ts";
 
 const results = [];
 const variants = [
   { maxHeight: 144, activePadding: 24, idlePadding: 4 },
-  { maxHeight: 160, activePadding: 48, idlePadding: 20 },
+  { maxHeight: 176, activePadding: 24, idlePadding: 4 },
 ];
+await mkdir(".tmp/agent-change-geometry-captures", { recursive: true });
 
 async function geometry(scroller) {
   return scroller.evaluate(async (element) => {
@@ -51,7 +52,7 @@ async function geometry(scroller) {
 for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]) {
   const browser = await browserType.launch({ headless: true });
   try {
-    for (const [width, height] of [[320, 568], [375, 667], [390, 500], [390, 844], [414, 896], [768, 1024], [1280, 800]]) {
+    for (const [width, height] of [[320, 500], [320, 568], [330, 568], [340, 568], [350, 568], [360, 640], [375, 667], [390, 844]]) {
       const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 640, ignoreHTTPSErrors: true });
       try {
         for (const { maxHeight, activePadding, idlePadding } of variants) {
@@ -76,6 +77,9 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
             });
             const scroller = demo.getByRole("region", { name: "Settings options" });
             const after = await geometry(scroller);
+            if (engine === "chromium" && height === 568 && [320, 340, 350].includes(width)) {
+              await demo.getByRole("region", { name: "Agent settings" }).screenshot({ path: `.tmp/agent-change-geometry-captures/${width}-${maxHeight}-active.png` });
+            }
             const dismiss = demo.getByRole("button", { name: "Dismiss" });
             for (let count = 0; count < 12 && !(await dismiss.evaluate((element) => document.activeElement === element)); count++) {
               await pressTab(page);
@@ -85,6 +89,9 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
             await demo.getByRole("button", { name: "Undo" }).click();
             await setting.and(page.locator('[aria-checked="false"]')).waitFor();
             const undo = await geometry(scroller);
+            if (engine === "chromium" && height === 568 && [320, 340, 350].includes(width)) {
+              await demo.getByRole("region", { name: "Agent settings" }).screenshot({ path: `.tmp/agent-change-geometry-captures/${width}-${maxHeight}-undo.png` });
+            }
             const settingFocused = await setting.evaluate((element) => document.activeElement === element);
             const clear = (state) => state.targetVisible
               && (!state.receipt || (state.receipt.top >= 0 && state.receipt.bottom <= state.height))
