@@ -210,13 +210,17 @@ jobs:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
+      - run: pnpm site:build
       - run: pnpm exec vite build --config .tmp/agent-change-fixture/vite.config.ts
       - run: |
           pnpm exec vite preview --config .tmp/agent-change-fixture/vite.config.ts --host 127.0.0.1 --port 46175 >.tmp/agent-change-geometry-server.log 2>&1 &
           server=$!
-          trap 'kill "$server"' EXIT
+          node site/scripts/serve-pages.mjs 46174 >.tmp/agent-change-geometry-site.log 2>&1 &
+          site=$!
+          trap 'kill "$server" "$site"' EXIT
           for attempt in $(seq 1 60); do curl -fsS http://127.0.0.1:46175/ >/dev/null 2>&1 && break; sleep 1; done
-          node .tmp/agent-change-geometry.mjs
+          for attempt in $(seq 1 60); do curl -kfsS https://127.0.0.1:46174/docs/agent-change/ >/dev/null 2>&1 && break; sleep 1; done
+          node .tmp/agent-change-dismiss-geometry.mjs
   focused-tests:
     if: ${{ inputs.focused }}
     runs-on: ubuntu-24.04
