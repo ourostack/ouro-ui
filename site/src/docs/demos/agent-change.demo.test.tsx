@@ -1,6 +1,7 @@
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { findDesignIssues } from "@/registry/ouro/check/design-check";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import AgentChangeDemo from "./agent-change.demo";
 
@@ -83,6 +84,34 @@ it("keeps the setting description on one line when the phone pane has room", asy
       return [{ text: row.textContent, top: bounds.top - viewport.top, bottom: bounds.bottom - viewport.bottom }];
     });
   }).toEqual([]);
+});
+
+it.each(["light", "dark"] as const)("makes the demo's scrolling edge visible in %s", async (scheme) => {
+  size = { width: innerWidth, height: innerHeight };
+  await page.viewport(390, 844);
+  host = document.createElement("div");
+  host.style.width = "300px";
+  if (scheme === "dark") host.className = "dark";
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<AgentChangeDemo />));
+  await userEvent.click(page.getByRole("button", { name: "Replay change" }));
+  await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
+
+  const scroller = host.querySelector<HTMLElement>('[aria-label="Settings options"]')!;
+  const row = scroller.querySelector<HTMLElement>('[data-ouro="switch"]')!;
+  scroller.style.scrollSnapType = "none";
+  scroller.scrollTop += row.getBoundingClientRect().top - scroller.getBoundingClientRect().top + row.offsetHeight / 2;
+  await act(async () => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  });
+  const bounds = row.getBoundingClientRect();
+  const top = scroller.getBoundingClientRect().top;
+  expect(bounds.top).toBeLessThan(top);
+  expect(bounds.bottom).toBeGreaterThan(top);
+  const issues = findDesignIssues({}).filter((issue) =>
+    issue.rule === "cut-off-edge" && scroller.matches(`[data-ouro-check-ref~="${issue.ref}"]`));
+  expect(issues).toEqual([]);
 });
 
 it("keeps the request, pane controls, and changed row visible in a short viewport", async () => {
