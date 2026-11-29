@@ -258,7 +258,7 @@ const stacked = {
 // control in the row sits above it (`raiseControlsClass`), as in Card and Table.
 // A linked row is a full touch target on a coarse pointer, at either size.
 const linkRoot =
-  "press cursor-pointer outline-ring -outline-offset-2 has-[[data-item-link]:focus-visible]:outline-2 has-[[data-item-link]:focus-visible]:outline-solid " +
+  "press cursor-pointer px-2 outline-ring -outline-offset-2 has-[[data-item-link]:focus-visible]:outline-2 has-[[data-item-link]:focus-visible]:outline-solid " +
   "pointer-coarse:min-h-ouro-11";
 // A row a person chooses (onSelect, or href with selected): its own padding and corners, so the selected colour has room
 // in a group that strips them, and the selected colour when it is the one shown. Its description mixes 20% toward the
@@ -471,11 +471,11 @@ export function Item(props: ItemProps): JSX.Element {
         columns[hasMedia][hasTrailing ? "actions" : "none"],
         lifted?.root[hasTrailing ? "actions" : "none"],
         stackLayouts.map((layout) => layout.root),
+        interactive && linkRoot,
         variants[variant],
         sizes[size],
-        interactive && linkRoot,
         interactive && raiseControlsClass,
-        variant === "plain" && (choosable ? choosableRoot : linked && "px-2"),
+        choosable && variant === "plain" && choosableRoot,
         choosable && selected && selectedRoot,
         reveal && "group/item",
         className,
