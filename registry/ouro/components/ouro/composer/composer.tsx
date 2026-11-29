@@ -663,7 +663,8 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
     const root = rootRef.current!;
     const caret = (end: boolean) => {
       const selection = getSelection()!;
-      const at = (node: Node | null, offset: number) => readBox(root, node && root.contains(node) ? node : null, offset).at;
+      // A point outside the box is never met in its walk, so it reads as the end, as a textarea's caret does when it has none.
+      const at = (node: Node | null, offset: number) => readBox(root, node, offset).at;
       const [anchor, focus] = [at(selection.anchorNode, selection.anchorOffset), at(selection.focusNode, selection.focusOffset)];
       return end ? Math.max(anchor, focus) : Math.min(anchor, focus);
     };
@@ -710,6 +711,7 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
   };
   const insertPlain = (text: string) => {
     if (document.activeElement !== rootRef.current) focusEnd();
+    // Stryker disable next-line BooleanLiteral: insertText shows no interface, so the browser ignores showUI either way.
     document.execCommand("insertText", false, text);
   };
   useImperativeHandle(handleRef, () => ({

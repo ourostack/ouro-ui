@@ -1016,6 +1016,7 @@ function RichEditor({ value, onValueChange, disabled, readOnly, onKeyDown, enter
     );
     if (focused) {
       const [from, to] = [textOffsetOf(editor, copy(), before.start), textOffsetOf(editor, copy(), before.end)];
+      // Stryker disable next-line ObjectLiteral: a selection that waits a microtask is in place before the person's next key or a test's next read.
       editor.update(() => $selectText(from, to), { discrete: true });
     }
     // Words typed in the box before the editor bound, which the box has reported already unless the app's value is behind.
