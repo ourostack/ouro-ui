@@ -158,7 +158,7 @@ test("shares focused controls beneath a painted hover between a root's partition
       prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
       point: async () => ({ x: 0, y: 0 }),
       hover: async () => {},
-      inspect: async (target, state, context, _relative, _fast, judge = true, _discoverBefore, observePaint) => {
+      inspect: async (target, state, context, _relative, _fast, judge = true, _discoverBefore, observePaint = false) => {
         if (judge && context.length) judged.push(`${context[0]}:${state}:${target.ref}`);
         return { layout: false, paint: (judge || observePaint) && target.row && state === "hover", ring: false, reach: false, added: false,
           revealed: false, attributes: false, stylesheets: false };

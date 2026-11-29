@@ -2989,7 +2989,7 @@ i</span>
         prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
         point: async () => ({ x: 0, y: 0 }),
         hover: async () => {},
-        inspect: async (target, state, context, _relative, _fast, judge = true, _discoverBefore, observePaint) => {
+        inspect: async (target, state, context, _relative, _fast, judge = true, _discoverBefore, observePaint = false) => {
           if (judge) judged.push(`${state}:${target.ref}:${context.join()}`);
           return { layout: false, paint: (judge || observePaint) && target.ref === row.ref && state === "hover",
             ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
@@ -3277,7 +3277,7 @@ i</span>
         prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
         point: async () => ({ x: 0, y: 0 }),
         hover: async () => {},
-        inspect: async (target, state, context, _relative, _fast, judge = true, _discoverBefore, observePaint) => {
+        inspect: async (target, state, context, _relative, _fast, judge = true, _discoverBefore, observePaint = false) => {
           if (judge) judged.push(`${state}:${target.ref}:${context.join()}`);
           return {
             layout: false, paint: (judge || observePaint) && target.ref === "row" && state === "hover",
