@@ -122,7 +122,8 @@ export function ThreadLayout(props: ThreadLayoutProps): JSX.Element {
         tabIndex={-1}
         data-ouro-thread-layout-conversation=""
         className={cn(
-          "min-w-0 flex-1 outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid",
+          "relative isolate min-w-0 flex-1 outline-none",
+          "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:content-[''] after:outline-ring after:-outline-offset-2 focus-visible:after:outline-2 focus-visible:after:outline-solid",
           open && "@max-lg:hidden @lg:bg-background",
         )}
         onFocus={remember}
