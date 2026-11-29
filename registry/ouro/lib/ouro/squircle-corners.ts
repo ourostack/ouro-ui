@@ -67,6 +67,11 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         if (decl.value?.includes("squircle-stroke()")) decl.value = decl.value.replaceAll("squircle-stroke()", strokePath());
       });
       const selectors = new Set<string>();
+      let sheetHasRound = false;
+      root.walkRules((rule) => {
+        if (skipped(rule) || sheetHasRound) return;
+        sheetHasRound = cornersOf(rule, false).concat(cornersOf(rule, true)).some((c) => c !== null && isRound(c.value, rule));
+      });
       type Declaration = { prop: string; value: string; important?: boolean };
       type Group = { key: string; declarations: Declaration[]; shapes: Declaration[]; selectors: string[]; last: Node };
       const groups = new Map<Node, Group[]>();
@@ -74,7 +79,9 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         if (skipped(rule)) return;
         const logical = (rule.nodes ?? []).some((node) => node.type === "decl" && node.prop && Array.isArray(LONGHANDS[node.prop]));
         let included = false;
-        for (const direction of logical ? ["ltr", "rtl"] as const : [undefined]) {
+        const ltr = logical ? cornersOf(rule, false) : [];
+        const twinned = logical && JSON.stringify(ltr) !== JSON.stringify(cornersOf(rule, true));
+        for (const direction of twinned ? ["ltr", "rtl"] as const : [undefined]) {
           const corners = cornersOf(rule, direction === "rtl");
           if (corners.every((c) => c === null)) continue;
           const squircle = corners.some((c) => c !== null && !isRound(c.value, rule));
@@ -93,7 +100,8 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
             if (c === null) return null;
             const round = isRound(c.value, rule);
             declarations.push({ prop: `--sq-${KEYS[i]}`, value: uniform ? "var(--ouro-fallback-r)" : round ? "0px" : c.value, important: c.important });
-            shapes.push({ prop: `--sq-s-${KEYS[i]}`, value: round ? "round" : "squircle", important: c.important });
+            // an unset shape is squircle (its @property initial value), so a sheet with no round corner writes none
+            if (sheetHasRound) shapes.push({ prop: `--sq-s-${KEYS[i]}`, value: round ? "round" : "squircle", important: c.important });
             return { value: round ? c.value : `calc(${uniform ? "var(--ouro-fallback-r)" : c.value} * ${ENCLOSING_CIRCLE})`, important: c.important };
           });
           if (!logical) {

@@ -312,7 +312,7 @@ export function Tabs(props: TabsProps): JSX.Element {
                   >
                     <span data-slot="tabs-face" className={tabFaceClass}>{item.label}</span>
                     {here && (
-                      <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-ouro-md">
+                      <span aria-hidden="true" data-slot="tabs-indicator-clip" className="pointer-events-none absolute inset-0 overflow-hidden rounded-ouro-md">
                         <span aria-hidden="true" data-slot="tabs-indicator" data-ouro-tabs-indicator="" data-orientation={shown} className={linkIndicatorClass} />
                       </span>
                     )}

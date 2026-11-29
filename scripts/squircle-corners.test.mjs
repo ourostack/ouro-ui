@@ -424,3 +424,10 @@ test("squircleCornersDedupe: a CSS file with no squircle-corners layer, and a no
   assert.equal(bundle["plain.css"].source, ".x{color:red}");
   assert.equal(bundle["app.js"].source, "console.log(1)");
 });
+
+test("squircle corners: a sheet with no round corner writes no shape variables", async () => {
+  const plain = await run(`.a { border-radius: 20px; }`);
+  assert.ok(!/--sq-s-(tl|tr|br|bl):/.test(plain), "no shape variable is written");
+  const mixed = await run(`.a { border-radius: 20px; } .b { border-radius: 50%; }`);
+  assert.match(mixed, /--sq-s-tl:/, "a sheet with a round corner still writes them");
+});
