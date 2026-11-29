@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Lightbox } from "@/registry/ouro/components/ouro/lightbox/lightbox";
 import { Attachment } from "@/registry/ouro/components/ouro/message/attachment";
 import { Message, type MessageAction } from "@/registry/ouro/components/ouro/message/message";
@@ -308,6 +308,67 @@ export const ReadingWidth: Story = {
     </div>
   ),
 };
+
+/** Today's date at a local hour and minute, moved by whole days. */
+function onDay(days: number, hour: number, minute: number): Date {
+  const date = new Date();
+  date.setHours(hour, minute, 0, 0);
+  date.setDate(date.getDate() + days);
+  return date;
+}
+
+const dated = [
+  { day: -1, hour: 21, minute: 12, role: "user", text: "Is the starter ready to bake with tomorrow?" },
+  { day: -1, hour: 21, minute: 13, role: "assistant", text: "If it doubled since this afternoon, yes. Feed it once more before bed." },
+  { day: 0, hour: 7, minute: 58, role: "user", text: "It doubled overnight." },
+  { day: 0, hour: 7, minute: 59, role: "user", text: "Mix the dough now?" },
+  { day: 0, hour: 8, minute: 0, role: "assistant", text: "Yes: flour, water and starter first, salt after half an hour." },
+  { day: 0, hour: 8, minute: 41, role: "user", text: "Salt's in. The dough feels slack." },
+  { day: 0, hour: 8, minute: 42, role: "assistant", text: "Give it a set of folds every 30 minutes. It firms up as it goes." },
+] as const;
+
+/**
+ * Time dividers: a centred day and time before the first message, before each day's first, and
+ * before one that comes after 15 quiet minutes, read from each message's `dateTime`.
+ */
+export const TimeDividers: Story = {
+  args: { label: "Conversation with Ouro", children: null },
+  render: function Render() {
+    // The times are the reader's clock and time zone, which a server render doesn't have: it draws an empty box of the
+    // list's height, and the browser draws the conversation once it has hydrated, so the two never disagree.
+    const hydrated = useSyncExternalStore(
+      subscribeNever,
+      () => true,
+      () => false,
+    );
+    return hydrated ? <DatedConversation /> : <div style={{ height: 520 }} />;
+  },
+};
+
+const subscribeNever = () => () => {};
+
+function DatedConversation() {
+  const messages = useMemo(() => dated.map((item) => ({ ...item, date: onDay(item.day, item.hour, item.minute) })), []);
+  return (
+    <Surface>
+      <MessageList label="Conversation with Ouro" style={{ height: 520 }}>
+        {messages.map((item, index) => (
+          <Message
+            key={index}
+            variant="chat"
+            role={item.role}
+            name={item.role === "user" ? "Ana Lind" : "Ouro"}
+            time={item.date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+            dateTime={item.date.toISOString()}
+            continued={index > 0 && messages[index - 1]!.role === item.role}
+          >
+            {item.text}
+          </Message>
+        ))}
+      </MessageList>
+    </Surface>
+  );
+}
 
 /**
  * Opened at a message found by search, with `initialAnchor`: the list starts with that message in
