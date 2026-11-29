@@ -1,0 +1,5 @@
+# Changes in this release
+
+- Ouro check [distinguishes matching rounded descendant shadows from square paint](test/check-corners-in-page.test.ts "verify:testExists(test/check-corners-in-page.test.ts::separates a fallback glass shadow from square paint: %s, %s)") while [retaining square children beside full-size and smaller shadow layers](test/check-corners-in-page.test.ts "verify:testExists(test/check-corners-in-page.test.ts::finds a square child beside %s)").
+- Fixed: [MessageList draws the visible rows first after a scroll leaves the drawn window](registry/ouro/components/ouro/message/message-list.far-jump.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message-list.far-jump.test.tsx::draws the view before the overscan after a jump past every drawn row)").
+- Fixed: [MessageList avoids redundant observer commits while drawing older rows](registry/ouro/components/ouro/message/message-list.windowing.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > does not commit unchanged observer state after an older-row chunk)").
