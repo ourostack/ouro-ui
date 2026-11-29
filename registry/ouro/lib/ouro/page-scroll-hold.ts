@@ -35,13 +35,14 @@ let pressedBy: Event | undefined;
 let clicked: { trigger: HTMLElement; view: Window } | undefined;
 /** The page's own inline `scroll-behavior` while the hold has made its scrolls instant, else null. */
 let behavior: string | null = null;
-/** Each page whose wheel and touch listeners are in, and what they do now: free the page while a hold listens there. */
+/** The pages whose wheel and touch listeners are in, with the hold's `free` while a hold listens there. */
 const scrolling = new WeakMap<Document, (() => void) | undefined>();
 
 /**
  * Puts a page's wheel and touch listeners in once, for good, before any press: WebKit rebuilds a page's event
  * regions when its first touch listener goes in, which inside a press makes the popup's first frame late.
- * Passive, they cost a scroll nothing, and do nothing while no hold listens.
+ * A wheel on a page frees the hold that listens there, and leaves a hold on another page alone.
+ * @claim "A wheel on a page frees the hold that listens there, and leaves a hold on another page alone" registry/ouro/lib/ouro/page-scroll-hold.test.ts verify:testExists(registry/ouro/lib/ouro/page-scroll-hold.test.ts::holdPageScroll > frees a page at the wheel only while a hold listens to that page: a wheel on a page held before frees no other)
  */
 function watch(document: Document) {
   if (scrolling.has(document)) return;
