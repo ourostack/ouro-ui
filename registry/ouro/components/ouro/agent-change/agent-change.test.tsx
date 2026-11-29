@@ -8,6 +8,7 @@ import { AgentChangeTarget } from "@/registry/ouro/components/ouro/agent-change/
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Slider } from "@/registry/ouro/components/ouro/slider/slider";
 import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
+import { completeScrollTarget, type ScrollQueue } from "@/registry/ouro/lib/ouro/agent-change-queue";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
@@ -506,6 +507,33 @@ describe("AgentChange", () => {
     await act(() => observers[1]!.reveal());
     await expect.poll(() => view.host.querySelector('[data-testid="two"]')!.textContent).toBe("loud");
     expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores completion for an older receipt or a different queued setting", () => {
+    const first = document.createElement("div");
+    const second = document.createElement("div");
+    const token = Symbol("receipt");
+    const startSecond = vi.fn();
+    const queue: ScrollQueue = {
+      token,
+      receipt: document.createElement("div"),
+      pending: new Map([[first, vi.fn()], [second, startSecond]]),
+      scrolled: new Set([first, second]),
+      completed: new Set(),
+      current: first,
+      reduced: false,
+      finish: vi.fn(),
+    };
+    completeScrollTarget(queue, first, Symbol("older receipt"));
+    completeScrollTarget(queue, second, token);
+    expect(queue.current).toBe(first);
+    expect(queue.pending.size).toBe(2);
+    expect(queue.completed.size).toBe(0);
+    expect(startSecond).not.toHaveBeenCalled();
+    completeScrollTarget(queue, first, token);
+    expect(queue.current).toBe(second);
+    expect(queue.completed.has(first)).toBe(true);
+    expect(startSecond).toHaveBeenCalledOnce();
   });
 
   it("waits for the first highlight to finish before scrolling the next changed setting", async () => {
