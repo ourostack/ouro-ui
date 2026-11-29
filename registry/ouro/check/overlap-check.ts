@@ -223,6 +223,10 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       const block = blockOf(parent);
       // A glyph box is taller than its line when the line height is tight; only the line itself counts.
       const style = getComputedStyle(parent);
+      const fill = style.getPropertyValue("-webkit-text-fill-color") || style.color;
+      const transparent = fill === "transparent" || /(?:,\s*|\/\s*)0(?:\.0+)?\s*\)$/.test(fill);
+      if (clearance && transparent && style.textShadow === "none" && style.textDecorationLine === "none" &&
+        parseFloat(style.getPropertyValue("-webkit-text-stroke-width")) === 0) continue;
       const line = parseFloat(style.lineHeight);
       const scale = parent instanceof HTMLElement && parent.offsetHeight > 0 ? parent.getBoundingClientRect().height / parent.offsetHeight : 1;
       let ink: { ascent: number; top: number; bottom: number } | undefined;
@@ -526,10 +530,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         const box = item.block.getBoundingClientRect();
         const outerClip = clipOf(item.block.parentElement ?? item.block);
         if (item.el.closest("[inert]") && (box.right <= outerClip.left || box.left >= outerClip.right || box.bottom <= outerClip.top || box.top >= outerClip.bottom)) continue;
-        const across = /auto|scroll/.test(style.overflowX) && item.block.scrollWidth > item.block.clientWidth ? 0 : Math.max(box.left - item.raw.left, item.raw.right - box.right);
-        const down = /auto|scroll/.test(style.overflowY) && item.block.scrollHeight > item.block.clientHeight ? 0 : Math.max(box.top - item.raw.top, item.raw.bottom - box.bottom);
-        const spill = Math.max(across, down);
         let intentional = false;
+        let allowedClip = false;
         const remaining = { ...item.raw };
         let clippedX = 0;
         let clippedY = 0;
@@ -549,10 +551,15 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             remaining.bottom = Math.min(remaining.bottom, box.bottom);
           }
           intentional ||= s.textOverflow === "ellipsis" || !["", "none"].includes(s.getPropertyValue("-webkit-line-clamp"));
+          allowedClip ||= reasonOf(node, "data-ouro-allow").split(/\s+/).includes("clipped-text") && Boolean(reasonOf(node, "data-ouro-allow-why"));
         }
+        const ink = allowedClip ? item.rect : item.raw;
+        const across = /auto|scroll/.test(style.overflowX) && item.block.scrollWidth > item.block.clientWidth ? 0 : Math.max(box.left - ink.left, ink.right - box.right);
+        const down = /auto|scroll/.test(style.overflowY) && item.block.scrollHeight > item.block.clientHeight ? 0 : Math.max(box.top - ink.top, ink.bottom - box.bottom);
+        const spill = Math.max(across, down);
         const clipped = Math.max(clippedX, clippedY);
-        if (!intentional && clipped > 1) addClearance(item.el, null, "clip", `text is clipped by ${Math.round(clipped * 10) / 10}px; increase its clipping box or fit the text`);
-        else if (!intentional && spill > 1) addClearance(item.el, null, "spill", `text paints ${Math.round(spill * 10) / 10}px outside its box; increase the box or fit the text`);
+        if (!intentional && !allowedClip && clipped > 1) addClearance(item.el, null, "clip", `text is clipped by ${Math.round(clipped * 10) / 10}px; increase its clipping box or fit the text`);
+        else if (!intentional && ink.right > ink.left && ink.bottom > ink.top && spill > 1) addClearance(item.el, null, "spill", `text paints ${Math.round(spill * 10) / 10}px outside its box; increase the box or fit the text`);
       }
       const groups = '[role=tablist], [data-ouro="toggle-group"], [data-ouro="button-group"], [data-ouro="segmented-control"], [data-ouro="tabs"], [data-ouro="pagination"], [data-ouro="otp-field"], [data-ouro="avatar-group"], [data-ouro="avatar"][data-shape="group"]';
       if (!focusOnly) for (let i = 0; i < items.length; i++) {
@@ -582,11 +589,9 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           if (gap >= minimum) continue;
           if ((a.kind === "surface" && b.kind !== "surface" && behind(a.el, b.el)) ||
             (b.kind === "surface" && a.kind !== "surface" && behind(b.el, a.el))) continue;
-          const image = a.kind === "image" ? a : b.kind === "image" ? b : null;
-          const other = image === a ? b : a;
           if ((a.kind === "image" && insideSvgHole(a, b.rect, minimum)) ||
             (b.kind === "image" && insideSvgHole(b, a.rect, minimum))) continue;
-          if (image && other.kind !== "image" && backed(other, image)) continue;
+          if ((a.kind === "image" && backed(b, a)) || (b.kind === "image" && backed(a, b))) continue;
           if ((decorativePicture(a) && !inFront(a.el, b.el) && backed(b, a, true)) ||
             (decorativePicture(b) && !inFront(b.el, a.el) && backed(a, b, true))) continue;
           if (a.kind === "image" && b.kind === "image") {

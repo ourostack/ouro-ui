@@ -97,15 +97,34 @@ describe("Ouro check clearance", () => {
   it("ignores transparent text but still checks a visible text shadow", () => {
     render(`
       <div style="position:relative;width:200px;height:80px">
-        <span id="transparent-emoji" style="position:absolute;left:0;top:0;color:transparent;font:20px sans-serif">🚀</span>
-        <div id="emoji-picture" style="position:absolute;left:0;top:0;width:24px;height:24px;background:gray"></div>
+        <span id="transparent-ink" style="position:absolute;left:0;top:0;-webkit-text-fill-color:transparent;font:20px sans-serif">Hidden</span>
+        <div id="transparent-neighbor" style="position:absolute;left:0;top:0;width:24px;height:24px;background:gray"></div>
         <span id="shadowed-ink" style="position:absolute;left:0;top:40px;color:transparent;text-shadow:0 0 black;font:20px sans-serif">Text</span>
         <div id="shadow-neighbor" style="position:absolute;left:0;top:40px;width:40px;height:24px;background:gray"></div>
       </div>`);
     const issues = clearance();
-    expect(issues.filter(({ element }) => /transparent-emoji/.test(element))).toEqual([]);
+    expect(issues.filter(({ element }) => /transparent-ink/.test(element))).toEqual([]);
     expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/shadowed-ink.*shadow-neighbor/), detail: expect.stringMatching(/overlaps/) }),
+    ]));
+  });
+
+  it("reuses a reasoned clipped-text allowance without hiding ink that escapes its own box", () => {
+    render(`
+      <div data-ouro-allow="clipped-text" data-ouro-allow-why="A collapsed window hides older lines">
+        <div style="width:40px;overflow:hidden">
+          <span id="allowed-cut" style="display:block;width:240px;white-space:nowrap;font:12px monospace">A deliberately clipped line</span>
+        </div>
+        <span id="still-spills" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>
+      </div>
+      <div data-ouro-allow="clipped-text" style="width:40px;overflow:hidden">
+        <span id="unreasoned-cut" style="display:block;width:240px;white-space:nowrap;font:12px monospace">An accidentally clipped line</span>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter(({ element }) => /allowed-cut/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/still-spills/), detail: expect.stringMatching(/outside/) }),
+      expect.objectContaining({ element: expect.stringMatching(/unreasoned-cut/), detail: expect.stringMatching(/clipped/) }),
     ]));
   });
 
