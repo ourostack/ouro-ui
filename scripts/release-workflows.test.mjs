@@ -198,7 +198,7 @@ test("a release commit that changes a workflow file pushes nothing", () => {
   assert.equal(branchPushed(f), false);
 });
 
-test("a release of a commit whose workflows main has moved past pushes nothing and ends superseded, not red", () => {
+test("a release of a commit whose workflows main has moved past pushes nothing", () => {
   const f = fixture({ mainWorkflowsMoved: true });
   const result = runPush(f);
   assert.equal(result.status, 0, result.stdout + result.stderr);
