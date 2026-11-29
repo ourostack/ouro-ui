@@ -200,8 +200,6 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     const sx = html.offsetWidth ? rect.width / html.offsetWidth : 1;
     const sy = html.offsetHeight ? rect.height / html.offsetHeight : 1;
     const length = (value: string, dimension: number, scale: number) => value.endsWith("%") ? (parseFloat(value) / 100) * dimension : (parseFloat(value) || 0) * scale;
-    const shadowOnly = paintedShadow(s) && !paintedFill(el, s) && !paintedOutline(s) &&
-      !(["Top", "Right", "Bottom", "Left"] as const).some((side) => paintedSide(s, side)) && !el.matches("img, video, canvas");
     const corners = names.map(({ name, key, property, shape }) => {
       const token = `--sq-${key}`;
       let fallback = s.getPropertyValue(token).trim();
