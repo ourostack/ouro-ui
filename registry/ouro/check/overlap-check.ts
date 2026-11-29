@@ -662,8 +662,13 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     };
     return !positioned(a) && positioned(b);
   };
-  const inFront = (a: Element, b: Element) => behind(b, a) ||
-    (!behind(a, b) && Boolean(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const inFront = (a: Element, b: Element) => {
+    if (behind(b, a)) return true;
+    if (behind(a, b)) return false;
+    if (behindPositioned(b, a)) return true;
+    if (behindPositioned(a, b)) return false;
+    return Boolean(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING);
+  };
   const floatingSibling = (foreground: Element, background: Element) => {
     const control = foreground.closest('button, a[href], [role="button"]');
     if (!control || control.parentElement !== background.parentElement ||
