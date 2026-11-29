@@ -9,11 +9,11 @@ import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 const roots: Root[] = [];
 const hosts: HTMLElement[] = [];
 
-function list(prefix: string, onMount?: (id: number) => void, height = 400) {
+function list(prefix: string, onMount?: (id: number) => void, height = 400, timed = false) {
   return (
     <MessageList label="Conversation" conversation={prefix} estimatedItemHeight={40} style={{ height, width: 360 }}>
       {Array.from({ length: 300 }, (_, id) => (
-        <Message key={`${prefix}${id}`} id={`${prefix}${id}`} ref={(node) => { if (node) onMount?.(id); }} role="assistant" name="Ouro" style={{ height: 40, boxSizing: "border-box" }}>
+        <Message key={`${prefix}${id}`} id={`${prefix}${id}`} ref={(node) => { if (node) onMount?.(id); }} role="assistant" name="Ouro" dateTime={timed ? new Date(Date.UTC(2026, 0, 1, id)).toISOString() : undefined} style={{ height: 40, boxSizing: "border-box" }}>
           {`Message ${id}`}
         </Message>
       ))}
@@ -27,13 +27,13 @@ afterEach(async () => {
   for (const host of hosts.splice(0)) host.remove();
 });
 
-async function open(onMount?: (id: number) => void, height = 400) {
+async function open(onMount?: (id: number) => void, height = 400, timed = false) {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
-  await act(async () => root.render(list("m", onMount, height)));
+  await act(async () => root.render(list("m", onMount, height, timed)));
   const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
   let last = "";
   await expect.poll(async () => {
@@ -70,6 +70,29 @@ it("draws the view before the overscan after a jump past every drawn row", async
   flushSync(() => frames.step());
   expect(outsideView(scroller).length).toBe(0);
   await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(0);
+  frames.release();
+});
+
+it("keeps time dividers with the visible rows after a far jump", async () => {
+  const scroller = await open(undefined, 400, true);
+  const frames = holdFrames();
+  const outside = () => {
+    const view = scroller.getBoundingClientRect();
+    return [...scroller.querySelectorAll<HTMLElement>("[data-ouro=message]")]
+      .filter((message) => message.id !== "m299")
+      .filter((message) => {
+        const divider = message.previousElementSibling;
+        expect(divider?.getAttribute("data-slot")).toBe("message-list-divider");
+        const top = divider!.getBoundingClientRect().top;
+        return message.getBoundingClientRect().bottom <= view.top || top >= view.bottom;
+      });
+  };
+  flushSync(() => jump(scroller, scroller.scrollTop - 4000));
+  expect(scroller.querySelectorAll("[data-ouro=message]").length).toBeGreaterThan(1);
+  expect(outside()).toHaveLength(0);
+  flushSync(() => frames.step());
+  expect(outside()).toHaveLength(0);
+  await expect.poll(() => outside().length).toBeGreaterThan(0);
   frames.release();
 });
 
