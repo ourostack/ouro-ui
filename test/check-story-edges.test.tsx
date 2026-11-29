@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, server } from "vitest/browser";
+import { findOverlaps } from "@/registry/ouro/check/overlap-check";
+import { releaseStateFindings } from "@/registry/ouro/check/state-check";
 import { knownFindings, knownFor } from "./check-known.ts";
 import { checkStory, stopStoryCheck } from "./check-story.ts";
 import { sweepStoryCheck } from "./check-sweep.ts";
 import { parkPointer, storyScanTimeout } from "./story-axe.ts";
-import { cleanupStories, setScheme, stories } from "./stories.tsx";
+import { cleanupStories, renderStoryPage, setScheme, settle, stories } from "./stories.tsx";
 import { applyThemeFixture } from "./theme-fixtures.ts";
 
 beforeEach(async () => {
@@ -131,6 +133,34 @@ describe("stories pass Ouro check's rules", () => {
   it("keeps pane and cut-off edges out of the known findings", () => {
     expect(knownFindings.filter(({ rule }) => rule === "pane-edge" || rule === "cut-off-edge")).toEqual([]);
   });
+
+  it("keeps clipped presence marks separate from avatar surfaces while scrolling", async () => {
+    await page.viewport(390, 844);
+    const entry = stories.find(({ id }) => id === "Avatar/Presence")!;
+    const host = await renderStoryPage(entry.Story);
+    host.parentElement!.style.padding = "1rem";
+    await settle();
+    const avatars = [...host.querySelectorAll<HTMLElement>('[data-ouro="avatar"][aria-label="Mona Wells, Away"]')];
+    expect(avatars.length).toBeGreaterThan(0);
+    for (const avatar of avatars) {
+      avatar.scrollIntoView({ block: "nearest" });
+      const findings = findOverlaps({ clearance: true, currentOnly: true })
+        .filter(({ element }) => element.includes("svg.block.size-full") && element.includes("span.absolute.inset-0"));
+      const details = findings.map(({ ref, detail }) => ({
+        detail,
+        owners: [...document.querySelectorAll(`[data-ouro-check-ref~="${ref}"]`)].map((node) => {
+          const owner = node.closest('[data-ouro="avatar"]');
+          return {
+            label: owner?.getAttribute("aria-label"),
+            size: owner?.getBoundingClientRect().width,
+            clip: getComputedStyle(owner?.querySelector("[data-ouro-avatar-surface]") ?? node).clipPath,
+          };
+        }),
+      }));
+      releaseStateFindings(findings.map(({ ref }) => ref));
+      expect(details).toEqual([]);
+    }
+  }, storyScanTimeout);
 
   it.each(["Message/Posts", "Message/Thread", "ThreadLayout/Default", "MessageList/WithFloatingComposer", "ThreadRail/Playground"])(
     "%s keeps its edges clear under a stock theme at desktop widths",
