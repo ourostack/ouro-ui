@@ -111,22 +111,27 @@ export const Cards: Story = {
   ),
 };
 
-function LongScrollerList({ shimmer }: { shimmer: boolean }): JSX.Element {
+/** The 131 rows that carry a placeholder, in order; `half` keeps every other one, so two stories share them with the scroller's layout unchanged. */
+function LongScrollerList({ shimmer, half }: { shimmer: boolean; half?: 0 | 1 }): JSX.Element {
+  let seen = -1;
   return (
     <div aria-label="Long scroller" role="region" style={{ height: 800, width: "100%", maxWidth: 1000, overflowY: "auto", border: "1px solid var(--border)" }}>
       <button data-test-harness="" type="button">Top</button>
       {Array.from({ length: 200 }, (_, row) => (
         <div key={row} data-row="" style={{ padding: 8, display: "grid", gap: 6 }}>
           <div aria-hidden="true" style={{ height: 16 }} />
-          {row % 3 !== 2 || row < 200 - 131 ? <Skeleton aria-hidden="true" className="h-40 w-full" shimmer={shimmer} /> : null}
+          {row % 3 !== 2 || row < 200 - 131 ? (++seen, half === undefined || seen % 2 === half ? <Skeleton aria-hidden="true" className="h-40 w-full" shimmer={shimmer} /> : <div aria-hidden="true" className="h-40 w-full" />) : null}
         </div>
       ))}
     </div>
   );
 }
 
-/** A long scroller with a loading picture in most rows: 131 breathing placeholders at once. */
-export const LongScroller: Story = { render: () => <LongScrollerList shimmer /> };
+/** A long scroller with a loading picture in most rows: the first half of its 131 breathing placeholders (66), the rest in `LongScrollerRest`. */
+export const LongScroller: Story = { render: () => <LongScrollerList shimmer half={0} /> };
+
+/** The same scroller with the other half of its placeholders (65), so the two stories add up to 131. */
+export const LongScrollerRest: Story = { render: () => <LongScrollerList shimmer half={1} /> };
 
 /** The same scroller with `shimmer={false}`: 131 still placeholders. */
 export const LongScrollerStill: Story = { render: () => <LongScrollerList shimmer={false} /> };
