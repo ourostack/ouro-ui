@@ -13,8 +13,11 @@ test.describe("on a phone", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   });
 
-  for (const action of ["Dismiss", "Undo"] as const) {
-    test(`the AgentChange demo leaves visible settings clear of the scroll edges after replay and ${action}`, async ({ page }) => {
+  for (const [height, action] of [
+    [500, "Dismiss"], [500, "Undo"], [844, "Dismiss"], [844, "Undo"],
+  ] as const) {
+    test(`the AgentChange demo at ${height}px leaves visible settings clear of the scroll edges after replay and ${action}`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height });
       await page.goto("docs/agent-change/");
       const demo = page.locator("[data-site-demo]");
       await expect(demo).toHaveAttribute("data-site-demo-ready", "");
