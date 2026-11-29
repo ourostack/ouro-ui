@@ -497,6 +497,10 @@
 
 /* A sliding indicator follows its track's inset corner; WebKit needs both longhands to animate its edges. */
 @utility ouro-thumb {
+  pointer-events: none;
+  position: absolute;
+  inset-block: calc(var(--spacing)*.5);
+  z-index: -1;
   --ouro-control-r: max(0px,calc(var(--ouro-sq-r) - var(--spacing)*.5));
   overflow: clip;
   overflow-clip-margin: calc(var(--spacing)*.5);
