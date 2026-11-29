@@ -2,8 +2,8 @@ export { parseMarkdown, safeHref };
 export type { MarkdownBlock, MarkdownInline };
 
 /**
- * One block of an agent's Markdown: a paragraph, a heading (`depth` 1 for `#`), a list, a quote, fenced code (`open`
- * while its closing fence has not arrived), a rule or a table.
+ * One block of an agent's Markdown: a paragraph, a heading (its `depth` counts the `#` marks), a list, a quote,
+ * fenced code (`open` while its closing fence has not arrived), a rule or a table.
  */
 type MarkdownBlock =
   | { type: "paragraph"; children: MarkdownInline[] }

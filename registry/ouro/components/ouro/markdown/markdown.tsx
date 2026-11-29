@@ -18,11 +18,14 @@ export interface MarkdownProps {
   /**
    * Whether a link opens. With `false` every link shows as its words alone, for apps whose agent text must stay data.
    * @default true
+   * @claim "With `false` every link shows as its words alone" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > opens a link in a new tab, a mail link in place, and shows links as words with links off)
    */
   links?: boolean | undefined;
   /**
    * Whether the reply is still coming in. It marks the reply busy, and code whose closing fence hasn't arrived yet
    * has no Copy until it does.
+   *
+   * @claim "It marks the reply busy" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > stays steady while it streams, and gives code its Copy once the fence closes)
    */
   streaming?: boolean | undefined;
   /** The heading level of a `#` in the reply, one below the section's heading; `##` is one more. @default 3 */
@@ -37,9 +40,17 @@ export interface MarkdownProps {
   content?: { 'Pass the Markdown as children: <Markdown>{reply}</Markdown>': never };
   /** Not a prop. The Markdown is the children: `<Markdown>{reply}</Markdown>`. */
   source?: { 'Pass the Markdown as children: <Markdown>{reply}</Markdown>': never };
-  /** Not a prop. Markdown never renders HTML; raw HTML in the reply shows as text. */
+  /**
+   * Not a prop. Markdown never renders HTML; raw HTML in the reply shows as text.
+   *
+   * @claim "Markdown never renders HTML" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > shows raw HTML, unsafe links and images as words, and fetches nothing)
+   */
   allowHtml?: { 'Markdown never renders HTML; raw HTML shows as text': never };
-  /** Not a prop. Markdown never renders HTML; raw HTML in the reply shows as text. */
+  /**
+   * Not a prop. Markdown never renders HTML; raw HTML in the reply shows as text.
+   *
+   * @claim "Markdown never renders HTML" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > shows raw HTML, unsafe links and images as words, and fetches nothing)
+   */
   dangerouslySetInnerHTML?: { 'Markdown never renders HTML; raw HTML shows as text': never };
 }
 

@@ -87,7 +87,7 @@ describe("Markdown", () => {
     expect(view.parts("rule")[0]!.tagName).toBe("HR");
     // The table is Ouro's Table, named by its headers, with each cell's marks.
     await expect.element(page.getByRole("table", { name: "Dinner, Time" })).toBeVisible();
-    const table = view.parts("table")[0]!;
+    expect(view.parts("table")).toHaveLength(1);
     // Its first column names each row, as Table's does.
     expect(page.getByRole("rowheader", { name: "Dal" }).element().querySelector("strong")).not.toBeNull();
     // Code is a CodeBlock with Copy.
