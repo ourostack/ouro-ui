@@ -243,6 +243,30 @@ describe("AgentChange", () => {
     }
   });
 
+  it("does not hold the old setting for an unrelated highlight transition", async () => {
+    const view = await render(<Pane change={receipt} />);
+    const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+    highlight.style.transition = "opacity 10s linear, background-color 200ms linear";
+    void getComputedStyle(highlight).opacity;
+    highlight.style.opacity = "0.5";
+    let unrelated: CSSTransition | undefined;
+    try {
+      await expect.poll(() => {
+        unrelated = highlight.getAnimations().find((animation): animation is CSSTransition =>
+          animation instanceof CSSTransition && animation.transitionProperty === "opacity",
+        );
+        return unrelated;
+      }).toBeDefined();
+      unrelated!.pause();
+      await act(() => observers[0]!.reveal());
+      await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
+      expect(unrelated!.playState).toBe("paused");
+    } finally {
+      unrelated?.cancel();
+    }
+  });
+
   it("washes the whole row through the control's motion, then fades on its own", async () => {
     const view = await render(<Pane change={receipt} />);
     const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
@@ -598,6 +622,40 @@ describe("AgentChange", () => {
       expect(view.host.querySelector('[data-testid="three"]')!.textContent).toBe("false");
       await act(() => observers[1]!.reveal());
       await expect.poll(() => vi.mocked(Element.prototype.scrollIntoView).mock.calls.length).toBe(3);
+    } finally {
+      animation.cancel();
+    }
+  });
+
+  it("does not let an earlier highlight finish the same target after motion changes", async () => {
+    const pane = (motion: "full" | "reduced") => (
+      <OuroProvider motion={motion}>
+        <AgentChange change={{ ...receipt, targets: ["one", "two"] }} onDismiss={() => {}}>
+          <AgentChangeTarget name="one" before={false} after={true}>{(value) => <span data-testid="one">{String(value)}</span>}</AgentChangeTarget>
+          <AgentChangeTarget name="two" before={false} after={true}>{(value) => <span data-testid="two">{String(value)}</span>}</AgentChangeTarget>
+        </AgentChange>
+      </OuroProvider>
+    );
+    const view = await render(pane("full"));
+    const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+    const animations = vi.spyOn(highlight, "getAnimations");
+    const animation = highlight.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 10_000 });
+    animation.pause();
+    try {
+      await act(() => observers[0]!.reveal());
+      await expect.poll(() => view.host.querySelector('[data-testid="one"]')!.textContent).toBe("true");
+      await expect.poll(() => animations.mock.calls.length).toBeGreaterThanOrEqual(2);
+      await view.rerender(pane("reduced"));
+      await expect.poll(() => observers.length).toBe(4);
+      expect(observers[2]!.target).toBeDefined();
+      expect(observers[3]!.target).toBeUndefined();
+      const scrolls = vi.mocked(Element.prototype.scrollIntoView).mock.calls.length;
+      animation.finish();
+      await act(async () => { await Promise.resolve(); });
+      expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalledTimes(scrolls);
+      expect(observers[3]!.target).toBeUndefined();
+      await act(() => observers[2]!.reveal());
+      await expect.poll(() => observers[3]!.target).toBeDefined();
     } finally {
       animation.cancel();
     }
@@ -983,6 +1041,7 @@ describe("AgentChange", () => {
     const view = await render(<Pane change={receipt} />);
     const observer = observers[0]!;
     const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
     const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     await act(async () => {
       observer.notify(true, document.createElement("div"));
@@ -991,6 +1050,7 @@ describe("AgentChange", () => {
       await frame();
     });
     expect(control.getAttribute("aria-checked")).toBe("false");
+    expect(highlight.hasAttribute("data-highlighted")).toBe(false);
     await act(async () => {
       observer.reveal();
       observer.notify(false);
@@ -999,6 +1059,7 @@ describe("AgentChange", () => {
       await frame();
     });
     expect(control.getAttribute("aria-checked")).toBe("false");
+    expect(highlight.hasAttribute("data-highlighted")).toBe(false);
     await act(() => observer.reveal());
     await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
   });
@@ -1045,19 +1106,30 @@ describe("AgentChange", () => {
   it.each(["top", "left", "width", "height"] as const)("waits while a setting's %s is still moving", async (dimension) => {
     const view = await render(<Pane change={receipt} />);
     const target = observers[0]!.target!;
-    const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
     const geometry = { top: 0, left: 0, width: 100, height: 40 };
     vi.spyOn(target, "getBoundingClientRect").mockImplementation(() => new DOMRect(geometry.left, geometry.top, geometry.width, geometry.height));
-    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    await act(async () => {
-      observers[0]!.reveal();
-      await frame();
-      geometry[dimension] += 5;
-      await frame();
-      await frame();
+    const callbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callbacks.push(callback);
+      return callbacks.length;
     });
-    expect(control.getAttribute("aria-checked")).toBe("false");
-    await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
+    vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+    const nextFrame = async () => {
+      const callback = callbacks.shift();
+      if (!callback) throw new Error("the next geometry frame was not scheduled");
+      await act(() => callback(performance.now()));
+    };
+    await act(() => observers[0]!.reveal());
+    await nextFrame();
+    await nextFrame();
+    geometry[dimension] += 5;
+    await nextFrame();
+    expect(highlight.hasAttribute("data-highlighted")).toBe(false);
+    await nextFrame();
+    expect(highlight.hasAttribute("data-highlighted")).toBe(false);
+    await nextFrame();
+    expect(highlight.hasAttribute("data-highlighted")).toBe(true);
   });
 
   it("starts the arrival after two consecutive stable geometry readings", async () => {
