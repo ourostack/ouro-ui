@@ -3794,6 +3794,31 @@ i</span>
     }
   });
 
+  it("uses the fast comparison for a stable paused animation but catches changed keyframes", () => {
+    const page = render('<div id="paused-paint" style="width:40px;height:40px;background:white"></div>');
+    const animation = page.querySelector("#paused-paint")!.animate([{ opacity: 1 }, { opacity: 1 }], 100_000);
+    animation.pause();
+    animation.currentTime = 500;
+    const computed = window.getComputedStyle.bind(window);
+    let pseudos = 0;
+    const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if (pseudo) pseudos++;
+      return computed(element, pseudo);
+    });
+    try {
+      stateChanges({ capture: true, fast: true });
+      pseudos = 0;
+      expect(stateChanges({ fast: true }).paint).toBe(false);
+      expect(pseudos).toBe(0);
+      stateChanges({ capture: true, fast: true });
+      (animation.effect as KeyframeEffect).setKeyframes([{ backgroundColor: "black" }, { backgroundColor: "black" }]);
+      expect(stateChanges({ fast: true }).paint).toBe(true);
+    } finally {
+      spy.mockRestore();
+      animation.cancel();
+    }
+  });
+
   it("finishes newly started animations before comparing the state", () => {
     const page = render('<div id="animated"></div><button id="animation-target">Action</button>');
     const target = markStateTargets().find(({ element }) => element.includes("#animation-target"))!;
