@@ -14,7 +14,7 @@ test("AgentChange speech while the replay finishes", async ({ page, sr }) => {
       await page.keyboard.press("Enter");
       await expect(page.locator('[data-ouro-announcer][aria-live="polite"]').filter({ hasText: "Task alerts: off to on" })).toHaveCount(1);
       const highlight = page.locator('[data-ouro-part="highlight"]');
-      await expect(highlight).toHaveAttribute("data-ending-style", "");
+      await expect(highlight).toHaveAttribute("data-ending-style", "true");
       await expect.poll(() => highlight.evaluate((element) => getComputedStyle(element).opacity)).toBe("0");
     },
     (phrase) => inOneSentence(phrase, /\btask alerts\b/i, /\boff\b/i, /\bon\b/i),
