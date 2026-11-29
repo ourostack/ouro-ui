@@ -1028,6 +1028,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   const judgeStates = async (page: Page, target: Target, width: number, height: number, theme: string, atRest: ReadonlySet<string>, opening?: string) => {
     let found = 0;
+    let visits = 0;
+    const started = performance.now();
+    console.error("TRACE_BEGIN", JSON.stringify({ page: target.page, opening }));
     const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     const restore = async (keepScroll = false) => {
       if (await page.evaluate(restoreState, keepScroll)) await frame();
@@ -1038,6 +1041,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       targets: () => page.evaluate(markStateTargets),
       available: (ref) => page.evaluate(stateTargetAvailable, ref),
       prepare: async (control, state, visibleOnly) => {
+        visits++;
+        if (visits % 20 === 1) console.error("TRACE_VISIT", JSON.stringify({ visits, state, element: control.element, elapsed: Math.round(performance.now() - started) }));
         await page.evaluate(rememberState);
         const request = visibleOnly ? { ref: control.ref, visibleOnly: true as const } : control.ref;
         if (state !== "focus") {
@@ -1075,10 +1080,12 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       park: () => page.mouse.move(-1, -1),
       restore,
       inspect: async (control, state, context, relative, _fast, judge, _discoverBefore, observePaint, scrolled) => {
+        const inspection = performance.now();
         await frame();
         const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
         const request = { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover", discoverOnly };
         let changes = await page.evaluate(stateChanges, request);
+        if (visits % 20 === 1) console.error("TRACE_CHANGE", JSON.stringify({ visits, state, context, relative, judge, elapsed: Math.round(performance.now() - inspection), layout: changes.layout, paint: changes.paint, ring: changes.ring, revealed: changes.revealed }));
         for (let frames = 0; changes.awaitingExit; frames++) {
           if (frames === 20) throw new Error("Ouro check: an ending overlay did not settle");
           await frame();
@@ -1144,6 +1151,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       });
     } finally {
       await shadow.close();
+      console.error("TRACE_END", JSON.stringify({ visits, opening, elapsed: Math.round(performance.now() - started) }));
     }
     return found;
   };
