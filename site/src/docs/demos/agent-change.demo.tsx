@@ -91,7 +91,7 @@ export default function AgentChangeDemo(): JSX.Element {
                 <Switch className={settingLayout} label="Suggestions" description="Suggest next steps as you work." defaultChecked />
               </div>
               <AgentChange
-                className="snap-start"
+                className="snap-start gap-1 [&>.sticky]:px-3"
                 change={change?.receipt ?? null}
                 showingLabel={`Turning task alerts ${enabled ? "on" : "off"}`}
                 dismissLabel="Dismiss message"
