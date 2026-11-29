@@ -4,6 +4,7 @@ import { commands } from "vitest/browser";
 import { findDesignIssues } from "@/registry/ouro/check/design-check";
 import { findFirstRunIssues } from "@/registry/ouro/check/first-run-check";
 import { findImageFades } from "@/registry/ouro/check/fade-check";
+import { findHiddenAnimations } from "@/registry/ouro/check/animation-check";
 import { findInteractionIssues } from "@/registry/ouro/check/interaction-check";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
@@ -66,6 +67,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     await decodeImages();
     signal.throwIfAborted();
     const rest = [
+      ...findHiddenAnimations(),
       ...(await findOverlaps({})),
       ...(await findOverlaps({ clearance: true })),
       ...(await findSizeIssues({ measures: [] })),
@@ -164,7 +166,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           return changes;
         };
         if (judge === false) return withTargets();
-        const current: PageIssue[] = [];
+        const current: PageIssue[] = [...findHiddenAnimations()];
         try {
           if (changes.layout || (changes.paint && !changes.focusStackOnly)) {
             current.push(

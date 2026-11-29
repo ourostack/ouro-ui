@@ -67,6 +67,26 @@ describe("stories pass Ouro check's rules", () => {
     }
   }, storyScanTimeout);
 
+  it("finds a hidden animation started by hover or focus", async () => {
+    const Story = () => (
+      <>
+        <style>{`
+          @keyframes check-hidden-spin { to { transform:rotate(360deg) } }
+          #animation-row { width:180px; height:60px }
+          #animation-hidden { display:block; width:12px; height:12px; opacity:0; animation:check-hidden-spin 1s linear infinite paused }
+          #animation-row:hover #animation-hidden, #animation-row:focus-within #animation-hidden { animation-play-state:running }
+        `}</style>
+        <div id="animation-row"><button>Action</button><span id="animation-hidden" /></div>
+      </>
+    );
+    const findings = await checkStory(Story, "padded", undefined, "states");
+    const hidden = findings.filter(({ rule }) => rule === "hidden-animation");
+    expect(hidden).toEqual(expect.arrayContaining([
+      expect.objectContaining({ state: expect.stringMatching(/^hover of div#animation-row/) }),
+      expect.objectContaining({ state: expect.stringMatching(/^focus of button/) }),
+    ]));
+  }, storyScanTimeout);
+
   it("checks a running progress bar after it appears without its trickle preventing a stable scan", async () => {
     const entry = stories.find(({ id }) => id === "RouteProgress/Playground")!;
     const findings = await checkStory(entry.Story, "padded");

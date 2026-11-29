@@ -12,6 +12,7 @@ import type { Browser, BrowserType, Page, Request } from "playwright";
 import { findCornerIssues, type CornerOptions } from "./corner-check.ts";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "./design-check.ts";
 import { findImageFades } from "./fade-check.ts";
+import { findHiddenAnimations } from "./animation-check.ts";
 import { ALIASES, behindModal, boxOf, veiled, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listenForReady, listPersonSignals, outline, runAxe, type Allowance, type Box } from "./in-page.ts";
 import { AUTO_PRESS, findLoadingIssues, interactionSince, listenForMeasures, markPressables, NEVER_PRESS, pressPoint } from "./measure.ts";
 import { findPanelIssues } from "./panel-check.ts";
@@ -307,6 +308,7 @@ const LABELS: Record<string, string> = {
   "squircle-missing": "plain corner where a squircle belongs",
   jank: "jank",
   repaint: "repaints at rest",
+  "hidden-animation": "animates while invisible",
   jump: "jumping transition",
   backtrack: "transition goes back",
   "sibling-reflow": "transition reflows siblings",
@@ -383,6 +385,7 @@ const HINTS: Record<string, string> = {
   "squircle-missing": "add squircleCorners() to your build's PostCSS plugins, or clip the surface to a squircle with clip-path; run with --engine webkit to see it",
   jank: "batch layout reads before writes, animate transform and opacity, and keep hover from moving content",
   repaint: "animate transform or opacity, outside SVG, or let the animation end",
+  "hidden-animation": "pause or remove the animation while hidden, and resume it when shown",
   jump: "ease the whole move on one easing and duration: a box's edge moves a share of its travel each frame, never half of it at once",
   backtrack: "move each edge one way to where it ends; drive a box's size and place from one transition, not two that cross",
   "sibling-reflow": "animate transform or opacity on the moving box and leave its neighbours' layout alone until it ends",
@@ -1075,7 +1078,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           changes = await page.evaluate(stateChanges, request);
         }
         if (judge === false) return changes;
-        const current: PageIssue[] = [];
+        const current: PageIssue[] = await page.evaluate(findHiddenAnimations);
         if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
         if (changes.layout || (changes.paint && !changes.focusStackOnly)) {
           current.push(...await page.evaluate(findOverlaps, { currentOnly: true }));
@@ -1116,7 +1119,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           const refs = [...new Set(candidates.map((issue) => issue.ref))];
           const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
           for (const issue of candidates) {
-            if (hidden.has(issue.ref)) continue;
+            if (issue.rule !== "hidden-animation" && hidden.has(issue.ref)) continue;
             const within = [...(opening ? [`opening ${opening}`] : []), ...context];
             const label = `${state} of ${control.element}${within.length ? ` (while ${within.join(" and ")})` : ""}`;
             await record(page, target, { ...issue, state: label, detail: `on ${label}: ${issue.detail}` }, width, height, theme);
@@ -1157,28 +1160,30 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await page.mouse.move(-1, -1);
       found += await judgePanels(page, target, step.element, width, height, theme);
       const { shown, panels } = await shownRules(page, target, width, false);
+      const allShown = [...shown, ...await page.evaluate(findHiddenAnimations)];
       const panelFindings = new Set(panels.map(signature));
-      const opened = shown.filter((issue) => !pageRest.has(signature(issue)) && !panelFindings.has(signature(issue)));
+      const opened = allShown.filter((issue) => !pageRest.has(signature(issue)) && !panelFindings.has(signature(issue)));
       const refs = [...new Set(opened.map((issue) => issue.ref))];
       const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
       for (const issue of opened) {
-        if (hidden.has(issue.ref)) continue;
+        if (issue.rule !== "hidden-animation" && hidden.has(issue.ref)) continue;
         const state = `opening ${step.element}`;
         await record(page, target, { ...issue, state, detail: `on ${state}: ${issue.detail}` }, width, height, theme);
         found++;
       }
-      found += await judgeStates(page, target, width, height, theme, new Set([...pageRest, ...shown.map(signature)]), step.element);
+      found += await judgeStates(page, target, width, height, theme, new Set([...pageRest, ...allShown.map(signature)]), step.element);
       await page.keyboard.press("Escape");
       await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
       await settle(page);
     }
     return found;
   };
-  const walk = async (page: Page, target: Target, width: number, height: number, theme: string) => {
+  const walk = async (page: Page, target: Target, width: number, height: number, theme: string, hidden: Set<string>) => {
     let found = 0;
     const jumped = new Set<string>();
     // At rest first, before anything is hovered or opened.
-    for (const issue of await page.evaluate(findRepaints)) {
+    for (const issue of [...await page.evaluate(findRepaints), ...await page.evaluate(findHiddenAnimations)]) {
+      if (issue.rule === "hidden-animation" && hidden.has(issue.element)) continue;
       found++;
       await record(page, target, issue, width, height, theme);
     }
@@ -1302,9 +1307,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       if (!ready) issues.push({ ref: "", rule: "not-ready", element: "the page", detail: `no ready signal in ${readyTimeout / 1000} s (ouro:ready, data-app-ready or a drawn h1)` });
       elements = await page.evaluate(`document.querySelectorAll("*").length`);
       // The rules that run at every page, size and theme below: overlap, size, image-fades, design, text, layout,
-      // theme, off-theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, corners and clearance (17), plus the ones
-      // that run only sometimes.
-      rulesRun = 17 + (cornerChecks ? 2 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 1 : 0);
+      // theme, off-theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners,
+      // hidden-animation and clearance (18), plus the corner checks and the ones that run only sometimes.
+      rulesRun = 18 + (cornerChecks ? 2 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 2 : 0);
+      const hiddenAnimations = await page.evaluate(findHiddenAnimations);
+      issues.push(...hiddenAnimations);
       // The loading measures first, before any rule scrolls: a script's scroll doesn't end largest-contentful-paint as a
       // person's does, so a picture far down that a later rule scrolls to would otherwise read as the first content.
       if (measured) {
@@ -1341,7 +1348,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const shownRefs = [...new Set(shown.map((issue) => issue.ref))];
       const behind = new Set([...(await page.evaluate(behindModal, shownRefs)), ...(await page.evaluate(veiled, shownRefs))]);
       issues.push(...shown.filter((issue) => !behind.has(issue.ref)));
-      pageRest = new Set(allShown.map(signature));
+      pageRest = new Set([...allShown, ...hiddenAnimations].map(signature));
       statesFound += await judgeStates(page, target, width, height, theme, pageRest);
       // dark-art: light runs before dark at each size, so the dark run compares with the light run's hero art.
       const art = await page.evaluate(readHeroArt, {});
@@ -1392,7 +1399,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const own = await contextFor(width, height, theme, "no-preference");
       const tab = await own.newPage();
       await reach(tab, target);
-      walked += await walk(tab, target, width, height, theme);
+      walked += await walk(tab, target, width, height, theme, new Set(issues.filter(({ rule }) => rule === "hidden-animation").map(({ element }) => element)));
       await own.close();
     }
     const count = issues.length + statesFound + pressed + walked;
@@ -1740,7 +1747,7 @@ interface Args {
 
 const ABOUT = [
   "ouro-check: checks every page at every screen size, light and dark, for overlap, sideways scroll, clipped text, broken, blurry and stretched pictures and videos, pictures that fade into the page, pages that fail to load or draw, serious accessibility problems, and design problems: a banner where content belongs, a cramped heading, a frame inside a frame, mismatched nested corners and paint beyond squircle curves, a recording's own corner inside its frame, too many text sizes, weights or shadows, running text drawn too large to read, grey text on colour and a heading larger than the one above it; text that leaks a value (undefined, NaN, [object Object], an id, a translation key, TODO) or shows a time no one should read (Invalid Date, 1 January 1970, a raw timestamp); errors and warnings in the console and requests to the page's own server that fail; content the screen cuts off, the same control twice in view and a region that scrolls by a few pixels; a control that shows no keyboard focus and a light surface left on a dark page; a disabled control with no reason given; a linked card that a click on some spot of opens nothing, and a card whose revealed part moves the page; a first run's dead ends: a blank screen with no progress, a dialog that can be put away onto a blank or signed-out page, and an empty state shown while signed out; text that wraps by accident (a lone last word, a tall h1, a one-word line in big text, a heading broken by hand or held narrow) and hero art with no night twin; long lines only where ouro-check.json declares a measure; and narrow text, prose held by a max-width to under three quarters of a column at least 900px wide.",
-  "It also finds content cut off mid-surface, panes without a surface step and insufficient clearance between painted elements or across focus rings. It judges hover and keyboard-focus states as well as rest, naming the state in each finding.",
+  "It also finds content cut off mid-surface, panes without a surface step, endless animations running on invisible elements, and insufficient clearance between painted elements or across focus rings. It judges hover and keyboard-focus states as well as rest, naming the state in each finding.",
   "A site on the web must move http:// to https:// and ask for HSTS. It measures layout shift, first content, the presses the app lists and jank as it walks each page (hovering cards, opening popups, scrolling and panning) against their budgets, and finds a control the first frames draw that a later frame swaps for another, with no input. It writes report.json, summary.md (with --handoff, handoff.md too), a contact sheet per page and a captioned close-up per finding. merge joins the out folders of a sharded run into one.",
 ];
 
