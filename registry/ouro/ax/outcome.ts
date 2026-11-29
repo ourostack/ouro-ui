@@ -272,7 +272,7 @@ function outcomeExit(o: Outcome, exits: ExitTable, names: OutcomeExits = DEFAULT
  * effect that has a receipt, what only the person can do, then the next steps.
  * A refusal or failure with an error is the one error line, as every Ouro AX error is.
  *
- * @claim "as every Ouro AX error is" registry/ouro/ax/outcome.test.mts verify:testExists(registry/ouro/ax/outcome.test.mts::outcomeText: the summary, the check, the receipt, the person's step and the next steps; a refusal is its error line)
+ * @claim "as every Ouro AX error is" registry/ouro/ax/outcome.test.mts verify:testExists(registry/ouro/ax/outcome.test.mts::outcomeText: the summary, the check, the receipt, who sees it, the person's step and the next steps; a refusal is its error line)
  */
 function outcomeText(o: Outcome, tool: string): string {
   if ((o.state === "refused" || o.state === "failed") && o.error) return errorLine(tool, o.error);
