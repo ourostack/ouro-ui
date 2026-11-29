@@ -1,4 +1,4 @@
-import { startTransition, useState } from "react";
+import { startTransition, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, server } from "vitest/browser";
 import { menuItemClass, menuSheetPopupClass, menuSheetPositionerClass } from "@/registry/ouro/components/ouro/menu/menu-styles";
@@ -625,6 +625,35 @@ it("checks a focus ring against paint revealed by a row after scrolling to it", 
       detail: expect.stringMatching(/focus ring/),
     }),
   ]));
+}, storyScanTimeout);
+
+it("keeps a scroll-driven animation at its scroll position while checking a hovered row", async () => {
+  if (!("ScrollTimeline" in window)) return;
+  function Row() {
+    useEffect(() => {
+      const scroller = document.querySelector<HTMLElement>("#timeline-scroller")!;
+      const shade = document.querySelector<HTMLElement>("#timeline-shade")!;
+      const animation = shade.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 1000,
+        fill: "both",
+        timeline: new ScrollTimeline({ source: scroller, axis: "inline" }),
+      });
+      return () => animation.cancel();
+    }, []);
+    return (
+      <>
+        <style>{"#timeline-row:hover { background: #eee }"}</style>
+        <div id="timeline-row">
+          <div id="timeline-scroller" style={{ width: 100, overflowX: "auto" }}>
+            <div style={{ width: 200, height: 20 }} />
+          </div>
+          <div id="timeline-shade" style={{ width: 20, height: 20, background: "gray" }} />
+        </div>
+      </>
+    );
+  }
+  await checkStory(Row);
+  expect(getComputedStyle(document.querySelector("#timeline-shade")!).opacity).toBe("1");
 }, storyScanTimeout);
 
 it("checks a visually hidden control when focus reveals it", async () => {
