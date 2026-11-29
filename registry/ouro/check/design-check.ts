@@ -1132,9 +1132,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         if (!content) return false;
         // Computed content is CSS text; a slash's alternative label is not painted.
         const text = content.replace(/\\([0-9a-f]{1,6})\s?|\\(.)/gi, (_escape, hex: string | undefined, char: string | undefined) => {
-          if (!hex) return char!;
-          const point = Number.parseInt(hex, 16);
-          return String.fromCodePoint(point > 0 && point <= 0x10ffff ? point : 0xfffd);
+          return hex ? String.fromCodePoint(Number.parseInt(hex, 16)) : char!;
         });
         return /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(text);
       }));
