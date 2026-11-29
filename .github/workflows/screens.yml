@@ -39,6 +39,7 @@ jobs:
       - run: pnpm exec vite build --config .tmp/agent-change-fixture/vite.config.ts 2>&1 | tee .tmp/agent-change-probe-logs/screen-fixture.log
       - run: bash .tmp/agent-change-hosted-check.sh 2>&1 | tee .tmp/agent-change-probe-logs/screen-states.log
       - run: node registry/ouro/check/check.ts site/dist --pages '/docs/agent-change/' --themes light,dark --out .tmp/hosted-agent-change-all-sizes 2>&1 | tee .tmp/agent-change-probe-logs/screen-all-sizes.log
+      - run: node registry/ouro/check/check.ts site/dist --pages '/docs/switch/' --sizes 390x844,1280x800 --themes light,dark --out .tmp/hosted-switch-check 2>&1 | tee .tmp/agent-change-probe-logs/switch-screen.log
       - run: bash .tmp/agent-change-hosted-proof.sh 2>&1 | tee .tmp/agent-change-probe-logs/screen-captures.log
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -88,6 +89,7 @@ jobs:
       - run: pnpm i --frozen-lockfile 2>&1 | tee .tmp/agent-change-probe-logs/tests-install.log
       - run: node --test scripts/agent-change-actions.test.mjs 2>&1 | tee .tmp/agent-change-probe-logs/tests-actions.log
       - run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx 2>&1 | tee .tmp/agent-change-probe-logs/tests-component.log
+      - run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/switch/switch.test.tsx 2>&1 | tee .tmp/agent-change-probe-logs/tests-switch.log
       - run: pnpm exec vitest run --project site site/src/docs/demos/agent-change.demo.test.tsx 2>&1 | tee .tmp/agent-change-probe-logs/tests-demo.log
       - run: pnpm exec playwright test --config .tmp/agent-change.playwright.config.ts registry/ouro/e2e/ouro/agent-change.spec.ts --workers=1 2>&1 | tee .tmp/agent-change-probe-logs/tests-e2e.log
       - name: Record component test verdict
