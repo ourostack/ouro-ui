@@ -15,7 +15,7 @@ test.describe("on a phone", () => {
   });
 });
 
-for (const [width, height, touch] of [[320, 568, true], [390, 500, true], [390, 844, true], [390, 844, false], [1280, 800, false]] as const) {
+for (const [width, height, touch] of [[320, 568, true], [390, 500, true], [390, 500, false], [390, 844, true], [390, 844, false], [1280, 800, false]] as const) {
   test.describe(`at ${width}x${height} with ${touch ? "touch" : "a fine pointer"}`, () => {
     test.use({ hasTouch: touch, viewport: { width, height } });
 
