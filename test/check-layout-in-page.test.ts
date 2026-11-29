@@ -333,6 +333,8 @@ describe("findLayoutIssues: near-miss", () => {
       element.includes(`#${first}`) && element.includes(`#${second}`));
     expect(pair("background", "floating-dialog")).toEqual([]);
     expect(pair("inside-a", "inside-b")).toHaveLength(1);
+    host.querySelector<HTMLElement>("#floating-dialog")!.style.backgroundColor = "rgba(0, 0, 0, 0.4)";
+    expect(pair("background", "floating-dialog")).toHaveLength(1);
     host.remove();
     render(`
       <div style="display:flex;gap:1px">

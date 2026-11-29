@@ -305,6 +305,15 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     return inner;
   };
   const planes = new Map(surfaces.map((el) => [el, el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal, [role=tooltip], [data-ouro=tooltip]')]));
+  const clearancePlanes = clearance ? new Map(surfaces.map((el) => {
+    const base = planes.get(el);
+    const dialog = el.closest('[role=dialog], [role=alertdialog], dialog[open]');
+    if (!dialog || (base && dialog.contains(base))) return [el, base] as const;
+    const style = getComputedStyle(dialog);
+    const [, , , alpha = "1"] = style.backgroundColor.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
+    const floating = /^(absolute|fixed)$/.test(style.position) && !clear(style.backgroundColor) && Number(alpha) >= 0.9;
+    return [el, floating ? dialog : base] as const;
+  })) : planes;
   const clips = new Map(surfaces.map((el) => [el, clippingBoxes(el)]));
   const hidden = new Map(surfaces.map((el) => {
     const r = rects.get(el)!;
@@ -537,7 +546,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
         const ra = rects.get(a)!;
         const rb = rects.get(b)!;
         if (ra.right + clearanceMin <= rb.left || rb.right + clearanceMin <= ra.left || ra.bottom + clearanceMin <= rb.top || rb.bottom + clearanceMin <= ra.top) continue;
-        if (optedOut(b, "clearance") || planes.get(a) !== planes.get(b) || a.contains(b) || b.contains(a) || sameJoinedGroup(a, b) ||
+        if (optedOut(b, "clearance") || clearancePlanes.get(a) !== clearancePlanes.get(b) || a.contains(b) || b.contains(a) || sameJoinedGroup(a, b) ||
           adjoiningShell(a, b) || adjoiningShell(b, a) || joinedSidebar(a, b) ||
           tableRowEdge(a, b) || tableRowEdge(b, a) || collapsedCellBorders(a, b) || hiddenFrom(a, b) || hiddenFrom(b, a)) continue;
         let gap = Infinity;
