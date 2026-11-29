@@ -457,7 +457,7 @@ jobs:
           if [ "${{ inputs.screen_reader_diagnostic }}" = "true" ]; then
             pnpm test:sr registry/ouro/e2e/screen-reader/agent-change-live-diagnostic.sr.spec.ts --project "$PROJECT" 2>&1 | tee "$RUNNER_TEMP/agent-change-sr.log"
           else
-            pnpm test:sr registry/ouro/e2e/screen-reader/agent-change-proof.sr.spec.ts registry/ouro/e2e/screen-reader/agent-change-fresh.sr.spec.ts registry/ouro/e2e/screen-reader/agent-change-demo.sr.spec.ts registry/ouro/e2e/screen-reader/toast.sr.spec.ts --project "$PROJECT" 2>&1 | tee "$RUNNER_TEMP/agent-change-sr.log"
+            pnpm test:sr registry/ouro/e2e/screen-reader/agent-change.sr.spec.ts registry/ouro/e2e/screen-reader/agent-change-fresh.sr.spec.ts registry/ouro/e2e/screen-reader/agent-change-demo.sr.spec.ts registry/ouro/e2e/screen-reader/toast.sr.spec.ts --project "$PROJECT" 2>&1 | tee "$RUNNER_TEMP/agent-change-sr.log"
           fi
       - name: Record screen-reader verdict
         if: ${{ always() }}
