@@ -30,7 +30,7 @@ function Settings({ proposal = false }: { proposal?: boolean }) {
   const pane = useRef<HTMLDivElement>(null);
   const message = useRef<HTMLInputElement>(null);
   const dismiss = () => {
-    const returnFocus = pane.current?.contains(document.activeElement) && document.activeElement?.getAttribute("data-ouro-part") === "dismiss";
+    const returnFocus = pane.current?.contains(document.activeElement);
     setChange(null);
     setPaneOpen(false);
     if (returnFocus) requestAnimationFrame(() => message.current?.focus());
@@ -56,7 +56,7 @@ function Settings({ proposal = false }: { proposal?: boolean }) {
             ref={pane}
             change={change}
             onDismiss={dismiss}
-            onUndo={proposal ? undefined : () => { setEnabled(false); setChange(null); }}
+            onUndo={proposal ? undefined : () => { setEnabled(false); dismiss(); }}
           >
             <div style={{ display: "grid", gap: 12 }}>
               <AgentChangeTarget name={proposal ? "send-messages" : "task-alerts"} before={false} after={enabled} className="p-3">

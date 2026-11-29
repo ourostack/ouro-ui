@@ -166,11 +166,11 @@ describe("AgentChange", () => {
     try {
       await view.rerender(<Pane change={receipt} />);
       const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
-      expect(view.host.textContent!.replaceAll("\u00a0", " ")).toContain("Showing change · Your agent");
+      expect(view.host.textContent!.replaceAll("\u00a0", " ")).toContain("Showing: Turned on agent chat · Your agent");
       expect(control.getAttribute("aria-checked")).toBe("false");
       expect(document.activeElement).toBe(elsewhere);
       await expect.poll(() => heard.count("Turned on agent chat")).toBe(1);
-      expect(heard.count("Showing change")).toBe(0);
+      expect(heard.count("Showing:")).toBe(0);
       await expect.poll(() => vi.mocked(Element.prototype.scrollIntoView).mock.calls.length).toBe(1);
       expect(observers).toHaveLength(1);
       await act(() => observers[0]!.reveal());
@@ -225,14 +225,14 @@ describe("AgentChange", () => {
     const animation = highlight.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 10_000 });
     animation.pause();
     try {
-      expect(view.host.textContent!.replaceAll("\u00a0", " ")).toContain("Showing change · Your agent");
-      expect(view.host.textContent).not.toContain(receipt.summary);
+      expect(view.host.textContent!.replaceAll("\u00a0", " ")).toContain(`Showing: ${receipt.summary} · Your agent`);
       expect(control.getAttribute("aria-checked")).toBe("false");
       await act(() => observers[0]!.reveal());
       await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
-      expect(view.host.textContent).not.toContain(receipt.summary);
+      expect(view.host.textContent).toContain(`Showing: ${receipt.summary}`);
       animation.finish();
-      await expect.poll(() => view.host.textContent).toContain(receipt.summary);
+      await expect.poll(() => view.host.textContent).not.toContain("Showing:");
+      expect(view.host.textContent).toContain(receipt.summary);
     } finally {
       animation.cancel();
     }
@@ -293,10 +293,9 @@ describe("AgentChange", () => {
     const view = await render(pane(false));
     await expect.poll(() => view.host.textContent).toContain(receipt.summary);
     await view.rerender(pane(true));
-    expect(view.host.textContent).toContain("Showing change");
-    expect(view.host.textContent).not.toContain(receipt.summary);
+    expect(view.host.textContent).toContain(`Showing: ${receipt.summary}`);
     await act(() => observers[0]!.reveal());
-    await expect.poll(() => view.host.textContent).toContain(receipt.summary);
+    await expect.poll(() => view.host.textContent).not.toContain("Showing:");
   });
 
   it("finishes the replay line if its last pending target is removed", async () => {
@@ -306,9 +305,9 @@ describe("AgentChange", () => {
       </AgentChange>
     );
     const view = await render(pane(true));
-    expect(view.host.textContent).toContain("Showing change");
+    expect(view.host.textContent).toContain(`Showing: ${receipt.summary}`);
     await view.rerender(pane(false));
-    await expect.poll(() => view.host.textContent).toContain(receipt.summary);
+    await expect.poll(() => view.host.textContent).not.toContain("Showing:");
   });
 
   it("does not finish a replacement receipt when the previous highlight ends", async () => {
@@ -325,10 +324,9 @@ describe("AgentChange", () => {
       await view.rerender(<Pane change={replacement} />);
       animation.finish();
       await act(async () => { await Promise.resolve(); });
-      expect(view.host.textContent).toContain("Showing change");
-      expect(view.host.textContent).not.toContain(replacement.summary);
+      expect(view.host.textContent).toContain(`Showing: ${replacement.summary}`);
       await act(() => observers[1]!.reveal());
-      await expect.poll(() => view.host.textContent).toContain(replacement.summary);
+      await expect.poll(() => view.host.textContent).not.toContain("Showing:");
     } finally {
       animation.cancel();
     }
@@ -342,10 +340,10 @@ describe("AgentChange", () => {
     await view.rerender(<Pane change={replacement} />);
     expect(deferred.length).toBeGreaterThan(0);
     await act(() => observers[1]!.reveal());
-    await expect.poll(() => view.host.textContent).toContain(replacement.summary);
+    await expect.poll(() => view.host.textContent).not.toContain("Showing:");
     await act(() => deferred.splice(0).forEach((callback) => callback()));
     expect(view.host.textContent).toContain(replacement.summary);
-    expect(view.host.textContent).not.toContain("Showing change");
+    expect(view.host.textContent).not.toContain("Showing:");
   });
 
   it("keeps the attribution separator with its first word while long names can wrap", async () => {
@@ -533,17 +531,17 @@ describe("AgentChange", () => {
     );
     const select = view.host.querySelector<HTMLElement>('[role="combobox"]')!;
     const slider = view.host.querySelector<HTMLInputElement>('input[type="range"]')!;
-    expect(view.host.textContent).toContain("Showing change");
+    expect(view.host.textContent).toContain(`Showing: ${receipt.summary}`);
     expect(select.textContent).toContain("Quiet");
     expect(slider.value).toBe("20");
     await act(() => observers[0]!.reveal());
     await expect.poll(() => select.textContent).toContain("Loud");
     expect(slider.value).toBe("20");
-    expect(view.host.textContent).not.toContain(receipt.summary);
+    expect(view.host.textContent).toContain(`Showing: ${receipt.summary}`);
     await expect.poll(() => vi.mocked(Element.prototype.scrollIntoView).mock.calls.length).toBe(2);
     await act(() => observers[1]!.reveal());
     await expect.poll(() => slider.value).toBe("80");
-    await expect.poll(() => view.host.textContent).toContain(receipt.summary);
+    await expect.poll(() => view.host.textContent).not.toContain("Showing:");
   });
 
   it("brings distant changed targets into view in turn without moving focus", async () => {

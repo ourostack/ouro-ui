@@ -31,7 +31,7 @@ export interface AgentChangeOwnProps {
   dismissLabel?: string | undefined;
   /** The Undo button's text, for other languages. @default "Undo" */
   undoLabel?: string | undefined;
-  /** What the line says while the change is being shown, for other languages. @default "Showing change" */
+  /** The whole line while the change is being shown, for other languages. Defaults to "Showing: " and the summary. */
   showingLabel?: string | undefined;
   /** Layout only: width, spacing or grid placement. */
   className?: string | undefined;
@@ -172,7 +172,7 @@ function ReceiptLine({ change, token, accepted, showing, onDismiss, onUndo, dism
  *
  * Pass the receipt and its current `after` values together. If a target changes again, or a
  * proposal changes without `personChanged`, `onDismiss` clears the stale receipt.
- * The line says `showingLabel` while the replay is underway, then `change.summary`.
+ * Without `showingLabel`, the replay line names the change; afterward it says `change.summary`.
  *
  * When the line and setting cannot both fit in their scrollport, the line scrolls away to
  * leave the setting as much room as possible.
@@ -191,10 +191,10 @@ function ReceiptLine({ change, token, accepted, showing, onDismiss, onUndo, dism
  * </AgentChange>
  * @claim "Without `targets`, changed mode picks unequal values using `Object.is`, and proposed mode highlights every wrapped target." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > selects unequal values when a changed receipt omits target names) verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > identifies unlisted proposals even when their before and current values are equal)
  * @claim "When the line and setting cannot both fit in their scrollport, the line scrolls away to leave the setting as much room as possible." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > waits for a scrolling setting to be fully visible before showing its new value)
- * @claim "The line says `showingLabel` while the replay is underway, then `change.summary`." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > shows a replay line until the setting has changed and its highlight has finished)
+ * @claim "Without `showingLabel`, the replay line names the change; afterward it says `change.summary`." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > shows a replay line until the setting has changed and its highlight has finished)
  */
 export function AgentChange(props: AgentChangeProps): JSX.Element {
-  const { change, onDismiss, onUndo, dismissLabel = "Dismiss", undoLabel = "Undo", showingLabel = "Showing change", children, className, ref, message, onClose, ...rest } = props;
+  const { change, onDismiss, onUndo, dismissLabel = "Dismiss", undoLabel = "Undo", showingLabel, children, className, ref, message, onClose, ...rest } = props;
   const reduced = useReducedMotion();
   useAppearanceClassNameCheck(
     "AgentChange",
@@ -285,7 +285,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     <AgentChangeScope change={change} token={token} reduced={reduced} registerTarget={registerTarget} completeTarget={completeTarget} accept={setAcceptedToken} invalidate={invalidate}>
       <div {...rest} ref={ref} data-ouro="agent-change" className={cn("grid min-w-0 gap-3", className)}>
         {change !== null && (
-          <ReceiptLine change={change} token={token} accepted={acceptedToken === token} showing={hasReplay && finishedToken !== token} onDismiss={onDismiss} onUndo={onUndo} dismissLabel={dismissLabel} undoLabel={undoLabel} showingLabel={showingLabel} message={message} onClose={onClose} receiptRef={receiptRef} />
+          <ReceiptLine change={change} token={token} accepted={acceptedToken === token} showing={hasReplay && finishedToken !== token} onDismiss={onDismiss} onUndo={onUndo} dismissLabel={dismissLabel} undoLabel={undoLabel} showingLabel={showingLabel ?? `Showing: ${change.summary}`} message={message} onClose={onClose} receiptRef={receiptRef} />
         )}
         {children}
       </div>
