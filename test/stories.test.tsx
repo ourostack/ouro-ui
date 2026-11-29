@@ -485,6 +485,28 @@ it("checks a visible control's focus ring while its row reveals paint", async ()
   ]));
 }, storyScanTimeout);
 
+it("checks a visible control's focus ring while its row paints an existing element on hover", async () => {
+  const found = await checkStory(() => (
+    <>
+      <style>{`
+        #painted-row:hover #painted-badge { background: gray }
+        #painted-control:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px }
+      `}</style>
+      <div id="painted-row" style={{ position: "relative", width: 160, height: 60 }}>
+        <button id="painted-control" style={{ position: "absolute", left: 50, top: 10, width: 80, height: 40 }}>Action</button>
+        <span id="painted-badge" style={{ position: "absolute", left: 47, top: 15, width: 4, height: 20 }} />
+      </div>
+    </>
+  ));
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      rule: "clearance",
+      state: expect.stringMatching(/^focus of button#painted-control.*while hover of div#painted-row/),
+      detail: expect.stringMatching(/focus ring/),
+    }),
+  ]));
+}, storyScanTimeout);
+
 it("checks a visually hidden control when focus reveals it", async () => {
   const found = await checkStory(() => (
     <>

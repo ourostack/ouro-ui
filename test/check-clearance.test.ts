@@ -131,14 +131,24 @@ describe("Ouro check clearance", () => {
           <div style="height:100px"></div>
           <div id="reachable-row" style="height:30px">Reachable</div>
         </div>
+      </div>
+      <div id="hidden-outer" style="width:160px;height:60px;overflow:hidden">
+        <div style="height:100px"></div>
+        <div style="width:160px;height:40px;overflow:auto">
+          <div style="height:100px"></div>
+          <div id="unreachable-row" style="height:30px">Unreachable</div>
+        </div>
       </div>`);
     const targets = markStateTargets();
     const hidden = targets.find(({ element }) => element.startsWith("span#hidden-row"))!;
     const reachable = targets.find(({ element }) => element.startsWith("div#reachable-row"))!;
+    const unreachable = targets.find(({ element }) => element.startsWith("div#unreachable-row"))!;
     expect(statePoint(hidden.ref)).toBeNull();
     expect(page.querySelector<HTMLElement>("#hidden-clip")!.scrollTop).toBe(0);
     expect(statePoint(reachable.ref)).not.toBeNull();
     expect(page.querySelector<HTMLElement>("#nested-scroll")!.scrollTop).toBeGreaterThan(0);
+    expect(statePoint(unreachable.ref)).toBeNull();
+    expect(page.querySelector<HTMLElement>("#hidden-outer")!.scrollTop).toBe(0);
   });
 
   it("moves between hover targets with trusted events and no press or release", async () => {
@@ -2589,6 +2599,37 @@ i</span>
       restore: async () => {},
     });
     expect(seen).toContain("focus:action:hover of row");
+  });
+
+  it("focuses a row's existing control in its painted hover without rediscovering unchanged targets", async () => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };
+    const judged: string[] = [];
+    for (let index = 0; index < 3; index++) {
+      let queries = 0;
+      await walkStates({
+        targets: async () => { queries++; return [row, action]; },
+        prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => {},
+        inspect: async (target, state, context, _relative, _fast, judge = true) => {
+          if (judge) judged.push(`${state}:${target.ref}:${context.join()}`);
+          return {
+            layout: false, paint: judge && target.ref === "row" && state === "hover",
+            ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false,
+          };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => {},
+        restore: async () => {},
+      }, undefined, { index, count: 3 });
+      expect(queries).toBe(2);
+    }
+    expect(judged.filter((entry) => entry === "focus:action:hover of row")).toHaveLength(1);
   });
 
   it("does not refocus the same revealed control for every child of its hovered row", async () => {

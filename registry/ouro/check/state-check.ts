@@ -146,6 +146,8 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       const changed = Boolean(visited && inspected?.revealed);
       signal?.throwIfAborted();
       const sameReveal = state === "hover" && inspected?.equivalent && !revealed && !changes?.revealed;
+      const paintedHover = visited && state === "hover" && Boolean(inspected &&
+        (inspected.layout || inspected.paint || inspected.ring || inspected.stylesheets));
       // Scrolling may reveal a whole virtual list, so its targets need their own shares.
       const splitScroll = Boolean(partition && partition.count > 1 && owner === undefined && state === "focus" && relative);
       const descend = judge || splitScroll;
@@ -153,12 +155,13 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         (state === "hover" && !parentHover && context.length === 0 && Boolean(relative) && Boolean(inspected
           && !revealed && !changes?.revealed && !inspected.layout && !inspected.paint && !inspected.ring
           && !inspected.reach && !inspected.added && !inspected.revealed && !inspected.attributes && !inspected.stylesheets));
-      if (revealed || changes?.revealed || changed) {
-        const current = await driver.targets();
-        const newlyVisible = current.filter((candidate) => {
+      if (revealed || changes?.revealed || changed || (paintedHover && descend)) {
+        const discovered = revealed || Boolean(changes?.revealed) || changed;
+        const current = discovered ? await driver.targets() : before;
+        const newlyVisible = discovered ? current.filter((candidate) => {
           const previous = visible.get(candidate.ref);
           return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
-        });
+        }) : [];
         if (visited && state === "hover") for (const candidate of newlyVisible) {
           if (candidate.focus) origins?.set(candidate.ref, target);
         }
@@ -177,7 +180,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         if (visited && state === "hover" && descend) {
           const existingControls = current.filter((candidate) => {
             const origin = origins?.get(candidate.ref);
-            return candidate.focus && visible.get(candidate.ref)?.focus && (
+            return candidate.focus && (!discovered || visible.get(candidate.ref)?.focus) && (
               candidate.ancestors?.includes(target.ref) ||
               (origin && origin.ref !== target.ref && !target.ancestors?.includes(origin.ref))
             );
@@ -927,17 +930,24 @@ function statePoint(ref: string): { x: number; y: number } | null {
   const point = visiblePoint();
   if (point) return point;
   const box = el.getBoundingClientRect();
-  let canMoveX = false;
-  let canMoveY = false;
+  const reachable = { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
   for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) {
     const style = getComputedStyle(node);
+    if (node !== el) {
+      const clip = node.getBoundingClientRect();
+      if (/auto|scroll|hidden|clip/.test(style.overflowX)) {
+        const distance = /auto|scroll/.test(style.overflowX) ? Math.max(0, node.scrollWidth - node.clientWidth) : 0;
+        reachable.left = Math.max(clip.left, reachable.left - distance);
+        reachable.right = Math.min(clip.right, reachable.right + distance);
+      }
+      if (/auto|scroll|hidden|clip/.test(style.overflowY)) {
+        const distance = /auto|scroll/.test(style.overflowY) ? Math.max(0, node.scrollHeight - node.clientHeight) : 0;
+        reachable.top = Math.max(clip.top, reachable.top - distance);
+        reachable.bottom = Math.min(clip.bottom, reachable.bottom + distance);
+      }
+      if (reachable.left >= reachable.right || reachable.top >= reachable.bottom) return null;
+    }
     if (style.position === "fixed") break;
-    if (node === el) continue;
-    const clip = node.getBoundingClientRect();
-    if ((!canMoveX && /hidden|clip/.test(style.overflowX) && (box.right <= clip.left || box.left >= clip.right)) ||
-      (!canMoveY && /hidden|clip/.test(style.overflowY) && (box.bottom <= clip.top || box.top >= clip.bottom))) return null;
-    canMoveX ||= /auto|scroll/.test(style.overflowX) && node.scrollWidth > node.clientWidth;
-    canMoveY ||= /auto|scroll/.test(style.overflowY) && node.scrollHeight > node.clientHeight;
   }
   el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   return visiblePoint();
