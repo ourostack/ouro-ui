@@ -697,7 +697,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
               if (!crossing) continue;
               if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) ||
                 separateCovers(item, { kind: "surface", el: owner, block: owner, section: sectionOf(owner), rect: ownerBox, raw: ownerBox, cover: ownerCover })) continue;
-              if (behind(item.el, owner) || behindPositioned(item.el, owner) || floatingOverScroll(item.el, owner, true) || floatingOverScroll(owner, item.el, true)) continue;
+              if (behind(item.el, owner) || (item.kind === "surface" && behindPositioned(item.el, owner)) ||
+                floatingOverScroll(item.el, owner, true) || floatingOverScroll(owner, item.el, true)) continue;
               if (owner.parentElement === active.parentElement && active.contains(item.el) &&
                 (active.compareDocumentPosition(owner) & Node.DOCUMENT_POSITION_FOLLOWING) && !behind(owner, item.el)) continue;
               if (item.kind === "image" && insideSvgHole(item, outer, 0)) continue;
