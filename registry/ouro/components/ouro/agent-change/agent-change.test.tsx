@@ -127,8 +127,9 @@ describe("AgentChange", () => {
     const mutation = vi.spyOn(window, "MutationObserver");
     const frame = vi.spyOn(window, "requestAnimationFrame");
     const renderSetting = vi.fn((value: boolean) => <span>{String(value)}</span>);
+    const dismiss = vi.fn();
     const view = await render(
-      <AgentChange change={null} onDismiss={() => {}}>
+      <AgentChange change={null} onDismiss={dismiss}>
         <AgentChangeTarget name="agent-chat" before={false} after={true}>
           {renderSetting}
         </AgentChangeTarget>
@@ -140,6 +141,7 @@ describe("AgentChange", () => {
     expect(resize).not.toHaveBeenCalled();
     expect(mutation).not.toHaveBeenCalled();
     expect(frame).not.toHaveBeenCalled();
+    expect(dismiss).not.toHaveBeenCalled();
     expect(renderSetting).toHaveBeenCalledTimes(1);
     expect(view.host.textContent).toBe("true");
     expect(view.host.querySelector('[data-ouro-part="highlight"]')).toBeNull();
@@ -1228,6 +1230,7 @@ describe("AgentChange", () => {
       await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
       await expect.poll(() => heard.count(receipt.summary)).toBe(1);
       await view.rerender(<Pane change={null} />);
+      expect(control.getAttribute("aria-checked")).toBe("true");
       await view.rerender(<Pane change={receipt} />);
       expect(control.getAttribute("aria-checked")).toBe("false");
       await act(() => observers[1]!.reveal());
