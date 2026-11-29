@@ -541,10 +541,10 @@ describe("AgentChange", () => {
     expect(startSecond).toHaveBeenCalledOnce();
   });
 
-  it("skips a hidden changed setting and continues to the next visible one", async () => {
+  it.each(["display", "visibility"] as const)("skips a %s-hidden changed setting and continues to the next visible one", async (hiddenBy) => {
     const view = await render(
       <AgentChange change={{ ...receipt, targets: ["hidden", "visible"] }} onDismiss={() => {}}>
-        <div style={{ display: "none" }}>
+        <div style={hiddenBy === "display" ? { display: "none" } : { visibility: "hidden" }}>
           <AgentChangeTarget name="hidden" before={false} after={true}>{(value) => <span data-testid="hidden">{String(value)}</span>}</AgentChangeTarget>
         </div>
         <AgentChangeTarget name="visible" before={false} after={true}>{(value) => <span data-testid="visible">{String(value)}</span>}</AgentChangeTarget>
