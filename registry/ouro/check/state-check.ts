@@ -83,6 +83,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       const inspected = visited ? await driver.inspect(target, state, context, relative) : changes;
       const changed = Boolean(visited && inspected?.revealed);
       signal?.throwIfAborted();
+      const sameReveal = state === "hover" && inspected?.equivalent && !revealed && !changes?.revealed;
       keepScroll = state === "hover" && !parentHover && context.length === 0 && Boolean(relative) && Boolean(inspected
         && !revealed && !changes?.revealed && !inspected.layout && !inspected.paint && !inspected.ring
         && !inspected.reach && !inspected.added && !inspected.revealed && !inspected.attributes && !inspected.stylesheets);
@@ -95,7 +96,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         if (visited && state === "hover") for (const candidate of newlyVisible) {
           if (candidate.focus) origins?.set(candidate.ref, target);
         }
-        if (newlyVisible.length) {
+        if (newlyVisible.length && !sameReveal) {
           await visitAll(
             newlyVisible,
             visited && state === "hover" ? target : parentHover,

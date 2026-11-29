@@ -2182,6 +2182,37 @@ i</span>
     expect(seen).toEqual(["first:", "action:hover of first", "second:"]);
   });
 
+  it("reuses an identical revealed hover state without skipping its targets or a different reveal", async () => {
+    const rows = ["first", "second", "third"].map((ref) => ({ ref, element: ref, row: true, focus: false }));
+    const action = { ref: "action", element: "action", row: false, focus: true };
+    const existing = { ref: "existing", element: "existing", row: false, focus: true, ancestors: ["second"] };
+    const seen: string[] = [];
+    const saved: boolean[] = [];
+    let visible = false;
+    await walkStates({
+      targets: async () => visible ? [...rows, existing, action] : [...rows, existing],
+      prepare: async ({ ref }, state) => {
+        saved.push(visible);
+        return { point: { x: rows.findIndex((row) => row.ref === ref), y: 0 }, focused: state === "focus" };
+      },
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => { visible = true; },
+      inspect: async ({ ref }, state, context) => {
+        seen.push(`${state}:${ref}:${context.join()}`);
+        const reveal = state === "hover" && rows.some((row) => row.ref === ref);
+        return { layout: reveal, paint: false, ring: false, reach: false, added: false, revealed: reveal, attributes: false, stylesheets: false, equivalent: ref === "second" && reveal };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      park: async () => { visible = false; },
+      restore: async () => { visible = saved.pop()!; },
+    });
+    expect(seen).toEqual(expect.arrayContaining(["hover:first:", "hover:second:", "hover:third:", "focus:existing:hover of second"]));
+    expect(seen.filter((item) => item.startsWith("focus:action:"))).toHaveLength(2);
+  });
+
   it("partitions top-level states without dropping controls revealed by a row", async () => {
     const targets = [
       { ref: "row", element: "row", row: true, focus: false },
