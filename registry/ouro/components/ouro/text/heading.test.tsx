@@ -117,13 +117,15 @@ describe("Heading", () => {
     expect(px).toBe((window.innerWidth >= 640 ? 3.75 : 2.5) * rem);
   });
 
-  it("keeps a display heading's letter boxes inside its own box", async () => {
+  it.each([1200, 180])("keeps a display heading's letter boxes inside its own box at %ipx", async (width) => {
     const { host, el } = await render(<Heading level={1} size="display">Good morning, Jo</Heading>);
-    host.style.width = "1200px";
+    host.style.width = `${width}px`;
     const range = document.createRange();
     range.selectNodeContents(el);
     const box = el.getBoundingClientRect();
-    for (const line of range.getClientRects()) {
+    const lines = [...range.getClientRects()];
+    if (width === 180) expect(lines.length).toBeGreaterThan(1);
+    for (const line of lines) {
       expect(line.top).toBeGreaterThanOrEqual(box.top - 1);
       expect(line.bottom).toBeLessThanOrEqual(box.bottom + 1);
     }
