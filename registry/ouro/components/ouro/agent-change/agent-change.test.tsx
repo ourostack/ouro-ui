@@ -69,6 +69,19 @@ class ControlledIntersectionObserver implements IntersectionObserver {
   reveal(): void {
     this.notify(true);
   }
+
+  revealPartially(): void {
+    const bounds = new DOMRectReadOnly(0, 0, 100, 40);
+    this.callback([{
+      time: performance.now(),
+      target: this.target!,
+      rootBounds: new DOMRectReadOnly(0, 0, 200, 200),
+      boundingClientRect: bounds,
+      intersectionRect: new DOMRectReadOnly(0, 0, 100, 1),
+      intersectionRatio: 1 / 40,
+      isIntersecting: true,
+    }], this);
+  }
 }
 
 async function render(node: ReactNode) {
@@ -574,6 +587,31 @@ describe("AgentChange", () => {
     expect(target.style.scrollMarginBlockEnd).toBe("20px");
   });
 
+  it("preserves important inline scroll margins after scrolling a setting", () => {
+    const line = document.createElement("div");
+    const target = document.createElement("div");
+    target.style.setProperty("scroll-margin-block-start", "12px", "important");
+    target.style.setProperty("scroll-margin-block-end", "20px", "important");
+    document.body.append(line, target);
+    hosts.push(line, target);
+    const queue: ScrollQueue = {
+      token: Symbol("receipt"),
+      receipt: line,
+      pending: new Map(),
+      scrolled: new Set(),
+      completed: new Set(),
+      padding: new Map(),
+      current: target,
+      reduced: false,
+      finish: vi.fn(),
+    };
+    scrollTarget(queue, target);
+    expect(target.style.getPropertyValue("scroll-margin-block-start")).toBe("12px");
+    expect(target.style.getPropertyPriority("scroll-margin-block-start")).toBe("important");
+    expect(target.style.getPropertyValue("scroll-margin-block-end")).toBe("20px");
+    expect(target.style.getPropertyPriority("scroll-margin-block-end")).toBe("important");
+  });
+
   it("ignores completion for an older receipt or a different queued setting", () => {
     const first = document.createElement("div");
     const second = document.createElement("div");
@@ -841,6 +879,34 @@ describe("AgentChange", () => {
     await expect.poll(() => view.host.querySelector('[data-testid="two"]')!.textContent).toBe("true");
     expect(view.host.querySelector<HTMLElement>('[data-testid="scroller"]')!.scrollTop).toBeGreaterThan(0);
     expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("replays concurrent receipts that share an outer snapping scrollport", async () => {
+    vi.unstubAllGlobals();
+    vi.mocked(Element.prototype.scrollIntoView).mockRestore();
+    const view = await render(
+      <div style={{ height: 220, overflowY: "auto", scrollSnapType: "y mandatory" }}>
+        <AgentChange change={{ ...receipt, id: "first", targets: ["first"] }} onDismiss={() => {}}>
+          <div style={{ height: 140, overflowY: "auto", scrollSnapType: "y mandatory", scrollSnapAlign: "start" }}>
+            <div style={{ height: 400 }} />
+            <AgentChangeTarget name="first" before={false} after={true}>
+              {(value) => <div data-testid="first" style={{ height: 40 }}>{String(value)}</div>}
+            </AgentChangeTarget>
+          </div>
+        </AgentChange>
+        <div style={{ height: 400 }} />
+        <AgentChange change={{ ...receipt, id: "second", targets: ["second"] }} onDismiss={() => {}}>
+          <div style={{ height: 140, overflowY: "auto", scrollSnapType: "y mandatory", scrollSnapAlign: "start" }}>
+            <div style={{ height: 400 }} />
+            <AgentChangeTarget name="second" before={false} after={true}>
+              {(value) => <div data-testid="second" style={{ height: 40 }}>{String(value)}</div>}
+            </AgentChangeTarget>
+          </div>
+        </AgentChange>
+      </div>,
+    );
+    await expect.poll(() => view.host.querySelector('[data-testid="first"]')!.textContent).toBe("true");
+    await expect.poll(() => view.host.querySelector('[data-testid="second"]')!.textContent).toBe("true");
   });
 
   it("keeps the receipt and target visible together when scrolling a pane", async () => {
@@ -1439,6 +1505,22 @@ describe("AgentChange", () => {
     expect(observers).toHaveLength(1);
   });
 
+  it("does not replay a later unrelated edit when a receipt omits target names", async () => {
+    const dismissed = vi.fn();
+    const pane = (other: boolean) => (
+      <AgentChange change={{ ...receipt, targets: undefined }} onDismiss={dismissed}>
+        <AgentChangeTarget name="changed" before={false} after={true}>{(value) => <span data-testid="changed">{String(value)}</span>}</AgentChangeTarget>
+        <AgentChangeTarget name="other" before={false} after={other}>{(value) => <span data-testid="other">{String(value)}</span>}</AgentChangeTarget>
+      </AgentChange>
+    );
+    const view = await render(pane(false));
+    await view.rerender(pane(true));
+    expect(view.host.querySelector('[data-testid="other"]')!.textContent).toBe("true");
+    expect(view.host.querySelectorAll('[data-ouro-part="highlight"]')).toHaveLength(1);
+    expect(observers).toHaveLength(1);
+    expect(dismissed).not.toHaveBeenCalled();
+  });
+
   it("dismisses a receipt without undoing even while its target is not yet visible", async () => {
     function Example() {
       const [change, setChange] = useState<AgentChangeReceipt | null>(receipt);
@@ -1637,6 +1719,20 @@ describe("AgentChange", () => {
     expect(control.getAttribute("aria-checked")).toBe("false");
   });
 
+  it("waits for a setting that fits to be more than barely visible before replaying", async () => {
+    const view = await render(<Pane change={receipt} />);
+    const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+    const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    await act(async () => {
+      observers[0]!.revealPartially();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))));
+    });
+    expect(highlight.hasAttribute("data-highlighted")).toBe(false);
+    expect(control.getAttribute("aria-checked")).toBe("false");
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
+  });
+
   it("follows later person edits rather than restoring the old value while visibility is pending", async () => {
     const view = await render(<Pane change={receipt} after={true} />);
     const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
@@ -1665,6 +1761,46 @@ describe("AgentChange", () => {
     await userEvent.click(control);
     expect(view.host.querySelector("output")!.textContent).toBe("false");
     expect(dismiss).toHaveBeenCalledOnce();
+  });
+
+  it("uses the current setting for click-only activation before replay", async () => {
+    function Setting() {
+      const [enabled, setEnabled] = useState(true);
+      return (
+        <AgentChange change={receipt} onDismiss={() => {}}>
+          <AgentChangeTarget name="agent-chat" before={false} after={enabled}>
+            {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={setEnabled} />}
+          </AgentChangeTarget>
+          <output>{String(enabled)}</output>
+        </AgentChange>
+      );
+    }
+    const view = await render(<Setting />);
+    const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    await act(() => control.click());
+    expect(view.host.querySelector("output")!.textContent).toBe("false");
+  });
+
+  it("preserves the current range when a person presses a pending slider", async () => {
+    const updates: number[][] = [];
+    function Setting() {
+      const [range, setRange] = useState([30, 70]);
+      return (
+        <div style={{ width: 300 }}>
+          <AgentChange change={{ ...receipt, targets: ["range"] }} onDismiss={() => {}}>
+            <AgentChangeTarget name="range" before={[10, 90]} after={range}>
+              {(value) => <Slider label="Range" value={value} onValueChange={(next) => { updates.push(next); setRange(next); }} />}
+            </AgentChangeTarget>
+          </AgentChange>
+        </div>
+      );
+    }
+    const view = await render(<Setting />);
+    const control = view.host.querySelector<HTMLElement>("[data-ouro-slider-control]")!;
+    await userEvent.click(control, { position: { x: control.offsetWidth * 0.6, y: control.offsetHeight / 2 } });
+    expect(updates[0]?.[0]).toBe(30);
+    expect(updates[0]?.[1]).toBeGreaterThan(50);
+    expect(updates[0]?.[1]).toBeLessThan(70);
   });
 
   it("uses the current setting without moving focus when it was already focused", async () => {
