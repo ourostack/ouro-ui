@@ -4100,7 +4100,9 @@ test("Docs pin's stale job points a refresh at the open pull request's own tag, 
   const dir = scratchDir("ouro-refresh-tag-");
   const gh = `gh() {
   case "$*" in
-    "pr list"*) if [ -n "$PR_NUMBER" ]; then echo "$PR_NUMBER"; fi ;;
+    "pr list"*)
+      if [ -n "$FAIL_LISTS" ] && [ "$(cat "$FAIL_LISTS")" -gt 0 ]; then echo $(($(cat "$FAIL_LISTS") - 1)) > "$FAIL_LISTS"; echo "HTTP 504" >&2; return 1; fi
+      if [ -n "$PR_NUMBER" ]; then echo "$PR_NUMBER"; fi ;;
     "api repos/o/r/contents/package.json?ref=docs/point-at-release --jq .content") printf '%s' "$CONTENT" ;;
     *) echo "unexpected gh $*" >&2; return 1 ;;
   esac
@@ -4125,6 +4127,16 @@ test("Docs pin's stale job points a refresh at the open pull request's own tag, 
   const refreshed = step(check, { REFRESH: "true", PR_TAG: "v9.9.9" });
   assert.equal(refreshed.status, 0, refreshed.stderr);
   assert.equal(refreshed.outputs.tag, "v9.9.9");
+  // A list GitHub answers with a 504 is tried again, so a stale pin pull request is still found; one that never answers fails the job.
+  const failing = join(dir, "fail-lists.txt");
+  writeFileSync(failing, "2");
+  const retried = step(refresh, { PR_NUMBER: "7", CONTENT: pinned, FAIL_LISTS: failing, LIST_RETRY_SECONDS: "0" });
+  assert.equal(retried.status, 0, retried.stderr);
+  assert.deepEqual(retried.outputs, { refresh: "true", tag: "v9.9.9" });
+  writeFileSync(failing, "9");
+  const gaveUp = step(refresh, { PR_NUMBER: "7", CONTENT: pinned, FAIL_LISTS: failing, LIST_RETRY_SECONDS: "0" });
+  assert.notEqual(gaveUp.status, 0);
+  assert.match(gaveUp.stdout, /::error::Could not list the pin pull request\./);
   // No open pull request: main's ouro.latestRelease is the release, as before.
   const none = step(refresh, { PR_NUMBER: "", CONTENT: pinned });
   assert.deepEqual(none.outputs, { refresh: "false" });
