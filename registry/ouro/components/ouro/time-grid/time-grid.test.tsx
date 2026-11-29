@@ -79,10 +79,10 @@ const viewport = () => document.querySelector<HTMLElement>('[data-ouro="time-gri
 /** A range as the grid writes one across days, which browsers word differently ("Tuesday, March 10 at 9:00 AM"). */
 const acrossDays = (start: string, end: string) =>
   plain(new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: zone }).formatRange(new Date(start), new Date(end)));
-/** Where an event's piece sits in its day, in hours: its top and its height (with the 1px gap below it). */
+/** Where an event's piece sits in its day, in hours: its top and its height (with the 2px gap below it). */
 const hours = (element: Element) => {
   const item = element.closest("li")!;
-  return [item.offsetTop / 48, (item.offsetHeight + 1) / 48];
+  return [item.offsetTop / 48, (item.offsetHeight + 2) / 48];
 };
 const press = async (keys: string) => {
   await userEvent.keyboard(keys);
@@ -874,10 +874,10 @@ describe("TimeGrid", () => {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
       const slot = chip()!.closest("li")!;
       const first = events()[0]!.closest("li")!;
-      // Event 0 runs 180 minutes, so its height is the scale; the chip runs 9:15 to 13:00 and ends 1px short.
-      const perMinute = () => (first.getBoundingClientRect().height + 1) / 180;
+      // Event 0 runs 180 minutes, so its height is the scale; the chip runs 9:15 to 13:00 and ends 2px short.
+      const perMinute = () => (first.getBoundingClientRect().height + 2) / 180;
       await expect.poll(() => (slot.getBoundingClientRect().top - first.getBoundingClientRect().top) / perMinute()).toBeCloseTo(15, 0);
-      await expect.poll(() => (slot.getBoundingClientRect().height + 1) / perMinute()).toBeCloseTo(225, 0);
+      await expect.poll(() => (slot.getBoundingClientRect().height + 2) / perMinute()).toBeCloseTo(225, 0);
       expect(slot.getBoundingClientRect().width).toBeCloseTo(2 * rem, 0);
       expect(chip()!.getAttribute("aria-label")).toMatch(/^\+2 more events 9:15\D*1:00/);
       const strip = slot.getBoundingClientRect().left;
@@ -2080,6 +2080,36 @@ describe("TimeGrid", () => {
   it("has no slots to press without onSlotSelect", async () => {
     const { grid } = await render({ view: "day" });
     expect(grid.querySelector("[data-ouro-time-grid-slots]")).toBeNull();
+  });
+
+  it("keeps back-to-back events a spacing step apart", async () => {
+    const early: TimeGridEvent = { id: "early", title: "Early", start: at(12, "09:30"), end: at(12, "10:00") };
+    const late: TimeGridEvent = { id: "late", title: "Late", start: at(12, "10:00"), end: at(12, "11:00") };
+    const { grid } = await render({ view: "day", events: [early, late] });
+    for (const spacing of [4, 8]) {
+      grid.style.setProperty("--spacing", `${spacing}px`);
+      const first = titled("Early").getBoundingClientRect();
+      const second = titled("Late").getBoundingClientRect();
+      expect(second.top - first.bottom).toBeGreaterThanOrEqual(spacing / 2);
+    }
+  });
+
+  it.each(["ltr", "rtl"] as const)("keeps the now label a spacing step clear of the dot in %s", async (direction) => {
+    const { grid } = await render({ view: "day" }, (content) => <div dir={direction}>{content}</div>);
+    const label = grid.querySelector<HTMLElement>("[data-slot='time-grid-now-text']")!.getBoundingClientRect();
+    const dot = grid.querySelector<HTMLElement>("[data-ouro-time-grid-now='today'] span")!.getBoundingClientRect();
+    const gap = direction === "ltr" ? dot.left - label.right : label.left - dot.right;
+    expect(gap).toBeGreaterThanOrEqual(2);
+  });
+
+  it("keeps the slots focus ring above the grid lines and events", async () => {
+    const { grid } = await render({ view: "day", events: [forum], onSlotSelect: vi.fn() });
+    const slots = grid.querySelector<HTMLElement>("[data-slot='time-grid-slots']")!;
+    await act(async () => slots.focus());
+    expect(slots.matches(":focus-visible")).toBe(true);
+    const level = Number(getComputedStyle(slots).zIndex);
+    expect(level).toBeGreaterThan(Number(getComputedStyle(titled("Architecture forum")).zIndex));
+    expect(level).toBeGreaterThan(Number(getComputedStyle(grid.querySelector("[data-ouro-time-grid-now='today']")!).zIndex));
   });
 
   it("runs the now line across today, under the events, with the time beside it", async () => {

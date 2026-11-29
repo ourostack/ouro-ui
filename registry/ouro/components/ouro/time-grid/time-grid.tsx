@@ -1062,7 +1062,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           <span aria-hidden="true" data-ouro-time-grid-bar="" className={cn(backgroundBarFillClass, status === "away" ? awaySwatchClass : toneSwatchClass[tone], barStatusClass[status])} />
         ) : (
           // The title takes the lines it needs first; the time and the description wrap out of the event where no line is
-          // left for them, never cut, and its name still says them. lineCount counts the event's padding but not the pixel
+          // left for them, never cut, and its name still says them. lineCount counts the event's padding but not the gap
           // it is drawn short or a free or unanswered event's border, so the lines reach 3px into its foot: a line the
           // count promised still shows, at most its foot's leading clipped, rather than stepping out.
           <span className="@container/text -mb-[3px] flex min-h-0 min-w-0 flex-1 flex-col flex-wrap content-start overflow-hidden *:w-full *:shrink-0 @max-[2rem]/text:*:invisible">{content}</span>
@@ -1130,7 +1130,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           data-ouro-allow-why="An event sits where its time puts it, so events that start and end together touch."
           style={{
             top: minutesTall(placed.top),
-            height: `calc(${minutesTall(placed.bottom - placed.top)} - 1px)`,
+            height: `calc(${minutesTall(placed.bottom - placed.top)} - var(--spacing, 0.25rem) * 0.5)`,
             ...(cover ? { "--ouro-time-grid-cover": cover } : {}),
             insetInlineStart: cleared ? `calc(var(--ouro-time-grid-lane) + ${free} * ${placed.column / placed.columns})` : startAt,
             width: cleared ? `calc(${free} * ${placed.span / placed.columns})` : widthAt,
@@ -1157,7 +1157,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       <li
         key={key}
         className="pointer-events-auto absolute end-0 start-0"
-        style={{ top: minutesTall(top), height: `calc(${minutesTall(bottom - top)} - 1px)`, ...(clearOfLane ? { insetInlineStart: "var(--ouro-time-grid-lane)" } : {}) }}
+        style={{ top: minutesTall(top), height: `calc(${minutesTall(bottom - top)} - var(--spacing, 0.25rem) * 0.5)`, ...(clearOfLane ? { insetInlineStart: "var(--ouro-time-grid-lane)" } : {}) }}
       >
         <Menu
           side="right"
@@ -1203,7 +1203,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const bottom = Math.max(...folded.map((placed) => placed.bottom));
     const element = () => rootRef.current!.querySelector<HTMLElement>(`[data-ouro-event-key="${CSS.escape(key)}"]`)!;
     return (
-      <li key={key} data-slot="time-grid-more-item" className="pointer-events-auto absolute end-0" style={{ top: minutesTall(top), height: `calc(${minutesTall(bottom - top)} - 1px)`, width: chipWidth }}>
+      <li key={key} data-slot="time-grid-more-item" className="pointer-events-auto absolute end-0" style={{ top: minutesTall(top), height: `calc(${minutesTall(bottom - top)} - var(--spacing, 0.25rem) * 0.5)`, width: chipWidth }}>
         <Menu
           side="right"
           className="max-w-xs"
@@ -1322,7 +1322,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               data-ouro-control="time-grid"
               data-ouro-part="slots"
               data-slot="time-grid-slots"
-              className="pointer-events-none absolute inset-0 outline-ring -outline-offset-2 focus-visible:outline-2"
+              className="pointer-events-none absolute inset-0 outline-ring -outline-offset-2 focus-visible:z-30 focus-visible:outline-2"
               onFocus={() =>
                 setCursor((now) => {
                   const left = leftCursor.current;
@@ -1355,7 +1355,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               </span>
             ))}
             {nowAt && todayIndex >= 0 ? (
-              <span data-ouro-time-grid-now-label="" className="absolute end-1 flex -translate-y-1/2 flex-col items-end gap-0.5" style={{ top: nowTop }}>
+              <span data-ouro-time-grid-now-label="" className="absolute end-2 flex -translate-y-1/2 flex-col items-end gap-0.5" style={{ top: nowTop }}>
                 {nowAdornment ? <span className="absolute end-0 bottom-full mb-0.5">{nowAdornment}</span> : null}
                 <span dir="ltr" data-slot="time-grid-now-text" className="[unicode-bidi:isolate] rounded-ouro-sm bg-background px-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap text-destructive tabular-nums">
                   {nowText}
