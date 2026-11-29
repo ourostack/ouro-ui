@@ -432,6 +432,65 @@ describe("Ouro check's design rules", () => {
     assert.ok(report.findings.some((finding) => finding.rule === "pointer-not-control" && finding.state?.startsWith("hover of div#fake")));
   });
 
+  test("checks a control that loses keyboard reach without changing its paint", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <div id="trigger" style="width:120px;height:40px">Hover</div>
+      <div id="fake" tabindex="0" style="width:120px;height:40px;cursor:pointer">Action</div>
+      <script>
+        const trigger = document.querySelector("#trigger"), fake = document.querySelector("#fake");
+        trigger.addEventListener("mouseenter", () => { fake.tabIndex = -1; });
+        trigger.addEventListener("mouseleave", () => { fake.tabIndex = 0; });
+      </script>`;
+    const folder = site("check-state-reach", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("check-state-reach"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "pointer-not-control" &&
+      finding.state?.startsWith("hover of div#trigger") && finding.element.includes("#fake")));
+  });
+
+  test("settles an exiting overlay before judging a hover", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <style>#time:not([hidden]) { display:block;width:32px;white-space:nowrap;font:12px monospace }</style>
+      <div id="trigger" style="width:120px;height:40px">Hover<span id="time" hidden>10:45 am</span></div>
+      <div id="closing" role="menu" style="position:fixed;bottom:0;left:0;width:180px;height:80px;background:white">Closing</div>
+      <script>
+        const trigger = document.querySelector("#trigger"), time = document.querySelector("#time"), closing = document.querySelector("#closing");
+        trigger.addEventListener("mouseenter", () => {
+          time.hidden = false;
+          if (closing.isConnected) {
+            closing.setAttribute("data-ending-style", "");
+            closing.animate([{ transform:"translateY(0)" }, { transform:"translateY(100%)" }], { duration:60000, fill:"forwards" }).finished.then(() => closing.remove());
+          }
+        });
+        trigger.addEventListener("mouseleave", () => { time.hidden = true; });
+      </script>`;
+    const folder = site("check-exit-before-state", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("check-exit-before-state"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" &&
+      finding.state?.startsWith("hover of div#trigger") && finding.element.includes("#time")));
+    assert.ok(!report.findings.some((finding) => finding.rule === "panel-off-screen" && finding.state?.startsWith("hover of div#trigger")));
+  });
+
+  test("reports an exiting overlay that never settles", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <div id="trigger" style="width:120px;height:40px">Hover</div>
+      <div id="closing" role="menu">Closing</div>
+      <script>document.querySelector("#trigger").addEventListener("mouseenter", () => document.querySelector("#closing").setAttribute("data-ending-style", ""));</script>`;
+    const folder = site("check-stuck-exit", { "index.html": page(markup) });
+    await assert.rejects(check({
+      targets: [folder], out: dir("check-stuck-exit"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    }), /an ending overlay did not settle/);
+  });
+
   test("checks a hover's new linked-card dead zone and mounted off-theme content", async () => {
     const linked = `
       <h1>Links</h1>
