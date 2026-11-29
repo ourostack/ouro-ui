@@ -112,6 +112,9 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
  * `onDismiss` clears the stale receipt.
  * Without `showingLabel`, the same summary stays in place during and after the replay.
  *
+ * The summary is announced once politely without moving focus. With `change={null}`, targets
+ * render their current values without layout reads or observers.
+ *
  * When the line and setting cannot both fit in their scrollport, the line scrolls away to
  * leave the setting as much room as possible.
  *
@@ -128,6 +131,8 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
  *   </AgentChangeTarget>
  * </AgentChange>
  * @claim "Without `targets`, unequal values identify the changed rows using `Object.is`." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > selects unequal values when a changed receipt omits target names)
+ * @claim "The summary is announced once politely without moving focus." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > scrolls to the changed setting, shows before until visible, and announces once without moving focus)
+ * @claim "With `change={null}`, targets render their current values without layout reads or observers." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > does no layout reads or observation while change is null, and renders the current value)
  * @claim "When the line and setting cannot both fit in their scrollport, the line scrolls away to leave the setting as much room as possible." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > waits for a scrolling setting to be fully visible before showing its new value)
  * @claim "Without `showingLabel`, the same summary stays in place during and after the replay." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > keeps the default receipt and Dismiss in place while the setting changes)
  */
