@@ -3729,7 +3729,7 @@ test("Docs pin points main's docs at the newest release through one pull request
   assert.match(docsPin, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:\n {4}inputs:\n {6}tag:\n/m);
   assert.match(docsPin, /^concurrency:\n {2}group: docs-pin\n {2}cancel-in-progress: false$/m);
   const pin = docsPin.split("\n  pin:\n")[1];
-  assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write" });
+  assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write", issues: "write" });
   assert.doesNotMatch(docsPin, /required-producers/);
   const pushToken = "${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}";
   assert.ok(pin.includes(`\n          token: ${pushToken}\n`), "the checkout pushes with the app's token, else DOCS_PIN_TOKEN");
@@ -3823,12 +3823,37 @@ test("Docs pin's pull request body asks no one for anything, since the workflow 
   const script = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   const dir = scratchDir("ouro-docs-pin-");
   const gh = `gh() {\n  printf 'gh %s\\n' "$*" >> "$LOG"\n  case "$*" in\n    "pr list"*) echo 7 ;;\n  esac\n}`;
-  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md") });
+  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), ARM_TOKEN: "person" });
   assert.equal(result.status, 0, result.stdout + result.calls);
   const calls = readFileSync(join(dir, "gh.log"), "utf8");
   assert.match(calls, /Release opened this pull request after it tagged v1\.3\.56/);
   assert.doesNotMatch(calls, /empty commit|DOCS_PIN_TOKEN/);
   assert.equal(result.output.number, "7");
+});
+
+test("Docs pin enqueues its pull request with a person's token, and without one leaves it out of the queue and says so in one issue", () => {
+  const pin = workflow("docs-pin.yml").split("\n  pin:\n")[1];
+  const script = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
+  assert.match(script, /export GH_TOKEN="\$ARM_TOKEN"/);
+  assert.match(pin, /ARM_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}/);
+  const run = (armToken, openIssue) => {
+    const dir = scratchDir("ouro-docs-pin-arm-");
+    const gh = `gh() {\n  printf 'gh[%s] %s\\n' "$GH_TOKEN" "$*" >> "$LOG"\n  case "$*" in\n    "pr list"*) echo 7 ;;\n    "issue list"*) echo ${openIssue} ;;\n    "pr merge"*) return 0 ;;\n  esac\n}`;
+    const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), GH_TOKEN: "app", ISSUE_TOKEN: "actions", ARM_TOKEN: armToken });
+    return { ...result, calls: readFileSync(join(dir, "gh.log"), "utf8") };
+  };
+  const armed = run("person", "");
+  assert.equal(armed.status, 0, armed.stdout);
+  assert.match(armed.calls, /^gh\[person\] pr merge 7 --auto --squash/m);
+  assert.doesNotMatch(armed.calls, /^gh\[app\] pr merge|issue create/m);
+  const closed = run("", "");
+  assert.equal(closed.status, 0, closed.stdout);
+  assert.doesNotMatch(closed.calls, /pr merge/);
+  assert.match(closed.calls, /^gh\[actions\] issue create --title Docs pin needs a person to enqueue it/m);
+  assert.equal(closed.output.number, "7");
+  const again = run("", "12");
+  assert.match(again.calls, /^gh\[actions\] issue edit 12 /m);
+  assert.doesNotMatch(again.calls, /issue create|pr merge/);
 });
 
 test("Core pin re-renders the parity matrix on each push to main that changes its data, so Apple release holds only the pins on main and the whole page on a pull request", () => {
@@ -3863,7 +3888,7 @@ test("Docs pin and Core pin try again to turn auto-merge on after a server error
     "pr view"*autoMergeRequest*) n=$(cat "${dir}/v"); echo $((n + 1)) > "${dir}/v"; set -- ${views.join(" ") || "off"}; shift $(( n < $# ? n : $# - 1 )); echo "$1" ;;
   esac
 }`;
-      const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), MERGE_RETRY_SECONDS: "0" });
+      const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), MERGE_RETRY_SECONDS: "0", ARM_TOKEN: "person" });
       return { ...result, merges: (readFileSync(join(dir, "gh.log"), "utf8").match(/^gh pr merge /gm) ?? []).length };
     };
     const retried = run(["fail", "ok"], ["off"]);
@@ -4020,7 +4045,7 @@ test("Docs pin reuses its open pull request and turns auto-merge on for it", () 
     "pr list"*) echo 7 ;;
   esac
 }`;
-  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md") });
+  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), ARM_TOKEN: "person" });
   assert.equal(result.status, 0, result.stdout + result.calls);
   const calls = readFileSync(join(dir, "gh.log"), "utf8");
   assert.match(calls, /^gh pr edit 7 --title Point the docs at a release /m);
@@ -4041,7 +4066,7 @@ test("Docs pin fails, and names the pull request, when GitHub will not turn auto
     "pr view"*) echo OPEN ;;
   esac
 }`;
-  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), MERGE_RETRY_SECONDS: "0" });
+  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), MERGE_RETRY_SECONDS: "0", ARM_TOKEN: "person" });
   assert.equal(result.status, 1, result.stdout + result.calls);
   assert.match(result.stdout, /::error::Could not turn auto-merge on for #7 after 5 tries\./);
   assert.equal((readFileSync(join(dir, "gh.log"), "utf8").match(/^gh pr merge /gm) ?? []).length, 5);
@@ -4091,7 +4116,7 @@ test("Docs pin's stale job reads the tags and whether the pin pull request is op
   const stale = blockOf("stale");
   assert.match(stale, /^ {4}if: github\.event_name == 'push'$/m);
   assert.deepEqual(permissionsOf(stale), { contents: "read", "pull-requests": "read" });
-  assert.deepEqual(permissionsOf(blockOf("pin")), { actions: "write", contents: "write", "pull-requests": "write" });
+  assert.deepEqual(permissionsOf(blockOf("pin")), { actions: "write", contents: "write", "pull-requests": "write", issues: "write" });
   assert.match(stale, /^ {4}outputs:\n {6}stale: \$\{\{ steps\.check\.outputs\.stale \}\}\n {6}refresh: \$\{\{ steps\.refresh\.outputs\.refresh \}\}\n {6}tag: \$\{\{ steps\.check\.outputs\.tag \}\}$/m);
   assert.match(stale, /tag=\$\(node scripts\/latest-release\.mjs\)\n/);
   assert.match(stale, /if node scripts\/latest-release\.mjs check; then\n\s+echo "stale=false"/);
