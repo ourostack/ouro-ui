@@ -624,6 +624,46 @@ test("squircle-paint keeps a scaled fill clipped at a fractional corner", async 
   }
 });
 
+test("squircle-paint compares restored native antialiasing with the surface alone", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const ownPaint of [true, false]) {
+      const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
+      await tab.setContent(`<style>
+        body { margin: 0; background: #000; }
+        #surface { position: absolute; left: 40px; top: 40px; width: 160px; height: 120px;
+          background: #030303; border-radius: 28px; corner-shape: squircle; }
+      </style><div id="surface"></div>`);
+      let frames = 0;
+      await tab.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) => {
+        const state = await current.locator("#surface").evaluate((surface) => ({
+          solo: surface.hasAttribute("data-ouro-paint-solo"),
+          masked: Boolean(surface.style.clipPath) || surface.style.opacity === "0",
+        }));
+        const twoPixels = state.solo || (!state.masked && ++frames % 2 === 0);
+        return current.evaluate(({ bounds, visible, pair }) => {
+          const canvas = document.createElement("canvas");
+          canvas.width = bounds.width;
+          canvas.height = bounds.height;
+          const context = canvas.getContext("2d")!;
+          context.fillStyle = "#000";
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          if (visible) {
+            context.fillStyle = "#030303";
+            context.fillRect(41 - bounds.x, 41 - bounds.y, pair ? 2 : 1, 1);
+          }
+          return canvas.toDataURL("image/png");
+        }, { bounds: clip, visible: !state.masked && (!state.solo || ownPaint), pair: twoPixels });
+      });
+      if (ownPaint) assert.deepEqual(await tab.evaluate(findSquirclePaint), []);
+      else await assert.rejects(tab.evaluate(findSquirclePaint), /could not capture a stable corner/);
+      await tab.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("squircle-paint separates low-contrast antialiasing from square fill at each density", async () => {
   const browser = await chromium.launch({ headless: true });
   try {
