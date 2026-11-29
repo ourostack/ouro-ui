@@ -143,7 +143,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         stateChanges({ capture: true, fast: true });
       },
       endHover: restore,
-      rebaseHover: async () => { stateChanges({ capture: true, fast: true }); },
+      rebase: async () => { stateChanges({ capture: true, fast: true }); },
       point: async (ref, visibleOnly) => statePoint(visibleOnly ? { ref, visibleOnly: true } : ref),
       restore,
       settle: async () => { await act(nextFrame); },

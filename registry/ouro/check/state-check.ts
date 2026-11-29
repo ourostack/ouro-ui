@@ -59,7 +59,7 @@ interface StateDriver {
   endFocus: (refreshTargets?: boolean) => Promise<StateTarget[] | void>;
   beginHover: () => Promise<void>;
   endHover: () => Promise<StateTarget[] | void>;
-  rebaseHover?: () => Promise<void>;
+  rebase?: () => Promise<void>;
   point: (ref: string, visibleOnly?: boolean) => Promise<{ x: number; y: number } | null>;
   hover: (point: { x: number; y: number }) => Promise<void>;
   settle: () => Promise<void>;
@@ -188,8 +188,8 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         inspected.added || inspected.revealed || inspected.attributes || inspected.stylesheets
       ));
       keepScroll = (state === "focus" && Boolean(relative)) ||
-        (stableHoverScroll && (!hoverChanged || Boolean(driver.rebaseHover)));
-      outcome.rebase = stableHoverScroll && keepScroll && hoverChanged;
+        (stableHoverScroll && (!hoverChanged || Boolean(driver.rebase)));
+      outcome.rebase = state === "focus" ? Boolean(judge && visited && scrolled && keepScroll && driver.rebase) : stableHoverScroll && keepScroll && hoverChanged;
       if (revealed || changes?.revealed || changed || (paintedHover && discover)) {
         const discovered = revealed || Boolean(changes?.revealed) || changed;
         const current = !discovered ? before
@@ -264,7 +264,11 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         for (const [index, target] of focusTargets.entries()) {
           const more = index < focusTargets.length - 1;
           const result = await visit(target, "focus", parentHover, context, route, ancestors, visible, visitOwner, undefined, before, false, visibleOnly, more);
-          if (result.revealed && more) {
+          if (result.rebase && more && driver.rebase) {
+            // The retained scroll was judged; compare the next focus against that position.
+            await driver.rebase();
+            visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
+          } else if (result.revealed && more) {
             visible = new Map((result.targets ?? await driver.targets()).map((candidate) => [candidate.ref, candidate]));
           }
         }
@@ -289,8 +293,8 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         if (index && !parentHover) {
           await driver.park();
           await driver.settle();
-          if (rebase && driver.rebaseHover) {
-            await driver.rebaseHover();
+          if (rebase && driver.rebase) {
+            await driver.rebase();
             visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
           }
         }
