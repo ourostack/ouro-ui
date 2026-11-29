@@ -147,6 +147,7 @@ jobs:
         run: |
           case "$FILE" in
             test/themes/*) export OURO_THEMES=1; PROJECT=themes ;;
+            site/*) [ "$PROJECT" = ouro-chromium ] || exit 0; PROJECT=site ;;
             *.touch.test.tsx) [ "$PROJECT" = ouro-chromium ] || exit 0; PROJECT=ouro-touch ;;
           esac
           GITHUB_EVENT_NAME=pull_request pnpm exec vitest run "$FILE" --project "$PROJECT" --shard=1/1 -t "$FILTER" --reporter=default --reporter=json --outputFile.json=fixture-result.json
