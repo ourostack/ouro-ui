@@ -44,7 +44,7 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     };
     const tick = () => {
       update();
-      frame = transitions.size ? window.requestAnimationFrame(tick) : 0;
+      frame = window.requestAnimationFrame(tick);
     };
     const transition = (event: Event) => {
       const change = event as TransitionEvent;
@@ -56,6 +56,7 @@ function visibleAnimation(element: SVGSVGElement): () => void {
         if (!frame) frame = window.requestAnimationFrame(tick);
       } else {
         transitions.delete(target);
+        prune();
         update();
       }
     };
@@ -65,7 +66,7 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     window.addEventListener("resize", update);
     register = (icon) => {
       elements.add(icon);
-      icon.setAttribute("data-ouro-animation-paused", "");
+      icon.toggleAttribute("data-ouro-animation-paused", true);
       resize.observe(icon);
       return () => {
         elements.delete(icon);
