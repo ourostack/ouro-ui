@@ -210,6 +210,13 @@ test("a tag's registry.json larger than Node's default 1 MiB buffer is read whol
   assert.equal(JSON.parse(registryAt("v9.9.5", dir)).padding.length, 1_100_000);
 });
 
+test("a registry.json past the read's buffer fails with the overflow, never as a missing tag fetched again", () => {
+  const dir = releaseCheckout("9.9.9");
+  const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+  git("tag", "v9.9.6");
+  assert.throws(() => registryAt("v9.9.6", dir, 0, 1, 1_000, 100), (error) => error.code === "ENOBUFS" && !/git fetch of/.test(error.message));
+});
+
 test("a fetch slower than the old 10 s bound but inside the new default of 16 s still brings the tag in, as v1.3.506's would have (#3375)", () => {
   const dir = releaseCheckout("9.9.9");
   // A stand-in git whose fetch takes 1.2 s, scaled from the real runner's fetch of v1.3.506 that kept missing the old

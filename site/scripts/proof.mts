@@ -147,13 +147,15 @@ export function pickInstall(release: string, registry: string): Install {
  * tag's version (scripts/registry.mts --release), it is this checkout's own: CI on that commit runs
  * before the tag exists, and has to pass for the tag to be pushed.
  */
-export function registryAt(tag: string, root = repo, retryAfter = 2000, tries = 3, fetchTimeout = 16_000): string {
+export function registryAt(tag: string, root = repo, retryAfter = 2000, tries = 3, fetchTimeout = 16_000, maxBuffer = 64 * 1024 * 1024): string {
   const own = reader(root)("registry.json");
   if (tag === `v${(JSON.parse(own) as { version?: string }).version}`) return own;
-  const show = () => execFileSync("git", ["show", `${tag}:registry.json`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
+  const show = () => execFileSync("git", ["show", `${tag}:registry.json`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer });
+  const overflowed = (error: unknown) => (error as { code?: string }).code === "ENOBUFS";
   try {
     return show();
-  } catch {
+  } catch (error) {
+    if (overflowed(error)) throw error;
     // A shallow checkout lacks the tag. A registry.json past Node's default 1 MiB buffer failed the read with ENOBUFS,
     // which looked like a missing tag, so the read has a larger one (v1.3.692's was 1,049,102 bytes). A runner's fetch of it can fail for a moment while every other job's succeeds
     // (ourostack/ouro-ui#1715), and processes that fetch it at once contend for .git/shallow.lock, so the loser's fetch
@@ -214,7 +216,8 @@ export function registryAt(tag: string, root = repo, retryAfter = 2000, tries = 
           failures.push(error);
           try {
             return show();
-          } catch {
+          } catch (shown) {
+            if (overflowed(shown)) throw shown;
             // still missing: try the fetch again
           }
         }
