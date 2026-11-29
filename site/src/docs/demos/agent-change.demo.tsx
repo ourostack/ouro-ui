@@ -55,7 +55,7 @@ export default function AgentChangeDemo(): JSX.Element {
             <Heading level={2}>Agent settings</Heading>
             <Button variant="plain" size="sm" onClick={close}>Close</Button>
           </div>
-          <div role="region" aria-label="Settings options" className="max-h-[min(16rem,calc(100dvh-20rem))] min-h-32 snap-y snap-mandatory scroll-pt-6 overflow-y-auto border-y border-border pt-2 pb-10">
+          <div role="region" aria-label="Settings options" className={`max-h-[min(16rem,calc(100dvh-20rem))] min-h-32 snap-y snap-mandatory scroll-pt-6 overflow-y-auto border-y border-border pt-2 ${change ? "pb-10" : "pb-9"}`}>
             <div className="grid gap-2">
               <div className="snap-start px-3 py-2">
                 <Switch className={settingLayout} label="Activity" description="Show recent activity." defaultChecked />
@@ -67,7 +67,7 @@ export default function AgentChangeDemo(): JSX.Element {
                 <Switch className={settingLayout} label="Suggestions" description="Suggest next steps as you work." defaultChecked />
               </div>
               <AgentChange className="snap-start" change={change} onDismiss={() => setChange(null)} onUndo={() => { setEnabled(false); setChange(null); }}>
-                <AgentChangeTarget name="task-alerts" before={false} after={enabled} className="p-3">
+                <AgentChangeTarget name="task-alerts" before={false} after={enabled} className="scroll-mb-12 p-3">
                   {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify me when a task finishes." checked={value} onCheckedChange={setEnabled} />}
                 </AgentChangeTarget>
               </AgentChange>
