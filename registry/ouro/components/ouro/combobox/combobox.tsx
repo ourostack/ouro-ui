@@ -21,6 +21,7 @@ import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { floatingPositionMethod } from "@/registry/ouro/lib/ouro/floating";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
+import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
 import {
   chipClass,
   chipRemoveClass,
@@ -717,6 +718,7 @@ function ListBody({
             <svg
               aria-hidden="true"
               data-ouro-spinner=""
+              ref={visibleAnimation}
               viewBox="0 0 24 24"
               fill="none"
               className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-[ouro-pulse_1.6s_ease-in-out_infinite]"

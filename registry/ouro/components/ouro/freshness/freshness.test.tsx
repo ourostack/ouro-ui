@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Freshness } from "@/registry/ouro/components/ouro/freshness/freshness";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { expectHiddenSpinner } from "@/registry/ouro/lib/ouro/testing/hidden-spinner";
 
 const roots: Root[] = [];
 const hosts: Element[] = [];
@@ -24,6 +25,10 @@ afterEach(async () => {
 });
 
 describe("Freshness", () => {
+  it("pauses its loading animation while hidden and resumes when shown", async () => {
+    const { el } = await render(<div style={{ opacity: 0 }}><Freshness updatedAt={Date.now()} refreshing /></div>);
+    await expectHiddenSpinner(el.querySelector("svg")!, el.parentElement!);
+  });
   it("says how old the data is, with the exact instant in a <time>", async () => {
     const at = new Date(Date.now() - 3 * 60_000);
     const { el } = await render(<Freshness updatedAt={at} />);

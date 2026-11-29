@@ -1,0 +1,9 @@
+{
+  "order": 2840,
+  "components": ["markdown"],
+  "controls": {
+    "markdown": [
+      {"part": "link", "role": "link", "portal": false}
+    ]
+  }
+}

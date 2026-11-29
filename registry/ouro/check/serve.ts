@@ -79,7 +79,7 @@ function globToRegExp(glob: string): RegExp {
 }
 
 // Every HTML page in a built folder, as the path a browser asks for (/, /docs/, /404.html), sorted; with `glob`, those
-// it matches. Hidden folders and node_modules are left out, and so is a page that only refreshes to another
+// it matches (several globs, separated by commas, match the pages any of them does). Hidden folders and node_modules are left out, and so is a page that only refreshes to another
 // (`<meta http-equiv="refresh">`): the browser leaves it at once, and the page it goes to is checked as itself.
 async function listPages(folder: string, glob?: string): Promise<string[]> {
   const root = resolve(folder);
@@ -93,6 +93,6 @@ async function listPages(folder: string, glob?: string): Promise<string[]> {
     }
   };
   await walk(root);
-  const match = glob === undefined ? null : globToRegExp(glob.startsWith("/") ? glob : `/${glob}`);
-  return pages.filter((page) => !match || match.test(page)).sort();
+  const matches = glob === undefined ? null : glob.split(",").map((one) => globToRegExp(one.startsWith("/") ? one : `/${one}`));
+  return pages.filter((page) => !matches || matches.some((match) => match.test(page))).sort();
 }
