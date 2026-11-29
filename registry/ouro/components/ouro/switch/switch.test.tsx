@@ -353,6 +353,22 @@ describe("Switch look and motion", () => {
     }
   });
 
+  it("keeps a checked thumb distinct from the dark page on a bright primary track", async () => {
+    const wasDark = document.documentElement.classList.contains("dark");
+    document.documentElement.classList.add("dark");
+    try {
+      const view = await render(<Switch label="Alerts" defaultChecked />);
+      view.host.style.setProperty("--primary", "rgb(149 140 255)");
+      view.host.style.setProperty("--primary-foreground", "black");
+      const track = rgb(getComputedStyle(view.track).backgroundColor);
+      const thumb = rgb(getComputedStyle(view.thumb).backgroundColor);
+      expect(contrast(thumb, track)).toBeGreaterThanOrEqual(3);
+      expect(contrast(thumb, rgb(themeColor("--background")))).toBeGreaterThanOrEqual(1.5);
+    } finally {
+      document.documentElement.classList.toggle("dark", wasDark);
+    }
+  });
+
   it("keeps a dark-theme checked thumb at 3:1 across the primary lightness range", async () => {
     const wasDark = document.documentElement.classList.contains("dark");
     document.documentElement.classList.add("dark");
