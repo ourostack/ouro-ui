@@ -288,8 +288,12 @@ describe("Switch look and motion", () => {
         const offFill = rgb(offStyle.backgroundColor, over);
         const onFill = rgb(getComputedStyle(on!).backgroundColor, over);
         expect(contrast(onFill, offFill)).toBeGreaterThanOrEqual(3);
-        expect(getComputedStyle(offThumb!).backgroundColor).toBe(themeColor("--muted-foreground"));
-        expect(getComputedStyle(onThumb!).backgroundColor).toBe(themeColor("--primary-foreground"));
+        expect(contrast(rgb(getComputedStyle(offThumb!).backgroundColor), offFill)).toBeGreaterThanOrEqual(3);
+        expect(contrast(rgb(getComputedStyle(onThumb!).backgroundColor), onFill)).toBeGreaterThanOrEqual(3);
+        if (scheme === "light") {
+          expect(getComputedStyle(offThumb!).backgroundColor).toBe(themeColor("--muted-foreground"));
+          expect(getComputedStyle(onThumb!).backgroundColor).toBe(themeColor("--primary-foreground"));
+        }
         expect(getComputedStyle(offThumb!).boxShadow).not.toBe("none");
         measured[scheme] = page;
       } finally {
@@ -354,14 +358,19 @@ describe("Switch look and motion", () => {
     document.documentElement.classList.add("dark");
     try {
       const view = await render(<Switch label="Alerts" defaultChecked />);
-      for (let channel = 0; channel <= 255; channel++) {
-        const color = [channel, channel, channel] as [number, number, number];
+      const colors: [number, number, number][] = Array.from({ length: 256 }, (_, channel) => [channel, channel, channel]);
+      for (const r of [0, 51, 102, 153, 204, 255]) {
+        for (const g of [0, 51, 102, 153, 204, 255]) {
+          for (const b of [0, 51, 102, 153, 204, 255]) colors.push([r, g, b]);
+        }
+      }
+      for (const color of colors) {
         const foreground = contrast(color, [255, 255, 255]) >= contrast(color, [0, 0, 0]) ? "white" : "black";
-        view.host.style.setProperty("--primary", `rgb(${channel} ${channel} ${channel})`);
+        view.host.style.setProperty("--primary", `rgb(${color.join(" ")})`);
         view.host.style.setProperty("--primary-foreground", foreground);
         const track = rgb(getComputedStyle(view.track).backgroundColor);
         const thumb = rgb(getComputedStyle(view.thumb).backgroundColor);
-        expect(contrast(thumb, track), `primary ${channel}`).toBeGreaterThanOrEqual(3);
+        expect(contrast(thumb, track), `primary ${color.join(" ")}`).toBeGreaterThanOrEqual(3);
       }
     } finally {
       document.documentElement.classList.toggle("dark", wasDark);

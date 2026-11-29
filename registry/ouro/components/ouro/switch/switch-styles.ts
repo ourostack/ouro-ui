@@ -40,7 +40,7 @@ const trackClass =
  * pointer is down it stretches 4px toward the way it will travel: toward the inline end when
  * off, toward the start when on (right and left in a left-to-right page). With reduced motion it
  * neither slides nor stretches.
- * The solid thumb reads the theme's foregrounds and small shadow; the track's fill tells on from off.
+ * The solid thumb contrasts with its track and reads the theme's small shadow; the track's fill tells on from off.
  *
  * @internal
  * @claim "The thumb slides 16px in the" registry/ouro/components/ouro/switch/switch.test.tsx verify:testExists(registry/ouro/components/ouro/switch/switch.test.tsx::Switch look and motion > fills the track with the primary color and moves the thumb to the end when on)
@@ -50,7 +50,12 @@ const trackClass =
 const thumbClass =
   "pointer-events-none block size-(--ouro-switch-thumb) [--corner-shape:round] [corner-shape:round] rounded-full " +
   "bg-(--muted-foreground) data-checked:bg-(--primary-foreground) shadow-(--shadow-sm) " +
+  // In dark themes prefer a light thumb when it still has 3:1 contrast. The linear mix moves
+  // contrast-color's black/white decision to that boundary; older browsers keep the theme foregrounds.
+  "dark:[background-color:contrast-color(var(--muted))] " +
+  "dark:data-checked:[background-color:contrast-color(color-mix(in_srgb-linear,var(--primary)_60%,black))] " +
   "forced-colors:bg-[ButtonText] forced-colors:data-checked:bg-[HighlightText] forced-colors:bg-none " +
+  "forced-colors:dark:[background-color:ButtonText] forced-colors:dark:data-checked:[background-color:HighlightText] " +
   // Translate and origin have no logical form, so a right-to-left page reverses them: the thumb
   // starts at the inline start and slides toward the inline end either way.
   "translate-x-0 data-checked:translate-x-ouro-4 rtl:data-checked:-translate-x-ouro-4 " +
