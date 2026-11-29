@@ -991,20 +991,27 @@ function regionOf(element: Element, root: Element): DOMRect {
 // Whether a box covers at least a pixel of a region, in both directions.
 const overlaps = (box: DOMRect, region: DOMRect) => Math.min(box.right, region.right) - Math.max(box.left, region.left) >= 1 && Math.min(box.bottom, region.bottom) - Math.max(box.top, region.top) >= 1;
 
+// Start a screenful at the line just scrolled into view, not at earlier lines behind a sticky header.
+function fromLine(region: DOMRect, line: DOMRect): DOMRect {
+  const top = Math.max(region.top, line.top);
+  return new DOMRect(region.left, top, region.width, Math.max(0, region.bottom - top));
+}
+
 // Measures the parts of each passing item's text that the first picture did not show whole, one
 // line at a time: the line is scrolled to the centre of the screen and the screen is shot again,
 // measuring every item still passing, so a line is measured against the pixels behind it. A part
 // that fails replaces the verdict with the line it is centred on. A line no scroll brings whole into
 // its region gives up its item's other lines too, as text no scroll reaches stays out. A held page's
 // scrolls do not stick (#1965), so there the first picture is the whole measurement.
-async function measureParts(root: Element, items: Measured[], verdicts: Map<Measured, Verdict>, last: boolean): Promise<void> {
+async function measureParts(root: Element, items: Measured[], verdicts: Map<Measured, Verdict>, last: boolean, anchored?: Element, firstRegion?: DOMRect): Promise<void> {
   if (viewportHeld()) return;
   const tried = new Map<Measured, Set<number>>(items.map((item) => [item, new Set<number>()]));
+  let anchoredRegion = firstRegion;
   for (;;) {
     let next: { item: Measured; index: number } | undefined;
     for (const item of items) {
       if (!verdicts.get(item)!.pass) continue;
-      const region = regionOf(item.element, root);
+      const region = item.element === anchored && anchoredRegion ? anchoredRegion : regionOf(item.element, root);
       const seen = tried.get(item)!;
       // A line the last picture showed whole is measured, so a later scroll that takes it off the screen
       // does not bring it back: a screenful of lines costs one picture, not one each.
@@ -1027,6 +1034,12 @@ async function measureParts(root: Element, items: Measured[], verdicts: Map<Meas
     // An item is measured only where its text shows: a line a box clips is not on the screen to a
     // reader, whatever the page behind it shows.
     const regions = new Map<Element, DOMRect>(items.map((other) => [other.element, regionOf(other.element, root)]));
+    if (item.element === anchored) {
+      const region = regions.get(anchored)!;
+      const line = textBoxes(anchored)[index];
+      if (line && overlaps(line, region)) regions.set(anchored, fromLine(region, line));
+      anchoredRegion = regions.get(anchored);
+    }
     const group = items.filter((other) => verdicts.get(other)!.pass && textBoxes(other.element).some((box) => overlaps(box, regions.get(other.element)!)));
     const results = await shoot(root, group, last, regions);
     group.forEach((other, i) => {
@@ -1050,7 +1063,11 @@ async function measureTexts(root: Element, items: Measured[], last: boolean): Pr
   let pending = [...items];
   while (pending.length > 0) {
     const first = pending[0]!;
-    if (first.element.isConnected && !inView(first.element, root)) {
+    let anchored: Element | undefined;
+    if (pending.length === 1 && root === first.element && !first.placeholder && !viewportHeld() && root.getBoundingClientRect().height > window.innerHeight && textBoxes(root).length > 0) {
+      scrollLineToCentre(root, () => textBoxes(root)[0]!);
+      anchored = root;
+    } else if (first.element.isConnected && !inView(first.element, root)) {
       first.element.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
       // In a box inside the root that scrolls, the text goes to its top, so the text after it in a
       // long list shows too and shares the picture (ourostack/ouro-ui#1520).
@@ -1069,10 +1086,13 @@ async function measureTexts(root: Element, items: Measured[], last: boolean): Pr
       continue;
     }
     const batch = [first, ...pending.slice(1).filter(({ element }) => element.isConnected && inView(element, root))];
-    const results = await shoot(root, batch, last);
+    const region = anchored ? regionOf(anchored, root) : undefined;
+    const line = anchored ? textBoxes(anchored)[0] : undefined;
+    const firstRegion = region && line && overlaps(line, region) ? fromLine(region, line) : undefined;
+    const results = await shoot(root, batch, last, firstRegion ? new Map([[first.element, firstRegion]]) : undefined);
     for (const [index, item] of batch.entries()) verdicts.set(item, results[index]!);
     // A placeholder is one line, which the first picture measures whole.
-    await measureParts(root, batch.filter((item) => !item.placeholder), verdicts, last);
+    await measureParts(root, batch.filter((item) => !item.placeholder), verdicts, last, firstRegion ? anchored : undefined, firstRegion);
     pending = pending.filter((item) => !batch.includes(item));
   }
   return items.map((item) => verdicts.get(item)!);
