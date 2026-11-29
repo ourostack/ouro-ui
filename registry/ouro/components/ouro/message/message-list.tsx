@@ -699,13 +699,17 @@ const SPREAD = 20;
 const STRETCH = 0.25;
 /**
  * How long a scroll counts as the reader's after their last wheel, touch, key or scroll, in ms: momentum keeps it going.
- * Once a scroll is theirs, so is the rest of it, until the browser says it ended (`scrollend`): a fling goes on off the main
- * thread, so a long frame between its scroll events never hands the rest of it to the list. Without `scrollend`, this alone decides.
- * @claim "until the browser says it ended" registry/ouro/components/ouro/message/message-list.springs.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.touch.test.tsx::follows the whole of a fling through a long frame, and settles only once it stops)
- * @claim "until the browser says it ended" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > keeps a scroll the reader's until the browser says it ended, however long a frame takes)
+ * Once a scroll is theirs, so is the rest until the browser says it ended (`scrollend`), or a quiet timeout ends it if no
+ * scroll arrives. A fling goes on off the main thread, so a delayed frame need not hand the rest of it to the list.
+ * @claim "Once a scroll is theirs" registry/ouro/components/ouro/message/message-list.springs.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.touch.test.tsx::follows the whole of a fling through a long frame, and settles only once it stops)
+ * @claim "Once a scroll is theirs" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > keeps a scroll the reader's through a long frame until the browser says it ended)
+ * @claim "Once a scroll is theirs" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > rests after a scroll made in code within 250ms of the reader's input, where WebKit sends no scrollend after it)
  */
 const ARMED = 250;
-/** Quiet time, in ms, after which the list ends a scroll it took for the reader's, in case the browser sent no `scrollend`. */
+/**
+ * Quiet time, in ms, after which the list ends a scroll it took for the reader's, in case the browser sent no `scrollend`.
+ * @claim "Quiet time" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > rests after a scroll made in code within 250ms of the reader's input, where WebKit sends no scrollend after it)
+ */
 const SCROLL_QUIET = 1000;
 /** How long, in ms, after a wheel turn the list leaves the reader's place unwritten, and past the frame it turned in: a scroll position set meanwhile stops the wheel's own scroll. */
 const WHEEL_REST = 80;
