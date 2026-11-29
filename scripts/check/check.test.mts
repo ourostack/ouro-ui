@@ -46,6 +46,11 @@ describe("Ouro check", () => {
     assert.deepEqual(result.findings.filter((f) => f.rule === "cut-off-edge"), []);
   });
 
+  test("the jank pass fixture's open menu covers the ordinary page content behind it", async () => {
+    const result = await check({ targets: [fixtures], pages: "jank-pass.html", out: dir("jank-menu"), sizes: [[1440, 900]], themes: ["light"], chromium, log: quiet });
+    assert.deepEqual(result.findings.filter((f) => f.rule === "overlap" || f.rule === "clearance"), []);
+  });
+
   test("the off-screen pass fixture gives its horizontal scroller a distinct surface", async () => {
     const result = await check({ targets: [fixtures], pages: "off-screen-pass.html", out: dir("off-screen-edge"), sizes: two, themes: ["light"], measured: false, chromium, log: quiet });
     assert.deepEqual(result.findings.filter((f) => f.rule === "cut-off-edge"), []);
