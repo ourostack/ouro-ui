@@ -996,7 +996,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
   // An opaque timed event hides a slot below it: omit the hover preview there and show the focused slot's time in the header.
   // Background events sit in the lane the preview starts after, so they do not cover it.
   const coveredAt = (column: number, from: number) => timed[column]!.some((placed) => placed.top < from + slotMinutes && placed.bottom > from);
-  const coveredCursor = Boolean(cursor && cursor.day >= 0 && coveredAt(cursor.day, cursor.minutes));
+  const coveredCursor = cursor && cursor.day >= 0 && coveredAt(cursor.day, cursor.minutes) ? cursor : null;
 
   const columns = `var(--ouro-time-grid-gutter) repeat(${Math.max(days.length, 1)}, minmax(0, 1fr))`;
   const lanes = allDay.reduce((most, piece) => Math.max(most, piece.lane + 1), 1);
@@ -1305,9 +1305,9 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       <ScrollArea label={label} className="min-h-0 flex-1">
         <div data-ouro-time-grid-head="" className="sticky top-0 z-40 grid border-0 border-b border-solid border-transparent bg-transparent transition-[background-color,border-color] duration-(--ouro-duration-fast) [[data-overflow-y-start]_&]:border-border [[data-overflow-y-start]_&]:bg-background/88 [[data-overflow-y-start]_&]:backdrop-blur-xl [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:bg-background [[data-overflow-y-start]_&]:[@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none [[data-overflow-y-start]_&]:contrast-more:bg-background [[data-overflow-y-start]_&]:contrast-more:backdrop-blur-none [[data-overflow-y-start]_&]:forced-colors:backdrop-blur-none" style={{ gridTemplateColumns: columns }}>
           <div aria-hidden="true" data-slot="time-grid-corner" className="flex min-w-0 items-center justify-end bg-background pe-2">
-            {coveredCursor && cursor ? (
+            {coveredCursor ? (
               <span dir="ltr" data-slot="time-grid-slot-text" className="max-w-full break-words text-end text-[11px] leading-4 font-semibold tabular-nums [unicode-bidi:isolate]">
-                {formats.time.format(formats.clock.instant(days[cursor.day]!, cursor.minutes))}
+                {formats.time.format(formats.clock.instant(days[coveredCursor.day]!, coveredCursor.minutes))}
               </span>
             ) : null}
           </div>
@@ -1316,13 +1316,13 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               key={day}
               aria-hidden="true"
               data-today={index === todayIndex ? "" : undefined}
-              data-ouro-time-grid-cursor-day={coveredCursor && cursor?.day === index ? "" : undefined}
+              data-ouro-time-grid-cursor-day={coveredCursor?.day === index || undefined}
               data-ouro-time-grid-marked={markOf(day) ? "" : undefined}
               className="group/day @container/day min-w-0 border-0 border-s border-solid border-border"
               style={markOf(day)?.style}
             >
               <span className="flex min-w-0 items-center gap-1.5 overflow-hidden px-2 py-1.5 @max-[5.5rem]/day:flex-col @max-[5.5rem]/day:gap-0.5 @max-[5.5rem]/day:px-0.5">
-              <span className={cn("inline-flex size-ouro-7 shrink-0 items-center justify-center rounded-full text-base leading-none font-semibold tabular-nums group-data-today/day:bg-primary group-data-today/day:text-primary-foreground forced-colors:group-data-today/day:border-2 forced-colors:group-data-today/day:border-solid", coveredCursor && cursor?.day === index && "outline-2 outline-solid outline-offset-2 outline-ring forced-colors:outline-[Highlight]")}>
+              <span className={cn("inline-flex size-ouro-7 shrink-0 items-center justify-center rounded-full text-base leading-none font-semibold tabular-nums group-data-today/day:bg-primary group-data-today/day:text-primary-foreground forced-colors:group-data-today/day:border-2 forced-colors:group-data-today/day:border-solid", coveredCursor?.day === index && "outline-2 outline-solid outline-offset-2 outline-ring forced-colors:outline-[Highlight]")}>
                 {
                   // Stryker disable next-line ConditionalExpression: in the locales tested the day comes first; the search is for one where it does not
                   formats.dayNumber.formatToParts(utcDate(day)).find((part) => part.type === "day")!.value
@@ -1487,7 +1487,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                         data-ouro-time-grid-cursor=""
                         className={cn(
                           `pointer-events-none absolute end-0.5 box-border rounded-ouro-md border-2 border-dashed border-primary px-1.5 text-[11px] leading-4 forced-colors:border-[Highlight] ${markedMutedClass}`,
-                          nowAt && index === todayIndex ? "start-2" : "start-0.5",
+                          index === todayIndex ? "start-2" : "start-0.5",
                         )}
                         style={{ top: minutesTall(cursor.minutes), height: minutesTall(slotMinutes) }}
                       >
@@ -1515,7 +1515,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                           `pointer-events-none absolute box-border rounded-ouro-md border border-dashed border-primary px-1.5 text-[11px] leading-4 ${markedMutedClass}`,
                           behind[index]!.some((back) => back.top < hover.minutes + slotMinutes && back.bottom > hover.minutes)
                             ? "start-(--ouro-time-grid-lane) ms-0.5 end-0.5"
-                            : nowAt && index === todayIndex ? "start-2 end-0.5" : "inset-x-0.5",
+                            : index === todayIndex ? "start-2 end-0.5" : "inset-x-0.5",
                         )}
                         style={{ top: minutesTall(hover.minutes), height: minutesTall(slotMinutes) }}
                       >
