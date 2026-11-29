@@ -151,7 +151,10 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   // The part of a box that is drawn: its rect cut by each ancestor that clips it (overflow other than visible, or paint
   // containment) to that ancestor's padding box, following containing blocks, so an absolutely positioned box escapes
   // ancestors below its positioned one and a fixed box escapes them all. null when nothing of it is drawn.
+  const drawnBoxes = new WeakMap<Element, DOMRect>();
   const drawnRect = (el: Element): DOMRect | null => {
+    const saved = drawnBoxes.get(el);
+    if (saved) return saved;
     const box = el.getBoundingClientRect();
     let [left, top, right, bottom] = [box.left, box.top, box.right, box.bottom];
     const own = getComputedStyle(el).position;
@@ -173,19 +176,29 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         if (s.position === "fixed") break;
       }
     }
-    return new DOMRect(left, top, right - left, bottom - top);
+    const drawn = new DOMRect(left, top, right - left, bottom - top);
+    drawnBoxes.set(el, drawn);
+    return drawn;
   };
+  const visibility = new WeakMap<Element, boolean>();
   const shown = (el: Element) => {
-    if (el.closest("[hidden], template, .visually-hidden, .sr-only")) return false;
-    // A closed details draws only its summary, though its other children keep the boxes they would have.
-    if (el.closest("details:not([open]) > :not(summary)")) return false;
-    const r = el.getBoundingClientRect();
-    if (r.width < 2 || r.height < 2) return false;
-    for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
-      const s = getComputedStyle(n);
-      if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) <= 0.05) return false;
-    }
-    return drawnRect(el) !== null;
+    const saved = visibility.get(el);
+    if (saved !== undefined) return saved;
+    const result = () => {
+      if (el.closest("[hidden], template, .visually-hidden, .sr-only")) return false;
+      // A closed details draws only its summary, though its other children keep the boxes they would have.
+      if (el.closest("details:not([open]) > :not(summary)")) return false;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return false;
+      for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
+        const s = getComputedStyle(n);
+        if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) <= 0.05) return false;
+      }
+      return drawnRect(el) !== null;
+    };
+    const value = result();
+    visibility.set(el, value);
+    return value;
   };
   const px = (value: string) => parseFloat(value) || 0;
   const all = [...document.body.querySelectorAll("*")].filter((el) => !el.closest("svg, script, style, template, head") || el.tagName === "svg");
