@@ -9,6 +9,7 @@ import { toast } from "@/registry/ouro/lib/ouro/toast";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
+import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
 import { EYEBROW, RELEASE_HREF } from "../hero";
 import { HANDOFF } from "../../copy";
 import { latestRelease } from "../../latest-release";
@@ -92,6 +93,27 @@ describe("the drawings", () => {
     expect(partsOf(drawing, "n-lights")).toBe('<g class="n-lights"><circle r="1"/></g>');
     expect(() => partsOf(drawing, "n-beacon")).toThrow(/missing its n-beacon/);
     expect(partsOf(art.nautilus, "n-lights")).toMatch(/^<g class="n-lights">(<circle [^>]*\/>)+<\/g>$/);
+  });
+});
+
+describe("the Brass frame", () => {
+  it("nests its engraved line by the frame's radius less the border and inset", async () => {
+    root.setAttribute("data-theme", "brass");
+    await renderPage("/");
+    const frame = document.querySelector<HTMLElement>(".stage-frame")!;
+    try {
+      for (const radius of ["0.25rem", "1rem"]) {
+        root.style.setProperty("--radius", radius);
+        const outer = getComputedStyle(frame);
+        const inner = getComputedStyle(frame, "::after");
+        const inset = parseFloat(outer.borderLeftWidth) + parseFloat(inner.left);
+        expect(parseFloat(inner.borderTopLeftRadius)).toBeCloseTo(Math.max(0, parseFloat(outer.borderTopLeftRadius) - inset), 2);
+        expect(parseFloat(inner.borderTopLeftRadius)).toBeGreaterThanOrEqual(inset);
+      }
+      expect(findOffThemeIssues({ maxIssues: 10_000 }).filter(({ rule, detail }) => rule === "off-theme" && detail.includes(".stage-frame") && detail.includes("border-radius"))).toEqual([]);
+    } finally {
+      root.style.removeProperty("--radius");
+    }
   });
 });
 
