@@ -15,7 +15,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The source files whose coverage is held to 100%. */
-export const included = ["run", "serve", "fades", "base-check", "watch", "first-run-judges", "first-run-eyes", "first-run-machine", "first-run-network", "first-run-session", "first-run-detours", "first-run-system", "first-run-windows", "first-run-sso"].map((name) => `registry/ouro/check/${name}.ts`);
+export const included = ["run", "pointer", "serve", "fades", "base-check", "watch", "first-run-judges", "first-run-eyes", "first-run-machine", "first-run-network", "first-run-session", "first-run-detours", "first-run-system", "first-run-windows", "first-run-sso"].map((name) => `registry/ouro/check/${name}.ts`);
 
 /** Titles of check-pages' tests that run in the `pages-a` group; every other title is skipped by `pages-a`'s complement `pages-b`, so a new test is never dropped. */
 export const pagesA = ["names a page by site", "draws a screen wider", "never waives a blurry", "names a picture's file", "dark-art:", "judges a page once", "leaves the page behind", "reads an open tooltip", "checks a state a page reaches", "photographs a finding", "checks long lines only"];
@@ -25,7 +25,7 @@ const pagesPattern = `(?:${pagesA.map(escape).join("|")})`;
 
 /** check.test.mjs's two longest tests, each in a group of its own; every other title runs in `check`. */
 export const checkAlone = ["finds each rule on its fail page", "a sharded run, merged"];
-const small = ["fades", "base-check", "ax-hooks", "first-run-units", "first-run-session", "first-run-windows", "first-run-sso"].map((name) => `scripts/check/${name}.test.mts`);
+const small = ["fades", "base-check", "ax-hooks", "pointer", "first-run-units", "first-run-session", "first-run-windows", "first-run-sso"].map((name) => `scripts/check/${name}.test.mts`);
 
 /** Each group: the test files it runs and, for a file split by title, the pattern of the titles it runs. */
 export const groups = {
