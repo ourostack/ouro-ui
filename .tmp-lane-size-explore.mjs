@@ -54,6 +54,8 @@ const cardBackdrop = (text) => {
   text = replace(text, 'const backdropCorner = { outline: { md: "rounded-[inherit]", sm: "rounded-[inherit]" }, plain: { md: "rounded-ouro-xl", sm: "rounded-ouro-lg" } } as const;', 'const backdropCorner = { md: "rounded-ouro-xl", sm: "rounded-ouro-lg" } as const;');
   return replace(text, "backdropCorner[variant][size]", 'variant === "outline" ? "rounded-[inherit]" : backdropCorner[size]');
 };
+const cardShareCorners = (text) =>
+  replace(text, 'const backdropCorner = { md: "rounded-ouro-xl", sm: "rounded-ouro-lg" } as const;', "const backdropCorner = mediaPull.plain;");
 const cardOverlay = (text) => replace(text,
   `const riseFocusRing =
   "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] " +
@@ -94,6 +96,17 @@ const cardOriginalDescription = (text) => {
               </Text>
             ))}`);
 };
+const cardShared = (text) => cardShareCorners(cardBackdrop(cardInsets(cardAllLinks(cardOriginalDescription(text)))));
+const cardFocusElement = (text) => {
+  text = replace(text, `const riseFocusRing =
+  "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] " +
+  "after:[outline:inherit] after:[outline-offset:inherit]";`, "");
+  text = replace(text, "        rise && riseFocusRing,\n", "");
+  return replace(text, `    backdrop && (
+      <div`, `    rise && <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 rounded-[inherit] [corner-shape:inherit] [outline:inherit] [outline-offset:inherit]" />,
+    backdrop && (
+      <div`);
+};
 const overlayCss = `@utility ouro-outline-overlay {
   &::after {
     content: "";
@@ -122,12 +135,13 @@ const variants = component === "item"
       ["description-media-classes", (text) => itemClasses(itemMedia(itemDescriptions(text)))],
     ]
   : [
-      ["original", cardOriginalDescription],
-      ["original-insets", (text) => cardInsets(cardOriginalDescription(text))],
-      ["original-all-links", (text) => cardAllLinks(cardOriginalDescription(text))],
-      ["original-all-links-insets", (text) => cardInsets(cardAllLinks(cardOriginalDescription(text)))],
-      ["original-all-links-both", (text) => cardBackdrop(cardInsets(cardAllLinks(cardOriginalDescription(text))))],
-      ["original-all-links-handlers", (text) => withHandlers(cardAllLinks(cardOriginalDescription(text)))],
+      ["shared", cardShared],
+      ["shared-tints", (text) => cardTints(cardShared(text))],
+      ["shared-markers", (text) => cardMarkers(cardShared(text))],
+      ["shared-tints-markers", (text) => cardMarkers(cardTints(cardShared(text)))],
+      ["element", cardFocusElement],
+      ["element-original", (text) => cardFocusElement(cardOriginalDescription(text))],
+      ["element-shared", (text) => cardShareCorners(cardBackdrop(cardInsets(cardFocusElement(cardOriginalDescription(text)))))],
     ];
 try {
   for (const [name, change] of variants) {
