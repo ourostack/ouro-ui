@@ -6,8 +6,8 @@ import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
 import { findLoadingIssues, listenForMeasures, type Measures } from "@/registry/ouro/check/measure";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
-// Composer's rich format draws a plain textarea on the server and until its editor module loads client-side, so a page
-// with no JavaScript still gets a working box; the editor replacing that textarea once the module is ready is the
+// Composer's rich format draws a plain textarea on the server, so a page with no JavaScript still gets a working box;
+// hydration replacing that textarea with the editor's own box, which the editor binds to once its module loads, is the
 // fallback's whole point, not a surprise ouro-check's first-paint-swap rule should flag (ourostack/ouro-ui#3308).
 // Repository-only: the ouro-check measure reads the page the way ouro-check does. Runs in Chromium and WebKit.
 
@@ -56,7 +56,7 @@ describe("Composer's first paint", () => {
     const host = mount(rich);
     await frames();
     await hydrate(host, rich);
-    await expect.poll(() => host.querySelector("[data-ouro-composer-editor]"), { timeout: 10_000 }).not.toBeNull();
+    await expect.poll(() => host.querySelector("[data-ouro-composer-editor][data-lexical-editor]"), { timeout: 10_000 }).not.toBeNull();
     await frames(4);
     const drawn = (window as unknown as { __ouroCheckMeasures: Measures }).__ouroCheckMeasures.painted;
     // The check's own window saw the server's textarea drawn first.
