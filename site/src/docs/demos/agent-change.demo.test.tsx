@@ -73,6 +73,15 @@ it("keeps the setting description on one line when the phone pane has room", asy
   expect(description).not.toBeNull();
   const lineHeight = Number.parseFloat(getComputedStyle(description!).lineHeight);
   expect(description!.getBoundingClientRect().height).toBeLessThanOrEqual(lineHeight + 1);
+  const scroller = host.querySelector<HTMLElement>('[aria-label="Settings options"]')!;
+  await expect.poll(() => {
+    const viewport = scroller.getBoundingClientRect();
+    return [...scroller.querySelectorAll<HTMLElement>('[data-ouro="switch"]')].filter((row) => {
+      const bounds = row.getBoundingClientRect();
+      const visible = Math.min(bounds.bottom, viewport.bottom) - Math.max(bounds.top, viewport.top);
+      return visible > 1 && (bounds.top < viewport.top - 1 || bounds.bottom > viewport.bottom + 1);
+    }).length;
+  }).toBe(0);
 });
 
 it("keeps the request, pane controls, and changed row visible in a short viewport", async () => {
