@@ -75,6 +75,29 @@ test("the shadow guard notices a detached host whose closed root is connected du
   }
 });
 
+test("the shadow guard keeps watching descendants inserted before they receive a root", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent("<!doctype html><main></main>");
+    const guard = await watchShadowRoots(page);
+    try {
+      await page.evaluate(() => {
+        const wrapper = document.createElement("section");
+        wrapper.innerHTML = '<div id="later-host"></div>';
+        document.querySelector("main")!.append(wrapper);
+      });
+      assert.equal(await guard.safe(), true);
+      await page.evaluate(() => { document.querySelector("#later-host")!.attachShadow({ mode: "closed" }); });
+      assert.equal(await guard.safe(), false);
+    } finally {
+      await guard.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("the shadow guard ignores browser-owned roots but not an author's closed root", async () => {
   const browser = await chromium.launch();
   try {
