@@ -1,0 +1,1 @@
+- Fix: [Combobox keeps a picked item's picture clear of the chip's corner](registry/ouro/components/ouro/combobox/combobox.test.tsx "verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox rich items > keeps a picked item's picture clear of the chip's own corner)").
