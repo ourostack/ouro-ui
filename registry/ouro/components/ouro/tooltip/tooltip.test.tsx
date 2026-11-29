@@ -5,6 +5,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
 import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { Tooltip, type TooltipProps } from "@/registry/ouro/components/ouro/tooltip/tooltip";
@@ -116,6 +117,36 @@ async function renderTooltip(props: Partial<TooltipProps> = {}) {
 }
 
 describe("Tooltip", () => {
+  it("leaves a shortcut clear of the tooltip's top and bottom edges", async () => {
+    await render(
+      <Tooltip content={<span className="inline-flex items-center gap-2">Bold <Kbd keys={["mod", "b"]} /></span>}>
+        <Button>Bold</Button>
+      </Tooltip>,
+    );
+    await pressTab();
+    const popup = await shown();
+    const shortcut = popup.querySelector<HTMLElement>('[data-ouro="kbd"]')!.getBoundingClientRect();
+    const box = popup.getBoundingClientRect();
+    const minimum = parseFloat(getComputedStyle(document.documentElement).fontSize) / 2;
+    expect(Math.min(shortcut.top - box.top, box.bottom - shortcut.bottom)).toBeGreaterThanOrEqual(minimum);
+  });
+
+  it("leaves a shortcut clear of the tooltip's sides as it opens", async () => {
+    await render(
+      <Tooltip content={<span className="inline-flex items-center gap-2">Mute <Kbd keys={["ctrl", "shift", "m"]} /></span>}>
+        <Button>Mute</Button>
+      </Tooltip>,
+    );
+    await pressTab();
+    const popup = await shown();
+    popup.style.transition = "none";
+    popup.style.transform = "scale(0.96)";
+    const shortcut = popup.querySelector<HTMLElement>('[data-ouro="kbd"]')!.getBoundingClientRect();
+    const box = popup.getBoundingClientRect();
+    const minimum = parseFloat(getComputedStyle(document.documentElement).fontSize) / 2;
+    expect(Math.min(shortcut.left - box.left, box.right - shortcut.right)).toBeGreaterThanOrEqual(minimum);
+  });
+
   it("shows its content above the trigger on hover, and hides it when the pointer leaves", async () => {
     await renderTooltip();
     await userEvent.hover(trigger());
