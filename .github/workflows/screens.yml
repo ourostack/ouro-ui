@@ -54,6 +54,14 @@ on:
         description: Check native attachments in a signed-out mobile browser
         type: string
         default: ""
+      mobile_kind:
+        description: Check an issue or a pull request
+        type: string
+        default: "pull"
+      mobile_anchor:
+        description: Comment fragment to open when checking an issue
+        type: string
+        default: ""
       mobile_alts:
         description: JSON array of attachment alt texts to verify
         type: string
@@ -503,6 +511,8 @@ jobs:
       - run: node .tmp/agent-change-mobile-pr.mjs
         env:
           MOBILE_PR: ${{ inputs.mobile_pr }}
+          MOBILE_KIND: ${{ inputs.mobile_kind }}
+          MOBILE_ANCHOR: ${{ inputs.mobile_anchor }}
           MOBILE_ALTS: ${{ inputs.mobile_alts }}
           MOBILE_VIDEO: ${{ inputs.mobile_video }}
           MOBILE_STATE: ${{ inputs.mobile_state }}
