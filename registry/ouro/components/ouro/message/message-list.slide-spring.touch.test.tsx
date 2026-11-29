@@ -31,6 +31,10 @@ vi.mock("@/registry/ouro/lib/ouro/use-drag", async (original) => {
   };
 });
 
+// Importing the list starts loading its layer, which imports the two modules mocked above. Waiting for it here keeps
+// that load inside this file: a project that skips every test here would end and close the page while it still ran.
+await import("@/registry/ouro/components/ouro/message/message-parts");
+
 const roots: Root[] = [];
 const nodes: Element[] = [];
 afterEach(async () => {
