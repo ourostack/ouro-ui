@@ -204,9 +204,19 @@ describe("Skeleton", () => {
     const initial = performance.now();
     let now = initial;
     const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    // The wave's start is module state an earlier test leaves behind: a wave started over a second ago and emptied
+    // within the last second is joined, not restarted, so a placeholder mounted "now" could be due its correction at once.
+    // A primer that mounts over a second past anything left behind starts a fresh wave at `origin`, and stays mounted so
+    // every row below joins that wave.
+    const origin = initial + stillMs + 1;
+    now = origin;
+    const quiet = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
+    await render(<Skeleton />);
+    const primerRoot = roots.at(-1)!;
+    quiet.mockRestore();
     try {
       for (const [idle, elapsed] of [[true, 0], [false, 0], [true, 999], [true, 1000], [true, 1001]] as const) {
-        now = initial;
+        now = origin;
         let frame: FrameRequestCallback | undefined;
         let deferred: (() => void) | undefined;
         const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
@@ -241,7 +251,7 @@ describe("Skeleton", () => {
         } finally {
           vi.stubGlobal("setTimeout", timer);
           raf.mockRestore();
-          now = initial;
+          now = origin;
           await act(async () => root.unmount());
           roots.pop();
           spy.mockRestore();
@@ -249,6 +259,10 @@ describe("Skeleton", () => {
         }
       }
     } finally {
+      // Emptied long enough ago that the next placeholder starts its own wave, not one anchored in this test's future.
+      now = initial - 2 * stillMs;
+      await act(async () => primerRoot.unmount());
+      roots.splice(roots.indexOf(primerRoot), 1);
       clock.mockRestore();
     }
   });
