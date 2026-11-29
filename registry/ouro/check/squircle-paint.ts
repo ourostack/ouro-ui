@@ -464,9 +464,11 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       const toleranceX = 0.01 + rounding(style.width, initial.width, scaleX) + rounding(otherStyle.width, width, otherScaleX);
       const toleranceY = 0.01 + rounding(style.height, initial.height, scaleY) + rounding(otherStyle.height, height, otherScaleY);
       if (Math.abs(otherScaleX - scaleX) > toleranceX || Math.abs(otherScaleY - scaleY) > toleranceY) return false;
-      if (inlineRects.length > 1 && !inlineRects.some((fragment) =>
-        rect.left < fragment.right && rect.right > fragment.left && rect.top < fragment.bottom && rect.bottom > fragment.top,
-      )) return false;
+      const otherRects = otherStyle.display === "inline" ? [...other.getClientRects()] : [rect];
+      if (inlineRects.length > 1 && !inlineRects.some((fragment) => otherRects.some((otherFragment) =>
+        otherFragment.left < fragment.right && otherFragment.right > fragment.left &&
+        otherFragment.top < fragment.bottom && otherFragment.bottom > fragment.top,
+      ))) return false;
       const sameBox = [rect.left - bounds.left, rect.top - bounds.top, rect.right - bounds.right, rect.bottom - bounds.bottom].every((distance) => Math.abs(distance) < 0.5);
       const otherGeometry = geometry(other);
       if (otherGeometry) {
