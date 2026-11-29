@@ -112,6 +112,11 @@ it("shows a dismissed setting again without changing it", async () => {
   await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
   await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
   expect(host.textContent).toContain("Ask to show task alerts.");
+  window.scrollBy({
+    top: message.element().getBoundingClientRect().bottom - (innerHeight - 24),
+    behavior: "instant",
+  });
+  expect(message.element().getBoundingClientRect().bottom).toBeGreaterThan(innerHeight - 80);
   const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
   await sendRequest("Show task alerts");
   const setting = page.getByRole("switch", { name: "Task alerts" });
