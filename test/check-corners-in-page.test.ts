@@ -196,6 +196,46 @@ it("reports a corner that cannot be captured consistently", async () => {
 }, paintTimeout);
 
 it.each([
+  ["a clean glass surface", false],
+  ["a glass surface with a square child", true],
+] as const)("waits for the compositor's current frame on %s", async (_description, leaking) => {
+  const root = render(`<div id="surface" style="position:relative;width:160px;height:120px;background:#ffffff80;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px;backdrop-filter:blur(4px)">${leaking ? '<div style="position:absolute;inset:0;background:#f40"></div>' : ""}</div>`);
+  root.style.background = "repeating-linear-gradient(90deg, #123 0 8px, #789 8px 16px)";
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const capture = state.__ouroPaintCapture!;
+  let previousState = "";
+  let previousImage = "";
+  state.__ouroPaintCapture = async (clip) => {
+    const currentState = `${surface.style.clipPath}|${surface.style.opacity}`;
+    const currentImage = await capture(clip);
+    const image = previousImage && currentState !== previousState ? previousImage : currentImage;
+    previousState = currentState;
+    previousImage = currentImage;
+    return image;
+  };
+  const issues = await findSquirclePaint();
+  if (leaking) expect(issues.map((issue) => issue.element)).toContain("div#surface");
+  else expect(issues).toEqual([]);
+}, paintTimeout);
+
+it("reports a glass surface whose compositor never settles", async () => {
+  const root = render('<div id="surface" style="position:relative;width:160px;height:120px;background:#ffffff80;border-radius:28px;corner-shape:squircle;--sq-tl:28px;backdrop-filter:blur(4px)"><div style="position:absolute;inset:0;background:#f40"></div></div>');
+  const child = root.querySelector<HTMLElement>("#surface > div")!;
+  const capture = state.__ouroPaintCapture!;
+  let visible = false;
+  state.__ouroPaintCapture = async (clip) => {
+    child.style.visibility = (visible = !visible) ? "visible" : "hidden";
+    try {
+      return await capture(clip);
+    } finally {
+      child.style.removeProperty("visibility");
+    }
+  };
+  await expect(findSquirclePaint()).rejects.toThrow("squircle-paint could not capture a stable corner on div#surface");
+  expect(child.style.visibility).toBe("");
+}, paintTimeout);
+
+it.each([
   ["a clean corner", false],
   ["a square child", true],
 ] as const)("waits for %s to repaint before judging it", async (_description, leaking) => {
