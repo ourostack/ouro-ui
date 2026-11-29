@@ -278,6 +278,25 @@ describe("AgentChange", () => {
     expect(scroll).not.toHaveBeenCalled();
   });
 
+  it("does not scroll a changed setting hidden before receipt focus", async () => {
+    const view = await render(<Pane change={receipt} />);
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const target = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!.parentElement!;
+    target.style.display = "none";
+    const beforeReceipt = document.createElement("button");
+    view.host.prepend(beforeReceipt);
+    await act(() => beforeReceipt.focus());
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Dismiss" })).toHaveFocus();
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
   it("hands focus to a changed Select after its receipt is dismissed", async () => {
     function Settings() {
       const [change, setChange] = useState<AgentChangeReceipt | null>({ ...receipt, targets: ["notifications"] });
