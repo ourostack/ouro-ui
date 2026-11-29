@@ -42,6 +42,10 @@ on:
         description: Run the complete screen floor without repeating component tests
         type: boolean
         default: false
+      floor_only:
+        description: Run the screen floor separately from the capture proof
+        type: boolean
+        default: false
       live:
         description: Verify the public AgentChange page after release
         type: boolean
@@ -95,7 +99,8 @@ jobs:
         run: node registry/ouro/check/check.ts site/dist --pages '/docs/agent-change/' --themes light,dark --out .tmp/hosted-agent-change-all-sizes 2>&1 | tee .tmp/agent-change-probe-logs/screen-all-sizes.log
       - if: ${{ !inputs.capture_only }}
         run: node registry/ouro/check/check.ts site/dist --pages '/docs/switch/' --sizes 390x844,1280x800 --themes light,dark --out .tmp/hosted-switch-check 2>&1 | tee .tmp/agent-change-probe-logs/switch-screen.log
-      - run: bash .tmp/agent-change-hosted-proof.sh 2>&1 | tee .tmp/agent-change-probe-logs/screen-captures.log
+      - if: ${{ !inputs.floor_only }}
+        run: bash .tmp/agent-change-hosted-proof.sh 2>&1 | tee .tmp/agent-change-probe-logs/screen-captures.log
       - if: ${{ !cancelled() && !inputs.capture_only }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -103,7 +108,7 @@ jobs:
           path: .tmp/hosted-agent-change-*/report.json
           include-hidden-files: true
           if-no-files-found: error
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && !inputs.floor_only }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agent-change-synthetic-captures
