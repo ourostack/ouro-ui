@@ -72,6 +72,28 @@ describe("findWrapIssues: lone-word", () => {
     host.insertAdjacentHTML("beforeend", `<p data-ouro-allow="lone-word" style="${mono(16, "15ch")}">aaaa bbbb cccc eeee</p>`);
     expect(of("lone-word").map((issue) => issue.element)).toEqual(['p "aaaa bbbb cccc eeee"']);
   });
+
+  it("judges a list row's separate title and description as separate text blocks", () => {
+    render(`
+      <li id="short-row" style="${mono(16, "10ch")};display:grid">
+        <div style="display:flex;flex-direction:column">
+          <div>One short title</div>
+          <div>aaaa bbbb cccc</div>
+        </div>
+      </li>
+      <li id="long-row" style="${mono(16, "15ch")};display:grid">
+        <div style="display:flex;flex-direction:column">
+          <div>Another short title</div>
+          <div>aaaa bbbb cccc dddd</div>
+        </div>
+      </li>`);
+    const issues = of("lone-word");
+    expect(issues.filter(({ element }) => element.includes("short-row"))).toEqual([]);
+    expect(issues).toHaveLength(1);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ detail: 'ends on "dddd" alone: aaaa bbbb cccc / dddd' }),
+    ]));
+  });
 });
 
 describe("findWrapIssues: tall-heading", () => {

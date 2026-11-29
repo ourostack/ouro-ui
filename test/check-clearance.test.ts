@@ -633,6 +633,28 @@ i</span>
     expect(clearance().filter(pair)).not.toEqual([]);
   });
 
+  it("recognizes a sticky wrapper's opaque child without hiding paint above its focus ring", () => {
+    const page = render(`
+      <div style="position:relative;width:200px;height:100px">
+        <div id="sticky-shell" style="position:sticky;top:0;z-index:1">
+          <div id="sticky-backing" style="width:160px;height:40px;background:white">
+            <button id="sticky-action" style="width:80px;height:30px;outline:2px solid blue;outline-offset:2px">Action</button>
+          </div>
+        </div>
+        <div id="under-sticky" style="position:absolute;left:8px;top:8px">Behind</div>
+        <div id="over-sticky" style="position:absolute;left:78px;top:8px;width:8px;height:12px;background:black;z-index:2"></div>
+      </div>`);
+    const pair = ({ element }: { element: string }) => /under-sticky/.test(element) && /sticky-action/.test(element);
+    expect(clearance().filter(pair)).toEqual([]);
+    expect(findOverlaps({ currentOnly: true }).filter(pair)).toEqual([]);
+    page.querySelector<HTMLButtonElement>("#sticky-action")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/over-sticky.*sticky-action/), detail: expect.stringMatching(/focus ring/) }),
+    ]));
+    page.querySelector<HTMLElement>("#sticky-backing")!.style.background = "transparent";
+    expect(clearance().filter(pair)).not.toEqual([]);
+  });
+
   it("measures text ink between separate lines rather than treating their touching line boxes as paint", () => {
     render(`
       <div style="display:flex;flex-direction:column;font:16px/16px sans-serif">

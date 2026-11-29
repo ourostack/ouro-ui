@@ -488,6 +488,31 @@ describe("findLayoutIssues: near-miss", () => {
     expect(pair("clearance")).toHaveLength(1);
   });
 
+  it("does not mistake a stuck header's scrolling content for a design gap", () => {
+    render(`
+      <div id="scrollport" style="position:fixed;left:10px;top:10px;width:160px;height:80px;overflow:auto">
+        <div id="sticky-header" style="position:sticky;top:0;width:60px;height:30px;background:white"></div>
+        <div id="space" style="height:37px"></div>
+        <div id="scrolling-row" style="width:60px;height:30px;background:#cde"></div>
+        <div style="height:200px"></div>
+      </div>`);
+    const scrollport = host.querySelector<HTMLElement>("#scrollport")!;
+    const header = host.querySelector<HTMLElement>("#sticky-header")!;
+    const space = host.querySelector<HTMLElement>("#space")!;
+    const pair = (rule: string) => findLayoutIssues({ clearance: true }).filter((issue) =>
+      issue.rule === rule && issue.element.includes("#sticky-header") && issue.element.includes("#scrolling-row"));
+    scrollport.scrollTop = 36;
+    expect(pair("near-miss")).toEqual([]);
+    expect(pair("clearance")).toEqual([]);
+    scrollport.scrollTop = 0;
+    space.style.height = "1px";
+    expect(pair("near-miss")).toHaveLength(1);
+    expect(pair("clearance")).toHaveLength(1);
+    header.style.position = "static";
+    expect(pair("near-miss")).toHaveLength(1);
+    expect(pair("clearance")).toHaveLength(1);
+  });
+
   it("finds content that scrolls a few pixels short of a bar that sits in the page after the scroller, since that bar does not float", () => {
     render(`
       <div id="pane" style="position:fixed;left:10px;top:10px;width:200px">

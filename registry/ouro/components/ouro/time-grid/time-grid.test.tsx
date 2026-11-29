@@ -685,6 +685,21 @@ describe("TimeGrid", () => {
       expect(count.height).toBeLessThan(20);
     });
 
+    it.each(["ltr", "rtl"] as const)("keeps the more chip clear of the day edge (%s)", async (direction) => {
+      await render({ view: "day", events: crowd(5) }, (grid) => <div dir={direction} style={{ width: "260px", height: "600px" }}>{grid}</div>);
+      await expect.poll(() => chip()?.getBoundingClientRect().width).toBeGreaterThan(0);
+      const day = chip()!.closest<HTMLElement>("[data-ouro-time-grid-day]")!;
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:absolute;visibility:hidden;width:calc(var(--spacing, 0.25rem) * 0.5)";
+      day.append(probe);
+      const minimum = probe.getBoundingClientRect().width;
+      probe.remove();
+      const column = day.getBoundingClientRect();
+      const box = chip()!.getBoundingClientRect();
+      const gap = direction === "ltr" ? column.right - box.right : box.left - column.left;
+      expect(gap).toBeGreaterThanOrEqual(minimum - 0.02);
+    });
+
     it("shows the first events and folds the rest into a +N chip that lists them, in a day about 12 rem wide", async () => {
       const onEventSelect = vi.fn();
       await render({ view: "day", events: crowd(5), onEventSelect }, (grid) => <div style={{ width: "260px" }}>{grid}</div>);
