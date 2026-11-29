@@ -588,6 +588,27 @@ describe("AgentChange", () => {
     await expect.poll(() => view.host.querySelector('[data-testid="visible"]')!.textContent).toBe("true");
   });
 
+  it("does not scroll a skipped setting when it is shown and motion changes", async () => {
+    const pane = (shown: boolean, motion: "full" | "reduced") => (
+      <OuroProvider motion={motion}>
+        <AgentChange change={receipt} onDismiss={() => {}}>
+          <div style={{ display: shown ? "block" : "none" }}>
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => <span data-testid="setting">{String(value)}</span>}
+            </AgentChangeTarget>
+          </div>
+        </AgentChange>
+      </OuroProvider>
+    );
+    const view = await render(pane(false, "full"));
+    expect(view.host.querySelector('[data-testid="setting"]')!.textContent).toBe("true");
+    await view.rerender(pane(true, "reduced"));
+    expect(observers).toHaveLength(2);
+    expect(observers[1]!.target).toBeUndefined();
+    expect(vi.mocked(Element.prototype.scrollIntoView)).not.toHaveBeenCalled();
+    expect(view.host.querySelector('[data-testid="setting"]')!.textContent).toBe("true");
+  });
+
   it("waits for the first highlight to finish before scrolling the next changed setting", async () => {
     const view = await render(
       <AgentChange change={{ ...receipt, targets: ["one", "two"] }} onDismiss={() => {}}>
