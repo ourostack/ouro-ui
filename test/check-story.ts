@@ -148,13 +148,6 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       inspect: async (control, state, context, relative, fast, judge, discoverBefore, observePaint) => {
         const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
         const profile = (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile;
-        const endingSnapshot = () => {
-          const previous = (window as unknown as { __ouroCheckEnding?: Set<Element> }).__ouroCheckEnding;
-          return [...document.querySelectorAll("[data-ending-style]")].map((element) => ({
-            tag: element.tagName, previous: previous?.has(element), animations: element.getAnimations({ subtree: true }).map((animation) => animation.playState),
-          }));
-        };
-        const trace = [{ phase: "before", ending: endingSnapshot() }];
         const start = profile ? performance.now() : 0;
         const request = { finish: control.ref, relative, fast: Boolean(fast), hover: state === "hover", discoverOnly };
         let changes = stateChanges(request);
@@ -163,7 +156,6 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           await act(nextFrame);
           changes = stateChanges(request);
         }
-        trace.push({ phase: "after", ending: endingSnapshot() });
         if (profile) {
           profile.stateChangesMs = (profile.stateChangesMs ?? 0) + performance.now() - start;
           profile.stateChangesCount = (profile.stateChangesCount ?? 0) + 1;
@@ -204,18 +196,11 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           if (changes.added || changes.attributes || changes.stylesheets) current.push(...timed("tokensMs", () => findOffThemeIssues({ maxIssues: 100000 })));
           if (state === "focus") current.push(...findThemeIssues({ focusRef: control.ref }));
           const label = `${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
-          states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => {
-            const panel = issue.rule === "panel-off-screen" ? document.querySelector(`[data-ouro-check-ref~="${issue.ref}"]`) : null;
-            const chain = [];
-            for (let node = panel; node && node !== document.body; node = node.parentElement) {
-              const style = getComputedStyle(node);
-              const box = node.getBoundingClientRect();
-              chain.push({ tag: node.tagName, attrs: [...node.attributes].map(({ name, value }) => [name, value]), top: box.top, bottom: box.bottom,
-                position: style.position, transform: style.transform, translate: style.translate, visibility: style.visibility, opacity: style.opacity,
-                animations: node.getAnimations().map((animation) => ({ state: animation.playState, timing: animation.effect?.getTiming() })) });
-            }
-            return { ...issue, state: label, detail: `on ${label}: ${issue.detail}${panel ? ` ${JSON.stringify({ trace, chain, active: document.activeElement?.outerHTML.slice(0, 400), scrollY })}` : ""}` };
-          }));
+          states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({
+            ...issue,
+            state: label,
+            detail: `on ${label}: ${issue.detail}`,
+          })));
           return withTargets();
         } finally {
           releaseStateFindings(current.map((issue) => issue.ref));
