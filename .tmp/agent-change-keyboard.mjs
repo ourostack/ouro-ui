@@ -65,8 +65,41 @@ try {
     assert.deepEqual(await settledRows(scroller), [], `${theme}: clipped rows while Dismiss has focus`);
     await page.screenshot({ path: `${output}/journey-keyboard-${theme}-dismiss.png` });
     await page.keyboard.press("Enter");
+    await pane.waitFor({ state: "detached" });
+    const composer = await message.elementHandle();
+    await page.waitForFunction((element) => document.activeElement === element, composer);
+    const returned = await message.evaluate((element) => {
+      const style = getComputedStyle(element);
+      const box = element.getBoundingClientRect();
+      return {
+        focused: document.activeElement === element,
+        focusVisible: element.matches(":focus-visible"),
+        outlineStyle: style.outlineStyle,
+        outlineWidth: style.outlineWidth,
+        visible: box.top >= 0 && box.bottom <= innerHeight,
+      };
+    });
+    assert.deepEqual(returned, {
+      focused: true,
+      focusVisible: true,
+      outlineStyle: "solid",
+      outlineWidth: "2px",
+      visible: true,
+    });
+    await page.screenshot({ path: `${output}/journey-keyboard-${theme}-returned.png` });
+
+    await page.evaluate(() => window.agentChangeProof.reopen());
+    await message.fill("Turn task alerts off");
+    await message.press("Enter");
+    await setting.and(page.locator('[aria-checked="false"]')).waitFor();
+    for (let count = 0; count < 12 && !(await dismiss.evaluate((element) => document.activeElement === element)); count++) {
+      await pressTab(page);
+    }
+    assert.equal(await dismiss.evaluate((element) => document.activeElement === element), true);
+    assert.deepEqual(await settledRows(scroller), [], `${theme}: clipped rows in the already-open pane`);
+    await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "switch");
-    assert.deepEqual(await settledRows(scroller), [], `${theme}: clipped rows after Dismiss`);
+    assert.deepEqual(await settledRows(scroller), [], `${theme}: clipped rows after Dismiss in the already-open pane`);
     const measured = await setting.evaluate((element) => {
       const style = getComputedStyle(element);
       const box = element.getBoundingClientRect();
@@ -87,7 +120,7 @@ try {
       visible: true,
     });
     await page.screenshot({ path: `${output}/journey-keyboard-${theme}-setting.png` });
-    results.push({ theme, ...measured });
+    results.push({ theme, returned, alreadyOpen: measured });
     await context.close();
   }
   await writeFile(`${output}/keyboard.json`, `${JSON.stringify({

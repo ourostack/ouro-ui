@@ -12,6 +12,8 @@ try {
       viewport: { width: 390, height: 500 },
       deviceScaleFactor: 2,
       colorScheme: theme,
+      isMobile: true,
+      hasTouch: true,
     });
     const page = await context.newPage();
     await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
@@ -76,7 +78,13 @@ try {
     assert.ok(result.conversationVisible && result.headingVisible && result.closeVisible && result.focusStayed && result.overflow <= 1, JSON.stringify(result));
     assert.deepEqual(result.clippedRows, [], JSON.stringify(result));
     await pane.getByRole("button", { name: "Dismiss" }).click();
+    await pane.waitFor({ state: "detached" });
+    await page.getByText("Task alerts are on.").waitFor();
+    await page.waitForFunction(() => document.activeElement?.getAttribute("name") === "message");
+    await page.screenshot({ path: `${output}/journey-short-viewport-${theme}-dismissed.png` });
+    await page.evaluate(() => window.agentChangeProof.reopen());
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
+    await setting.scrollIntoViewIfNeeded();
     const scroller = page.getByTestId("settings-scroll");
     await scroller.evaluate(async (element) => {
       let previous = -1;
@@ -99,7 +107,7 @@ try {
         return [document.getElementById(control?.getAttribute("aria-labelledby") ?? "")?.textContent ?? "unnamed"];
       });
     });
-    await page.screenshot({ path: `${output}/journey-short-viewport-${theme}-dismissed.png` });
+    await page.screenshot({ path: `${output}/journey-short-viewport-${theme}-reopened.png` });
     assert.deepEqual(dismissed, [], JSON.stringify({ theme, dismissed }));
     results.push({ theme, ...result, dismissed });
     await context.close();

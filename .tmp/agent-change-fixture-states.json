@@ -47,10 +47,9 @@
         "role=button[name=\"Send\"]",
         "role=button[name=\"Dismiss\"]"
       ],
-      "closed": [
+      "undone": [
         "role=button[name=\"Send\"]",
-        "role=button[name=\"Dismiss\"]",
-        "role=button[name=\"Close pane\"]"
+        "role=button[name=\"Undo\"]"
       ]
     },
     "/?story=changed": {
@@ -65,9 +64,8 @@
       "dismissed": [
         "role=button[name=\"Dismiss\"]"
       ],
-      "returned": [
-        "role=button[name=\"Dismiss\"]",
-        "role=button[name=\"Close pane\"]"
+      "undone": [
+        "role=button[name=\"Undo\"]"
       ]
     }
   }
