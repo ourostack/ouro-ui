@@ -765,6 +765,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   }
                 }
                 for (const layer of active.slice(1)) layer.el.style.setProperty("opacity", "0", "important");
+                await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                 return await captureFrame();
               } finally {
                 // Restore opacity before transitions, or a pseudo-element can animate from the probe's zero.
