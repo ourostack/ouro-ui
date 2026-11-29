@@ -399,5 +399,15 @@ describe("findOffThemeIssues: what an app writes past the theme in other ways", 
       ['div.n-child "Child"', ".dark > .n-child sets color: rgb(221, 221, 221), a fixed colour; use var(--foreground) (text-foreground)"],
     ]);
   });
+
+  it("attributes an app's fixed colour alias only to the elements inside its scope", () => {
+    render(`<style>
+      .t-toolbar { --t-glass-fill: #abcdef; }
+      .t-header { background: var(--t-glass-fill, var(--card)); }
+      .t-tool { background: var(--t-glass-fill, var(--card)); }
+    </style>
+    <div class="t-header">Header</div><div class="t-toolbar"><span class="t-tool">Tool</span></div>`);
+    expect(mine().map(([, element]) => element)).toEqual(['span.t-tool "Tool"']);
+  });
 });
 

@@ -1,0 +1,1 @@
+- Fixed: Ouro check no longer blames an element for a fixed colour that an app's variable holds only in a scope the element is outside of.
