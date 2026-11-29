@@ -1813,6 +1813,42 @@ i</span>
     }
   });
 
+  it("rechecks an equivalent hover when a paused animation changes its paint", async () => {
+    const page = render(`
+      <div style="display:flex">
+        <div id="animation-first" style="width:40px;height:40px"></div>
+        <div id="animation-second" style="width:40px;height:40px"></div>
+      </div>
+      <div id="animation-paint" style="width:40px;height:40px"></div>`);
+    const animation = page.querySelector("#animation-paint")!.animate([{ backgroundColor: "white" }, { backgroundColor: "white" }], 100_000);
+    animation.pause();
+    animation.currentTime = 500;
+    const targets = markStateTargets();
+    const first = targets.find(({ element }) => element.includes("#animation-first"))!;
+    const second = targets.find(({ element }) => element.includes("#animation-second"))!;
+    await commands.prepareStoryPointer();
+    await commands.parkStoryPointer();
+    rememberState();
+    stateChanges({ capture: true, fast: true });
+    try {
+      rememberState();
+      await commands.moveStoryPointer(statePoint(first.ref)!);
+      stateChanges({ finish: first.ref, fast: true, hover: true });
+      restoreState();
+      (animation.effect as KeyframeEffect).setKeyframes([{ backgroundColor: "black" }, { backgroundColor: "black" }]);
+      rememberState();
+      await commands.moveStoryPointer(statePoint(second.ref)!);
+      const changed = stateChanges({ finish: second.ref, fast: true, hover: true });
+      expect(changed.equivalent).not.toBe(true);
+      expect(changed.paint).toBe(true);
+      restoreState();
+    } finally {
+      animation.cancel();
+      await commands.parkStoryPointer();
+      restoreState();
+    }
+  });
+
   it.each([
     ["visibility", 'style="visibility:hidden"', (el: HTMLElement) => { el.style.visibility = "visible"; }, true],
     ["visible attributes", "", (el: HTMLElement) => { el.setAttribute("aria-label", "Revealed"); }, true],
@@ -3813,6 +3849,26 @@ i</span>
       stateChanges({ capture: true, fast: true });
       (animation.effect as KeyframeEffect).setKeyframes([{ backgroundColor: "black" }, { backgroundColor: "black" }]);
       expect(stateChanges({ fast: true }).paint).toBe(true);
+    } finally {
+      spy.mockRestore();
+      animation.cancel();
+    }
+  });
+
+  it("compares the whole page while a clock-driven animation is running", () => {
+    const page = render('<div id="running-paint" style="width:40px;height:40px"></div>');
+    const animation = page.querySelector("#running-paint")!.animate([{ opacity: 0 }, { opacity: 1 }], 100_000);
+    const computed = window.getComputedStyle.bind(window);
+    let pseudos = 0;
+    const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if (pseudo) pseudos++;
+      return computed(element, pseudo);
+    });
+    try {
+      stateChanges({ capture: true, fast: true });
+      pseudos = 0;
+      stateChanges({ fast: true });
+      expect(pseudos).toBeGreaterThan(0);
     } finally {
       spy.mockRestore();
       animation.cancel();
