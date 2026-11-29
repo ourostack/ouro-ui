@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { StrictMode, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -534,6 +534,7 @@ describe("AgentChange", () => {
       pending: new Map(),
       scrolled: new Set(),
       completed: new Set(),
+      padding: new Map(),
       current: target,
       reduced: false,
       finish: vi.fn(),
@@ -561,6 +562,7 @@ describe("AgentChange", () => {
       pending: new Map(),
       scrolled: new Set(),
       completed: new Set(),
+      padding: new Map(),
       current: target,
       reduced: false,
       finish: vi.fn(),
@@ -583,6 +585,7 @@ describe("AgentChange", () => {
       pending: new Map([[first, vi.fn()], [second, startSecond]]),
       scrolled: new Set([first, second]),
       completed: new Set(),
+      padding: new Map(),
       current: first,
       reduced: false,
       finish: vi.fn(),
@@ -1123,10 +1126,16 @@ describe("AgentChange", () => {
     }
   });
 
-  it.each(["none", "y mandatory"] as const)("keeps a nested setting below the receipt when the outer pane snaps and the inner snap is %s", async (innerSnap) => {
+  it.each([
+    { innerSnap: "none", padding: "", strict: false, editPadding: false, replayAgain: false },
+    { innerSnap: "y mandatory", padding: "11px", strict: false, editPadding: false, replayAgain: true },
+    { innerSnap: "none", padding: "", strict: true, editPadding: false, replayAgain: false },
+    { innerSnap: "none", padding: "11px", strict: false, editPadding: true, replayAgain: false },
+  ] as const)("keeps a nested setting below the snapping receipt with $innerSnap inner snap, $padding padding, strict $strict, later edit $editPadding and second receipt $replayAgain", async ({ innerSnap, padding, strict, editPadding, replayAgain }) => {
     vi.unstubAllGlobals();
     vi.mocked(Element.prototype.scrollIntoView).mockRestore();
-    const pane = (change: AgentChangeReceipt | null) => (
+    const pane = (change: AgentChangeReceipt | null) => {
+      const content = (
       <div data-testid="outer" style={{ height: 220, overflowY: "auto", scrollSnapType: "y mandatory" }}>
         <AgentChange change={change} onDismiss={() => {}}>
           <div style={{ height: 400, scrollSnapAlign: "start" }} />
@@ -1139,9 +1148,12 @@ describe("AgentChange", () => {
           <div style={{ height: 600, scrollSnapAlign: "start" }} />
         </AgentChange>
       </div>
-    );
+      );
+      return strict ? <StrictMode>{content}</StrictMode> : content;
+    };
     const view = await render(pane(null));
     const outer = view.host.querySelector<HTMLElement>('[data-testid="outer"]')!;
+    outer.style.scrollPaddingBlockStart = padding;
     outer.scrollTop = outer.scrollHeight;
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     await view.rerender(pane(receipt));
@@ -1151,6 +1163,13 @@ describe("AgentChange", () => {
     expect(setting.getBoundingClientRect().top).toBeGreaterThanOrEqual(line.getBoundingClientRect().bottom);
     expect(setting.getBoundingClientRect().bottom).toBeLessThanOrEqual(outer.getBoundingClientRect().bottom);
     expect(getComputedStyle(outer).scrollSnapType).toContain("mandatory");
+    if (replayAgain) {
+      await view.rerender(pane({ ...receipt, id: "another" }));
+      await expect.poll(() => setting.textContent).toBe("true");
+    }
+    if (editPadding) outer.style.scrollPaddingBlockStart = "73px";
+    await view.rerender(pane(null));
+    await expect.poll(() => outer.style.scrollPaddingBlockStart).toBe(editPadding ? "73px" : padding);
   });
 
   it("preserves a scrollport's padding when an inner overflow container cannot scroll", async () => {

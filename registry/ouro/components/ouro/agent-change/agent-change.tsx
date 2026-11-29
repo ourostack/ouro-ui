@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref, type RefObject } from "react";
 import { AgentChangeScope, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
-import { completeScrollTarget, scrollNext, scrollTarget, type ScrollQueue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
+import { completeScrollTarget, restoreScrollPadding, scrollNext, scrollTarget, type ScrollQueue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
@@ -162,9 +162,11 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     onDismiss();
   }, [onDismiss]);
   const queue = useRef<ScrollQueue | null>(null);
+  const paddingLease = useRef<symbol | null>(null);
   const registerTarget = useCallback((target: HTMLElement, current: symbol, reduce: boolean, start: (hidden: boolean) => void) => {
     if (queue.current?.token !== current) {
-      queue.current = { token: current, receipt: receiptRef.current!, pending: new Map(), scrolled: new Set(), completed: new Set(), current: null, reduced: reduce, finish: () => setFinishedToken(current) };
+      if (queue.current !== null) restoreScrollPadding(queue.current);
+      queue.current = { token: current, receipt: receiptRef.current!, pending: new Map(), scrolled: new Set(), completed: new Set(), padding: new Map(), current: null, reduced: reduce, finish: () => setFinishedToken(current) };
     }
     const state = queue.current;
     state.reduced = reduce;
@@ -192,6 +194,20 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   // Stryker disable next-line ArrayDeclaration: a constant dependency never changes, like [].
   []);
   const hasReplay = change !== null;
+  useEffect(() => {
+    if (!hasReplay) return;
+    if (queue.current !== null && queue.current.token !== token) restoreScrollPadding(queue.current);
+    const lease = Symbol();
+    paddingLease.current = lease;
+    return () => {
+      const state = queue.current;
+      queueMicrotask(() => {
+        if (paddingLease.current !== lease) return;
+        if (state?.token === token) restoreScrollPadding(state);
+        paddingLease.current = null;
+      });
+    };
+  }, [hasReplay, token]);
   useEffect(() => {
     if (!hasReplay) return;
     const frame = requestAnimationFrame(() => {
