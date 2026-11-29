@@ -236,6 +236,15 @@ describe("Avatar", () => {
     expect(await inserted).toEqual({ opacity: "1", duration: "0s", animations: 0 });
   });
 
+  it("clips its loaded picture with the surface's own squircle, not a circle of the picture's own", async () => {
+    const { avatar } = await render(<Avatar name="Ana Lind" src={photo} />);
+    await whenLoaded(avatar);
+    const surface = avatar.querySelector<HTMLElement>("[data-ouro-avatar-surface]")!;
+    const picture = avatar.querySelector<HTMLElement>("img")!;
+    expect(getComputedStyle(surface).overflow).toBe("hidden");
+    expect(getComputedStyle(picture).borderTopLeftRadius).toBe("0px");
+  });
+
   it("falls back to initials when the image fails", async () => {
     const { avatar } = await render(<Avatar name="Ana Lind" src={broken} />);
     await expect.poll(() => avatar.getAttribute("data-image")).toBe("error");
@@ -844,7 +853,8 @@ describe("Avatar shapes and icons", () => {
   it("clips a square's picture to its corners", async () => {
     const { avatar } = await render(<Avatar name="Design reviews" shape="square" src={photo} />);
     await expect.poll(() => avatar.querySelector("img")).not.toBeNull();
-    expect(getComputedStyle(avatar.querySelector("img")!).borderTopLeftRadius).toBe(getComputedStyle(surface(avatar)).borderTopLeftRadius);
+    expect(getComputedStyle(surface(avatar)).overflow).toBe("hidden");
+    expect(getComputedStyle(surface(avatar)).borderTopLeftRadius).not.toBe("0px");
   });
 
   it("shows an icon instead of initials, keeping the name for screen readers", async () => {
