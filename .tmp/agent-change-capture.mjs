@@ -91,6 +91,15 @@ try {
       await demo.getByRole("button", { name: "Close pane" }).click();
       await demo.getByText("Task alerts are on.").waitFor();
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-closed.png` });
+      await page.reload({ waitUntil: "networkidle" });
+      await demo.scrollIntoViewIfNeeded();
+      await docsMessage.fill("Set quiet hours");
+      await docsMessage.press("Enter");
+      await demo.getByText("This example can turn task alerts on or off.").waitFor();
+      assert.equal(await docsMessage.inputValue(), "Set quiet hours");
+      assert.equal(await docsMessage.evaluate((element) => document.activeElement === element), true);
+      assert.equal(await docsPane.count(), 0);
+      await demo.screenshot({ path: `${out}/docs-${label}-${theme}-unsupported.png` });
 
       await visitFixture(page, "changed", theme);
       await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
