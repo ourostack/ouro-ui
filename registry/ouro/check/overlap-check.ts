@@ -104,14 +104,15 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     }
     return null;
   };
-  const collect = () => {
+  const collect = (near?: Item["rect"]) => {
+    const intersects = (box: Item["rect"]) => !near ||
+      (box.left < near.right && box.right > near.left && box.top < near.bottom && box.bottom > near.top);
     const items: Item[] = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
       acceptNode: (node) => (node.textContent!.trim() && !node.parentElement!.closest("svg, script, style, noscript") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
     });
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const parent = node.parentElement!;
-      if (!visible(parent)) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
       const text = node.textContent!;
@@ -121,12 +122,14 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         range.setStart(node, text.search(/\S/));
         range.setEnd(node, text.trimEnd().length);
       }
+      const boxes = [...range.getClientRects()].filter(intersects);
+      if (!boxes.length || !visible(parent)) continue;
       const block = blockOf(parent);
       // A glyph box is taller than its line when the line height is tight; only the line itself counts.
       const line = parseFloat(getComputedStyle(parent).lineHeight);
       const clip = clipOf(parent);
       const cover = coverOf(parent);
-      for (const box of range.getClientRects()) {
+      for (const box of boxes) {
         if (box.width <= 1 || box.height <= 1) continue;
         const trim = Number.isFinite(line) && box.height > line ? (box.height - line) / 2 : 0;
         const raw = { left: box.left, right: box.right, top: box.top + trim, bottom: box.bottom - trim };
@@ -136,9 +139,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     }
     for (const el of document.querySelectorAll("img, svg")) {
       if (el.tagName.toLowerCase() === "svg" && el.parentElement?.closest("svg")) continue;
-      if (!visible(el)) continue;
       const box = el.getBoundingClientRect();
-      if (box.width < (clearance ? 2 : 40) || box.height < (clearance ? 2 : 40)) continue;
+      if (!intersects(box) || box.width < (clearance ? 2 : 40) || box.height < (clearance ? 2 : 40) || !visible(el)) continue;
       // As drawn: what a clipping box around it (a scroller, a collapsed "see more") cuts away doesn't count.
       const clip = clipOf(el.parentElement!);
       const rect = { left: Math.max(box.left, clip.left), right: Math.min(box.right, clip.right), top: Math.max(box.top, clip.top), bottom: Math.min(box.bottom, clip.bottom) };
@@ -146,6 +148,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     }
     if (clearance) for (const el of document.body.querySelectorAll("*")) {
       if (el instanceof SVGElement || el.matches("img, picture")) continue;
+      if (near && !intersects(el.getBoundingClientRect())) continue;
       const style = getComputedStyle(el);
       if (style.display === "contents") continue;
       const alpha = (color: string) => {
@@ -169,8 +172,17 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       };
       for (const box of style.display === "inline" ? el.getClientRects() : [el.getBoundingClientRect()]) {
         if (box.width <= 0.5 || box.height <= 0.5) continue;
-        if (background) add(box);
-        else for (const [side, width, color] of borders) {
+        const clips = style.backgroundClip.split(",").map((clip) => clip.trim());
+        const usedClips = style.backgroundImage === "none" ? clips.slice(-1) : clips;
+        const paddingBox = usedClips.every((clip) => clip === "padding-box" || clip === "content-box");
+        const contentBox = usedClips.every((clip) => clip === "content-box");
+        if (background) add({
+          left: box.left + (paddingBox ? parseFloat(style.borderLeftWidth) : 0) + (contentBox ? parseFloat(style.paddingLeft) : 0),
+          right: box.right - (paddingBox ? parseFloat(style.borderRightWidth) : 0) - (contentBox ? parseFloat(style.paddingRight) : 0),
+          top: box.top + (paddingBox ? parseFloat(style.borderTopWidth) : 0) + (contentBox ? parseFloat(style.paddingTop) : 0),
+          bottom: box.bottom - (paddingBox ? parseFloat(style.borderBottomWidth) : 0) - (contentBox ? parseFloat(style.paddingBottom) : 0),
+        });
+        if (!background || paddingBox) for (const [side, width, color] of borders) {
           if (width <= 0 || alpha(color) <= 0.05) continue;
           add({
             left: side === "right" ? box.right - width : box.left,
@@ -238,7 +250,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     found.set(key, { ref, rule: "clearance", element: b ? `${describe(a)} × ${describe(b)}` : describe(a), detail });
   };
   const probe = document.createElement("div");
-  if (clearance) {
+  if (clearance && !focusOnly) {
     probe.style.cssText = "position:absolute;visibility:hidden;width:calc(var(--spacing, 0.25rem) * 0.5)";
     document.body.append(probe);
   }
@@ -252,7 +264,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   const original = scrollY;
   for (const y of positions) {
     if (!currentOnly) window.scrollTo({ top: y, behavior: "instant" });
-    const items = collect().filter((item) => {
+    const items = focusOnly ? [] : collect().filter((item) => {
       const box = clearance && item.kind === "text" ? item.raw : item.rect;
       return currentOnly || (box.bottom > 0 && box.top < innerHeight);
     });
@@ -341,7 +353,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
               { left: outer.left, right: inner.left, top: inner.top, bottom: inner.bottom },
               { left: inner.right, right: outer.right, top: inner.top, bottom: inner.bottom },
             ];
-            for (const item of items) {
+            for (const item of focusOnly ? collect(outer) : items) {
               if (item.rect.right <= item.rect.left || item.rect.bottom <= item.rect.top) continue;
               if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) || item.cover !== ownerCover) continue;
               if (item.kind === "image" && owner.contains(item.el) && item.rect.left >= ownerBox.left - 0.5 && item.rect.right <= ownerBox.right + 0.5 && item.rect.top >= ownerBox.top - 0.5 && item.rect.bottom <= ownerBox.bottom + 0.5) continue;

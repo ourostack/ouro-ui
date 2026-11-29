@@ -353,17 +353,26 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     const painted = new Map(surfaces.map((el) => {
       const box = rects.get(el)!;
       const s = getComputedStyle(el);
-      const whole = el.matches("img, video, canvas, picture") ||
-        (!clear(s.backgroundColor) && s.backgroundColor !== behind(el)) || s.backgroundImage !== "none" ||
-        (s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && !clear(s.outlineColor)) ||
-        /0px 0px 0px [1-9]/.test(s.boxShadow.replace(/[^,]*inset[^,]*/g, ""));
-      const boxes = whole ? [{ left: box.left, right: box.right, top: box.top, bottom: box.bottom }] :
-        bordersOf(s).filter(paintedBorder).map(({ side, width }) => ({
+      const picture = el.matches("img, video, canvas, picture");
+      const background = (!clear(s.backgroundColor) && s.backgroundColor !== behind(el)) || s.backgroundImage !== "none";
+      const clips = s.backgroundClip.split(",").map((clip) => clip.trim());
+      const usedClips = s.backgroundImage === "none" ? clips.slice(-1) : clips;
+      const paddingBox = usedClips.every((clip) => clip === "padding-box" || clip === "content-box");
+      const contentBox = usedClips.every((clip) => clip === "content-box");
+      const boxes = picture ? [{ left: box.left, right: box.right, top: box.top, bottom: box.bottom }] : [
+        ...(background ? [{
+          left: box.left + (paddingBox ? parseFloat(s.borderLeftWidth) : 0) + (contentBox ? parseFloat(s.paddingLeft) : 0),
+          right: box.right - (paddingBox ? parseFloat(s.borderRightWidth) : 0) - (contentBox ? parseFloat(s.paddingRight) : 0),
+          top: box.top + (paddingBox ? parseFloat(s.borderTopWidth) : 0) + (contentBox ? parseFloat(s.paddingTop) : 0),
+          bottom: box.bottom - (paddingBox ? parseFloat(s.borderBottomWidth) : 0) - (contentBox ? parseFloat(s.paddingBottom) : 0),
+        }] : []),
+        ...(!background || paddingBox ? bordersOf(s).filter(paintedBorder).map(({ side, width }) => ({
           left: side === "right" ? box.right - width : box.left,
           right: side === "left" ? box.left + width : box.right,
           top: side === "bottom" ? box.bottom - width : box.top,
           bottom: side === "top" ? box.top + width : box.bottom,
-        }));
+        })) : []),
+      ];
       const clipped = boxes.map((paint) => {
         let { position } = s;
         for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {

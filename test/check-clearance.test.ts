@@ -146,6 +146,34 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("measures a fill clipped inside a transparent border rather than the whole control box", () => {
+    const page = render(`
+      <style>#clipped-focus:focus-visible { outline:2px solid blue; outline-offset:-2px }</style>
+      <div style="display:flex">
+        <button id="clipped-selected" style="box-sizing:border-box;width:40px;height:40px;border:2px solid transparent;background:gray;background-clip:padding-box">1</button>
+        <button id="clipped-focus" style="box-sizing:border-box;width:40px;height:40px;border:2px solid transparent;background:gray;background-clip:padding-box">2</button>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#clipped-focus"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    page.querySelector<HTMLButtonElement>("#clipped-focus")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(clearance().filter(({ element }) => /clipped-selected/.test(element) && /clipped-focus/.test(element))).toEqual([]);
+    expect(findLayoutIssues({ clearance: true }).filter(({ rule, element }) => rule === "clearance" && /clipped-selected/.test(element) && /clipped-focus/.test(element))).toEqual([]);
+  });
+
+  it("keeps text outside a clipped fill even when their element boxes overlap", () => {
+    const page = render(`
+      <div style="position:relative;height:48px">
+        <span id="clip-neighbor" style="position:absolute;left:0;top:8px;font:12px monospace">A</span>
+        <div id="clip-surface" style="position:absolute;top:0;width:40px;height:40px;box-sizing:border-box;border:8px solid transparent;background:gray;background-clip:padding-box"></div>
+      </div>`);
+    const text = page.querySelector<HTMLElement>("#clip-neighbor")!;
+    const surface = page.querySelector<HTMLElement>("#clip-surface")!;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    surface.style.left = `${range.getBoundingClientRect().right - surface.parentElement!.getBoundingClientRect().left - 5}px`;
+    expect(clearance().filter(({ element }) => /clip-neighbor/.test(element) && /clip-surface/.test(element))).toEqual([]);
+  });
+
   it("finds text across the focused control's outline, including its offset", () => {
     const page = render(`
       <div style="display:flex;align-items:center">
@@ -189,6 +217,26 @@ describe("Ouro check clearance", () => {
     expect(clearance()).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/neighbor.*ring-overlay/), detail: expect.stringMatching(/focus ring/) }),
     ]));
+  });
+
+  it("finds the same crossings when checking only a focused ring", () => {
+    const page = render(`
+      <style>#ring-focus:focus-visible + #ring-cover { outline:2px solid blue; outline-offset:3px }</style>
+      <div style="position:relative;width:180px;height:40px">
+        <span id="ring-time" style="position:absolute;left:0;top:8px;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>
+        <input id="ring-focus" style="position:absolute;left:44px;width:100px;height:40px;outline:none">
+        <span id="ring-cover" style="position:absolute;left:44px;width:100px;height:40px;pointer-events:none"></span>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#ring-focus"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    page.querySelector<HTMLInputElement>("#ring-focus")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const ringIssues = (focusOnly: boolean) => findOverlaps({ clearance: true, currentOnly: true, focusOnly })
+      .filter(({ detail }) => detail.includes("focus ring"))
+      .map(({ element, detail }) => ({ element, detail }));
+    expect(ringIssues(false)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/ring-time.*ring-cover/) }),
+    ]));
+    expect(ringIssues(true)).toEqual(ringIssues(false));
   });
 
   it("keeps a focused picture button's image behind its own inset ring", () => {
