@@ -19,10 +19,17 @@ export function assetHashes(files: Iterable<string>): string[] {
  * the change's own cost over the voyage's first load (ourostack/ouro-ui#1276), so a ceiling near its limit failed at random. Measured this way, a rename costs nothing and the count moves only with what the code is.
  */
 export function stableGzip(source: string, hashes: readonly string[]): number {
-  if (hashes.length === 0) return gzipSync(source).byteLength;
+  const unversioned = source.replace(RELEASE_TAG, RELEASE_PLACEHOLDER);
+  if (hashes.length === 0) return gzipSync(unversioned).byteLength;
   const pattern = new RegExp(hashes.join("|"), "g");
-  return gzipSync(source.replace(pattern, PLACEHOLDER)).byteLength;
+  return gzipSync(unversioned.replace(pattern, PLACEHOLDER)).byteLength;
 }
+
+/** A release tag baked into a build (`ouro-base#v1.3.721` in dev.ts), which every release pin changes by digits alone. */
+export const RELEASE_TAG = /#v\d+\.\d+\.\d+/g;
+
+/** Stands in for a release tag, so a pin to a new release measures the same as the one before it. */
+export const RELEASE_PLACEHOLDER = "#v0.0.0";
 
 /** The hashes of every file the site's build wrote to `site/dist/assets`. */
 export function distHashes(): string[] {

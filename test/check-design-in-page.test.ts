@@ -1835,6 +1835,16 @@ describe("findDesignIssues: doubled-line", () => {
     render(`${grid}<div style="position:fixed;inset:0;background:#fff;z-index:5"></div>`);
     expect(of("doubled-line")).toEqual([]);
     host.remove();
+    const backdrop = `<div style="position:fixed;inset:0;background:#000;opacity:0.4;z-index:4"></div>`;
+    render(`${grid.replaceAll('style="', 'style="pointer-events:none;')}${backdrop.replace('style="', 'style="pointer-events:none;')}<div style="position:fixed;inset:0;background:rgb(255 255 255 / 0.6);pointer-events:none;z-index:5"></div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
+    host.remove();
+    render(`${grid}${backdrop}<div style="position:fixed;inset:0;background:#fff;z-index:5"></div>`);
+    expect(of("doubled-line")).toEqual([]);
+    host.remove();
+    render(`${grid}${backdrop}<div style="position:fixed;inset:0;background:rgb(255 255 255 / 0.6);z-index:5"></div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
+    host.remove();
     render(`${grid}<div style="position:fixed;inset:0;background:rgb(255 255 255 / 0.6);backdrop-filter:blur(12px);z-index:5"></div>`);
     expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
     host.remove();
