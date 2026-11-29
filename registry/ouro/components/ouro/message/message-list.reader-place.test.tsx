@@ -68,6 +68,13 @@ async function open(count = 300) {
       count = size;
       flushSync(() => root.render(list("one")));
     },
+    growWithFirstInput(size: number) {
+      count = size;
+      flushSync(() => {
+        root.render(list("one"));
+        scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
+      });
+    },
     moveDuringBandChange(top: number, atEnd = false, anotherInput = false) {
       target = top;
       clamp = atEnd;
@@ -117,6 +124,17 @@ it("keeps the reader's place when a held short list grows into a windowed one", 
   const { scroller, grow, moveDuringBandChange } = await open(20);
   await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
   grow(300);
+  await settle(scroller);
+  scroller.scrollTop -= 4000;
+  const chosen = scroller.scrollTop;
+  moveDuringBandChange(chosen);
+  expect(scroller.scrollTop).toBe(chosen);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+});
+
+it("keeps the reader's place when the first input and new messages arrive together", async () => {
+  const { scroller, growWithFirstInput, moveDuringBandChange } = await open(200);
+  growWithFirstInput(300);
   await settle(scroller);
   scroller.scrollTop -= 4000;
   const chosen = scroller.scrollTop;
