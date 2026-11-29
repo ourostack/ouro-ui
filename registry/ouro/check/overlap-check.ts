@@ -294,6 +294,48 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     });
   };
   const clippedAvatars = new WeakMap<SVGSVGElement, WeakMap<Element, boolean>>();
+  const clipContains = (surface: Element): ((x: number, y: number) => boolean) | null => {
+    for (let node: Element | null = surface; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.transform !== "none" || style.translate !== "none" || style.rotate !== "none" ||
+        style.scale !== "none" || style.perspective !== "none" || (style.zoom && style.zoom !== "normal" && Number(style.zoom) !== 1)) return null;
+    }
+    const box = surface.getBoundingClientRect();
+    const clip = getComputedStyle(surface).clipPath;
+    const path = new Path2D();
+    const match = /^path\(\s*(?:(evenodd|nonzero)\s*,\s*)?(["'])(.*?)\2\s*\)$/.exec(clip);
+    let rule: CanvasFillRule = "nonzero";
+    if (match) {
+      path.addPath(new Path2D(match[3]));
+      if (match[1] === "evenodd") rule = "evenodd";
+    } else {
+      const number = "-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)";
+      const coordinate = `(?:calc\\(100%\\s*[+-]\\s*${number}px\\)|${number}(?:px|%))`;
+      const shape = new RegExp(
+        `^shape\\((?:nonzero\\s+)?from\\s+0(?:px)?\\s+0(?:px)?\\s*,\\s*hline\\s+to\\s+100%\\s*,\\s*vline\\s+to\\s+100%\\s*,\\s*hline\\s+to\\s+0(?:px)?\\s*,\\s*close\\s*,\\s*move\\s+to\\s+(${coordinate})\\s+(${coordinate})\\s*,\\s*arc\\s+to\\s+(${coordinate})\\s+(${coordinate})\\s+of\\s+(${number})px\\s*,\\s*arc\\s+to\\s+(${coordinate})\\s+(${coordinate})\\s+of\\s+(${number})px\\s*,\\s*close\\s*\\)$`,
+      ).exec(clip);
+      if (!shape) return null;
+      const length = (value: string, dimension: number) => {
+        const calc = /^calc\(100%\s*([+-])\s*([\d.]+)px\)$/.exec(value);
+        if (calc) return dimension + (calc[1] === "+" ? 1 : -1) * Number(calc[2]);
+        return value.endsWith("%") ? parseFloat(value) * dimension / 100 : parseFloat(value);
+      };
+      const x = length(shape[1]!, box.width), y = length(shape[2]!, box.height);
+      const oppositeX = length(shape[3]!, box.width), oppositeY = length(shape[4]!, box.height);
+      const radius = Number(shape[5]);
+      const endX = length(shape[6]!, box.width), endY = length(shape[7]!, box.height);
+      if (radius <= 0 || Math.abs(x - oppositeX - 2 * radius) > 0.01 ||
+        Math.abs(y - oppositeY) > 0.01 || Math.abs(x - endX) > 0.01 ||
+        Math.abs(y - endY) > 0.01 || Math.abs(radius - Number(shape[8])) > 0.01) return null;
+      path.rect(0, 0, box.width, box.height);
+      path.moveTo(x, y);
+      path.arc(x - radius, y, radius, 0, -2 * Math.PI, true);
+      path.closePath();
+    }
+    const context = document.createElement("canvas").getContext("2d");
+    if (!context) return null;
+    return (x, y) => context.isPointInPath(path, x - box.left, y - box.top, rule);
+  };
   const clippedAvatarPresence = (mark: Item, other: Item) => {
     if (!(mark.el instanceof SVGSVGElement)) return false;
     const presence = mark.el.closest("[data-ouro-avatar-presence]");
@@ -305,16 +347,17 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     if (!checked) { checked = new WeakMap(); clippedAvatars.set(mark.el, checked); }
     const previous = checked.get(surface);
     if (previous !== undefined) return previous;
-    const hit = (x: number, y: number) => document.elementsFromPoint(x, y).some((el) => el === surface || surface.contains(el));
+    const contains = clipContains(surface);
+    const hit = contains ?? ((x: number, y: number) => document.elementsFromPoint(x, y).some((el) => el === surface || surface.contains(el)));
     const box = surface.getBoundingClientRect();
     const clip = clipOf(surface);
     const shown = {
       left: Math.max(box.left, clip.left, 0), right: Math.min(box.right, clip.right, innerWidth),
       top: Math.max(box.top, clip.top, 0), bottom: Math.min(box.bottom, clip.bottom, innerHeight),
     };
-    const reachable = shown.left < shown.right && shown.top < shown.bottom &&
+    const reachable = contains || (shown.left < shown.right && shown.top < shown.bottom &&
       [0.25, 0.5, 0.75].some((x) => [0.25, 0.5, 0.75].some((y) =>
-        hit(shown.left + (shown.right - shown.left) * x, shown.top + (shown.bottom - shown.top) * y)));
+        hit(shown.left + (shown.right - shown.left) * x, shown.top + (shown.bottom - shown.top) * y))));
     if (!reachable) { checked.set(surface, false); return false; }
     const shapes = [...mark.el.querySelectorAll("path, rect, circle, ellipse, line, polyline, polygon, text, image, use, foreignObject")]
       .filter((shape) => !shape.closest("defs, clipPath, mask, marker, symbol, pattern") && visible(shape));
@@ -332,8 +375,11 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       };
     });
     const rect = mark.el.getBoundingClientRect();
-    const left = Math.max(box.left, rect.left, 0), right = Math.min(box.right, rect.right, innerWidth);
-    const top = Math.max(box.top, rect.top, 0), bottom = Math.min(box.bottom, rect.bottom, innerHeight);
+    const markClip = clipOf(mark.el);
+    const left = Math.max(box.left, rect.left, clip.left, markClip.left, contains ? -Infinity : 0);
+    const right = Math.min(box.right, rect.right, clip.right, markClip.right, contains ? Infinity : innerWidth);
+    const top = Math.max(box.top, rect.top, clip.top, markClip.top, contains ? -Infinity : 0);
+    const bottom = Math.min(box.bottom, rect.bottom, clip.bottom, markClip.bottom, contains ? Infinity : innerHeight);
     let sampled = false;
     for (let y = Math.floor(top) + 0.5; y < bottom; y++) for (let x = Math.floor(left) + 0.5; x < right; x++) {
       if (x < left || y < top) continue;

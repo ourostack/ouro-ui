@@ -1435,6 +1435,22 @@ i</span>
     ]));
   });
 
+  it("measures an offscreen circular notch against the whole presence mark", () => {
+    const page = render(`
+      <div data-ouro="avatar" style="position:absolute;top:200vh;width:60px;height:60px">
+        <span id="round-notch" data-ouro-avatar-surface data-ouro-bite style="position:absolute;inset:0;background:gray;clip-path:shape(from 0 0, hline to 100%, vline to 100%, hline to 0, close, move to calc(100% + 6px) calc(100% - 10px), arc to calc(100% - 26px) calc(100% - 10px) of 16px, arc to calc(100% + 6px) calc(100% - 10px) of 16px, close)"></span>
+        <span data-ouro-avatar-presence style="position:absolute;right:0;bottom:0">
+          <svg id="round-notch-mark" width="20" height="20"><rect width="20" height="20"></rect></svg>
+        </span>
+      </div>`);
+    const pair = (issue: { element: string }) => /svg#round-notch-mark/.test(issue.element) && /span#round-notch(?:\s|")/.test(issue.element);
+    expect(clearance().filter(pair)).toEqual([]);
+    page.querySelector<HTMLElement>("#round-notch")!.style.clipPath = "shape(from 0 0, hline to 100%, vline to 100%, hline to 0, close, move to 100% calc(100% - 10px), arc to calc(100% - 20px) calc(100% - 10px) of 10px, arc to 100% calc(100% - 10px) of 10px, close)";
+    expect(clearance().filter(pair)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ detail: expect.stringMatching(/overlaps/) }),
+    ]));
+  });
+
   it.each([
     ["shadow", "box-shadow:0 0 0 4px blue", ""],
     ["pseudo-element", "", '<style>.pseudo-ring:focus-visible::after{content:"";position:absolute;inset:-4px;border:2px solid blue;pointer-events:none}</style>'],
