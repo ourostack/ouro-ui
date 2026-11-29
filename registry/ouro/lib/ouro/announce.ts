@@ -23,8 +23,9 @@ const DELAY_MS = 100;
  */
 export const AFTER_ACTION_MS = 1500;
 
-function createRegion(): HTMLElement {
-  const region = document.createElement("div");
+function getRegion(): HTMLElement {
+  if (region?.isConnected) return region;
+  region = document.createElement("div");
   region.setAttribute("role", "status");
   region.setAttribute("aria-live", "polite");
   region.setAttribute("aria-atomic", "true");
@@ -46,21 +47,13 @@ function createRegion(): HTMLElement {
   return region;
 }
 
-function getRegion(): HTMLElement {
-  if (region?.isConnected) return region;
-  region = createRegion();
-  return region;
-}
-
 /**
- * By default, speaks `message` politely to screen readers through one shared live region,
+ * Speaks `message` politely to screen readers through one shared live region,
  * created at the end of `document.body` on first use. The message is written
  * about 100ms later, or `delayMs` later when that is longer. Calling it again with
  * the same message speaks it again. On the server it does nothing.
  * Returns a cleanup that cancels only this call's pending message.
  * Calls `onWrite` after setting the region's text, not when speech finishes.
- * `independent` gives a message its own region so a later shared announcement cannot replace it;
- * its cleanup also removes that region.
  *
  * The region lives outside every component, so it never changes a control's
  * accessible name and never sits inside an `aria-busy` subtree.
@@ -76,34 +69,56 @@ function getRegion(): HTMLElement {
  * @claim "cancels only this call's pending message" registry/ouro/lib/ouro/announce.test.ts verify:testExists(registry/ouro/lib/ouro/announce.test.ts::announce > can cancel a pending message without cancelling a later caller's message)
  * @claim "cancels only this call's pending message" registry/ouro/lib/ouro/announce.test.ts verify:testExists(registry/ouro/lib/ouro/announce.test.ts::announce > ignores an older cancellation after another message takes its place or finishes)
  * @claim "Calls `onWrite` after setting the region's text" registry/ouro/lib/ouro/announce.test.ts verify:testExists(registry/ouro/lib/ouro/announce.test.ts::announce > notifies the caller only after its message is written, not when cancelled or superseded)
- * @claim "`independent` gives a message its own region so a later shared announcement cannot replace it" registry/ouro/lib/ouro/announce.test.ts verify:testExists(registry/ouro/lib/ouro/announce.test.ts::announce > keeps an independent message when a later shared announcement replaces another)
  * @claim "The region lives outside every component" registry/ouro/lib/ouro/announce.test.ts verify:testExists(registry/ouro/lib/ouro/announce.test.ts::announce > reuses the region across calls, keeping only the last message)
  */
 export function announce(
   message: string,
-  { delayMs = DELAY_MS, onWrite, independent = false }: { delayMs?: number; onWrite?: () => void; independent?: boolean } = {},
+  { delayMs = DELAY_MS, onWrite }: { delayMs?: number; onWrite?: () => void } = {},
 ): (() => void) | undefined {
   // Components call this from effects, which never run on the server.
   /* istanbul ignore if @preserve -- server only */
   if (typeof document === "undefined") return;
-  const target = independent ? createRegion() : getRegion();
+  const target = getRegion();
   // Clear first and set the text after the delay, so an identical message is a change.
   target.textContent = "";
-  if (!independent) clearTimeout(timer);
+  clearTimeout(timer);
   const pending = setTimeout(() => {
-    if (!independent) timer = undefined;
+    timer = undefined;
     target.textContent = message;
     onWrite?.();
   }, Math.max(DELAY_MS, delayMs));
-  if (!independent) timer = pending;
+  timer = pending;
   return () => {
-    if (independent) {
-      clearTimeout(pending);
-      target.remove();
-      return;
-    }
     if (timer !== pending) return;
     clearTimeout(pending);
     timer = undefined;
+  };
+}
+
+/**
+ * Speaks a message in its own polite region without replacing shared announcements.
+ * The cleanup cancels its pending message and removes that region.
+ *
+ * Internal: Ouro UI components use it; apps don't need to.
+ *
+ * @example
+ * useEffect(() => announceIndependent("Setting changed"), []);
+ * @claim "without replacing shared announcements" registry/ouro/lib/ouro/announce.test.ts verify:testExists(registry/ouro/lib/ouro/announce.test.ts::announce > keeps an independent message when a later shared announcement replaces another)
+ */
+export function announceIndependent(
+  message: string,
+  { onWrite }: { onWrite?: () => void } = {},
+): (() => void) | undefined {
+  /* istanbul ignore if @preserve -- server only */
+  if (typeof document === "undefined") return;
+  const target = getRegion().cloneNode(false) as HTMLElement;
+  document.body.append(target);
+  const pending = setTimeout(() => {
+    target.textContent = message;
+    onWrite?.();
+  }, DELAY_MS);
+  return () => {
+    clearTimeout(pending);
+    target.remove();
   };
 }

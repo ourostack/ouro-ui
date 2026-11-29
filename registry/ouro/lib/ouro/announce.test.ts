@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { announce } from "@/registry/ouro/lib/ouro/announce";
+import { announce, announceIndependent } from "@/registry/ouro/lib/ouro/announce";
 
 const regions = () => document.querySelectorAll<HTMLElement>("[data-ouro-announcer]");
 
@@ -75,11 +75,11 @@ describe("announce", () => {
   it("keeps an independent message when a later shared announcement replaces another", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const written = vi.fn();
-    const cancel = announce("Setting changed", { independent: true, onWrite: written });
+    const cancel = announceIndependent("Setting changed", { onWrite: written });
     announce("Loading");
     announce("Loaded");
     vi.advanceTimersByTime(100);
-    expect([...regions()].map((item) => item.textContent)).toEqual(["Setting changed", "Loaded"]);
+    expect([...regions()].map((item) => item.textContent)).toEqual(["Loaded", "Setting changed"]);
     expect(written).toHaveBeenCalledOnce();
     cancel!();
     expect([...regions()].map((item) => item.textContent)).toEqual(["Loaded"]);
@@ -89,7 +89,7 @@ describe("announce", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const sharedWritten = vi.fn();
     announce("Loading", { delayMs: 500, onWrite: sharedWritten });
-    announce("Setting changed", { independent: true });
+    announceIndependent("Setting changed");
     vi.advanceTimersByTime(500);
     expect([...regions()].map((item) => item.textContent)).toEqual(["Loading", "Setting changed"]);
     expect(sharedWritten).toHaveBeenCalledOnce();
@@ -99,7 +99,7 @@ describe("announce", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const sharedWritten = vi.fn();
     announce("Loading", { delayMs: 500, onWrite: sharedWritten });
-    announce("Setting changed", { independent: true });
+    announceIndependent("Setting changed");
     vi.advanceTimersByTime(100);
     announce("Loaded");
     vi.advanceTimersByTime(400);
@@ -119,10 +119,10 @@ describe("announce", () => {
   it("cancels an independent message and removes its region before it is written", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const written = vi.fn();
-    const cancel = announce("Setting changed", { independent: true, onWrite: written });
+    const cancel = announceIndependent("Setting changed", { onWrite: written });
     cancel!();
     vi.advanceTimersByTime(100);
-    expect(regions()).toHaveLength(0);
+    expect([...regions()].map((item) => item.textContent)).toEqual([""]);
     expect(written).not.toHaveBeenCalled();
   });
 
