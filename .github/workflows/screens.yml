@@ -97,6 +97,7 @@ jobs:
       - run: mkdir -p .tmp/agent-change-probe-logs
       - run: pnpm i --frozen-lockfile 2>&1 | tee .tmp/agent-change-probe-logs/tests-install.log
       - run: node --test scripts/agent-change-actions.test.mjs 2>&1 | tee .tmp/agent-change-probe-logs/tests-actions.log
+      - run: node --test scripts/control-matrix.test.mjs 2>&1 | tee .tmp/agent-change-probe-logs/tests-control-matrix.log
       - run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx 2>&1 | tee .tmp/agent-change-probe-logs/tests-component.log
       - run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/switch/switch.test.tsx 2>&1 | tee .tmp/agent-change-probe-logs/tests-switch.log
       - run: pnpm exec vitest run --project site site/src/docs/demos/agent-change.demo.test.tsx 2>&1 | tee .tmp/agent-change-probe-logs/tests-demo.log
