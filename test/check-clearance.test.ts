@@ -231,6 +231,23 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("reuses a picture's marked translucent plate without hiding an unbacked overlay", () => {
+    const page = render(`
+      <div data-ouro-allow="overlap" data-ouro-allow-why="The name plate sits over the picture"
+        style="position:relative;width:160px;height:80px">
+        <img id="marked-picture" alt="" style="width:160px;height:80px">
+        <div id="marked-plate" style="position:absolute;left:8px;top:8px;background:rgba(255,255,255,.76)">
+          <span id="marked-name">Presenting</span>
+        </div>
+        <span id="unbacked-name" style="position:absolute;left:8px;top:48px">Unbacked</span>
+      </div>`);
+    const picture = ({ element }: { element: string }) => /marked-picture/.test(element);
+    expect(clearance().filter((issue) => picture(issue) && /marked-name|marked-plate/.test(issue.element))).toEqual([]);
+    expect(clearance().filter((issue) => picture(issue) && /unbacked-name/.test(issue.element))).not.toEqual([]);
+    page.querySelector("[data-ouro-allow-why]")!.removeAttribute("data-ouro-allow-why");
+    expect(clearance().filter((issue) => picture(issue) && /marked-name|marked-plate/.test(issue.element))).not.toEqual([]);
+  });
+
   it("keeps an opaque floating status over a scroller separate from its content, but not its focus ring", () => {
     const page = render(`
       <div style="position:relative;width:180px;height:80px">

@@ -63,6 +63,24 @@ async function settled(element: Element) {
 }
 
 describe("Tabs", () => {
+  it.each(["horizontal", "vertical"] as const)("keeps the selection line clear of a focused tab in %s", async (orientation) => {
+    await page.viewport(1280, 800);
+    const r = await render(<Tabs label="Recipe" items={items} orientation={orientation} />);
+    await expect.poll(() => r.indicator).not.toBeNull();
+    await settled(r.indicator!);
+    for (const spacing of [2, 4, 6]) {
+      r.host.style.setProperty("--spacing", `${spacing}px`);
+      const tab = r.tabs[0]!;
+      await act(async () => tab.focus({ focusVisible: true } as FocusOptions));
+      const style = getComputedStyle(tab);
+      const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+      const box = tab.getBoundingClientRect();
+      const line = r.indicator!.getBoundingClientRect();
+      const gap = orientation === "horizontal" ? line.top - box.bottom - ring : line.left - box.right - ring;
+      expect(gap).toBeGreaterThanOrEqual(spacing / 2 - 0.1);
+    }
+  });
+
   it("keeps its fixed sizes at a compact --spacing: a 2px underline, and a fine pointer's tab at least 20px tall", async () => {
     await page.viewport(1280, 800);
     const { host, tabs } = await render(<Tabs label="Recipe" items={items} />);
