@@ -231,7 +231,7 @@ jobs:
       - run: pnpm i --frozen-lockfile
       - env:
           FOCUS_PATTERN: ${{ inputs.focus_pattern }}
-        run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx --testNamePattern "$FOCUS_PATTERN"
+        run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx registry/ouro/lib/ouro/announce.test.ts --testNamePattern "$FOCUS_PATTERN"
   mutation-preflight:
     if: ${{ inputs.mutation && !inputs.live && !inputs.mobile_pr }}
     runs-on: ubuntu-24.04
