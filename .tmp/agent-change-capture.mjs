@@ -171,18 +171,18 @@ try {
       });
       assert.deepEqual(clippedAfterReopen, [], `Reopened ${label} ${theme}: ${clippedAfterReopen.join(", ")}`);
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-reopened.png` });
-      await visitFixture(page, "journey", theme);
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await message.focus();
-      await page.evaluate(() => window.agentChangeProof.fail());
-      await page.getByText("I couldn't confirm whether task alerts were turned on because the service didn't respond.").waitFor();
-      assert.equal(await message.evaluate((element) => document.activeElement === element), true);
-      const retry = page.getByRole("button", { name: "Retry" });
+      const failurePage = await context.newPage();
+      await visitFixture(failurePage, "journey", theme);
+      const failureMessage = failurePage.getByRole("textbox", { name: "Message" });
+      await failureMessage.focus();
+      await failurePage.evaluate(() => window.agentChangeProof.fail());
+      await failurePage.getByText("I couldn't confirm whether task alerts were turned on because the service didn't respond.").waitFor();
+      assert.equal(await failureMessage.evaluate((element) => document.activeElement === element), true);
+      const retry = failurePage.getByRole("button", { name: "Retry" });
       await retry.waitFor();
-      assert.equal(await page.locator('[data-ouro="agent-change"]').count(), 0);
-      await settle(page.getByTestId("conversation"));
-      await page.screenshot({ path: `${out}/journey-${label}-${theme}-failed.png` });
-      const failureGeometry = await page.getByTestId("conversation").evaluate((root) => {
+      assert.equal(await failurePage.locator('[data-ouro="agent-change"]').count(), 0);
+      await settle(failurePage.getByTestId("conversation"));
+      const failureGeometry = await failurePage.getByTestId("conversation").evaluate((root) => {
         const heading = root.querySelector("h1");
         const input = root.querySelector("input");
         if (!heading || !input) throw new Error("The failure journey has no heading or message field");
@@ -195,10 +195,12 @@ try {
         };
       });
       assert.ok(failureGeometry.headingTop >= 0 && failureGeometry.inputBottom <= failureGeometry.viewportHeight, JSON.stringify(failureGeometry));
+      await failurePage.screenshot({ path: `${out}/journey-${label}-${theme}-failed.png` });
       await retry.click();
-      await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-      await pane.getByText("Task alerts: off to on").waitFor();
-      await page.waitForFunction(() => document.activeElement?.getAttribute("placeholder") === "Ask your agent");
+      await failurePage.getByRole("switch", { name: "Task alerts" }).and(failurePage.locator('[aria-checked="true"]')).waitFor();
+      await failurePage.getByRole("region", { name: "Agent settings" }).getByText("Task alerts: off to on").waitFor();
+      await failurePage.waitForFunction(() => document.activeElement?.getAttribute("placeholder") === "Ask your agent");
+      await failurePage.close();
       await visitFixture(page, "changed", theme);
       await page.evaluate(() => { document.documentElement.dir = "rtl"; });
       const direction = await page.getByRole("switch", { name: "Task alerts" }).evaluate((control) => {
