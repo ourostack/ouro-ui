@@ -21,7 +21,7 @@ import { findOverlaps } from "./overlap-check.ts";
 import { movePointer, watchShadowRoots } from "./pointer.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
-import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates } from "./state-check.ts";
+import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates } from "./state-check.ts";
 import { findTextIssues } from "./text-check.ts";
 import { findLayoutIssues } from "./layout-check.ts";
 import { findThemeIssues } from "./theme-check.ts";
@@ -1070,17 +1070,21 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         if (decisions.length) current.push(...await page.evaluate(findDecisionIssues, decisions));
         if (changes.added || changes.attributes || changes.stylesheets) current.push(...await page.evaluate(findOffThemeIssues, { maxIssues: 100000 }));
         if (!current.length) return changes;
-        const candidates = current.filter((issue) => !atRest.has(signature(issue)));
-        const refs = [...new Set(candidates.map((issue) => issue.ref))];
-        const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
-        for (const issue of candidates) {
-          if (hidden.has(issue.ref)) continue;
-          const within = [...(opening ? [`opening ${opening}`] : []), ...context];
-          const label = `${state} of ${control.element}${within.length ? ` (while ${within.join(" and ")})` : ""}`;
-          await record(page, target, { ...issue, state: label, detail: `on ${label}: ${issue.detail}` }, width, height, theme);
-          found++;
+        try {
+          const candidates = current.filter((issue) => !atRest.has(signature(issue)));
+          const refs = [...new Set(candidates.map((issue) => issue.ref))];
+          const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
+          for (const issue of candidates) {
+            if (hidden.has(issue.ref)) continue;
+            const within = [...(opening ? [`opening ${opening}`] : []), ...context];
+            const label = `${state} of ${control.element}${within.length ? ` (while ${within.join(" and ")})` : ""}`;
+            await record(page, target, { ...issue, state: label, detail: `on ${label}: ${issue.detail}` }, width, height, theme);
+            found++;
+          }
+          return changes;
+        } finally {
+          await page.evaluate(releaseStateFindings, current.map((issue) => issue.ref));
         }
-        return changes;
       },
       });
     } finally {

@@ -47,7 +47,7 @@ const color = (value: string) => {
 };
 
 describe("ConversationList hover", () => {
-  it.each(["rows", "windowed rows", "section"] as const)("keeps a hovered %s clear of the selected row", async (kind) => {
+  it.each(["rows", "windowed rows", "section"] as const)("keeps hovered %s clear of the selected row", async (kind) => {
     const entries = kind === "windowed rows"
       ? [...items, ...Array.from({ length: 20 }, (_, index) => ({ id: `extra-${index}`, title: `Extra ${index}` }))]
       : items;
@@ -55,7 +55,7 @@ describe("ConversationList hover", () => {
       <ConversationList
         label="Conversations"
         items={kind === "section" ? entries.map((item) => ({ ...item, section: "recent" })) : entries}
-        sections={kind === "section" ? [{ id: "recent", title: "Recent" }] : undefined}
+        sections={kind === "section" ? [{ id: "recent", title: "Recent", menu: [{ label: "Pin", onClick: () => {} }] }] : undefined}
         selectedId={kind === "section" ? "trail" : "ana"}
         onSelect={() => {}}
       />,

@@ -11,7 +11,7 @@ import { findPanelIssues } from "@/registry/ouro/check/panel-check";
 import { findDeadZones } from "@/registry/ouro/check/reach-check";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSizeIssues, type PageIssue } from "@/registry/ouro/check/size-check";
-import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled } from "@/registry/ouro/check/state-check";
+import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled } from "@/registry/ouro/check/state-check";
 import { findTextIssues } from "@/registry/ouro/check/text-check";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
@@ -85,6 +85,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     if (mode === "rest") return rest;
     const signature = (issue: PageIssue) => JSON.stringify([issue.rule, issue.element, issue.detail]);
     const atRest = new Set(rest.map(signature));
+    if (mode === "states") releaseStateFindings(rest.map((issue) => issue.ref));
     const states: PageIssue[] = [];
     const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const restore = () => act(async () => {
@@ -125,31 +126,35 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       inspect: async (control, state, context, relative, fast) => {
         const changes = stateChanges({ finish: control.ref, relative, fast: Boolean(fast), hover: state === "hover" });
         const current: PageIssue[] = [];
-        if (changes.layout || (changes.paint && !changes.focusStackOnly)) {
-          current.push(
-            ...findOverlaps({ currentOnly: true }),
-            ...findOverlaps({ clearance: true, currentOnly: true }),
-            ...await findSizeIssues({ measures: [] }),
-            ...await findImageFades(),
-            ...findDesignIssues({}),
-            ...findLayoutIssues({ clearance: true }),
-            ...findThemeIssues({ maxControls: 0 }),
-            ...findPanelIssues({ clip: false }),
-            ...findDeadZones({ currentOnly: true }),
-          );
-          if (changes.layout) current.push(...findTextIssues(), ...findWrapIssues({}), ...findFirstRunIssues());
-          if (changes.layout || changes.reach) current.push(...findInteractionIssues());
-        } else {
-          if (changes.ring) current.push(...findOverlaps({ clearance: true, currentOnly: true, focusOnly: true }));
-          // Both surface finders already exclude a newly drawn focus-only outline.
-          if (changes.ring && !changes.focusOutlineOnly) current.push(...findDesignIssues({}), ...findLayoutIssues({ clearance: true }));
-          if (changes.reach) current.push(...findInteractionIssues(), ...findPanelIssues({ clip: false }), ...findDeadZones({ currentOnly: true }));
+        try {
+          if (changes.layout || (changes.paint && !changes.focusStackOnly)) {
+            current.push(
+              ...findOverlaps({ currentOnly: true }),
+              ...findOverlaps({ clearance: true, currentOnly: true }),
+              ...await findSizeIssues({ measures: [] }),
+              ...await findImageFades(),
+              ...findDesignIssues({}),
+              ...findLayoutIssues({ clearance: true }),
+              ...findThemeIssues({ maxControls: 0 }),
+              ...findPanelIssues({ clip: false }),
+              ...findDeadZones({ currentOnly: true }),
+            );
+            if (changes.layout) current.push(...findTextIssues(), ...findWrapIssues({}), ...findFirstRunIssues());
+            if (changes.layout || changes.reach) current.push(...findInteractionIssues());
+          } else {
+            if (changes.ring) current.push(...findOverlaps({ clearance: true, currentOnly: true, focusOnly: true }));
+            // Both surface finders already exclude a newly drawn focus-only outline.
+            if (changes.ring && !changes.focusOutlineOnly) current.push(...findDesignIssues({}), ...findLayoutIssues({ clearance: true }));
+            if (changes.reach) current.push(...findInteractionIssues(), ...findPanelIssues({ clip: false }), ...findDeadZones({ currentOnly: true }));
+          }
+          if (changes.added || changes.attributes || changes.stylesheets) current.push(...findOffThemeIssues({ maxIssues: 100000 }));
+          if (state === "focus") current.push(...findThemeIssues({ focusRef: control.ref }));
+          const label = `${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
+          states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({ ...issue, state: label, detail: `on ${label}: ${issue.detail}` })));
+          return changes;
+        } finally {
+          releaseStateFindings(current.map((issue) => issue.ref));
         }
-        if (changes.added || changes.attributes || changes.stylesheets) current.push(...findOffThemeIssues({ maxIssues: 100000 }));
-        if (state === "focus") current.push(...findThemeIssues({ focusRef: control.ref }));
-        const label = `${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
-        states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({ ...issue, state: label, detail: `on ${label}: ${issue.detail}` })));
-        return changes;
       },
     };
     const page = window as unknown as { __ouroCheckStoryDriver?: StoryStateDriver };

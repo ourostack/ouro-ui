@@ -363,19 +363,32 @@ i</span>
     const tile = page.querySelector<HTMLButtonElement>("#picture-tile")!;
     await page.querySelector<HTMLImageElement>("#tile-picture")!.decode();
     tile.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
-    const shot = new Image();
-    shot.src = `data:image/png;base64,${await browserPage.screenshot({ save: false, element: tile, animations: "disabled" })}`;
-    await shot.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = shot.width;
-    canvas.height = shot.height;
-    const context = canvas.getContext("2d")!;
-    context.drawImage(shot, 0, 0);
-    const pixel = context.getImageData(Math.floor(shot.width / 120), Math.floor(shot.height / 2), 1, 1).data;
-    expect([...pixel.slice(0, 3)]).toEqual([255, 0, 0]);
+    const ringPixel = async () => {
+      const shot = new Image();
+      shot.src = `data:image/png;base64,${await browserPage.screenshot({ save: false, element: tile, animations: "disabled" })}`;
+      await shot.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = shot.width;
+      canvas.height = shot.height;
+      const context = canvas.getContext("2d")!;
+      context.drawImage(shot, 0, 0);
+      return [...context.getImageData(Math.floor(shot.width / 120), Math.floor(shot.height / 2), 1, 1).data.slice(0, 3)];
+    };
+    const ring = ({ element, detail }: { element: string; detail: string }) =>
+      /tile-scrim/.test(element) && /picture-tile/.test(element) && /focus ring/.test(detail);
+    expect(await ringPixel()).toEqual([140, 0, 0]);
+    expect(clearance().filter(ring)).not.toEqual([]);
+    page.insertAdjacentHTML("beforeend", `<style>#picture-tile::after { content:""; position:absolute; inset:0; z-index:1; pointer-events:none }
+      #picture-tile:focus-visible::after { outline:2px solid red; outline-offset:-2px }</style>`);
+    tile.style.outline = "none";
+    expect(await ringPixel()).toEqual([255, 0, 0]);
     const issues = clearance();
     expect(issues.filter(({ element }) => /tile-picture/.test(element) && /tile-scrim/.test(element))).toEqual([]);
-    expect(issues.filter(({ element, detail }) => /tile-scrim/.test(element) && /picture-tile/.test(element) && /focus ring/.test(detail))).toEqual([]);
+    expect(issues.filter(ring)).toEqual([]);
+    tile.insertAdjacentHTML("beforeend", '<span id="tile-intruder" style="position:absolute;left:40px;top:20px;width:20px;height:20px;background:black"></span>');
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/tile-picture.*tile-intruder|tile-intruder.*tile-picture/) }),
+    ]));
   });
 
   it("keeps a glass toolbar over its backdrop but catches foreground paint over its focus ring", () => {
@@ -475,6 +488,40 @@ i</span>
     ]));
     expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/table-spill.*table-stripe|table-stripe.*table-spill/) }),
+    ]));
+  });
+
+  it("keeps a raised row focus layer over cell borders without hiding a foreground collision", async () => {
+    const page = render(`
+      <style>#table-link::after { content:""; position:absolute; inset:0; z-index:1 }
+        #table-link:focus-visible::after { outline:2px solid red; outline-offset:-2px }</style>
+      <div style="position:relative;width:160px">
+        <table id="focus-table" style="width:160px;border-collapse:separate;border-spacing:0">
+          <tbody><tr style="position:relative;height:40px">
+            <td style="border-bottom:1px solid gray"><a id="table-link" href="#row">Row</a></td>
+            <td id="table-border" style="border-bottom:1px solid gray">Value</td>
+          </tr></tbody>
+        </table>
+        <span id="table-intruder" style="display:none;position:absolute;z-index:2;right:4px;bottom:0;width:20px;height:5px;background:black"></span>
+      </div>`);
+    const link = page.querySelector<HTMLAnchorElement>("#table-link")!;
+    link.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const table = page.querySelector<HTMLElement>("#focus-table")!;
+    const shot = new Image();
+    shot.src = `data:image/png;base64,${await browserPage.screenshot({ save: false, element: table, animations: "disabled" })}`;
+    await shot.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = shot.width;
+    canvas.height = shot.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(shot, 0, 0);
+    const pixel = context.getImageData(Math.floor(shot.width * 0.75), shot.height - Math.max(1, Math.floor(shot.height / 40)), 1, 1).data;
+    expect([...pixel.slice(0, 3)]).toEqual([255, 0, 0]);
+    const pair = ({ element, detail }: { element: string; detail: string }) => /table-border/.test(element) && /table-link/.test(element) && /focus ring/.test(detail);
+    expect(clearance().filter(pair)).toEqual([]);
+    page.querySelector<HTMLElement>("#table-intruder")!.style.display = "block";
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/table-intruder.*table-link/), detail: expect.stringMatching(/focus ring/) }),
     ]));
   });
 

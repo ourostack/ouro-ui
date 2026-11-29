@@ -199,13 +199,18 @@ describe("Ouro check's design rules", () => {
         control.addEventListener("blur", () => control.querySelector("span")?.remove());
       </script>`;
     const folder = site("clearance-next-frame", { "index.html": page(markup) });
+    const out = dir("clearance-next-frame");
     const report = await check({
-      targets: [folder], out: dir("clearance-next-frame"), sizes: [[390, 844]], themes: ["light"],
+      targets: [folder], out, sizes: [[390, 844]], themes: ["light"],
       config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
     });
     for (const [state, element] of [["hover of div#frame-row", "hover-time"], ["focus of button#frame-control", "focus-time"]]) {
       assert.ok(report.findings.some((finding) => finding.rule === "clearance" && finding.state?.startsWith(state!) && finding.element.includes(element!)), `${state}: ${JSON.stringify(report.findings)}`);
     }
+    const pictured = report.findings.find((finding) => finding.rule === "clearance" && finding.state?.startsWith("hover of div#frame-row") && finding.element.includes("hover-time") && finding.closeUp);
+    assert.ok(pictured?.box && pictured.closeUp, "the hover finding has a close-up");
+    assert.ok(pictured.box.width < pictured.width, "the close-up uses the finding's elements, not the whole viewport");
+    assert.ok(readFileSync(join(out, pictured.closeUp)).length > 0, "the hover close-up was written");
   });
 
   test("clearance checks a focused control's ring when hovering a neighboring row moves it", async () => {

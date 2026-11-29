@@ -30,7 +30,7 @@ const headerClass = "flex shrink-0 items-center justify-center px-1 pb-2";
 const footerClass = "flex shrink-0 flex-col items-center gap-1 px-1 pt-2";
 
 /** The items, in the room left between the header and the footer; what does not fit moves under More. */
-const listClass = "m-0 box-border flex min-h-0 flex-1 list-none flex-col gap-1 overflow-hidden px-1 py-0";
+const listClass = "m-0 box-border flex min-h-0 flex-1 list-none flex-col gap-1 overflow-hidden px-(--ouro-rail-inset) py-0 [--ouro-rail-inset:var(--ouro-gap-min)] pointer-coarse:[--ouro-rail-inset:var(--ouro-size-1)]";
 
 /** A short rule between groups of items, in a list item of its own that screen readers skip. */
 const separatorClass = "mx-auto block h-px w-8 bg-border forced-colors:bg-[CanvasText]";
@@ -64,7 +64,7 @@ const itemClass = {
  * Under forced colours it keeps the highlight colour.
  */
 const indicatorClass =
-  "pointer-events-none absolute -start-1 top-1/2 h-ouro-5 w-[3px] -translate-y-1/2 rounded-full bg-primary opacity-0 scale-y-0 " +
+  "pointer-events-none absolute -start-[var(--ouro-rail-inset)] top-1/2 h-ouro-5 w-[3px] -translate-y-1/2 rounded-full bg-primary opacity-0 scale-y-0 " +
   "transition-[scale,opacity] duration-(--ouro-duration-base) ease-(--ouro-ease-out) " +
   "group-data-selected/navigation-rail:opacity-100 group-data-selected/navigation-rail:scale-y-100 " +
   "motion-reduce:scale-y-100 motion-reduce:transition-opacity motion-reduce:duration-(--ouro-duration-fast) " +

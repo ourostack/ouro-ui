@@ -82,6 +82,25 @@ afterEach(async () => {
 });
 
 describe("Lightbox mosaic", () => {
+  it("draws a focused tile's ring above the count scrim", async () => {
+    const { host } = await render(mosaic(offsite));
+    host.style.setProperty("--ring", "rgb(255, 0, 0)");
+    const tile = thumbnails(host).at(-1)!;
+    await tile.querySelector("img")!.decode();
+    await act(async () => tile.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    const image = new Image();
+    image.src = `data:image/png;base64,${await page.screenshot({ save: false, element: tile, animations: "disabled" })}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const scale = image.width / tile.getBoundingClientRect().width;
+    const pixel = context.getImageData(Math.floor(scale), Math.floor(image.height / 2), 1, 1).data;
+    expect([...pixel.slice(0, 3)]).toEqual([255, 0, 0]);
+  });
+
   it("draws edge to edge, with no hairline, when framed is false", async () => {
     const framed = await render(mosaic([offsite[0]!]));
     const frameless = await render(mosaic([offsite[0]!], { framed: false }));

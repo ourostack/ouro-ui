@@ -1,4 +1,4 @@
-export { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates };
+export { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates };
 export type { StateChanges, StateDriver, StateKind, StateTarget };
 
 import type { FocusRingBaseline } from "./theme-check.ts";
@@ -630,6 +630,18 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
   delete saved.__ouroCheckFast;
   changed.focusOutlineOnly = changed.ring && focusOutlineOnly;
   return changed;
+}
+
+function releaseStateFindings(refs: string[]): void {
+  const released = new Set(refs);
+  if (!released.size) return;
+  for (const element of document.querySelectorAll("[data-ouro-check-ref]")) {
+    const before = element.getAttribute("data-ouro-check-ref")!;
+    const remaining = before.split(/\s+/).filter((ref) => ref && !released.has(ref));
+    if (remaining.join(" ") === before) continue;
+    if (remaining.length) element.setAttribute("data-ouro-check-ref", remaining.join(" "));
+    else element.removeAttribute("data-ouro-check-ref");
+  }
 }
 
 function markStateTargets(): StateTarget[] {
