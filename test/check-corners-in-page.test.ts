@@ -159,7 +159,7 @@ it("distinguishes a small clipped fill from paint that escapes the clip", async 
   if (!CSS.supports("corner-shape", "squircle")) return;
   const root = render(`<div style="position:relative;width:178px;height:120px">
     <div id="surface" style="position:relative;width:178px;height:120px;border-radius:18px;corner-shape:squircle;overflow:hidden;background:#def">
-      <div id="fill" style="position:absolute;inset:1px;background:#c43"></div>
+      <div style="width:100%;height:100%"><div id="fill" style="position:absolute;inset:1px;background:#c43"></div></div>
     </div>
   </div>`);
   const surface = root.querySelector<HTMLElement>("#surface")!;
@@ -1765,9 +1765,17 @@ it("separates matching native paint from a shadow without hiding inherited squar
   const original = fill.getAttribute("style");
   const capture = state.__ouroPaintCapture!;
   let isolated = 0;
+  let changeDuringIsolation = false;
   state.__ouroPaintCapture = async (clip) => {
     const hiddenFill = fill.style.getPropertyValue("background-color") === "transparent";
-    if (hiddenFill) isolated++;
+    if (hiddenFill) {
+      isolated++;
+      if (changeDuringIsolation) {
+        changeDuringIsolation = false;
+        fill.firstElementChild!.setAttribute("style", "position:absolute;inset:0;background:#f8f8fc;color:#345");
+        fill.style.setProperty("background-color", "#356", "important");
+      }
+    }
     const canvas = document.createElement("canvas");
     canvas.width = clip.width;
     canvas.height = clip.height;
@@ -1796,6 +1804,13 @@ it("separates matching native paint from a shadow without hiding inherited squar
     fill.classList.remove("leaking");
     fill.style.borderRadius = "0";
     expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#native-surface");
+    fill.style.borderRadius = "inherit";
+    fill.innerHTML = '<span style="position:absolute;inset:0;background:#f8f8fc;color:#123"></span>';
+    changeDuringIsolation = true;
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#native-surface");
+    expect(changeDuringIsolation).toBe(false);
+    expect(fill.style.backgroundColor).toBe("rgb(51, 85, 102)");
+    expect((fill.firstElementChild as HTMLElement).style.color).toBe("rgb(51, 68, 85)");
   } finally {
     state.__ouroPaintCapture = capture;
   }
@@ -2079,6 +2094,50 @@ it.each([
   paintTimeout,
 );
 
+it("ignores an antialiased pixel on a wrapped native corner but detects a flat square fill", async () => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const root = render(`<div style="width:80px;font:16px/24px monospace">
+    <code class="inline" style="background:#111;color:transparent;border-radius:8px;corner-shape:squircle;box-decoration-break:clone">one two three four five six</code>
+  </div>`);
+  const inline = root.querySelector<HTMLElement>(".inline")!;
+  const fragment = inline.getClientRects()[0]!;
+  expect(inline.getClientRects().length).toBeGreaterThan(1);
+  const capture = state.__ouroPaintCapture!;
+  let square = false;
+  let sampled = false;
+  state.__ouroPaintCapture = async (clip) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = clip.width;
+    canvas.height = clip.height;
+    const pen = canvas.getContext("2d")!;
+    pen.fillStyle = "#000";
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    if (inline.style.opacity !== "0" && inline.style.clipPath === "" && !inline.hasAttribute("data-ouro-paint-solo")) {
+      for (let y = Math.floor(fragment.top - clip.y); y < fragment.top + 8 - clip.y; y++) {
+        for (let x = Math.floor(fragment.left - clip.x); x < fragment.left + 8 - clip.x; x++) {
+          const dx = (fragment.left + 8 - (clip.x + x + 0.5)) / 8;
+          const dy = (fragment.top + 8 - (clip.y + y + 0.5)) / 8;
+          if (dx <= 0 || dy <= 0 || dx > 1 || dy > 1 || dx ** 4 + dy ** 4 <= 1 ||
+            (dx - 0.5 / 8) ** 4 + (dy - 0.5 / 8) ** 4 > 1) continue;
+          pen.fillStyle = "#fff";
+          pen.fillRect(x, y, square ? 2 : 1, square ? 2 : 1);
+          sampled = true;
+          return canvas.toDataURL();
+        }
+      }
+    }
+    return canvas.toDataURL();
+  };
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(sampled).toBe(true);
+    square = true;
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("code.inline");
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
 
 
 it("checks surfaces larger than the viewport and leaves no temporary style attribute", async () => {
@@ -2302,6 +2361,35 @@ it("does not attribute changing background pixels outside the box to a surface",
   }
 });
 
+it.each(["grayscale(1)", "brightness(.8) contrast(1.2)"])("keeps a color filter from attributing a changing neighbor to a squircle: %s", async (filter) => {
+  const root = render(`<div class="surface" style="position:relative;width:32px;height:32px;background:#fff;border-radius:12px;corner-shape:squircle;--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px">
+    <span style="display:block;width:20px;height:20px;filter:${filter}"></span>
+  </div>`);
+  const surface = root.querySelector<HTMLElement>(".surface")!;
+  const capture = state.__ouroPaintCapture!;
+  state.__ouroPaintCapture = async (clip) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = clip.width;
+    canvas.height = clip.height;
+    const pen = canvas.getContext("2d")!;
+    pen.fillStyle = "#fff";
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    if (surface.style.opacity !== "0" && surface.style.clipPath === "" && !surface.hasAttribute("data-ouro-paint-solo")) {
+      const rect = surface.getBoundingClientRect();
+      pen.fillStyle = "#c30";
+      pen.fillRect(rect.right - clip.x - 6, rect.top - clip.y - 28, 4, 4);
+    }
+    return canvas.toDataURL();
+  };
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    surface.insertAdjacentHTML("beforeend", '<span style="position:absolute;right:2px;top:-28px;width:4px;height:4px;background:#c30"></span>');
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
 it.each([
   ["an unrelated neighbor", "neighbor"],
   ["a descendant", "child"],
@@ -2387,7 +2475,14 @@ it("keeps a separate round badge distinct from square paint on it", async () => 
 }, paintTimeout);
 
 it("separates a fractional badge raster edge from square paint", async () => {
-  const root = render('<div style="position:fixed;left:50px;top:50px;width:112px;height:112px"><div class="surface" style="position:absolute;inset:0;background:#456;border-radius:27px;clip-path:inset(0 round 27px);--sq-tl:49.28px;--sq-tr:49.28px;--sq-br:49.28px;--sq-bl:49.28px"></div><span class="badge" style="position:absolute;right:-6.6px;bottom:-6.6px;width:31px;height:31px;border-radius:9999px;background:#fb0"></span></div>');
+  const root = render(`<style>.badge-text::before { content: "Note"; }</style>
+    <div style="position:fixed;left:50px;top:50px;width:112px;height:112px">
+      <div class="surface" style="position:absolute;inset:0;background:#456;border-radius:27px;clip-path:inset(0 round 27px);--sq-tl:49.28px;--sq-tr:49.28px;--sq-br:49.28px;--sq-bl:49.28px">
+        <span style="position:absolute;left:20px;top:20px">A</span>
+        <span class="badge-text" style="position:absolute;left:20px;top:40px"></span>
+      </div>
+      <span class="badge" style="position:absolute;right:-6.6px;bottom:-6.6px;width:31px;height:31px;border-radius:9999px;background:#fb0"></span>
+    </div>`);
   const surface = root.querySelector<HTMLElement>(".surface")!;
   const badge = root.querySelector<HTMLElement>(".badge")!;
   const capture = state.__ouroPaintCapture!;

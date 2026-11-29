@@ -692,9 +692,12 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             if (sourceRects.some((rect) => {
               return px >= rect.left - 0.5 && px < rect.right + 0.5 && py >= rect.top - 0.5 && py < rect.bottom + 0.5;
             })) return true;
-            const unbounded = (computed: CSSStyleDeclaration) =>
-              (computed.filter || "none") !== "none" || (computed.textShadow || "none") !== "none" ||
-              computed.borderImageOutset.split(/\s+/).some((value) => parseFloat(value) > 0);
+            const unbounded = (computed: CSSStyleDeclaration) => {
+              const filter = computed.filter || "none";
+              const colorOnly = /^(?:(?:brightness|contrast|grayscale|hue-rotate|invert|opacity|saturate|sepia)\([^()]*\)\s*)+$/i;
+              return (filter !== "none" && !colorOnly.test(filter)) || (computed.textShadow || "none") !== "none" ||
+                computed.borderImageOutset.split(/\s+/).some((value) => parseFloat(value) > 0);
+            };
             if (!effectBounds) {
               effectBounds = [];
               for (const [index, source] of sources.entries()) {
