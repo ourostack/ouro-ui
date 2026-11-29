@@ -372,7 +372,7 @@ const defaultStatusLabels: Record<TimeGridStatus, string> = { busy: "", tentativ
 const oneOf = <Name extends string>(list: readonly Name[], value: string | undefined, fallback: Name): Name => ((list as readonly (string | undefined)[]).includes(value) ? (value as Name) : fallback);
 const defaultWorkingHours = { start: 8, end: 17 };
 const overlapMinWidth = "4.5rem";
-// The strip a day gives the chip that folds the overlapping events it has no room for.
+// The strip includes the chip and a half-spacing gap on each side.
 const chipWidth = "var(--ouro-time-grid-chip)";
 
 const clock = minuteClock();
@@ -1245,7 +1245,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           height,
           ...{ "--ouro-time-grid-piece-height": height },
           insetInlineEnd: "calc(var(--spacing, 0.25rem) * 0.5)",
-          width: chipWidth,
+          width: `calc(${chipWidth} - var(--spacing, 0.25rem))`,
         }}
       >
         <Menu
@@ -1289,7 +1289,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       data-view={view}
       className={cn(
         "relative box-border flex h-ouro-144 min-h-0 min-w-0 flex-col text-foreground",
-        "[--ouro-time-grid-gutter:4rem] [--ouro-time-grid-min-hour:3rem] [--ouro-time-grid-hour:max(var(--ouro-time-grid-min-hour),var(--ouro-time-grid-fill,0px))] [--ouro-time-grid-tint:14%] [--ouro-time-grid-chip:2rem] pointer-coarse:[--ouro-time-grid-chip:2.75rem] pointer-coarse:[--ouro-time-grid-min-hour:3.5rem] dark:[--ouro-time-grid-tint:24%]",
+        "[--ouro-time-grid-gutter:4rem] [--ouro-time-grid-min-hour:3rem] [--ouro-time-grid-hour:max(var(--ouro-time-grid-min-hour),var(--ouro-time-grid-fill,0px))] [--ouro-time-grid-tint:14%] [--ouro-time-grid-chip:2.125rem] pointer-coarse:[--ouro-time-grid-chip:3rem] pointer-coarse:[--ouro-time-grid-min-hour:3.5rem] dark:[--ouro-time-grid-tint:24%]",
         className,
       )}
       style={
