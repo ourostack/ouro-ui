@@ -37,6 +37,7 @@ const walkStoryStates: BrowserCommand<[]> = async (ctx) => {
   const done = new Promise<void>((resolve) => { finish = resolve; });
   walks.set(frame, { controller, done });
   const profile: Record<string, { calls: number; ms: number }> = {};
+  const trace: unknown[] = [];
   const timed = async <T>(name: string, operation: () => Promise<T>): Promise<T> => {
     const start = performance.now();
     try { return await operation(); }
@@ -61,7 +62,11 @@ const walkStoryStates: BrowserCommand<[]> = async (ctx) => {
       try {
         await walkStates({
           targets: () => timed("targets", () => driver.evaluate((value) => value.targets())),
-          prepare: (target, state) => timed(`prepare ${state}`, () => driver.evaluate((value, args) => value.prepare(args.target, args.state), { target, state })),
+          prepare: async (target, state) => {
+            const result = await timed(`prepare ${state}`, () => driver.evaluate((value, args) => value.prepare(args.target, args.state), { target, state }));
+            if (trace.length < 60 && result.changes?.revealed) trace.push({ phase: "prepare", state, target: target.element, point: result.point, focused: result.focused });
+            return result;
+          },
           beginFocus: () => timed("beginFocus", () => driver.evaluate((value) => value.beginFocus())),
           endFocus: () => timed("endFocus", () => driver.evaluate((value) => value.endFocus())),
           beginHover: () => timed("beginHover", () => driver.evaluate((value) => value.beginHover())),
@@ -71,10 +76,12 @@ const walkStoryStates: BrowserCommand<[]> = async (ctx) => {
           inspect: async (target, state, context, relative) => {
             await timed("settle", () => driver.evaluate((value) => value.settle()));
             const fast = await timed("shadow", () => shadow.safe());
-            return timed(`inspect ${state}`, () => driver.evaluate(
+            const result = await timed(`inspect ${state}`, () => driver.evaluate(
               (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast),
               { target, state, context, relative, fast },
             ));
+            if (trace.length < 60 && result.revealed) trace.push({ phase: "inspect", state, target: target.element, context, changes: result });
+            return result;
           },
           park: () => ctx.page.mouse.move(-1, -1),
           restore: () => timed("restore", () => driver.evaluate((value) => value.restore())),
@@ -86,7 +93,7 @@ const walkStoryStates: BrowserCommand<[]> = async (ctx) => {
       await driver.dispose();
     }
   } finally {
-    if (process.env.OURO_CHECK_PROFILE === "1") console.log("Ouro state profile", JSON.stringify(profile));
+    if (process.env.OURO_CHECK_PROFILE === "1") console.log("Ouro state profile", JSON.stringify(profile), JSON.stringify(trace));
     walks.delete(frame);
     finish();
   }
