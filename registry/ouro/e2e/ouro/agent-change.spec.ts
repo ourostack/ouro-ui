@@ -54,7 +54,7 @@ test("dismissing a person-only proposal leaves the setting off", async ({ page }
   await page.getByRole("button", { name: "Review sending without asking" }).click();
   const setting = page.getByRole("switch", { name: "Send messages without asking" });
   await expect(page.getByText("Only you can allow sending without asking each time.")).toBeVisible();
-  await expect(page.locator('[data-ouro-part="highlight"]')).toHaveAttribute("data-highlighted", "");
+  await expect(page.locator('[data-ouro-part="highlight"]')).toHaveAttribute("data-highlighted", "true");
   await expect(setting).not.toBeChecked();
   await expect(setting).toBeFocused();
   await setting.click();
