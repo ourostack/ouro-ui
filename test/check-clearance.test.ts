@@ -3167,6 +3167,40 @@ i</span>
     expect(judged.filter((entry) => entry === "focus:action:hover of row")).toHaveLength(1);
   });
 
+  it("keeps controls revealed by scrolling when the following hover changes no targets", async () => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };
+    const judged: string[] = [];
+    await walkStates({
+      targets: async () => [row],
+      prepare: async (target, state) => ({
+        point: { x: 0, y: 0 },
+        focused: state === "focus",
+        scrolled: target === row,
+        relative: target === row,
+        changes: target === row ? {
+          layout: true, paint: false, ring: false, reach: false, added: true, revealed: true,
+          attributes: false, stylesheets: false, targetsUnchanged: false, targets: [row, action],
+        } : undefined,
+      }),
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => {},
+      inspect: async (target, state, context) => {
+        judged.push(`${state}:${target.ref}:${context.join()}`);
+        return { layout: target === row, paint: false, ring: false, reach: false, added: false,
+          revealed: false, attributes: false, stylesheets: false, targetsUnchanged: true, hoverChanged: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    });
+    expect(judged).toContain("focus:action:hover of row");
+  });
+
   it("shares the states revealed by scrolling across partitions without dropping any", async () => {
     const root = { ref: "root", element: "root", identity: "root", row: true, focus: true };
     const revealed = Array.from({ length: 12 }, (_, index) => ({
