@@ -506,6 +506,18 @@ describe("Ouro check clearance", () => {
     expect((await changesOnHover(target!.ref, true)).revealed).toBe(true);
   });
 
+  it("rechecks a hover-dependent scope boundary on the fast path", async () => {
+    if (!("CSSScopeRule" in window)) return;
+    const page = render(`
+      <style>@scope (#scoped-row:hover) { #scoped-paint { background: black } }</style>
+      <div id="scoped-row" style="width:160px;height:40px">
+        <span id="scoped-paint" style="display:block;width:40px;height:40px"></span>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#scoped-row"))!;
+    expect((await changesOnHover(target.ref, true)).paint).toBe(true);
+    page.remove();
+  });
+
   it("rechecks a hover handler that changes a form value without changing the DOM", async () => {
     const page = render('<div id="value-row" style="width:160px;height:40px">Row</div><input value="before">');
     const row = page.querySelector<HTMLElement>("#value-row")!;
@@ -1116,7 +1128,7 @@ describe("Ouro check clearance", () => {
     }
   });
 
-  it("visits a control inside an image without treating the image itself as a row", () => {
+  it("visits an image's hover state and its nested control", () => {
     const page = render(`
       <div id="image-row" style="display:flex">
         <span id="avatar-root" data-ouro="avatar" role="img" aria-label="Person" style="display:inline-flex;width:40px;height:40px">
@@ -1125,7 +1137,7 @@ describe("Ouro check clearance", () => {
       </div>`);
     const targets = markStateTargets();
     expect(targets.find(({ element }) => element.includes("#image-row"))?.row).toBe(true);
-    expect(targets.some(({ element }) => element.includes("#avatar-root"))).toBe(false);
+    expect(targets.find(({ element }) => element.includes("#avatar-root"))?.row).toBe(true);
     expect(targets.find(({ element }) => element.includes("#avatar-control"))?.focus).toBe(true);
     page.remove();
   });

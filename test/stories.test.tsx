@@ -232,6 +232,49 @@ it("checks a row's revealed time on hover and across the bubble's focus ring", a
   ]));
 }, storyScanTimeout);
 
+it("checks a visible control's focus ring while its row reveals paint", async () => {
+  const found = await checkStory(() => (
+    <>
+      <style>{`
+        #existing-paint { display: none }
+        #existing-row:hover #existing-paint { display: block }
+        #existing-control:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px }
+      `}</style>
+      <div id="existing-row" style={{ position: "relative", width: 160, height: 60 }}>
+        <button id="existing-control" style={{ position: "absolute", left: 50, top: 10, width: 80, height: 40 }}>Action</button>
+        <span id="existing-paint" style={{ position: "absolute", left: 47, top: 15, width: 4, height: 20, background: "gray" }} />
+      </div>
+    </>
+  ));
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      rule: "clearance",
+      state: expect.stringMatching(/^focus of button#existing-control.*while hover of div#existing-row/),
+      detail: expect.stringMatching(/focus ring/),
+    }),
+  ]));
+}, storyScanTimeout);
+
+it("checks a visually hidden control when focus reveals it", async () => {
+  const found = await checkStory(() => (
+    <>
+      <style>{`
+        #hidden-focus { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); opacity: 0 }
+        #hidden-focus:focus { width: 32px; height: 20px; overflow: visible; clip-path: none; opacity: 1; white-space: nowrap; font: 12px monospace }
+      `}</style>
+      <a id="hidden-focus" href="#content">10:45 am</a>
+      <main id="content">Content</main>
+    </>
+  ));
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      rule: "clearance",
+      state: expect.stringMatching(/^focus of a#hidden-focus/),
+      element: expect.stringMatching(/hidden-focus/),
+    }),
+  ]));
+}, storyScanTimeout);
+
 it("checks text that grows into a neighbor only on hover", async () => {
   const found = await checkStory(() => (
     <>

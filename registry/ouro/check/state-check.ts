@@ -11,6 +11,7 @@ interface StateTarget {
   element: string;
   focus: boolean;
   row: boolean;
+  ancestors?: string[];
 }
 
 type StateKind = "hover" | "focus";
@@ -76,13 +77,20 @@ async function walkStates(driver: StateDriver): Promise<void> {
             path,
           );
         }
+        if (visited && state === "hover") {
+          const existingControls = current.filter((candidate) =>
+            candidate.focus && visible.get(candidate.ref)?.focus && candidate.ancestors?.includes(target.ref));
+          if (existingControls.length) {
+            await visitAll(existingControls, target, [...context, `hover of ${target.element}`], path, true);
+          }
+        }
       }
       return revealed || Boolean(changes?.revealed) || changed;
     } finally {
       await driver.restore();
     }
   };
-  const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], ancestors: ReadonlySet<string>) => {
+  const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], ancestors: ReadonlySet<string>, focusOnly = false) => {
     const focusTargets = targets.filter((candidate) => candidate.focus);
     if (focusTargets.length) {
       await driver.beginFocus();
@@ -97,6 +105,7 @@ async function walkStates(driver: StateDriver): Promise<void> {
         await driver.endFocus();
       }
     }
+    if (focusOnly) return;
     const visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
     await driver.beginHover();
     try {
@@ -265,6 +274,7 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
       const visit = (rules: CSSRuleList, nested = false): boolean => {
         for (const rule of rules) {
           if (rule instanceof CSSImportRule) return false;
+          if (rule.cssText.startsWith("@scope")) return false;
           if (rule instanceof CSSStyleRule) {
             const dynamicSelectors = split(rule.selectorText).filter(stateful);
             if (nested && dynamicSelectors.length) return false;
@@ -446,13 +456,13 @@ function markStateTargets(): StateTarget[] {
   const targets: StateTarget[] = [];
   // A row's reveal can come from an event listener rather than a CSS :hover selector, so its markup does not identify it.
   for (const el of document.body.querySelectorAll("*")) {
-    if (!(el instanceof HTMLElement || el instanceof SVGElement) || el.closest('[hidden], [inert], [aria-hidden=true]') || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+    if (!(el instanceof HTMLElement || el instanceof SVGElement) || el.closest('[hidden], [inert], [aria-hidden=true]') || !el.checkVisibility({ visibilityProperty: true })) continue;
     const box = el.getBoundingClientRect();
-    if (box.width <= 1 || box.height <= 1) continue;
     const focus = el.matches(controls) && !(el as HTMLButtonElement).disabled && !el.closest("fieldset[disabled]");
     const semanticRow = el.matches('article, li, tr, [role=row], [role=listitem]');
-    const row = semanticRow || (!el.closest('[data-ouro="avatar"], [role=img]') &&
-      el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") && /^(block|inline-block|flex|inline-flex|grid|inline-grid|flow-root|table-row|list-item)$/.test(getComputedStyle(el).display) && !el.closest('[role=tooltip], [role=toolbar], [data-ouro^="tooltip"]') && !el.parentElement?.closest(controls));
+    const row = box.width > 1 && box.height > 1 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+      (semanticRow || (!el.parentElement?.closest('[data-ouro="avatar"]') &&
+        el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") && /^(block|inline-block|flex|inline-flex|grid|inline-grid|flow-root|table-row|list-item)$/.test(getComputedStyle(el).display) && !el.closest('[role=tooltip], [role=toolbar], [data-ouro^="tooltip"]') && !el.parentElement?.closest(controls)));
     if (!focus && !row) continue;
     let ref = counter.__ouroCheckTargets.get(el);
     if (!ref) {
@@ -463,7 +473,12 @@ function markStateTargets(): StateTarget[] {
     }
     const words = (el.getAttribute("aria-label") || (el instanceof HTMLElement ? el.innerText : el.textContent) || "").trim().replace(/\s+/g, " ");
     const element = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${el.classList.length ? `.${[...el.classList].slice(0, 3).join(".")}` : ""}${words ? ` "${words.slice(0, 60)}${words.length > 60 ? "…" : ""}"` : ""}`;
-    targets.push({ ref, element, focus, row });
+    const ancestors: string[] = [];
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+      const ancestor = counter.__ouroCheckTargets.get(parent);
+      if (ancestor) ancestors.push(ancestor);
+    }
+    targets.push({ ref, element, focus, row, ancestors });
   }
   return targets;
 }
@@ -525,7 +540,7 @@ function statePoint(ref: string): { x: number; y: number } | null {
 
 function focusState(ref: string): boolean {
   const el = document.querySelector<HTMLElement | SVGElement>(`[data-ouro-check-ref~="${ref}"]`);
-  if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+  if (!el || !el.checkVisibility({ visibilityProperty: true })) return false;
   el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   document.documentElement.setAttribute("data-ouro-modality", "keyboard");
   el.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
