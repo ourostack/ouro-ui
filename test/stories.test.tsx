@@ -137,6 +137,35 @@ it("checks paint added by a scroll listener before moving to the next row", asyn
   expect(scroller!.scrollTop).toBe(0);
 }, storyScanTimeout);
 
+it("checks an offscreen control revealed by a row mounted during a scroll", async () => {
+  function Rows() {
+    const [scrolled, setScrolled] = useState(false);
+    const [revealed, setRevealed] = useState(false);
+    const [focused, setFocused] = useState(false);
+    return (
+      <div style={{ width: 180, height: 100, overflow: "auto" }} onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}>
+        <div style={{ position: "relative", height: 300 }}>
+          <button id="virtual-initial" style={{ position: "absolute", top: 120, left: 0 }}>First</button>
+          {scrolled && (
+            <div id="virtual-row" onMouseEnter={() => setRevealed(true)} style={{ position: "absolute", top: 120, left: 70, width: 80, height: 30 }}>
+              Row
+            </div>
+          )}
+          {revealed && (
+            <button id="virtual-action" onFocus={() => setFocused(true)} style={{ position: "absolute", top: 220, left: 70 }}>
+              {focused ? <span id="virtual-action-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span> : "Action"}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+  const found = await checkStory(Rows);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#virtual-action/), element: expect.stringMatching(/virtual-action-time/) }),
+  ]));
+}, storyScanTimeout);
+
 it("checks paint revealed by hovering a disabled control", async () => {
   const found = await checkStory(() => (
     <>

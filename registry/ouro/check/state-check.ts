@@ -44,17 +44,18 @@ interface StatePreparation {
   revealed?: boolean;
   changes?: StateChanges | undefined;
   relative?: boolean | undefined;
+  scrolled?: boolean | undefined;
 }
 
 interface StateDriver {
   targets: () => Promise<StateTarget[]>;
   available?: (ref: string) => Promise<boolean>;
-  prepare: (target: StateTarget, state: StateKind) => Promise<StatePreparation>;
+  prepare: (target: StateTarget, state: StateKind, visibleOnly?: boolean) => Promise<StatePreparation>;
   beginFocus: () => Promise<void>;
   endFocus: () => Promise<void>;
   beginHover: () => Promise<void>;
   endHover: () => Promise<void>;
-  point: (ref: string) => Promise<{ x: number; y: number } | null>;
+  point: (ref: string, visibleOnly?: boolean) => Promise<{ x: number; y: number } | null>;
   hover: (point: { x: number; y: number }) => Promise<void>;
   settle: () => Promise<void>;
   inspect: (target: StateTarget, state: StateKind, context: readonly string[], relative?: boolean, fast?: boolean, judge?: boolean) => Promise<StateChanges>;
@@ -92,7 +93,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     }
     return undefined;
   };
-  const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>, owner?: number, origins?: Map<string, StateTarget>, before: readonly StateTarget[] = [], replayed = false): Promise<boolean> => {
+  const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>, owner?: number, origins?: Map<string, StateTarget>, before: readonly StateTarget[] = [], replayed = false, visibleOnly = false): Promise<boolean> => {
     signal?.throwIfAborted();
     if (ancestors.has(target.ref)) return false;
     if (ancestors.size >= 32) throw new Error(`Ouro check: state traversal exceeded 32 nested reveals at ${target.element}; make the reveal stable while it is inspected`);
@@ -101,7 +102,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     let prepared = true;
     try {
       const judge = owner === undefined ? owns(target, state, route) : true;
-      const { point, focused, revealed = false, changes, relative } = await driver.prepare(target, state);
+      const { point, focused, revealed = false, changes, relative, scrolled } = await driver.prepare(target, state, visibleOnly);
       signal?.throwIfAborted();
       let visited = false;
       if (state === "hover" && point) {
@@ -117,14 +118,14 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         await driver.restore();
         signal?.throwIfAborted();
         let parent = parentHover;
-        let anchor = await driver.point(parent.ref);
+        let anchor = await driver.point(parent.ref, visibleOnly);
         if (!anchor) {
           const current = await driver.targets();
           signal?.throwIfAborted();
           const nextParent = replacement(parent, "hover", before, current);
           if (nextParent) {
             parent = nextParent;
-            anchor = await driver.point(parent.ref);
+            anchor = await driver.point(parent.ref, visibleOnly);
           }
         }
         if (anchor) {
@@ -139,7 +140,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
           signal?.throwIfAborted();
           const next = replacement(target, state, before, current);
           if (next) {
-            return await visit(next, state, parent, context, route, ancestors, new Map(current.map((candidate) => [candidate.ref, candidate])), owner, origins, before, true);
+            return await visit(next, state, parent, context, route, ancestors, new Map(current.map((candidate) => [candidate.ref, candidate])), owner, origins, before, true, visibleOnly);
           }
         }
         return false;
@@ -177,6 +178,9 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
             splitScroll ? undefined : partition?.index,
             false,
             current,
+            // An incidental scroll can mount an unbounded virtual list. Check the newly painted
+            // viewport, but let a later hover or focus reveal its own offscreen controls normally.
+            Boolean((scrolled ?? relative) && visited),
           );
         }
         if (visited && state === "hover" && descend) {
@@ -197,7 +201,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       if (prepared) await driver.restore(keepScroll && !signal?.aborted);
     }
   };
-  const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, owner?: number, focusOnly = false, snapshot?: StateTarget[]) => {
+  const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, owner?: number, focusOnly = false, snapshot?: StateTarget[], visibleOnly = false) => {
     signal?.throwIfAborted();
     const before = snapshot ?? await driver.targets();
     const focusTargets = targets.filter((candidate) => candidate.focus);
@@ -207,7 +211,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         signal?.throwIfAborted();
         let visible = new Map(before.map((candidate) => [candidate.ref, candidate]));
         for (const [index, target] of focusTargets.entries()) {
-          if (await visit(target, "focus", parentHover, context, route, ancestors, visible, owner, undefined, before) && index < focusTargets.length - 1) {
+          if (await visit(target, "focus", parentHover, context, route, ancestors, visible, owner, undefined, before, false, visibleOnly) && index < focusTargets.length - 1) {
             visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
           }
         }
@@ -224,13 +228,13 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     try {
       signal?.throwIfAborted();
       for (const [index, target] of targets.entries()) {
-        if (await visit(target, "hover", parentHover, context, route, ancestors, visible, owner, origins, hoverBefore) && index < targets.length - 1) {
+        if (await visit(target, "hover", parentHover, context, route, ancestors, visible, owner, origins, hoverBefore, false, visibleOnly) && index < targets.length - 1) {
           visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
         }
       }
     } finally {
       await driver.endHover();
-      const point = !signal?.aborted && parentHover && await driver.point(parentHover.ref);
+      const point = !signal?.aborted && parentHover && await driver.point(parentHover.ref, visibleOnly);
       if (point) await driver.hover(point);
       else await driver.park();
     }
@@ -896,7 +900,8 @@ function stateScrolled(request: boolean | { includeBaseline?: boolean } = false)
     scrolls.some(({ el, left, top }) => el.scrollLeft !== left || el.scrollTop !== top));
 }
 
-function statePoint(ref: string): { x: number; y: number } | null {
+function statePoint(request: string | { ref: string; visibleOnly: true }): { x: number; y: number } | null {
+  const ref = typeof request === "string" ? request : request.ref;
   const el = document.querySelector<HTMLElement | SVGElement>(`[data-ouro-check-ref~="${ref}"]`);
   if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
   const receivesPointer = (element: Element) => {
@@ -959,6 +964,7 @@ function statePoint(ref: string): { x: number; y: number } | null {
   };
   const point = visiblePoint();
   if (point) return point;
+  if (typeof request !== "string" && request.visibleOnly) return null;
   const box = el.getBoundingClientRect();
   const reachable = { left: box.left, right: box.right, top: box.top, bottom: box.bottom };
   for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) {
@@ -983,10 +989,30 @@ function statePoint(ref: string): { x: number; y: number } | null {
   return visiblePoint();
 }
 
-function focusState(ref: string): boolean {
+function focusState(request: string | { ref: string; visibleOnly: true }): boolean {
+  const ref = typeof request === "string" ? request : request.ref;
   const el = document.querySelector<HTMLElement | SVGElement>(`[data-ouro-check-ref~="${ref}"]`);
   if (!el || !el.checkVisibility({ visibilityProperty: true })) return false;
-  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  if (typeof request !== "string" && request.visibleOnly) {
+    const box = el.getBoundingClientRect();
+    const part = { left: Math.max(0, box.left), right: Math.min(innerWidth, box.right), top: Math.max(0, box.top), bottom: Math.min(innerHeight, box.bottom) };
+    for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+      const style = getComputedStyle(parent);
+      const clip = parent.getBoundingClientRect();
+      if (/auto|scroll|hidden|clip/.test(style.overflowX)) {
+        part.left = Math.max(part.left, clip.left);
+        part.right = Math.min(part.right, clip.right);
+      }
+      if (/auto|scroll|hidden|clip/.test(style.overflowY)) {
+        part.top = Math.max(part.top, clip.top);
+        part.bottom = Math.min(part.bottom, clip.bottom);
+      }
+      if (style.position === "fixed") break;
+    }
+    if (part.left >= part.right || part.top >= part.bottom) return false;
+  } else {
+    el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  }
   document.documentElement.setAttribute("data-ouro-modality", "keyboard");
   el.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
   if (document.activeElement === el) {

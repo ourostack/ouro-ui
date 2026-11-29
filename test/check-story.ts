@@ -98,16 +98,18 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       cancelled: () => signal.aborted,
       targets: async () => markStateTargets(),
       available: async (ref) => stateTargetAvailable(ref),
-      prepare: async (control, state) => {
+      prepare: async (control, state, visibleOnly) => {
         rememberState();
+        const request = visibleOnly ? { ref: control.ref, visibleOnly: true as const } : control.ref;
         if (state !== "focus") {
-          const point = statePoint(control.ref);
+          const point = statePoint(request);
           const relative = stateScrolled({ includeBaseline: true });
-          return { point, focused: false, relative, changes: relative && !point ? stateChanges({ relative: true }) : undefined };
+          const scrolled = relative && stateScrolled();
+          return { point, focused: false, relative, scrolled, changes: relative && !point ? stateChanges({ relative: true }) : undefined };
         }
         findThemeIssues({ focusRef: control.ref, captureFocus: true });
         let focused = false;
-        await act(async () => { focused = focusState(control.ref); });
+        await act(async () => { focused = focusState(request); });
         const relative = stateScrolled();
         return { point: null, focused, relative, changes: relative && !focused ? stateChanges({ relative: true }) : undefined };
       },
@@ -121,7 +123,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         stateChanges({ capture: true, fast: true });
       },
       endHover: restore,
-      point: async (ref) => statePoint(ref),
+      point: async (ref, visibleOnly) => statePoint(visibleOnly ? { ref, visibleOnly: true } : ref),
       restore,
       settle: async () => { await act(nextFrame); },
       inspect: async (control, state, context, relative, fast, judge) => {

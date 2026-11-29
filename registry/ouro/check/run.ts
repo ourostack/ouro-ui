@@ -1034,15 +1034,17 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await walkStates({
       targets: () => page.evaluate(markStateTargets),
       available: (ref) => page.evaluate(stateTargetAvailable, ref),
-      prepare: async (control, state) => {
+      prepare: async (control, state, visibleOnly) => {
         await page.evaluate(rememberState);
+        const request = visibleOnly ? { ref: control.ref, visibleOnly: true as const } : control.ref;
         if (state !== "focus") {
-          const point = await page.evaluate(statePoint, control.ref);
+          const point = await page.evaluate(statePoint, request);
           const relative = await page.evaluate(stateScrolled, { includeBaseline: true });
-          return { point, focused: false, relative, changes: relative && !point ? await page.evaluate(stateChanges, { relative: true }) : undefined };
+          const scrolled = relative && await page.evaluate(stateScrolled, false);
+          return { point, focused: false, relative, scrolled, changes: relative && !point ? await page.evaluate(stateChanges, { relative: true }) : undefined };
         }
         await page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true });
-        const focused = await page.evaluate(focusState, control.ref);
+        const focused = await page.evaluate(focusState, request);
         const relative = await page.evaluate(stateScrolled, false);
         return { point: null, focused, relative, changes: relative && !focused ? await page.evaluate(stateChanges, { relative: true }) : undefined };
       },
@@ -1056,7 +1058,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         await page.evaluate(stateChanges, { capture: true, fast: true });
       },
       endHover: restore,
-      point: (ref) => page.evaluate(statePoint, ref),
+      point: (ref, visibleOnly) => page.evaluate(statePoint, visibleOnly ? { ref, visibleOnly: true } : ref),
       hover: ({ x, y }) => movePointer(page, x, y),
       settle: frame,
       park: () => page.mouse.move(-1, -1),

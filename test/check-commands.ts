@@ -64,12 +64,12 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
         await walkStates({
           targets: () => measured("targets", () => driver.evaluate((value) => value.targets())),
           available: (ref) => measured("available", () => driver.evaluate((value, name) => value.available(name), ref)),
-          prepare: (target, state) => measured(`prepare:${state}`, () => driver.evaluate((value, args) => value.prepare(args.target, args.state), { target, state })),
+          prepare: (target, state, visibleOnly) => measured(`prepare:${state}`, () => driver.evaluate((value, args) => value.prepare(args.target, args.state, args.visibleOnly), { target, state, visibleOnly })),
           beginFocus: () => driver.evaluate((value) => value.beginFocus()),
           endFocus: () => driver.evaluate((value) => value.endFocus()),
           beginHover: () => driver.evaluate((value) => value.beginHover()),
           endHover: () => driver.evaluate((value) => value.endHover()),
-          point: (ref) => measured("point", () => driver.evaluate((value, name) => value.point(name), ref)),
+          point: (ref, visibleOnly) => measured("point", () => driver.evaluate((value, args) => value.point(args.ref, args.visibleOnly), { ref, visibleOnly })),
           hover: ({ x, y }) => measured("hover", () => movePointer(ctx.page, offset.x + x, offset.y + y)),
           settle: () => measured("settle", () => driver.evaluate((value) => value.settle())),
           inspect: async (target, state, context, relative, _fast, judge) => {

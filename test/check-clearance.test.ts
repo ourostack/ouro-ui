@@ -120,6 +120,24 @@ describe("Ouro check clearance", () => {
     expect(scroll.scrollTop).toBe(0);
   });
 
+  it("checks a partially visible target without scrolling to newly mounted offscreen rows", () => {
+    const page = render(`
+      <div id="bounded-scroll" style="width:160px;height:60px;overflow:auto">
+        <div style="height:40px"></div>
+        <button id="partial-control" style="display:block;height:40px">Partial</button>
+        <button id="offscreen-control" style="display:block;height:40px">Offscreen</button>
+      </div>`);
+    const scroll = page.querySelector<HTMLElement>("#bounded-scroll")!;
+    const targets = markStateTargets();
+    const partial = targets.find(({ element }) => element.startsWith("button#partial-control"))!;
+    const offscreen = targets.find(({ element }) => element.startsWith("button#offscreen-control"))!;
+    expect(statePoint({ ref: offscreen.ref, visibleOnly: true })).toBeNull();
+    expect(focusState({ ref: offscreen.ref, visibleOnly: true })).toBe(false);
+    expect(statePoint({ ref: partial.ref, visibleOnly: true })).not.toBeNull();
+    expect(focusState({ ref: partial.ref, visibleOnly: true })).toBe(true);
+    expect(scroll.scrollTop).toBe(0);
+  });
+
   it("does not scroll a clipping box to hover a line the person cannot reach", () => {
     const page = render(`
       <div id="hidden-clip" style="display:flex;flex-wrap:wrap;width:32px;height:20px;overflow:hidden;font:12px/20px monospace">
@@ -2573,6 +2591,69 @@ i</span>
     const actions = scans.flat().filter((entry) => entry.startsWith("focus:late-"));
     expect(actions.sort()).toEqual(revealed.map(({ ref }) => `focus:${ref}`).sort());
     expect(scans.filter((scan) => scan.some((entry) => entry.startsWith("focus:late-"))).length).toBeGreaterThan(1);
+  });
+
+  it("does not chase offscreen rows mounted by a scroll through an unbounded virtual list", async () => {
+    const root = { ref: "root", element: "root", row: false, focus: true };
+    const next = { ref: "next", element: "next", row: false, focus: true };
+    let visible = false;
+    const prepared: Array<[string, boolean]> = [];
+    await walkStates({
+      targets: async () => visible ? [root, next] : [root],
+      prepare: async (target, state, visibleOnly = false) => {
+        prepared.push([target.ref, visibleOnly]);
+        if (target.ref === "root" && state === "focus") visible = true;
+        return { point: null, focused: state === "focus" && (!visibleOnly || target.ref === "root"), relative: target.ref === "root" && state === "focus" };
+      },
+      point: async () => null,
+      hover: async () => {},
+      inspect: async (target, state) => ({
+        layout: false, paint: false, ring: false, reach: false, added: false,
+        revealed: target.ref === "root" && state === "focus", attributes: false, stylesheets: false,
+      }),
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    });
+    expect(prepared).toContainEqual(["next", true]);
+  });
+
+  it("can scroll to a control revealed by hovering a row mounted by an earlier scroll", async () => {
+    const root = { ref: "root", element: "root", row: false, focus: true };
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };
+    let scrolled = false;
+    let hovering = false;
+    const prepared: Array<[string, boolean]> = [];
+    await walkStates({
+      targets: async () => [root, ...(scrolled ? [row] : []), ...(hovering ? [action] : [])],
+      prepare: async (target, state, visibleOnly = false) => {
+        prepared.push([`${state}:${target.ref}`, visibleOnly]);
+        const moved = target.ref === "root" && state === "focus";
+        if (moved) scrolled = true;
+        return { point: target.ref === "row" ? { x: 1, y: 1 } : null, focused: state === "focus",
+          relative: moved || target.ref === "row", scrolled: moved };
+      },
+      point: async () => ({ x: 1, y: 1 }),
+      hover: async () => { hovering = true; },
+      inspect: async (target, state) => ({
+        layout: false, paint: false, ring: false, reach: false, added: false,
+        revealed: (target.ref === "root" && state === "focus") || (target.ref === "row" && state === "hover"),
+        attributes: false, stylesheets: false,
+      }),
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => { hovering = false; },
+      restore: async () => {},
+    });
+    expect(prepared).toContainEqual(["focus:action", false]);
   });
 
   it("keeps a control revealed by one hover available while another row is hovered", async () => {
