@@ -2458,6 +2458,24 @@ i</span>
     }
   });
 
+  it("can check whether restoring a state needs a React flush without changing it", () => {
+    const page = render('<button id="restore-first">First</button><button id="restore-other">Other</button>');
+    const first = page.querySelector<HTMLButtonElement>("#restore-first")!;
+    const other = page.querySelector<HTMLButtonElement>("#restore-other")!;
+    first.focus();
+    rememberState();
+    try {
+      expect(restoreState(false, true)).toBe(false);
+      other.focus();
+      expect(restoreState(false, true)).toBe(true);
+      expect(document.activeElement).toBe(other);
+      expect(restoreState()).toBe(true);
+      expect(document.activeElement).toBe(first);
+    } finally {
+      restoreState();
+    }
+  });
+
   it("restores focus to an SVG control after judging another control", () => {
     const page = render('<svg id="first-svg" tabindex="0" width="40" height="40"></svg><button id="other">Other</button>');
     const first = page.querySelector<SVGElement>("#first-svg")!;
