@@ -48,6 +48,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
   coverage:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     continue-on-error: true
@@ -129,6 +130,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
   site:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     continue-on-error: true
@@ -180,6 +182,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
   visual:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     continue-on-error: true
@@ -215,5 +218,92 @@ jobs:
             .tmp/avatar-visual.log
             .tmp/avatar-visual-verdict.txt
             .vitest/attachments/
+          include-hidden-files: true
+          if-no-files-found: warn
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: home-light
+            route: /
+            selector: ".site-specimens > [data-site-preset]"
+            y: 8934
+            width: 390
+            height: 844
+            theme: light
+          - name: home-dark
+            route: /
+            selector: ".site-specimens > [data-site-preset]"
+            y: 8934
+            width: 390
+            height: 844
+            theme: dark
+          - name: code
+            route: /docs/ax-claims/
+            selector: "code"
+            y: 4141
+            width: 390
+            height: 844
+            theme: light
+          - name: catalog
+            route: /docs/
+            selector: "[data-site-preview]"
+            y: 6679
+            width: 390
+            height: 844
+            theme: light
+          - name: avatar
+            route: /docs/avatar/
+            selector: '[data-ouro="avatar"]'
+            y: 1330
+            x: 1952
+            width: 3840
+            height: 2160
+            theme: light
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: git fetch --depth=1 https://github.com/ourostack/ouro-ui.git 689079ac68ec6aae6f40747a85933f81b27b4d86
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm site:build
+      - name: Inspect the reported surface
+        shell: bash
+        env:
+          ROUTE: ${{ matrix.route }}
+          SELECTOR: ${{ matrix.selector }}
+          Y: ${{ matrix.y }}
+          X: ${{ matrix.x }}
+          WIDTH: ${{ matrix.width }}
+          HEIGHT: ${{ matrix.height }}
+          THEME: ${{ matrix.theme }}
+        run: |
+          set -o pipefail
+          mkdir -p .tmp
+          if node scripts/check/corner-site-diagnostic.mts "$ROUTE" "$SELECTOR" "$Y" "$WIDTH" "$HEIGHT" "$THEME" "$X" \
+            2>&1 | tee .tmp/diagnostic.log; then verdict=pass; else verdict=fail; fi
+          printf '%s\n' "$verdict" > .tmp/diagnostic-verdict.txt
+          printf 'Diagnostic %s: %s\n' '${{ matrix.name }}' "$verdict" >> "$GITHUB_STEP_SUMMARY"
+          test "$verdict" = pass
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: corners-diagnostic-${{ matrix.name }}
+          path: |
+            .tmp/diagnostic.log
+            .tmp/diagnostic-verdict.txt
           include-hidden-files: true
           if-no-files-found: warn
