@@ -18,6 +18,18 @@ on:
         description: Verify the public AgentChange page after release
         type: boolean
         default: false
+      mobile_pr:
+        description: Check native attachments in a signed-out mobile browser
+        type: string
+        default: ""
+      mobile_alts:
+        description: JSON array of attachment alt texts to verify
+        type: string
+        default: "[]"
+      mobile_video:
+        description: Verify that the pull request's video can load
+        type: boolean
+        default: false
 permissions:
   contents: read
 defaults:
@@ -25,7 +37,7 @@ defaults:
     shell: bash
 jobs:
   screen-diagnostic:
-    if: ${{ !inputs.mutation && !inputs.test_only && !inputs.live }}
+    if: ${{ !inputs.mutation && !inputs.test_only && !inputs.live && !inputs.mobile_pr }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     container:
@@ -79,7 +91,7 @@ jobs:
           path: .tmp/agent-change-probe-logs/
           include-hidden-files: true
   component-tests:
-    if: ${{ !inputs.mutation && !inputs.live && !inputs.capture_only }}
+    if: ${{ !inputs.mutation && !inputs.live && !inputs.capture_only && !inputs.mobile_pr }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container:
@@ -116,7 +128,7 @@ jobs:
           path: .tmp/agent-change-probe-logs/
           include-hidden-files: true
   mutation-preflight:
-    if: ${{ inputs.mutation && !inputs.live }}
+    if: ${{ inputs.mutation && !inputs.live && !inputs.mobile_pr }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -163,7 +175,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
   live-proof:
-    if: ${{ inputs.live }}
+    if: ${{ inputs.live && !inputs.mobile_pr }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     container:
@@ -184,5 +196,33 @@ jobs:
         with:
           name: agent-change-live-captures
           path: .tmp/agent-change-live/
+          include-hidden-files: true
+          if-no-files-found: error
+  mobile-proof:
+    if: ${{ inputs.mobile_pr != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - run: node .tmp/agent-change-mobile-pr.mjs
+        env:
+          MOBILE_PR: ${{ inputs.mobile_pr }}
+          MOBILE_ALTS: ${{ inputs.mobile_alts }}
+          MOBILE_VIDEO: ${{ inputs.mobile_video }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-mobile-render
+          path: .tmp/agent-change-mobile/
           include-hidden-files: true
           if-no-files-found: error
