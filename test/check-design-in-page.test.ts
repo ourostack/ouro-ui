@@ -264,6 +264,35 @@ describe("findDesignIssues: nested-frame", () => {
     expect(of("nested-frame").map((issue) => issue.element)).toEqual(["div#card in div#shell"]);
   });
 
+  it("does not mistake a focus overlay hidden at rest for a nested frame", () => {
+    render(`
+      <style>#focus-overlay { display:none } #viewport:focus-visible + #focus-overlay { display:block; outline:2px solid blue; outline-offset:-2px }</style>
+      <div id="scroll-shell" style="position:relative;box-sizing:border-box;width:220px;height:100px;border:1px solid gray">
+        <div id="viewport" tabindex="0" style="width:100%;height:100%;outline:none">Scrollable content</div>
+        <span id="focus-overlay" style="position:absolute;inset:0;pointer-events:none"></span>
+      </div>
+      <div id="shell" style="width:220px;padding:2px;border:1px solid gray">
+        <div id="card" style="height:60px;border:1px solid gray">A real nested frame</div>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#viewport"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(focusState(target.ref)).toBe(true);
+    expect(of("nested-frame").map((issue) => issue.element)).toEqual(["div#card in div#shell"]);
+  });
+
+  it("still finds a separate framed sibling that appears on focus", () => {
+    render(`
+      <style>#focus-card { display:none } #trigger:focus-visible ~ #focus-card { display:block; border:1px solid gray }</style>
+      <div id="frame" style="position:relative;box-sizing:border-box;margin-left:140px;width:220px;height:100px;border:1px solid gray">
+        <button id="trigger" style="position:absolute;right:100%;width:100px;height:40px">Show card</button>
+        <div id="focus-card" style="width:100%;height:100%">A new card</div>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#trigger"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(focusState(target.ref)).toBe(true);
+    expect(of("nested-frame").map((issue) => issue.element)).toEqual(["div#focus-card in div#frame"]);
+  });
+
   it("checks a floating status within its own layer, not against the frame behind it", () => {
     render(`
       <div id="shell" style="position:relative;width:360px;height:260px;padding:20px;border:1px solid #888;background:#bbb">

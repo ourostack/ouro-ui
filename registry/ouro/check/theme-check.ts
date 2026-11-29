@@ -181,6 +181,7 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
       const box = el.getBoundingClientRect();
       const beside = [...el.parentElement!.children].filter((sibling) => {
         if (sibling === el) return false;
+        if (getComputedStyle(sibling).display === "none") return true;
         const r = sibling.getBoundingClientRect();
         return r.left <= box.left + 1 && r.right >= box.right - 1 && r.top <= box.top + 1 && r.bottom >= box.bottom - 1;
       });

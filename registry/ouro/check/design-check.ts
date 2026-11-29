@@ -281,7 +281,16 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   };
   const focusBefore = (el: Element) => {
     const saved = (window as unknown as { __ouroCheckFocusRings?: FocusRingBaseline }).__ouroCheckFocusRings;
-    return saved?.control.contains(document.activeElement) ? saved.looks.get(el)?.[0].split("|") : undefined;
+    if (!saved?.control.contains(document.activeElement)) return undefined;
+    const before = saved.looks.get(el);
+    if (!before) return undefined;
+    if (!el.contains(saved.control) && !saved.control.contains(el)) {
+      const box = saved.control.getBoundingClientRect();
+      const sibling = el.getBoundingClientRect();
+      if (sibling.left > box.left + 1 || sibling.right < box.right - 1 ||
+        sibling.top > box.top + 1 || sibling.bottom < box.bottom - 1) return undefined;
+    }
+    return before[0].split("|");
   };
   const sideNames = ["top", "right", "bottom", "left"] as const;
   const visibleEdge = (el: Element, side: typeof sideNames[number], surface: number[]) => {
