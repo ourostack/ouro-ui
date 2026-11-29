@@ -2299,6 +2299,7 @@ i</span>
     ];
     const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };
     const scans: string[][] = [];
+    const walked: string[] = [];
     for (let index = 0; index < 3; index++) {
       let revealed = false;
       const seen: string[] = [];
@@ -2308,6 +2309,7 @@ i</span>
         point: async () => ({ x: 0, y: 0 }),
         hover: async ({ x }) => { revealed = x === 0; },
         inspect: async ({ ref }, state, context, _relative, _fast, judge) => {
+          walked.push(`${state}:${ref}:${context.join()}`);
           if (judge !== false) seen.push(`${state}:${ref}:${context.join()}`);
           return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: ref === "row" && state === "hover", attributes: false, stylesheets: false };
         },
@@ -2328,6 +2330,7 @@ i</span>
     ]);
     const revealed = scans.flat().filter((entry) => entry.includes(":action:hover of row"));
     expect(revealed.sort()).toEqual(["focus:action:hover of row", "hover:action:hover of row"]);
+    expect(walked.filter((entry) => entry === "hover:action:hover of row")).toHaveLength(1);
   });
 
   it("shares the states revealed by scrolling across partitions without dropping any", async () => {
@@ -2364,6 +2367,34 @@ i</span>
     const actions = scans.flat().filter((entry) => entry.startsWith("focus:late-"));
     expect(actions.sort()).toEqual(revealed.map(({ ref }) => `focus:${ref}`).sort());
     expect(scans.filter((scan) => scan.some((entry) => entry.startsWith("focus:late-"))).length).toBeGreaterThan(1);
+  });
+
+  it("keeps a control revealed by one hover available while another row is hovered", async () => {
+    const rows = ["first", "second"].map((ref) => ({ ref, element: ref, identity: ref, row: true, focus: false }));
+    const action = { ref: "sticky", element: "sticky", identity: "sticky", row: false, focus: true };
+    const judged: string[] = [];
+    for (let index = 0; index < 3; index++) {
+      let revealed = false;
+      await walkStates({
+        targets: async () => revealed ? [...rows, action] : rows,
+        prepare: async (target, state) => ({ point: { x: target.ref === "first" ? 0 : 1, y: 0 }, focused: state === "focus" }),
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => { revealed = true; },
+        inspect: async (target, state, context, _relative, _fast, judge = true) => {
+          if (judge) judged.push(`${state}:${target.ref}:${context.join()}`);
+          return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: state === "hover" && target.ref !== "sticky", attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => {},
+        restore: async () => {},
+      }, undefined, { index, count: 3 });
+    }
+    expect(judged.filter((entry) => entry === "focus:sticky:hover of first")).toHaveLength(1);
+    expect(judged.filter((entry) => entry === "focus:sticky:hover of second")).toHaveLength(1);
   });
 
   it("rejects an invalid state partition rather than silently skipping coverage", async () => {
