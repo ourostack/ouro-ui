@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type JSX, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { fillsVisibleArea, sameSettingValue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
@@ -239,9 +239,21 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
   const engageBeforeAction = () => {
     if (activeToken !== null && engaged !== activeToken) flushSync(() => setEngaged(activeToken));
   };
+  const engageOnClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.target instanceof HTMLInputElement && event.target.type === "checkbox") return;
+    engageBeforeAction();
+  };
+  const engageOnChange = (event: FormEvent<HTMLDivElement>) => {
+    const control = event.target;
+    if (activeToken === null || engaged === activeToken || !(control instanceof HTMLInputElement) || control.type !== "checkbox") return;
+    // Native checkboxes toggle before click capture; change capture has already queued their onChange.
+    control.checked = !control.checked;
+    flushSync(() => setEngaged(activeToken));
+    control.checked = !control.checked;
+  };
   const value = activeToken !== null && !edited && !reduced && revealed !== activeToken && engaged !== activeToken ? before : after;
   return (
-    <div ref={target} className={cn("relative min-w-0", className)} onFocusCapture={engage} onPointerDownCapture={engageBeforeAction} onClickCapture={engageBeforeAction} onKeyDownCapture={engageBeforeAction}>
+    <div ref={target} className={cn("relative min-w-0", className)} onFocusCapture={engage} onPointerDownCapture={engageBeforeAction} onClickCapture={engageOnClick} onChangeCapture={engageOnChange} onKeyDownCapture={engageBeforeAction}>
       {activeToken !== null && (
         <div
           key={activeToken.description}
