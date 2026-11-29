@@ -238,10 +238,13 @@ describe("AgentChange", () => {
     await expect.element(page.getByRole("button", { name: action })).toHaveFocus();
   });
 
-  it("does not interrupt a scroll when keyboard focus moves between receipt actions", async () => {
+  it("waits for focus-driven scrolling to settle before bringing the setting into view", async () => {
     const view = await render(<Pane change={receipt} onUndo={() => {}} />);
     await act(() => observers[0]!.reveal());
     await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const target = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!.parentElement!;
+    let top = 100;
+    vi.spyOn(target, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, top, 100, 40));
     const beforeReceipt = document.createElement("button");
     view.host.prepend(beforeReceipt);
     await act(() => beforeReceipt.focus());
@@ -255,14 +258,16 @@ describe("AgentChange", () => {
     await pressTab();
     await expect.element(page.getByRole("button", { name: "Undo" })).toHaveFocus();
     callbacks[0]!(performance.now());
-    expect(scroll).toHaveBeenCalledTimes(1);
-    await pressTab();
-    await expect.element(page.getByRole("button", { name: "Dismiss" })).toHaveFocus();
-    callbacks.slice(1).forEach((callback) => callback(performance.now()));
+    expect(scroll).not.toHaveBeenCalled();
+    top = 90;
+    callbacks[1]!(performance.now());
+    callbacks[2]!(performance.now());
+    expect(scroll).not.toHaveBeenCalled();
+    callbacks[3]!(performance.now());
     expect(scroll).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps a pending scroll when keyboard focus moves to another receipt action", async () => {
+  it("reschedules a pending scroll when keyboard focus moves to another receipt action", async () => {
     const view = await render(<Pane change={receipt} onUndo={() => {}} />);
     await act(() => observers[0]!.reveal());
     await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
@@ -280,6 +285,11 @@ describe("AgentChange", () => {
     await pressTab();
     await expect.element(page.getByRole("button", { name: "Dismiss" })).toHaveFocus();
     callbacks[0]!(performance.now());
+    expect(scroll).not.toHaveBeenCalled();
+    callbacks[1]!(performance.now());
+    callbacks[2]!(performance.now());
+    expect(scroll).not.toHaveBeenCalled();
+    callbacks[3]!(performance.now());
     expect(scroll).toHaveBeenCalledTimes(1);
   });
 
@@ -337,6 +347,8 @@ describe("AgentChange", () => {
     callbacks[0]!(performance.now());
     expect(scroll).not.toHaveBeenCalled();
     callbacks[1]!(performance.now());
+    callbacks[2]!(performance.now());
+    callbacks[3]!(performance.now());
     expect(scroll).toHaveBeenCalledTimes(1);
   });
 

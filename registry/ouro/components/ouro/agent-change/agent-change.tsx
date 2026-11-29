@@ -105,12 +105,14 @@ function handOffReceipt(element: HTMLDivElement, queue: RefObject<ScrollQueue | 
   handOffFocus(element);
 }
 
-function keepReceiptTargetVisible(element: HTMLDivElement, queue: RefObject<ScrollQueue | null>, token: symbol, currentToken: RefObject<symbol>, focusVisit: RefObject<number>): void {
+function keepReceiptTargetVisible(element: HTMLDivElement, focused: Element, queue: RefObject<ScrollQueue | null>, token: symbol, currentToken: RefObject<symbol>, focusVisit: RefObject<number>): void {
   const state = queue.current;
   if (state?.token !== token) return;
   const visit = focusVisit.current;
-  requestAnimationFrame(() => {
-    if (currentToken.current !== token || focusVisit.current !== visit || !element.contains(element.ownerDocument.activeElement)) return;
+  let position: { target: HTMLElement; top: number; left: number; width: number; height: number } | null = null;
+  let stableFrames = 0;
+  const waitForFocusScroll = () => {
+    if (currentToken.current !== token || focusVisit.current !== visit || element.ownerDocument.activeElement !== focused || !element.contains(focused)) return;
     const targets = [
       state.current,
       ...[...state.completed].reverse(),
@@ -119,8 +121,16 @@ function keepReceiptTargetVisible(element: HTMLDivElement, queue: RefObject<Scro
     const target = targets.find((candidate): candidate is HTMLElement =>
       candidate !== null && candidate.getClientRects().length > 0 && getComputedStyle(candidate).visibility !== "hidden",
     );
-    if (target !== undefined) scrollTarget(state, target);
-  });
+    if (target === undefined) return;
+    const { top, left, width, height } = target.getBoundingClientRect();
+    stableFrames = position !== null && position.target === target && position.top === top && position.left === left
+      && position.width === width && position.height === height ? stableFrames + 1 : 0;
+    position = { target, top, left, width, height };
+    if (stableFrames < 2) requestAnimationFrame(waitForFocusScroll);
+    else scrollTarget(state, target);
+  };
+  // Let native focus scrolling and scroll snapping finish before starting our smooth scroll.
+  requestAnimationFrame(waitForFocusScroll);
 }
 
 function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, undoLabel, showingLabel, message, onClose, receiptRef, queue }: ReceiptLineProps): JSX.Element {
@@ -128,7 +138,6 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
   const ref = useMergedRef(receiptRef, handoff);
   const announced = useRef<symbol | null>(null);
   const currentToken = useRef(token);
-  const keyboardFocus = useRef(false);
   const focusVisit = useRef(0);
   const text = showing ? showingLabel : change.summary;
   const announcement = `${change.summary} · ${change.by}`;
@@ -155,17 +164,11 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
     <div
       ref={ref}
       onFocusCapture={(event) => {
-        const visible = event.target.matches(":focus-visible");
-        // Restarting a smooth scroll between receipt actions can stop it at a snap point.
-        if (visible && !keyboardFocus.current) keepReceiptTargetVisible(event.currentTarget, queue, token, currentToken, focusVisit);
-        else if (!visible && keyboardFocus.current) focusVisit.current += 1;
-        keyboardFocus.current = visible;
+        focusVisit.current += 1;
+        if (event.target.matches(":focus-visible")) keepReceiptTargetVisible(event.currentTarget, event.target, queue, token, currentToken, focusVisit);
       }}
       onBlurCapture={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
-          keyboardFocus.current = false;
-          focusVisit.current += 1;
-        }
+        if (!event.currentTarget.contains(event.relatedTarget)) focusVisit.current += 1;
       }}
       className="sticky top-0 z-10 flex min-h-ouro-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-background text-sm text-foreground"
     >
