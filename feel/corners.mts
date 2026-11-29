@@ -198,26 +198,27 @@ async function sweep(name: EngineName, requested: number, modes: CornerMode[], o
   }
 }
 
-/** Compares each corner of `test` with the same element's corner in `reference`, each cropped at its own box. */
+/** Compares each corner of `test` with the same element's corner in `reference`, each cropped at its own box, and pictures the worst. */
 async function judgeShot(reference: Shot, test: Shot, scale: number): Promise<void> {
   const [a, b] = await Promise.all([raw(reference.path), raw(test.path)]);
   const theirs = new Map(test.corners.map((corner) => [`${corner.element} ${corner.corner}`, corner]));
+  let worst: { finding: CornerFinding; crop: Crop; cropB: Crop } | undefined;
   for (const corner of reference.corners) {
     measured++;
     const other = theirs.get(`${corner.element} ${corner.corner}`);
     const crop = cropOf(corner, scale, a);
     if (crop.width <= 0 || crop.height <= 0) continue;
-    const finding: CornerFinding = { story: reference.story, element: corner.element, corner: corner.corner, state: reference.state, scheme: reference.scheme, scale, pixels: crop.width * crop.height, most: 255 };
-    if (other) {
-      const cropB = cropOf(other, scale, b);
-      Object.assign(finding, compare(a, b, crop, cropB));
-      if (finding.pixels === 0) continue;
-      if (findings.length < 400) {
-        finding.crop = `crops/${findings.length}-${slug(`${reference.story}-${corner.corner}-${reference.state}-${reference.scheme}-${scale}x`)}.png`;
-        await writeCrop(join(out, finding.crop), a, b, crop, cropB);
-      }
-    }
+    // The other picture's own box for the corner where it reads one, else the same place (in one engine the boxes are the same).
+    const cropB = other ? cropOf(other, scale, b) : crop;
+    const finding: CornerFinding = { story: reference.story, element: corner.element, corner: corner.corner, state: reference.state, scheme: reference.scheme, scale, ...compare(a, b, crop, cropB) };
+    if (finding.pixels === 0) continue;
     findings.push(finding);
+    if (!worst || finding.pixels > worst.finding.pixels) worst = { finding, crop, cropB };
+  }
+  // One picture for each story, state and scheme: its worst corner.
+  if (worst) {
+    worst.finding.crop = `crops/${slug(`${reference.story}-${reference.state}-${reference.scheme}-${scale}x-${worst.finding.corner}`)}.png`;
+    await writeCrop(join(out, worst.finding.crop), a, b, worst.crop, worst.cropB);
   }
 }
 
@@ -235,7 +236,8 @@ try {
       against = "its own corner-shape";
       for (const [key, shot] of own.shots) if (key.endsWith(" own")) {
         const fallback = own.shots.get(key.replace(/ own$/, values["noise-check"] ? " again" : " fallback"));
-        if (fallback) await judgeShot(shot, fallback, own.scale);
+        // One engine lays the page out the same both times, so both pictures are cropped at the reference's boxes.
+        if (fallback) await judgeShot(shot, { ...fallback, corners: shot.corners }, own.scale);
       }
       continue;
     }
@@ -262,8 +264,7 @@ const md = [
   "",
   `${engine} ${engineVersion} on ${os}: ${measured} squircle corners measured, ${findings.length} differ from ${against} by more than ${CHANNEL}/255.`,
   "",
-  findings.length ? `${table(findings.slice(0, 200))}\n` : "",
-  findings.length > 200 ? `And ${findings.length - 200} more in corners-report.json.\n` : "",
+  findings.length ? `The worst corner of each story, state and scheme, with its picture (all ${findings.length} are in corners-report.json):\n\n${table(findings.filter((f) => f.crop).slice(0, 300))}\n` : "",
 ].filter(Boolean).join("\n");
 writeFileSync(join(out, "corners-report.json"), `${JSON.stringify({ engine, engineVersion, os, measured, pass, findings }, null, 2)}\n`);
 writeFileSync(join(out, "corners-report.md"), md);
