@@ -1,0 +1,185 @@
+import { createRoot, type Root } from "react-dom/client";
+import { flushSync } from "react-dom";
+import { afterEach, expect, it, vi } from "vitest";
+import { Message } from "@/registry/ouro/components/ouro/message/message";
+import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+const roots: Root[] = [];
+const hosts: HTMLElement[] = [];
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  for (const host of hosts.splice(0)) host.remove();
+});
+
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+async function settle(scroller: HTMLElement) {
+  let last = "";
+  await expect.poll(async () => {
+    await frame();
+    const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${[...scroller.querySelectorAll("[data-ouro=message]")].map((node) => node.id).join(",")}`;
+    const same = now === last;
+    last = now;
+    return same;
+  }).toBe(true);
+}
+
+async function open(count = 300) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  const findScroller = () => host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  let target: number | null = null;
+  let clamp = false;
+  let shifted = false;
+  const ref = (node: HTMLElement | null) => {
+    if (node === null && target !== null && !shifted) {
+      shifted = true;
+      const scroller = findScroller();
+      if (clamp) {
+        scroller.style.flex = "none";
+        scroller.style.height = `${scroller.scrollHeight - target + 500}px`;
+        void scroller.clientHeight;
+      } else {
+        scroller.scrollTop = target - 500;
+      }
+    }
+  };
+  const list = (conversation: string) => (
+    <MessageList label="Conversation" conversation={conversation} estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
+      {Array.from({ length: count }, (_, id) => (
+        <Message key={`${conversation}-${id}`} id={`m${id}`} ref={ref} role="assistant" name="Ouro" style={{ height: 40, boxSizing: "border-box" }}>
+          {`Message ${id}`}
+        </Message>
+      ))}
+    </MessageList>
+  );
+  await act(async () => root.render(list("one")));
+  const scroller = findScroller();
+  await settle(scroller);
+  return {
+    scroller,
+    grow(size: number) {
+      count = size;
+      flushSync(() => root.render(list("one")));
+    },
+    moveDuringBandChange(top: number, atEnd = false) {
+      target = top;
+      clamp = atEnd;
+      shifted = false;
+      flushSync(() => scroller.dispatchEvent(new Event("scroll")));
+      expect(shifted).toBe(true);
+    },
+    switchConversation(top: number) {
+      target = top;
+      flushSync(() => root.render(list("two")));
+      expect(shifted).toBe(true);
+    },
+  };
+}
+
+it("keeps the reader's scroll position when layout moves it during a band change", async () => {
+  const { scroller, moveDuringBandChange } = await open();
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop -= 4000;
+  const chosen = scroller.scrollTop;
+  moveDuringBandChange(chosen);
+  expect(scroller.scrollTop).toBe(chosen);
+  await settle(scroller);
+  expect(Math.abs(scroller.scrollTop - chosen)).toBeLessThanOrEqual(1);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+});
+
+it("keeps the reader's place when a held short list grows into a windowed one", async () => {
+  const { scroller, grow, moveDuringBandChange } = await open(20);
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  grow(300);
+  await settle(scroller);
+  scroller.scrollTop -= 4000;
+  const chosen = scroller.scrollTop;
+  moveDuringBandChange(chosen);
+  expect(scroller.scrollTop).toBe(chosen);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+});
+
+it("leaves a band-change move before reader input to code", async () => {
+  const { scroller, moveDuringBandChange } = await open();
+  scroller.scrollTop -= 4000;
+  const chosen = scroller.scrollTop;
+  moveDuringBandChange(chosen);
+  expect(scroller.scrollTop).toBe(chosen - 500);
+});
+
+it("does not restore the reader's old place after code scrolls the list", async () => {
+  const { scroller, moveDuringBandChange } = await open();
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop -= 400;
+  await act(async () => void scroller.dispatchEvent(new Event("scroll")));
+  await settle(scroller);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+  scroller.dispatchEvent(new Event("scrollend"));
+  const now = performance.now();
+  vi.spyOn(performance, "now").mockReturnValue(now + 10_000);
+  scroller.scrollTop -= 4000;
+  const chosen = scroller.scrollTop;
+  moveDuringBandChange(chosen);
+  expect(scroller.scrollTop).toBe(chosen - 500);
+});
+
+it("leaves a band-change move to native scroll anchoring when an app turns it on", async () => {
+  const { scroller, moveDuringBandChange } = await open();
+  scroller.style.overflowAnchor = "auto";
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop -= 4000;
+  const chosen = scroller.scrollTop;
+  moveDuringBandChange(chosen);
+  expect(scroller.scrollTop).toBe(chosen - 500);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+});
+
+it("accepts a browser clamp at the end when the scroll range shrinks during a band change", async () => {
+  const { scroller, moveDuringBandChange } = await open();
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop -= 4000;
+  const chosen = scroller.scrollTop;
+  moveDuringBandChange(chosen, true);
+  expect(scroller.scrollTop).toBeLessThan(chosen);
+  expect(scroller.scrollTop).toBeGreaterThanOrEqual(scroller.scrollHeight - scroller.clientHeight - 1);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+});
+
+it("opens another conversation at its end instead of restoring the previous reader's place", async () => {
+  const { scroller, switchConversation } = await open();
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop -= 4000;
+  await act(async () => void scroller.dispatchEvent(new Event("scroll")));
+  await settle(scroller);
+  const previous = scroller.scrollTop;
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+  switchConversation(previous);
+  await settle(scroller);
+  expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThanOrEqual(1);
+});
+
+it("keeps the reader's new place after another conversation opens", async () => {
+  const { scroller, moveDuringBandChange, switchConversation } = await open();
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop -= 4000;
+  await act(async () => void scroller.dispatchEvent(new Event("scroll")));
+  await settle(scroller);
+  const previous = scroller.scrollTop;
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+  switchConversation(previous);
+  await settle(scroller);
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop -= 4000;
+  const chosen = scroller.scrollTop;
+  moveDuringBandChange(chosen);
+  expect(scroller.scrollTop).toBe(chosen);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+});
