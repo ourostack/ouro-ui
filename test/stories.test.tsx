@@ -626,6 +626,31 @@ it("focuses the same revealed control for each row that reveals it", async () =>
   ]));
 }, storyScanTimeout);
 
+it("checks each revealed action after an earlier focus replaces its toolbar", async () => {
+  function Row() {
+    const [hovered, setHovered] = useState(false);
+    const [version, setVersion] = useState(0);
+    const [focused, setFocused] = useState(false);
+    return (
+      <div id="remount-row" style={{ position: "relative", width: 220, height: 80 }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+        Row
+        {hovered && (
+          <div key={version} style={{ position: "absolute", top: 20, left: 0 }}>
+            <button id="remount-first" onFocus={() => setVersion(1)}>First</button>
+            <button id="remount-second" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+              {focused ? <span id="remount-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span> : "Second"}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#remount-second/), element: expect.stringMatching(/remount-time/) }),
+  ]));
+}, storyScanTimeout);
+
 it("checks a linked card's new dead zone while its link is hovered", async () => {
   const found = await checkStory(() => (
     <>
