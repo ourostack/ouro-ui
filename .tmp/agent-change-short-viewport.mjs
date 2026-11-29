@@ -37,11 +37,12 @@ try {
       const pane = document.querySelector('[aria-label="Agent settings"]');
       const heading = pane?.querySelector("h2");
       const close = [...pane?.querySelectorAll("button") ?? []].find((button) => button.textContent?.trim() === "Close");
+      const scroller = pane?.querySelector('[data-testid="settings-scroll"]');
       const setting = [...document.querySelectorAll('[role="switch"]')].find((item) => {
         const label = document.getElementById(item.getAttribute("aria-labelledby") ?? "");
         return label?.textContent?.trim() === "Task alerts";
       });
-      if (!receipt || !setting || !conversation || !heading || !close) throw new Error("The conversation, pane heading, Close, receipt, or setting is missing");
+      if (!receipt || !setting || !conversation || !heading || !close || !scroller) throw new Error("The conversation, pane heading, Close, receipt, or setting is missing");
       const line = receipt.getBoundingClientRect();
       const target = setting.getBoundingClientRect();
       const visible = (element) => {
@@ -58,12 +59,21 @@ try {
         headingVisible: visible(heading),
         closeVisible: visible(close),
         focusStayed: document.activeElement?.textContent?.trim() === "Replay change",
+        clippedRows: [...scroller.querySelectorAll('[data-ouro="switch"]')].flatMap((row) => {
+          const viewport = scroller.getBoundingClientRect();
+          const bounds = row.getBoundingClientRect();
+          const visibleHeight = Math.min(bounds.bottom, viewport.bottom) - Math.max(bounds.top, viewport.top);
+          if (visibleHeight <= 1 || (bounds.top >= viewport.top - 1 && bounds.bottom <= viewport.bottom + 1)) return [];
+          const control = row.querySelector('[role="switch"]');
+          return [document.getElementById(control?.getAttribute("aria-labelledby") ?? "")?.textContent ?? "unnamed"];
+        }),
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
     assert.ok(result.receipt.top >= 0 && result.receipt.bottom <= result.height, JSON.stringify(result));
     assert.ok(result.target.top >= result.receipt.bottom && result.target.bottom <= result.height, JSON.stringify(result));
     assert.ok(result.conversationVisible && result.headingVisible && result.closeVisible && result.focusStayed && result.overflow <= 1, JSON.stringify(result));
+    assert.deepEqual(result.clippedRows, [], JSON.stringify(result));
     await page.screenshot({ path: `${output}/journey-short-viewport-${theme}.png` });
     results.push({ theme, ...result });
     await context.close();
