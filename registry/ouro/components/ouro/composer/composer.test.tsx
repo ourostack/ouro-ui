@@ -16,6 +16,7 @@ import type { TextAreaHighlight } from "@/registry/ouro/components/ouro/text-fie
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { expectMotion, expectNoMotion, parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
+import { settled } from "@/registry/ouro/lib/ouro/testing/settled";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
@@ -1386,6 +1387,7 @@ describe("Composer expanded motion", () => {
     const initial = frame.getBoundingClientRect().height;
     host.style.width = "240px";
     await expect.poll(() => frame.getBoundingClientRect().height).toBeGreaterThan(initial + 10);
+    await settled(frame);
     const before = frame.getBoundingClientRect().height;
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
