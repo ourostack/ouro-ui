@@ -500,3 +500,26 @@ it("draws the view first when the kept row starts exactly at the view's bottom",
 it("keeps the drawn band when the kept row starts one pixel inside the view's bottom", async () => {
   expect(await pastFocused((box, view) => box.top - view.bottom - 15)).toBeGreaterThan(10);
 });
+
+it("draws a reader's scroll that leaves a drawn row in view as the view first, then the overscan", async () => {
+  const scroller = await open();
+  // Walk down a view at a time so every row on the way is measured, then come back to the top.
+  for (let top = 300; top <= 1800; top += 300) {
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 700 }));
+    flushSync(() => jump(scroller, top));
+    await expect.poll(() => [...scroller.querySelectorAll("[data-ouro=message]")].some((row) => row.getBoundingClientRect().bottom >= scroller.getBoundingClientRect().bottom)).toBe(true);
+  }
+  flushSync(() => jump(scroller, 0));
+  await expect.poll(() => scroller.querySelector("#m0") !== null && outsideView(scroller).length > 10).toBe(true);
+  const count = () => scroller.querySelectorAll("[data-ouro=message]").length;
+  const drawn = count();
+  const frames = holdFrames();
+  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 700 }));
+  flushSync(() => jump(scroller, scroller.scrollTop + 700));
+  // The view is ten 40px rows: the overscan below and above it draws a view's height a frame.
+  const exposed = () => count() - drawn;
+  expect(exposed()).toBeLessThanOrEqual(6);
+  flushSync(() => frames.step());
+  frames.release();
+  await expect.poll(exposed).toBeGreaterThanOrEqual(12);
+});
