@@ -3540,6 +3540,30 @@ describe("MessageList keyboard", () => {
     expect(focusedId()).toBe("post-13");
   });
 
+  it.each(Array.from({length:20},(_,n)=>n))("PROBE %s moves the Tab stop when the message focused last scrolls out of view above, and keeps it while it shows", async (n) => {
+    const { scroller } = await render(<Channel>{posts(14)}</Channel>);
+    const log: string[] = [];
+    for (const e of ["scroll","scrollend"]) scroller.addEventListener(e, () => log.push(e + ":" + Math.round(scroller.scrollTop)));
+    button("Before").focus();
+    await pressTab();
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}");
+    expect(focusedId()).toBe("post-11");
+    button("After").focus();
+    await new Promise((resolve) => setTimeout(resolve));
+    try { await wheel(scroller, -60); } catch (e) { throw new Error("OFF1 " + log.join(",") + " settling=" + scroller.querySelectorAll("[data-ouro-settling]").length); }
+    expect(document.getElementById("post-11")!.getAttribute("tabindex")).toBe("0");
+
+    await act(async () => document.getElementById("post-11")!.focus());
+    await userEvent.keyboard("{Home}{ArrowDown}{ArrowDown}");
+    expect(focusedId()).toBe("post-2");
+    button("After").focus();
+    await new Promise((resolve) => setTimeout(resolve));
+    try { await wheel(scroller, 3000); } catch (e) { throw new Error("OFF " + log.join(",") + " settling=" + scroller.querySelectorAll("[data-ouro-settling]").length); }
+    expect(inView(scroller, document.getElementById("post-2")!).top).toBeLessThan(0);
+    await pressTab({ shift: true });
+    expect(focusedId()).toBe("post-13");
+  });
+
   it("puts the Tab stop on the newest message when none shows, in a list with no height", async () => {
     const { scroller } = await render(
       <MessageList label="Folded" style={{ height: 0 }}>
