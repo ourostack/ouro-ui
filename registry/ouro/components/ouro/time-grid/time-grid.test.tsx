@@ -2224,15 +2224,23 @@ describe("TimeGrid", () => {
     }
   });
 
-  it("keeps a short event visible when the spacing step is larger than its duration on screen", async () => {
-    const short: TimeGridEvent = { id: "short", title: "Short", start: at(12, "23:58"), end: at(13, "00:00") };
-    const { grid } = await render({ view: "day", hourHeight: 3, style: { height: 400 }, events: [short] });
-    for (const spacing of [4, 8]) {
-      grid.style.setProperty("--spacing", `${spacing}px`);
-      const event = titled("Short").getBoundingClientRect();
-      const place = titled("Short").closest("li")!.getBoundingClientRect();
-      expect(place.height).toBeGreaterThan(0);
-      expect(event.bottom).toBeLessThanOrEqual(place.bottom + 0.1);
+  it.each(["busy", "free", "unanswered"] as const)("keeps a short %s event inside its place when the spacing step is larger than its duration on screen", async (status) => {
+    const short: TimeGridEvent[] = ["23:58", "23:54", "23:48"].map((start) => ({
+      id: start, title: start, start: at(12, start), end: at(13, "00:00"), status,
+    }));
+    const { grid } = await render({ view: "day", hourHeight: 3, style: { height: 400 }, events: short });
+    for (const forcedColors of ["none", "active"] as const) {
+      await commands.emulateMedia({ forcedColors });
+      for (const spacing of [4, 8]) {
+        grid.style.setProperty("--spacing", `${spacing}px`);
+        for (const { title } of short) {
+          const event = titled(title).getBoundingClientRect();
+          const place = titled(title).closest("li")!.getBoundingClientRect();
+          expect(place.height).toBeGreaterThan(0);
+          expect(event.height).toBeGreaterThan(0);
+          expect(event.bottom).toBeLessThanOrEqual(place.bottom + 0.1);
+        }
+      }
     }
   });
 

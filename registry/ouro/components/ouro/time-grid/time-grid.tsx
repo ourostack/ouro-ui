@@ -58,6 +58,7 @@ import {
   statusClass,
   statuses,
   timedBarClass,
+  timedBorderClass,
   timedClass,
   toInstant,
   toneBarClass,
@@ -1070,6 +1071,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         eventHitClass,
         bar ? backgroundBarClass : [status === "away" ? awayBarClass : toneBarClass[tone], background ? backgroundFillClass : status === "away" ? awayFillClass : status === "busy" ? toneFillClass[tone] : plainFillClass, statusClass[status]],
         placed ? (bar ? timedBarClass : timedClass) : allDayClass,
+        placed && !bar && (status === "free" || status === "unanswered") && timedBorderClass,
         // Under the person's own events, so a background event's touch target never covers them.
         background && "z-[9]",
       ),
@@ -1154,6 +1156,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           style={{
             top: minutesTall(placed.top),
             height: eventHeight(placed.bottom - placed.top),
+            ...{ "--ouro-time-grid-piece-height": eventHeight(placed.bottom - placed.top) },
             ...(cover ? { "--ouro-time-grid-cover": cover } : {}),
             insetInlineStart: cleared ? `calc(var(--ouro-time-grid-lane) + ${free} * ${placed.column / placed.columns})` : startAt,
             width: cleared ? `calc(${free} * ${placed.span / placed.columns})` : widthAt,
@@ -1182,7 +1185,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         className="pointer-events-auto absolute end-0 start-0"
         data-ouro-allow="lone-word"
         data-ouro-allow-why={ownLines}
-        style={{ top: minutesTall(top), height: eventHeight(bottom - top), ...(clearOfLane ? { insetInlineStart: "var(--ouro-time-grid-lane)" } : {}) }}
+        style={{ top: minutesTall(top), height: eventHeight(bottom - top), ...{ "--ouro-time-grid-piece-height": eventHeight(bottom - top) }, ...(clearOfLane ? { insetInlineStart: "var(--ouro-time-grid-lane)" } : {}) }}
       >
         <Menu
           side="right"
@@ -1237,6 +1240,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         style={{
           top: minutesTall(top),
           height: eventHeight(bottom - top),
+          ...{ "--ouro-time-grid-piece-height": eventHeight(bottom - top) },
           insetInlineEnd: "calc(var(--spacing, 0.25rem) * 0.5)",
           width: `max(0px, calc(${chipWidth} - var(--spacing, 0.25rem) * 0.5))`,
         }}
