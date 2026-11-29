@@ -972,6 +972,22 @@ describe("Message context", () => {
 });
 
 describe("Message chat", () => {
+  it.each(["default", "chat", "post", "reply"] as const)("keeps adjacent rich blocks apart in a %s message", async (variant) => {
+    const { message } = await render(
+      <Message variant={variant} role="assistant" name="Assistant">
+        <Table caption="Tasks" columns={[{ key: "task", header: "Task" }]} rows={[{ task: "Launch" }]} />
+        <CodeBlock code="npm test" />
+      </Message>,
+    );
+    const table = message.querySelector<HTMLElement>('[data-ouro="table"]')!;
+    const code = message.querySelector<HTMLElement>('[data-ouro="code-block"]')!;
+    const step = document.createElement("div");
+    step.style.height = "calc(var(--spacing) * 0.5)";
+    bubbleOf(message).append(step);
+    expect(code.getBoundingClientRect().top - table.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(step.getBoundingClientRect().height - 0.5);
+    step.remove();
+  });
+
   it.each(["light", "dark"])("keeps a wide table's scrolling surface distinct from its bubble in %s", async (scheme) => {
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
@@ -1018,8 +1034,9 @@ describe("Message chat", () => {
     const code = message.querySelector<HTMLElement>('[data-ouro-part="code"]')!;
     for (const box of [viewport, code]) {
       await expect.poll(() => box.scrollWidth > box.clientWidth).toBe(true);
-      expect(getComputedStyle(box).maskImage).toBe("none");
     }
+    expect(getComputedStyle(viewport).maskImage).toBe("none");
+    expect(getComputedStyle(code).maskImage).toContain("linear-gradient");
     // The bubble stays inside the list's width, rather than growing to the table's.
     expect(message.getBoundingClientRect().width).toBeLessThanOrEqual(600);
   });

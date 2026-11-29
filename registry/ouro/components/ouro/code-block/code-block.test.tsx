@@ -134,6 +134,18 @@ describe("CodeBlock", () => {
     expect(pre.getBoundingClientRect().width).toBe(text.width);
   });
 
+  it.each(["ltr", "rtl"] as const)("shows both cut-off edges of scrolling code inside a message in %s", async (direction) => {
+    const { pre } = await render(
+      <div data-ouro-message-content="" dir={direction} style={{ width: 240 }}>
+        <CodeBlock code={long} />
+      </div>,
+    );
+    expect(pre.scrollWidth).toBeGreaterThan(pre.clientWidth);
+    const mask = getComputedStyle(pre).maskImage;
+    expect(mask).toMatch(/linear-gradient/);
+    expect(mask.match(/rgba?\(0, 0, 0, 0\)/g)).toHaveLength(2);
+  });
+
   it("is a figure named by its caption alone, never by its copy button", async () => {
     const { host } = await render(
       <>

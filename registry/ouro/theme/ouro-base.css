@@ -495,7 +495,7 @@
 
 @utility ouro-fade-both {
   /* fade-ok: fades a scrolling row of links, not a picture; gradient-ok: the mask shows more of the row is cut off at both edges. */
-  mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--ouro-fade-size, 3rem), #000 calc(100% - var(--ouro-fade-size, 3rem)), transparent);
 }
 
 /* Spinner motion, namespaced so it never collides with an app's keyframes. */
