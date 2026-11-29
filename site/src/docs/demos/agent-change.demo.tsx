@@ -55,25 +55,22 @@ export default function AgentChangeDemo(): JSX.Element {
             <Heading level={2}>Agent settings</Heading>
             <Button variant="plain" size="sm" onClick={close}>Close</Button>
           </div>
-          <div role="region" aria-label="Settings options" className="max-h-[min(16rem,calc(100dvh-20rem))] min-h-32 overflow-y-auto">
+          <div role="region" aria-label="Settings options" className="max-h-[min(16rem,calc(100dvh-20rem))] min-h-32 snap-y snap-mandatory overflow-y-auto pb-16">
             <div className="grid gap-3">
-              <div className="px-3 py-2">
+              <div className="snap-start px-3 py-2">
                 <Switch className={settingLayout} label="Activity" description="Show recent activity." defaultChecked />
               </div>
-              <div className="px-3 py-2">
+              <div className="snap-start px-3 py-2">
                 <Switch className={settingLayout} label="Quick replies" description="Offer suggested replies." defaultChecked />
               </div>
-              <div className="px-3 py-2">
+              <div className="snap-start px-3 py-2">
                 <Switch className={settingLayout} label="Suggestions" description="Suggest next steps as you work." defaultChecked />
               </div>
-              <AgentChange change={change} onDismiss={() => setChange(null)} onUndo={() => { setEnabled(false); setChange(null); }}>
+              <AgentChange className="snap-start" change={change} onDismiss={() => setChange(null)} onUndo={() => { setEnabled(false); setChange(null); }}>
                 <AgentChangeTarget name="task-alerts" before={false} after={enabled} className="p-3">
                   {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify me when a task finishes." checked={value} onCheckedChange={setEnabled} />}
                 </AgentChangeTarget>
               </AgentChange>
-              <div className="px-3 py-2">
-                <Switch className={settingLayout} label="Sounds" description="Play sounds for updates." defaultChecked />
-              </div>
             </div>
           </div>
         </section>
