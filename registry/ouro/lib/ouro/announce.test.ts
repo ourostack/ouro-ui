@@ -85,12 +85,34 @@ describe("announce", () => {
     expect([...regions()].map((item) => item.textContent)).toEqual(["Loaded"]);
   });
 
-  it("does not create an independent announcement without a document", () => {
-    vi.stubGlobal("document", undefined);
+  it("does not create an independent announcement without a document", async () => {
+    const source = `
+      self.onmessage = async ({ data }) => {
+        if (data.mutant !== undefined) self.__stryker__ = { activeMutant: data.mutant };
+        try {
+          const { announceIndependent } = await import(data.url);
+          self.postMessage({ returned: announceIndependent("Setting changed") === undefined });
+        } catch (error) {
+          self.postMessage({ error: String(error) });
+        }
+      };
+    `;
+    const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+    const worker = new Worker(url, { type: "module" });
     try {
-      expect(announceIndependent("Setting changed")).toBeUndefined();
+      const returned = await new Promise<boolean>((resolve, reject) => {
+        worker.onmessage = ({ data }: MessageEvent<{ returned?: boolean; error?: string }>) =>
+          data.error ? reject(new Error(data.error)) : resolve(data.returned === true);
+        worker.onerror = (event) => reject(new Error(event.message));
+        worker.postMessage({
+          url: new URL("./announce.ts", import.meta.url).href,
+          mutant: (globalThis as { __stryker__?: { activeMutant?: string } }).__stryker__?.activeMutant,
+        });
+      });
+      expect(returned).toBe(true);
     } finally {
-      vi.unstubAllGlobals();
+      worker.terminate();
+      URL.revokeObjectURL(url);
     }
   });
 
