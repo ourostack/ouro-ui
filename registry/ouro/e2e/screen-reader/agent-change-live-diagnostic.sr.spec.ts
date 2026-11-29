@@ -31,7 +31,7 @@ for (const example of cases) {
     await heard(sr, () => replay.focus(), (phrase) => inOneSentence(phrase, nameAndRole("Replay change", "button")), '"Replay change", button');
     await heard(
       sr,
-      () => page.evaluate(({ kind, delay, name }) => {
+      () => page.evaluate(async ({ kind, delay, name }) => {
         let region: HTMLElement;
         if (kind === "primed") {
           region = document.getElementById("agent-change-diagnostic")!;
@@ -46,7 +46,12 @@ for (const example of cases) {
           Object.assign(region.style, { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clipPath: "inset(50%)" });
           document.body.append(region);
         }
-        setTimeout(() => { region.textContent = `Probe ${name} ready`; }, delay);
+        await new Promise<void>((resolve) => {
+          setTimeout(() => {
+            region.textContent = `Probe ${name} ready`;
+            resolve();
+          }, delay);
+        });
       }, example),
       (phrase) => inOneSentence(phrase, /\bprobe\b/i, new RegExp(`\\b${example.name.split(" ")[0]}\\b`, "i"), /\bready\b/i),
       `probe ${example.name}`,
