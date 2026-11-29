@@ -256,6 +256,12 @@ i</span>
     layer.removeAttribute("aria-hidden");
     expect(clearance().filter(({ element }) => /highlight-input/.test(element) && /highlight-mark/.test(element))).not.toEqual([]);
     layer.setAttribute("aria-hidden", "true");
+    layer.style.pointerEvents = "auto";
+    expect(clearance().filter(({ element }) => /highlight-input/.test(element) && /highlight-mark/.test(element))).not.toEqual([]);
+    layer.style.pointerEvents = "none";
+    layer.style.right = "2px";
+    expect(clearance().filter(({ element }) => /highlight-input/.test(element) && /highlight-mark/.test(element))).not.toEqual([]);
+    layer.style.right = "0";
     const mark = page.querySelector<HTMLElement>("#highlight-mark")!;
     mark.style.position = "absolute";
     mark.style.left = "0";
