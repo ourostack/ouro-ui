@@ -1904,11 +1904,12 @@ describe("AgentChange", () => {
     const pane = (change: AgentChangeReceipt | null) => (
       <div data-testid="scroller" style={{ height: 220, overflowY: "auto", scrollSnapType: "y mandatory" }}>
         <AgentChange change={change} onDismiss={() => {}}>
-          <div style={{ height: 300, scrollSnapAlign: "start" }} />
-          <AgentChangeTarget name="agent-chat" before={false} after={true}>
-            {(value) => <span>{String(value)}</span>}
-          </AgentChangeTarget>
-          <div style={{ height: 300, scrollSnapAlign: "start" }} />
+          <div style={{ position: "relative", top: -32 }}>
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => <span>{String(value)}</span>}
+            </AgentChangeTarget>
+          </div>
+          <div style={{ height: 300 }} />
         </AgentChange>
       </div>
     );
@@ -2398,6 +2399,10 @@ describe("AgentChange", () => {
     const { left, top } = entry.intersectionRect;
     const partial = { ...entry, intersectionRect: new DOMRectReadOnly(left, top, axis === "width" ? 95 : 100, axis === "height" ? 95 : 100) };
     expect(fillsVisibleArea(target, partial)).toBe(false);
+    if (axis === "width") {
+      const nearlyFull = { ...entry, intersectionRect: new DOMRectReadOnly(left, top, 99.25, 100) };
+      expect(fillsVisibleArea(target, nearlyFull)).toBe(false);
+    }
   });
 
   it.each(["width", "height"])("uses measured overlap when the setting exceeds the clip's %s", (axis) => {
@@ -2462,6 +2467,23 @@ describe("AgentChange", () => {
     document.body.append(clip);
     hosts.push(clip);
     expect(getComputedStyle(clip).overflowY).toBe("visible");
+    expect(fillsVisibleArea(target, visibilityEntry(target, []))).toBe(true);
+  });
+
+  it("does not treat a vertically clipped ancestor as a horizontal clip", () => {
+    const clip = document.createElement("div");
+    Object.assign(clip.style, {
+      position: "fixed", left: "100px", top: "100px", width: "60px", height: "100px",
+      overflowX: "visible", overflowY: "clip",
+    });
+    const target = document.createElement("div");
+    Object.assign(target.style, {
+      position: "absolute", left: "20px", top: "0", width: "160px", height: "100px",
+    });
+    clip.append(target);
+    document.body.append(clip);
+    hosts.push(clip);
+    expect(getComputedStyle(clip).overflowX).toBe("visible");
     expect(fillsVisibleArea(target, visibilityEntry(target, []))).toBe(true);
   });
 
@@ -2621,7 +2643,8 @@ describe("AgentChange", () => {
     const view = await render(<Pane change={receipt} />);
     const target = observers[0]!.target!;
     const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
-    const geometry = { top: 0, left: 0, width: 100, height: 40 };
+    const line = view.host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!.closest<HTMLElement>(".sticky")!.getBoundingClientRect();
+    const geometry = { top: line.bottom + 20, left: line.left + 10, width: 100, height: 40 };
     vi.spyOn(target, "getBoundingClientRect").mockImplementation(() => new DOMRect(geometry.left, geometry.top, geometry.width, geometry.height));
     const callbacks: FrameRequestCallback[] = [];
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
