@@ -275,6 +275,20 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it.each([
+    ["horizontal", "overflow-x:visible;overflow-y:clip;width:24px;height:40px", "left:40px;top:0"],
+    ["vertical", "overflow-x:clip;overflow-y:visible;width:100px;height:10px", "left:0;top:14px"],
+  ])("keeps paint visible along the %s axis when only the other axis clips", (_axis, clipping, neighbor) => {
+    render(`
+      <div style="position:relative;height:70px">
+        <div style="${clipping}"><span id="visible-ink" style="display:block;width:100px;height:24px;white-space:nowrap;font:16px monospace">Visible text</span></div>
+        <span id="visible-neighbor" style="position:absolute;${neighbor};width:18px;height:18px;background:gray"></span>
+      </div>`);
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/(?=.*visible-ink)(?=.*visible-neighbor)/) }),
+    ]));
+  });
+
   it("finds text that is entirely clipped by its container", () => {
     render('<div style="width:32px;height:24px;overflow:hidden"><span id="lost" style="display:block;width:100px;white-space:nowrap;transform:translateX(40px)">10:45 am</span></div>');
     expect(clearance()).toEqual(expect.arrayContaining([
@@ -994,7 +1008,7 @@ describe("Ouro check clearance", () => {
       rememberState();
       first.focus({ preventScroll: true });
       scroller.scrollTop = 0;
-      restoreState();
+      expect(restoreState()).toBe(true);
       expect(document.activeElement).toBe(last);
       expect(scroller.scrollTop).toBe(lastScroll);
       restoreState();
@@ -1005,6 +1019,24 @@ describe("Ouro check clearance", () => {
       expect(scroller.hasAttribute("data-ouro-pressed-within")).toBe(true);
     } finally {
       restoreState();
+      if (modality === null) root.removeAttribute("data-ouro-modality");
+      else root.setAttribute("data-ouro-modality", modality);
+    }
+  });
+
+  it("does not mutate the page when its saved focus and scroll have not changed", () => {
+    const root = document.documentElement;
+    const modality = root.getAttribute("data-ouro-modality");
+    render("<div>Unchanged</div>");
+    root.setAttribute("data-ouro-modality", "pointer");
+    rememberState();
+    const observer = new MutationObserver(() => {});
+    observer.observe(root, { attributes: true, subtree: true });
+    try {
+      expect(restoreState()).toBe(false);
+      expect(observer.takeRecords()).toEqual([]);
+    } finally {
+      observer.disconnect();
       if (modality === null) root.removeAttribute("data-ouro-modality");
       else root.setAttribute("data-ouro-modality", modality);
     }

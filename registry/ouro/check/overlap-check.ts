@@ -76,10 +76,14 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       const style = getComputedStyle(node);
       if (style.overflowX !== "visible" || style.overflowY !== "visible") {
         const r = node.getBoundingClientRect();
-        box.left = Math.max(box.left, r.left);
-        box.right = Math.min(box.right, r.right);
-        box.top = Math.max(box.top, r.top);
-        box.bottom = Math.min(box.bottom, r.bottom);
+        if (style.overflowX !== "visible") {
+          box.left = Math.max(box.left, r.left);
+          box.right = Math.min(box.right, r.right);
+        }
+        if (style.overflowY !== "visible") {
+          box.top = Math.max(box.top, r.top);
+          box.bottom = Math.min(box.bottom, r.bottom);
+        }
       }
     }
     return box;

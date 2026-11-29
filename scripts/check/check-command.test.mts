@@ -93,6 +93,8 @@ describe("Ouro check's command", () => {
     assert.match(help.out, /^ouro-check: checks every page/);
     assert.match(help.out, /content cut off mid-surface/);
     assert.match(help.out, /panes without a surface step/);
+    assert.match(help.out, /clearance between painted elements/);
+    assert.match(help.out, /hover and keyboard-focus states/);
     assert.match(help.out, /--ready-event <name>\.\.\./);
     const wrong = await run(["--wat"]);
     assert.equal(wrong.code, 2);

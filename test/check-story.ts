@@ -54,22 +54,24 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     const states: PageIssue[] = [];
     const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const restore = () => act(async () => {
-      restoreState();
-      await nextFrame();
+      if (restoreState()) await nextFrame();
     });
+    await act(async () => {});
     await commands.prepareStoryPointer();
     const driver: StoryStateDriver = {
       targets: async () => markStateTargets(),
       prepare: async (control, state) => {
-        await act(async () => {});
         rememberState();
-        const point = statePoint(control.ref);
-        const relative = stateScrolled();
-        if (state !== "focus") return { point, focused: false, relative, changes: relative && !point ? stateChanges({ relative: true }) : undefined };
+        if (state !== "focus") {
+          const point = statePoint(control.ref);
+          const relative = stateScrolled();
+          return { point, focused: false, relative, changes: relative && !point ? stateChanges({ relative: true }) : undefined };
+        }
         findThemeIssues({ focusRef: control.ref, captureFocus: true });
         let focused = false;
         await act(async () => { focused = focusState(control.ref); });
-        return { point, focused, relative, changes: relative && !focused ? stateChanges({ relative: true }) : undefined };
+        const relative = stateScrolled();
+        return { point: null, focused, relative, changes: relative && !focused ? stateChanges({ relative: true }) : undefined };
       },
       beginFocus: async () => {
         rememberState();

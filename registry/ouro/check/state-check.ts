@@ -551,22 +551,39 @@ function focusState(ref: string): boolean {
   return document.activeElement === el || (document.activeElement !== null && el.contains(document.activeElement));
 }
 
-function restoreState(): void {
+function restoreState(): boolean {
   const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState };
   const state = saved.__ouroCheckState?.pop();
-  if (!state) return;
-  if (state.active?.isConnected && state.active !== document.body) state.active.focus({ preventScroll: true });
-  else (document.activeElement as HTMLElement | null)?.blur();
-  for (const { el, left, top } of state.scrolls) if (el.isConnected) el.scrollTo({ left, top, behavior: "instant" });
-  if (state.modality === null) document.documentElement.removeAttribute("data-ouro-modality");
-  else document.documentElement.setAttribute("data-ouro-modality", state.modality);
-  for (const el of document.querySelectorAll("[data-ouro-pressed-focus], [data-ouro-pressed-within]")) {
-    el.removeAttribute("data-ouro-pressed-focus");
-    el.removeAttribute("data-ouro-pressed-within");
+  if (!state) return false;
+  let changed = false;
+  if (state.active?.isConnected && state.active !== document.body) {
+    if (document.activeElement !== state.active) {
+      state.active.focus({ preventScroll: true });
+      changed = true;
+    }
+  } else if (document.activeElement && document.activeElement !== document.body) {
+    (document.activeElement as HTMLElement | SVGElement).blur();
+    changed = true;
   }
-  for (const { el, focus, within } of state.pressed) {
-    if (focus !== null) el.setAttribute("data-ouro-pressed-focus", focus);
-    if (within !== null) el.setAttribute("data-ouro-pressed-within", within);
+  for (const { el, left, top } of state.scrolls) {
+    if (el.isConnected && (el.scrollLeft !== left || el.scrollTop !== top)) {
+      el.scrollTo({ left, top, behavior: "instant" });
+      changed = true;
+    }
+  }
+  const set = (el: Element, name: string, value: string | null) => {
+    if (el.getAttribute(name) === value) return;
+    if (value === null) el.removeAttribute(name);
+    else el.setAttribute(name, value);
+    changed = true;
+  };
+  set(document.documentElement, "data-ouro-modality", state.modality);
+  const pressed = new Map(state.pressed.map(({ el, focus, within }) => [el, { focus, within }]));
+  for (const el of new Set([...document.querySelectorAll("[data-ouro-pressed-focus], [data-ouro-pressed-within]"), ...pressed.keys()])) {
+    if (!el.isConnected) continue;
+    const previous = pressed.get(el);
+    set(el, "data-ouro-pressed-focus", previous?.focus ?? null);
+    set(el, "data-ouro-pressed-within", previous?.within ?? null);
   }
   if (state.focusRings) saved.__ouroCheckFocusRings = state.focusRings;
   else delete saved.__ouroCheckFocusRings;
@@ -579,4 +596,5 @@ function restoreState(): void {
   if (state.fast) saved.__ouroCheckFast = state.fast;
   else delete saved.__ouroCheckFast;
   if (!saved.__ouroCheckState?.length) delete saved.__ouroCheckState;
+  return changed;
 }
