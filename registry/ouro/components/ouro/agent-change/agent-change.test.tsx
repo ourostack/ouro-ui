@@ -1813,6 +1813,25 @@ describe("AgentChange", () => {
     expect(view.host.querySelector("output")!.textContent).toBe("false");
   });
 
+  it("uses the current native checkbox value for click-only activation before replay", async () => {
+    function Setting() {
+      const [enabled, setEnabled] = useState(true);
+      return (
+        <AgentChange change={receipt} onDismiss={() => {}}>
+          <AgentChangeTarget name="agent-chat" before={false} after={enabled}>
+            {(value) => <input type="checkbox" aria-label="Agent chat" checked={value} onChange={(event) => setEnabled(event.currentTarget.checked)} />}
+          </AgentChangeTarget>
+          <output>{String(enabled)}</output>
+        </AgentChange>
+      );
+    }
+    const view = await render(<Setting />);
+    const control = view.host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(() => control.click());
+    expect(view.host.querySelector("output")!.textContent).toBe("false");
+    expect(control.checked).toBe(false);
+  });
+
   it("preserves the current range when a person presses a pending slider", async () => {
     const updates: number[][] = [];
     function Setting() {
@@ -1829,7 +1848,23 @@ describe("AgentChange", () => {
     }
     const view = await render(<Setting />);
     const control = view.host.querySelector<HTMLElement>("[data-ouro-slider-control]")!;
-    await userEvent.click(control, { position: { x: control.offsetWidth * 0.6, y: control.offsetHeight / 2 } });
+    const rect = control.getBoundingClientRect();
+    const style = getComputedStyle(control);
+    const start = (parseFloat(style.paddingInlineStart) || 0) + (parseFloat(style.borderInlineStartWidth) || 0);
+    const end = (parseFloat(style.paddingInlineEnd) || 0) + (parseFloat(style.borderInlineEndWidth) || 0);
+    await act(() => {
+      control.dispatchEvent(new PointerEvent("pointerdown", {
+        bubbles: true,
+        cancelable: true,
+        pointerType: "mouse",
+        pointerId: 0,
+        button: 0,
+        buttons: 1,
+        clientX: Math.round(rect.left + start + (rect.width - start - end) * 0.6),
+        clientY: Math.round(rect.top + rect.height / 2),
+      }));
+      document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 0 }));
+    });
     expect(updates[0]?.[0]).toBe(30);
     expect(updates[0]?.[1]).toBeGreaterThan(50);
     expect(updates[0]?.[1]).toBeLessThan(70);
