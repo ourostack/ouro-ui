@@ -2080,6 +2080,8 @@ test("the ci check requires the attribution job, which checks a pull request's c
 
 test("the themes shards pass as not affected when a pull request changes no component, and scan only the selected stories otherwise", () => {
   const block = ciJobs()["themes-shard"];
+  const count = shardCount(block);
+  assert.match(block, new RegExp(`^ {4}name: themes \\(\\$\\{\\{ matrix\\.shard \\}\\}/${count}\\)$`, "m"));
   const affected = stepScript(block, "Is any story affected?");
   const none = runStep(affected, { FULL: "false", COMPONENTS: "" });
   assert.equal(none.status, 0);
@@ -2091,8 +2093,8 @@ test("the themes shards pass as not affected when a pull request changes no comp
   const later = block.slice(block.indexOf("name: Is any story affected?")).split(/\n {6}- /).slice(1);
   for (const step of later) assert.match(step, /^if: steps\.affected\.outputs\.run == 'true'$/m, step);
   const scan = stepScript(block, "Theme scans");
-  assert.match(runStep(scan, { FULL: "true", SHARD: "2" }).calls, /CALL pnpm test:themes --shard=2\/6\nOURO_STORIES=unset/);
-  assert.match(runStep(scan, { FULL: "false", COMPONENTS: "checkbox-group", SHARD: "2" }).calls, /CALL pnpm test:themes --shard=2\/6\nOURO_STORIES=checkbox$/m);
+  assert.match(runStep(scan, { FULL: "true", SHARD: "2" }).calls, new RegExp(`CALL pnpm test:themes --shard=2/${count}\nOURO_STORIES=unset`));
+  assert.match(runStep(scan, { FULL: "false", COMPONENTS: "checkbox-group", SHARD: "2" }).calls, new RegExp(`CALL pnpm test:themes --shard=2/${count}\nOURO_STORIES=checkbox$`, "m"));
 });
 
 test("the conformance shards run only the checks' proofs on the first shard when a pull request changes no component, and check only the selected stories, every nth per shard", () => {
@@ -2585,6 +2587,7 @@ test("motion coverage runs beside the ci check, over the partitions the browser 
   const config = (await import("../vitest.config.ts")).default;
   const projects = config.test.projects.map((project) => project.test.name);
   assert.deepEqual(projects, ["ouro-chromium", "ouro-webkit", "ouro-touch", "site"]);
+  assert.equal(jobs.coverage.match(/^ {10}MOTION_PARTITIONS: (.+)$/m)?.[1], projects.map((name) => `${name}:${shardCount(jobs.browser)}`).join(","));
   assert.equal(coverage.match(/^ {10}FULL_SUITE_PARTITIONS: (.+)$/m)?.[1], projects.map((name) => `${name}:${shardCount(jobs["browser-fallback"])}`).join(","));
   const { vitestArgs } = await import("./test-impact.mjs");
   for (const components of [[], ["checkbox"]]) {
