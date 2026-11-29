@@ -14,7 +14,16 @@ import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 const roots: Root[] = [];
 let mounted: Element[] = [];
 
-afterEach(async () => {
+afterEach(async ({ task }) => {
+  // A failed or timed-out test names the page's own state, so a stalled CI renderer (#4451) is attributable to its cause.
+  if (task.result?.state === "fail") {
+    const scroller = document.querySelector<HTMLElement>("[data-ouro-message-list-scroller]");
+    console.error(
+      `windowing-diag: "${task.name}" visibility=${document.visibilityState} focus=${document.hasFocus()} ` +
+        `rafCallbacks=${rafFired} msSinceLastRaf=${Math.round(performance.now() - lastRafAt)} frameBails=${frameBails} ` +
+        `scroller=${scroller ? `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.clientHeight}` : "none"}`,
+    );
+  }
   vi.restoreAllMocks();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   for (const node of mounted) node.remove();
@@ -105,6 +114,8 @@ const ids = (scroller: HTMLElement) => messages(scroller).map((message) => Numbe
 const distanceFromBottom = (scroller: HTMLElement) => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
 // Counts the times frame()'s own bail fires, so a test can prove the path ran rather than inferring it from timing alone.
 let frameBails = 0;
+let rafFired = 0;
+let lastRafAt = 0;
 /**
  * Waits two frames, as the reader's wheel and the list's own repaint do. Bounded: a renderer that stops compositing (seen in CI as
  * a sibling Chromium project's load wedges this one, #3314) must fail this one call fast, with its own clear error, instead of
@@ -118,6 +129,8 @@ const rafs = <T = void,>(count: number, read?: () => T) =>
     }, 5000);
     const next = (left: number) =>
       requestAnimationFrame(() => {
+        rafFired++;
+        lastRafAt = performance.now();
         if (left > 1) next(left - 1);
         else {
           clearTimeout(bail);

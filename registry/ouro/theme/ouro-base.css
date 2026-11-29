@@ -543,6 +543,19 @@
     opacity: 0;
   }
 }
+/* Explicit hidden states pause before an observer runs, including reduced-motion pulses.
+   The summary of closed details remains shown. Computed opacity and no-box states are marked
+   by visibleAnimation only while an icon is active. */
+@layer base {
+  [data-ouro-animation-paused],
+  :is([hidden], [inert]) [data-ouro-spinner],
+  [data-ouro-spinner]:is([hidden], [inert]),
+  details:not([open]) > :not(summary) [data-ouro-spinner],
+  details:not([open]) > [data-ouro-spinner]:not(summary) {
+    animation-play-state: paused !important;
+  }
+}
+
 @keyframes ouro-pulse {
   50% {
     opacity: 0.4;
