@@ -35,19 +35,15 @@ function safeHref(href: string): string | undefined {
   const trimmed = href.trim();
   // `https:/api` parses as https://api but opens a path on the app's own site, so the slashes must be written.
   if (!/^(?:https?:\/\/|mailto:)/i.test(trimmed)) return undefined;
-  try {
-    return new URL(trimmed).href;
-  } catch {
-    return undefined;
-  }
+  return URL.canParse(trimmed) ? new URL(trimmed).href : undefined;
 }
 
 /** How deep quotes, lists, link labels and emphasis may nest before the rest stays text. */
 const MAX_DEPTH = 32;
 
 const QUOTE = /^ {0,3}> ?/;
-const ITEM = /^( {0,3})([-*+]|\d{1,9}[.)])([ \t]+|$)/;
-const DELIMITER = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
+const ITEM = /^( {0,3})([-*+]|\d{1,9}[.)])( +|$)/;
+const DELIMITER = /^ {0,3}\|? *:?-+:? *(?:\| *:?-+:? *)*\|? *$/;
 const blank = (line: string) => line.trim() === "";
 
 /**
@@ -65,13 +61,13 @@ function fenceOf(line: string): { marker: string; language: string } | undefined
 
 /** A heading's depth and text, or undefined. Written by hand, so a long line of spaces costs one pass. */
 function headingOf(line: string): { depth: number; text: string } | undefined {
-  const found = /^ {0,3}(#{1,6})(?=[ \t]|$)/.exec(line);
+  const found = /^ {0,3}(#{1,6})(?= |$)/.exec(line);
   if (found === null) return undefined;
   let text = line.slice(found[0].length).trim();
   // A closing run of `#` goes when a space comes before it, or when it is the whole text.
   let end = text.length;
-  while (end > 0 && text[end - 1] === "#") end--;
-  if (end < text.length && (end === 0 || text[end - 1] === " " || text[end - 1] === "\t")) text = text.slice(0, end).trimEnd();
+  while (text[end - 1] === "#") end--;
+  if (end === 0 || text[end - 1] === " ") text = text.slice(0, end).trimEnd();
   return { depth: found[1]!.length, text };
 }
 
@@ -81,13 +77,13 @@ function headingOf(line: string): { depth: number; text: string } | undefined {
  * @claim "Whether `line` is a rule" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > reads a fence's indent, length and info, and an item's width)
  */
 function isRule(line: string): boolean {
-  const body = line.replace(/^ {0,3}/, "");
+  const body = line.trimStart();
   const mark = body[0];
   if (mark !== "-" && mark !== "*" && mark !== "_") return false;
   let count = 0;
   for (const char of body) {
     if (char === mark) count++;
-    else if (char !== " " && char !== "\t") return false;
+    else if (char !== " ") return false;
   }
   return count >= 3;
 }
@@ -108,13 +104,6 @@ function startsBlock(lines: readonly string[], i: number): boolean {
 function startsTable(lines: readonly string[], i: number): boolean {
   const next = lines[i + 1];
   return lines[i]!.includes("|") && next !== undefined && DELIMITER.test(next) && cells(next).length === cells(lines[i]!).length;
-}
-
-/** The index of the first line at or after `from` that is not blank, or `lines.length`. */
-function nextFilled(lines: readonly string[], from: number): number {
-  let i = from;
-  while (i < lines.length && blank(lines[i]!)) i++;
-  return i;
 }
 
 /**
@@ -149,7 +138,7 @@ function blocks(lines: readonly string[], depth: number): MarkdownBlock[] {
     const fence = fenceOf(line);
     if (fence !== undefined) {
       const indent = line.length - line.trimStart().length;
-      const closing = new RegExp(`^ {0,3}${fence.marker[0] === "`" ? "`" : "~"}{${fence.marker.length},}[ \\t]*$`);
+      const closing = new RegExp(`^ {0,3}${fence.marker[0] === "`" ? "`" : "~"}{${fence.marker.length},} *$`);
       const code: string[] = [];
       i++;
       let open = true;
@@ -216,35 +205,23 @@ function list(lines: readonly string[], start: number, out: MarkdownBlock[], dep
   const kind = first[2]!.slice(-1);
   const items: MarkdownBlock[][] = [];
   let i = start;
+  // Stryker disable next-line EqualityOperator: past the last line there is no marker, so the loop ends either way.
   while (i < lines.length) {
     const marker = ITEM.exec(lines[i]!);
     if (marker === null || marker[2]!.slice(-1) !== kind) break;
-    // The item's text starts after its marker; its other lines are indented at least that far.
+    // The item's text starts after its marker; its other lines, and the blank lines among them, are indented that far.
     const width = marker[1]!.length + marker[2]!.length + Math.max(1, Math.min(marker[3]!.length, 4));
     const body: string[] = [lines[i]!.slice(marker[0]!.length)];
     i++;
     while (i < lines.length) {
       const next = lines[i]!;
-      if (blank(next)) {
-        // Blank lines stay in the item only when indented text follows them.
-        const after = nextFilled(lines, i);
-        if (after === lines.length || lines[after]!.length - lines[after]!.trimStart().length < width) break;
-        for (; i < after; i++) body.push("");
-        continue;
-      }
-      const indent = next.length - next.trimStart().length;
-      if (indent >= width) body.push(next.slice(width));
-      else if (!startsBlock(lines, i) && !blank(body.at(-1)!)) body.push(next.trim());
+      if (blank(next) || next.length - next.trimStart().length >= width) body.push(next.slice(width));
+      // A line that is not indented carries on the item's paragraph, unless it starts a block or a blank line came first.
+      else if (!startsBlock(lines, i) && !blank(body.at(-1)!)) body.push(next);
       else break;
       i++;
     }
     items.push(blocks(body, depth + 1));
-    // A blank line keeps the list going only when the next item of it follows.
-    const after = nextFilled(lines, i);
-    if (after === i) continue;
-    const next = after === lines.length ? null : ITEM.exec(lines[after]!);
-    if (next === null || next[1]!.length !== first[1]!.length) break;
-    i = after;
   }
   out.push({ type: "list", ordered, start: ordered ? Number.parseInt(first[2]!, 10) : 1, items });
   return i;
@@ -278,6 +255,7 @@ function firstAtLeast(values: readonly number[], at: number): number {
   let high = values.length;
   while (low < high) {
     const middle = (low + high) >> 1;
+    // Stryker disable next-line EqualityOperator: no mark's position is ever the one asked for, which is just past an opening run.
     if (values[middle]! < at) low = middle + 1;
     else high = middle;
   }
@@ -295,7 +273,9 @@ function scanMarks(text: string): Marks {
   const closers = { "**": [], __: [], "~~": [], "*": [], _: [] } as Record<Mark, number[]>;
   const openers = { "**": [], __: [], "~~": [], "*": [], _: [] } as Record<Mark, number[]>;
   const brackets = new Map<number, number>();
+  // Stryker disable next-line ArrayDeclaration: a `]` with no `[` before it pops what's there, and nothing looks that up.
   const open: number[] = [];
+  // Stryker disable next-line EqualityOperator: one step past the end reads no character.
   for (let at = 0; at < text.length; at++) {
     const char = text[at]!;
     if (char === "\\") {
@@ -303,10 +283,15 @@ function scanMarks(text: string): Marks {
       continue;
     }
     if (char === "[") open.push(at);
+    // Stryker disable next-line ConditionalExpression: a `]` with no `[` sets a key nothing looks up.
     else if (char === "]" && open.length > 0) brackets.set(open.pop()!, at);
     if (char !== "*" && char !== "_" && char !== "~") continue;
     const length = runAt(text, at);
+    // The text's edges count as spaces. A run at the start opens before nothing and a run at the end closes after
+    // nothing, so their edges change no pairing.
+    // Stryker disable next-line StringLiteral: as above.
     const before = text[at - 1] ?? " ";
+    // Stryker disable next-line StringLiteral: as above.
     const after = text[at + length] ?? " ";
     for (const mark of MARKS) {
       if (mark[0] !== char) continue;
@@ -331,7 +316,7 @@ function scanMarks(text: string): Marks {
  * @claim "Within a link's words, no link" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > reads links' targets, titles and escapes, and never puts a link inside a link)
  */
 function inline(text: string, depth: number, linked = false): MarkdownInline[] {
-  if (depth > MAX_DEPTH) return text === "" ? [] : [{ type: "text", text }];
+  if (depth > MAX_DEPTH) return [{ type: "text", text }];
   const marks = scanMarks(text);
   const out: MarkdownInline[] = [];
   let buffer = "";
@@ -342,8 +327,8 @@ function inline(text: string, depth: number, linked = false): MarkdownInline[] {
   let i = 0;
   while (i < text.length) {
     const char = text[i]!;
-    if (char === "\\" && i + 1 < text.length) {
-      const next = text[i + 1]!;
+    if (char === "\\") {
+      const next = text.charAt(i + 1);
       if (next === "\n") {
         flush();
         out.push({ type: "break" });
@@ -374,7 +359,7 @@ function inline(text: string, depth: number, linked = false): MarkdownInline[] {
       }
       flush();
       const code = text.slice(i + length, end).replace(/\n/g, " ");
-      out.push({ type: "code", text: code.length > 2 && code.startsWith(" ") && code.endsWith(" ") && code.trim() !== "" ? code.slice(1, -1) : code });
+      out.push({ type: "code", text: code.startsWith(" ") && code.endsWith(" ") && code.trim() !== "" ? code.slice(1, -1) : code });
       i = end + length;
       continue;
     }
@@ -387,6 +372,7 @@ function inline(text: string, depth: number, linked = false): MarkdownInline[] {
         continue;
       }
     }
+    // Stryker disable next-line ConditionalExpression: only a `[` that a `]` closes is in the map bracket reads.
     if (!linked && (char === "[" || (char === "!" && text[i + 1] === "["))) {
       const open = char === "!" ? i + 1 : i;
       const found = bracket(text, open, marks);
@@ -400,12 +386,14 @@ function inline(text: string, depth: number, linked = false): MarkdownInline[] {
       }
     }
     // A bare address starts a word, after a space or `*`, `_`, `~` or `(`, as GitHub's autolinks do.
+    // Stryker disable next-line ConditionalExpression: a quick test before the pattern, which matches only at an `h`.
     if (!linked && (char === "h" || char === "H") && (i === 0 || /[\s*_~(]/.test(text[i - 1]!))) {
       const bare = /^https?:\/\/[^\s<>"'`]+/i.exec(text.slice(i, i + 2048));
       if (bare !== null) {
         // A sentence's closing marks are not part of the address.
         let address = bare[0].replace(/[.,:;!?'"*_~]+$/, "");
-        if (address.endsWith(")") && (address.match(/\(/g) ?? []).length < (address.match(/\)/g) ?? []).length) address = address.slice(0, -1);
+        // A closing bracket the address doesn't open belongs to the sentence, as in `(see https://example.com)`.
+        if (address.endsWith(")") && address.split("(").length < address.split(")").length) address = address.slice(0, -1);
         flush();
         out.push(link(address, [{ type: "text", text: address }]));
         i += address.length;
@@ -446,6 +434,7 @@ function plain(children: readonly MarkdownInline[]): string {
 /** `[label](href "title")` from the `[` at `start`, or undefined when it does not close. */
 function bracket(text: string, start: number, marks: Marks): { label: string; href: string; end: number } | undefined {
   const close = marks.brackets.get(start);
+  // Stryker disable next-line ConditionalExpression: with no `(` right after the `]`, the target pattern matches nothing anyway.
   if (close === undefined || text[close + 1] !== "(") return undefined;
   // The title's spaces and the closing spaces are separate branches, so a long run of spaces is read once.
   const target = /^\(\s*(<[^<>\n]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"\n]*"|'[^'\n]*')\s*|\s*)\)/.exec(text.slice(close + 1, close + 2049));
@@ -460,7 +449,7 @@ function emphasis(text: string, start: number, marks: Marks, depth: number, link
   if (char === "~" && length !== 2) return undefined;
   const size = Math.min(length, 2);
   const mark = char.repeat(size) as Mark;
-  const before = text[start - 1] ?? " ";
+  const before = text.charAt(start - 1);
   // An opener has text right after it, and `_` inside a word is not one.
   if (SPACE.test(text[start + length] ?? " ") || (char === "_" && WORD.test(before))) return undefined;
   const closers = marks.closers[mark];
@@ -469,6 +458,7 @@ function emphasis(text: string, start: number, marks: Marks, depth: number, link
   if (close === undefined) return undefined;
   // A later opener of the same mark before the closer takes it, as in `*a *b*`.
   const openers = marks.openers[mark];
+  // Stryker disable next-line EqualityOperator: an opener and a closer never stand at the same place.
   if ((openers[firstAtLeast(openers, start + size)] ?? Infinity) < close) return undefined;
   const children = inline(text.slice(start + size, close), depth + 1, linked);
   const node: MarkdownInline = char === "~" ? { type: "del", children } : size === 2 ? { type: "strong", children } : { type: "em", children };

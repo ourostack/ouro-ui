@@ -14,7 +14,7 @@ describe("safeHref", () => {
     expect(safeHref("HTTPS://Example.com/A")).toBe("https://example.com/A");
     expect(safeHref("mailto:ana@example.com")).toBe("mailto:ana@example.com");
     // A scheme without its slashes would open a path on the app's own site.
-    for (const unsafe of ["javascript:alert(1)", "JAVASCRIPT:alert(1)", "data:text/html,hi", "vbscript:x", "file:///etc/passwd", "/recipes", "recipes/roast.md", "#top", "", "https:/api/logout", "https:api", "//example.com", "http://[bad", " java\tscript:x"]) {
+    for (const unsafe of ["javascript:alert('https://x.example')", "x https://example.com", "javascript:alert(1)", "JAVASCRIPT:alert(1)", "data:text/html,hi", "vbscript:x", "file:///etc/passwd", "/recipes", "recipes/roast.md", "#top", "", "https:/api/logout", "https:api", "//example.com", "http://[bad", " java\tscript:x"]) {
       expect(safeHref(unsafe)).toBeUndefined();
     }
   });
@@ -215,6 +215,61 @@ describe("parseMarkdown", () => {
     expect(() => parseMarkdown("- ".repeat(3000) + "x")).not.toThrow();
     expect(() => parseMarkdown("[".repeat(3000) + "a" + "](http://x.example)".repeat(3000))).not.toThrow();
     expect(() => parseMarkdown("*a ".repeat(40) + "b" + "*".repeat(40))).not.toThrow();
+    // Emphasis past the limit, in quotes 32 deep, keeps its words as text, marks and all.
+    expect(JSON.stringify(parseMarkdown(">".repeat(32) + " *a **b** a*"))).toContain('{"type":"em","children":[{"type":"text","text":"a **b** a"}]}');
+    expect(JSON.stringify(parseMarkdown(">".repeat(32) + " [*a*](https://x.example)"))).toContain('"children":[{"type":"text","text":"*a*"}]');
+    // At 32 levels the blocks are still read; past it they stay text.
+    expect(JSON.stringify(parseMarkdown(">".repeat(32) + " **x**"))).toContain('"type":"strong"');
+    expect(JSON.stringify(parseMarkdown(">".repeat(33) + " **x**"))).toContain('"text":"**x**"');
+  });
+
+  it("reads each block only where it starts, and ends a paragraph at any other block", () => {
+    expect(parseMarkdown(">no space\n10. ten\n11) eleven")).toEqual([
+      { type: "quote", children: [paragraph(text("no space"))] },
+      { type: "list", ordered: true, start: 10, items: [[paragraph(text("ten"))]] },
+      { type: "list", ordered: true, start: 11, items: [[paragraph(text("eleven"))]] },
+    ]);
+    expect(parseMarkdown("a | b\nx --|--")).toEqual([paragraph(text("a | b"), { type: "break" }, text("x --|--"))]);
+    expect(parseMarkdown("a\n--")).toEqual([paragraph(text("a"), { type: "break" }, text("--"))]);
+    expect(parseMarkdown("a # b\naaa")).toEqual([paragraph(text("a # b"), { type: "break" }, text("aaa"))]);
+    expect(parseMarkdown("a\n   \nb")).toEqual([paragraph(text("a")), paragraph(text("b"))]);
+    expect(parseMarkdown("a\n   b")).toEqual([paragraph(text("a"), { type: "break" }, text("b"))]);
+    expect(parseMarkdown("a\rb\r\nc")).toEqual([paragraph(text("a"), { type: "break" }, text("b"), { type: "break" }, text("c"))]);
+    // Each block ends the paragraph above it.
+    for (const [after, type] of [["# h", "heading"], ["> q", "quote"], ["- i", "list"], ["```", "code"], ["***", "rule"], ["| x |\n|--|", "table"]] as const) {
+      expect(parseMarkdown(`para\n${after}`).map((block) => block.type)).toEqual(["paragraph", type]);
+    }
+    // A quote's lines are the ones that start with `>`.
+    expect(parseMarkdown("> a\n\nb")).toEqual([{ type: "quote", children: [paragraph(text("a"))] }, paragraph(text("b"))]);
+    // A table indented a little reads its cells the same.
+    expect(parseMarkdown("  | a | b |\n  |--|--|\n  | 1 | 2 |")).toEqual([{ type: "table", align: [undefined, undefined], header: [[text("a")], [text("b")]], rows: [[[text("1")], [text("2")]]] }]);
+  });
+
+  it("nests lists by their markers' width, and ends a list at a block or another kind", () => {
+    expect(parseMarkdown("1. a\n   - b\n     - c")).toEqual([
+      {
+        type: "list",
+        ordered: true,
+        start: 1,
+        items: [[paragraph(text("a")), { type: "list", ordered: false, start: 1, items: [[paragraph(text("b")), { type: "list", ordered: false, start: 1, items: [[paragraph(text("c"))]] }]] }]],
+      },
+    ]);
+    expect(parseMarkdown("- a\n# h").map((block) => block.type)).toEqual(["list", "heading"]);
+    // An item marker indented a little less than the first stays in the same list, as CommonMark reads it.
+    expect(parseMarkdown("- a\n\n - b")).toEqual([{ type: "list", ordered: false, start: 1, items: [[paragraph(text("a"))], [paragraph(text("b"))]] }]);
+  });
+
+  it("pairs each mark only with its own kind", () => {
+    expect(runs("_a*")).toEqual([text("_a*")]);
+    expect(runs("**a*")).toEqual([text("**a*")]);
+    expect(runs("a * b*")).toEqual([text("a * b*")]);
+    expect(runs("a < b <https://x.example>")).toEqual([text("a < b "), { type: "link", href: "https://x.example/", children: [text("https://x.example")] }]);
+    expect(runs("[<https://x.example/a>](https://y.example)")).toEqual([{ type: "link", href: "https://y.example/", children: [text("<https://x.example/a>")] }]);
+    expect(runs("hello https://x.example")).toEqual([text("hello "), { type: "link", href: "https://x.example/", children: [text("https://x.example")] }]);
+    expect(runs("see https://x.example/a!.")).toEqual([text("see "), { type: "link", href: "https://x.example/a", children: [text("https://x.example/a")] }, text("!.")]);
+    expect(runs("[a] x (https://x.example)")).toEqual([text("[a] x ("), { type: "link", href: "https://x.example/", children: [text("https://x.example")] }, text(")")]);
+    expect(runs("[a](https://x.example/a>b)")).toEqual([{ type: "link", href: "https://x.example/a%3Eb", children: [text("a")] }]);
+    expect(runs("a\\")).toEqual([text("a\\")]);
   });
 
   it("reads emphasis as CommonMark does at a word's edges", () => {

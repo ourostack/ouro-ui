@@ -72,7 +72,10 @@ describe("Markdown", () => {
     const [h1, h2] = view.parts("heading");
     expect([h1!.tagName, h1!.getAttribute("data-ouro"), h1!.textContent]).toEqual(["H3", "heading", "Dinners"]);
     expect([h2!.tagName, h2!.textContent]).toEqual(["H4", "Steps"]);
+    // `#` is a step above the text; deeper headings are the text's size.
+    expect(Number.parseFloat(getComputedStyle(h1!).fontSize)).toBeGreaterThan(Number.parseFloat(getComputedStyle(h2!).fontSize));
     const paragraph = view.parts("paragraph")[0]!;
+    expect(paragraph.querySelector("br")).toBeNull();
     expect(paragraph.textContent).toBe("Three, all quick, two in the same oven. Use recipes list.");
     expect(view.parts("strong")[0]!.tagName).toBe("STRONG");
     expect(getComputedStyle(view.parts("strong")[0]!).fontWeight).toBe("600");
@@ -100,6 +103,7 @@ describe("Markdown", () => {
     // Code is a CodeBlock with Copy.
     const code = view.parts("code")[0]!;
     expect(code.getAttribute("data-ouro")).toBe("code-block");
+    expect(code.getAttribute("data-language")).toBe("sh");
     expect(code.textContent).toContain("recipes scale dal");
     expect(code.querySelector("button")).not.toBeNull();
     // A list from 1 needs no start; a table's headers name it by their words alone.
@@ -109,6 +113,13 @@ describe("Markdown", () => {
     // A `#` is one below the section: headingLevel sets it, and depth never passes 6.
     await view.rerender(<Markdown headingLevel={5}>{"# One\n\n## Two\n\n### Three"}</Markdown>);
     expect(view.parts("heading").map((heading) => heading.tagName)).toEqual(["H5", "H6", "H6"]);
+    // Code with no language is plain code.
+    await view.rerender(<Markdown>{"```\nplain\n```"}</Markdown>);
+    expect(view.parts("code")[0]!.textContent).toContain("plain");
+    expect(view.parts("code")[0]!.getAttribute("data-language")).toBeNull();
+    // A line break in a paragraph stays a line break.
+    await view.rerender(<Markdown>{"Line one\nline two"}</Markdown>);
+    expect(view.parts("paragraph")[0]!.innerHTML).toBe("Line one<br>line two");
     await view.rerender(<Markdown>{"plain words"}</Markdown>);
     expect(view.root.childElementCount).toBe(1);
   });
@@ -191,7 +202,7 @@ describe("Markdown", () => {
     const scroller = view.root.querySelector("table")!.parentElement!;
     expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
     // Over 32 characters is long.
-    await view.rerender(<Markdown>{`| A | B |\n|--|--|\n| ${"x".repeat(32)} | ${"y".repeat(33)} |`}</Markdown>);
+    await view.rerender(<Markdown>{`| A | B |\n|--|--|\n| ${"x".repeat(32)} | ${"y".repeat(33)} |\n| x | y |`}</Markdown>);
     const [short, long] = [...view.root.querySelectorAll("tbody tr:first-child > *")] as HTMLElement[];
     expect([getComputedStyle(short!).whiteSpace, getComputedStyle(long!).whiteSpace]).toEqual(["nowrap", "normal"]);
   });
