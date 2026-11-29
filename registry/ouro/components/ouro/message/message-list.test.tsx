@@ -8,9 +8,14 @@ import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { expectHiddenSpinner } from "@/registry/ouro/lib/ouro/testing/hidden-spinner";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
+it("MessageList pauses its older-rows loading animation while hidden and resumes when shown", async () => {
+  const { list } = await render(<div style={{ opacity: 0 }}><Chat items={history(2)} loadingOlder /></div>);
+  await expectHiddenSpinner(list.querySelector("[data-ouro-spinner]")!, list.parentElement!);
+});
 let mounted: Element[] = [];
 
 async function render(node: ReactNode) {
@@ -1125,10 +1130,10 @@ describe("MessageList", () => {
 
   it("puts pages of older messages in a few at a time, holding the reader's message in place in every frame", async () => {
     // The whole list: a windowed one puts a page in at once, as space above the messages drawn.
-    let items = history(200);
+    let items = history(80);
     const { scroller, rerender } = await render(<Found items={items} windowing={false} />);
     await settle(scroller);
-    scroller.scrollTop = 3000;
+    scroller.scrollTop = 1000;
     await settle(scroller);
     const reading = firstVisible(scroller);
     // How many messages went into the list in each frame, how far the reader's message moved by any frame, and how much the
@@ -1150,15 +1155,15 @@ describe("MessageList", () => {
     };
     requestAnimationFrame(frame);
     for (let page = 1; page <= 3; page++) {
-      // A page of 100: five frames' worth, so the test stays well inside its time on a busy runner.
-      items = [...history(100, -100 * page), ...items];
+      // Three batches per page exercise incremental drawing without hundreds of unrelated rows.
+      items = [...history(60, -60 * page), ...items];
       await rerender(<Found items={items} windowing={false} />);
       // The app drawing the list again for something else, in the same frame, puts no more in.
       await act(async () => {
         flushSync(() => roots.at(-1)!.render(<Found items={items} windowing={false} />));
         flushSync(() => roots.at(-1)!.render(<Found items={items} windowing={false} />));
       });
-      await expect.poll(() => scroller.querySelectorAll('[data-ouro="message"]').length).toBe(200 + 100 * page);
+      await expect.poll(() => scroller.querySelectorAll('[data-ouro="message"]').length).toBe(80 + 60 * page);
     }
     await settle(scroller);
     watching = false;

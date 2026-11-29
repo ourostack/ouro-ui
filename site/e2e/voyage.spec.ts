@@ -264,6 +264,9 @@ test("loads Geist, Geist Mono and the looks' wordmark subsets, and a preset's di
     const match = /\/fonts\/([^/]+\.woff2)$/.exec(new URL(request.url()).pathname);
     if (match) requested.push(match[1]!);
   });
+  // A preset's reveal is a view transition, which a loaded WebKit can take over 5 s to capture before it applies the
+  // preset and so requests its face (#4543). Without motion the preset applies at once; the reveal is not this test's.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page);
   await page.evaluate(() => document.fonts.ready);

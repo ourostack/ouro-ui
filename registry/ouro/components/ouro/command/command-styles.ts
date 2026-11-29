@@ -290,7 +290,7 @@ const commandMarkClass =
   "forced-colors:bg-[Mark] forced-colors:text-[MarkText]";
 
 /** The single row of recent chips under the search: it scrolls sideways rather than wrapping. @internal */
-const commandRecentsClass = "box-border flex shrink-0 gap-2 overflow-x-auto overscroll-x-contain border-0 border-b border-solid border-border px-4 py-2";
+const commandRecentsClass = "box-border flex shrink-0 gap-2 overflow-x-auto overscroll-x-contain border-0 border-solid border-border has-[+[data-ouro-command-list]_[role=option]]:border-b px-4 py-2";
 
 /** One recent chip: a quiet pill that shows focus and press. @internal */
 const commandRecentClass =

@@ -562,7 +562,7 @@ test("browser-deps.sh installs the cached system packages with dpkg, and otherwi
   writeFileSync(join(bin, "dpkg"), `#!/usr/bin/env bash\nprintf 'dpkg %s\\n' "$*" >> "${log}"\nexit "\${DPKG:-0}"\n`);
   // pnpm fails its first $PNPM_FAILS calls, as an install stopped by timeout does.
   writeFileSync(join(bin, "pnpm"), `#!/usr/bin/env bash\nprintf 'pnpm %s\\n' "$*" >> "${log}"\nn=$(grep -c '^pnpm ' "${log}")\n[ "$n" -gt "\${PNPM_FAILS:-0}" ]\n`);
-  writeFileSync(join(bin, "apt-get"), `#!/usr/bin/env bash\nprintf 'apt-get %s\\n' "$*" >> "${log}"\n`);
+  writeFileSync(join(bin, "apt-get"), `#!/usr/bin/env bash\nprintf 'apt-get %s\\n' "$*" >> "${log}"\nif [ "$1" = update ]; then exit "\${APT_UPDATE:-0}"; fi\nexit "\${APT_REPAIR:-0}"\n`);
   writeFileSync(join(bin, "timeout"), `#!/usr/bin/env bash\nprintf 'timeout %s\\n' "$1" >> "${log}"\nshift\nexec "$@"\n`);
   writeFileSync(join(bin, "pkill"), `#!/usr/bin/env bash\nprintf 'pkill %s\\n' "$*" >> "${log}"\n`);
   writeFileSync(join(bin, "sleep"), `#!/usr/bin/env bash\n`);
@@ -579,13 +579,24 @@ test("browser-deps.sh installs the cached system packages with dpkg, and otherwi
   const hit = run(cached);
   assert.equal(hit.status, 0, hit.stderr);
   assert.match(hit.calls, /^dpkg -i .*libavif16_1\.0\.4_amd64\.deb .*libwoff1_1\.0\.2_amd64\.deb$/m);
-  assert.doesNotMatch(hit.calls, /pnpm/);
+  assert.doesNotMatch(hit.calls, /pnpm|apt-get/);
   // dpkg fails: what it left half done is mended, the cached files go, and Playwright installs them from the network.
   const broken = run(cached, { DPKG: "1" });
   assert.equal(broken.status, 0, broken.stderr);
   assert.match(broken.stdout, /did not install/);
-  assert.match(broken.calls, /^dpkg -i .*\ndpkg --configure -a\napt-get -f install -y\n(?:.*\n)*pnpm exec playwright install-deps chromium webkit$/m);
+  assert.match(broken.calls, /^dpkg -i .*\ndpkg --configure -a\napt-get update\napt-get -f install -y\n(?:.*\n)*pnpm exec playwright install-deps chromium webkit$/m);
+  assert.ok(broken.calls.indexOf('Acquire::Retries "3";') < broken.calls.indexOf("apt-get update"));
   assert.deepEqual(readdirSync(cached).filter((name) => name.endsWith(".deb")), []);
+  for (const failure of ["APT_UPDATE", "APT_REPAIR"]) {
+    const dir = join(scratch, failure);
+    mkdirSync(dir);
+    writeFileSync(join(dir, "libwoff1_1.0.2_amd64.deb"), "");
+    const failed = run(dir, { DPKG: "1", [failure]: "1", RETRY_DELAYS: "0" });
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.stdout, /::error::/);
+    assert.doesNotMatch(failed.calls, /^pnpm/m);
+    if (failure === "APT_UPDATE") assert.doesNotMatch(failed.calls, /^apt-get -f/m);
+  }
   // A miss: apt keeps the .deb files it downloads in the folder, for the cache to save.
   const empty = join(scratch, "empty");
   const miss = run(empty);
