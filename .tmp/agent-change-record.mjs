@@ -72,11 +72,6 @@ try {
   await page.getByText("Task alerts are on.").waitFor();
   await page.waitForFunction(() => document.activeElement?.getAttribute("name") === "message");
   await page.waitForTimeout(600);
-  await page.evaluate(() => window.agentChangeProof.reopen());
-  const changedSetting = page.getByRole("switch", { name: "Task alerts" });
-  await changedSetting.and(page.locator('[aria-checked="true"]')).waitFor();
-  await changedSetting.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(600);
 } finally {
   await context.close();
 }
