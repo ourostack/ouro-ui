@@ -117,7 +117,7 @@ describe("Autocomplete", () => {
           <Composer label={`Message ${format}`} format={format} onSend={() => {}} />
         </Autocomplete>,
       );
-      const find = () => host.querySelector<HTMLElement>(format === "rich" ? "[data-ouro-composer-editor]" : "textarea");
+      const find = () => host.querySelector<HTMLElement>(format === "rich" ? "[data-ouro-composer-editor][data-lexical-editor]" : "textarea");
       await expect.poll(find).not.toBeNull();
       const box = find()!;
       if (format === "plain") {

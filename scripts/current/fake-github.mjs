@@ -38,7 +38,7 @@ export function tarball(files) {
 
 // ---- A GitHub in memory: one repository, its refs, commits, trees, blobs and pull requests ----------------
 
-export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = null, name = "o/r", queued = () => false, dispatch = 204, review = 201, disarmFails = false } = {}) {
+export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = null, name = "o/r", queued = () => false, dispatch = 204, review = 201, disarmFails = false, lostCreate = false } = {}) {
   let next = 1;
   const id = () => `${(next++).toString(16).padStart(40, "0")}`;
   const blobs = new Map();
@@ -130,8 +130,12 @@ export function fakeRepo(files, { mergeMethods = ["SQUASH"], latestRelease = nul
     if (path === "repos/o/r/releases/latest") return latestRelease ? ok({ tag_name: latestRelease }) : missing();
     if (path.startsWith("repos/o/r/pulls?state=open")) return ok(pulls.filter((pr) => pr.state === "open"));
     if (path === "repos/o/r/pulls" && method === "POST") {
+      // GitHub's answer to a second request to open a pull request for a head that has one.
+      if (pulls.some((item) => item.state === "open")) return { status: 422, headers: new Map(), text: async () => JSON.stringify({ message: "Validation Failed", errors: [{ message: "A pull request already exists for o:ouro-current/update." }] }) };
       const pr = { number: pulls.length + 1, node_id: `PR${pulls.length + 1}`, html_url: `https://example.test/pull/${pulls.length + 1}`, state: "open", title: input.title, body: input.body, head: input.head, autoMerge: null };
       pulls.push(pr);
+      // The pull request opened, but the answer was lost on the way.
+      if (lostCreate && pulls.length === 1) return { status: 502, headers: new Map(), text: async () => "Bad Gateway" };
       return ok(pr, 201);
     }
     if ((match = /^repos\/o\/r\/pulls\/(\d+)$/.exec(path)) && method === "GET") return ok(pulls[Number(match[1]) - 1]);

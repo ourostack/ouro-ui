@@ -1,7 +1,8 @@
 "use client";
 
-import { Children, cloneElement, isValidElement, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Children, cloneElement, Component, isValidElement, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { HTMLAttributes, JSX, Key, KeyboardEvent, ReactNode, Ref } from "react";
+import { flushSync } from "react-dom";
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
 import type { MessageBarData, MessageBarLayer } from "@/registry/ouro/components/ouro/message/message-parts";
 import type { MessageFindLayer } from "@/registry/ouro/components/ouro/message/message-list-parts";
@@ -370,6 +371,23 @@ const tabbableSelector =
  */
 const guards = '[data-base-ui-focus-guard][tabindex="0"], [data-floating-ui-focus-guard][tabindex="0"]';
 
+interface BandSnapshot {
+  top: number;
+  own: number | null;
+  reader: number | null;
+}
+
+/** Reads the reader's position before React changes a band. Mounted only after reader input. */
+class BeforeBand extends Component<{ read: () => BandSnapshot | null; take: (snapshot: BandSnapshot | null) => void }, unknown, BandSnapshot | null> {
+  override getSnapshotBeforeUpdate(): BandSnapshot | null {
+    return this.props.read();
+  }
+  override componentDidUpdate(_props: unknown, _state: unknown, snapshot?: BandSnapshot | null): void {
+    this.props.take(snapshot ?? null);
+  }
+  override render = () => undefined;
+}
+
 /** The elements under `root` that Tab stops on, in document order. */
 function tabbables(root: Element): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>(tabbableSelector)].filter(
@@ -681,12 +699,18 @@ const SPREAD = 20;
 const STRETCH = 0.25;
 /**
  * How long a scroll counts as the reader's after their last wheel, touch, key or scroll, in ms: momentum keeps it going.
- * Once a scroll is theirs, so is the rest of it, until the browser says it ended (`scrollend`): a fling goes on off the main
- * thread, so a long frame between its scroll events never hands the rest of it to the list. Without `scrollend`, this alone decides.
- * @claim "until the browser says it ended" registry/ouro/components/ouro/message/message-list.springs.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.touch.test.tsx::follows the whole of a fling through a long frame, and settles only once it stops)
- * @claim "until the browser says it ended" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > keeps a scroll the reader's until the browser says it ended, however long a frame takes)
+ * Once a scroll is theirs, so is the rest until the browser says it ended (`scrollend`), or a quiet timeout ends it if no
+ * scroll arrives. A fling goes on off the main thread, so a delayed frame need not hand the rest of it to the list.
+ * @claim "Once a scroll is theirs" registry/ouro/components/ouro/message/message-list.springs.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.touch.test.tsx::follows the whole of a fling through a long frame, and settles only once it stops)
+ * @claim "Once a scroll is theirs" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > keeps a scroll the reader's through a long frame until the browser says it ended)
+ * @claim "Once a scroll is theirs" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > rests after a scroll made in code within 250ms of the reader's input, where WebKit sends no scrollend after it)
  */
 const ARMED = 250;
+/**
+ * Quiet time, in ms, after which the list ends a scroll it took for the reader's, in case the browser sent no `scrollend`.
+ * @claim "Quiet time, in ms, after which the list ends a scroll" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > rests after a scroll made in code within 250ms of the reader's input, where WebKit sends no scrollend after it)
+ */
+const SCROLL_QUIET = 1000;
 /** How long, in ms, after a wheel turn the list leaves the reader's place unwritten, and past the frame it turned in: a scroll position set meanwhile stops the wheel's own scroll. */
 const WHEEL_REST = 80;
 /** How long after the reader's last press, key or touch, or a scroll code asked for, a scroll at rest may still be theirs, in ms. */
@@ -807,6 +831,7 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
   let armedUntil = Number.NEGATIVE_INFINITY;
   // Whether the reader's scroll is still going, from their first scroll event until `scrollend`, where the browser has it.
   let scrolling = false;
+  let quiet: ReturnType<typeof setTimeout> | undefined;
   const ends = "onscrollend" in scroller;
   // Whether a scroll since the last frame went on with a scroll of the reader's still going.
   let going = false;
@@ -946,15 +971,18 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
       going ||= scrolling;
       // Only a scroll of the reader's waits for its scrollend: WebKit sends none after the list's own.
       if (!mine) scrolling = ends;
+      clearTimeout(quiet);
+      if (scrolling) quiet = setTimeout(onScrollEnd, SCROLL_QUIET);
       arm();
       run();
     } else top = scroller.scrollTop;
   };
   // The reader's scroll ended: the messages waiting at their places rest, in the next frame.
-  const onScrollEnd = () => {
+  function onScrollEnd() {
+    clearTimeout(quiet);
     scrolling = false;
     if (moving.size > 0) ask();
-  };
+  }
   const onWheel = (event: WheelEvent) => {
     finger = event.clientY;
     arm();
@@ -1006,7 +1034,7 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
   scroller.addEventListener("keydown", onKey);
   scroller.addEventListener("focusin", onFocus);
   // Stryker disable next-line all: with the scroll, wheel and touchmove listeners gone, nothing reads what these change, and stop() rests every message first, so a scrollend left behind finds none moving and asks for no frame; removing them frees memory only.
-  const forget = () => (observer.disconnect(), scroller.removeEventListener("scrollend", onScrollEnd), scroller.removeEventListener("touchstart", onTouchStart), scroller.removeEventListener("keydown", onKey), scroller.removeEventListener("focusin", onFocus));
+  const forget = () => (clearTimeout(quiet), observer.disconnect(), scroller.removeEventListener("scrollend", onScrollEnd), scroller.removeEventListener("touchstart", onTouchStart), scroller.removeEventListener("keydown", onKey), scroller.removeEventListener("focusin", onFocus));
   return {
     moved(by) {
       top += by;
@@ -1540,7 +1568,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Every key the list held when its first or newest ones last changed, and the conversation they were: another conversation is a new
   // `conversation`, or without one, messages that share no key with those. Whether the list has held messages, and how many times
   // it has switched to another conversation since.
-  const [track, setTrack] = useState(() => ({
+  const initialTrack = () => ({
     first: top,
     recent,
     keys: new Set(all.map(keyOf)),
@@ -1555,7 +1583,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // Stryker disable next-line ConditionalExpression,EqualityOperator: the first messages of a list that mounted empty, taken for a switch, reset only what it already holds (the edge, the band, no focus, no jump), and the keyboard effect's first sync clears `switched` before anything reads it.
     held: all.length > 0,
     switches: 0,
-  }));
+  });
+  const [track, setTrack] = useState<ReturnType<typeof initialTrack> & { guardEnabled?: boolean | undefined }>(initialTrack);
   // Messages that share no key with `keys`: another conversation's, or the first ones.
   const strangers = (keys: ReadonlySet<Key | null>) => !all.some((child) => keyOf(child) !== null && keys.has(keyOf(child)));
   const changed = top !== track.first || recent.length !== track.recent.length || recent.some((key, at) => key !== track.recent[at]);
@@ -1632,6 +1661,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       held: track.held || all.length > 0,
       // Stryker disable next-line ArithmeticOperator: only a change of the count runs the layout effect, and a count that goes down by one each switch changes as a count that goes up does; it is never compared with another.
       switches: track.switches + (opening ? 1 : 0),
+      guardEnabled: track.guardEnabled,
     });
   }
   const latest = useRef(all);
@@ -1666,6 +1696,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     wide.current = false;
     // A reveal on its way finds nothing in the conversation before.
     settleRef.current(false);
+    if (reader.current.guard !== undefined) reader.current.guard.top = null;
     reopen.current!();
   }, [track.switches]);
 
@@ -2453,40 +2484,62 @@ export function MessageList(props: MessageListProps): JSX.Element {
     });
   };
   // The keys of children that came into a window already drawn and wait to draw out of view, a chunk a frame (see the band):
-  // how many of them the window draws now, OLDER_CHUNK in the frame it draws them in, else none, and that frame's request.
+  // how many of them the window draws now, OLDER_CHUNK in the task it draws them in, else none, and the pending frame and task.
   const arriving = useRef(new Set<string>());
   // Keys once found out of view this page's task, which the next sync in the same task, drawing rows measured shorter than
   // estimated, must not find in view again: a key found once stays waiting for its frame, so the task commits once, not a
   // growing band each time rows already drawn correct the overscan's reach (ourostack/ouro-ui#3753).
   const everOut = useRef(new Set<string>());
   const budget = useRef(0);
-  const dripping = useRef(0);
+  type Drip = { frame: number; timer?: ReturnType<typeof setTimeout>; after: number; waiting?: boolean };
+  const dripping = useRef<Drip | null>(null);
   // The band the last sync set, until React draws it. A frame that syncs before then reads the DOM without that band's rows,
   // so it would spend another chunk on rows it takes for ordinary ones: it waits for the commit instead.
   const setting = useRef<string | null>(null);
   useLayoutEffect(() => {
-    // Stryker disable next-line ConditionalExpression: a commit of another band also draws the rows the sync stopped waiting for, since a band computed after the sync keeps them, so clearing there draws the same frames.
-    if (band?.id === setting.current) setting.current = null;
+    if (band?.id === setting.current) {
+      setting.current = null;
+      // The window sync later in this commit asks for another frame if rows still wait.
+      if (dripping.current?.waiting) dripping.current = null;
+    }
   }, [band]);
   const drip = () => {
-    // One request a frame: a second would spend a second chunk on rows the first has not committed yet.
-    if (dripping.current !== 0) return;
-    dripping.current = requestAnimationFrame(() => {
-      dripping.current = 0;
-      // The band the last sync set is not drawn yet, and a frame that syncs now would read the DOM without its rows. The commit
-      // that draws it runs the sync that asks for the next frame while rows still wait, so this frame waits.
-      if (setting.current !== null) return;
-      budget.current = OLDER_CHUNK;
-      // Stryker disable next-line BooleanLiteral: measuring here finds the heights the commit before it measured, and changes nothing.
-      windowSync.current!(true);
-      budget.current = 0;
-    });
+    // Keep one request through its frame, task and commit, so a second cannot spend the same chunk.
+    if (dripping.current !== null) return;
+    const pending: Drip = { frame: 0, after: performance.now() };
+    dripping.current = pending;
+    const frame = (time: number) => {
+      // If the previous band has not committed in this frame, its commit will ask for a new frame.
+      if (setting.current !== null) {
+        dripping.current = null;
+        return;
+      }
+      // A late frame callback can have started before the preceding commit.
+      if (time <= pending.after) {
+        pending.frame = requestAnimationFrame(frame);
+        return;
+      }
+      pending.timer = setTimeout(() => {
+        // Another sync may have set a band between this frame and task.
+        if (setting.current !== null) {
+          dripping.current = null;
+          return;
+        }
+        pending.waiting = true;
+        budget.current = OLDER_CHUNK;
+        // Stryker disable next-line BooleanLiteral: measuring here finds the heights the commit before it measured, and changes nothing.
+        windowSync.current!(true);
+        budget.current = 0;
+        if (setting.current === null) dripping.current = null;
+      });
+    };
+    pending.frame = requestAnimationFrame(frame);
   };
   // The reader's own scrolling: when they last gave input, whether a scroll of theirs is going on, and whether they hold the
   // scrollbar. A scroll made by code (find in page, a screen reader, a test tool, the app) is none of these.
   // `code` is whether the last scroll was neither theirs nor the list's own (`ownTop`, where it last put the scroll position).
   // Stryker disable next-line ObjectLiteral: an empty start reads as no input, no scroll going and nothing held, as these do.
-  const reader = useRef({
+  const reader = useRef<{ at: number; going: boolean; held: boolean; code: boolean; guard?: { top: number | null; snapshot: BandSnapshot | null } }>({
     // Stryker disable next-line UnaryOperator: at most the first scroll after the list mounts is taken for the reader's, and its scrollend hands the next to code.
     at: -Infinity,
     // Stryker disable next-line BooleanLiteral: at most the first scroll after the list mounts is taken for the reader's, and its scrollend hands the next to code.
@@ -2801,20 +2854,44 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // The keyboard's marks for the messages that come into the page go in first: a mark is a write, and a read of the layout
     // after the write flushes the styles again. The counts they place by were taken above.
     keyboardMark.current?.();
+    if (track.guardEnabled) {
+      // Input initialized the guard; BeforeBand only snapshots a changed band.
+      const guard = reader.current.guard!;
+      const before = guard.snapshot;
+      guard.snapshot = null;
+      // WebKit can move a reader's scroll position when a band swaps rows for space, without a list or app write.
+      if (before !== null && before.reader === before.top && guard.top === before.reader && ownTop.current === before.own && scroller.scrollTop !== before.top && getComputedStyle(scroller).overflowAnchor !== "auto") {
+        const movedUp = Math.sign(scroller.scrollTop - before.top) === -1;
+        const clamped = movedUp && scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 1;
+        if (!clamped) {
+          scroller.scrollTop = before.top;
+          ownTop.current = scroller.scrollTop;
+        }
+      }
+    }
     windowSync.current(false);
   });
   useLayoutEffect(() => {
     const scroller = scrollerRef.current!;
     const content = contentRef.current!;
     const state = reader.current;
-    const byReader = () => void (state.at = performance.now());
+    const byReader = () => {
+      state.at = performance.now();
+      if (state.guard === undefined) {
+        state.guard = { top: null, snapshot: null };
+        // Mount the snapshot before this reader action can change the band.
+        flushSync(() => setTrack((now) => ({ ...now, guardEnabled: true })));
+      }
+    };
     const press = () => ((state.held = true), byReader());
     const release = () => void (state.held = false);
     const onScroll = () => {
       // Stryker disable next-line EqualityOperator: a scroll exactly at the gap is the reader's or code's alike.
       if (performance.now() - state.at <= READER_GAP) state.going = true;
       // The list's own move (following the end, keeping the reader's place) leaves the last scroll's say.
-      if (scroller.scrollTop !== ownTop.current) state.code = !state.going && !state.held;
+      const moved = scroller.scrollTop !== ownTop.current;
+      if (moved) state.code = !state.going && !state.held;
+      if (state.guard !== undefined) state.guard.top = moved && !state.code ? scroller.scrollTop : null;
       ownTop.current = null;
       // Stryker disable next-line BooleanLiteral: a scroll moves nothing the window measures, so measuring again on it only costs the time.
       windowSync.current!(true);
@@ -2850,8 +2927,15 @@ export function MessageList(props: MessageListProps): JSX.Element {
       windowSync.current!(false);
     });
     slotWatch.current = slots;
-    // Stryker disable next-line all: once the list is gone, nothing reads what these would change; disconnecting frees memory only.
-    return () => (resized.disconnect(), slots.disconnect(), slotWatch.current === slots && (slotWatch.current = null), scroller.removeEventListener("scroll", onScroll), scroller.removeEventListener("scrollend", onScrollEnd), reading.forEach((type) => scroller.removeEventListener(type, byReader)), scroller.removeEventListener("pointerdown", press), doc.removeEventListener("pointerup", release, true), doc.removeEventListener("pointercancel", release, true), cancelAnimationFrame(widening.current?.frame ?? 0), clearTimeout(widening.current?.timer), cancelAnimationFrame(dripping.current));
+    return () => {
+      // Stryker disable next-line all: once the list is gone, nothing reads what these would change; disconnecting frees memory only.
+      void (resized.disconnect(), slots.disconnect(), slotWatch.current === slots && (slotWatch.current = null), scroller.removeEventListener("scroll", onScroll), scroller.removeEventListener("scrollend", onScrollEnd), reading.forEach((type) => scroller.removeEventListener(type, byReader)), scroller.removeEventListener("pointerdown", press), doc.removeEventListener("pointerup", release, true), doc.removeEventListener("pointercancel", release, true), cancelAnimationFrame(widening.current?.frame ?? 0), clearTimeout(widening.current?.timer));
+      const pending = dripping.current;
+      if (pending !== null) {
+        cancelAnimationFrame(pending.frame);
+        clearTimeout(pending.timer);
+      }
+    };
   },
   // Stryker disable next-line ArrayDeclaration: any list that never changes runs it once, as this one does.
   []);
@@ -3406,6 +3490,19 @@ export function MessageList(props: MessageListProps): JSX.Element {
 
   return (
     <div {...rest} data-ouro="message-list" className={cn("relative box-border flex min-h-0 flex-col [--ouro-message-list-bubble:var(--ouro-message-list-bubble-default,var(--background))]", hasFind && findMarks, className)}>
+      {track.guardEnabled && (
+        <BeforeBand
+          read={() => {
+            // Reader input mounts this only after the scroller and its first window sync exist.
+            return windowed && synced.current!.band !== band
+              ? { top: scrollerRef.current!.scrollTop, own: ownTop.current, reader: reader.current.guard!.top }
+              : null;
+          }}
+          take={(snapshot) => {
+            reader.current.guard!.snapshot = snapshot;
+          }}
+        />
+      )}
       {/* Holds the scroller and its focus ring, drawn over it, so content that sticks to an edge never covers the ring. */}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {/* No browser scroll anchoring; the layout effect above keeps the reader's place instead. Positioned, so
