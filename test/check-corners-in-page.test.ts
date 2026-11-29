@@ -2100,11 +2100,12 @@ it("ignores an antialiased pixel on a wrapped native corner but detects a flat s
     <code class="inline" style="background:#111;color:transparent;border-radius:8px;corner-shape:squircle;box-decoration-break:clone">one two three four five six</code>
   </div>`);
   const inline = root.querySelector<HTMLElement>(".inline")!;
-  const fragment = inline.getClientRects()[0]!;
+  let fragment = inline.getClientRects()[0]!;
   expect(inline.getClientRects().length).toBeGreaterThan(1);
   const capture = state.__ouroPaintCapture!;
   let square = false;
   let sampled = false;
+  let sampledAtEdge = false;
   state.__ouroPaintCapture = async (clip) => {
     const canvas = document.createElement("canvas");
     canvas.width = clip.width;
@@ -2122,6 +2123,7 @@ it("ignores an antialiased pixel on a wrapped native corner but detects a flat s
           pen.fillStyle = "#fff";
           pen.fillRect(x, y, square ? 2 : 1, square ? 2 : 1);
           sampled = true;
+          sampledAtEdge ||= clip.x + x === innerWidth - 1;
           return canvas.toDataURL();
         }
       }
@@ -2133,6 +2135,11 @@ it("ignores an antialiased pixel on a wrapped native corner but detects a flat s
     expect(sampled).toBe(true);
     square = true;
     expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("code.inline");
+    square = false;
+    root.style.left = `${innerWidth - 2}px`;
+    fragment = inline.getClientRects()[0]!;
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(sampledAtEdge).toBe(true);
   } finally {
     state.__ouroPaintCapture = capture;
   }
