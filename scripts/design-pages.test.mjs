@@ -56,13 +56,10 @@ test("design-pages: a changed test file beside a component adds no page of its o
   assert.deepEqual(designPages([leaf, "registry/ouro/components/ouro/leaf/leaf.test.tsx"], root).pages, ["leaf"]);
 });
 
-test("design-pages: an import the graph cannot follow, or a component with no docs page, checks every page", () => {
+test("design-pages: an import the graph cannot follow, checks every page", () => {
   assert.equal(designPages([leaf], site({ "site/src/shell.tsx": 'import "./missing.tsx";' })).all, true);
   assert.equal(designPages([leaf], site({ "site/src/shell.tsx": "const m = (n) => import(`./${n}.tsx`);" })).all, true);
   assert.equal(designPages([leaf], site({ "site/src/shell.tsx": 'import.meta.glob("./x/*.tsx");' })).all, true);
-  const root = site();
-  writeFileSync(join(root, "registry/ouro/components/ouro/leaf/component.json"), '{"components":["leaf","nopage"]}');
-  assert.equal(designPages([leaf], root).all, true);
 });
 
 test("design-pages: closure follows imports, import() and a literal glob, and skips comments and the files it is told to", () => {
@@ -103,4 +100,16 @@ test("design-pages: a component only the voyage module imports checks the voyage
   assert.equal(voyagePaths(site({ ...extra, "site/src/paths.ts": paths.replace("PLATFORM_PATHS = [", "PLATFORM_PATHS = [\n") })), null, "a list wrapped onto several lines");
   assert.equal(voyagePaths(root).includes("/"), true);
   assert.equal(voyagePaths(root).includes("/apple/hx/"), true);
+});
+
+test("design-pages: a component named in kebab case has its page at /docs/<stem>/ though its docs file is named by its export", () => {
+  const root = site({
+    "registry/ouro/components/ouro/time-grid/time-grid.tsx": "export const TimeGrid = 1;",
+    "registry/ouro/components/ouro/time-grid/component.json": '{"components":["time-grid"]}',
+    "site/src/docs/demos/time-grid.demo.tsx": 'import "@/registry/ouro/components/ouro/time-grid/time-grid";',
+    "docs/TimeGrid.md": "# TimeGrid",
+  });
+  assert.deepEqual(designPages(["registry/ouro/components/ouro/time-grid/time-grid.tsx"], root).pages, ["time-grid"]);
+  const orphan = site({ "site/src/docs/demos/ghost.demo.tsx": 'import "@/registry/ouro/components/ouro/twin/twin";' });
+  assert.equal(designPages(["registry/ouro/components/ouro/twin/twin.tsx"], orphan).all, true, "a demo stem with no docs file and no component has no page to name");
 });
