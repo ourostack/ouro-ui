@@ -89,6 +89,7 @@ try {
     await page.screenshot({ path: `${output}/journey-keyboard-${theme}-returned.png` });
 
     await page.evaluate(() => window.agentChangeProof.reopen());
+    await pane.getByRole("button", { name: "Close pane" }).waitFor();
     await message.fill("Turn task alerts off");
     await message.press("Enter");
     await setting.and(page.locator('[aria-checked="false"]')).waitFor();
