@@ -2460,7 +2460,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // growing band each time rows already drawn correct the overscan's reach (ourostack/ouro-ui#3753).
   const everOut = useRef(new Set<string>());
   const budget = useRef(0);
-  type Drip = { frame: number; timer?: ReturnType<typeof setTimeout>; after: number; waiting?: boolean; again?: boolean };
+  type Drip = { frame: number; timer?: ReturnType<typeof setTimeout>; after: number; waiting?: boolean };
   const dripping = useRef<Drip | null>(null);
   // The band the last sync set, until React draws it. A frame that syncs before then reads the DOM without that band's rows,
   // so it would spend another chunk on rows it takes for ordinary ones: it waits for the commit instead.
@@ -2468,20 +2468,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
   useLayoutEffect(() => {
     if (band?.id === setting.current) {
       setting.current = null;
-      const pending = dripping.current;
-      if (pending?.waiting) {
-        dripping.current = null;
-        if (pending.again) drip();
-      }
+      // The window sync later in this commit asks for another frame if rows still wait.
+      if (dripping.current?.waiting) dripping.current = null;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- drip reads only refs; this runs when the band commits.
   }, [band]);
   const drip = () => {
     // Keep one request through its frame, task and commit, so a second cannot spend the same chunk.
-    if (dripping.current !== null) {
-      if (dripping.current.waiting) dripping.current.again = true;
-      return;
-    }
+    if (dripping.current !== null) return;
     const pending: Drip = { frame: 0, after: performance.now() };
     dripping.current = pending;
     const frame = (time: number) => {
@@ -2506,10 +2499,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Stryker disable next-line BooleanLiteral: measuring here finds the heights the commit before it measured, and changes nothing.
         windowSync.current!(true);
         budget.current = 0;
-        if (dripping.current === pending && setting.current === null) {
-          dripping.current = null;
-          if (pending.again) drip();
-        }
+        if (setting.current === null) dripping.current = null;
       });
     };
     pending.frame = requestAnimationFrame(frame);
