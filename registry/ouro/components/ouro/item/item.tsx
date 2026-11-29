@@ -431,12 +431,11 @@ export function Item(props: ItemProps): JSX.Element {
         ]
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
-  const hasActions = !!actions;
-  const reveal = revealActions === true && hasActions;
+  const reveal = revealActions === true && Boolean(actions);
   // A chevron shares the trailing column with actions (never fading, always after them), so a
   // chevron-only row still gets the actions' grid column and stacked layout.
   const showChevron = linked && chevron === true;
-  const hasTrailing = hasActions || showChevron;
+  const hasTrailing = Boolean(actions) || showChevron;
   const trailingColumn = hasTrailing ? "actions" : "none";
   const hasMedia = media ? "media" : "none";
   // Media above the text at some width: its own row there, and the stacked layout below
@@ -447,6 +446,19 @@ export function Item(props: ItemProps): JSX.Element {
     if (lifted && mediaAbove !== "always") stackLayouts.push(stacked.media[stackBelow]);
     stackLayouts.push(stacked[lifted ? "none" : hasMedia][lifted && mediaAbove === "sm" ? "sm" : stackBelow]);
   }
+  const actionElement = actions && (
+    <div
+      data-item-actions=""
+      data-slot={showChevron ? "item-actions" : undefined}
+      className={cn(
+        showChevron ? "flex flex-wrap items-center gap-2" : "flex flex-wrap items-center justify-end gap-2",
+        !showChevron && stackLayouts.map((layout) => layout.actions),
+        reveal && revealActionsClass,
+      )}
+    >
+      {actions}
+    </div>
+  );
   return createElement(
     element,
     {
@@ -527,22 +539,11 @@ export function Item(props: ItemProps): JSX.Element {
     </div>,
     showChevron ? (
       <div data-slot="item-trailing" className={cn("flex flex-wrap items-center justify-end gap-2", stackLayouts.map((layout) => layout.actions))}>
-        {actions && (
-          <div data-item-actions="" data-slot="item-actions" className={cn("flex flex-wrap items-center gap-2", reveal && revealActionsClass)}>
-            {actions}
-          </div>
-        )}
+        {actionElement}
         <Chevron />
       </div>
     ) : (
-      actions && (
-        <div
-          data-item-actions=""
-          className={cn("flex flex-wrap items-center justify-end gap-2", stackLayouts.map((layout) => layout.actions), reveal && revealActionsClass)}
-        >
-          {actions}
-        </div>
-      )
+      actionElement
     ),
   );
 }

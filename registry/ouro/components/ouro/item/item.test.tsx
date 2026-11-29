@@ -149,6 +149,7 @@ describe("Item", () => {
       <Item href="#soup" title="Lentil soup" description="Forty minutes" actions={<Button variant="plain" size="sm">Edit</Button>} revealActions chevron />,
     );
     const actions = item.querySelector<HTMLElement>("[data-item-actions]")!;
+    expect(actions.getAttribute("data-slot")).toBe("item-actions");
     const edit = page.getByRole("button", { name: "Edit" });
     // The opacity once its fade has ended.
     const settled = (opacity: string) => expect.poll(() => (actions.getAnimations().length === 0 ? getComputedStyle(actions).opacity : "fading")).toBe(opacity);
@@ -203,7 +204,9 @@ describe("Item", () => {
     const { item } = await render(
       <Item title="Lentil soup" actions={<Button variant="plain" size="sm">Edit</Button>} revealActions />,
     );
-    expect(getComputedStyle(item.querySelector("[data-item-actions]")!).opacity).toBe("0");
+    const actions = item.querySelector("[data-item-actions]")!;
+    expect(actions.hasAttribute("data-slot")).toBe(false);
+    expect(getComputedStyle(actions).opacity).toBe("0");
   });
 
   it("keeps the actions beside the text on a phone by default", async () => {
