@@ -218,6 +218,28 @@ describe("AgentChange", () => {
     }
   });
 
+  it("keeps the default receipt and Dismiss in place while the setting changes", async () => {
+    const view = await render(
+      <AgentChange change={receipt} onDismiss={() => {}}>
+        <AgentChangeTarget name="agent-chat" before={false} after={true}>
+          {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={() => {}} />}
+        </AgentChangeTarget>
+      </AgentChange>,
+    );
+    const dismiss = view.host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!;
+    const place = () => {
+      const { x, y } = dismiss.getBoundingClientRect();
+      return { x, y };
+    };
+    const initial = place();
+    expect(view.host.textContent).toContain(receipt.summary);
+    expect(view.host.textContent).not.toContain("Showing:");
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => view.host.querySelector('[role="switch"]')!.getAttribute("aria-checked")).toBe("true");
+    expect(view.host.textContent).toContain(receipt.summary);
+    expect(place()).toEqual(initial);
+  });
+
   it("shows a replay line until the setting has changed and its highlight has finished", async () => {
     const view = await render(<Pane change={receipt} />);
     const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
