@@ -623,6 +623,23 @@ describe("SnapPiP", () => {
     expect(element.getAttribute("data-corner")).toBe("bottom-right");
   });
 
+  it("starts in the default corner only when the app allows it, and drops a corner name it does not know", async () => {
+    const barred = await render(self({ corners: ["bottom-left", "bottom-right"], defaultCorner: "top-left" }));
+    expect(barred.getAttribute("data-corner")).toBe("bottom-right");
+    await act(async () => root!.unmount());
+    root = undefined;
+    const allowed = await render(self({ corners: ["bottom-left", "bottom-right"], defaultCorner: "bottom-left" }));
+    expect(allowed.getAttribute("data-corner")).toBe("bottom-left");
+    await act(async () => root!.unmount());
+    root = undefined;
+    const unknown = await render(self({ corners: ["middle" as never, "top-left"] }));
+    expect(unknown.getAttribute("data-corner")).toBe("top-left");
+    await act(async () => root!.unmount());
+    root = undefined;
+    const none = await render(self({ corners: ["middle" as never] }));
+    expect(none.getAttribute("data-corner")).toBe("bottom-right");
+  });
+
   it("holds a single allowed corner with no controlled-corner message", async () => {
     const element = await render(self({ corners: ["top-right"], corner: "top-right" }));
     expect(element.getAttribute("data-corner")).toBe("top-right");
