@@ -98,11 +98,16 @@ test("outcomeExit: a refusal's own exit, else the state's name in the tool's tab
 });
 
 test("outcomeText: the summary, the check, the receipt, the person's step and the next steps; a refusal is its error line", () => {
-  assert.equal(outcomeText(sent(), "tool"), "Sent to Design sync.\nChecked: the message is in the tool's copy of Design sync.\nReceipt: a1b2c3d4e5f6\nNext: tool look abc123 --json  (see whether the message is there)");
+  assert.equal(outcomeText(sent(), "tool"), "Sent to Design sync.\nChecked: the message is in the tool's copy of Design sync.\nReceipt: a1b2c3d4e5f6 (seen by everyone in Design sync)\nNext: tool look abc123 --json  (see whether the message is there)");
   const human = outcome({ action: "x", state: "needs-human", summary: "Writes are off.", human: { reason: "Only the person turns writes on.", resume: look } });
   assert.equal(outcomeText(human, "tool"), "Writes are off.\nNeeds the person: Only the person turns writes on. Then: tool look abc123 --json");
   assert.equal(outcomeText(outcome({ action: "x", state: "refused", summary: "No.", error: { ...err, fix: "tool send --why x" } }), "tool"), "tool: send: say why. Fix: tool send --why x.");
   assert.equal(outcomeText(sent({ state: "failed", postcondition: { checked: true, holds: false, how: "not there." } }), "tool").split("\n")[1], "Checked: not there (it does not hold).");
+});
+
+test("outcomeText names who else sees an effect other people see, beside its receipt, and nobody for a private one", () => {
+  assert.match(outcomeText(sent(), "tool"), /\nReceipt: a1b2c3d4e5f6 \(seen by everyone in Design sync\)\n/);
+  assert.match(outcomeText(sent({ effect: "private", audience: { only: true, who: "only you" } }), "tool"), /\nReceipt: a1b2c3d4e5f6\n/);
 });
 
 test("outcomeText says when the effect is not checked yet, and why", () => {
