@@ -1145,7 +1145,7 @@ describe("Composer expanded", () => {
 
   it("leaves a rich composer's editor a multiline textbox with its placeholder without an Autocomplete, and a combobox with neither inside one", async () => {
     const bare = await render(<Composer label="Bare rich" format="rich" placeholder="Say hi" onSend={() => {}} />);
-    await expect.poll(() => bare.host.querySelector("[data-ouro-composer-editor]")).not.toBeNull();
+    await expect.poll(() => bare.host.querySelector("[data-ouro-composer-editor][data-lexical-editor]")).not.toBeNull();
     const plain = bare.host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
     expect(plain.getAttribute("role")).toBe("textbox");
     expect(plain.getAttribute("aria-multiline")).toBe("true");
@@ -1157,7 +1157,7 @@ describe("Composer expanded", () => {
         <Composer label="Wrapped rich" format="rich" placeholder="Say hi" onSend={() => {}} />
       </Autocomplete>,
     );
-    await expect.poll(() => wrapped.host.querySelector("[data-ouro-composer-editor]")).not.toBeNull();
+    await expect.poll(() => wrapped.host.querySelector("[data-ouro-composer-editor][data-lexical-editor]")).not.toBeNull();
     const boxed = wrapped.host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
     expect(boxed.getAttribute("role")).toBe("combobox");
     expect(boxed.hasAttribute("aria-multiline")).toBe(false);
@@ -1170,7 +1170,7 @@ describe("Composer expanded", () => {
         <Composer label="Reply rich" format="rich" onSend={() => {}} />
       </Autocomplete>,
     );
-    const find = () => host.querySelector<HTMLElement>("[data-ouro-composer-editor]");
+    const find = () => host.querySelector<HTMLElement>("[data-ouro-composer-editor][data-lexical-editor]");
     await expect.poll(find).not.toBeNull();
     const box = find()!;
     expect(box.getAttribute("role")).toBe("combobox");
