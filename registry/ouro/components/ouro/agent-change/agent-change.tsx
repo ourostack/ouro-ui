@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref, type RefObject } from "react";
 import { AgentChangeScope, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { completeScrollTarget, scrollNext, scrollTarget, type ScrollQueue } from "@/registry/ouro/lib/ouro/agent-change-queue";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
@@ -60,58 +61,6 @@ interface ReceiptLineProps {
   message: AgentChangeOwnProps["message"];
   onClose: AgentChangeOwnProps["onClose"];
   receiptRef: RefObject<HTMLDivElement | null>;
-}
-
-interface ScrollQueue {
-  token: symbol;
-  receipt: HTMLDivElement;
-  pending: Map<HTMLElement, () => void>;
-  scrolled: Set<HTMLElement>;
-  completed: Set<HTMLElement>;
-  current: HTMLElement | null;
-  reduced: boolean;
-  finish: () => void;
-}
-
-function scrollParent(target: HTMLElement): HTMLElement {
-  for (let node = target.parentElement; node && node !== document.body; node = node.parentElement) {
-    const { overflowY } = getComputedStyle(node);
-    if ((overflowY === "auto" || overflowY === "scroll" || overflowY === "hidden") && node.scrollHeight > node.clientHeight) return node;
-  }
-  return document.documentElement;
-}
-
-function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
-  const scroller = scrollParent(target);
-  const sharesScroller = scroller.contains(queue.receipt);
-  const receiptHeight = sharesScroller ? queue.receipt.offsetHeight : 0;
-  const fits = target.getBoundingClientRect().height + receiptHeight <= scroller.clientHeight;
-  // When both cannot fit, let the line scroll away rather than cover the setting's change.
-  if (sharesScroller && !fits) queue.receipt.style.position = "static";
-  else queue.receipt.style.removeProperty("position");
-  const previous = target.style.scrollMarginBlockStart;
-  const margin = getComputedStyle(target).scrollMarginBlockStart;
-  target.style.scrollMarginBlockStart = `max(${margin}, ${fits ? receiptHeight : 0}px)`;
-  try {
-    target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: queue.reduced ? "instant" : "smooth" });
-  } finally {
-    target.style.scrollMarginBlockStart = previous;
-  }
-}
-
-function scrollNext(queue: ScrollQueue): void {
-  const next = queue.pending.entries().next().value;
-  queue.current = next?.[0] ?? null;
-  if (next === undefined) {
-    queue.finish();
-    return;
-  }
-  const [target, start] = next;
-  if (!queue.scrolled.has(target)) {
-    queue.scrolled.add(target);
-    scrollTarget(queue, target);
-  }
-  start();
 }
 
 function ReceiptLine({ change, token, accepted, showing, onDismiss, onUndo, dismissLabel, undoLabel, showingLabel, message, onClose, receiptRef }: ReceiptLineProps): JSX.Element {
@@ -243,12 +192,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   // Stryker disable next-line ArrayDeclaration: a constant dependency never changes, like [].
   []);
   const completeTarget = useCallback((target: HTMLElement, current: symbol) => {
-    const state = queue.current!;
-    if (state.token !== current || state.current !== target) return;
-    state.pending.delete(target);
-    state.completed.add(target);
-    state.current = null;
-    scrollNext(state);
+    completeScrollTarget(queue.current!, target, current);
   },
   // Stryker disable next-line ArrayDeclaration: a constant dependency never changes, like [].
   []);
