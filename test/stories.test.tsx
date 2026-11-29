@@ -651,6 +651,30 @@ it("checks each revealed action after an earlier focus replaces its toolbar", as
   ]));
 }, storyScanTimeout);
 
+it("reopens a row's actions after an earlier focus hides them", async () => {
+  function Row() {
+    const [hovered, setHovered] = useState(false);
+    const [focused, setFocused] = useState(false);
+    return (
+      <div id="hidden-actions-row" style={{ position: "relative", width: 220, height: 80 }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+        Row
+        {hovered && (
+          <div style={{ position: "absolute", top: 20, left: 0 }}>
+            <button id="hidden-actions-first" onFocus={() => setHovered(false)}>First</button>
+            <button id="hidden-actions-second" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+              {focused ? <span id="hidden-actions-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span> : "Second"}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#hidden-actions-second/), element: expect.stringMatching(/hidden-actions-time/) }),
+  ]));
+}, storyScanTimeout);
+
 it("checks a linked card's new dead zone while its link is hovered", async () => {
   const found = await checkStory(() => (
     <>
