@@ -30,6 +30,10 @@ on:
         description: Run the new scroll and hidden-target cases only
         type: boolean
         default: false
+      screen_reader_only:
+        description: Check the change with VoiceOver and NVDA on hosted runners
+        type: boolean
+        default: false
       static_only:
         description: Run documentation, registry, type, lint and claim checks
         type: boolean
@@ -85,7 +89,7 @@ defaults:
     shell: bash
 jobs:
   screen-diagnostic:
-    if: ${{ !inputs.mutation && !inputs.test_only && !inputs.switch_only && !inputs.forced_debug && !inputs.snap_debug && !inputs.focused && !inputs.static_only && !inputs.live && !inputs.mobile_pr }}
+    if: ${{ !inputs.mutation && !inputs.test_only && !inputs.switch_only && !inputs.forced_debug && !inputs.snap_debug && !inputs.focused && !inputs.screen_reader_only && !inputs.static_only && !inputs.live && !inputs.mobile_pr }}
     continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -142,7 +146,7 @@ jobs:
           path: .tmp/agent-change-probe-logs/
           include-hidden-files: true
   component-tests:
-    if: ${{ !inputs.mutation && !inputs.switch_only && !inputs.forced_debug && !inputs.snap_debug && !inputs.focused && !inputs.static_only && !inputs.live && !inputs.capture_only && !inputs.screen_only && !inputs.mobile_pr }}
+    if: ${{ !inputs.mutation && !inputs.switch_only && !inputs.forced_debug && !inputs.snap_debug && !inputs.focused && !inputs.screen_reader_only && !inputs.static_only && !inputs.live && !inputs.capture_only && !inputs.screen_only && !inputs.mobile_pr }}
     continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -408,6 +412,59 @@ jobs:
           name: agent-change-static-verdict
           path: .tmp/agent-change-verdict/
           include-hidden-files: true
+  screen-reader-proof:
+    if: ${{ inputs.screen_reader_only }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+            project: voiceover
+          - os: windows-2025
+            project: nvda
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      SR_STRICT: "1"
+      PROJECT: ${{ matrix.project }}
+    steps:
+      - name: Require an isolated hosted runner
+        run: test "$RUNNER_ENVIRONMENT" = github-hosted
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps webkit chromium
+      - id: guidepup
+        run: echo "bin=$(node -p 'Object.keys(JSON.parse(require("fs").readFileSync("node_modules/@guidepup/setup/package.json", "utf8")).bin)[0]')" >> "$GITHUB_OUTPUT"
+      - env:
+          GUIDEPUP: ${{ steps.guidepup.outputs.bin }}
+        run: pnpm exec "$GUIDEPUP" setup --ci
+      - env:
+          GUIDEPUP: ${{ steps.guidepup.outputs.bin }}
+        run: pnpm exec "$GUIDEPUP" install
+      - run: pnpm test:sr registry/ouro/e2e/screen-reader/agent-change-proof.sr.spec.ts --project "$PROJECT" 2>&1 | tee "$RUNNER_TEMP/agent-change-sr.log"
+      - name: Record screen-reader verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: echo "Screen reader $PROJECT: $VERDICT" | tee "$RUNNER_TEMP/agent-change-sr-verdict.txt" >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-screen-reader-${{ matrix.project }}
+          path: |
+            ${{ runner.temp }}/agent-change-sr.log
+            ${{ runner.temp }}/agent-change-sr-verdict.txt
+            playwright-report/screen-reader/
+            test-results/screen-reader/
+          if-no-files-found: warn
   mutation-preflight:
     if: ${{ inputs.mutation && !inputs.live && !inputs.mobile_pr }}
     continue-on-error: true
