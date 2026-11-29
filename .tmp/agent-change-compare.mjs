@@ -31,4 +31,4 @@ const raycastSettings = await sharp(".tmp/agent-change-proof/reference-raycast-s
   .png()
   .toBuffer();
 await sideBySide("compare-desktop-raycast", `${output}/docs-desktop-dark-pane.png`, raycastSettings, ["Ouro UI settings pane", "Raycast controls (cropped)"], true);
-await sideBySide("compare-last-journey", ".tmp/agent-change-proof-46247102714/journey-phone-light-open.png", `${output}/journey-phone-light-open.png`, ["Previous capture", "Current capture"]);
+await sideBySide("compare-last-journey", ".tmp/agent-change-capture-46268052765/journey-phone-light-open.png", `${output}/journey-phone-light-open.png`, ["Previous capture", "Current capture"]);
