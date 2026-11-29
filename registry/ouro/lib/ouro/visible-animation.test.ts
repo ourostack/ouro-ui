@@ -166,12 +166,20 @@ describe("visibleAnimation", () => {
     const mutations = vi.spyOn(MutationObserver.prototype, "disconnect");
     const resize = vi.spyOn(ResizeObserver.prototype, "disconnect");
     const unobserve = vi.spyOn(ResizeObserver.prototype, "unobserve");
+    const added = vi.spyOn(document, "addEventListener");
+    const removed = vi.spyOn(document, "removeEventListener");
+    const windowAdded = vi.spyOn(window, "addEventListener");
+    const windowRemoved = vi.spyOn(window, "removeEventListener");
     const [first, second] = render("<svg></svg><svg></svg>");
+    const documentEvents = added.mock.calls.slice();
+    const windowEvents = windowAdded.mock.calls.slice();
     const reads = vi.spyOn(second!, "getBoundingClientRect");
     cleanups.shift()!();
     expect(unobserve).toHaveBeenCalledWith(first);
     expect(mutations).not.toHaveBeenCalled();
     expect(resize).not.toHaveBeenCalled();
+    expect(removed).not.toHaveBeenCalled();
+    expect(windowRemoved).not.toHaveBeenCalled();
     host.style.opacity = "0";
     await frames();
     expect(running(second!)).toBe(false);
@@ -179,6 +187,8 @@ describe("visibleAnimation", () => {
     cleanups.shift()!();
     expect(mutations).toHaveBeenCalledOnce();
     expect(resize).toHaveBeenCalledOnce();
+    for (const args of documentEvents) expect(removed).toHaveBeenCalledWith(...args);
+    for (const args of windowEvents) expect(windowRemoved).toHaveBeenCalledWith(...args);
     reads.mockClear();
     host.style.opacity = "1";
     await frames();
@@ -201,6 +211,14 @@ describe("visibleAnimation", () => {
     const read = vi.spyOn(second!, "getBoundingClientRect");
     await frames();
     expect(read).not.toHaveBeenCalled();
+    second!.parentElement!.dispatchEvent(new TransitionEvent("transitionrun", { propertyName: "opacity", bubbles: true }));
+    await frames();
+    expect(read).toHaveBeenCalled();
+    second!.parentElement!.dispatchEvent(new TransitionEvent("transitioncancel", { propertyName: "opacity", bubbles: true }));
+    await frames();
+    read.mockClear();
+    await frames();
+    expect(read).not.toHaveBeenCalled();
   });
 
   it("keeps sampling the remaining fade when a different fading icon leaves", async () => {
@@ -221,14 +239,14 @@ describe("visibleAnimation", () => {
   });
 
   it("ignores transitions unrelated to an icon's visibility", async () => {
-    const [icon] = render('<div class="other" style="width:20px;height:20px;transition:opacity 160ms,width 160ms"></div><svg></svg>');
+    const [icon] = render('<div class="other"></div><svg></svg>');
     await frames();
     const other = host.querySelector<HTMLElement>(".other")!;
-    other.style.opacity = "0";
-    other.style.width = "40px";
-    expect(other.getAnimations()).toHaveLength(2);
-    await expect.poll(() => other.getAnimations().length).toBe(0);
-    document.dispatchEvent(new TransitionEvent("transitionrun", { propertyName: "opacity" }));
-    expect(running(icon!)).toBe(true);
+    const read = vi.spyOn(icon!, "getBoundingClientRect");
+    for (const [target, propertyName] of [[other, "opacity"], [host, "width"], [document, "opacity"]] as const) {
+      target.dispatchEvent(new TransitionEvent("transitionrun", { propertyName, bubbles: true }));
+      await frames();
+      expect(read).not.toHaveBeenCalled();
+    }
   });
 });
