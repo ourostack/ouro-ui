@@ -39,7 +39,7 @@ it("sends an example request from the composer and keeps focus there during the 
   await expect.element(message).toHaveFocus();
   await expect.element(message).toHaveValue("");
   expect(host.textContent).toContain("Turn task alerts on.");
-  await expect.element(page.getByRole("button", { name: "Dismiss message" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Dismiss" })).toBeVisible();
 });
 
 it("explains an unsupported example request without changing a setting", async () => {
@@ -129,7 +129,7 @@ it("opens and scrolls the AgentChange demo from the example request without movi
   await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
   expect(host.querySelector('[aria-label="Agent settings"]')).not.toBeNull();
   await expect.poll(() => document.activeElement?.getAttribute("role")).toBe("switch");
-  await userEvent.click(page.getByRole("button", { name: "Close" }));
+  await userEvent.click(page.getByRole("button", { name: "Close pane" }));
   expect(host.textContent).toContain("Turn task alerts on");
   expect(host.textContent).toContain("Task alerts are on.");
   await expect.element(message).toHaveFocus();
@@ -206,7 +206,7 @@ it("keeps the request, pane controls, and changed row visible in a short viewpor
   const message = await sendRequest();
   const setting = page.getByRole("switch", { name: "Task alerts" });
   await expect.element(setting).toBeChecked();
-  const dismiss = page.getByRole("button", { name: "Dismiss message" });
+  const dismiss = page.getByRole("button", { name: "Dismiss" });
   await expect.element(dismiss).toBeVisible();
   const highlight = host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
   await expect.poll(() => getComputedStyle(highlight).opacity).toBe("0");
@@ -218,7 +218,7 @@ it("keeps the request, pane controls, and changed row visible in a short viewpor
   for (const element of [
     message.element(),
     page.getByRole("heading", { name: "Agent settings" }).element(),
-    page.getByRole("button", { name: "Close" }).element(),
+    page.getByRole("button", { name: "Close pane" }).element(),
     dismiss.element(),
     setting.element(),
   ]) {

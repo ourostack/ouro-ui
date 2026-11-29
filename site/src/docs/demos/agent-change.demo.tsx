@@ -67,6 +67,7 @@ export default function AgentChangeDemo(): JSX.Element {
         ref={composer}
         label="Message"
         name="message"
+        placeholder="Write a request"
         value={message}
         aria-invalid={error !== null || undefined}
         description={error ? <span role="status">{error}</span> : "Example: ask to turn task alerts on or off."}
@@ -77,9 +78,9 @@ export default function AgentChangeDemo(): JSX.Element {
         <section ref={pane} aria-label="Agent settings" className="grid w-full max-w-md gap-4 rounded-ouro-xl border border-border bg-background p-4">
           <div className="flex items-center justify-between gap-3">
             <Heading level={2}>Agent settings</Heading>
-            <Button variant="plain" size="sm" onClick={close}>Close</Button>
+            <Button variant="plain" size="sm" onClick={close}>Close pane</Button>
           </div>
-          <div role="region" aria-label="Settings options" className={`max-h-[min(16rem,calc(100dvh-20rem))] min-h-32 snap-y snap-mandatory scroll-pt-6 overflow-y-auto border-y border-border pt-2 ${change ? "pb-13" : "pb-9"}`}>
+          <div role="region" aria-label="Settings options" className={`max-h-[min(16rem,calc(100dvh-20rem))] min-h-32 snap-y snap-mandatory scroll-pt-6 overflow-y-auto border-y border-border pt-2 [scrollbar-width:thin] ${change ? "pb-13" : "pb-9"}`}>
             <div className="grid gap-2">
               <div className="snap-start px-3 py-2">
                 <Switch className={settingLayout} label="Activity" description="Show recent activity." defaultChecked />
@@ -94,7 +95,6 @@ export default function AgentChangeDemo(): JSX.Element {
                 className="snap-start gap-1 [&>.sticky]:px-3"
                 change={change?.receipt ?? null}
                 showingLabel={`Turning task alerts ${enabled ? "on" : "off"}`}
-                dismissLabel="Dismiss message"
                 onDismiss={() => setChange(null)}
                 onUndo={() => { if (change !== null) setEnabled(change.before); setChange(null); }}
               >
