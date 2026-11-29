@@ -233,8 +233,9 @@ describe("Composer rich mode", () => {
   ])("round-trips %s unchanged: %s", async (_label, markdown, expected) => {
     const seen: string[] = [];
     const { editor } = await render(rich({ defaultValue: markdown, onValueChange: (value) => void seen.push(value) }));
+    // Focus already puts the caret at the end, outside any mark; a following End hands the caret to the browser, which may leave it at the end of the italic run's text node, where a typed character joins the run.
     await act(() => editor.focus());
-    await userEvent.keyboard("{End}!");
+    await userEvent.keyboard("!");
     await expect.poll(() => seen.at(-1)).toBe(expected);
   });
 
