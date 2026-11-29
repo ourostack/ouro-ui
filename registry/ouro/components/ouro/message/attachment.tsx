@@ -244,7 +244,7 @@ export function Attachment(props: AttachmentProps): JSX.Element {
   const body = (
     <>
       {hasPreview ? (
-        <span aria-hidden="true" data-ouro-attachment-preview="" data-slot="attachment-preview" className="flex size-ouro-14 shrink-0 items-center justify-center overflow-hidden rounded-ouro-md bg-muted">
+        <span aria-hidden="true" data-ouro-attachment-preview="" data-slot="attachment-preview" className="flex size-ouro-14 shrink-0 items-center justify-center overflow-hidden rounded-[max(0px,calc(var(--radius)*var(--ouro-radius-scale,1)_-_var(--spacing)*1.5_-_var(--ouro-attachment-border,0px)))] bg-muted forced-colors:[--ouro-attachment-border:1px]">
           {typeof preview === "string" ? <img src={preview} alt="" data-slot="attachment-preview-image" className="size-full object-cover" /> : preview}
         </span>
       ) : icon === undefined || icon === null || icon === false ? (

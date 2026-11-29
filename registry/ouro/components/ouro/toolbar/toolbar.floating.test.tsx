@@ -105,6 +105,29 @@ afterAll(async () => {
 });
 
 describe("Toolbar floating", () => {
+  it("insets its controls' corners from the glass edge on a phone", async () => {
+    await page.viewport(390, 844);
+    const { toolbar, host } = await render(<Toolbar label="Actions" floating items={[{ type: "toggle", label: "Pin", pressed: true }, { label: "Share" }]} />);
+    const controls = [...toolbar.querySelectorAll<HTMLElement>('[data-ouro-control="toolbar"]')];
+    const radius = (element: HTMLElement) => {
+      const style = getComputedStyle(element);
+      return parseFloat(CSS.supports("corner-shape: squircle") ? style.borderTopLeftRadius : style.getPropertyValue("--sq-tl"));
+    };
+    try {
+      for (const forcedColors of ["none", "active"] as const) {
+        await commands.emulateMedia({ forcedColors });
+        for (const [value, scale] of [["14px", "1"], ["18px", "0.9"]] as const) {
+          host.style.setProperty("--radius", value);
+          host.style.setProperty("--ouro-radius-scale", scale);
+          const inset = controls[0]!.getBoundingClientRect().left - toolbar.getBoundingClientRect().left;
+          for (const control of controls) expect(radius(control)).toBeCloseTo(radius(toolbar) - inset, 1);
+        }
+      }
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
+    }
+  });
+
   it.each(["light", "dark"])("uses item tones for pressed toggles and state-named buttons, in %s", async (theme) => {
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
