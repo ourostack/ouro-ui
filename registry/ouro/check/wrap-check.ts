@@ -125,8 +125,12 @@ function findWrapIssues({ displayPx = 36, tallLines = 5, bigPx = 28, narrowShare
   for (const el of document.querySelectorAll(blocks)) {
     // A block that holds blocks of its own (a list item with paragraphs) is judged through them.
     if (el.querySelector(blocks) || !drawn(el)) continue;
-    const child = el.tagName === "LI" && el.children.length === 1 &&
+    let child = el.tagName === "LI" && el.children.length === 1 &&
       ![...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) ? el.firstElementChild : null;
+    while (child?.children.length === 1 &&
+      ![...child.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())) {
+      child = child.firstElementChild;
+    }
     const columnStyle = child && child.children.length > 1 ? getComputedStyle(child) : null;
     // A list row's title and description are separate blocks, not one paragraph.
     const parts = columnStyle && /flex/.test(columnStyle.display) && /^column/.test(columnStyle.flexDirection)

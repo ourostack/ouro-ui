@@ -114,12 +114,6 @@ export const knownFindings: KnownFinding[] = [
     sometimes: true,
   },
   {
-    story: "NavigationRail/LongLabels",
-    rule: "lone-word",
-    issue: 1955,
-    reason: "The label that is longer than two lines is cut with an ellipsis on purpose, so its hidden lines end on a piece of a word; the story shows exactly that.",
-  },
-  {
     story: "Autocomplete/Open",
     rule: "near-miss",
     issue: 3286,
