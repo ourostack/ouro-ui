@@ -2,7 +2,7 @@ import type { BrowserCommand } from "vitest/node";
 import { movePointer, watchShadowRoots } from "../registry/ouro/check/pointer.ts";
 import { walkStates, type StateDriver, type StatePartition } from "../registry/ouro/check/state-check.ts";
 
-export type StoryStateDriver = Omit<StateDriver, "hover" | "park" | "available"> & Required<Pick<StateDriver, "available">> & { settle: () => Promise<void>; cancelled: () => boolean };
+export type StoryStateDriver = Omit<StateDriver, "hover" | "park" | "available"> & Required<Pick<StateDriver, "available" | "rebaseHover">> & { settle: () => Promise<void>; cancelled: () => boolean };
 
 const offsets = new WeakMap<object, { x: number; y: number }>();
 const walks = new WeakMap<object, { controller: AbortController; done: Promise<void> }>();
@@ -58,6 +58,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
           endFocus: (refresh) => driver.evaluate((value, refreshTargets) => value.endFocus(refreshTargets), refresh),
           beginHover: () => driver.evaluate((value) => value.beginHover()),
           endHover: () => driver.evaluate((value) => value.endHover()),
+          rebaseHover: () => driver.evaluate((value) => value.rebaseHover()),
           point: (ref, visibleOnly) => driver.evaluate((value, args) => value.point(args.ref, args.visibleOnly), { ref, visibleOnly }),
           hover: ({ x, y }) => movePointer(ctx.page, offset.x + x, offset.y + y),
           settle: () => driver.evaluate((value) => value.settle()),
