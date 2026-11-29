@@ -253,7 +253,7 @@ jobs:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
-      - run: pnpm exec vitest run --project site site/src/docs/demos/agent-change.demo.test.tsx --testNamePattern "opens and scrolls"
+      - run: pnpm exec vitest run --project site site/src/docs/demos/agent-change.demo.test.tsx
   static-checks:
     if: ${{ inputs.static_only }}
     runs-on: ubuntu-24.04
