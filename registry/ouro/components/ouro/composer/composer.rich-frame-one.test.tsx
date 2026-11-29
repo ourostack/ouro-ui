@@ -1,11 +1,11 @@
-import { createRef } from "react";
+import { createRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/composer/composer";
-import { forgetRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
+import { forgetRichEditor, preloadRichEditor } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // A file of its own: each box here first draws before Composer's cache holds the rich editor's module, as on a page that
@@ -18,15 +18,27 @@ afterEach(async () => {
   for (const node of nodes.splice(0)) node.remove();
 });
 
-/** Draws a rich Composer in one synchronous commit, before its editor's module can load. */
-function draw(props: Partial<React.ComponentProps<typeof Composer>> = {}) {
+/** Draws a node in one synchronous commit, before a rich Composer's editor module can load. */
+function mount(node: ReactNode, watch?: (host: HTMLElement) => void) {
   const host = document.createElement("div");
   document.body.append(host);
   nodes.push(host);
+  watch?.(host);
   const root = createRoot(host);
   roots.push(root);
-  flushSync(() => root.render(<Composer label="Message" format="rich" onSend={() => {}} {...props} />));
+  flushSync(() => root.render(node));
   return host;
+}
+
+/** Draws a rich Composer in one synchronous commit, before its editor's module can load. */
+function draw(props: Partial<React.ComponentProps<typeof Composer>> = {}) {
+  return mount(<Composer label="Message" format="rich" onSend={() => {}} {...props} />);
+}
+
+/** A rich Composer whose value the app holds, as most apps hold theirs. */
+function Held({ start }: { start: string }) {
+  const [value, setValue] = useState(start);
+  return <Composer label="Message" format="rich" onSend={() => {}} value={value} onValueChange={setValue} />;
 }
 
 const bound = (box: HTMLElement) => box.hasAttribute("data-lexical-editor");
@@ -234,6 +246,65 @@ describe("Composer rich mode, its box before the editor binds", () => {
     expect(box.value).toBe("abZ");
   });
 
+  it("reads and places a caret across a line break the browser draws as an element", () => {
+    const box = boxOf(draw({ defaultValue: "ab" }));
+    box.focus();
+    box.innerHTML = "<p><span>a</span><br><span>b</span></p><p><br></p>";
+    expect(box.value).toBe("a\nb\n");
+    box.setSelectionRange(2, 2);
+    expect(getSelection()!.anchorNode!.textContent).toBe("b");
+    expect(caret(box)).toEqual([2, 2]);
+  });
+
+  it("reads a caret outside it as at its end, as a textarea's with no caret of its own", () => {
+    const box = boxOf(draw({ defaultValue: "ab\ncd" }));
+    getSelection()!.collapse(document.body, 0);
+    expect(caret(box)).toEqual([5, 5]);
+  });
+
+  it("draws its lines as the editor does, a line to a paragraph and a line break in an empty one, with no placeholder over them", () => {
+    const host = draw({ defaultValue: "a\n\nb", placeholder: "Write a message" });
+    expect(boxOf(host).innerHTML).toBe('<p><span data-lexical-text="true">a</span></p><p><br></p><p><span data-lexical-text="true">b</span></p>');
+    expect(host.querySelector("[data-ouro-composer-placeholder]")).toBeNull();
+  });
+
+  it("leaves the page's selection where it is when its text changes while it doesn't have focus", () => {
+    const props = { label: "Message", format: "rich" as const, onSend: () => {}, onValueChange: () => {} };
+    const host = draw({ ...props, value: "ab" });
+    const box = boxOf(host);
+    const elsewhere = document.createElement("p");
+    elsewhere.textContent = "elsewhere";
+    document.body.append(elsewhere);
+    nodes.push(elsewhere);
+    getSelection()!.collapse(elsewhere.firstChild, 3);
+    flushSync(() => box.setRangeText("X", 0, 1));
+    expect(box.value).toBe("Xb");
+    expect([getSelection()!.anchorNode, getSelection()!.anchorOffset]).toEqual([elsewhere.firstChild, 3]);
+    flushSync(() => roots.at(-1)!.render(<Composer {...props} value="cd" />));
+    expect(box.value).toBe("cd");
+    expect([getSelection()!.anchorNode, getSelection()!.anchorOffset]).toEqual([elsewhere.firstChild, 3]);
+  });
+
+  it("keeps the caret where the person types in a value the app holds", () => {
+    const box = boxOf(mount(<Held start="abcd" />));
+    box.focus();
+    box.setSelectionRange(1, 1);
+    flushSync(() => document.execCommand("insertText", false, "X"));
+    expect(box.value).toBe("aXbcd");
+    expect(caret(box)).toEqual([2, 2]);
+  });
+
+  it("takes a format through editorRef as nothing, and the focus back after a press of Send, before the editor binds", () => {
+    const handle = createRef<ComposerEditor>();
+    const host = draw({ defaultValue: "ab", editorRef: handle });
+    const box = boxOf(host);
+    handle.current!.format("bold");
+    expect(box.value).toBe("ab");
+    flushSync(() => host.querySelector<HTMLButtonElement>('[data-ouro-part="send"]')!.click());
+    expect(document.activeElement).toBe(box);
+    expect([box.value, ...caret(box)]).toEqual(["", 0, 0]);
+  });
+
   it("takes a paste as plain text", () => {
     const box = boxOf(draw({ defaultValue: "ab" }));
     box.focus();
@@ -241,12 +312,15 @@ describe("Composer rich mode, its box before the editor binds", () => {
     const data = new DataTransfer();
     data.setData("text/plain", "X");
     data.setData("text/html", "<b>X</b>");
-    flushSync(() => box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })));
+    const paste = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+    flushSync(() => box.dispatchEvent(paste));
+    // A paste whose default is prevented is one the browser doesn't also put in.
+    expect(paste.defaultPrevented).toBe(true);
     expect(box.value).toBe("aXb");
     expect(box.querySelector("b")).toBeNull();
   });
 
-  it("sends on Enter, and the key goes no further", () => {
+  it("sends on Enter, and the key goes no further, while other keys and a press go on", () => {
     const sent: string[] = [];
     const host = draw({ defaultValue: "hi", onSend: (text) => void sent.push(text) });
     const box = boxOf(host);
@@ -254,22 +328,80 @@ describe("Composer rich mode, its box before the editor binds", () => {
     const listen = (event: KeyboardEvent) => void passed.push(event.key);
     host.addEventListener("keydown", listen);
     box.focus();
+    box.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     flushSync(() => box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    flushSync(() => box.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true, cancelable: true })));
     host.removeEventListener("keydown", listen);
     expect(sent).toEqual(["hi"]);
-    expect(passed).toEqual([]);
+    expect(passed).toEqual(["a"]);
   });
 });
 
 describe("Composer rich mode, once its editor has bound", () => {
   it("reports the editor's Markdown, never the box's plain words", async () => {
     const seen: string[] = [];
-    const host = draw({ defaultValue: "a **b**", onValueChange: (value) => void seen.push(value) });
+    const host = draw({ defaultValue: "**a** b", onValueChange: (value) => void seen.push(value) });
     const box = host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
     await expect.poll(() => bound(box)).toBe(true);
     box.focus();
     await userEvent.keyboard("{End}c");
-    await expect.poll(() => seen.at(-1)).toBe("a **b**c");
+    await expect.poll(() => seen.at(-1)).toBe("**a** bc");
     expect(seen.filter((value) => !value.includes("**"))).toEqual([]);
+  });
+
+  it("leaves a value the app sets to the editor, which draws its formatting, and never its Markdown marks as words", async () => {
+    const props = { label: "Message", format: "rich" as const, onSend: () => {}, onValueChange: () => {} };
+    const host = draw({ ...props, value: "ab" });
+    const box = host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    await expect.poll(() => bound(box)).toBe(true);
+    const drawn: string[] = [];
+    const observer = new MutationObserver((records) => records.forEach((record) => record.addedNodes.forEach((node) => void drawn.push(node.textContent ?? ""))));
+    observer.observe(box, { childList: true, subtree: true });
+    try {
+      await act(async () => roots.at(-1)!.render(<Composer {...props} value="**x** y" />));
+      await expect.poll(() => box.querySelector("strong")?.textContent).toBe("x");
+      expect(box.textContent).toBe("x y");
+      drawn.push(...observer.takeRecords().flatMap((record) => [...record.addedNodes].map((node) => node.textContent ?? "")));
+      expect(drawn.filter((text) => text.includes("*"))).toEqual([]);
+    } finally {
+      observer.disconnect();
+    }
+  });
+
+  it("carries the editor's own inline styles from its first frame, so binding changes none of them", async () => {
+    const box = draw({ defaultValue: "ab" }).querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    const first = box.style.cssText;
+    expect([box.style.whiteSpace, box.style.wordBreak]).toEqual(["pre-wrap", "break-word"]);
+    await expect.poll(() => bound(box)).toBe(true);
+    expect(box.style.cssText).toBe(first);
+  });
+
+  it("points at its marks' description once the editor binds, and follows the marks as they change", async () => {
+    const props = { label: "Message", format: "rich" as const, onSend: () => {}, defaultValue: "a b" };
+    const host = draw({ ...props, highlights: [{ start: 2, end: 3, label: "Suggested" }] });
+    const box = host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    expect(box.getAttribute("aria-describedby")).toBeNull();
+    await expect.poll(() => document.getElementById(box.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Suggested: “b”.");
+    await act(async () => roots.at(-1)!.render(<Composer {...props} highlights={[]} />));
+    await expect.poll(() => box.getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("points at its marks' description from the first frame when the editor has loaded already, so the editor's report changes nothing", async () => {
+    await preloadRichEditor();
+    const changes: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => void changes.push(...records));
+    const watch = (host: HTMLElement) => observer.observe(host, { subtree: true, attributes: true, attributeFilter: ["aria-describedby"] });
+    try {
+      const marked = mount(<Composer label="Message" format="rich" onSend={() => {}} defaultValue="a b" highlights={[{ start: 2, end: 3, label: "Suggested" }]} />, watch);
+      const plain = mount(<Composer label="Message" format="rich" onSend={() => {}} defaultValue="a b" />, watch);
+      const [box, other] = [marked, plain].map((host) => host.querySelector<HTMLElement>("[data-ouro-composer-editor][data-lexical-editor]")!);
+      expect(document.getElementById(box!.getAttribute("aria-describedby")!)?.textContent).toBe("Suggested: “b”.");
+      expect(other!.getAttribute("aria-describedby")).toBeNull();
+      await act(async () => {});
+      changes.push(...observer.takeRecords());
+      expect(changes).toEqual([]);
+    } finally {
+      observer.disconnect();
+    }
   });
 });

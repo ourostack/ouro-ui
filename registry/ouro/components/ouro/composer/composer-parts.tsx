@@ -819,6 +819,7 @@ function RichEditor({ value, onValueChange, disabled, readOnly, onKeyDown, enter
   // ⌘⇧V was pressed, so the paste that follows takes the clipboard's text alone.
   const plainPaste = useRef(false);
   const showEmpty = useRef(onEmptyChange);
+  // Stryker disable next-line BlockStatement: the box passes its state setter, which React keeps the same from render to render.
   useEffect(() => {
     showEmpty.current = onEmptyChange;
   });
@@ -1016,7 +1017,7 @@ function RichEditor({ value, onValueChange, disabled, readOnly, onKeyDown, enter
     );
     if (focused) {
       const [from, to] = [textOffsetOf(editor, copy(), before.start), textOffsetOf(editor, copy(), before.end)];
-      // Stryker disable next-line ObjectLiteral: a selection that waits a microtask is in place before the person's next key or a test's next read.
+      // Stryker disable next-line ObjectLiteral,BooleanLiteral: a selection that waits a microtask is in place before the person's next key or a test's next read.
       editor.update(() => $selectText(from, to), { discrete: true });
     }
     // Words typed in the box before the editor bound, which the box has reported already unless the app's value is behind.
@@ -1096,6 +1097,7 @@ function RichEditor({ value, onValueChange, disabled, readOnly, onKeyDown, enter
   useEffect(() => {
     keysRef.current = {
       // A press places the caret where it lands, after the focus that would put it at the end.
+      // Stryker disable next-line BlockStatement: a press places its own caret after focus, so the flag only spares the end-of-text one.
       pointerDown: () => {
         // Stryker disable next-line BooleanLiteral: a press places its own caret after focus, so the flag only spares the end-of-text one.
         pressed.current = true;

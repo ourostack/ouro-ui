@@ -555,7 +555,7 @@ function readBox(root: Node, stop: Node | null = null, stopAt = 0): { text: stri
     node.childNodes.forEach((child, i) => {
       if (top && i > 0) text += "\n";
       if (node === stop && i === stopAt && at < 0) at = text.length;
-      if (child === stop && child instanceof Text && at < 0) at = text.length + stopAt;
+      if (child === stop && child instanceof Text) at = text.length + stopAt;
       if (child instanceof Text) text += child.data;
       else if (child.nodeName === "BR") text += child.nextSibling ? "\n" : "";
       else visit(child, false);
@@ -572,6 +572,7 @@ function boxPoint(root: Node, offset: number): [Node, number] {
   let text = "";
   const visit = (node: Node) => {
     if (node instanceof Text) {
+      // Stryker disable next-line EqualityOperator: the end of one run and the start of the next, or a line's start and its first run's, are one caret in a box of plain runs.
       if (text.length <= offset) point = [node, Math.min(offset - text.length, node.data.length)];
       text += node.data;
     } else if (node.nodeName === "BR") text += node.nextSibling ? "\n" : "";
@@ -655,6 +656,7 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
     getSelection()!.addRange(range);
   };
   const focusEnd = () => {
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral: a headless browser has nothing to scroll here, so a test cannot tell preventScroll from its absence; a long page stays where it was.
     rootRef.current!.focus({ preventScroll: true });
     const end = readBox(rootRef.current!).text.length;
     select(end, end);
@@ -686,15 +688,17 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
     drawBox(root, value);
     const from = focusFrom.current;
     if (from) {
+      // Stryker disable next-line ObjectLiteral,BooleanLiteral: a headless browser has nothing to scroll here, so a test cannot tell preventScroll from its absence; a long page stays where it was.
       root.focus({ preventScroll: true });
       select(from.start, from.end);
     } else if (autoFocus) focusEnd();
     // The box is drawn and focused once, at mount, as the editor binds to it once.
+    // Stryker disable next-line ArrayDeclaration: any list that never changes runs the effect once, as an empty one does.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // A value the app sets, such as a draft read or the empty one after a send, replaces what the box holds, until the editor
   // takes that over.
   useLayoutEffect(() => {
-    if (keysRef.current || value === held.current) return;
+    if (keysRef.current) return;
     held.current = value;
     const root = rootRef.current!;
     if (readBox(root).text === value) return;
@@ -728,8 +732,9 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
           rootRef.current = element;
           return attachRef(controlRef, element);
         }}
+        // Once the editor binds, its own listener takes each input event and stops it before it reaches this one.
         onInput={(event) => {
-          if (!keysRef.current) typed();
+          typed();
           onInput?.(event);
         }}
         onSelect={onSelect}
@@ -761,6 +766,7 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
         // Lines are read from the font, so the box grows from `rows` to `maxRows` as the textarea does. The rest is what the
         // editor sets on the box it binds to, there from the first frame so its lines wrap the same before and after.
         style={{ minHeight: `${rows}lh`, maxHeight: `${maxRows}lh`, userSelect: "text", whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+        // Stryker disable next-line ArrowFunction: a press places its own caret after focus, so the editor's flag only spares the end-of-text one.
         onPointerDownCapture={() => keysRef.current?.pointerDown()}
         // The capture phase is before the editor's own listener, so a key the composer takes never reaches it. Until the
         // editor binds, a mark's key does nothing, rather than the browser's own bold or italic.
@@ -983,6 +989,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       plainFocus.current = element && document.activeElement === element ? { start: element.selectionStart, end: element.selectionEnd } : null;
       textareaRef.current = null;
     };
+    // Stryker disable next-line ArrayDeclaration: any list that never changes keeps the callback, as an empty one does.
   }, []);
   const setRef = useMergedRef(ref, ownTextarea);
   const richRef = useRef<RichEditorHandle | null>(null);
