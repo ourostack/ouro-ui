@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 
 // Ouro check's theme rules, focus-ring, dark-miss and hero-dark-art, in a real browser: for each a page that fails it and the near
@@ -28,6 +28,24 @@ const of = (rule: string, options?: Parameters<typeof findThemeIssues>[0]) => fi
 const reset = "<style>.t :focus-visible { outline: none; }</style>";
 
 describe("findThemeIssues: focus-ring", () => {
+  it("stops reading descendants once the focused control already has a visible change", () => {
+    const page = render(`
+      <style>#quick-focus { outline: none } #quick-focus:focus-visible { outline: 2px solid blue }</style>
+      <button id="quick-focus" data-ouro-check-ref="quick"><span id="quick-child">Action</span></button>
+    `);
+    const button = page.querySelector<HTMLButtonElement>("#quick-focus")!;
+    const child = page.querySelector<HTMLElement>("#quick-child")!;
+    findThemeIssues({ focusRef: "quick", captureFocus: true });
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const reads = vi.spyOn(window, "getComputedStyle");
+    try {
+      expect(findThemeIssues({ focusRef: "quick" }).filter((issue) => issue.rule === "focus-ring")).toEqual([]);
+      expect(reads.mock.calls.some(([element]) => element === child)).toBe(false);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
   it("judges a control Ouro marked as pressed-focused as a keyboard user sees it (#2524)", () => {
     // Ouro's last-input tracker marks focus that lands after a press, and the elements around it; this stands in for it.
     const press = (event: FocusEvent) => {
