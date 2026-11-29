@@ -734,6 +734,29 @@ describe("TimeGrid", () => {
       expect(gap).toBeGreaterThanOrEqual(minimum - 0.02);
     });
 
+    it.each([
+      { part: "stack", width: 130 },
+      { part: "more", width: 260 },
+    ])("keeps a short folded $part inside its time, including in forced colours", async ({ part, width }) => {
+      const short = crowd(5).map((event) => ({ ...event, start: at(12, "23:59"), end: at(13, "00:00") }));
+      const { grid } = await render({ view: "day", hourHeight: 3, events: short }, (content) => <div style={{ width }}>{content}</div>);
+      const folded = () => grid.querySelector<HTMLElement>(`[data-ouro-part="${part}"]`);
+      await expect.poll(folded).not.toBeNull();
+      try {
+        await commands.emulateMedia({ forcedColors: "active" });
+        for (const spacing of [4, 8]) {
+          grid.style.setProperty("--spacing", `${spacing}px`);
+          const button = folded()!.getBoundingClientRect();
+          const place = folded()!.closest("li")!.getBoundingClientRect();
+          expect(place.height).toBeGreaterThan(0);
+          expect(button.height).toBeGreaterThan(0);
+          expect(button.bottom).toBeLessThanOrEqual(place.bottom + 0.1);
+        }
+      } finally {
+        await commands.emulateMedia({ forcedColors: "none" });
+      }
+    });
+
     it("shows the first events and folds the rest into a +N chip that lists them, in a day about 12 rem wide", async () => {
       const onEventSelect = vi.fn();
       await render({ view: "day", events: crowd(5), onEventSelect }, (grid) => <div style={{ width: "260px" }}>{grid}</div>);
@@ -1785,6 +1808,25 @@ describe("TimeGrid", () => {
       expect(grid.querySelector("[data-ouro-time-grid-cursor-day]")).toBeNull();
     });
 
+    it("marks only the occupied day and gives other days their full slot width", async () => {
+      const event = { id: "busy", title: "Architecture forum", start: at(12, "10:00"), end: at(12, "11:00") };
+      const { grid } = await open({ view: "week", events: [event] });
+      const header = grid.querySelector<HTMLElement>("[data-ouro-time-grid-head]")!;
+      const marked = () => [...header.querySelectorAll<HTMLElement>("[data-ouro-time-grid-cursor-day]")];
+      const slot = () => grid.querySelector<HTMLElement>("[data-ouro-time-grid-cursor]")!;
+      const inset = () => parseFloat(getComputedStyle(slot()).insetInlineStart);
+      expect(marked()).toHaveLength(1);
+      expect(marked()[0]!.textContent).toContain("12");
+      const todayInset = inset();
+      const days = [...header.children].slice(1, 8);
+      expect(days.filter((day) => getComputedStyle(day.querySelector(".rounded-full")!).outlineStyle === "solid")).toEqual(marked());
+      await userEvent.keyboard("{ArrowLeft}");
+      expect(marked()).toEqual([]);
+      expect(header.querySelector('[data-slot="time-grid-slot-text"]')).toBeNull();
+      expect(slot().querySelector('[data-slot="time-grid-slot-text"]')?.textContent).toContain("10:30");
+      expect(inset()).toBeLessThan(todayInset);
+    });
+
     it("scrolls a slot clear of the sticky day header", async () => {
       const { grid } = await open();
       const cursor = grid.querySelector<HTMLElement>("[data-ouro-time-grid-cursor]")!;
@@ -2243,6 +2285,15 @@ describe("TimeGrid", () => {
         }
       }
     }
+  });
+
+  it.each(["free", "unanswered"] as const)("keeps %s all-day outlines and background bars at their intended weight", async (status) => {
+    const allDay: TimeGridEvent = { id: "all-day", title: "All day", start: "2026-03-12", status };
+    const background: TimeGridEvent = { id: "background", title: "Background", start: at(12, "09:00"), end: at(12, "10:00"), status };
+    await render({ view: "week", events: [allDay], backgroundEvents: [background] });
+    expect(getComputedStyle(titled("All day")).borderTopWidth).toBe("1px");
+    const bar = events().find((element) => element.hasAttribute("data-background"))!;
+    expect(getComputedStyle(bar).borderTopWidth).toBe("0px");
   });
 
   it.each(["ltr", "rtl"] as const)("keeps the now label a spacing step clear of the dot in %s", async (direction) => {
