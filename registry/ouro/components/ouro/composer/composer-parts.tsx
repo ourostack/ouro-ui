@@ -254,10 +254,6 @@ class EmojiNode extends DecoratorNode<null> {
   override getTextContent(): string {
     return this.__token;
   }
-  // Stryker disable next-line BlockStatement: a decorator must answer, and nothing reads the answer of one drawn by createDOM
-  override decorate(): null {
-    return null;
-  }
 }
 
 // Stryker disable next-line MethodExpression: a token starts and ends with a colon, and a character with neither, so endsWith tells them apart as startsWith does
@@ -338,9 +334,6 @@ class PictureNode extends DecoratorNode<null> {
   override getTextContent(): string {
     return "";
   }
-  override decorate(): null {
-    return null;
-  }
 }
 
 // A picture's alt text keeps the brackets out of it, which would end the Markdown early.
@@ -407,10 +400,6 @@ class MentionNode extends DecoratorNode<null> {
   }
   override getTextContent(): string {
     return `@${this.__name}`;
-  }
-  // Stryker disable next-line BlockStatement: a decorator must answer, and nothing reads the answer of one drawn by createDOM
-  override decorate(): null {
-    return null;
   }
 }
 

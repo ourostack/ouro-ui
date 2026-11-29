@@ -173,7 +173,7 @@ describe("Composer pictures", () => {
   });
 
   it("keeps a picture through a saved editor state, redraws it only when its address or description changes, and gives React nothing to draw", async () => {
-    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} value="a ![alt one](https://example.com/a.png) b" onValueChange={() => {}} />);
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} value="a ![alt one](https://example.com/a.png) @[Ada](u1) :smile: b" onValueChange={() => {}} />);
     const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
     const lexical = (editor as unknown as { __lexicalEditor: LexicalEditor }).__lexicalEditor;
     const frame = () => editor.querySelector("[data-ouro-picture]")!;
