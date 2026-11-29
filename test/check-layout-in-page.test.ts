@@ -306,7 +306,10 @@ describe("findLayoutIssues: near-miss", () => {
         ${box("front-a", 74, 20, 60, 30)}${box("front-b", 138, 20, 60, 30)}
       </div>`);
     expect(found()).toEqual([["div#back-a and div#back-b", "4px"], ["div#front-a and div#front-b", "4px"]]);
-    host.querySelector('[role="dialog"]')!.removeAttribute("aria-modal");
+    const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!;
+    dialog.removeAttribute("aria-modal");
+    expect(found()).toEqual([["div#back-a and div#back-b", "4px"], ["div#front-a and div#front-b", "4px"]]);
+    dialog.style.backgroundColor = "rgba(0, 0, 0, 0.4)";
     expect(found()).toContainEqual(["div#behind and div#front-a", "4px"]);
   });
 
@@ -394,6 +397,22 @@ describe("findLayoutIssues: near-miss", () => {
     expect(found()).toEqual([]);
     tab.style.background = "#cde";
     expect(found()).toEqual([['div#bar "Tab" and a#tab "Tab"', "4px"]]);
+  });
+
+  it("does not treat an already focused container's outer ring as its inner edge", () => {
+    render(`
+      <style>#focused-frame { outline:none } #focused-frame:focus-visible { outline:2px solid blue; outline-offset:2px }</style>
+      <article id="focused-frame" tabindex="0" style="position:fixed;left:10px;top:10px;width:200px;height:60px">
+        <div id="focused-content" tabindex="0" style="position:absolute;left:20px;top:5px;width:80px;height:20px;background:#cde"></div>
+      </article>`);
+    const frame = host.querySelector<HTMLElement>("#focused-frame")!;
+    const target = markStateTargets().find(({ element }) => element.includes("#focused-content"))!;
+    frame.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(found()).toEqual([]);
+    frame.style.outline = "2px solid blue";
+    host.querySelector<HTMLElement>("#focused-content")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(found()).toEqual([["article#focused-frame and div#focused-content", "5px"]]);
   });
 
   it("reads the minimum from the page's --ouro-gap-min, and the option's value where the page has none", () => {

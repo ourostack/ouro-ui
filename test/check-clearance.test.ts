@@ -1159,6 +1159,21 @@ i</span>
     ]));
   });
 
+  it("recognizes a whole label wrapped below a one-line flex clip, but not a partially cut label", () => {
+    const page = render(`
+      <div id="wrap-clip" style="display:flex;flex-wrap:wrap;width:32px;height:20px;overflow:hidden;font:12px/20px monospace">
+        <span style="width:0;height:20px"></span><span id="wrapped-label" style="white-space:nowrap">10:45 am</span>
+      </div>`);
+    const label = page.querySelector<HTMLElement>("#wrapped-label")!;
+    const clips = () => clearance().filter(({ element }) => /wrapped-label/.test(element));
+    expect(clips()).toEqual([]);
+    label.style.transform = "translateY(-10px)";
+    expect(clips()).toEqual(expect.arrayContaining([expect.objectContaining({ detail: expect.stringMatching(/clipped/) })]));
+    label.style.transform = "";
+    page.querySelector<HTMLElement>("#wrap-clip")!.style.flexWrap = "nowrap";
+    expect(clips()).toEqual(expect.arrayContaining([expect.objectContaining({ detail: expect.stringMatching(/clipped/) })]));
+  });
+
   it("does not report text clipped away for screen readers", () => {
     render('<h1 id="screen-reader-heading" style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0">Story</h1>');
     expect(clearance().filter((issue) => /screen-reader-heading/.test(issue.element))).toEqual([]);

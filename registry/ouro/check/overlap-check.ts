@@ -874,6 +874,23 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   const positions: number[] = [];
   if (currentOnly) positions.push(scrollY);
   else for (let y = 0; y < total && positions.length < maxSteps; y += step) positions.push(y);
+  const wrappedAway = (item: Item) => {
+    for (let child: Element | null = item.el; child?.parentElement && child.parentElement !== document.body; child = child.parentElement) {
+      const parent = child.parentElement;
+      const style = getComputedStyle(parent);
+      if (style.display !== "flex" || style.flexDirection !== "row" || style.flexWrap !== "wrap" ||
+        !/^(hidden|clip)$/.test(style.overflowY) || parent.children.length !== 2 || parent.lastElementChild !== child) continue;
+      const first = parent.firstElementChild!;
+      const firstBox = first.getBoundingClientRect();
+      const clip = parent.getBoundingClientRect();
+      const line = child.getBoundingClientRect();
+      if (!first.textContent?.trim() && firstBox.width <= 0.5 && Math.abs(firstBox.height - clip.height) <= 1 &&
+        firstBox.top >= clip.top - 0.5 && firstBox.bottom <= clip.bottom + 0.5 &&
+        getComputedStyle(child).whiteSpace === "nowrap" && line.width > clip.width &&
+        line.height <= clip.height + 1 && line.top >= clip.bottom - 0.5 && item.raw.top >= clip.bottom - 0.5) return true;
+    }
+    return false;
+  };
   const original = scrollY;
   for (const y of positions) {
     if (!currentOnly) window.scrollTo({ top: y, behavior: "instant" });
@@ -916,8 +933,9 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         const down = /auto|scroll/.test(style.overflowY) && item.block.scrollHeight > item.block.clientHeight ? 0 : Math.max(box.top - ink.top, ink.bottom - box.bottom);
         const spill = Math.max(across, down);
         const clipped = Math.max(clippedX, clippedY);
-        if (!intentional && !allowedClip && clipped > 1) addClearance(item.el, null, "clip", `text is clipped by ${Math.round(clipped * 10) / 10}px; increase its clipping box or fit the text`);
-        else if (!intentional && ink.right > ink.left && ink.bottom > ink.top && spill > 1) addClearance(item.el, null, "spill", `text paints ${Math.round(spill * 10) / 10}px outside its box; increase the box or fit the text`);
+        if (!intentional && !allowedClip && clipped > 1) {
+          if (!wrappedAway(item)) addClearance(item.el, null, "clip", `text is clipped by ${Math.round(clipped * 10) / 10}px; increase its clipping box or fit the text`);
+        } else if (!intentional && ink.right > ink.left && ink.bottom > ink.top && spill > 1) addClearance(item.el, null, "spill", `text paints ${Math.round(spill * 10) / 10}px outside its box; increase the box or fit the text`);
       }
       const groups = '[role=tablist], [data-ouro="toggle-group"], [data-ouro="button-group"], [data-ouro="segmented-control"], [data-ouro="tabs"], [data-ouro="pagination"], [data-ouro="otp-field"], [data-ouro="avatar-group"], [data-ouro="avatar"][data-shape="group"]';
       if (!focusOnly) for (const [a, b] of nearbyPairs(items, minimum)) {

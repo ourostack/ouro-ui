@@ -45,8 +45,8 @@ import type { FocusRingBaseline } from "./theme-check.ts";
 //                      scrolls, since that gap is the scroll position's, not the design's. When the floating surface
 //                      actually overlaps the scrollport, it is a separate layer on the other axis too: scrolling can
 //                      bring any row beside it. Two that both scroll, or both float, are still judged.
-//                      Modal contents and the page behind their backdrop, and a tooltip and its trigger, are separate
-//                      visual planes, not neighbors; gaps within each plane are still judged.
+//                      Modal contents and the page behind their backdrop, floating opaque dialogs and popups, and a tooltip
+//                      and its trigger are separate visual planes, not neighbors; gaps within each plane are still judged.
 //
 // An element opts out of a rule with data-ouro-allow="<rule ids>" and a reason in data-ouro-allow-why, as the other rules
 // do. `element` names the element by its words, the same at every size; `detail` has this size's numbers.
@@ -221,7 +221,8 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     const outline = `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor} ${s.outlineOffset}`;
     const focusOutline = baseline && (baseline[0] === "none" || baseline[0] === "hidden") && baseline[0] !== outline;
     const outlined = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && !clear(s.outlineColor) &&
-      !focusOutline && !(parseFloat(s.outlineOffset) >= 0 && !baseline && innerEdge && el.matches(":focus-within"));
+      !focusOutline && !(parseFloat(s.outlineOffset) >= 0 && innerEdge &&
+        (el.matches(":focus-visible") || (!baseline && el.matches(":focus-within"))));
     const ring = /0px 0px 0px [1-9]/;
     const ringed = ring.test(s.boxShadow.replace(/[^,]*inset[^,]*/g, "")) && (!baseline || ring.test(baseline[1] ?? ""));
     return filled || (partial && s.backgroundImage !== "none") || framed || outlined || ringed;
@@ -322,19 +323,16 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     return null;
   };
   const planes = new Map(surfaces.map((el) => {
-    const base = el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal, [role=tooltip], [data-ouro=tooltip]');
+    let base = el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal, [role=tooltip], [data-ouro=tooltip]');
     const popup = el.closest('[role=menu], [role=listbox], [popover], [data-popover]');
-    return [el, popup && (!base || base.contains(popup)) ? floatingPopup(popup) ?? base : base] as const;
-  }));
-  const clearancePlanes = clearance ? new Map(surfaces.map((el) => {
-    const base = planes.get(el);
+    if (popup && (!base || base.contains(popup))) base = floatingPopup(popup) ?? base;
     const dialog = el.closest('[role=dialog], [role=alertdialog], dialog[open]');
     if (!dialog || (base && dialog.contains(base))) return [el, base] as const;
     const style = getComputedStyle(dialog);
     const [, , , alpha = "1"] = style.backgroundColor.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
     const floating = /^(absolute|fixed)$/.test(style.position) && !clear(style.backgroundColor) && Number(alpha) >= 0.9;
     return [el, floating ? dialog : base] as const;
-  })) : planes;
+  }));
   const clips = new Map(surfaces.map((el) => [el, clippingBoxes(el)]));
   const hidden = new Map(surfaces.map((el) => {
     const r = rects.get(el)!;
@@ -587,7 +585,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
         const ra = rects.get(a)!;
         const rb = rects.get(b)!;
         if (ra.right + clearanceMin <= rb.left || rb.right + clearanceMin <= ra.left || ra.bottom + clearanceMin <= rb.top || rb.bottom + clearanceMin <= ra.top) continue;
-        if (optedOut(b, "clearance") || clearancePlanes.get(a) !== clearancePlanes.get(b) || a.contains(b) || b.contains(a) || sameJoinedGroup(a, b) ||
+        if (optedOut(b, "clearance") || planes.get(a) !== planes.get(b) || a.contains(b) || b.contains(a) || sameJoinedGroup(a, b) ||
           adjoiningShell(a, b) || adjoiningShell(b, a) || joinedSidebar(a, b) ||
           tableRowEdge(a, b) || tableRowEdge(b, a) || collapsedCellBorders(a, b) || hiddenFrom(a, b) || hiddenFrom(b, a)) continue;
         let gap = Infinity;
