@@ -145,7 +145,7 @@ export function NavLink({ page, current, size = "md", label, hint = true, mark =
       aria-describedby={described ? id : undefined}
       // Choosing the page you are on closes the menu and leaves the page where it is; with a modifier key it opens anew.
       onClick={here ? (event) => !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) && event.preventDefault() : undefined} aria-label={label ? (page.hint ?? page.label) : undefined} className={cn(row, "py-1.5 pointer-fine:py-1")}>
-      <span className="grid min-w-0 flex-1 gap-0.5 text-pretty lg:whitespace-nowrap">
+      <span className="grid min-w-0 flex-1 gap-0.5 text-balance lg:whitespace-nowrap">
         <span
           className={cn(
             "text-foreground",

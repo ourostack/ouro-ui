@@ -4,7 +4,7 @@
 //
 // Writes `pages=<comma-separated page globs>` (empty: every page) and `shards=<n>` to $GITHUB_OUTPUT. A page is
 // left out only when the change is files that one docs page and its demo read: a component's own source that no
-// shared part of the site imports (the docs shell, the voyage pages, the entries), a docs demo, or a docs page's
+// shared part of the docs shell or the entries imports (one only the voyage module imports adds the voyage pages), a docs demo, or a docs page's
 // Markdown. The import graph is read from the source, so a component the shell, the home page or the navigation
 // imports puts every page back in. Every other file, a file the graph cannot follow (a dynamic import with a computed
 // name, an import that resolves to nothing, a glob over code), a diff that cannot be read and every event but a pull
@@ -75,6 +75,21 @@ export function closure(root, roots, skip = () => false) {
 
 const isDemo = (path) => /\.(page-)?demo\.tsx$/.test(path);
 
+/** The page the voyage module renders: the docs shell never imports it, so what only it reaches shows on the voyage pages. */
+const VOYAGE_MODULE = "site/src/pages/voyage.tsx";
+
+/** The paths the voyage module renders, read from site/src/paths.ts; null when they cannot be read, so every page is checked. */
+export function voyagePaths(root) {
+  const lines = readFileSync(join(root, "site/src/paths.ts"), "utf8").split("\n").filter((line) => /^export const (APPLE_PATHS|PLATFORM_PATHS|PART_PATHS|VOYAGE_PATHS) =/.test(line));
+  const names = new Set(lines.map((line) => /^export const (\w+)/.exec(line)[1]));
+  if (lines.length !== 4 || names.size !== 4) return null;
+  if (lines.some((line) => !/\]/.test(line))) return null;
+  const spread = [...lines.find((line) => line.startsWith("export const VOYAGE_PATHS")).matchAll(/\.\.\.(\w+)/g)].map((match) => match[1]);
+  if (spread.some((name) => !names.has(name))) return null;
+  const paths = new Set(lines.flatMap((line) => [...line.matchAll(/"(\/[^"]*)"/g)].map((match) => match[1])));
+  return paths.size > 10 ? [...paths].sort() : null;
+}
+
 /** The docs page a demo file belongs to, by the item name in its file name. */
 const demoStem = (path) => path.replace(/^.*\//, "").replace(/\.(page-)?demo\.tsx$/, "");
 
@@ -87,8 +102,11 @@ export function designPages(changedFiles, root = repoRoot) {
   if (changedFiles.length === 0) return everything("no changed file was found, so nothing can be ruled out");
   const reasons = [];
   const pages = new Set();
+  let voyage = false;
+  let voyageFiles;
   let shared;
   let demos;
+  let stems;
   try {
     for (const path of changedFiles) {
       if (!relevance("screens", [path]).run) {
@@ -100,9 +118,13 @@ export function designPages(changedFiles, root = repoRoot) {
       if (!folder && !demo) return everything(`${path}: not a component's own source or a docs demo, so every page can show it`);
       if (/-parts\.tsx?$/.test(path)) return everything(`${path}: parts files are listed on the parts page and in every item's source`);
       if (!existsSync(join(root, path))) return everything(`${path}: removed, so what read it cannot be traced`);
-      shared ??= closure(root, [join(root, "site/src/entry-server.tsx"), join(root, "site/src/entry-client.tsx")], isDemo);
+      const voyagePage = join(root, VOYAGE_MODULE);
+      const hasVoyage = existsSync(voyagePage);
+      shared ??= closure(root, [join(root, "site/src/entry-server.tsx"), join(root, "site/src/entry-client.tsx")], (target) => isDemo(target) || (hasVoyage && target === voyagePage));
+      voyageFiles ??= hasVoyage ? closure(root, [voyagePage], isDemo) : new Set();
       const file = join(root, path);
-      if (shared.has(file)) return everything(`${path}: the docs shell, the home page or the navigation imports it`);
+      if (shared.has(file)) return everything(`${path}: the docs shell or the navigation imports it`);
+      if (voyageFiles.has(file)) voyage = true;
       demos ??= readdirSync(join(root, "site/src/docs/demos"))
         .filter((name) => isDemo(name))
         .map((name) => ({ stem: demoStem(name), files: closure(root, [join(root, "site/src/docs/demos", name)]) }));
@@ -112,15 +134,21 @@ export function designPages(changedFiles, root = repoRoot) {
         const manifest = JSON.parse(readFileSync(join(root, "registry/ouro/components/ouro", folder, "component.json"), "utf8"));
         readers.push(...manifest.components);
       }
-      const known = [...new Set(readers)].filter((stem) => existsSync(join(root, "docs", `${stem}.md`)));
-      if (known.length !== new Set(readers).size) return everything(`${path}: read by ${[...new Set(readers)].sort().join(", ")}, one of which has no docs/<name>.md, so its page cannot be named`);
+      // A page is /docs/<name>/ for a docs/<name>.md and for each registry component, whose docs file is named by its export.
+      stems ??= new Set(readdirSync(join(root, "registry/ouro/components/ouro")).flatMap((name) => {
+        const file = join(root, "registry/ouro/components/ouro", name, "component.json");
+        return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).components : [];
+      }));
+      const known = [...new Set(readers)].filter((stem) => existsSync(join(root, "docs", `${stem}.md`)) || stems.has(stem));
+      if (known.length !== new Set(readers).size) return everything(`${path}: read by ${[...new Set(readers)].sort().join(", ")}, one of which has no docs page, so its page cannot be named`);
       for (const stem of known) pages.add(stem);
       reasons.push(`${path}: read only by ${[...new Set(readers)].sort().join(", ")}`);
     }
   } catch (error) {
     return everything(`the import graph could not be read (${error.message}), so every page is checked`);
   }
-  return { all: false, pages: [...pages].sort(), reasons };
+  if (voyage && voyagePaths(root) === null) return everything("the voyage pages could not be listed from site/src/paths.ts, so every page is checked");
+  return { all: false, pages: [...pages].sort(), voyage, reasons };
 }
 
 /** The shards a subset of `count` pages needs: one per few pages, never more than a full run's. */
@@ -155,9 +183,11 @@ function main([base, head]) {
     all();
     return 0;
   }
-  const shards = shardsFor(result.pages.length);
-  console.log(`Only ${result.pages.length} page(s) can show the change: ${result.pages.join(", ")}, in ${shards} shard(s).`);
-  output(outputsFor(result.pages.map((name) => `/docs/${name}/`).join(","), shards));
+  const globs = result.pages.map((name) => `/docs/${name}/`);
+  if (result.voyage) globs.push(...voyagePaths(repoRoot));
+  const shards = shardsFor(globs.length);
+  console.log(`Only ${globs.length} page(s) can show the change${result.voyage ? ", the voyage pages among them" : ""}: ${globs.join(", ")}, in ${shards} shard(s).`);
+  output(outputsFor(globs.join(","), shards));
   return 0;
 }
 
