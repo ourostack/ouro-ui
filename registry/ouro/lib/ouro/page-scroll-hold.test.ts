@@ -189,11 +189,22 @@ describe("holdPageScroll", () => {
     expect(removeFromWindow.mock.calls.map(([type]) => type)).toEqual(["keydown"]);
   });
 
-  it("frees the page at the wheel only while a hold listens: after the last popup lets go, a wheel leaves the next hold to undo a script's scroll", async () => {
+  it("frees a page at the wheel only while a hold listens to that page: a wheel on a page held before frees no other", async () => {
     portal().release();
+    const frameElement = document.body.appendChild(document.createElement("iframe"));
+    frameElement.style.cssText = "width: 300px; height: 300px";
+    const view = frameElement.contentWindow!;
+    view.document.body.style.cssText = "margin: 0; height: 5000px";
+    view.scrollTo({ left: 0, top: 100, behavior: "instant" });
+    await frame();
+    const element = view.document.body.appendChild(view.document.createElement("div"));
+    element.appendChild(view.document.createElement("div")).toggleAttribute("data-open", true);
+    releases.push(holdPageScroll(element));
     page.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 100 }));
-    portal();
-    expect(await scrollTo(40, 2600)).toEqual([40, 2000]);
+    view.scrollTo({ left: 0, top: 900, behavior: "instant" });
+    await frame();
+    await frame();
+    expect(view.scrollY).toBe(100);
   });
 
   it("makes the page's scrolls instant while it holds the page, and gives back its own scroll-behavior after", async () => {
