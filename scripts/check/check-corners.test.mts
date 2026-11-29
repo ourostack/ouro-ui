@@ -453,6 +453,28 @@ async function bindCapture(tab: Page) {
   );
 }
 
+test("squircle-paint finds a square fill just inside a small transparent surface's border", async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const density of [1, 2]) {
+      const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: density });
+      await bindCapture(tab);
+      await tab.setContent(`<style>
+        body { margin: 0; background: #f8f8fc; }
+        #surface { position: absolute; left: 40px; top: 40px; width: 178px; height: 120px; box-sizing: border-box;
+          padding: 0; border: 1px solid transparent; background: transparent; border-radius: 18px; corner-shape: squircle; }
+        #fill { position: absolute; inset: 0; background: #c43; }
+      </style><button id="surface"><span id="fill"></span></button>`);
+      assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /#surface/, `${density}x: square fill`);
+      await tab.locator("#fill").evaluate((fill) => fill.remove());
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${density}x: empty surface`);
+      await tab.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("squircle-paint separates a window bar's clipped corner and wrapped code from square paint", async () => {
   const css = await styles(`
     body { margin: 0; background: #09090b; color: #eee; font: 16px/24px sans-serif; }
