@@ -273,6 +273,12 @@
   }
 }
 
+@supports not (corner-shape: squircle) {
+  [data-ouro-bite] {
+    mask-image: radial-gradient(circle at var(--ouro-bite-x) calc(100% - var(--ouro-bite-c)), transparent var(--ouro-bite-r), #000 0);
+  }
+}
+
 @property --ouro-composer-inset {
   syntax: "<length>";
   inherits: false;
