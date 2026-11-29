@@ -174,6 +174,33 @@ it("keeps a painted hover's scroll for the next row without losing either reveal
   expect(vi.mocked(scroller!.scrollTo).mock.calls.length).toBeLessThanOrEqual(3);
 }, storyScanTimeout);
 
+it("does not recheck an unchanged scrolled page for each later focus", async () => {
+  const reads = { first: 0, later: 0 };
+  await checkStory(() => (
+    <div style={{ width: 220, height: 100, overflow: "auto" }}>
+      <div
+        ref={(element) => {
+          if (!element) return;
+          const box = element.getBoundingClientRect.bind(element);
+          vi.spyOn(element, "getBoundingClientRect").mockImplementation(() => {
+            if (document.activeElement?.id === "retained-first") reads.first++;
+            if (document.activeElement?.id === "retained-later") reads.later++;
+            return box();
+          });
+        }}
+        style={{ position: "sticky", top: 0, height: 20 }}
+      >Header</div>
+      <div style={{ height: 260 }} />
+      <div style={{ display: "flex", gap: 8 }}>
+        <button id="retained-first" style={{ outline: "none" }}>First</button>
+        <button id="retained-later" style={{ outline: "none" }}>Later</button>
+      </div>
+    </div>
+  ));
+  expect(reads.first).toBeGreaterThan(0);
+  expect(reads.later).toBeLessThan(reads.first / 2);
+}, storyScanTimeout);
+
 it("checks paint added by a scroll listener before moving to the next row", async () => {
   let scroller: HTMLDivElement | null = null;
   function Rows() {
