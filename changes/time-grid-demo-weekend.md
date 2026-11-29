@@ -1,0 +1,1 @@
+- Docs: the TimeGrid demo's made-up week has an event on Saturday and Sunday too, so a reader on a weekend sees events on today's day.

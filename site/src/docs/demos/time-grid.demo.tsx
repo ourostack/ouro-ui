@@ -3,7 +3,8 @@ import { TimeGrid, type TimeGridEvent } from "@/registry/ouro/components/ouro/ti
 
 // The live demo at the top of docs/time-grid/: the component as an app would use it, with its props, nothing else.
 
-/** A made-up team's week, in the week the reader opens the page, so the now line shows. */
+/** A made-up team's week, in the week the reader opens the page, so the now line shows. Every day has an event, so a reader on a
+ * weekend sees today's events too, and the mount test sees the fold's measure on any day it runs (test/mount-reads.test.tsx). */
 function week(): { date: string; events: TimeGridEvent[] } {
   const today = new Date();
   const monday = new Date(today);
@@ -27,6 +28,8 @@ function week(): { date: string; events: TimeGridEvent[] } {
       { id: "focus", title: "Focus time", start: day(3, 11), end: day(3, 12, 30), tone: "secondary" },
       { id: "retro", title: "Retro", start: day(3, 15), end: day(3, 16), status: "cancelled" },
       { id: "demo", title: "Demo day", start: day(4, 13), end: day(4, 15), tone: "success" },
+      { id: "climb", title: "Climbing with Sam", start: day(5, 10), end: day(5, 12), status: "free", tone: "secondary" },
+      { id: "on-call", title: "On-call handover", start: day(6, 17), end: day(6, 17, 30) },
     ],
   };
 }
