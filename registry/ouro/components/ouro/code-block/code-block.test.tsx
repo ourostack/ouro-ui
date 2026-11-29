@@ -116,6 +116,24 @@ describe("CodeBlock", () => {
     expect(parseFloat(getComputedStyle(pre).borderBottomRightRadius)).toBeCloseTo(outer - 1, 2);
   });
 
+  it.each(["ltr", "rtl"] as const)("keeps a message's code clear of the floating copy button and its focus ring in %s", async (direction) => {
+    const { block, pre } = await render(
+      <div data-ouro-message-content="" dir={direction} style={{ width: 240 }}>
+        <CodeBlock code={long} />
+      </div>,
+    );
+    const copy = block.querySelector<HTMLButtonElement>('[data-ouro-part="copy"]')!;
+    await userEvent.hover(block);
+    copy.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const text = pre.getBoundingClientRect();
+    const button = copy.getBoundingClientRect();
+    const gap = direction === "rtl" ? text.left - button.right : button.left - text.right;
+    expect(gap).toBeGreaterThanOrEqual(6);
+    expect(pre.scrollWidth).toBeGreaterThan(pre.clientWidth);
+    pre.scrollLeft = direction === "rtl" ? -pre.scrollWidth : pre.scrollWidth;
+    expect(pre.getBoundingClientRect().width).toBe(text.width);
+  });
+
   it("is a figure named by its caption alone, never by its copy button", async () => {
     const { host } = await render(
       <>

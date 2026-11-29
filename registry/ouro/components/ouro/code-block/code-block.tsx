@@ -263,7 +263,14 @@ export function CodeBlock(props: CodeBlockProps): JSX.Element {
         // The hairline sits beside the code, under its transparent top border, so it spans the figure from border to border (#530).
         <span aria-hidden="true" data-slot="rule" className="[[data-ouro-message-content]_&]:hidden pointer-events-none col-span-2 col-start-1 row-start-2 h-px self-start border-0 border-t border-solid border-border" />
       ) : null}
-      <div data-slot="code-clip" className={cn("col-span-2 col-start-1 grid min-h-0 min-w-0 overflow-hidden", bar ? "row-start-2 [[data-ouro-message-content]_&]:row-start-1" : "row-start-1")}>
+      <div
+        data-slot="code-clip"
+        className={cn(
+          "col-span-2 col-start-1 grid min-h-0 min-w-0 overflow-hidden",
+          bar ? "row-start-2 [[data-ouro-message-content]_&]:row-start-1" : "row-start-1",
+          copy && "[[data-ouro-message-content]_&]:pe-[calc(max(var(--ouro-size-6),var(--spacing)*9)_+_var(--spacing)_+_max(var(--ouro-gap-min),4px_+_var(--spacing)*0.5))] [[data-ouro-message-content]_&]:sm:pe-[calc(max(var(--ouro-size-6),var(--spacing)*8)_+_var(--spacing)_+_max(var(--ouro-gap-min),4px_+_var(--spacing)*0.5))]",
+        )}
+      >
         <pre
           ref={scrollable}
           data-ouro-control="code-block"
