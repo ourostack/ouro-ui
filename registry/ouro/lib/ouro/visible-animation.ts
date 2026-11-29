@@ -1,38 +1,31 @@
 export { visibleAnimation };
 
-interface AnimationVisibility {
-  elements: Set<SVGSVGElement>;
-  resize: ResizeObserver;
-  update: () => void;
-  prune: () => void;
-  stop: () => void;
-}
-
-const documents = new WeakMap<Document, AnimationVisibility>();
+type RegisterAnimation = (element: SVGSVGElement) => () => void;
+const documents = new WeakMap<Document, RegisterAnimation>();
 
 /**
  * Keeps an active loading icon still while its box is hidden. Inactive icons take no ref.
  * CSS handles explicit hidden subtrees; computed ancestor opacity and zero-size boxes need a
- * shared observer. There is no timer or frame loop at rest.
+ * shared observer. Registration reads no layout; the first native size report resumes a shown
+ * icon before paint. There is no timer or frame loop at rest.
  * @claim "Inactive icons take no ref." registry/ouro/components/ouro/sync-status/sync-status.tsx verify:fileLine(registry/ouro/components/ouro/sync-status/sync-status.tsx, /ref=\{animated && state === "saving" \? visibleAnimation : undefined\}/)
  * @claim "CSS handles explicit hidden subtrees; computed ancestor opacity and zero-size boxes need a shared observer." registry/ouro/components/ouro/spinner/spinner.test.tsx verify:testExists(registry/ouro/components/ouro/spinner/spinner.test.tsx::Spinner > pauses its loading animation while hidden and resumes when shown)
  * @claim "There is no timer or frame loop at rest." registry/ouro/lib/ouro/visible-animation.test.ts verify:testExists(registry/ouro/lib/ouro/visible-animation.test.ts::visibleAnimation > pauses after a fade out and resumes during a fade in, without a loop at rest)
+ * @claim "Registration reads no layout; the first native size report resumes a shown icon before paint." registry/ouro/lib/ouro/visible-animation.test.ts verify:testExists(registry/ouro/lib/ouro/visible-animation.test.ts::visibleAnimation > registers without reading layout and resumes before its first shown frame)
  * @internal
  */
 function visibleAnimation(element: SVGSVGElement): () => void {
   const document = element.ownerDocument;
   const window = document.defaultView!;
-  let controller = documents.get(document);
-  if (!controller) {
+  let register = documents.get(document);
+  if (!register) {
     const elements = new Set<SVGSVGElement>();
     const update = () => {
       const readings = [...elements].map((icon) => {
         const box = icon.getBoundingClientRect();
         return [icon, !icon.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || box.width === 0 || box.height === 0 || icon.closest("[hidden], [inert]") !== null] as const;
       });
-      for (const [icon, paused] of readings) {
-        if (icon.hasAttribute("data-ouro-animation-paused") !== paused) icon.toggleAttribute("data-ouro-animation-paused", paused);
-      }
+      for (const [icon, paused] of readings) icon.toggleAttribute("data-ouro-animation-paused", paused);
     };
     const mutations = new MutationObserver((records) => {
       if (records.some(({ attributeName }) => attributeName !== "data-ouro-animation-paused")) update();
@@ -70,28 +63,26 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     for (const event of events) document.addEventListener(event, update, true);
     for (const event of ["transitionrun", "transitionend", "transitioncancel"]) document.addEventListener(event, transition, true);
     window.addEventListener("resize", update);
-    controller = {
-      elements, resize, update, prune,
-      stop: () => {
-        mutations.disconnect();
-        resize.disconnect();
-        window.cancelAnimationFrame(frame);
-        for (const event of events) document.removeEventListener(event, update, true);
-        for (const event of ["transitionrun", "transitionend", "transitioncancel"]) document.removeEventListener(event, transition, true);
-        window.removeEventListener("resize", update);
-        documents.delete(document);
-      },
+    register = (icon) => {
+      elements.add(icon);
+      icon.setAttribute("data-ouro-animation-paused", "");
+      resize.observe(icon);
+      return () => {
+        elements.delete(icon);
+        prune();
+        resize.unobserve(icon);
+        icon.removeAttribute("data-ouro-animation-paused");
+        if (!elements.size) {
+          mutations.disconnect();
+          resize.disconnect();
+          for (const event of events) document.removeEventListener(event, update, true);
+          for (const event of ["transitionrun", "transitionend", "transitioncancel"]) document.removeEventListener(event, transition, true);
+          window.removeEventListener("resize", update);
+          documents.delete(document);
+        }
+      };
     };
-    documents.set(document, controller);
+    documents.set(document, register);
   }
-  controller.elements.add(element);
-  controller.resize.observe(element);
-  controller.update();
-  return () => {
-    controller.elements.delete(element);
-    controller.prune();
-    controller.resize.unobserve(element);
-    element.removeAttribute("data-ouro-animation-paused");
-    if (!controller.elements.size) controller.stop();
-  };
+  return register(element);
 }

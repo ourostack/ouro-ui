@@ -25,6 +25,21 @@ function render(html: string): SVGSVGElement[] {
 const running = (icon: Element) => icon.getAnimations().some((animation) => animation.playState === "running");
 
 describe("visibleAnimation", () => {
+  it("registers without reading layout and resumes before its first shown frame", async () => {
+    const read = vi.spyOn(Element.prototype, "getBoundingClientRect");
+    const [icon] = render("<svg></svg>");
+    expect(read).not.toHaveBeenCalled();
+    expect(running(icon!)).toBe(false);
+    const firstFrame = new Promise<boolean>((resolve) => {
+      const after = new ResizeObserver(() => {
+        after.disconnect();
+        resolve(running(icon!));
+      });
+      after.observe(icon!);
+    });
+    expect(await firstFrame).toBe(true);
+  });
+
   it("keeps closed details still, except their shown summary, and resumes on open", async () => {
     const [summary, content, direct] = render("<details><summary><svg></svg>More</summary><div><svg></svg></div><svg></svg></details>");
     await frames();
@@ -87,6 +102,19 @@ describe("visibleAnimation", () => {
     expect(running(icon!)).toBe(true);
   });
 
+  it("ignores its own markers without dropping other changes in the same mutation batch", async () => {
+    const [first, second] = render("<svg></svg><svg></svg>");
+    await frames();
+    const read = vi.spyOn(second!, "getBoundingClientRect");
+    first!.setAttribute("data-ouro-animation-paused", "");
+    await frames();
+    expect(read).not.toHaveBeenCalled();
+    host.style.opacity = "0";
+    first!.removeAttribute("data-ouro-animation-paused");
+    await frames();
+    expect(running(second!)).toBe(false);
+  });
+
   it("tracks checkedness changed by native input without another focus or pointer event", async () => {
     const [icon] = render('<style>.panel:has(input:checked) {opacity:0}</style><div class="panel"><input type="checkbox"><svg></svg></div>');
     const input = host.querySelector("input")!;
@@ -117,9 +145,11 @@ describe("visibleAnimation", () => {
   it("shares observers and disconnects them when the last active icon leaves", async () => {
     const mutations = vi.spyOn(MutationObserver.prototype, "disconnect");
     const resize = vi.spyOn(ResizeObserver.prototype, "disconnect");
+    const unobserve = vi.spyOn(ResizeObserver.prototype, "unobserve");
     const [first, second] = render("<svg></svg><svg></svg>");
     const reads = vi.spyOn(second!, "getBoundingClientRect");
     cleanups.shift()!();
+    expect(unobserve).toHaveBeenCalledWith(first);
     expect(mutations).not.toHaveBeenCalled();
     expect(resize).not.toHaveBeenCalled();
     host.style.opacity = "0";
