@@ -1145,8 +1145,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         <li
           key={placed.key}
           className="pointer-events-auto absolute"
-          data-ouro-allow="near-miss"
-          data-ouro-allow-why="An event sits where its time puts it, so events that start and end together touch."
+          data-ouro-allow="near-miss lone-word"
+          data-ouro-allow-why="An event sits where its time puts it, so events that start and end together touch. Its title, time and description are lines of their own, each drawn whole or left out, and a word wider than the event breaks where it must."
           style={{
             top: minutesTall(placed.top),
             height: `calc(${minutesTall(placed.bottom - placed.top)} - 1px)`,
