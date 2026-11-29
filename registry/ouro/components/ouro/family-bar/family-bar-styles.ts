@@ -86,8 +86,9 @@ const familyScrollerClass =
   "@container box-content flex h-full min-w-0 flex-1 items-stretch gap-3 first:-ms-1 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden " +
   "pointer-coarse:snap-x pointer-coarse:snap-proximity scroll-px-12 " +
   "pointer-coarse:-my-[calc((44px-var(--ouro-family-h))/2)] pointer-coarse:py-[calc((44px-var(--ouro-family-h))/2)] " +
-  // The shared utilities and their mask-image declarations live in ouro-base.css.
-  "data-[before]:ouro-fade-start rtl:data-[before]:ouro-fade-end data-[more]:ouro-fade-end rtl:data-[more]:ouro-fade-start data-[before]:data-[more]:ouro-fade-both";
+  "data-[before]:ouro-fade-start rtl:data-[before]:ouro-fade-end data-[more]:ouro-fade-end rtl:data-[more]:ouro-fade-start " +
+  // gradient-ok: the mask shows links cut off at both edges, including with an older ouro-base.
+  "data-[before]:data-[more]:[mask-image:linear-gradient(to_right,transparent,#000_3rem,#000_calc(100%_-_3rem),transparent)]";
 
 /**
  * A link in a FamilyFooter's list: a FamilyBar link that looks like a link at rest, underlined in the border colour and
