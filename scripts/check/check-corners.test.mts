@@ -664,6 +664,30 @@ test("squircle-paint compares restored native antialiasing with the surface alon
   }
 });
 
+test("squircle-paint separates a matching native surface's edge from the shadow behind it", async () => {
+  const browser = await chromium.launch({ headless: true });
+  const tab = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  await bindCapture(tab);
+  try {
+    await tab.setContent(`<style>
+      body { margin: 0; background: #f8f8fc; }
+      #surface { position: absolute; left: 20px; top: 399.546875px; width: 72.921875px; height: 44px;
+        border-radius: 14.4px; corner-shape: squircle; box-shadow: 0 0 0 2px #f8f8fc, 0 0 0 4px #1d1d1f; }
+      #fill { position: absolute; inset: 0; box-sizing: border-box; border: 1px solid #e3e3e8;
+        border-radius: inherit; corner-shape: inherit; background: #fffaf3; }
+    </style><div id="surface"><div id="fill"></div></div>`);
+    assert.deepEqual(await tab.evaluate(findSquirclePaint), [], "matching curves");
+    await tab.locator("#fill").evaluate((fill) => {
+      fill.style.border = "0";
+      fill.style.borderRadius = "0";
+      fill.style.background = "#c43";
+    });
+    assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /#surface/, "square fill");
+  } finally {
+    await browser.close();
+  }
+});
+
 test("squircle-paint separates low-contrast antialiasing from square fill at each density", async () => {
   const browser = await chromium.launch({ headless: true });
   try {
