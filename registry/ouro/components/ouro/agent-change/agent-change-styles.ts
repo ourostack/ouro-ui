@@ -44,6 +44,11 @@ export function sameSettingValue(first: unknown, second: unknown): boolean {
     && first.every((value, index) => Object.is(value, second[index]));
 }
 
+function overlaps(first: DOMRectReadOnly, second: DOMRectReadOnly): boolean {
+  return first.left < second.right - 0.5 && first.right > second.left + 0.5
+    && first.top < second.bottom - 0.5 && first.bottom > second.top + 0.5;
+}
+
 export function fillsVisibleArea(target: HTMLElement, entry: IntersectionObserverEntry, receipt?: HTMLElement | null): boolean {
   if (!entry.isIntersecting) return false;
   const root = entry.rootBounds;
@@ -77,11 +82,7 @@ export function fillsVisibleArea(target: HTMLElement, entry: IntersectionObserve
   const bounds = entry.boundingClientRect;
   const visible = entry.intersectionRect;
   const measured = target.getBoundingClientRect();
-  if (receipt !== undefined && receipt !== null) {
-    const cover = receipt.getBoundingClientRect();
-    if (measured.left < cover.right - 0.5 && measured.right > cover.left + 0.5
-      && measured.top < cover.bottom - 0.5 && measured.bottom > cover.top + 0.5) return false;
-  }
+  if (receipt !== undefined && receipt !== null && overlaps(measured, receipt.getBoundingClientRect())) return false;
   const actualWidth = Math.max(0, Math.min(measured.right, right) - Math.max(measured.left, left));
   const actualHeight = Math.max(0, Math.min(measured.bottom, bottom) - Math.max(measured.top, top));
   const style = getComputedStyle(target);
@@ -225,7 +226,8 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
   const { scrollMarginBlockStart, scrollMarginBlockEnd } = getComputedStyle(target);
   const padding = getComputedStyle(receiptScroller).scrollPaddingBlockStart;
   const receiptSpace = fits ? receiptHeight : 0;
-  const holdPadding = receiptSpace > 0 && snapsVertically(receiptScroller);
+  const holdPadding = receiptSpace > 0 && snapsVertically(receiptScroller)
+    && (nested || overlaps(bounds, queue.receipt.getBoundingClientRect()));
   // Request breathing room around the highlighted row where the scrollport allows it.
   target.style.setProperty("scroll-margin-block-start", `max(${scrollMarginBlockStart}, ${(nested || holdPadding ? 0 : receiptSpace) + 8}px)`, previousStartPriority);
   target.style.setProperty("scroll-margin-block-end", `max(${scrollMarginBlockEnd}, 8px)`, previousEndPriority);
