@@ -1253,6 +1253,24 @@ describe("Reorderable", () => {
       expect(onReorder).not.toHaveBeenCalled();
     });
 
+    it("leaves focus in a text field the person moved to, when it turns on", async () => {
+      const field = (props: Parameters<typeof list>[0] = {}) => (
+        <>
+          {list(props)}
+          <input aria-label="Notes" data-test-harness="" />
+        </>
+      );
+      await render(field());
+      await focus("Braise");
+      await press(" ");
+      // Focus that leaves a held row drops it where it is, so no put-back is left to run.
+      const notes = page.getByLabelText("Notes").element() as HTMLElement;
+      notes.focus();
+      await render(field({ disabled: true }));
+      await act(async () => {});
+      expect(document.activeElement).toBe(notes);
+    });
+
     it("puts back a row being dragged when it turns on, and reports nothing", async () => {
       const onReorder = vi.fn();
       const element = await render(list({ onReorder }));

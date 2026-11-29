@@ -753,6 +753,29 @@ it("keeps an independent pill and a hairline inside an unpainted squircle", asyn
 }, paintTimeout);
 
 it.each([
+  ["light", "clipped", false], ["dark", "clipped", false],
+  ["light", "fill", true], ["dark", "fill", true],
+  ["light", "shadow", true], ["dark", "shadow", true],
+  ["light", "child", true], ["dark", "child", true],
+] as const)("separates a fallback glass shadow from square paint: %s, %s", async (theme, paint, broken) => {
+  const background = theme === "light" ? "#fff" : "#1f1f1f";
+  const fill = theme === "light" ? "rgb(255 255 255 / .9)" : "rgb(37 37 37 / .9)";
+  render(`<style>
+    .glass-stage { width:186px; padding:32px; background:${background}; }
+    .glass-surface { position:relative; isolation:isolate; width:186px; height:60px;
+      border-top-left-radius:11.946px; corner-shape:round; --sq-tl:22px;
+      box-shadow:0 0 2px #0000001f, 0 4px 8px #00000024; }
+    .glass-surface::before { content:""; position:absolute; inset:0; z-index:-1;
+      border-radius:inherit; background:${fill}; backdrop-filter:blur(20px) saturate(1.8);
+      clip-path:path("M 0 22 C 0 13.486 -.2024 7.2028 3.5002 3.5002 C 7.2028 -.2024 13.486 0 22 0 H 186 V 60 H 0 Z"); }
+    .glass-surface.fill::before { clip-path:none; border-radius:0; background:#c31; }
+    .glass-surface.shadow { border-radius:0; box-shadow:0 0 2px #c31, 0 4px 8px #c31; }
+    .glass-surface.child > div { position:absolute; inset:0; background:#c31; }
+  </style><div class="glass-stage"><div class="glass-surface ${paint}">${paint === "child" ? "<div></div>" : ""}</div></div>`);
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(broken ? [`div.glass-surface.${paint}`] : []);
+}, paintTimeout);
+
+it.each([
   ["a same-size shadow", false],
   ["a smaller shadow", true],
 ] as const)("finds a square child beside %s", async (_description, smaller) => {

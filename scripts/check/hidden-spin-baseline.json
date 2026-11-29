@@ -1,0 +1,230 @@
+{
+  "chromium": {
+    "version": "158.0.8127.18",
+    "requestedWindowMs": 320,
+    "rows": {
+      "shown": {
+        "visible": true,
+        "width": 26.128536224365234,
+        "state": "running",
+        "time": 150.03199999593758,
+        "advances": true,
+        "sampleMs": 321,
+        "frames": {
+          "BeginFrame": 21,
+          "DrawFrame": 6,
+          "Paint": 0
+        }
+      },
+      "display": {
+        "visible": false,
+        "width": 0,
+        "state": "none",
+        "time": null,
+        "advances": false,
+        "sampleMs": 322,
+        "frames": {
+          "BeginFrame": 0,
+          "DrawFrame": 0,
+          "Paint": 0
+        }
+      },
+      "visibility": {
+        "visible": false,
+        "width": 27.318859100341797,
+        "state": "running",
+        "time": 133.36199999999997,
+        "advances": true,
+        "sampleMs": 321,
+        "frames": {
+          "BeginFrame": 0,
+          "DrawFrame": 0,
+          "Paint": 0
+        }
+      },
+      "opacity": {
+        "visible": false,
+        "width": 26.13839340209961,
+        "state": "running",
+        "time": 250.08400000665333,
+        "advances": true,
+        "sampleMs": 337,
+        "frames": {
+          "BeginFrame": 22,
+          "DrawFrame": 0,
+          "Paint": 0
+        }
+      },
+      "details": {
+        "visible": false,
+        "width": 20,
+        "state": "running",
+        "time": 0,
+        "advances": true,
+        "sampleMs": 330,
+        "frames": {
+          "BeginFrame": 22,
+          "DrawFrame": 0,
+          "Paint": 0
+        }
+      },
+      "hidden": {
+        "visible": false,
+        "width": 0,
+        "state": "none",
+        "time": null,
+        "advances": false,
+        "sampleMs": 330,
+        "frames": {
+          "BeginFrame": 0,
+          "DrawFrame": 0,
+          "Paint": 0
+        }
+      },
+      "inert": {
+        "visible": true,
+        "width": 28.040773391723633,
+        "state": "running",
+        "time": 116.71899999472124,
+        "advances": true,
+        "sampleMs": 326,
+        "frames": {
+          "BeginFrame": 25,
+          "DrawFrame": 7,
+          "Paint": 0
+        }
+      },
+      "zero": {
+        "visible": true,
+        "width": 0,
+        "state": "running",
+        "time": 133.262,
+        "advances": true,
+        "sampleMs": 322,
+        "frames": {
+          "BeginFrame": 0,
+          "DrawFrame": 0,
+          "Paint": 0
+        }
+      }
+    }
+  },
+  "webkit": {
+    "version": "27.2",
+    "requestedWindowMs": 320,
+    "rows": {
+      "shown": {
+        "visible": true,
+        "width": 25.400054931640625,
+        "state": "running",
+        "time": 358,
+        "advances": true,
+        "sampleMs": 323,
+        "frames": {
+          "RenderingFrame": 1,
+          "Paint": 0,
+          "Composite": 1,
+          "Layout": 0
+        }
+      },
+      "display": {
+        "visible": false,
+        "width": 0,
+        "state": "none",
+        "time": null,
+        "advances": false,
+        "sampleMs": 320,
+        "frames": {
+          "RenderingFrame": 1,
+          "Paint": 1,
+          "Composite": 2,
+          "Layout": 0
+        }
+      },
+      "visibility": {
+        "visible": false,
+        "width": 27.553783416748047,
+        "state": "running",
+        "time": 471,
+        "advances": true,
+        "sampleMs": 326,
+        "frames": {
+          "RenderingFrame": 0,
+          "Paint": 0,
+          "Composite": 0,
+          "Layout": 0
+        }
+      },
+      "opacity": {
+        "visible": false,
+        "width": 25.301544189453125,
+        "state": "running",
+        "time": 440,
+        "advances": true,
+        "sampleMs": 325,
+        "frames": {
+          "RenderingFrame": 0,
+          "Paint": 0,
+          "Composite": 0,
+          "Layout": 0
+        }
+      },
+      "details": {
+        "visible": false,
+        "width": 26.298049926757812,
+        "state": "running",
+        "time": 179,
+        "advances": true,
+        "sampleMs": 322,
+        "frames": {
+          "RenderingFrame": 1,
+          "Paint": 0,
+          "Composite": 19,
+          "Layout": 0
+        }
+      },
+      "hidden": {
+        "visible": false,
+        "width": 0,
+        "state": "none",
+        "time": null,
+        "advances": false,
+        "sampleMs": 325,
+        "frames": {
+          "RenderingFrame": 1,
+          "Paint": 0,
+          "Composite": 1,
+          "Layout": 0
+        }
+      },
+      "inert": {
+        "visible": true,
+        "width": 25.099842071533203,
+        "state": "running",
+        "time": 439,
+        "advances": true,
+        "sampleMs": 330,
+        "frames": {
+          "RenderingFrame": 0,
+          "Paint": 0,
+          "Composite": 0,
+          "Layout": 0
+        }
+      },
+      "zero": {
+        "visible": true,
+        "width": 0,
+        "state": "running",
+        "time": 366,
+        "advances": true,
+        "sampleMs": 322,
+        "frames": {
+          "RenderingFrame": 1,
+          "Paint": 0,
+          "Composite": 1,
+          "Layout": 0
+        }
+      }
+    }
+  }
+}

@@ -23,12 +23,6 @@ afterEach(async () => {
   delete (window as unknown as { __ouroCheckRef?: number }).__ouroCheckRef;
 });
 
-const frames = (count = 2) =>
-  new Promise<void>((done) => {
-    const step = (left: number) => (left === 0 ? done() : requestAnimationFrame(() => step(left - 1)));
-    step(count);
-  });
-
 /** The server HTML in the page, at once: no await, so no frame passes before it is there. */
 function mount(node: ReactNode) {
   const host = document.createElement("div");
@@ -52,15 +46,33 @@ describe("Composer's first paint", () => {
     // cold useEffect below resolves its import on the next microtask: the same fast-network, cache-warm race a returning
     // visitor hits in production, well inside ouro-check's 10-frame observation window.
     await import("@/registry/ouro/components/ouro/composer/composer-parts");
+    // A busy page can delay the observer beyond the two frames the old test waited before hydrating.
+    const request = window.requestAnimationFrame.bind(window);
+    vi.spyOn(window, "requestAnimationFrame").mockImplementationOnce((callback) => request(() => void request(callback)));
     listenForMeasures();
     const host = mount(rich);
-    await frames();
-    await hydrate(host, rich);
-    await expect.poll(() => host.querySelector("[data-ouro-composer-editor][data-lexical-editor]"), { timeout: 10_000 }).not.toBeNull();
-    await frames(4);
+    const textarea = host.querySelector("textarea");
+    expect(textarea).not.toBeNull();
     const drawn = (window as unknown as { __ouroCheckMeasures: Measures }).__ouroCheckMeasures.painted;
-    // The check's own window saw the server's textarea drawn first.
-    expect([...drawn.keys()].some((element) => element.matches("textarea"))).toBe(true);
+    // Hydrate as soon as the observer reads the server's box, while its ten-frame window is still open.
+    await new Promise<void>((done) => {
+      const add = drawn.set.bind(drawn);
+      const spy = vi.spyOn(drawn, "set").mockImplementation((element, entry) => {
+        const result = add(element, entry);
+        if (element === textarea) {
+          spy.mockRestore();
+          done();
+        }
+        return result;
+      });
+    });
+    await hydrate(host, rich);
+    const editor = () => host.querySelector("[data-ouro-composer-editor][data-lexical-editor]");
+    await expect.poll(() => {
+      const element = editor();
+      return element !== null && drawn.has(element);
+    }).toBe(true);
+    expect(drawn.get(editor()!)!.frame).toBeGreaterThan(drawn.get(textarea!)!.frame);
     const issues = await findLoadingIssues({ "layout-shift": 0.1, "first-content": 2500 });
     expect(issues.filter((issue) => issue.rule === "first-paint-swap")).toEqual([]);
   });
