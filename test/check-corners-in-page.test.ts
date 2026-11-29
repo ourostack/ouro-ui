@@ -249,6 +249,26 @@ it("reports a glass surface whose compositor never settles", async () => {
   expect(child.style.visibility).toBe("");
 }, paintTimeout);
 
+it("ignores changing pixels away from a glass surface's corners", async () => {
+  render('<div id="surface" style="position:relative;width:160px;height:120px;background:#ffffff80;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px;backdrop-filter:blur(4px)"></div>');
+  const capture = state.__ouroPaintCapture!;
+  let frame = false;
+  state.__ouroPaintCapture = async (clip) => {
+    const image = new Image();
+    image.src = await capture(clip);
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    context.fillStyle = (frame = !frame) ? "#c30" : "#09c";
+    context.fillRect(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1);
+    return canvas.toDataURL();
+  };
+  expect(await findSquirclePaint()).toEqual([]);
+}, paintTimeout);
+
 it.each([
   ["a clean corner", false],
   ["a square child", true],
