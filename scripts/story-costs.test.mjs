@@ -34,6 +34,15 @@ test("refreshing partitioned state costs does not count repeated discovery as ne
   assert.deepEqual(stateCostsOf([measured]), { "Calendar/Locales": [6000, 6200, 5800] });
 });
 
+test("a slow state partition is split again instead of preserving a timeout", () => {
+  const measured = report(
+    state("Message/Chat", 6_000, " (part 1/3)"),
+    state("Message/Chat", 26_000, " (part 2/3)"),
+    state("Message/Chat", 5_800, " (part 3/3)"),
+  );
+  assert.deepEqual(stateCostsOf([measured]), { "Message/Chat": Array(9).fill(8667) });
+});
+
 test("state costs reject an incomplete partitioned scenario rather than underestimating it", () => {
   assert.throws(() => stateCostsOf([report(state("Calendar/Locales", 4_200, " (part 1/2)"))]), /missing part 2\/2/);
 });

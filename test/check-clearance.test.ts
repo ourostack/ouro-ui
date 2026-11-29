@@ -1991,6 +1991,16 @@ i</span>
     }
   });
 
+  it("notices reparenting that preserves the element order and geometry", () => {
+    const page = render(`
+      <style>#new-parent:has(#moving-child) { background:red }</style>
+      <div id="new-parent" style="position:fixed;left:0;top:0;width:40px;height:40px"></div>
+      <div id="moving-child" style="position:fixed;left:0;top:0;width:20px;height:20px"></div>`);
+    stateChanges({ capture: true, fast: true });
+    page.querySelector("#new-parent")!.append(page.querySelector("#moving-child")!);
+    expect(stateChanges({ fast: true }).paint).toBe(true);
+  });
+
   it("rechecks a nested hover selector without rereading unrelated styles", async () => {
     const page = render(`
       <style>

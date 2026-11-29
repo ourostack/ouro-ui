@@ -314,7 +314,7 @@ interface StateLook {
 }
 
 interface FastState {
-  nodes: { element: Element; value: string; relative: string }[];
+  nodes: { element: Element; parent: Element | null; stable: string; value: string; relative: string }[];
   selectors: { query: string; matches: Element[] }[];
   media: { query: string; matches: boolean }[];
   active: Element | null;
@@ -383,9 +383,12 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       : element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement ? [element.value, element.validity.valid]
         : element instanceof HTMLOptionElement ? [element.selected]
           : element instanceof HTMLImageElement ? [element.currentSrc, element.complete, element.naturalWidth, element.naturalHeight] : [];
-    const common = [attributes, text, value, box.width, box.height];
+    const stable = JSON.stringify([attributes, text, value]);
+    const common = [stable, box.width, box.height];
     return {
       element,
+      parent,
+      stable,
       value: JSON.stringify([...common, box.x, box.y, element.scrollLeft, element.scrollTop]),
       relative: JSON.stringify([...common, relativeX, relativeY]),
     };
@@ -579,7 +582,8 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     if (request.fast && previous && previous.sheets === stylesheetLook) {
       const now = quickState(previous.state);
       if (now && now.nodes.length === previous.state.nodes.length &&
-        now.nodes.every((node, index) => node.element === previous.state.nodes[index]!.element && node.value === previous.state.nodes[index]!.value)) {
+        now.nodes.every((node, index) => node.element === previous.state.nodes[index]!.element &&
+          node.parent === previous.state.nodes[index]!.parent && node.value === previous.state.nodes[index]!.value)) {
         hoverLook = now;
         const same = now.active === previous.state.active &&
           now.media.every(({ matches }, index) => matches === previous.state.media[index]!.matches) &&
@@ -608,7 +612,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     const now = quickState(before);
     const comparable = now && now.nodes.length === before.nodes.length &&
       now.nodes.every((node, index) => node.element === before.nodes[index]!.element &&
-        (request.relative ? node.relative === before.nodes[index]!.relative : node.value === before.nodes[index]!.value)) &&
+        node.parent === before.nodes[index]!.parent && node.stable === before.nodes[index]!.stable) &&
       now.media.every(({ matches }, index) => matches === before.media[index]!.matches) &&
       now.location === before.location && now.fonts === before.fonts &&
       now.selection?.anchor === before.selection?.anchor && now.selection?.anchorOffset === before.selection?.anchorOffset &&
@@ -616,6 +620,10 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     if (comparable) {
       if (profile) profile.comparable = (profile.comparable ?? 0) + 1;
       const changed = new Set<Element>();
+      for (const [index, node] of now.nodes.entries()) {
+        const previous = before.nodes[index]!;
+        if (request.relative ? node.relative !== previous.relative : node.value !== previous.value) changed.add(node.element);
+      }
       for (const [index, { matches }] of now.selectors.entries()) {
         const previous = before.selectors[index]!.matches;
         const was = new Set(previous);

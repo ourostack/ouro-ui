@@ -67,7 +67,10 @@ export function stateCostsOf(reports) {
     if (partitioned.length) {
       const count = partitioned[0].total;
       if (partitioned.some(({ total }) => total !== count)) throw new Error(`${story}: state timings have different partition counts`);
-      costs.push([story, Array.from({ length: count }, (_, index) => Math.round(Math.max(...partitioned.map(({ times }) => times[index]))))]);
+      const times = Array.from({ length: count }, (_, index) => Math.round(Math.max(...partitioned.map(({ times }) => times[index]))));
+      const slowest = Math.max(...times);
+      const split = Math.max(1, Math.ceil(slowest / 12000));
+      costs.push([story, split === 1 ? times : Array(count * split).fill(Math.round(slowest / split))]);
     } else {
       const duration = Math.max(...measured.map(({ times }) => times[0]));
       const count = Math.max(1, Math.ceil(duration / 7000));
