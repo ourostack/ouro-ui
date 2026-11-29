@@ -2224,6 +2224,15 @@ describe("TimeGrid", () => {
     }
   });
 
+  it("keeps a short event visible when the spacing step is larger than its duration on screen", async () => {
+    const short: TimeGridEvent = { id: "short", title: "Short", start: at(12, "09:30"), end: at(12, "09:32") };
+    const { grid } = await render({ view: "day", hourHeight: 3, style: { height: 400 }, events: [short] });
+    for (const spacing of [4, 8]) {
+      grid.style.setProperty("--spacing", `${spacing}px`);
+      expect(titled("Short").closest("li")!.getBoundingClientRect().height).toBeGreaterThan(0);
+    }
+  });
+
   it.each(["ltr", "rtl"] as const)("keeps the now label a spacing step clear of the dot in %s", async (direction) => {
     const { grid } = await render({ view: "day" }, (content) => <div dir={direction}>{content}</div>);
     const label = grid.querySelector<HTMLElement>("[data-slot='time-grid-now-text']")!.getBoundingClientRect();
