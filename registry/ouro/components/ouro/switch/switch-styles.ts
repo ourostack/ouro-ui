@@ -41,9 +41,9 @@ const trackClass =
  * pointer is down it stretches 4px toward the way it will travel: toward the inline end when
  * off, toward the start when on (right and left in a left-to-right page). With reduced motion it
  * neither slides nor stretches.
- * It is Liquid Glass: a light tint of white, a thin rim and hairline and the theme's small
- * shadow; with reduced transparency or more contrast it
- * is a solid surface. The track's fill tells on from off.
+ * The thumb tints the theme's foreground over the track, with a thin glass rim, hairline
+ * and the theme's small shadow; with reduced transparency or more contrast it is solid.
+ * The track's fill tells on from off.
  *
  * @internal
  * @claim "The thumb slides 16px in the" registry/ouro/components/ouro/switch/switch.test.tsx verify:testExists(registry/ouro/components/ouro/switch/switch.test.tsx::Switch look and motion > fills the track with the primary color and moves the thumb to the end when on)
@@ -52,16 +52,12 @@ const trackClass =
  */
 const thumbClass =
   "pointer-events-none block size-(--ouro-switch-thumb) [--corner-shape:round] [corner-shape:round] rounded-full " +
-  // The Quiet switch's lens: the glass tint over the track with a rim inside, a hairline outside and the theme's small shadow.
-  // No backdrop filter, which made every large repaint slower in WebKit without a GPU (ourostack/ouro-ui#728): the thumb only
-  // ever lies over its own track, so the lens is drawn. Off, the tint shows the track's muted fill; on, the tint is mixed into the primary fill,
-  // saturated by the matrix saturate(1.6) applies.
-  "bg-[color-mix(in_oklab,var(--ouro-glass)_var(--ouro-glass-tint),transparent)] " +
+  // The translucent tint remains distinct against the track in each state.
+  "bg-[color-mix(in_oklab,var(--muted-foreground)_85%,transparent)] " +
   "[box-shadow:inset_0_0_0_.75px_var(--ouro-glass-rim),0_0_0_.5px_var(--ouro-glass-edge),var(--shadow-sm)] " +
-  "data-checked:bg-none data-checked:bg-[color-mix(in_srgb,var(--ouro-glass)_calc(var(--ouro-glass-tint)*2),var(--primary))] " +
-  "supports-[color:color(from_red_srgb_r_g_b)]:data-checked:bg-[color-mix(in_srgb,var(--ouro-glass)_calc(var(--ouro-glass-tint)*2),color(from_var(--primary)_srgb_clamp(0,1.4722*r_-_0.429*g_-_0.0432*b,1)_clamp(0,-0.1278*r_+_1.171*g_-_0.0432*b,1)_clamp(0,-0.1278*r_-_0.429*g_+_1.5568*b,1)))] " +
-  "[@media(prefers-reduced-transparency:reduce)]:bg-(--ouro-glass-solid) [@media(prefers-reduced-transparency:reduce)]:bg-none " +
-  "contrast-more:bg-(--ouro-glass-solid) contrast-more:bg-none " +
+  "data-checked:bg-[color-mix(in_oklab,var(--primary-foreground)_85%,transparent)] " +
+  "[@media(prefers-reduced-transparency:reduce)]:bg-(--muted-foreground) [@media(prefers-reduced-transparency:reduce)]:data-checked:bg-(--primary-foreground) " +
+  "contrast-more:bg-(--muted-foreground) contrast-more:data-checked:bg-(--primary-foreground) " +
   "forced-colors:bg-[ButtonText] forced-colors:data-checked:bg-[HighlightText] forced-colors:bg-none " +
   // Translate and origin have no logical form, so a right-to-left page reverses them: the thumb
   // starts at the inline start and slides toward the inline end either way.

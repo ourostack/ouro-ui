@@ -156,7 +156,7 @@ export function RingCard({
           <Text data-slot="ring-card-pending-label" size="sm" tone="muted">{pending.label}</Text>
         </div>
       ) : (
-        <div data-slot="ring-card-choices" key="choices" ref={actionsRef} className="flex flex-col gap-3">
+        <div data-slot="ring-card-choices" key="choices" ref={actionsRef} className="flex flex-col gap-3 pointer-coarse:gap-4">
           <div data-slot="ring-card-actions" className="grid grid-cols-3 gap-2">
             {choices.map((choice) => {
               const button = (
