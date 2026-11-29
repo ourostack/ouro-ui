@@ -138,6 +138,7 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
   const activeToken = active ? token : null;
   const target = useRef<HTMLDivElement>(null);
   const highlight = useRef<HTMLDivElement>(null);
+  const [arrived, setArrived] = useState<symbol | null>(null);
   const [revealed, setRevealed] = useState<symbol | null>(null);
   const [fading, setFading] = useState<symbol | null>(null);
   const [personChange, setPersonChange] = useState<{ token: symbol; value: Value } | null>(null);
@@ -175,17 +176,28 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
       }
       seen = true;
       observer.disconnect();
-      if (proposed) {
-        completeTarget(element, activeToken);
-        return;
-      }
-      setRevealed(activeToken);
-      setFading(activeToken);
+      setArrived(activeToken);
       secondFrame = requestAnimationFrame(() => {
         thirdFrame = requestAnimationFrame(() => {
-          const animations = highlight.current!.getAnimations();
-          void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
-            completeTarget(element, activeToken);
+          const arrival = highlight.current!.getAnimations().filter((animation) =>
+            animation instanceof CSSTransition && animation.transitionProperty === "background-color",
+          );
+          void Promise.allSettled(arrival.map((animation) => animation.finished)).then(() => {
+            if (disposed) return;
+            if (proposed) {
+              completeTarget(element, activeToken);
+              return;
+            }
+            setRevealed(activeToken);
+            setFading(activeToken);
+            secondFrame = requestAnimationFrame(() => {
+              thirdFrame = requestAnimationFrame(() => {
+                const animations = highlight.current!.getAnimations();
+                void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+                  if (!disposed) completeTarget(element, activeToken);
+                });
+              });
+            });
           });
         });
       });
@@ -247,11 +259,13 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
     <div ref={target} className={cn("relative min-w-0", className)}>
       {activeToken !== null && (
         <div
+          key={activeToken.description}
           ref={highlight}
           aria-hidden="true"
           data-ouro-part="highlight"
+          data-highlighted={arrived === activeToken || undefined}
           data-ending-style={fading === activeToken || (proposed && accepted?.token === activeToken) || undefined}
-          className="pointer-events-none absolute inset-y-0 -start-1 w-1 rounded-ouro-sm bg-primary opacity-100 transition-opacity duration-(--ouro-duration-slow) ease-(--ouro-ease-out) data-ending-style:opacity-0 motion-reduce:duration-(--ouro-duration-fast) forced-colors:outline-2 forced-colors:outline-dashed forced-colors:outline-[CanvasText] forced-colors:-outline-offset-2"
+          className="pointer-events-none absolute inset-0 rounded-ouro-sm bg-transparent opacity-100 transition-[background-color,opacity] duration-(--ouro-duration-slow) delay-(--ouro-duration-slow) ease-(--ouro-ease-out) data-highlighted:bg-primary/10 data-ending-style:opacity-0 data-ending-style:delay-(--ouro-duration-press) motion-reduce:duration-(--ouro-duration-fast) motion-reduce:delay-0 motion-reduce:data-ending-style:delay-0 forced-colors:outline-2 forced-colors:outline-dashed forced-colors:outline-[CanvasText] forced-colors:-outline-offset-2"
         />
       )}
       <div className="relative">{children(value, personChanged)}</div>

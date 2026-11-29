@@ -1642,7 +1642,7 @@ describe("AgentChange", () => {
     const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
     expect(control.getAttribute("aria-checked")).toBe("true");
     const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
-    expect(getComputedStyle(highlight).transitionProperty).toBe("opacity");
+    expect(getComputedStyle(highlight).transitionProperty).toBe("background-color, opacity");
     await act(() => observers[0]!.reveal());
     await expect.poll(() => getComputedStyle(highlight).opacity).toBe("0");
     expect(getComputedStyle(highlight).transform).toBe("none");
@@ -1686,6 +1686,18 @@ describe("AgentChange", () => {
     const lastTarget = scroll.mock.contexts[3];
     if (!(lastTarget instanceof Element)) throw new Error("the last scroll has no target element");
     expect(lastTarget.contains(view.host.querySelector('[data-testid="two"]'))).toBe(true);
+  });
+
+  it("fades in the row highlight with color only, with and without reduced motion", async () => {
+    for (const reduced of [false, true]) {
+      await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+      const view = await render(<Pane change={receipt} />);
+      const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+      void getComputedStyle(highlight).backgroundColor;
+      const duration = parseDuration(getComputedStyle(document.documentElement).getPropertyValue(reduced ? "--ouro-duration-fast" : "--ouro-duration-slow"));
+      highlight.setAttribute("data-highlighted", "");
+      await expectMotion(highlight, { stem: "agent-change", state: "data-highlighted", properties: { "background-color": duration }, reduced });
+    }
   });
 
   it("fades the highlight with opacity only, with and without reduced motion", async () => {
