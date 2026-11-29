@@ -202,7 +202,7 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
       if (firstFrame === 0) firstFrame = requestAnimationFrame(waitForScroll);
     }, { threshold: visibilityThresholds });
     const onScroll = () => {
-      if (!disposed && !seen && latest?.isIntersecting && firstFrame === 0) {
+      if (latest?.isIntersecting && firstFrame === 0) {
         firstFrame = requestAnimationFrame(waitForScroll);
       }
     };
