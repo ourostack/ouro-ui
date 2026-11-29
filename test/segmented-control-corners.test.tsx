@@ -106,8 +106,8 @@ it.each([
       thumb.insertAdjacentHTML("beforeend", '<span style="position:absolute;inset:0;background:#c30"></span>');
     }
     const issues = (await findSquirclePaint()).map((issue) => issue.element);
-    if (leaking) expect(issues).toContain("span#fractional-thumb.pointer-events-none.absolute.inset-y-0.5");
-    else expect(issues).not.toContain("span#fractional-thumb.pointer-events-none.absolute.inset-y-0.5");
+    const flagged = issues.some((element) => element.startsWith("span#fractional-thumb"));
+    expect(flagged).toBe(leaking);
   } finally {
     try {
       await act(async () => root.unmount());
