@@ -9,27 +9,31 @@ import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 const roots: Root[] = [];
 const hosts: HTMLElement[] = [];
 
+function list(prefix: string, onMount?: (id: number) => void, height = 400) {
+  return (
+    <MessageList label="Conversation" conversation={prefix} estimatedItemHeight={40} style={{ height, width: 360 }}>
+      {Array.from({ length: 300 }, (_, id) => (
+        <Message key={`${prefix}${id}`} id={`${prefix}${id}`} ref={(node) => { if (node) onMount?.(id); }} role="assistant" name="Ouro" style={{ height: 40, boxSizing: "border-box" }}>
+          {`Message ${id}`}
+        </Message>
+      ))}
+    </MessageList>
+  );
+}
+
 afterEach(async () => {
   vi.useRealTimers();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
   for (const host of hosts.splice(0)) host.remove();
 });
 
-async function open(onMount?: (id: number) => void) {
+async function open(onMount?: (id: number) => void, height = 400) {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
-  await act(async () => root.render(
-    <MessageList label="Conversation" estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
-      {Array.from({ length: 300 }, (_, id) => (
-        <Message key={id} id={`m${id}`} ref={(node) => { if (node) onMount?.(id); }} role="assistant" name="Ouro" style={{ height: 40, boxSizing: "border-box" }}>
-          {`Message ${id}`}
-        </Message>
-      ))}
-    </MessageList>,
-  ));
+  await act(async () => root.render(list("m", onMount, height)));
   const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
   let last = "";
   await expect.poll(async () => {
@@ -155,8 +159,74 @@ it("keeps the current view when a second jump returns before the first band comm
   });
   expect(mounted.filter((id) => !drawn.has(id))).toEqual([]);
   expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => {
+    frames.step();
+    vi.runOnlyPendingTimers();
+  });
+  expect(outsideView(scroller).length).toBeGreaterThan(0);
   vi.useRealTimers();
   frames.release();
+});
+
+it("opens another conversation without inheriting a far jump's frame delay", async () => {
+  const scroller = await open();
+  const frames = holdFrames();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  flushSync(() => {
+    jump(scroller, scroller.scrollTop - 4000);
+    roots.at(-1)!.render(list("next"));
+  });
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => {
+    frames.step(0);
+    vi.runOnlyPendingTimers();
+  });
+  expect(outsideView(scroller).length).toBeGreaterThan(0);
+  vi.useRealTimers();
+  frames.release();
+});
+
+it("widens again after scrolling inside an empty view at the end", async () => {
+  const scroller = await open(undefined, 8);
+  flushSync(() => jump(scroller, scroller.scrollTop - 4000));
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(0);
+  const frames = holdFrames();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  flushSync(() => jump(scroller, scroller.scrollHeight));
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => jump(scroller, scroller.scrollTop - 2));
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => {
+    frames.step();
+    vi.runOnlyPendingTimers();
+  });
+  expect(outsideView(scroller).length).toBeGreaterThan(0);
+  vi.useRealTimers();
+  frames.release();
+});
+
+it("does not read the far-jump clock while opening a conversation", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  const now = performance.now.bind(performance);
+  const reads: string[] = [];
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => {
+    const stack = new Error().stack;
+    if (stack === undefined) throw new Error("The browser must expose a stack to check MessageList's own clock reads");
+    // React reads the clock too; only a direct call from MessageList counts.
+    const callers = stack.split("\n").slice(0, 4);
+    if (callers.some((line) => /\/message-list\.tsx[?:#]/.test(line))) reads.push(callers.join("\n"));
+    return now();
+  });
+  try {
+    flushSync(() => root.render(list("m")));
+    expect(reads).toEqual([]);
+  } finally {
+    clock.mockRestore();
+  }
 });
 
 it("keeps the overscan on a scroll that still meets the drawn band", async () => {
