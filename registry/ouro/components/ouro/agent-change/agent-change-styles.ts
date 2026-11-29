@@ -4,7 +4,6 @@ interface PaddingLease {
   original: string;
   originalPriority: string;
   applied: string;
-  appliedPriority: string;
   owners: Set<ScrollQueue>;
 }
 
@@ -190,7 +189,7 @@ export function restoreScrollPadding(queue: ScrollQueue): void {
     lease.owners.delete(queue);
     if (lease.owners.size !== 0) continue;
     if (scroller.style.scrollPaddingBlockStart === lease.applied
-      && scroller.style.getPropertyPriority("scroll-padding-block-start") === lease.appliedPriority) {
+      && scroller.style.getPropertyPriority("scroll-padding-block-start") === "") {
       scroller.style.setProperty("scroll-padding-block-start", lease.original, lease.originalPriority);
     }
     paddingLeases.delete(scroller);
@@ -258,15 +257,13 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
           original: previousPadding,
           originalPriority: previousPriority,
           applied: previousPadding,
-          appliedPriority: previousPriority,
           owners: new Set<ScrollQueue>(),
         };
-        if (lease.applied !== previousPadding || lease.appliedPriority !== previousPriority) {
+        if (lease.applied !== previousPadding || previousPriority !== "") {
           lease.original = previousPadding;
           lease.originalPriority = previousPriority;
         }
         lease.applied = receiptScroller.style.scrollPaddingBlockStart;
-        lease.appliedPriority = receiptScroller.style.getPropertyPriority("scroll-padding-block-start");
         lease.owners.add(queue);
         queue.padding.set(receiptScroller, lease);
         paddingLeases.set(receiptScroller, lease);
