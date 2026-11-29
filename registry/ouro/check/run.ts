@@ -1055,7 +1055,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const focused = await page.evaluate(focusState, request);
         const relative = await page.evaluate(stateScrolled, { includeBaseline: true });
         const scrolled = relative && await page.evaluate(stateScrolled, false);
-        return { point: null, focused, relative, scrolled, changes: relative && !focused ? await page.evaluate(stateChanges, { relative: true }) : undefined };
+        return { point: null, focused, relative, scrolled, changes: scrolled && !focused ? await page.evaluate(stateChanges, { relative: true }) : undefined };
       },
       beginFocus: async () => {
         await page.evaluate(rememberState);

@@ -129,7 +129,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         await act(async () => { focused = focusState(request); });
         const relative = stateScrolled({ includeBaseline: true });
         const scrolled = relative && stateScrolled();
-        const changes = relative && !focused ? stateChanges({ relative: true }) : undefined;
+        const changes = scrolled && !focused ? stateChanges({ relative: true }) : undefined;
         if (changes?.revealed && !changes.targetsUnchanged) changes.targets = markStateTargets();
         return { point: null, focused, relative, scrolled, changes };
       },
