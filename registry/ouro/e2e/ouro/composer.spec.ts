@@ -258,8 +258,7 @@ test("under a backdrop-filter, the box opens and closes in painted frames with o
       // it already had queued before it catches up, which shows no match at all for a border that
       // has not turned blue yet (runs 0). That is a one-time startup artifact of this harness, not
       // a capture glitch worth spending the tolerance below on, so drop it before counting those.
-      const firstMatch = seen.findIndex((row) => row.runs > 0);
-      const startTrimmed = firstMatch < 0 ? seen : seen.slice(firstMatch);
+      const startTrimmed = seen[0]!.runs === 0 ? seen.slice(1) : seen;
       // Once a frame's own height lands on the move's real destination, every later capture is
       // this story's backdrop-filter still painting frames of a page that stopped changing a
       // moment earlier (settle()'s own comment): data-ouro-moving has already cleared by then, so
@@ -310,11 +309,16 @@ test("the focus ring stays painted while the box shrinks, so it does not pop in 
     (el) =>
       new Promise<void>((resolve) => {
         const hold = () => {
-          const running = el.getAnimations().filter((animation) => animation.effect!.getComputedTiming().activeDuration > 0);
+          const running = el.getAnimations().flatMap((animation) => {
+            const timing = animation.effect?.getComputedTiming();
+            return typeof timing?.activeDuration === "number" && timing.activeDuration > 0 && typeof timing.endTime === "number" && Number.isFinite(timing.endTime)
+              ? [{ animation, end: timing.endTime }]
+              : [];
+          });
           if (el.getAttribute("data-ouro-moving") !== "shrink" || running.length === 0) return requestAnimationFrame(hold);
-          for (const animation of running) {
+          for (const { animation, end } of running) {
             animation.pause();
-            animation.currentTime = Number(animation.effect!.getComputedTiming().endTime) * 0.9;
+            animation.currentTime = end * 0.9;
           }
           resolve();
         };
