@@ -6,6 +6,7 @@ import { auditPage } from "./audit";
 import { assetHashes, distGzip, distHashes, stableGzip } from "./bytes";
 import { diagnostics } from "./diagnostics";
 import { gateMode, judgeSizes, readBase, type Sizes, writeReport } from "../../scripts/size-gate.mjs";
+import { declarationsByRule } from "../scripts/docs-css.mts";
 
 interface BuildEntry {
   file: string;
@@ -178,8 +179,12 @@ function initialFiles(manifest: Record<string, BuildEntry>, kind: "voyage" | "do
  * The voyage's set again for the phone menu's open (#3628): 303,774 bytes, 124 over main's 303,650 in this pull request's
  * e2e run, for the first-callback height in Crossfade and for mounting the pane it is not showing after the first paint,
  * which together keep the open inside its 100 ms budget on a slow CPU.
+ *
+ * The docs' set again 2026-11-29 at 203,510 bytes, what CI measured on #4459 (run 46230724968, e2e job 141245890994),
+ * 114 over its base's 203,396, for QueueDock's catalog entry: as PreviewBar's did (#2814), a new component's entry
+ * reaches the docs' first script. Main had grown to 14 bytes under the ceiling over several merges, so the entry tipped it.
  */
-const MEASURED = { voyage: 303_774, docs: 202_898 } as const;
+const MEASURED = { voyage: 303_774, docs: 203_510 } as const;
 /**
  * How far a page may grow past what CI measured before its ceiling is raised, and how much one pull request may add to
  * it: on a pull request the check judges that pull request's growth over its base, so a ceiling main has nearly reached
@@ -571,8 +576,9 @@ test("each docs page links the shared shell or the whole build, and inlines only
       } else if (char === ";") {
         const declaration = text.trim();
         text = "";
-        // A descriptor (@property, @font-face) is not a declaration of a rule: the shell's copy of one is not a repeat.
-        if (declaration && !/^@(property|font-face|page)\b/.test(stack.at(-1) ?? "")) {
+        // Descriptors and keyframes are atomic: a changed definition may repeat declarations from the shell.
+        if (declaration && !/^@(property|font-face|page)\b/.test(stack.at(-1) ?? "") &&
+          !stack.some((header) => /^@(?:-webkit-)?keyframes\b/.test(header))) {
           const key = stack.join("\n");
           blocks.set(key, (blocks.get(key) ?? new Set()).add(declaration));
         }
@@ -588,6 +594,7 @@ test("each docs page links the shared shell or the whole build, and inlines only
   const shellCss = built(shellSheet);
   const shellClasses = classNames(shellCss);
   const shellDeclarations = declarationsOf(shellCss);
+  const shellKeyframes = declarationsByRule(shellCss).keyframes;
   const shellGzip = gzip(shellCss);
   console.log(`css-size docs-shell ${shellGzip} of ${CSS_CEILINGS.docsShell}`);
   cssSizes["docs-shell CSS, gzip bytes"] = { bytes: shellGzip, ceiling: CSS_CEILINGS.docsShell, budget: CSS_MARGIN };
@@ -629,6 +636,11 @@ test("each docs page links the shared shell or the whole build, and inlines only
     const own = declarationsOf(inline);
     const repeated = [...own].flatMap(([block, declarations]) => [...declarations].filter((d) => shellDeclarations.get(block)?.has(d)).map((d) => `${block} { ${d} }`));
     expect(repeated, `${name}'s inline CSS repeats declarations of the shell`).toEqual([]);
+    const repeatedKeyframes = [...declarationsByRule(inline).keyframes].flatMap(([key, frames]) => {
+      const shared = shellKeyframes.get(key);
+      return shared?.length === frames.length && frames.every((frame, index) => frame === shared[index]) ? [key] : [];
+    });
+    expect(repeatedKeyframes, `${name}'s inline CSS repeats shared keyframes`).toEqual([]);
     // Every class the page renders that the whole build styles, the shell or the page's own block styles.
     const ownClasses = classNames(inline);
     const ownProperties = propertiesOf(inline);
@@ -657,6 +669,21 @@ test("each docs page links the shared shell or the whole build, and inlines only
   for (const line of verdict.lines) console.log(`css-size-gate ${line}`);
   for (const tip of verdict.tips) console.log(`::warning title=Pull request tips a size ceiling::${tip}`);
   expect(verdict.failures, "each docs page's CSS, gzip bytes").toEqual([]);
+});
+
+test("a component page keeps the shared spin animation", async ({ page }) => {
+  const html = readFileSync(resolve("site/dist/docs/button/index.html"), "utf8").split("</head>")[0]!;
+  const sheet = /<link rel="stylesheet"[^>]*href="\/([^"]+)"/.exec(html)?.[1];
+  const inline = /<style>([\s\S]*?)<\/style>/.exec(html)?.[1];
+  expect(sheet).toBeDefined();
+  expect(inline).toBeDefined();
+  const shell = readFileSync(resolve("site/dist", sheet!), "utf8");
+  await page.setContent(`<style>${shell}</style><style>${inline}</style><span style="animation:ouro-spin 20s linear infinite"></span>`);
+  const frames = await page.locator("span").evaluate((element) => {
+    const effect = element.getAnimations()[0]?.effect;
+    return effect instanceof KeyframeEffect ? effect.getKeyframes() : [];
+  });
+  expect(frames.some((frame) => frame["rotate"] !== undefined)).toBe(true);
 });
 
 /** Chapter I's island: its chunk and everything it imports. */

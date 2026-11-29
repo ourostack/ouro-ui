@@ -982,7 +982,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression: a scroll elsewhere would only read a view that has not changed.
       if (event.target === document || found.includes(event.target as HTMLElement)) {
         scrolled.current = true;
-        sync.current!();
+        flushSync(() => sync.current!());
       }
     };
     const onResize = () => {
@@ -1010,7 +1010,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       const size = `${innerHeight}:${clips.current.map((clip) => clip.clientHeight).join()}`;
       if (viewSize.current && viewSize.current !== size) scrolled.current = true;
       viewSize.current = size;
-      sync.current!();
+      if (scroller.current!.scrollTop !== 0) flushSync(() => sync.current!());
+      else sync.current!();
     };
     const resizes = new ResizeObserver(onResize);
     // Stryker disable next-line CallExpression: the rows observed on the first sync also deliver the first callback; observing the list only adds its own later resizes
