@@ -723,7 +723,6 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
     // Laid out at 0 first, so the opacity transitions in.
     void layerRef.current!.offsetWidth;
     slide.open(true);
-    slide.draw(slide.offset());
   }, [shown, slide]);
   if (!shown) return null;
   return createPortal(
