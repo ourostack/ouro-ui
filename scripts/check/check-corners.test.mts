@@ -453,6 +453,28 @@ async function bindCapture(tab: Page) {
   );
 }
 
+test("squircle-paint separates a window bar's clipped corner and wrapped code from square paint", async () => {
+  const css = await styles(`
+    body { margin: 0; background: #09090b; color: #eee; font: 16px/24px sans-serif; }
+    .window { position: absolute; top: 40.40625px; left: 16px; width: 360px; height: 150px; border: 1px solid #444;
+      border-radius: 20px; background: #18181b; }
+    .bar { position: relative; height: 44px; border-bottom: 1px solid #444; border-radius: 19px 19px 0 0; background: #27272a; }
+    .copy { position: absolute; top: 220.40625px; left: 16px; width: 300px; }
+    code { border-radius: 2px; background: #27272a; padding: .1em .3em; font: 14px/24px monospace; overflow-wrap: anywhere; }
+  `);
+  const browser = await chromium.launch({ headless: true });
+  const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
+  await bindCapture(tab);
+  try {
+    await tab.setContent(`<style>${css}</style><div class="window"><div class="bar">Example</div></div><p class="copy">An example <code>node tools/sample/inspect.ts check-an-example</code> in a line.</p>`);
+    assert.deepEqual(await tab.evaluate(findSquirclePaint), []);
+    await tab.locator(".bar").evaluate((bar) => { bar.insertAdjacentHTML("beforeend", '<span style="position:absolute;inset:0;background:#c65"></span>'); });
+    assert.ok((await tab.evaluate(findSquirclePaint)).some((issue) => /bar/.test(issue.element)));
+  } finally {
+    await browser.close();
+  }
+});
+
 test("squircle-paint measures fills, borders, outlines, shadows and pseudo-elements on the actual background", async () => {
   const css = await styles(`
     body { margin: 0; background: linear-gradient(110deg, #f8f3e7, #dce8f4); }
