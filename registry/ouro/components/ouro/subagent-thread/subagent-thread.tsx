@@ -43,7 +43,7 @@ export interface SubagentThreadProps {
    * button.
    */
   onOpen?: (() => void) | undefined;
-  /** Whether their thread is open now: the button says so to a screen reader (`aria-expanded`). */
+  /** Whether their thread is open now: the button is filled, and says so to a screen reader (`aria-expanded`). */
   open?: boolean | undefined;
   /** The button's label. A screen reader hears it with the helper's name: "Open thread for Research helper". @default "Open thread" */
   openLabel?: string | undefined;
@@ -175,7 +175,7 @@ export function SubagentThread(props: SubagentThreadProps): JSX.Element {
         <Button
           data-ouro-control="subagent-thread"
           data-ouro-part="open"
-          variant="outline"
+          variant={open === true ? "soft" : "outline"}
           size="sm"
           aria-expanded={open === true}
           onClick={onOpen}

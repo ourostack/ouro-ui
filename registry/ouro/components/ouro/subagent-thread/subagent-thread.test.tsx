@@ -125,17 +125,20 @@ describe("SubagentThread", () => {
     expect(view.part("body")!.getBoundingClientRect().height).toBeGreaterThan(icon.height * 3);
   });
 
-  it("has a button only with onOpen, named with the helper and saying whether the thread is open", async () => {
+  it("has a button only with onOpen, named with the helper, saying and showing whether the thread is open", async () => {
     const view = await render(<SubagentThread {...run} status="running" />);
     expect(view.button).toBeNull();
     const onOpen = vi.fn();
     await view.rerender(<SubagentThread {...run} status="running" onOpen={onOpen} />);
     const button = page.getByRole("button", { name: "Open thread for Research helper" });
     await expect.element(button).toHaveAttribute("aria-expanded", "false");
+    expect(view.button!.getAttribute("data-variant")).toBe("outline");
     await userEvent.click(button);
     expect(onOpen).toHaveBeenCalledTimes(1);
     await view.rerender(<SubagentThread {...run} status="running" onOpen={onOpen} open openLabel="Show steps" />);
     await expect.element(page.getByRole("button", { name: "Show steps for Research helper" })).toHaveAttribute("aria-expanded", "true");
+    // Filled while open, so the person sees whose thread is showing.
+    expect(view.button!.getAttribute("data-variant")).toBe("soft");
   });
 
   it("opens the thread in a ThreadLayout, and focus comes back to Open thread when it closes", async () => {
