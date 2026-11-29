@@ -267,15 +267,10 @@ describe("FamilyBar", () => {
     }
   });
 
-  it.each([
-    ["ltr", "0.25rem"],
-    ["rtl", "0.25rem"],
-    ["ltr", "0.2rem"],
-    ["rtl", "0.2rem"],
-  ] as const)("keeps a focused link out of the fading edges in %s at %s spacing", async (dir, spacing) => {
+  async function checkFadingFocus(dir: "ltr" | "rtl", spacing?: string) {
     await page.viewport(320, 640);
     const { host, row } = await render(<FamilyBar links={sites} />, dir === "rtl" ? dir : undefined);
-    host.style.setProperty("--spacing", spacing);
+    if (spacing) host.style.setProperty("--spacing", spacing);
     const before = document.createElement("button");
     host.before(before);
     mounted.push(before);
@@ -293,6 +288,14 @@ describe("FamilyBar", () => {
         return (!leftFade || link.left >= bounds.left + 47) && (!rightFade || link.right <= bounds.right - 47);
       }).toBe(true);
     }
+  }
+
+  it.each(["ltr", "rtl"] as const)("keeps a focused link out of the fading edges in %s", async (dir) => {
+    await checkFadingFocus(dir);
+  });
+
+  it.each(["ltr", "rtl"] as const)("keeps a focused link out of the fading edges in %s at compact spacing", async (dir) => {
+    await checkFadingFocus(dir, "0.2rem");
   });
 
   it("leaves the row still when a click focuses a link at the row's edge, so the link never moves under the pointer", async () => {
