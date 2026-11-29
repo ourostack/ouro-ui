@@ -112,7 +112,7 @@ export function Journey() {
             <Heading level={2} size="md">Agent settings</Heading>
             {(!agentOpened || change === null) && <Button variant="plain" size="sm" onClick={close}>Close</Button>}
           </div>
-          <div data-testid="settings-scroll" className={`max-h-[min(9rem,calc(100dvh-20rem))] min-h-32 snap-y snap-mandatory scroll-pt-0 overflow-y-auto border-t border-border pt-2 [scrollbar-width:thin] pointer-coarse:[scrollbar-width:none] ${change ? "pb-6" : "pb-1"}`}>
+          <div data-testid="settings-scroll" className={`min-h-32 snap-y snap-mandatory scroll-pt-0 overflow-y-auto border-t border-border pt-2 [scrollbar-width:thin] pointer-coarse:[scrollbar-width:none] ${change ? "max-h-[min(8.5rem,calc(100dvh-20rem))] pb-6" : "max-h-[min(9rem,calc(100dvh-20rem))] pb-1"}`}>
             <div className="grid gap-2">
               <div className="snap-start px-3 py-2"><Switch className={settingLayout} label="Suggestions" description="Suggest next steps." defaultChecked /></div>
               <div className="snap-start px-3 py-2"><Switch className={settingLayout} label="Saved context" description="Remember useful details." defaultChecked /></div>
