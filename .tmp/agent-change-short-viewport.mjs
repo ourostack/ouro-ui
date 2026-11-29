@@ -7,13 +7,15 @@ const browser = await chromium.launch({ headless: true });
 const results = [];
 
 try {
-  for (const theme of ["light", "dark"]) {
+  for (const [theme, pointer] of [["light", "touch"], ["dark", "touch"], ["light", "fine"], ["dark", "fine"]]) {
+    const touch = pointer === "touch";
+    const suffix = touch ? theme : `fine-${theme}`;
     const context = await browser.newContext({
       viewport: { width: 390, height: 500 },
       deviceScaleFactor: 2,
       colorScheme: theme,
-      isMobile: true,
-      hasTouch: true,
+      isMobile: touch,
+      hasTouch: touch,
     });
     const page = await context.newPage();
     await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
@@ -72,7 +74,7 @@ try {
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
-    await page.screenshot({ path: `${output}/journey-short-viewport-${theme}.png` });
+    await page.screenshot({ path: `${output}/journey-short-viewport-${suffix}.png` });
     assert.ok(result.receipt.top >= 0 && result.receipt.bottom <= result.height, JSON.stringify(result));
     assert.ok(result.target.top >= result.receipt.bottom && result.target.bottom <= result.height, JSON.stringify(result));
     assert.ok(result.conversationVisible && result.headingVisible && result.closeAbsent && result.focusStayed && result.overflow <= 1, JSON.stringify(result));
@@ -81,7 +83,7 @@ try {
     await pane.waitFor({ state: "detached" });
     await page.getByText("Task alerts are on.").waitFor();
     await page.waitForFunction(() => document.activeElement?.getAttribute("name") === "message");
-    await page.screenshot({ path: `${output}/journey-short-viewport-${theme}-dismissed.png` });
+    await page.screenshot({ path: `${output}/journey-short-viewport-${suffix}-dismissed.png` });
     await page.evaluate(() => window.agentChangeProof.reopen());
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
     await setting.scrollIntoViewIfNeeded();
@@ -107,13 +109,13 @@ try {
         return [document.getElementById(control?.getAttribute("aria-labelledby") ?? "")?.textContent ?? "unnamed"];
       });
     });
-    await page.screenshot({ path: `${output}/journey-short-viewport-${theme}-reopened.png` });
-    assert.deepEqual(dismissed, [], JSON.stringify({ theme, dismissed }));
-    results.push({ theme, ...result, dismissed });
+    await page.screenshot({ path: `${output}/journey-short-viewport-${suffix}-reopened.png` });
+    assert.deepEqual(dismissed, [], JSON.stringify({ theme, pointer, dismissed }));
+    results.push({ theme, pointer, ...result, dismissed });
     await context.close();
   }
   await writeFile(`${output}/short-viewport.json`, `${JSON.stringify({
-    method: "A 390x500 CSS viewport in headless Chromium; this is not a native phone keyboard.",
+    method: "A 390x500 CSS viewport with touch and fine pointers in headless Chromium; this is not a native phone keyboard.",
     results,
   }, null, 2)}\n`);
 } finally {
