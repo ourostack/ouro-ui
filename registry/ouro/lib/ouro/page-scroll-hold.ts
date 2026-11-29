@@ -35,10 +35,8 @@ let pressedBy: Event | undefined;
 let clicked: { trigger: HTMLElement; view: Window } | undefined;
 /** The page's own inline `scroll-behavior` while the hold has made its scrolls instant, else null. */
 let behavior: string | null = null;
-/** What a wheel or a touch on each page does while a hold listens there: frees the page for the person's scroll. */
-const scrolling = new WeakMap<Document, () => void>();
-/** The pages whose wheel and touch listeners are in. */
-const watched = new WeakSet<Document>();
+/** Each page whose wheel and touch listeners are in, and what they do now: free the page while a hold listens there. */
+const scrolling = new WeakMap<Document, (() => void) | undefined>();
 
 /**
  * Puts a page's wheel and touch listeners in once, for good, before any press: WebKit rebuilds a page's event
@@ -46,15 +44,15 @@ const watched = new WeakSet<Document>();
  * Passive, they cost a scroll nothing, and do nothing while no hold listens.
  */
 function watch(document: Document) {
-  if (watched.has(document)) return;
-  watched.add(document);
+  if (scrolling.has(document)) return;
+  scrolling.set(document, undefined);
   const intent = () => scrolling.get(document)?.();
   // Stryker disable next-line BooleanLiteral: passive only tells the browser the listener never cancels the event, which none does.
-  const capture = { capture: true, passive: true };
-  document.addEventListener("wheel", intent, capture);
-  document.addEventListener("touchmove", intent, capture);
+  for (const type of ["wheel", "touchmove"]) document.addEventListener(type, intent, { capture: true, passive: true });
 }
 
+/* istanbul ignore else @preserve -- the else path is server rendering, which has no document */
+// Stryker disable next-line ConditionalExpression,StringLiteral: on a server there is no page to listen to, and every browser the tests run in has a document, so the server branch cannot be reached.
 if (typeof document !== "undefined") watch(document);
 
 /**
@@ -287,7 +285,7 @@ function listen(view: Window): () => void {
   view.addEventListener("keydown", onKeyDown);
   document.addEventListener("scroll", onScroll);
   return () => {
-    scrolling.delete(document);
+    scrolling.set(document, undefined);
     document.removeEventListener("pointerdown", onPointerDown, capture);
     document.removeEventListener("click", onClick, capture);
     view.removeEventListener("keydown", onKeyDown);
