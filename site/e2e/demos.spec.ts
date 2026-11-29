@@ -19,13 +19,14 @@ for (const [width, height, touch] of [[390, 500, true], [390, 844, true], [1280,
     test.use({ hasTouch: touch, viewport: { width, height } });
 
     for (const action of ["Dismiss", "Undo"] as const) {
-      test(`the AgentChange demo leaves visible settings clear of the scroll edges after replay and ${action}`, async ({ page }) => {
+      test(`the AgentChange demo leaves visible settings clear of the scroll edges after a request and ${action}`, async ({ page }) => {
         await page.goto("docs/agent-change/");
         const demo = page.locator("[data-site-demo]");
         await expect(demo).toHaveAttribute("data-site-demo-ready", "");
-        const replay = demo.getByRole("button", { name: "Replay change" });
-        if (touch) await replay.tap();
-        else await replay.click();
+        const message = demo.getByRole("textbox", { name: "Message" });
+        await message.fill("Turn task alerts on");
+        await message.press("Enter");
+        await expect(message).toBeFocused();
         const setting = demo.getByRole("switch", { name: "Task alerts" });
         await expect(setting).toBeChecked();
         const highlight = demo.locator('[data-ouro-part="highlight"]');
@@ -48,7 +49,7 @@ for (const [width, height, touch] of [[390, 500, true], [390, 844, true], [1280,
           });
         });
         await expect.poll(clippedRows).toEqual([]);
-        const receiptAction = demo.getByRole("button", { name: action });
+        const receiptAction = demo.getByRole("button", { name: action === "Dismiss" ? "Dismiss message" : action });
         if (touch) await receiptAction.tap();
         else await receiptAction.click();
         if (action === "Dismiss") await expect(setting).toBeChecked();

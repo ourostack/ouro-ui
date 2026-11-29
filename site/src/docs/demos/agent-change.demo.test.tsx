@@ -17,6 +17,13 @@ afterEach(async () => {
   window.scrollTo(0, 0);
 });
 
+async function sendRequest(request = "Turn task alerts on") {
+  const message = page.getByRole("textbox", { name: "Message" });
+  await userEvent.fill(message, request);
+  await userEvent.keyboard("{Enter}");
+  return message;
+}
+
 it("sends an example request from the composer and keeps focus there during the change", async () => {
   size = { width: innerWidth, height: innerHeight };
   await page.viewport(390, 844);
@@ -96,13 +103,12 @@ it("opens and scrolls the AgentChange demo from the example request without movi
   expect(window.scrollY).toBe(0);
 
   window.scrollTo({ top: host.getBoundingClientRect().top + window.scrollY, behavior: "instant" });
-  const replay = page.getByRole("button", { name: "Replay change" });
-  await userEvent.click(replay);
+  const message = await sendRequest();
   await expect.poll(() => host!.querySelector('[aria-label="Agent settings"]')).not.toBeNull();
   await expect.poll(() => host!.querySelector<HTMLElement>('[aria-label="Settings options"]')?.scrollTop ?? 0).toBeGreaterThan(0);
   await expect.poll(() => host!.querySelector('[role="switch"][aria-checked="true"]')).not.toBeNull();
   await expect.poll(() => scroll.mock.calls.length).toBeGreaterThan(0);
-  await expect.element(replay).toHaveFocus();
+  await expect.element(message).toHaveFocus();
   await expect.poll(() => host!.querySelector('[data-ouro-part="dismiss"]')).not.toBeNull();
   const dismiss = host.querySelector<HTMLButtonElement>('[data-ouro-part="dismiss"]')!;
   dismiss.focus();
@@ -112,9 +118,9 @@ it("opens and scrolls the AgentChange demo from the example request without movi
   expect(host.querySelector('[aria-label="Agent settings"]')).not.toBeNull();
   await expect.poll(() => document.activeElement?.getAttribute("role")).toBe("switch");
   await userEvent.click(page.getByRole("button", { name: "Close" }));
-  expect(host.textContent).toContain("Turn task alerts back on.");
+  expect(host.textContent).toContain("Turn task alerts on");
   expect(host.textContent).toContain("Task alerts are on.");
-  await expect.element(replay).toHaveFocus();
+  await expect.element(message).toHaveFocus();
 });
 
 it("keeps the setting description on one line when the phone pane has room", async () => {
@@ -125,7 +131,7 @@ it("keeps the setting description on one line when the phone pane has room", asy
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(<AgentChangeDemo />));
-  await userEvent.click(page.getByRole("button", { name: "Replay change" }));
+  await sendRequest();
 
   const setting = page.getByRole("switch", { name: "Task alerts" });
   await expect.element(setting).toBeChecked();
@@ -155,7 +161,7 @@ it.each(["light", "dark"] as const)("makes the demo's scrolling edge visible in 
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(<AgentChangeDemo />));
-  await userEvent.click(page.getByRole("button", { name: "Replay change" }));
+  await sendRequest();
   await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
 
   const scroller = host.querySelector<HTMLElement>('[aria-label="Settings options"]')!;
@@ -182,11 +188,10 @@ it("keeps the request, pane controls, and changed row visible in a short viewpor
   root = createRoot(host);
   await act(async () => root!.render(<AgentChangeDemo />));
 
-  const replay = page.getByRole("button", { name: "Replay change" });
-  await userEvent.click(replay);
+  const message = await sendRequest();
   const setting = page.getByRole("switch", { name: "Task alerts" });
   await expect.element(setting).toBeChecked();
-  const dismiss = page.getByRole("button", { name: "Dismiss" });
+  const dismiss = page.getByRole("button", { name: "Dismiss message" });
   await expect.element(dismiss).toBeVisible();
   const highlight = host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
   await expect.poll(() => getComputedStyle(highlight).opacity).toBe("0");
@@ -196,7 +201,7 @@ it("keeps the request, pane controls, and changed row visible in a short viewpor
   expect(target.top - receipt.bottom).toBeGreaterThanOrEqual(0);
   expect(target.top - receipt.bottom).toBeLessThanOrEqual(32);
   for (const element of [
-    replay.element(),
+    message.element(),
     page.getByRole("heading", { name: "Agent settings" }).element(),
     page.getByRole("button", { name: "Close" }).element(),
     dismiss.element(),
@@ -206,7 +211,7 @@ it("keeps the request, pane controls, and changed row visible in a short viewpor
     expect(bounds.top).toBeGreaterThanOrEqual(0);
     expect(bounds.bottom).toBeLessThanOrEqual(innerHeight);
   }
-  await expect.element(replay).toHaveFocus();
+  await expect.element(message).toHaveFocus();
 });
 
 it("keeps the pane open when a person changes the shown setting", async () => {
@@ -216,7 +221,7 @@ it("keeps the pane open when a person changes the shown setting", async () => {
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(<AgentChangeDemo />));
-  await userEvent.click(page.getByRole("button", { name: "Replay change" }));
+  await sendRequest();
 
   const setting = page.getByRole("switch", { name: "Task alerts" });
   await expect.element(setting).toBeChecked();
@@ -236,7 +241,7 @@ it("keeps the restored setting in the pane after Undo", async () => {
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(<AgentChangeDemo />));
-  await userEvent.click(page.getByRole("button", { name: "Replay change" }));
+  await sendRequest();
 
   await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
   await userEvent.click(page.getByRole("button", { name: "Undo" }));
