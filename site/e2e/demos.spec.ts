@@ -71,6 +71,8 @@ for (const [width, height, touch] of [[320, 568, true], [390, 500, true], [390, 
           await expect(demo.getByRole("button", { name: "Close" })).toBeVisible();
           await expect(demo.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
           await expect(message).toBeFocused();
+          await expect(message).toBeInViewport({ ratio: 1 });
+          await expect(setting).toBeInViewport({ ratio: 1 });
         } else {
           await expect(setting).not.toBeChecked();
           await expect(demo.getByText("Undid: task alerts are off.")).toBeVisible();

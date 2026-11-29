@@ -290,11 +290,14 @@ it("keeps the request, pane controls, and changed row visible in a short viewpor
   await expect.element(message).toHaveFocus();
 });
 
-it("keeps the receipt and neighboring settings whole on a narrow phone", async () => {
+it.each([
+  { width: 320, height: 568, paneWidth: 230 },
+  { width: 390, height: 844, paneWidth: 300 },
+])("keeps the receipt and neighboring settings whole at $width px", async ({ width, height, paneWidth }) => {
   size = { width: innerWidth, height: innerHeight };
-  await page.viewport(320, 568);
+  await page.viewport(width, height);
   host = document.createElement("div");
-  host.style.width = "230px";
+  host.style.width = `${paneWidth}px`;
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(<AgentChangeDemo />));
