@@ -1,1 +1,1 @@
-- Fixed: a message list no longer keeps its messages drawing as the reader scrolls when a scroll made in code follows the reader's input and the browser sends no scroll end after it (WebKit); the messages rest after a second without a scroll.
+- Fixed: messages in a list rest a second after the last scroll when the browser is slow to send a scroll end, as WebKit is after a scroll made in code.
