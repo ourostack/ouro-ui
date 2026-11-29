@@ -1,0 +1,1 @@
+- Fixed: [Skeleton defers discovery while its wave is still invisible, retaining pre-paint joins for imminent breaths](registry/ouro/components/ouro/skeleton/skeleton.tsx "verify:testExists(registry/ouro/components/ouro/skeleton/skeleton.test.tsx::Skeleton > defers still-wave discovery past paint, keeps only live rows, and corrects imminent breaths before paint)").
