@@ -30,7 +30,6 @@ const trackClass =
   "forced-colors:data-checked:border-[Highlight] forced-colors:data-checked:bg-[Highlight] " +
   // More contrast trades the padding for a 2px hairline, so the thumb keeps its place.
   "contrast-more:border-2 contrast-more:p-0 " +
-  "transition-[background-color,border-color] duration-(--ouro-duration-fast) ease-[ease] " +
   "cursor-default select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
   "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +
   "aria-invalid:ring-2 aria-invalid:ring-destructive " +
@@ -41,9 +40,7 @@ const trackClass =
  * pointer is down it stretches 4px toward the way it will travel: toward the inline end when
  * off, toward the start when on (right and left in a left-to-right page). With reduced motion it
  * neither slides nor stretches.
- * The thumb tints the theme's foreground over the track, with a thin glass rim, hairline
- * and the theme's small shadow; with reduced transparency or more contrast it is solid.
- * The track's fill tells on from off.
+ * The solid thumb reads the theme's foregrounds and small shadow; the track's fill tells on from off.
  *
  * @internal
  * @claim "The thumb slides 16px in the" registry/ouro/components/ouro/switch/switch.test.tsx verify:testExists(registry/ouro/components/ouro/switch/switch.test.tsx::Switch look and motion > fills the track with the primary color and moves the thumb to the end when on)
@@ -52,12 +49,7 @@ const trackClass =
  */
 const thumbClass =
   "pointer-events-none block size-(--ouro-switch-thumb) [--corner-shape:round] [corner-shape:round] rounded-full " +
-  // The translucent tint remains distinct against the track in each state.
-  "bg-[color-mix(in_oklab,var(--muted-foreground)_85%,transparent)] " +
-  "[box-shadow:inset_0_0_0_.75px_var(--ouro-glass-rim),0_0_0_.5px_var(--ouro-glass-edge),var(--shadow-sm)] " +
-  "data-checked:bg-[color-mix(in_oklab,var(--primary-foreground)_85%,transparent)] " +
-  "[@media(prefers-reduced-transparency:reduce)]:bg-(--muted-foreground) [@media(prefers-reduced-transparency:reduce)]:data-checked:bg-(--primary-foreground) " +
-  "contrast-more:bg-(--muted-foreground) contrast-more:data-checked:bg-(--primary-foreground) " +
+  "bg-(--muted-foreground) data-checked:bg-(--primary-foreground) shadow-(--shadow-sm) " +
   "forced-colors:bg-[ButtonText] forced-colors:data-checked:bg-[HighlightText] forced-colors:bg-none " +
   // Translate and origin have no logical form, so a right-to-left page reverses them: the thumb
   // starts at the inline start and slides toward the inline end either way.

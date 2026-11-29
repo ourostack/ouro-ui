@@ -288,8 +288,8 @@ describe("Switch look and motion", () => {
         const offFill = rgb(offStyle.backgroundColor, over);
         const onFill = rgb(getComputedStyle(on!).backgroundColor, over);
         expect(contrast(onFill, offFill)).toBeGreaterThanOrEqual(3);
-        // The glass thumb is a little stronger when on, and both wear a rim.
-        expect(getComputedStyle(offThumb!).backgroundColor).not.toEqual(getComputedStyle(onThumb!).backgroundColor);
+        expect(getComputedStyle(offThumb!).backgroundColor).toBe(themeColor("--muted-foreground"));
+        expect(getComputedStyle(onThumb!).backgroundColor).toBe(themeColor("--primary-foreground"));
         expect(getComputedStyle(offThumb!).boxShadow).not.toBe("none");
         measured[scheme] = page;
       } finally {
@@ -380,7 +380,7 @@ describe("Switch look and motion", () => {
     expect(trackBox.right - thumbBox.right).toBeCloseTo(offLeft, 0);
   });
 
-  it("draws its glass lens with no backdrop filter, which slowed every large repaint in WebKit without a GPU", async () => {
+  it("draws its thumb with no backdrop filter, which slowed every large repaint in WebKit without a GPU", async () => {
     const { track, thumb } = await render(<Switch label="Wi-Fi" />);
     const backdrop = () => getComputedStyle(thumb).getPropertyValue("backdrop-filter") || getComputedStyle(thumb).getPropertyValue("-webkit-backdrop-filter");
     expect(backdrop()).toBe("none");
