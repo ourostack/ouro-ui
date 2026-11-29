@@ -329,7 +329,7 @@ describe("Switch look and motion", () => {
     }
   });
 
-  it("raises both enabled thumbs above their tracks in the dark Ouro theme", async () => {
+  it("keeps both dark-mode thumbs raised and contrasting on dark and bright tracks", async () => {
     const wasDark = document.documentElement.classList.contains("dark");
     document.documentElement.classList.add("dark");
     try {
@@ -341,13 +341,23 @@ describe("Switch look and motion", () => {
       );
       const tracks = [...host.querySelectorAll<HTMLElement>('[role="switch"]')];
       const thumbs = [...host.querySelectorAll<HTMLElement>("[data-ouro-switch-thumb]")];
-      for (let index = 0; index < tracks.length; index++) {
-        await Promise.all([settled(tracks[index]!), settled(thumbs[index]!)]);
-        const track = rgb(getComputedStyle(tracks[index]!).backgroundColor);
-        const thumb = rgb(getComputedStyle(thumbs[index]!).backgroundColor);
-        const brightness = ([r, g, b]: [number, number, number]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        expect(brightness(thumb), index === 0 ? "off" : "on").toBeGreaterThan(brightness(track));
-        expect(contrast(thumb, track)).toBeGreaterThanOrEqual(3);
+      for (const { trackColor, foreground, brighter } of [
+        { trackColor: "rgb(24 24 24)", foreground: "white", brighter: true },
+        { trackColor: "rgb(232 232 232)", foreground: "black", brighter: false },
+      ]) {
+        host.style.setProperty("--muted", trackColor);
+        host.style.setProperty("--primary", trackColor);
+        host.style.setProperty("--muted-foreground", foreground);
+        host.style.setProperty("--primary-foreground", foreground);
+        for (let index = 0; index < tracks.length; index++) {
+          await Promise.all([settled(tracks[index]!), settled(thumbs[index]!)]);
+          const track = rgb(getComputedStyle(tracks[index]!).backgroundColor);
+          const thumb = rgb(getComputedStyle(thumbs[index]!).backgroundColor);
+          const brightness = ([r, g, b]: [number, number, number]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+          expect(brightness(thumb) > brightness(track), `${trackColor} ${index === 0 ? "off" : "on"}`).toBe(brighter);
+          expect(contrast(thumb, track)).toBeGreaterThanOrEqual(3);
+          expect(getComputedStyle(thumbs[index]!).boxShadow).not.toBe("none");
+        }
       }
     } finally {
       document.documentElement.classList.toggle("dark", wasDark);
