@@ -1022,7 +1022,7 @@ const floatingClass =
   "[@media(prefers-reduced-transparency:reduce)]:bg-card [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
   "pointer-events-auto contrast-more:bg-card contrast-more:ring-2 contrast-more:ring-current contrast-more:backdrop-blur-none " +
   "[--ouro-toolbar-inset:calc(var(--spacing)*1)] forced-colors:[--ouro-toolbar-inset:calc(var(--spacing)*1+1px)] " +
-  "[&_[data-ouro-control=toolbar]]:[--ouro-sq-r:min(max(0px,calc(var(--radius)*var(--ouro-radius-scale,1)*1.4_-_var(--ouro-toolbar-inset))),var(--ouro-control-cap))] " +
+  "[&_[data-ouro-control=toolbar]]:ouro-toolbar-inset-radius " +
   "forced-colors:border forced-colors:border-solid";
 
 // The auto-hide fade: opacity alone, so it is the same with reduced motion. Faded, it takes no

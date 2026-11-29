@@ -36,7 +36,7 @@ const dedupe = (source) => {
 test("squircle corners: a rounded rule records its radii and shrinks its own, and gets one clip path in the lowest layer", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}}");
   assert.match(out, /^@layer squircle-corners;@property --sq-notch/);
-  assert.match(out, /\.card\{--ouro-fallback-r:12px;--sq-tl:var\(--ouro-fallback-r\);--sq-tr:var\(--ouro-fallback-r\);--sq-br:var\(--ouro-fallback-r\);--sq-bl:var\(--ouro-fallback-r\);border-radius:calc\(var\(--ouro-fallback-r\) \* 0\.543\)/);
+  assert.match(out, /\.card\{--ouro-r:12px;--sq-tl:var\(--ouro-r\);--sq-tr:var\(--ouro-r\);--sq-br:var\(--ouro-r\);--sq-bl:var\(--ouro-r\);border-radius:calc\(var\(--ouro-r\) \* 0\.543\)/);
   assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{\.card\{corner-shape:var\(--sq-s-tl, squircle\)/);
   assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0 var\(--sq-tl\), curve by/);
   assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\)\}/);
@@ -44,7 +44,7 @@ test("squircle corners: a rounded rule records its radii and shrinks its own, an
 
 test("squircle corners: pills, circles, half a set height and corner-shape: round stay round, and a mixed rule squares only its squircle corners", async () => {
   const out = await run(".a{border-radius:9999px}.b{border-radius:50%}.c{height:2rem;border-radius:1rem}.d{border-radius:8px;corner-shape:round}.e{border-top-left-radius:8px;border-bottom-right-radius:calc(infinity * 1px)}");
-  assert.match(out, /\.a,\.b,\.c,\.d\{--ouro-fallback-r:0px;--sq-tl:var\(--ouro-fallback-r\);--sq-tr:var\(--ouro-fallback-r\);--sq-br:var\(--ouro-fallback-r\);--sq-bl:var\(--ouro-fallback-r\)\}/);
+  assert.match(out, /\.a,\.b,\.c,\.d\{--ouro-r:0px;--sq-tl:var\(--ouro-r\);--sq-tr:var\(--ouro-r\);--sq-br:var\(--ouro-r\);--sq-bl:var\(--ouro-r\)\}/);
   assert.doesNotMatch(out.slice(out.indexOf("@layer squircle-corners{")), /\.[abcd](?=[,{])/);
   assert.match(out, /\.e\{--sq-tl:8px;--sq-br:0px;/);
   assert.doesNotMatch(out, /\.e\{--sq-tl:8px;[^}]*--sq-tr:/);
@@ -60,10 +60,10 @@ test("squircle corners: keyframes, nested rules, slash radii, longhands and var 
 
 test("squircle corners: two rules in the same place that round to the same radii share one fallback sibling, written once", async () => {
   const out = await run("@layer utilities{.a{border-radius:8px}.b{color:red}.c{border-radius:8px}}");
-  const sibling = /\.a,\.c\{--ouro-fallback-r:8px;--sq-tl:var\(--ouro-fallback-r\);--sq-tr:var\(--ouro-fallback-r\);--sq-br:var\(--ouro-fallback-r\);--sq-bl:var\(--ouro-fallback-r\);border-radius:calc\(var\(--ouro-fallback-r\) \* 0\.543\)[^}]*\}/;
+  const sibling = /\.a,\.c\{--ouro-r:8px;--sq-tl:var\(--ouro-r\);--sq-tr:var\(--ouro-r\);--sq-br:var\(--ouro-r\);--sq-bl:var\(--ouro-r\);border-radius:calc\(var\(--ouro-r\) \* 0\.543\)[^}]*\}/;
   assert.match(out, sibling);
   // written once: no second, separate .a{...} or .c{...} fallback sibling remains
-  assert.equal((out.match(/--ouro-fallback-r:8px/g) ?? []).length, 1);
+  assert.equal((out.match(/--ouro-r:8px/g) ?? []).length, 1);
 });
 
 test("squircle corners: the site nests an unshared fallback without repeating its selector", async () => {
@@ -72,7 +72,7 @@ test("squircle corners: the site nests an unshared fallback without repeating it
   const card = utilities.nodes.find((node) => node.type === "rule" && node.selector === ".card");
   const fallback = card.nodes.find((node) => node.name === "supports" && node.params.includes("not"));
   assert.ok(fallback);
-  assert.equal(fallback.nodes.find((node) => node.prop === "--ouro-fallback-r").value, "8px");
+  assert.equal(fallback.nodes.find((node) => node.prop === "--ouro-r").value, "8px");
 });
 
 test("squircle corners: the same radii in different places keep their own fallback declarations", async () => {
@@ -81,9 +81,9 @@ test("squircle corners: the same radii in different places keep their own fallba
   assert.equal(media.nodes[0].selector, ".b");
   const fallback = media.nodes.find((node) => node.name === "supports" && node.params.includes("not"));
   assert.equal(fallback.nodes[0].selector, ".b");
-  assert.equal(fallback.nodes[0].nodes.find((node) => node.prop === "--ouro-fallback-r").value, "8px");
-  assert.match(out, /@supports[^{]*\{\.a\{--ouro-fallback-r:8px/);
-  assert.equal((out.match(/--ouro-fallback-r:8px/g) ?? []).length, 2);
+  assert.equal(fallback.nodes[0].nodes.find((node) => node.prop === "--ouro-r").value, "8px");
+  assert.match(out, /@supports[^{]*\{\.a\{--ouro-r:8px/);
+  assert.equal((out.match(/--ouro-r:8px/g) ?? []).length, 2);
 });
 
 test("squircle corners: generated fallback radii do not make a theme radius look fixed", async () => {
@@ -425,9 +425,69 @@ test("squircleCornersDedupe: a CSS file with no squircle-corners layer, and a no
   assert.equal(bundle["app.js"].source, "console.log(1)");
 });
 
-test("squircle corners: a sheet with no round corner writes no shape variables", async () => {
-  const plain = await run(`.a { border-radius: 20px; }`);
-  assert.ok(!/--sq-s-(tl|tr|br|bl):/.test(plain), "no shape variable is written");
-  const mixed = await run(`.a { border-radius: 20px; } .b { border-radius: 50%; }`);
-  assert.match(mixed, /--sq-s-tl:/, "a sheet with a round corner still writes them");
+test("squircle corners: a later stylesheet resets an earlier round corner", async () => {
+  const first = await run(".circle { border-radius: 50%; }");
+  const later = await run(".squircle { border-radius: 20px; }");
+  const browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage();
+  try {
+    await page.setContent(`<style>${first}</style><style>${later}</style><div class="circle squircle"></div>`);
+    const shape = await page.locator("div").evaluate((element) => globalThis.getComputedStyle(element).getPropertyValue("corner-top-left-shape"));
+    assert.equal(shape, "superellipse(2)");
+  } finally {
+    await browser.close();
+  }
+});
+
+test("squircle corners: a zero-radius reset leaves a later inline rounded input alone", async () => {
+  const css = await run("input { border-radius: 0 } .card { border-radius: 12px }");
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    const page = await browser.newPage();
+    try {
+      await page.setContent(`<style>${css}</style><input style="border-radius: 18px">`);
+      const style = await page.locator("input").evaluate((element) => {
+        const computed = globalThis.getComputedStyle(element);
+        return {
+          radius: computed.borderTopLeftRadius,
+          shape: computed.getPropertyValue("corner-top-left-shape"),
+          clip: computed.clipPath,
+        };
+      });
+      assert.equal(style.radius, "18px");
+      assert.equal(style.clip, "none");
+      if (engine === chromium) assert.equal(style.shape, "superellipse(1)");
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("squircle corners: nested support pairs keep selector and pseudo-element specificity", async () => {
+  const native = "(corner-shape: squircle)";
+  const fallback = "(not (corner-shape: squircle)) and (clip-path: shape(from 0 0, close))";
+  const generated = `
+    @supports ${native}{.card,#special{--sq-test:8px}}
+    @supports ${fallback}{.card,#special{--sq-test:8px}}
+    @supports ${native}{.card::before,#special::before{--sq-test:8px}}
+    @supports ${fallback}{.card::before,#special::before{--sq-test:8px}}
+    .card,.card::before{--sq-test:16px}
+    .card::before{content:""}
+  `;
+  const css = nestSquircleFallbacks(generated);
+  assert.match(css, /\.card,#special\{\s*@supports/);
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    const tab = await browser.newPage();
+    try {
+      for (const forced of [false, true]) {
+        await tab.setContent(`<style>${forced ? css.replaceAll(native, "(ouro-native-corner-shape: squircle)") : css}</style><div class="card"></div><div class="card" id="special"></div>`);
+        const values = await tab.locator(".card").evaluateAll((elements) => elements.map((element) =>
+          [null, "::before"].map((pseudo) => globalThis.getComputedStyle(element, pseudo).getPropertyValue("--sq-test").trim())));
+        assert.deepEqual(values, [["16px", "16px"], ["8px", "8px"]], `${engine.name()}: ${forced ? "fallback" : "native"}`);
+      }
+    } finally {
+      await browser.close();
+    }
+  }
 });

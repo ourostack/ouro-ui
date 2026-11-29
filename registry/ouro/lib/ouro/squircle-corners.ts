@@ -25,6 +25,7 @@ interface Node {
 const CLIP = "(clip-path: shape(from 0 0, close))";
 const MISSING = `(not (corner-shape: squircle)) and ${CLIP}`;
 const ENCLOSING_CIRCLE = 0.543;
+const UNIFORM_RADIUS = "--ouro-r";
 const KEYS = ["tl", "tr", "br", "bl"] as const;
 const RADIUS_PROPERTIES = ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"] as const;
 const LONGHANDS: Record<string, number | [number, number]> = {
@@ -67,11 +68,6 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         if (decl.value?.includes("squircle-stroke()")) decl.value = decl.value.replaceAll("squircle-stroke()", strokePath());
       });
       const selectors = new Set<string>();
-      let sheetHasRound = false;
-      root.walkRules((rule) => {
-        if (skipped(rule) || sheetHasRound) return;
-        sheetHasRound = cornersOf(rule, false).concat(cornersOf(rule, true)).some((c) => c !== null && isRound(c.value, rule));
-      });
       type Declaration = { prop: string; value: string; important?: boolean };
       type Group = { key: string; declarations: Declaration[]; shapes: Declaration[]; selectors: string[]; last: Node };
       const groups = new Map<Node, Group[]>();
@@ -92,17 +88,16 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
           const uniform = first !== null && first !== undefined && corners.every((corner) =>
             corner !== null && corner.value === first.value && corner.important === first.important);
           if (uniform) declarations.push({
-            prop: "--ouro-fallback-r",
+            prop: UNIFORM_RADIUS,
             value: isRound(first.value, rule) ? "0px" : first.value,
             important: first.important,
           });
           const radii = corners.map((c, i) => {
             if (c === null) return null;
             const round = isRound(c.value, rule);
-            declarations.push({ prop: `--sq-${KEYS[i]}`, value: uniform ? "var(--ouro-fallback-r)" : round ? "0px" : c.value, important: c.important });
-            // an unset shape is squircle (its @property initial value), so a sheet with no round corner writes none
-            if (sheetHasRound) shapes.push({ prop: `--sq-s-${KEYS[i]}`, value: round ? "round" : "squircle", important: c.important });
-            return { value: round ? c.value : `calc(${uniform ? "var(--ouro-fallback-r)" : c.value} * ${ENCLOSING_CIRCLE})`, important: c.important };
+            declarations.push({ prop: `--sq-${KEYS[i]}`, value: uniform ? `var(${UNIFORM_RADIUS})` : round ? "0px" : c.value, important: c.important });
+            shapes.push({ prop: `--sq-s-${KEYS[i]}`, value: round ? "round" : "squircle", important: c.important });
+            return { value: round ? c.value : `calc(${uniform ? `var(${UNIFORM_RADIUS})` : c.value} * ${ENCLOSING_CIRCLE})`, important: c.important };
           });
           if (!logical) {
             for (const shape of shapes) rule.append(shape);
@@ -124,7 +119,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
           const safe = between.every((node) => node.type === "comment" ||
             (node.type === "rule" && cornersOf(node).every((corner) => corner === null) &&
               !(node.nodes ?? []).some((decl) => decl.type === "decl" &&
-                (decl.prop === "all" || decl.prop === "--ouro-fallback-r" || decl.prop?.startsWith("--sq-")))));
+                (decl.prop === "all" || decl.prop === UNIFORM_RADIUS || decl.prop?.startsWith("--sq-")))));
           let group = previous && previous.key === key && safe ? previous : undefined;
           if (!group) byParent.push((group = { key, declarations, shapes, selectors: [], last: rule }));
           const list = rule.selectors ?? [rule.selector!];
@@ -154,7 +149,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         ],
       };
       root.append(layer);
-      root.prepend({ name: "property", params: "--ouro-fallback-r", nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0px" }] });
+      root.prepend({ name: "property", params: UNIFORM_RADIUS, nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0px" }] });
       for (const k of KEYS) root.prepend({ name: "property", params: `--sq-${k}`, nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0px" }] });
       for (const k of KEYS) root.prepend({ name: "property", params: `--sq-s-${k}`, nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "squircle" }] });
       root.prepend({ name: "property", params: "--sq-notch", nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }] });
@@ -376,8 +371,9 @@ function directionSelector(selector: string, direction: "ltr" | "rtl"): string {
 
 const px = (v: string) => (/px$/.test(v) ? parseFloat(v) : /rem$/.test(v) ? parseFloat(v) * 16 : NaN);
 
-// Round by intent: a pill, a circle, half the box, half a height or width the same rule sets, or corner-shape: round.
+// Zero is a reset, not a rounded surface. Round by intent also includes a pill, circle, half a box, or corner-shape: round.
 function isRound(value: string, rule: Node): boolean {
+  if (/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[a-z%]+)?$/i.test(value) && parseFloat(value) === 0) return true;
   if (/infinity/.test(value) || (/%$/.test(value) && parseFloat(value) >= 50) || px(value) >= 999) return true;
   return (rule.nodes ?? []).some((d) => (d.prop === "corner-shape" && d.value === "round") || ((d.prop === "height" || d.prop === "width") && px(value) >= px(d.value!) / 2 - 0.5));
 }

@@ -857,6 +857,7 @@ describe("Tabs as links", () => {
       const line = link.querySelector<HTMLElement>("[data-ouro-tabs-indicator]")!;
       const clip = line.parentElement!;
       expect(clip).not.toBe(link);
+      expect(clip.getAttribute("data-slot")).toBe("tabs-indicator-clip");
       expect(getComputedStyle(clip).overflow).toBe("hidden");
       expect(getComputedStyle(clip).borderTopLeftRadius).toBe(getComputedStyle(link).borderTopLeftRadius);
       const box = link.getBoundingClientRect();

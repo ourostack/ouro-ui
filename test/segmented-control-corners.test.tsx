@@ -53,11 +53,20 @@ it.each([
       })));
       if (value === "two") await select("one");
       await select(value);
-      host.querySelector<HTMLElement>('[role="radiogroup"]')!.id = "segment-track";
+      const track = host.querySelector<HTMLElement>('[role="radiogroup"]')!;
+      track.id = "segment-track";
       const thumb = host.querySelector<HTMLElement>("[data-ouro-segment-thumb]")!;
+      const radius = (element: HTMLElement) => {
+        const style = getComputedStyle(element);
+        return parseFloat(style.getPropertyValue("--sq-tl")) || parseFloat(style.borderTopLeftRadius);
+      };
+      expect(radius(thumb)).toBeCloseTo(radius(track) - 2);
       const shadow = getComputedStyle(thumb, "::before");
       expect(shadow.content).not.toBe("none");
       expect(shadow.boxShadow).not.toBe("none");
+      expect(shadow.position).toBe("absolute");
+      expect(shadow.top).toBe("0px");
+      expect(shadow.borderTopLeftRadius).toBe(getComputedStyle(thumb).borderTopLeftRadius);
       expect((await findSquirclePaint()).map((issue) => issue.element)).not.toContain("div#segment-track.relative.isolate.m-0");
     } finally {
       try {

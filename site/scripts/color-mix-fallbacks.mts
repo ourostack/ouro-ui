@@ -60,8 +60,25 @@ export function dropColorMixFallbacks(css: string): string {
 export function nestSquircleFallbacks(css: string): string {
   if (!css.includes("--sq-")) return css;
   const root = postcss.parse(css);
+  const missing = "(not(corner-shape:squircle))and(clip-path:shape(from00,close))";
   root.walkAtRules("supports", (node) => {
-    if (node.params.replace(/\s+/g, "") !== "(not(corner-shape:squircle))and(clip-path:shape(from00,close))") return;
+    if (node.parent?.type === "rule" || node.params.replace(/\s+/g, "") !== "(corner-shape:squircle)") return;
+    const next = node.next();
+    if (next?.type !== "atrule" || next.name !== "supports" || next.params.replace(/\s+/g, "") !== missing) return;
+    if (node.nodes?.length !== 1 || next.nodes?.length !== 1 ||
+        node.nodes[0]?.type !== "rule" || next.nodes[0]?.type !== "rule") return;
+    const first = node.nodes[0];
+    const second = next.nodes[0];
+    if (first.selector !== second.selector || [...first.nodes, ...second.nodes].some((child) => child.type !== "decl")) return;
+    const combined = postcss.rule({ selector: first.selector, raws: { before: node.raws.before, between: "", after: "" } });
+    const raws = { before: "", between: "", after: "" };
+    combined.append(postcss.atRule({ name: "supports", params: node.params, raws, nodes: first.nodes.map((child) => child.clone()) }));
+    combined.append(postcss.atRule({ name: "supports", params: next.params, raws, nodes: second.nodes.map((child) => child.clone()) }));
+    node.replaceWith(combined);
+    next.remove();
+  });
+  root.walkAtRules("supports", (node) => {
+    if (node.params.replace(/\s+/g, "") !== missing) return;
     if (node.nodes?.length !== 1 || node.nodes[0]?.type !== "rule") return;
     const rule = node.nodes[0];
     const previous = node.prev();

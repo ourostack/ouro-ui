@@ -473,10 +473,47 @@
   corner-shape: var(--ouro-check-corner-shape, var(--ouro-corner-shape));
 }
 
+@utility rounded-ouro-key {
+  border-radius: min(var(--radius-ouro-sm), 0.75em);
+}
+
+@utility rounded-ouro-attachment {
+  border-radius: max(0px, calc(var(--radius) * var(--ouro-radius-scale, 1) - var(--spacing) * 1.5 - var(--ouro-attachment-border, 0px)));
+}
+
 @utility press {
   transition:
     scale var(--ouro-duration-press) var(--ouro-ease-out),
     opacity var(--ouro-duration-fast) ease;
+}
+
+/* A sliding indicator follows its track's inset corner; WebKit needs both longhands to animate its edges. */
+@utility ouro-inset-indicator {
+  --ouro-control-r: max(0px, calc(var(--ouro-sq-r) - var(--spacing) * 0.5));
+  overflow: clip;
+  overflow-clip-margin: calc(var(--spacing) * 0.5);
+  transition:
+    inset-inline-start var(--ouro-duration-base) var(--ouro-ease-in-out),
+    inset-inline-end var(--ouro-duration-base) var(--ouro-ease-in-out),
+    opacity var(--ouro-duration-fast) ease;
+}
+
+@utility ouro-inset-shadow {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+  box-shadow: var(--shadow-sm);
+}
+
+@utility ouro-toolbar-inset-radius {
+  --ouro-sq-r: min(max(0px, calc(var(--radius) * var(--ouro-radius-scale, 1) * 1.4 - var(--ouro-toolbar-inset))), var(--ouro-control-cap));
+}
+
+@utility min-h-ouro-message-actions {
+  --ouro-message-action-h: calc(var(--spacing) * 9);
+  --ouro-message-action-border: 0px;
+  min-height: calc(max(var(--ouro-message-action-h), var(--ouro-size-6)) + 2 * max(var(--spacing), 4px) + var(--ouro-message-action-border));
 }
 
 /* The fade a row that scrolls sideways draws over its cut-off end, in a left-to-right page (FamilyBar's row). An
