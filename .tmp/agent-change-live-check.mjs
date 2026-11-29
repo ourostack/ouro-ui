@@ -21,7 +21,7 @@ try {
     await demo.scrollIntoViewIfNeeded();
     const setting = demo.getByRole("switch", { name: "Task alerts" });
     await setting.scrollIntoViewIfNeeded();
-    await demo.getByText("Turned on task alerts").waitFor();
+    await demo.getByText("Task alerts: off to on").waitFor();
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
     assert.ok(await demo.getByRole("button", { name: "Dismiss" }).isVisible());
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -36,7 +36,13 @@ try {
     const message = await demo.getByRole("textbox", { name: "Message" }).elementHandle();
     await page.waitForFunction((element) => element === document.activeElement, message);
     await demo.screenshot({ path: `${output}/${name}-dismissed.png` });
-    console.log(`${name}: page rendered the change, Dismiss preserved it, and focus returned`);
+    await demo.getByRole("button", { name: "Replay change" }).click();
+    await setting.and(page.locator('[aria-checked="true"]')).waitFor();
+    await demo.getByRole("button", { name: "Undo" }).click();
+    await demo.getByText("You undid the change. Task alerts are off.").waitFor();
+    await page.waitForFunction((element) => element === document.activeElement, message);
+    await demo.screenshot({ path: `${output}/${name}-undone.png` });
+    console.log(`${name}: page rendered the change, Dismiss preserved it, Undo reversed it, and focus returned`);
     await context.close();
   }
 } finally {

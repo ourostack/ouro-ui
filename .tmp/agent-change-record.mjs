@@ -38,7 +38,11 @@ try {
   await page.waitForTimeout(600);
   await page.evaluate(() => window.agentChangeProof.turnOnAlerts());
   const pane = page.getByRole("region", { name: "Agent settings" });
-  await pane.getByText(/^Turned on task alerts/).waitFor();
+  await pane.getByText("Task alerts: off to on").waitFor();
+  await page.waitForFunction(() => window.__agentChangeTrace.some((item) => {
+    const offset = parseFloat(item.translate);
+    return item.checked === "true" && offset > 0 && offset < 16;
+  }));
   const trace = await page.evaluate(() => window.__agentChangeTrace);
   assert.ok(trace.some((item) => item.checked === "false"), JSON.stringify(trace));
   assert.ok(trace.some((item) => item.checked === "true"), JSON.stringify(trace));

@@ -48,7 +48,7 @@ try {
 
   const setting = page.getByRole("switch", { name: "Task alerts" });
   const row = setting.locator('xpath=ancestor::*[@data-ouro="switch"][1]');
-  assert.match(await page.getByRole("region", { name: "Agent settings" }).textContent(), /Showing: Turned on task alerts/);
+  assert.match(await page.getByRole("region", { name: "Agent settings" }).textContent(), /Task alerts: off to on/);
   await page.screenshot({ path: `${out}/journey-phone-replaying.png` });
   const frames = [];
   for (const fraction of [0, 0.25, 0.5, 0.75, 0.95, 1]) {

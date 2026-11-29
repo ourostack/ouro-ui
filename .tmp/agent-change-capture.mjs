@@ -64,7 +64,7 @@ try {
       const demo = page.locator('section[aria-label="Live demo"]');
       await demo.scrollIntoViewIfNeeded();
       await demo.getByRole("switch", { name: "Task alerts" }).scrollIntoViewIfNeeded();
-      await demo.getByText("Turned on task alerts").waitFor();
+      await demo.getByText("Task alerts: off to on").waitFor();
       await demo.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
       await settle(demo);
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-changed.png` });
@@ -76,7 +76,7 @@ try {
 
       await visitFixture(page, "proposed", theme);
       const proposal = page.locator('[data-ouro="agent-change"]');
-      await proposal.getByText("Only you can allow your agent to send messages.").waitFor();
+      await proposal.getByText("I'd like to turn this on, but only you can allow me to send messages.").waitFor();
       const story = page.getByRole("region", { name: "Agent settings" });
       await story.scrollIntoViewIfNeeded();
       await settle(story);
@@ -103,11 +103,11 @@ try {
       await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
       const changed = page.getByRole("region", { name: "Agent settings" });
       await changed.scrollIntoViewIfNeeded();
-      await changed.getByText("Turned on task alerts").waitFor();
+      await changed.getByText("Task alerts: off to on").waitFor();
       await settle(changed);
       await capture(page, changed, `${out}/story-${label}-${theme}-changed.png`);
       await page.getByRole("button", { name: "Undo" }).click();
-      await page.getByText("Task alerts are off.").waitFor();
+      await page.getByText("You undid the change. Task alerts are off.").waitFor();
       assert.equal(await changed.count(), 0);
       await page.waitForFunction(() => document.activeElement?.getAttribute("placeholder") === "Ask your agent");
       await settle(conversation);
@@ -125,7 +125,7 @@ try {
       const setting = page.getByRole("switch", { name: "Task alerts" });
       const dismiss = pane.getByRole("button", { name: "Dismiss" });
       await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-      await pane.getByText("Turned on task alerts").waitFor();
+      await pane.getByText("Task alerts: off to on").waitFor();
       await settle(pane);
       const measured = await page.evaluate(() => {
         const pane = document.querySelector('[aria-label="Agent settings"]');
@@ -190,7 +190,7 @@ try {
       await visitFixture(page, "journey", theme);
       await message.focus();
       await page.evaluate(() => window.agentChangeProof.fail());
-      await page.getByText("I couldn't turn on task alerts because the service didn't respond.").waitFor();
+      await page.getByText("I couldn't confirm whether task alerts were turned on because the service didn't respond.").waitFor();
       assert.equal(await message.evaluate((element) => document.activeElement === element), true);
       const retry = page.getByRole("button", { name: "Retry" });
       await retry.waitFor();
@@ -199,7 +199,7 @@ try {
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-failed.png` });
       await retry.click();
       await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-      await pane.getByText("Turned on task alerts").waitFor();
+      await pane.getByText("Task alerts: off to on").waitFor();
       await page.waitForFunction(() => document.activeElement?.getAttribute("placeholder") === "Ask your agent");
       await visitFixture(page, "changed", theme);
       await page.evaluate(() => { document.documentElement.dir = "rtl"; });

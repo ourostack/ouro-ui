@@ -15,3 +15,4 @@ curl -kfsS --retry 30 --retry-delay 1 --retry-connrefused \
 node .tmp/agent-change-capture.mjs
 node .tmp/agent-change-record.mjs
 node .tmp/agent-change-motion.mjs
+node .tmp/agent-change-reduced.mjs

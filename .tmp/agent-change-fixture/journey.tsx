@@ -26,7 +26,7 @@ export function Journey() {
     setFailure(false);
     setOpen(true);
     setEnabled(true);
-    setChange({ id: "task-alerts-on", summary: "Turned on task alerts", by: "Your agent", targets: ["task-alerts"] });
+    setChange({ id: "task-alerts-on", summary: "Task alerts: off to on", by: "Your agent", targets: ["task-alerts"] });
   }, []);
 
   useEffect(() => {
@@ -50,7 +50,7 @@ export function Journey() {
         <Message role="user" name="You" avatar={false}>Turn task alerts back on.</Message>
         {failure
           ? <Message role="assistant" name="Your agent" avatar={false}>
-              I couldn't turn on task alerts because the service didn't respond.{" "}
+              I couldn't confirm whether task alerts were turned on because the service didn't respond.{" "}
               <Button variant="plain" size="inline" onClick={() => {
                 turnOnAlerts();
                 requestAnimationFrame(() => message.current?.focus());
@@ -70,7 +70,7 @@ export function Journey() {
               setOpen(false);
               requestAnimationFrame(() => message.current?.focus());
             }}>
-              <div data-testid="settings-scroll" className="overflow-y-auto rounded-ouro-lg bg-muted" style={{ maxHeight: "10rem", paddingInline: "0.75rem", paddingBlockStart: "0.75rem", paddingBlockEnd: "3rem", scrollPaddingBlockStart: "0.75rem", scrollPaddingBlockEnd: "1.5rem", scrollSnapType: "y mandatory" }}>
+              <div data-testid="settings-scroll" className="overflow-y-auto" style={{ maxHeight: "10rem", paddingInline: "0.75rem", paddingBlockStart: "0.75rem", paddingBlockEnd: "7rem", scrollPaddingBlockStart: "0.75rem", scrollPaddingBlockEnd: "1.5rem", scrollSnapType: "y mandatory" }}>
                 <div className="grid gap-4">
                   <div style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Suggestions" description="Suggest next steps as you work." defaultChecked /></div>
                   <div style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Saved context" description="Remember useful details between tasks." defaultChecked /></div>

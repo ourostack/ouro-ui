@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import { chromium } from "playwright";
+
+const out = ".tmp/agent-change-proof";
+const browser = await chromium.launch({ headless: true });
+const results = [];
+
+try {
+  for (const theme of ["light", "dark"]) {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
+    await page.evaluate(async (dark) => {
+      document.documentElement.classList.toggle("dark", dark);
+      await document.fonts.ready;
+    }, theme === "dark");
+    const message = page.getByRole("textbox", { name: "Message" });
+    await message.focus();
+    await page.evaluate(() => {
+      window.__reducedChanges = [];
+      window.__reducedScroll = [];
+      const original = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (options) {
+        window.__reducedScroll.push(options);
+        return original.call(this, options);
+      };
+      new MutationObserver(() => {
+        const control = [...document.querySelectorAll('[role="switch"]')].find((item) => {
+          const label = document.getElementById(item.getAttribute("aria-labelledby") ?? "");
+          return label?.textContent?.trim() === "Task alerts";
+        });
+        if (control) window.__reducedChanges.push(control.getAttribute("aria-checked"));
+      }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-checked"] });
+      window.agentChangeProof.turnOnAlerts();
+    });
+    await page.waitForFunction(() => window.__reducedChanges.length > 0 && window.__reducedScroll.length > 0);
+    const setting = page.getByRole("switch", { name: "Task alerts" });
+    await setting.and(page.locator('[aria-checked="true"]')).waitFor();
+    const result = await page.evaluate(() => {
+      const control = [...document.querySelectorAll('[role="switch"]')].find((item) => {
+        const label = document.getElementById(item.getAttribute("aria-labelledby") ?? "");
+        return label?.textContent?.trim() === "Task alerts";
+      });
+      const thumb = control?.querySelector("[data-ouro-switch-thumb]");
+      const highlight = control?.closest('[data-ouro="switch"]')?.parentElement?.parentElement?.querySelector('[data-ouro-part="highlight"]');
+      if (!thumb || !highlight) throw new Error("The reduced-motion target is incomplete");
+      return {
+        firstValue: window.__reducedChanges[0],
+        scrollBehavior: window.__reducedScroll[0]?.behavior,
+        thumbTransition: getComputedStyle(thumb).transitionProperty,
+        highlightTransition: getComputedStyle(highlight).transitionProperty,
+        focusStayed: document.activeElement?.getAttribute("placeholder") === "Ask your agent",
+      };
+    });
+    assert.equal(result.firstValue, "true", JSON.stringify(result));
+    assert.equal(result.scrollBehavior, "instant", JSON.stringify(result));
+    assert.doesNotMatch(result.thumbTransition, /translate|transform|scale|width/, JSON.stringify(result));
+    assert.equal(result.highlightTransition, "opacity", JSON.stringify(result));
+    assert.equal(result.focusStayed, true, JSON.stringify(result));
+    await page.screenshot({ path: `${out}/journey-phone-${theme}-reduced.png` });
+    results.push({ theme, ...result });
+    await context.close();
+  }
+  await writeFile(`${out}/reduced-motion.json`, `${JSON.stringify(results, null, 2)}\n`);
+} finally {
+  await browser.close();
+}
