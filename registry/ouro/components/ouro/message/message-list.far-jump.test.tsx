@@ -15,7 +15,7 @@ afterEach(async () => {
   for (const host of hosts.splice(0)) host.remove();
 });
 
-async function open() {
+async function open(onMount?: (id: number) => void) {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
@@ -24,7 +24,7 @@ async function open() {
   await act(async () => root.render(
     <MessageList label="Conversation" estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
       {Array.from({ length: 300 }, (_, id) => (
-        <Message key={id} id={`m${id}`} role="assistant" name="Ouro" style={{ height: 40, boxSizing: "border-box" }}>
+        <Message key={id} id={`m${id}`} ref={(node) => { if (node) onMount?.(id); }} role="assistant" name="Ouro" style={{ height: 40, boxSizing: "border-box" }}>
           {`Message ${id}`}
         </Message>
       ))}
@@ -123,6 +123,25 @@ it("waits for the newest far-jump band to commit and paint before widening", asy
     vi.runOnlyPendingTimers();
   });
   expect(outsideView(scroller).length).toBeGreaterThan(0);
+  vi.useRealTimers();
+  frames.release();
+});
+
+it("keeps the current view when a second jump returns before the first band commits", async () => {
+  const mounted: number[] = [];
+  const scroller = await open((id) => mounted.push(id));
+  const frames = holdFrames();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  flushSync(() => jump(scroller, scroller.scrollTop - 4000));
+  const chosen = scroller.scrollTop;
+  const drawn = new Set([...scroller.querySelectorAll<HTMLElement>("[data-ouro=message]")].map((node) => Number(node.id.slice(1))));
+  mounted.length = 0;
+  flushSync(() => {
+    jump(scroller, chosen - 4000);
+    jump(scroller, chosen);
+  });
+  expect(mounted.filter((id) => !drawn.has(id))).toEqual([]);
+  expect(outsideView(scroller).length).toBe(0);
   vi.useRealTimers();
   frames.release();
 });
