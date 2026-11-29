@@ -1,6 +1,14 @@
 @import "../../app.css";
 @source "./";
 
+:root {
+  color-scheme: light;
+}
+
+:root.dark {
+  color-scheme: dark;
+}
+
 [data-testid="settings-scroll"]::-webkit-scrollbar {
   width: 6px;
 }

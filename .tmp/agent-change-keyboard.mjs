@@ -7,6 +7,31 @@ const output = ".tmp/agent-change-proof";
 const browser = await chromium.launch({ headless: true });
 const results = [];
 
+async function settledRows(scroller) {
+  return scroller.evaluate(async (element) => {
+    let previous = -1;
+    let stable = 0;
+    for (let frame = 0; frame < 600 && stable < 6; frame++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      stable = element.scrollTop === previous ? stable + 1 : 0;
+      previous = element.scrollTop;
+    }
+    if (stable < 6) throw new Error("The settings scroll did not settle");
+    const viewport = element.getBoundingClientRect();
+    const receipt = element.querySelector('[data-ouro-part="dismiss"]')?.closest(".sticky")?.getBoundingClientRect();
+    return [...element.querySelectorAll('[data-ouro="switch"]')].flatMap((row) => {
+      const bounds = row.getBoundingClientRect();
+      const top = Math.max(bounds.top, viewport.top);
+      const bottom = Math.min(bounds.bottom, viewport.bottom);
+      const clipped = bottom > top + 1 && (bounds.top < viewport.top - 1 || bounds.bottom > viewport.bottom + 1);
+      const behindReceipt = receipt && top < receipt.bottom - 1 && bottom > receipt.bottom + 1;
+      if (!clipped && !behindReceipt) return [];
+      const control = row.querySelector('[role="switch"]');
+      return [document.getElementById(control?.getAttribute("aria-labelledby") ?? "")?.textContent ?? "unnamed"];
+    });
+  });
+}
+
 try {
   for (const theme of ["light", "dark"]) {
     const context = await browser.newContext({
@@ -26,6 +51,7 @@ try {
     const pane = page.getByRole("region", { name: "Agent settings" });
     const setting = pane.getByRole("switch", { name: "Task alerts" });
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
+    await pane.getByText("Task alerts: off to on").waitFor();
     assert.equal(await message.evaluate((element) => document.activeElement === element), true);
     await pressTab(page);
     const close = pane.getByRole("button", { name: "Close pane" });
@@ -35,9 +61,12 @@ try {
       await pressTab(page);
     }
     assert.equal(await dismiss.evaluate((element) => document.activeElement === element), true);
+    const scroller = page.getByTestId("settings-scroll");
+    assert.deepEqual(await settledRows(scroller), [], `${theme}: clipped rows while Dismiss has focus`);
     await page.screenshot({ path: `${output}/journey-keyboard-${theme}-dismiss.png` });
     await page.keyboard.press("Enter");
     await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "switch");
+    assert.deepEqual(await settledRows(scroller), [], `${theme}: clipped rows after Dismiss`);
     const measured = await setting.evaluate((element) => {
       const style = getComputedStyle(element);
       const box = element.getBoundingClientRect();
