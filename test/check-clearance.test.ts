@@ -260,12 +260,18 @@ describe("Ouro check clearance", () => {
     await commands.parkStoryPointer();
   });
 
-  it("finds text that paints beyond its own 32px gutter and into a neighboring surface", () => {
-    render(`
+  it("finds a 50px time that paints beyond its 32px gutter and into a neighboring surface", () => {
+    const page = render(`
       <div style="display:flex;align-items:center">
-        <span id="time" style="display:block;width:32px;white-space:nowrap;font:12px/20px monospace">10:45 am</span>
+        <span id="time" style="display:block;width:32px;white-space:nowrap;font:12px/20px monospace">1:23 pm</span>
         <div id="bubble" style="width:100px;height:40px;margin-left:4px;background:#ddd"></div>
       </div>`);
+    const time = page.querySelector<HTMLElement>("#time")!;
+    const text = document.createRange();
+    text.selectNodeContents(time);
+    expect(time.getBoundingClientRect().width).toBe(32);
+    expect(text.getBoundingClientRect().width).toBeGreaterThanOrEqual(49);
+    expect(text.getBoundingClientRect().width).toBeLessThan(52);
     const issues = clearance();
     expect(issues.some((issue) => /time/.test(issue.element) && /outside|overflow|spill/.test(issue.detail))).toBe(true);
     expect(issues.some((issue) => /time/.test(issue.element) && /bubble/.test(issue.element))).toBe(true);
@@ -1074,7 +1080,7 @@ i</span>
   it("finds text across the focused control's outline, including its offset", () => {
     const page = render(`
       <div style="display:flex;align-items:center">
-        <span id="time" style="display:block;width:32px;white-space:nowrap;font:12px/20px monospace">10:45 am</span>
+        <span id="time" style="display:block;width:32px;white-space:nowrap;font:12px/20px monospace">1:23 pm</span>
         <button id="bubble" style="width:100px;height:40px;margin-left:4px;outline:2px solid blue;outline-offset:2px">Message</button>
       </div>`);
     page.querySelector("button")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
