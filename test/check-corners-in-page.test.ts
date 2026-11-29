@@ -481,7 +481,7 @@ it.each([
 }, paintTimeout);
 
 it("keeps explicitly declared fallback corners equal to a parent's tokens", async () => {
-  const root = render('<div id="parent" style="--sq-tl: 28px !important; color: red"><div id="surface" style="position:relative;width:160px;height:120px;background:white;border-radius:15.204px;--sq-tl:28px"><div style="position:absolute;inset:0;background:#f40"></div></div></div>');
+  const root = render('<div id="parent" style="--sq-tl: 28px !important; color: red"><div id="surface" style="position:relative;width:160px;height:120px;background:white;border-radius:16.8px;--sq-tl:28px"><div style="position:absolute;inset:0;background:#f40"></div></div></div>');
   const parent = root.querySelector("#parent")!;
   const original = parent.getAttribute("style");
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
@@ -790,7 +790,7 @@ it.each([
   const root = render(`<style>
     .glass-stage { width:186px; padding:32px; background:${background}; }
     .glass-surface { position:relative; isolation:isolate; width:186px; height:60px;
-      border-top-left-radius:11.946px; corner-shape:round; --sq-tl:22px;
+      border-top-left-radius:13.2px; corner-shape:round; --sq-tl:22px;
       box-shadow:0 0 2px #0000001f, 0 4px 8px #00000024; }
     .glass-surface::before { content:""; position:absolute; inset:0; z-index:-1;
       border-radius:inherit; background:${fill}; backdrop-filter:blur(20px) saturate(1.8);
@@ -818,10 +818,10 @@ it.each([
   ["a smaller descendant shadow", true, true],
 ] as const)("finds a square child beside %s", async (_description, smaller, descendant) => {
   const root = render(`<div style="position:relative;width:160px;height:120px">
-    <div class="surface" style="position:absolute;inset:0;background:#fff;border-radius:15.204px;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px">
+    <div class="surface" style="position:absolute;inset:0;background:#fff;border-radius:16.8px;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px">
       <div style="position:absolute;left:0;top:0;width:12px;height:12px;background:#c65"></div>
     </div>
-    <div class="ring" style="position:absolute;inset:0;border-radius:15.204px;corner-shape:round;box-shadow:0 2px 6px #0005"></div>
+    <div class="ring" style="position:absolute;inset:0;border-radius:16.8px;corner-shape:round;box-shadow:0 2px 6px #0005"></div>
   </div>`);
   const ring = root.querySelector<HTMLElement>(".ring")!;
   if (descendant) root.querySelector(".surface")!.append(ring);
@@ -871,8 +871,8 @@ it.each([
 ] as const)("detects protruding pseudo paint beside %s", async (_description, changing) => {
   const root = render(`<style>.surface::before { content:""; position:absolute; left:-12px; top:-12px; width:8px; height:8px; background:#c65; }</style>
     <div style="position:relative;width:160px;height:120px">
-      <div class="surface" style="position:absolute;inset:0;background:#fff;border-radius:15.204px;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"></div>
-      <svg class="shadow" style="position:absolute;inset:0;width:160px;height:120px;border-radius:15.204px;box-shadow:0 2px 6px #0005"></svg>
+      <div class="surface" style="position:absolute;inset:0;background:#fff;border-radius:16.8px;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"></div>
+      <svg class="shadow" style="position:absolute;inset:0;width:160px;height:120px;border-radius:16.8px;box-shadow:0 2px 6px #0005"></svg>
     </div>`);
   const svg = root.querySelector("svg")!;
   const original = svg.getAttribute("style");
@@ -1568,7 +1568,7 @@ it("distinguishes a clipped low-contrast fractional corner from a square fill", 
 }, paintTimeout);
 
 it("separates a clipped curve's neighboring edge pixels from an exposed fill", async () => {
-  const root = render('<div id="surface" style="position:relative;width:160px;height:120px;border-top-left-radius:15.204px;--sq-tl:28px;clip-path:inset(0)"><div style="position:absolute;inset:0;background:#111"></div></div>');
+  const root = render('<div id="surface" style="position:relative;width:160px;height:120px;border-top-left-radius:16.8px;--sq-tl:28px;clip-path:inset(0)"><div style="position:absolute;inset:0;background:#111"></div></div>');
   const surface = root.querySelector<HTMLElement>("#surface")!;
   const capture = state.__ouroPaintCapture!;
   let neighboringEdge = true;
