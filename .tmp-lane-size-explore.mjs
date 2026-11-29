@@ -1,0 +1,77 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+
+const component = process.env.FILTER;
+if (component !== "item" && component !== "card") throw new Error("Choose item or card");
+const file = `registry/ouro/components/ouro/${component}/${component}.tsx`;
+const original = readFileSync(file, "utf8");
+const replace = (text, before, after, count = 1) => {
+  const found = text.split(before).length - 1;
+  if (found !== count) throw new Error(`Expected ${count} occurrences, found ${found}: ${before}`);
+  return text.replaceAll(before, after);
+};
+const withHandlers = (text) => {
+  text = replace(text, "const elements = ", `function followWith(handler: ((event: MouseEvent<HTMLElement>) => void) | undefined) {
+  return (event: MouseEvent<HTMLElement>) => (handler?.(event), followStretchedLink(event));
+}
+
+const elements = `);
+  for (const name of ["onClick", "onAuxClick"]) {
+    text = replace(text,
+      `(event: MouseEvent<HTMLElement>) => (rest.${name}?.(event), followStretchedLink(event))`,
+      `followWith(rest.${name})`);
+  }
+  return text;
+};
+const itemDescriptions = (text) => {
+  text = replace(text, '  const descriptionId = `${useId()}description`;', '  const descriptionId = `${useId()}description`;\n  const describedBy = description ? descriptionId : undefined;');
+  return replace(text, "aria-describedby={description ? descriptionId : undefined}", "aria-describedby={describedBy}", 2);
+};
+const itemSelected = (text) => {
+  text = replace(text, "choosable && selected", "selectedRow", 2);
+  return replace(text, "  const choosable = pressable || (linked && selected !== undefined);", "  const choosable = pressable || (linked && selected !== undefined);\n  const selectedRow = choosable && selected;");
+};
+const itemMedia = (text) => replace(text,
+  'description && !lifted && (mediaSize === "icon" || mediaSize === "sm" ? "self-start mt-0.75" : "self-start")',
+  'description && !lifted && "self-start", description && !lifted && (mediaSize === "icon" || mediaSize === "sm") && "mt-0.75"');
+const itemClasses = (text) => replace(text,
+  'showChevron ? "flex flex-wrap items-center gap-2" : "flex flex-wrap items-center justify-end gap-2",',
+  '"flex flex-wrap items-center", !showChevron && "justify-end", "gap-2",');
+const itemInteractive = (text) => replace(text, "  const interactive = linked || pressable;", "  const interactive = linked || onSelect !== undefined;");
+const cardMarkers = (text) => {
+  text = replace(text, "  const linked = href !== undefined && Boolean(title);", '  const linked = href !== undefined && Boolean(title);\n  const linkedMarker = linked ? "" : undefined;');
+  return replace(text, 'linked ? "" : undefined,', "linkedMarker,", 2);
+};
+const cardTints = (text) => replace(text, "  const tints = Boolean(backdrop) && linked;", "  const tints = linked && Boolean(backdrop);");
+
+const variants = component === "item"
+  ? [
+      ["description", itemDescriptions],
+      ["handlers", withHandlers],
+      ["media", itemMedia],
+      ["classes", itemClasses],
+      ["interactive", itemInteractive],
+      ["selected", itemSelected],
+      ["description-handlers", (text) => withHandlers(itemDescriptions(text))],
+      ["description-media-classes", (text) => itemClasses(itemMedia(itemDescriptions(text)))],
+    ]
+  : [
+      ["markers", cardMarkers],
+      ["handlers", withHandlers],
+      ["tints", cardTints],
+      ["markers-handlers", (text) => withHandlers(cardMarkers(text))],
+      ["handlers-tints", (text) => cardTints(withHandlers(text))],
+    ];
+try {
+  for (const [name, change] of variants) {
+    writeFileSync(file, change(original));
+    const result = spawnSync(process.execPath, ["scripts/pattern-size.mjs"], { encoding: "utf8" });
+    if (result.error) throw result.error;
+    const pattern = component === "item" ? "list-detail-page" : "dashboard-page";
+    const line = result.stdout.split("\n").find((value) => value.includes(`${pattern} adds JavaScript`));
+    if (!line || (result.status !== 0 && result.status !== 1)) throw new Error(`${name}: ${result.stderr}\n${result.stdout}`);
+    console.log(`${name}: ${line}`);
+  }
+} finally {
+  writeFileSync(file, original);
+}
