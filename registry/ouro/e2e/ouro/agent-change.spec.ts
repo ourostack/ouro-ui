@@ -15,14 +15,11 @@ test("an agent's setting change stays in place after Dismiss", async ({ page }) 
   await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
 });
 
-test("undoing an agent's setting change shows the restored setting in place", async ({ page }) => {
+test("undoing an agent's setting change returns the restored result to the conversation", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openStory(page, "feedback-agentchange--changed");
   await expect(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByRole("switch", { name: "Task alerts" })).not.toBeChecked();
-  await expect(page.getByRole("region", { name: "Agent settings" })).toBeVisible();
-  await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("region", { name: "Agent settings" })).toHaveCount(0);
   await expect(page.getByText("You undid the change. Task alerts are off.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
