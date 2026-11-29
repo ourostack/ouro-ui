@@ -85,16 +85,16 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
           const uniform = first !== null && first !== undefined && corners.every((corner) =>
             corner !== null && corner.value === first.value && corner.important === first.important);
           if (uniform) declarations.push({
-            prop: "--sq-r",
+            prop: "--ouro-sq-r",
             value: isRound(first.value, rule) ? "0px" : first.value,
             important: first.important,
           });
           const radii = corners.map((c, i) => {
             if (c === null) return null;
             const round = isRound(c.value, rule);
-            declarations.push({ prop: `--sq-${KEYS[i]}`, value: uniform ? "var(--sq-r)" : round ? "0px" : c.value, important: c.important });
+            declarations.push({ prop: `--sq-${KEYS[i]}`, value: uniform ? "var(--ouro-sq-r)" : round ? "0px" : c.value, important: c.important });
             shapes.push({ prop: `--sq-s-${KEYS[i]}`, value: round ? "round" : "squircle", important: c.important });
-            return { value: round ? c.value : `calc(${uniform ? "var(--sq-r)" : c.value} * ${ENCLOSING_CIRCLE})`, important: c.important };
+            return { value: round ? c.value : `calc(${uniform ? "var(--ouro-sq-r)" : c.value} * ${ENCLOSING_CIRCLE})`, important: c.important };
           });
           if (!logical) {
             for (const shape of shapes) rule.append(shape);
@@ -115,7 +115,8 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
           const between = previous ? nodes.slice(nodes.indexOf(previous.last) + 1, nodes.indexOf(rule)) : [];
           const safe = between.every((node) => node.type === "comment" ||
             (node.type === "rule" && cornersOf(node).every((corner) => corner === null) &&
-              !(node.nodes ?? []).some((decl) => decl.type === "decl" && (decl.prop === "all" || decl.prop?.startsWith("--sq-")))));
+              !(node.nodes ?? []).some((decl) => decl.type === "decl" &&
+                (decl.prop === "all" || decl.prop === "--ouro-sq-r" || decl.prop?.startsWith("--sq-")))));
           let group = previous && previous.key === key && safe ? previous : undefined;
           if (!group) byParent.push((group = { key, declarations, shapes, selectors: [], last: rule }));
           const list = rule.selectors ?? [rule.selector!];
@@ -145,7 +146,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         ],
       };
       root.append(layer);
-      root.prepend({ name: "property", params: "--sq-r", nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0px" }] });
+      root.prepend({ name: "property", params: "--ouro-sq-r", nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0px" }] });
       for (const k of KEYS) root.prepend({ name: "property", params: `--sq-${k}`, nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0px" }] });
       for (const k of KEYS) root.prepend({ name: "property", params: `--sq-s-${k}`, nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "squircle" }] });
       root.prepend({ name: "property", params: "--sq-notch", nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }] });
