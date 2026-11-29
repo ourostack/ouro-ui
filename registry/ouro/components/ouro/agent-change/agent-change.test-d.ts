@@ -13,6 +13,7 @@ expectTypeOf<{
 expectTypeOf<{ summary: "Agent chat is on"; by: "Your agent" }>().toExtend<AgentChangeReceipt>();
 expectTypeOf<{ name: "agent-chat"; before: false; after: boolean; children: (value: boolean) => string }>().toExtend<AgentChangeTargetProps<boolean>>();
 expectTypeOf<ComponentProps<typeof AgentChange>>().toEqualTypeOf<AgentChangeProps>();
+expectTypeOf<Parameters<AgentChangeProps["onDismiss"]>[0]>().toEqualTypeOf<"dismiss" | "changed">();
 
 expectTypeOf<{ change: { summary: "Changed"; by: "Your agent" }; children: "Settings" }>().not.toExtend<AgentChangeProps>();
 expectTypeOf<{ name: "agent-chat"; before: false; after: "yes"; children: (value: boolean) => string }>().not.toExtend<AgentChangeTargetProps<boolean>>();
