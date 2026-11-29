@@ -24,6 +24,7 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
         await highlight.waitFor();
         await highlight.evaluate(async (element) => {
           element.style.transition = "none";
+          element.style.opacity = "1";
           element.removeAttribute("data-ending-style");
           element.setAttribute("data-highlighted", "");
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
