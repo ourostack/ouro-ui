@@ -951,6 +951,32 @@ test("squircle-paint separates distant fractional inline fragments and still fin
   }
 });
 
+test("squircle-paint leaves a wrapped link beside wrapped code alone", async () => {
+  const browser = await chromium.launch({ headless: true });
+  const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2 });
+  await bindCapture(tab);
+  try {
+    await tab.setContent(`<style>
+      body { margin: 0; background: #f8f8fc; }
+      .line { position: absolute; left: 16px; top: 80.40625px; width: 358px; font: 16px/24px sans-serif; }
+      .prefix { display: inline-block; width: 129px; }
+      code { font: 14px/21px monospace; background: #f5f5f7; border-radius: 4.806px; corner-shape: squircle; padding: .1em .3em; }
+      a { color: #7b69d0; }
+    </style><p class="line"><span class="prefix"></span><code>alpha/bravo/charlie/delta echo</code> text words and a <a href="#">violet link wraps after the first portion of this line</a> more words</p>`);
+    const rects = await tab.locator("code").evaluate((el) => [...el.getClientRects()]);
+    assert.equal(rects.length, 2);
+    assert.equal(await tab.locator("a").evaluate((el) => el.getClientRects().length), 2);
+    assert.deepEqual(await tab.evaluate(findSquirclePaint), []);
+    await tab.locator("code").evaluate((el) => {
+      const rect = el.getClientRects()[0]!;
+      el.insertAdjacentHTML("beforeend", `<span style="position:fixed;left:${rect.left}px;top:${rect.top}px;width:5px;height:5px;background:#c43"></span>`);
+    });
+    assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /code/);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("squircle-paint does not hide a neighbor in a wrapped inline's bounding gap", async () => {
   const browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2 });
