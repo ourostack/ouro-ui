@@ -375,10 +375,6 @@ jobs:
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
-    strategy:
-      fail-fast: false
-      matrix:
-        page: [/docs/time-grid/]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -390,16 +386,4 @@ jobs:
           cache: ""
       - run: pnpm i --frozen-lockfile
       - run: pnpm site:build
-      - name: Check page
-        shell: bash
-        env:
-          PAGE: ${{ matrix.page }}
-          OURO_CHECK_PROFILE: "1"
-        run: time timeout 120s node registry/ouro/check/check.ts site/dist --pages "$PAGE" --sizes 390x844 --themes light --config .github/ouro-check.json --out .tmp/site-probe
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: site-${{ strategy.job-index }}
-          path: .tmp/site-probe/
-          include-hidden-files: true
-          if-no-files-found: warn
+      - run: node scripts/size-budget.mjs site/dist
