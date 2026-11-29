@@ -5,7 +5,7 @@ import { menuItemClass, menuSheetPopupClass, menuSheetPositionerClass } from "@/
 import { knownFindings, knownFor } from "./check-known.ts";
 import { sweepStoryCheck } from "./check-sweep.ts";
 import { describeFindings, parkPointer, scan, scanStory, scanStoryViolations, storyScanTimeout, visitStoryOverlays } from "./story-axe.ts";
-import { cleanupStories, openPopup, overlayOpeners, renderStory, renderStoryPage, selectedStories, setScheme, settle, stories, story, storyFiles, waitOptions } from "./stories.tsx";
+import { cleanupStories, openPopup, overlayOpeners, renderStory, renderStoryPage, selectedStories, setScheme, settle, stories, story, storyFiles } from "./stories.tsx";
 import { sliced } from "./slice.ts";
 import { forceSquircleFallback } from "./squircle-fallback.ts";
 
@@ -181,12 +181,12 @@ describe("component roots leave their margin to the app", () => {
       await opener.open();
       await vi.waitFor(() => {
         if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
-      }, waitOptions);
+      }, { timeout: 10_000, interval: 20 });
       found.push(...resets(document));
       await userEvent.keyboard("{Escape}");
       await vi.waitFor(() => {
         if (openPopup()) throw new Error("Escape did not close the overlay");
-      }, waitOptions);
+      }, { timeout: 10_000, interval: 20 });
     }
     expect([...new Set(found)]).toEqual([]);
   });
