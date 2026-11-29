@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
@@ -62,5 +63,40 @@ describe("Composer pictures", () => {
     const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} value="a ![a dot](https://example.com/a.png) b" onValueChange={() => {}} />);
     const picture = await vi.waitFor(() => screen.container.querySelector("[data-ouro-picture]")!, { timeout: 10_000 });
     expect(picture.getAttribute("aria-label")).toBe("a dot");
+  });
+
+  it("steps over a picture as one unit, and Backspace takes it out and undo brings it back", async () => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue="a ![x](https://example.com/a.png) b" onValueChange={onChange} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    await expect.poll(() => editor.querySelector("[data-ouro-picture]")).not.toBeNull();
+    editor.focus();
+    await userEvent.keyboard("{End}{ArrowLeft}{ArrowLeft}");
+    await userEvent.keyboard("{Backspace}");
+    await expect.poll(() => editor.querySelector("[data-ouro-picture]")).toBeNull();
+    await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+    await expect.poll(() => editor.querySelector("[data-ouro-picture]")).not.toBeNull();
+    await userEvent.keyboard("{ControlOrMeta>}{Shift>}z{/Shift}{/ControlOrMeta}");
+    await expect.poll(() => editor.querySelector("[data-ouro-picture]")).toBeNull();
+  });
+
+  it("deletes a picture forward with Delete", async () => {
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue="a ![x](https://example.com/a.png) b" onValueChange={() => {}} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    await expect.poll(() => editor.querySelector("[data-ouro-picture]")).not.toBeNull();
+    editor.focus();
+    await userEvent.keyboard("{End}{ArrowLeft}{ArrowLeft}{ArrowLeft}{Delete}");
+    await expect.poll(() => editor.querySelector("[data-ouro-picture]")).toBeNull();
+  });
+
+  it("puts a dropped image in the box", async () => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} onValueChange={onChange} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    const data = new DataTransfer();
+    data.items.add(png());
+    await act(async () => void editor.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })));
+    await expect.poll(() => editor.querySelector("[data-ouro-picture] img")).not.toBeNull();
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^!\[\]\(blob:.+\)$/);
   });
 });
