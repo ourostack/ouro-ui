@@ -2871,7 +2871,7 @@ describe("AgentChange", () => {
       );
     }
     const view = await render(<Setting current={change} />);
-    const control = view.host.querySelector("button:not([data-ouro-control])")!;
+    const control = view.host.querySelector<HTMLButtonElement>("button:not([data-ouro-control])")!;
     await act(() => control.focus());
     if (dismiss) await view.rerender(<Setting current={null} />);
     await act(() => control.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
@@ -2911,7 +2911,7 @@ describe("AgentChange", () => {
       );
     }
     const view = await render(<Setting />);
-    const control = view.host.querySelector("button:not([data-ouro-control])")!;
+    const control = view.host.querySelector<HTMLButtonElement>("button:not([data-ouro-control])")!;
     Object.defineProperty(control, "type", { value: type, configurable: true });
     expect(control.textContent).toBe("false");
     await act(() => control.click());
