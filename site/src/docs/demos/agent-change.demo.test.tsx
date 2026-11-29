@@ -69,7 +69,7 @@ it("returns focus to the conversation when a person changes the shown setting", 
   await expect.poll(() => document.activeElement?.getAttribute("placeholder")).toBe("Ask your agent");
 });
 
-it("undoes the demo change and returns focus to the conversation", async () => {
+it("shows the undone setting in place, then closes the pane and returns focus", async () => {
   size = { width: innerWidth, height: innerHeight };
   await page.viewport(1280, 800);
   host = document.createElement("div");
@@ -79,6 +79,10 @@ it("undoes the demo change and returns focus to the conversation", async () => {
 
   await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
   await userEvent.click(page.getByRole("button", { name: "Undo" }));
+  await expect.element(page.getByRole("switch", { name: "Task alerts" })).not.toBeChecked();
+  await expect.element(page.getByRole("button", { name: "Close" })).toBeVisible();
+  expect(host.querySelector('[aria-label="Agent settings"]')).not.toBeNull();
+  await userEvent.click(page.getByRole("button", { name: "Close" }));
   await expect.poll(() => host!.textContent).toContain("You undid the change. Task alerts are off.");
   expect(host.querySelector('[aria-label="Agent settings"]')).toBeNull();
   await expect.poll(() => document.activeElement?.getAttribute("placeholder")).toBe("Ask your agent");

@@ -268,8 +268,10 @@ describe("AgentChange", () => {
     const row = highlight.parentElement!;
     const rowBox = row.getBoundingClientRect();
     const washBox = highlight.getBoundingClientRect();
-    expect(washBox.width).toBeCloseTo(rowBox.width);
-    expect(washBox.height).toBeCloseTo(rowBox.height);
+    expect(washBox.left).toBeLessThan(rowBox.left);
+    expect(washBox.right).toBeGreaterThan(rowBox.right);
+    expect(washBox.top).toBeLessThan(rowBox.top);
+    expect(washBox.bottom).toBeGreaterThan(rowBox.bottom);
     let fade: Animation | undefined;
     const watch = new MutationObserver(() => {
       if (control.getAttribute("aria-checked") !== "true") return;

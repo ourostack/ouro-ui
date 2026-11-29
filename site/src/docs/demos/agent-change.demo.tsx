@@ -16,7 +16,7 @@ export default function AgentChangeDemo(): JSX.Element {
   const [paneOpen, setPaneOpen] = useState(true);
   const [undone, setUndone] = useState(false);
   const setting = useRef<HTMLDivElement>(null);
-  const pane = useRef<HTMLDivElement>(null);
+  const pane = useRef<HTMLElement>(null);
   const message = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -47,11 +47,14 @@ export default function AgentChangeDemo(): JSX.Element {
     };
   }, [replay]);
 
-  const dismiss = () => {
+  const close = () => {
     const returnFocus = pane.current?.contains(document.activeElement);
-    setChange(null);
     setPaneOpen(false);
     if (returnFocus) requestAnimationFrame(() => message.current?.focus());
+  };
+  const dismiss = () => {
+    setChange(null);
+    close();
   };
 
   return (
@@ -61,9 +64,12 @@ export default function AgentChangeDemo(): JSX.Element {
       {!paneOpen && <Message role="assistant" name="Your agent" avatar={false}>{undone ? "You undid the change. Task alerts are off." : `Task alerts are ${enabled ? "on" : "off"}.`}</Message>}
       <TextField ref={message} label="Message" placeholder="Ask your agent" />
       {paneOpen && (
-        <section aria-label="Agent settings" className="grid gap-4 rounded-ouro-xl border border-border bg-background p-4">
-          <Heading level={2}>Agent settings</Heading>
-          <AgentChange ref={pane} change={change} onDismiss={dismiss} onUndo={() => { setEnabled(false); setUndone(true); dismiss(); }}>
+        <section ref={pane} aria-label="Agent settings" className="grid gap-4 rounded-ouro-xl border border-border bg-background p-4">
+          <div className="flex items-center justify-between gap-3">
+            <Heading level={2}>Agent settings</Heading>
+            {change === null && <Button variant="plain" size="sm" onClick={close}>Close</Button>}
+          </div>
+          <AgentChange change={change} onDismiss={dismiss} onUndo={() => { setEnabled(false); setUndone(true); setChange(null); }}>
             <div className="grid gap-3">
               <div ref={setting} className="border-b border-border/60 pb-3">
                 <AgentChangeTarget name="task-alerts" before={false} after={enabled} className="p-3">
