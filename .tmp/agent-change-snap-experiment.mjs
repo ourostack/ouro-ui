@@ -42,9 +42,9 @@ for (const [name, engine] of [["chromium", chromium], ["webkit", webkit]]) {
             }
             if (paddingMode !== "original") scroller.style.scrollPaddingBlockStart = `${Math.max(parseFloat(getComputedStyle(scroller).scrollPaddingBlockStart), (receipt?.offsetHeight ?? 0) + 8)}px`;
             target.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+            target.style.scrollMarginBlockStart = "";
+            target.style.scrollMarginBlockEnd = "";
             if (snapMode !== "held") {
-              target.style.scrollMarginBlockStart = "";
-              target.style.scrollMarginBlockEnd = "";
               anchor.style.scrollSnapAlign = "";
               anchor.style.scrollMarginBlockStart = "";
               anchor.style.scrollMarginBlockEnd = "";
