@@ -1326,6 +1326,7 @@ async function shoot(root: Element, items: Measured[], last: boolean, regions = 
       return top !== null && !element.contains(top) && !top.contains(element) && !top.closest(hiddenFromAt);
     };
     let worst = Number.POSITIVE_INFINITY;
+    let worstDetail = "";
     let measured = 0;
     let covered = 0;
     let offScreen = 0;
@@ -1371,7 +1372,15 @@ async function shoot(root: Element, items: Measured[], last: boolean, regions = 
         }
         measured++;
         const behind = { r: pixels[index]!, g: pixels[index + 1]!, b: pixels[index + 2]!, a: 1 };
-        worst = Math.min(worst, contrast(over(text, behind), behind));
+        const ratio = contrast(over(text, behind), behind);
+        if (ratio < worst) {
+          worst = ratio;
+          if (ratio < 1.01 && !worstDetail) {
+            const hit = document.elementsFromPoint(screenX, screenY).slice(0, 5).map((part) => `${part.tagName}.${part.className}`);
+            const caret = document.caretRangeFromPoint(screenX, screenY);
+            worstDetail = JSON.stringify({ screenX, screenY, behind, text, box, hit, caret: caret?.startContainer.parentElement?.outerHTML.slice(0, 400), scrollY });
+          }
+        }
       }
     }
     if (measured === 0 && covered > 0) return { pass: true };
@@ -1381,6 +1390,6 @@ async function shoot(root: Element, items: Measured[], last: boolean, regions = 
     if (worst === Number.POSITIVE_INFINITY) return { pass: false, reason: "axe left its contrast undecided, and its text is off the screen" };
     if (worst >= required) return { pass: true };
     if (placeholder) return { pass: false, reason: `its placeholder measured ${worst.toFixed(2)}:1 against the worst pixel behind it, needs ${required}:1` };
-    return { pass: false, reason: `measured ${worst.toFixed(2)}:1 against the worst pixel behind its text, needs ${required}:1` };
+    return { pass: false, reason: `measured ${worst.toFixed(2)}:1 against the worst pixel behind its text, needs ${required}:1 ${worstDetail}` };
   });
 }
