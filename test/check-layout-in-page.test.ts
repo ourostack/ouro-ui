@@ -358,6 +358,23 @@ describe("findLayoutIssues: near-miss", () => {
     expect(found()).toContainEqual(["div#bubble and div#bar", "4px"]);
   });
 
+  it("measures a partially clipped surface against what is drawn outside its scroller", () => {
+    render(`
+      <div style="position:fixed;left:10px;top:10px;width:200px">
+        <div style="height:100px;overflow-y:auto">
+          <div style="height:81px"></div>
+          <div id="clipped-bubble" style="width:60px;height:30px;background:#cde"></div>
+        </div>
+        <div id="outside-bar" style="width:60px;height:30px;margin-top:12px;background:#abc"></div>
+      </div>`);
+    const pair = () => of("near-miss").filter(({ element }) => element.includes("#clipped-bubble") && element.includes("#outside-bar"));
+    expect(pair()).toEqual([]);
+    host.querySelector<HTMLElement>("#outside-bar")!.style.marginTop = "4px";
+    expect(pair()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ detail: expect.stringMatching(/^4px apart/) }),
+    ]));
+  });
+
   it("passes a surface a box around it clips wholly away, as one scrolled out of its pane, with what is outside that box, but finds two the box hides, one in a box with no box of its own, and a fixed or absolute one, or one in a fixed box, that escapes it", () => {
     // A header's surface, and a pane under it whose page scrolled its own surface up 3px under the header's; and a row
     // that scrolled its surface 3px beside the one before the row. Each pane clips its surface away, so it's drawn nowhere.

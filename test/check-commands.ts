@@ -36,6 +36,16 @@ const walkStoryStates: BrowserCommand<[]> = async (ctx) => {
   let finish!: () => void;
   const done = new Promise<void>((resolve) => { finish = resolve; });
   walks.set(frame, { controller, done });
+  const profile: Record<string, { calls: number; ms: number }> = {};
+  const timed = async <T>(name: string, operation: () => Promise<T>): Promise<T> => {
+    const start = performance.now();
+    try { return await operation(); }
+    finally {
+      const sample = profile[name] ??= { calls: 0, ms: 0 };
+      sample.calls++;
+      sample.ms += performance.now() - start;
+    }
+  };
   try {
     const offset = offsets.get(frame);
     if (!offset) throw new Error("Ouro check: prepare the story pointer before walking states");
@@ -50,24 +60,24 @@ const walkStoryStates: BrowserCommand<[]> = async (ctx) => {
       const shadow = await watchShadowRoots(ctx.page);
       try {
         await walkStates({
-          targets: () => driver.evaluate((value) => value.targets()),
-          prepare: (target, state) => driver.evaluate((value, args) => value.prepare(args.target, args.state), { target, state }),
-          beginFocus: () => driver.evaluate((value) => value.beginFocus()),
-          endFocus: () => driver.evaluate((value) => value.endFocus()),
-          beginHover: () => driver.evaluate((value) => value.beginHover()),
-          endHover: () => driver.evaluate((value) => value.endHover()),
+          targets: () => timed("targets", () => driver.evaluate((value) => value.targets())),
+          prepare: (target, state) => timed(`prepare ${state}`, () => driver.evaluate((value, args) => value.prepare(args.target, args.state), { target, state })),
+          beginFocus: () => timed("beginFocus", () => driver.evaluate((value) => value.beginFocus())),
+          endFocus: () => timed("endFocus", () => driver.evaluate((value) => value.endFocus())),
+          beginHover: () => timed("beginHover", () => driver.evaluate((value) => value.beginHover())),
+          endHover: () => timed("endHover", () => driver.evaluate((value) => value.endHover())),
           point: (ref) => driver.evaluate((value, name) => value.point(name), ref),
-          hover: ({ x, y }) => movePointer(ctx.page, offset.x + x, offset.y + y),
+          hover: ({ x, y }) => timed("hover", () => movePointer(ctx.page, offset.x + x, offset.y + y)),
           inspect: async (target, state, context, relative) => {
-            await driver.evaluate((value) => value.settle());
-            const fast = await shadow.safe();
-            return driver.evaluate(
+            await timed("settle", () => driver.evaluate((value) => value.settle()));
+            const fast = await timed("shadow", () => shadow.safe());
+            return timed(`inspect ${state}`, () => driver.evaluate(
               (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast),
               { target, state, context, relative, fast },
-            );
+            ));
           },
           park: () => ctx.page.mouse.move(-1, -1),
-          restore: () => driver.evaluate((value) => value.restore()),
+          restore: () => timed("restore", () => driver.evaluate((value) => value.restore())),
         }, controller.signal);
       } finally {
         await shadow.close();
@@ -76,6 +86,7 @@ const walkStoryStates: BrowserCommand<[]> = async (ctx) => {
       await driver.dispose();
     }
   } finally {
+    if (process.env.OURO_CHECK_PROFILE === "1") console.log("Ouro state profile", JSON.stringify(profile));
     walks.delete(frame);
     finish();
   }
