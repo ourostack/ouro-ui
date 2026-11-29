@@ -51,8 +51,8 @@ export async function stopStoryCheck(): Promise<void> {
 // page of an app (registry/ouro/check/run.ts, `checkPage`), so a component Ouro check would fail fails here first.
 // The story sits in a page's <main> with the frame Storybook gives it: 1rem of padding, unless its layout is
 // fullscreen. Every finding is returned; a story's known findings are waived by the caller, not here.
-export async function checkStory(Story: ComponentType, layout: string = "centered", signal?: AbortSignal): Promise<PageIssue[]> {
-  if (!signal) return trackStoryCheck((current) => checkStory(Story, layout, current));
+export async function checkStory(Story: ComponentType, layout: string = "centered", signal?: AbortSignal, mode: "all" | "rest" | "states" = "all"): Promise<PageIssue[]> {
+  if (!signal) return trackStoryCheck((current) => checkStory(Story, layout, current, mode));
   const holdIntervals = (Story as ComposedStory).parameters?.ouroCheck?.holdIntervals === true;
   try {
     if (holdIntervals) vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
@@ -82,6 +82,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       ...(await findDeadZones()),
     ];
     signal.throwIfAborted();
+    if (mode === "rest") return rest;
     const signature = (issue: PageIssue) => JSON.stringify([issue.rule, issue.element, issue.detail]);
     const atRest = new Set(rest.map(signature));
     const states: PageIssue[] = [];
@@ -175,7 +176,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     } finally {
       delete page.__ouroCheckStoryDriver;
     }
-    return [...rest, ...states];
+    return mode === "states" ? states : [...rest, ...states];
   } finally {
     if (holdIntervals) vi.useRealTimers();
   }

@@ -36,9 +36,14 @@ describe("nova theme, Ouro check", () => {
     it.each(sliced(selectedStories, `nova ${scheme}: check`))(
       `$id passes Ouro check's rules under nova (${scheme}) at 1280 and 2560 px, except its known findings`,
       async ({ id, Story }) => {
-        await sweepStoryCheck({ id, Story, sizes: [[1280, 800], [2560, 1440]], schemes: [scheme], known: knownFor(knownFindings, id, "nova"), inherited: knownFor(knownFindings, id), restore: [1280, 800] });
+        await sweepStoryCheck({ id, Story, sizes: [[1280, 800], [2560, 1440]], schemes: [scheme], known: knownFor(knownFindings, id, "nova"), inherited: knownFor(knownFindings, id), restore: [1280, 800], mode: "rest" });
       },
       checkTimeout,
     );
+    describe.each([{ width: 1280, height: 800 }, { width: 2560, height: 1440 }] as const)("states at $width x $height", ({ width, height }) => {
+      it.each(sliced(selectedStories, `nova ${scheme}: states ${width}`))("$id passes Ouro check in hover and focus", async ({ id, Story }) => {
+        await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: [], restore: [1280, 800], mode: "states" });
+      }, storyScanTimeout);
+    });
   });
 });

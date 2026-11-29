@@ -17,6 +17,39 @@ afterEach(async () => {
 });
 
 describe("stories pass Ouro check's rules", () => {
+  it("keeps rest and state sweeps separate without waiving a hover finding", async () => {
+    const Story = () => (
+      <>
+        <style>{`
+          #split-row { display:flex; align-items:center }
+          #split-time { display:block; width:32px; white-space:nowrap; visibility:hidden; font:12px/20px monospace }
+          #split-row:hover #split-time { visibility:visible }
+          #split-bubble { width:80px; height:32px; background:gray }
+        `}</style>
+        <div id="split-row"><span id="split-time">10:45 am</span><div id="split-bubble" /></div>
+      </>
+    );
+    const rest = await checkStory(Story, "padded", undefined, "rest");
+    expect(rest.filter(({ state }) => state)).toEqual([]);
+    expect(rest.filter(({ rule }) => rule === "clearance")).toEqual([]);
+    await cleanupStories();
+    const states = await checkStory(Story, "padded", undefined, "states");
+    expect(states).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of div#split-row/), element: expect.stringMatching(/split-time/) }),
+    ]));
+    expect(states.every(({ state }) => state)).toBe(true);
+    await cleanupStories();
+    await expect(sweepStoryCheck({
+      id: "Fixture/Split",
+      Story,
+      sizes: [[390, 844]],
+      schemes: ["light"],
+      known: [{ story: "Fixture/Split", rule: "clearance", issue: 1, reason: "A rest finding." }],
+      restore: [390, 844],
+      mode: "states",
+    })).rejects.toThrow("findings not in check-known.ts");
+  }, storyScanTimeout);
+
   it("checks a running progress bar after it appears without its trickle preventing a stable scan", async () => {
     const entry = stories.find(({ id }) => id === "RouteProgress/Playground")!;
     const findings = await checkStory(entry.Story, "padded");

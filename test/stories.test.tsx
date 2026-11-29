@@ -613,6 +613,17 @@ describe("stories pass Ouro check's rules", () => {
   });
 
   it.each(sliced(selectedStories, "stories: check"))("$id passes Ouro check's rules, except its known findings", async ({ id, Story }) => {
-    await sweepStoryCheck({ id, Story, sizes: [[390, 844], [1280, 800]], schemes: ["light", "dark"], known: knownFor(knownFindings, id), restore: [390, 844] });
+    await sweepStoryCheck({ id, Story, sizes: [[390, 844], [1280, 800]], schemes: ["light", "dark"], known: knownFor(knownFindings, id), restore: [390, 844], mode: "rest" });
   }, storyScanTimeout);
+
+  describe.each([
+    { width: 390, height: 844, scheme: "light" },
+    { width: 390, height: 844, scheme: "dark" },
+    { width: 1280, height: 800, scheme: "light" },
+    { width: 1280, height: 800, scheme: "dark" },
+  ] as const)("states at $width x $height in $scheme", ({ width, height, scheme }) => {
+    it.each(sliced(selectedStories, `stories: states ${width} ${scheme}`))("$id passes Ouro check in hover and focus", async ({ id, Story }) => {
+      await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: [], restore: [390, 844], mode: "states" });
+    }, storyScanTimeout);
+  });
 });
