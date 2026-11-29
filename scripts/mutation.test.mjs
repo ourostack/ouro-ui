@@ -711,6 +711,20 @@ test("shardUnits avoids collecting many slow mutants in one spanning unit when f
   });
   assert.ok(finestSpanning > 30, "the finest cuts collect many spanning mutants");
   assert.ok(Math.max(...Object.values(units).map((unit) => unit.mutants)) < finestSpanning);
+
+  const mutants = lines.flatMap((line, index) => {
+    const start = index + 1;
+    if (!line.includes("if (") && !line.includes("x =")) return [];
+    const end = line.includes("if (") ? start + 3 : start;
+    return [{ id: String(start), location: { start: { line: start }, end: { line: end } } }];
+  });
+  const report = { files: { [file]: { mutants } } };
+  const seen = new Map(mutants.map(({ id }) => [id, 0]));
+  for (const id of Object.keys(units)) {
+    const scoped = scopeReport(report, unitChanges([id], units), unitExclusions([id], units));
+    for (const mutant of scoped.files[file]?.mutants ?? []) seen.set(mutant.id, seen.get(mutant.id) + 1);
+  }
+  assert.ok([...seen.values()].every((count) => count === 1), "every mutant belongs to exactly one unit");
 });
 
 test("scopeReport and inScope drop the mutants of lines another shard owns, so a spanning unit reports only its own", () => {
