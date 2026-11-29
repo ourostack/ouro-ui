@@ -2,6 +2,7 @@ export { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorner
 export type { CornerMedia, CornerReading, DesignOptions };
 
 import type { PageIssue } from "./size-check.ts";
+import type { FocusRingBaseline } from "./theme-check.ts";
 
 // Runs in the page (page.evaluate), so nothing in it may close over anything outside its function. Design rules that
 // measurement decides, after Refactoring UI (Wathan and Schoger) and the craft findings they came from:
@@ -256,13 +257,18 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     if (/none|hidden/.test(s.getPropertyValue(`border-${side}-style`)) || px(s.getPropertyValue(`border-${side}-width`)) < 0.5) return false;
     return visibleInk(s.getPropertyValue(`border-${side}-color`), surface);
   };
+  const focusBefore = (el: Element) => {
+    const saved = (window as unknown as { __ouroCheckFocusRings?: FocusRingBaseline }).__ouroCheckFocusRings;
+    return saved?.control.contains(document.activeElement) ? saved.looks.get(el)?.[0].split("|") : undefined;
+  };
   const sideNames = ["top", "right", "bottom", "left"] as const;
   const visibleEdge = (el: Element, side: typeof sideNames[number], surface: number[]) => {
     if (visibleBorder(el, side, surface)) return true;
     const s = getComputedStyle(el);
-    if (!/none|hidden/.test(s.outlineStyle) && px(s.outlineWidth) >= 0.5 && Math.abs(px(s.outlineOffset)) <= 1 && visibleInk(s.outlineColor, surface)) return true;
+    const before = focusBefore(el);
+    if ((!before || !["none", "hidden"].includes(before[0]!)) && !/none|hidden/.test(s.outlineStyle) && px(s.outlineWidth) >= 0.5 && Math.abs(px(s.outlineOffset)) <= 1 && visibleInk(s.outlineColor, surface)) return true;
     const ring = /(?:^|,\s*)([a-z]+\([^)]*\))\s+0px 0px 0px ([\d.]+)px/.exec(s.boxShadow);
-    return ring !== null && px(ring[2]!) >= 0.5 && visibleInk(ring[1]!, surface);
+    return (!before || !["none", "hidden"].includes(before[1]!)) && ring !== null && px(ring[2]!) >= 0.5 && visibleInk(ring[1]!, surface);
   };
   const gradientFades = (image: string) => {
     if (!/gradient\(/.test(image)) return false;
@@ -309,11 +315,12 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   const frameOf = (el: Element): number | null => {
     const s = getComputedStyle(el);
     const sides = ["Top", "Right", "Bottom", "Left"] as const;
+    const before = focusBefore(el);
     const border = sides.every((side) => s[`border${side}Style`] !== "none" && px(s[`border${side}Width`]) >= 1 && rgba(s[`border${side}Color`])[3] >= 0.2);
-    if (border) return px(s.borderTopWidth);
-    if (s.outlineStyle !== "none" && px(s.outlineWidth) >= 1 && rgba(s.outlineColor)[3] >= 0.2) return px(s.outlineWidth);
+    if (border && (!before || before.slice(2, 6).some((side) => side !== "none"))) return px(s.borderTopWidth);
+    if ((!before || !["none", "hidden"].includes(before[0]!)) && s.outlineStyle !== "none" && px(s.outlineWidth) >= 1 && rgba(s.outlineColor)[3] >= 0.2) return px(s.outlineWidth);
     const ring = /(?:^|,)\s*(?:[a-z]+\([^)]*\)\s+)?0px 0px 0px ([1-9][\d.]*)px/.exec(s.boxShadow);
-    return ring ? px(ring[1]!) : null;
+    return ring && (!before || !["none", "hidden"].includes(before[1]!)) ? px(ring[1]!) : null;
   };
   const headingLevel = (el: Element) => (/^H[1-6]$/.test(el.tagName) ? Number(el.tagName[1]) : el.getAttribute("role") === "heading" ? Number(el.getAttribute("aria-level") ?? 2) : 0);
   const headings = visible.filter((el) => headingLevel(el) > 0);
@@ -430,13 +437,21 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   // nested-frame: a frame hugging a frame, a lighter framed surface inside one, or corners that don't nest. An Ouro
   // surface layer is its parent's own paint, never a frame inside it.
   const isLayer = (el: Element) => el.hasAttribute("data-ouro-surface") || el.hasAttribute("data-ouro-avatar-surface");
+  const floatingFrom = (inner: Element, outer: Element) => {
+    let popup = false, positioned = false;
+    for (let node: Element | null = inner; node && node !== outer; node = node.parentElement) {
+      popup ||= node.matches('[role=tooltip], [role=status], [popover], [data-ouro=popover]');
+      positioned ||= /absolute|fixed/.test(getComputedStyle(node).position);
+    }
+    return popup && positioned;
+  };
   const framed = visible.filter((el) => frameOf(el) !== null);
   const reported = new Set<Element>();
   for (const outer of framed) {
     if (optedOut(outer, "nested-frame")) continue;
     const o = outer.getBoundingClientRect();
     for (const inner of framed) {
-      if (inner === outer || !outer.contains(inner) || reported.has(inner) || isLayer(inner) || optedOut(inner, "nested-frame")) continue;
+      if (inner === outer || !outer.contains(inner) || reported.has(inner) || isLayer(inner) || floatingFrom(inner, outer) || optedOut(inner, "nested-frame")) continue;
       const i = inner.getBoundingClientRect();
       const drawn = drawnRect(inner)!;
       if (i.width < 48 || i.height < 32 || drawn.width < 2 || drawn.height < 2) continue;
@@ -518,7 +533,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     if (radius < 6 || /hidden|clip/.test(os.overflow) || !filled(outer) || optedOut(outer, "nested-frame")) continue;
     const o = outer.getBoundingClientRect();
     for (const inner of outer.children) {
-      if (reported.has(inner) || isLayer(inner) || !shown(inner) || !edged(inner)) continue;
+      if (reported.has(inner) || isLayer(inner) || floatingFrom(inner, outer) || !shown(inner) || !edged(inner)) continue;
       const i = inner.getBoundingClientRect();
       const inset = Math.max(0, Math.min(i.top - o.top, i.left - o.left));
       if (inset >= radius / 2) continue;

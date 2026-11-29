@@ -204,7 +204,7 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
     const nodes = [document.documentElement, document.body, ...document.body.querySelectorAll("*")].map((element) => quickNode(element, boxes));
     const media: { query: string; matches: boolean }[] = [];
     const queries: string[] = [];
-    let withoutHover: ((selector: string) => string | null) | undefined;
+    let withoutState: ((selector: string) => string | null) | undefined;
     if (baseline) {
       queries.push(...baseline.selectors.map(({ query }) => query));
       media.push(...baseline.media.map(({ query }) => ({ query, matches: matchMedia(query).matches })));
@@ -227,7 +227,7 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
         }
         return false;
       };
-      withoutHover = (selector: string): string | null => {
+      withoutState = (selector: string): string | null => {
         let bracket = 0, depth = 0, quote = "", escaped = false, start = 0;
         const parts: string[] = [];
         for (let i = 0; i < selector.length; i++) {
@@ -243,12 +243,12 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
           else if (!bracket && char === ":" && selector[i - 1] !== ":" && selector[i + 1] !== ":") {
             const name = /^[\w-]+/.exec(selector.slice(i + 1))?.[0]?.toLowerCase();
             if (!name) return null;
-            if (name === "hover") {
-              if (depth) return null;
+            if (!structural.has(name)) {
+              if (depth || selector[i + name.length + 1] === "(") return null;
               parts.push(selector.slice(start, i));
               i += name.length;
               start = i + 1;
-            } else if (!structural.has(name)) return null;
+            }
           }
         }
         return parts.length ? parts.join("") + selector.slice(start) : null;
@@ -308,8 +308,8 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
     const selectors: FastState["selectors"] = [];
     for (const query of new Set(queries)) {
       try {
-        if (withoutHover) {
-          const possible = withoutHover(query);
+        if (withoutState) {
+          const possible = withoutState(query);
           if (possible) {
             try {
               if (!document.querySelector(possible)) continue;

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, userEvent } from "vitest/browser";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
@@ -693,6 +693,36 @@ describe("Ouro check clearance", () => {
       expect(unrelatedReads).toBe(0);
     } finally {
       window.getComputedStyle = computed;
+      await commands.parkStoryPointer();
+      restoreState();
+    }
+  });
+
+  it("does not requery state selectors that cannot match any element", async () => {
+    render(`
+      <style>
+        #absent-control:checked { color:red }
+        #present-row:hover + #present-target { color:red }
+      </style>
+      <div id="present-row" style="width:80px;height:40px">Row</div>
+      <div id="present-target">Target</div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#present-row"))!;
+    await commands.prepareStoryPointer();
+    await commands.parkStoryPointer();
+    rememberState();
+    stateChanges({ capture: true, fast: true });
+    const query = document.querySelectorAll.bind(document);
+    let absentQueries = 0;
+    const spy = vi.spyOn(document, "querySelectorAll").mockImplementation((selector) => {
+      if (selector.includes("#absent-control")) absentQueries++;
+      return query(selector);
+    });
+    try {
+      await commands.moveStoryPointer(statePoint(target.ref)!);
+      expect(stateChanges({ finish: target.ref, fast: true }).paint).toBe(true);
+      expect(absentQueries).toBe(0);
+    } finally {
+      spy.mockRestore();
       await commands.parkStoryPointer();
       restoreState();
     }

@@ -2,6 +2,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "@/registry/ouro/check/design-check";
 import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion } from "@/registry/ouro/check/motion-check";
+import { focusState, markStateTargets } from "@/registry/ouro/check/state-check";
+import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 
 // Ouro check's design rules and its jank measures, in a real browser: for each rule a page that fails it and one that
 // passes, and the opt-outs. scripts/check/check.test.mts runs the whole check on fixture pages in Chromium.
@@ -239,6 +241,35 @@ describe("findDesignIssues: cramped-heading", () => {
 });
 
 describe("findDesignIssues: nested-frame", () => {
+  it("does not mistake a control's focus outline for a nested frame", () => {
+    render(`
+      <style>#chip:focus-visible { outline:2px solid blue; outline-offset:1px }</style>
+      <div id="shell" style="width:300px;height:200px;padding:20px;border:1px solid #888;background:#ddd">
+        <div id="chip" tabindex="0" style="width:100px;height:32px;background:#fff">Tag</div>
+        <div id="card" style="width:160px;height:60px;margin-top:24px;border:1px solid #888;background:#fff">Card</div>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#chip"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(focusState(target.ref)).toBe(true);
+    expect(of("nested-frame").map((issue) => issue.element)).toEqual(["div#card in div#shell"]);
+  });
+
+  it("checks a floating status within its own layer, not against the frame behind it", () => {
+    render(`
+      <div id="shell" style="position:relative;width:360px;height:260px;padding:20px;border:1px solid #888;background:#bbb">
+        <div style="position:absolute;top:20px;left:20px">
+          <div id="tooltip" role="status" style="width:160px;height:100px;padding:20px;border:1px solid #888;background:#ddd">
+            <div id="tip-card" style="width:80px;height:40px;border:1px solid #888;background:#fff">Card</div>
+          </div>
+        </div>
+        <div id="inline-status" role="status" style="width:140px;height:60px;margin:160px 0 0 160px;border:1px solid #888;background:#fff">Status</div>
+      </div>`);
+    expect(of("nested-frame").map((issue) => issue.element)).toEqual([
+      "div#inline-status in div#shell",
+      "div#tip-card in div#tooltip",
+    ]);
+  });
+
   it("finds a frame hugging a frame, drawn by a border, an outline or a ring, once each", () => {
     render(`
       <div id="outer" style="border:1px solid #888;padding:4px"><div id="inner" class="a b c d" style="border:1px solid #888;height:40px">Twice framed</div></div>
