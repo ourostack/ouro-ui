@@ -1,6 +1,7 @@
 import { createRef } from "react";
 import { flushSync } from "react-dom";
-import { createRoot, type Root } from "react-dom/client";
+import { createRoot, hydrateRoot, type Root } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { Composer, type ComposerEditor } from "@/registry/ouro/components/ouro/composer/composer";
@@ -98,6 +99,28 @@ describe("Composer rich mode, before its editor has loaded", () => {
     expect(seen.at(-1)).toBe("ab\ncZd");
     await expect.poll(() => bound(box as unknown as HTMLElement)).toBe(true);
     expect(box.value).toBe("ab\ncZd");
+  });
+
+  it("hands the focus and caret of the server's plain box to the editor's box that hydration draws, and the editor keeps them", async () => {
+    const node = <Composer label="Message" format="rich" defaultValue="abcdef" onSend={() => {}} />;
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    host.innerHTML = renderToString(node);
+    const plain = host.querySelector("textarea")!;
+    plain.focus();
+    // A person's edit marks the box's value as theirs, so hydration's write of defaultValue leaves the caret alone; an
+    // untouched textarea's caret goes back to the start, wherever the person put it, in any app React hydrates.
+    plain.value = "abcdef";
+    plain.setSelectionRange(2, 2);
+    await act(async () => {
+      roots.push(hydrateRoot(host, node));
+    });
+    const box = host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    await expect.poll(() => bound(box)).toBe(true);
+    expect(document.activeElement).toBe(box);
+    await userEvent.keyboard("X");
+    await expect.poll(() => box.textContent).toBe("abXcdef");
   });
 
   it("focuses an autoFocus box once, in its first frame, and the editor keeps that focus", async () => {

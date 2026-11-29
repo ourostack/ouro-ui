@@ -611,8 +611,8 @@ type RichBoxProps = Omit<RichEditorProps, "rootRef" | "frameRef" | "keysRef" | "
   "data-slot": string;
   /** Focus the box when it mounts, with the caret at the end. */
   autoFocus: boolean;
-  /** Whether a plain box this one mounts in place of had focus, read as it mounts, which then takes that focus. */
-  focusFrom: RefObject<boolean>;
+  /** The caret of a focused plain box this one mounts in place of, read as it mounts, which then takes that focus and caret. */
+  focusFrom: RefObject<{ start: number; end: number } | null>;
   /** The form field name the Markdown submits under. */
   name?: string | undefined;
   /** Points an app's ref, such as Autocomplete's, at the box, which reads and selects text as a textarea does. */
@@ -683,7 +683,11 @@ function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, 
       },
     });
     drawBox(root, value);
-    if (autoFocus || focusFrom.current) focusEnd();
+    const from = focusFrom.current;
+    if (from) {
+      root.focus({ preventScroll: true });
+      select(from.start, from.end);
+    } else if (autoFocus) focusEnd();
     // The box is drawn and focused once, at mount, as the editor binds to it once.
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // A value the app sets, such as a draft read or the empty one after a send, replaces what the box holds, until the editor
@@ -967,14 +971,14 @@ export function Composer(props: ComposerProps): JSX.Element {
   }
   const text = value ?? own;
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  // Whether the plain box had focus as it went, read as React detaches its ref, before it leaves the page: the editor's box
-  // that mounts in its place (hydration, or an app turning rich on) then takes that focus.
-  const plainFocus = useRef(false);
+  // The plain box's caret if it had focus as it went, read as React detaches its ref, before it leaves the page: the
+  // editor's box that mounts in its place (hydration, or an app turning rich on) then takes that focus and caret.
+  const plainFocus = useRef<{ start: number; end: number } | null>(null);
   const ownTextarea = useCallback((element: HTMLTextAreaElement | null) => {
     textareaRef.current = element;
-    plainFocus.current = false;
+    plainFocus.current = null;
     return () => {
-      plainFocus.current = document.activeElement === element;
+      plainFocus.current = element && document.activeElement === element ? { start: element.selectionStart, end: element.selectionEnd } : null;
       textareaRef.current = null;
     };
   }, []);

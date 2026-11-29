@@ -773,7 +773,7 @@ describe("Composer rich mode", () => {
     expect(editor.textContent).toBe("a");
   });
 
-  it("moves focus into the editor, caret at the end, when the plain box that had it is replaced", async () => {
+  it("moves focus into the editor, with the caret where it was, when the plain box that had it is replaced", async () => {
     const host = document.createElement("div");
     document.body.append(host);
     mounted.push(host);
@@ -781,10 +781,11 @@ describe("Composer rich mode", () => {
     roots.push(root);
     await act(async () => root.render(rich({ format: "plain", defaultValue: "ab" })));
     host.querySelector("textarea")!.focus();
+    host.querySelector("textarea")!.setSelectionRange(1, 1);
     await act(async () => root.render(rich({ defaultValue: "ab" })));
     await expect.poll(() => document.activeElement?.hasAttribute("data-ouro-composer-editor")).toBe(true);
     await userEvent.keyboard("c");
-    await expect.poll(() => host.querySelector("[data-ouro-composer-editor]")!.textContent).toBe("abc");
+    await expect.poll(() => host.querySelector("[data-ouro-composer-editor]")!.textContent).toBe("acb");
   });
 
   it("keeps a blank line the app sets, and leaves focus where it was when the app sets a value", async () => {
