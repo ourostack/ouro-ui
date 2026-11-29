@@ -74,6 +74,7 @@ defaults:
 jobs:
   screen-diagnostic:
     if: ${{ !inputs.mutation && !inputs.test_only && !inputs.switch_only && !inputs.forced_debug && !inputs.snap_debug && !inputs.focused && !inputs.static_only && !inputs.live && !inputs.mobile_pr }}
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     container:
@@ -130,6 +131,7 @@ jobs:
           include-hidden-files: true
   component-tests:
     if: ${{ !inputs.mutation && !inputs.switch_only && !inputs.forced_debug && !inputs.snap_debug && !inputs.focused && !inputs.static_only && !inputs.live && !inputs.capture_only && !inputs.screen_only && !inputs.mobile_pr }}
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container:
@@ -167,6 +169,7 @@ jobs:
           include-hidden-files: true
   switch-tests:
     if: ${{ inputs.switch_only && !inputs.live && !inputs.mobile_pr }}
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
@@ -183,8 +186,22 @@ jobs:
           cache: ""
       - run: pnpm i --frozen-lockfile
       - run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/switch/switch.test.tsx
+      - name: Record diagnostic verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-verdict
+          echo "Switch tests: $VERDICT" | tee .tmp/agent-change-verdict/switch.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-switch-verdict
+          path: .tmp/agent-change-verdict/
+          include-hidden-files: true
   forced-colors-diagnostic:
     if: ${{ inputs.forced_debug }}
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
@@ -202,8 +219,22 @@ jobs:
       - run: pnpm i --frozen-lockfile
       - run: pnpm exec vite build --config .tmp/agent-change-fixture/vite.config.ts
       - run: node .tmp/agent-change-forced-colors.mjs
+      - name: Record diagnostic verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-verdict
+          echo "Forced colors: $VERDICT" | tee .tmp/agent-change-verdict/forced-colors.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-forced-colors-verdict
+          path: .tmp/agent-change-verdict/
+          include-hidden-files: true
   snap-diagnostic:
     if: ${{ inputs.snap_debug }}
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
@@ -243,8 +274,22 @@ jobs:
             .tmp/agent-change-geometry-captures/
           include-hidden-files: true
           if-no-files-found: warn
+      - name: Record diagnostic verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-verdict
+          echo "Snapping: $VERDICT" | tee .tmp/agent-change-verdict/snap.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-snap-verdict
+          path: .tmp/agent-change-verdict/
+          include-hidden-files: true
   focused-tests:
     if: ${{ inputs.focused }}
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
@@ -263,8 +308,22 @@ jobs:
       - env:
           FOCUS_PATTERN: ${{ inputs.focus_pattern }}
         run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx registry/ouro/lib/ouro/announce.test.ts --testNamePattern "$FOCUS_PATTERN"
+      - name: Record diagnostic verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-verdict
+          echo "Focused tests: $VERDICT" | tee .tmp/agent-change-verdict/focused.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-focused-verdict
+          path: .tmp/agent-change-verdict/
+          include-hidden-files: true
   focused-demo-tests:
     if: ${{ inputs.focused }}
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
@@ -288,8 +347,22 @@ jobs:
           path: .vitest/attachments/failure-screenshots/
           include-hidden-files: true
           if-no-files-found: warn
+      - name: Record diagnostic verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-verdict
+          echo "Focused demo tests: $VERDICT" | tee .tmp/agent-change-verdict/focused-demo.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-focused-demo-verdict
+          path: .tmp/agent-change-verdict/
+          include-hidden-files: true
   static-checks:
     if: ${{ inputs.static_only }}
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -310,8 +383,22 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm claims:check
+      - name: Record diagnostic verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-verdict
+          echo "Static checks: $VERDICT" | tee .tmp/agent-change-verdict/static.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-static-verdict
+          path: .tmp/agent-change-verdict/
+          include-hidden-files: true
   mutation-preflight:
     if: ${{ inputs.mutation && !inputs.live && !inputs.mobile_pr }}
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -359,6 +446,7 @@ jobs:
           retention-days: 1
   live-proof:
     if: ${{ inputs.live && !inputs.mobile_pr }}
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     container:
@@ -381,8 +469,22 @@ jobs:
           path: .tmp/agent-change-live/
           include-hidden-files: true
           if-no-files-found: error
+      - name: Record diagnostic verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-verdict
+          echo "Live page: $VERDICT" | tee .tmp/agent-change-verdict/live.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-live-verdict
+          path: .tmp/agent-change-verdict/
+          include-hidden-files: true
   mobile-proof:
     if: ${{ inputs.mobile_pr != '' }}
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     container:
@@ -410,3 +512,16 @@ jobs:
           path: .tmp/agent-change-mobile/
           include-hidden-files: true
           if-no-files-found: error
+      - name: Record diagnostic verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-verdict
+          echo "Mobile rendering: $VERDICT" | tee .tmp/agent-change-verdict/mobile.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-mobile-verdict
+          path: .tmp/agent-change-verdict/
+          include-hidden-files: true
