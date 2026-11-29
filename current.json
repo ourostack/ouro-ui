@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-11-29T17:57:01.941Z",
+  "generatedAt": "2026-11-29T18:29:29.040Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -33,20 +33,17 @@
   "repos": [
     {
       "repo": "arimendelow/mendelow.me",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": ".github/ouro-hx-installed.json",
           "follows": "web",
-          "current": "v1.3.720",
+          "current": "v1.3.721",
           "latest": "v1.3.721",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 494,
-        "url": "https://github.com/arimendelow/mendelow.me/pull/494"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/apple-distribution-kit",
