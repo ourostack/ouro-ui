@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { AgentChange, type AgentChangeReceipt } from "./agent-change";
-import { AgentChangeTarget } from "./agent-change-parts";
+import { AgentChange, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change";
+import { AgentChangeTarget } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
 import AgentChangeDemo from "@/site/src/docs/demos/agent-change.demo";
