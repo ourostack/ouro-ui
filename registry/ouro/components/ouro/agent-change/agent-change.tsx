@@ -167,9 +167,7 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
         focusVisit.current += 1;
         if (event.target.matches(":focus-visible")) keepReceiptTargetVisible(event.currentTarget, event.target, queue, token, currentToken, focusVisit);
       }}
-      onBlurCapture={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) focusVisit.current += 1;
-      }}
+      onBlurCapture={() => { focusVisit.current += 1; }}
       className="sticky top-0 z-10 flex min-h-ouro-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-background text-sm text-foreground"
     >
       <span className="min-w-0 [overflow-wrap:anywhere]">

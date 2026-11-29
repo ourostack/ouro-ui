@@ -476,6 +476,62 @@ describe("AgentChange", () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
+  it("cancels the focus scroll if an outside listener stops the blur event", async () => {
+    const view = await render(<Pane change={receipt} />);
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const beforeReceipt = document.createElement("button");
+    const elsewhere = document.createElement("button");
+    view.host.prepend(beforeReceipt);
+    view.host.append(elsewhere);
+    await act(() => beforeReceipt.focus());
+    const callbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callbacks.push(callback);
+      return callbacks.length;
+    });
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Dismiss" })).toHaveFocus();
+    const stopBlur = (event: FocusEvent) => event.stopPropagation();
+    document.addEventListener("focusout", stopBlur, { capture: true, once: true });
+    try {
+      await act(() => elsewhere.focus());
+    } finally {
+      document.removeEventListener("focusout", stopBlur, true);
+    }
+    expect(document.activeElement).toBe(elsewhere);
+    callbacks[0]!(performance.now());
+    expect(callbacks).toHaveLength(1);
+  });
+
+  it("does not reuse a focus scroll if an outside listener stops the return focus event", async () => {
+    const view = await render(<Pane change={receipt} />);
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const beforeReceipt = document.createElement("button");
+    view.host.prepend(beforeReceipt);
+    await act(() => beforeReceipt.focus());
+    const callbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callbacks.push(callback);
+      return callbacks.length;
+    });
+    await pressTab();
+    const dismiss = page.getByRole("button", { name: "Dismiss" });
+    await expect.element(dismiss).toHaveFocus();
+    await act(() => beforeReceipt.focus());
+    const stopFocus = (event: FocusEvent) => event.stopPropagation();
+    document.addEventListener("focusin", stopFocus, { capture: true, once: true });
+    try {
+      await act(() => view.host.querySelector<HTMLButtonElement>('[data-ouro-part="dismiss"]')!.focus());
+    } finally {
+      document.removeEventListener("focusin", stopFocus, true);
+    }
+    await expect.element(dismiss).toHaveFocus();
+    callbacks[0]!(performance.now());
+    expect(callbacks).toHaveLength(1);
+  });
+
   it("does not scroll a receipt removed before its focus frame", async () => {
     const view = await render(<Pane change={receipt} />);
     await act(() => observers[0]!.reveal());
@@ -495,6 +551,7 @@ describe("AgentChange", () => {
     const scroll = vi.mocked(Element.prototype.scrollIntoView);
     scroll.mockClear();
     callbacks[0]!(performance.now());
+    expect(callbacks).toHaveLength(1);
     expect(scroll).not.toHaveBeenCalled();
   });
 
@@ -516,7 +573,9 @@ describe("AgentChange", () => {
     await view.rerender(<Pane change={{ ...receipt, id: "replacement", targets: [] }} />);
     const scroll = vi.mocked(Element.prototype.scrollIntoView);
     scroll.mockClear();
+    const scheduled = callbacks.length;
     callbacks[0]!(performance.now());
+    expect(callbacks).toHaveLength(scheduled);
     expect(scroll).not.toHaveBeenCalled();
   });
 
