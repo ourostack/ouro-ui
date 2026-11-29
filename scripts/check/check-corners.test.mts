@@ -675,6 +675,7 @@ test("squircle-paint separates a matching native surface's edge from the shadow 
         border-radius: 14.4px; corner-shape: squircle; box-shadow: 0 0 0 2px #f8f8fc, 0 0 0 4px #1d1d1f; }
       #fill { position: absolute; inset: 0; box-sizing: border-box; border: 1px solid #e3e3e8;
         border-radius: inherit; corner-shape: inherit; background: #fffaf3; }
+      #fill.leaking::before { content: ""; position: absolute; inset: 0; background: inherit; }
     </style><div id="surface"><div id="fill" style="background-color:#fffaf3 !important"></div></div>`);
     const before = await tab.locator("#fill").getAttribute("style");
     assert.deepEqual(await tab.evaluate(findSquirclePaint), [], "matching curves");
@@ -684,6 +685,14 @@ test("squircle-paint separates a matching native surface's edge from the shadow 
     });
     assert.ok((await tab.evaluate(findSquirclePaint)).some((issue) => /#surface/.test(issue.element)), "square paint matching the background still hides the shadow");
     await tab.locator("#fill span").evaluate((fill) => fill.remove());
+    await tab.locator("#fill").evaluate((fill) => {
+      fill.insertAdjacentHTML("beforeend", '<span style="position:absolute;inset:0;background:inherit"></span>');
+    });
+    assert.ok((await tab.evaluate(findSquirclePaint)).some((issue) => /#surface/.test(issue.element)), "inherited square descendant paint");
+    await tab.locator("#fill span").evaluate((fill) => fill.remove());
+    await tab.locator("#fill").evaluate((fill) => { fill.classList.add("leaking"); });
+    assert.ok((await tab.evaluate(findSquirclePaint)).some((issue) => /#surface/.test(issue.element)), "inherited square pseudo-element paint");
+    await tab.locator("#fill").evaluate((fill) => { fill.classList.remove("leaking"); });
     await tab.locator("#fill").evaluate((fill) => {
       fill.style.border = "0";
       fill.style.borderRadius = "0";
