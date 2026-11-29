@@ -99,6 +99,8 @@ test("design-pages: a component only the voyage module imports checks the voyage
   assert.equal(designPages([leaf], root).voyage, false);
   assert.equal(designPages(["registry/ouro/components/ouro/shared/shared.tsx"], root).all, true);
   assert.equal(designPages(["registry/ouro/components/ouro/twin/twin.tsx"], site({ ...extra, "site/src/paths.ts": "export const VOYAGE_PATHS = [];" })).all, true, "voyage pages that cannot be listed");
+  assert.equal(voyagePaths(site({ ...extra, "site/src/paths.ts": paths.replace("...PART_PATHS", "...PART_PATHS, ...NEW_PATHS") })), null, "a spread of a list it does not read");
+  assert.equal(voyagePaths(site({ ...extra, "site/src/paths.ts": paths.replace("PLATFORM_PATHS = [", "PLATFORM_PATHS = [\n") })), null, "a list wrapped onto several lines");
   assert.equal(voyagePaths(root).includes("/"), true);
   assert.equal(voyagePaths(root).includes("/apple/hx/"), true);
 });

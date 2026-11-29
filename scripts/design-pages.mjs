@@ -83,6 +83,9 @@ export function voyagePaths(root) {
   const lines = readFileSync(join(root, "site/src/paths.ts"), "utf8").split("\n").filter((line) => /^export const (APPLE_PATHS|PLATFORM_PATHS|PART_PATHS|VOYAGE_PATHS) =/.test(line));
   const names = new Set(lines.map((line) => /^export const (\w+)/.exec(line)[1]));
   if (lines.length !== 4 || names.size !== 4) return null;
+  if (lines.some((line) => !/\]/.test(line))) return null;
+  const spread = [...lines.find((line) => line.startsWith("export const VOYAGE_PATHS")).matchAll(/\.\.\.(\w+)/g)].map((match) => match[1]);
+  if (spread.some((name) => !names.has(name))) return null;
   const paths = new Set(lines.flatMap((line) => [...line.matchAll(/"(\/[^"]*)"/g)].map((match) => match[1])));
   return paths.size > 10 ? [...paths].sort() : null;
 }
