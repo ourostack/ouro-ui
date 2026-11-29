@@ -220,6 +220,55 @@ test("visits each row once when many rows already fill the partitions", async ()
   assert.deepEqual(judged.sort(), expected.sort());
 });
 
+test("shares sparse roots only within their partition group without losing revealed controls", async () => {
+  const rows = Array.from({ length: 12 }, (_, index) => ({ ref: `row-${index}`, element: `row-${index}`, row: true, focus: false }));
+  const actions = rows.map((row) => Array.from({ length: 12 }, (_, index) => ({
+    ref: `${row.ref}-action-${index}`, element: `${row.ref}-action-${index}`, row: false, focus: true, ancestors: [row.ref],
+  })));
+  for (const count of [12, 18]) {
+    const visited: string[] = [];
+    const scans: string[][] = [];
+    for (let index = 0; index < count; index++) {
+      let active = -1;
+      const saved: number[] = [];
+      const judged: string[] = [];
+      await walkStates({
+        targets: async () => active < 0 ? rows : [...rows, ...actions[active]!],
+        prepare: async (target, state) => {
+          saved.push(active);
+          const row = rows.findIndex((candidate) => target.ref === candidate.ref || target.ancestors?.includes(candidate.ref));
+          return { point: { x: row, y: 0 }, focused: state === "focus" };
+        },
+        point: async () => ({ x: active, y: 0 }),
+        hover: async ({ x }) => { active = x; },
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (target.row && state === "hover") visited.push(target.ref);
+          if (judge) judged.push(`${state}:${target.ref}`);
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: target.row && state === "hover", attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => { active = -1; },
+        restore: async () => { active = saved.pop()!; },
+      }, undefined, { index, count });
+      scans.push(judged);
+    }
+    for (const [index, row] of rows.entries()) {
+      assert.equal(visited.filter((ref) => ref === row.ref).length, 3);
+      assert.equal(scans.flat().filter((entry) => entry === `hover:${row.ref}`).length, 1);
+      for (const state of ["focus", "hover"]) {
+        const expected = actions[index]!.map(({ ref }) => `${state}:${ref}`).sort();
+        assert.deepEqual(scans.flat().filter((entry) => expected.includes(entry)).sort(), expected);
+        assert.ok(scans.filter((scan) => scan.some((entry) => expected.includes(entry))).length > 1);
+      }
+    }
+  }
+});
+
 test("does not mistake scrolling to a quiet row for a hover reveal", async () => {
   const row = { ref: "row", element: "row", row: true, focus: false };
   const button = { ref: "button", element: "button", row: false, focus: true, ancestors: ["row"] };
