@@ -146,20 +146,7 @@ describe("stories pass Ouro check's rules", () => {
       avatar.scrollIntoView({ block: "nearest" });
       const findings = findOverlaps({ clearance: true, currentOnly: true })
         .filter(({ element }) => element.includes("svg.block.size-full") && element.includes("span.absolute.inset-0"));
-      const details = findings.map(({ ref, detail }) => ({
-        detail,
-        owners: [...document.querySelectorAll(`[data-ouro-check-ref~="${ref}"]`)].map((node) => {
-          const owner = node.closest('[data-ouro="avatar"]');
-          const surface = owner?.querySelector("[data-ouro-avatar-surface]");
-          const dot = owner?.querySelector("[data-ouro-avatar-presence] svg")?.getBoundingClientRect();
-          return {
-            label: owner?.getAttribute("aria-label"),
-            size: owner?.getBoundingClientRect().width,
-            clip: getComputedStyle(surface ?? node).clipPath,
-            centerHitsSurface: dot && document.elementsFromPoint(dot.x + dot.width / 2, dot.y + dot.height / 2).some((hit) => hit === surface || surface?.contains(hit)),
-          };
-        }),
-      }));
+      const details = findings.map(({ element, detail }) => ({ element, detail }));
       releaseStateFindings(findings.map(({ ref }) => ref));
       expect(details).toEqual([]);
     }
