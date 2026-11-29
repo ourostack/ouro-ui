@@ -103,7 +103,11 @@ describe("MessageList slide to see times", () => {
       expect(time.closest('[aria-hidden="true"]')).not.toBeNull();
       expect(time.textContent).toMatch(/^9:1\d AM$/);
     }
-    await commands.drag({ from: [x - 40, y], to: [x - 240, y], steps: 10, durationMs: 400, hold: true });
+    // Each drag is one press and one release: pressing a held button again is input no person makes,
+    // and WebKit then believes the button stays down for the files that run after this one.
+    await commands.pointerPress({ action: "up" });
+    await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
+    await commands.drag({ from: [x, y], to: [x - 240, y], steps: 10, durationMs: 400, hold: true });
     // Past its width it resists: it follows less than the pointer did, and still a little more than its width.
     await expect.poll(() => -slid(content)).toBeGreaterThan(SLIDE);
     expect(-slid(content)).toBeLessThan(200);
