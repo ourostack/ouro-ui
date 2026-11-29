@@ -379,6 +379,7 @@ export function Item(props: ItemProps): JSX.Element {
   const linked = href !== undefined;
   const pressable = !linked && onSelect !== undefined;
   const interactive = linked || pressable;
+  const linkedMarker = interactive ? "" : undefined;
   // A row in a list a person chooses from: a button row, or a link row told whether it is the one shown.
   const choosable = pressable || (linked && selected !== undefined);
   const descriptionId = `${useId()}description`;
@@ -442,6 +443,7 @@ export function Item(props: ItemProps): JSX.Element {
   // chevron-only row still gets the actions' grid column and stacked layout.
   const showChevron = linked && chevron === true;
   const hasTrailing = Boolean(actions) || showChevron;
+  const trailingColumn = hasTrailing ? "actions" : "none";
   const hasMedia = media ? "media" : "none";
   // Media above the text at some width: its own row there, and the stacked layout below
   // the smaller of the two breakpoints is the one without media.
@@ -463,13 +465,13 @@ export function Item(props: ItemProps): JSX.Element {
       onClick: (event: MouseEvent<HTMLElement>) => (rest.onClick?.(event), followStretchedLink(event)),
       onAuxClick: (event: MouseEvent<HTMLElement>) => (rest.onAuxClick?.(event), followStretchedLink(event)),
       "data-ouro": "item",
-      "data-linked": interactive ? "" : undefined,
-      "data-follows-link": interactive ? "" : undefined,
+      "data-linked": linkedMarker,
+      "data-follows-link": linkedMarker,
       "data-choosable": choosable ? "" : undefined,
       className: cn(
         "relative isolate grid min-w-0 list-none items-center gap-x-4 gap-y-2",
-        columns[hasMedia][hasTrailing ? "actions" : "none"],
-        lifted?.root[hasTrailing ? "actions" : "none"],
+        columns[hasMedia][trailingColumn],
+        lifted?.root[trailingColumn],
         stackLayouts.map((layout) => layout.root),
         interactive && linkRoot,
         variants[variant],
