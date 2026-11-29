@@ -182,6 +182,19 @@ try {
       assert.equal(await page.locator('[data-ouro="agent-change"]').count(), 0);
       await settle(page.getByTestId("conversation"));
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-failed.png` });
+      const failureGeometry = await page.getByTestId("conversation").evaluate((root) => {
+        const heading = root.querySelector("h1");
+        const input = root.querySelector("input");
+        if (!heading || !input) throw new Error("The failure journey has no heading or message field");
+        return {
+          scrollY: window.scrollY,
+          documentHeight: document.documentElement.scrollHeight,
+          viewportHeight: window.innerHeight,
+          headingTop: heading.getBoundingClientRect().top,
+          inputBottom: input.getBoundingClientRect().bottom,
+        };
+      });
+      assert.ok(failureGeometry.headingTop >= 0 && failureGeometry.inputBottom <= failureGeometry.viewportHeight, JSON.stringify(failureGeometry));
       await retry.click();
       await setting.and(page.locator('[aria-checked="true"]')).waitFor();
       await pane.getByText("Task alerts: off to on").waitFor();
