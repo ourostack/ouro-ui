@@ -29,9 +29,9 @@ it("checks a row already hovered when scrolling brings it under the pointer", as
 it("checks paint revealed by hovering a disabled control", async () => {
   const found = await checkStory(() => (
     <>
-      <style>{"#disabled-action:hover + #disabled-time { visibility: visible }"}</style>
+      <style>{"#disabled-time { visibility: hidden } #disabled-action:hover + #disabled-time { visibility: visible }"}</style>
       <button id="disabled-action" disabled title="Not available yet">Unavailable</button>
-      <span id="disabled-time" style={{ display: "block", visibility: "hidden", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+      <span id="disabled-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
     </>
   ));
   expect(found).toEqual(expect.arrayContaining([
