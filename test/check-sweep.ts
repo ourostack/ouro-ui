@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { inject } from "vitest";
 import { page, server } from "vitest/browser";
+import type { StatePartition } from "@/registry/ouro/check/state-check";
 import { checkStory, trackStoryCheck } from "./check-story.ts";
 import { judgedOn, sweepVerdict, type KnownFinding } from "./check-known.ts";
 import { parkPointer } from "./story-axe.ts";
@@ -40,6 +41,8 @@ export interface SweepOptions {
   restore: readonly [number, number];
   /** Check only the rest state or only interactive states; by default check both together. */
   mode?: "all" | "rest" | "states";
+  /** The top-level states this test checks; nested reveals follow the state that exposed them. */
+  partition?: StatePartition;
 }
 
 /**
@@ -52,7 +55,7 @@ function pageState(): { hovered: string; focused: string } {
 }
 
 /** Sweeps one story and fails on any finding its known list does not waive, or a waived one that no longer shows. */
-export async function sweepStoryCheck({ id, Story, sizes, schemes, known, inherited = [], restore, mode = "all" }: SweepOptions): Promise<void> {
+export async function sweepStoryCheck({ id, Story, sizes, schemes, known, inherited = [], restore, mode = "all", partition }: SweepOptions): Promise<void> {
   // Chromium only, the browser Ouro check runs in: the other projects have no page to check here.
   if (server.browser !== "chromium") return;
   return trackStoryCheck(async (signal) => {
@@ -66,7 +69,7 @@ export async function sweepStoryCheck({ id, Story, sizes, schemes, known, inheri
           signal.throwIfAborted();
           setScheme(scheme);
           const layout = (Story as ComposedStory).parameters?.layout;
-          for (const { rule, element, detail, state } of await checkStory(Story, layout, signal, mode)) {
+          for (const { rule, element, detail, state } of await checkStory(Story, layout, signal, mode, partition)) {
             if (judgedOn(rule, platform)) found.push({ story: id, rule, size: `${width}x${height}`, scheme, element, detail, ...(state ? { state } : {}), ...pageState() });
           }
           await cleanupStories();

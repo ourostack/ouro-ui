@@ -7,6 +7,7 @@ import { checkStory, stopStoryCheck } from "./check-story.ts";
 import { sweepStoryCheck } from "./check-sweep.ts";
 import { describeFindings, parkPointer, scan, scanStory, scanStoryViolations, storyScanTimeout } from "./story-axe.ts";
 import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, selectedStories, setScheme, settle, stories, story, storyFiles } from "./stories.tsx";
+import { stateWork } from "./slice-core.ts";
 import { sliced } from "./slice.ts";
 
 it("checks a row already hovered when scrolling brings it under the pointer", async () => {
@@ -738,8 +739,8 @@ describe("stories pass Ouro check's rules", () => {
     { width: 1280, height: 800, scheme: "light" },
     { width: 1280, height: 800, scheme: "dark" },
   ] as const)("states at $width x $height in $scheme", ({ width, height, scheme }) => {
-    it.each(sliced(selectedStories, `stories: states ${width} ${scheme}`))("$id passes Ouro check in hover and focus", async ({ id, Story }) => {
-      await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: [], restore: [390, 844], mode: "states" });
+    it.each(sliced(stateWork(selectedStories), `stories: states ${width} ${scheme}`))("$id passes Ouro check in hover and focus$part", async ({ id, Story, partition }) => {
+      await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: [], restore: [390, 844], mode: "states", partition });
     }, storyScanTimeout);
   });
 });

@@ -4,6 +4,7 @@ import { knownFindings, knownFor } from "../check-known.ts";
 import { stopStoryCheck } from "../check-story.ts";
 import { sweepStoryCheck } from "../check-sweep.ts";
 import { storyScanTimeout } from "../story-axe.ts";
+import { stateWork } from "../slice-core.ts";
 import { sliced } from "../slice.ts";
 import { cleanupStories, selectedStories } from "../stories.tsx";
 import { applyThemeFixture } from "../theme-fixtures.ts";
@@ -41,8 +42,8 @@ describe("nova theme, Ouro check", () => {
       checkTimeout,
     );
     describe.each([{ width: 1280, height: 800 }, { width: 2560, height: 1440 }] as const)("states at $width x $height", ({ width, height }) => {
-      it.each(sliced(selectedStories, `nova ${scheme}: states ${width}`))("$id passes Ouro check in hover and focus", async ({ id, Story }) => {
-        await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: [], restore: [1280, 800], mode: "states" });
+      it.each(sliced(stateWork(selectedStories), `nova ${scheme}: states ${width}`))("$id passes Ouro check in hover and focus$part", async ({ id, Story, partition }) => {
+        await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: [], restore: [1280, 800], mode: "states", partition });
       }, storyScanTimeout);
     });
   });

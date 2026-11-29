@@ -1,4 +1,6 @@
 import storyCosts from "./story-costs.json" with { type: "json" };
+import stateCosts from "./state-costs.json" with { type: "json" };
+import type { StatePartition } from "../registry/ouro/check/state-check.ts";
 
 // How a sliced suite's list is split across CI's browser shards (test/slice.ts), apart from Vitest,
 // so a script test can hold the split to its promises (scripts/shard.test.mjs).
@@ -12,6 +14,20 @@ export function offsetOf(key: string, count: number): number {
   let hash = 0x811c9dc5;
   for (const character of key) hash = Math.imul(hash ^ character.codePointAt(0)!, 0x01000193) >>> 0;
   return hash % count;
+}
+
+/** Split a measured slow state scan into bounded tests without dropping any of its targets. */
+export function stateWork<T extends { id: string }>(stories: readonly T[], costs: Readonly<Record<string, number>> = stateCosts): (T & { partition: StatePartition; part: string })[] {
+  return stories.flatMap((story) => {
+    const measured = costs[story.id] ?? 0;
+    if (!Number.isFinite(measured) || measured < 0) throw new Error(`Invalid state cost for ${story.id}`);
+    const count = Math.max(1, Math.ceil(measured / 7000));
+    return Array.from({ length: count }, (_, index) => ({
+      ...story,
+      partition: { index, count },
+      part: count === 1 ? "" : ` (part ${index + 1}/${count})`,
+    }));
+  });
 }
 
 /** What an item is called in the cost table: a story's id, a page's path or a docs item's name. */

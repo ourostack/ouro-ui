@@ -186,6 +186,17 @@ test("a sliced check runs each item exactly once across the shards, in each proj
   assert.equal(offsetOf("webkit stories: axe", 16), offsetOf("webkit stories: axe", 16));
 });
 
+test("slow state scans split into measured parts, each scheduled exactly once across shards", async () => {
+  const { sliceOf, stateWork } = await import("../test/slice-core.ts");
+  const work = stateWork([{ id: "Calendar/Locales" }, { id: "Button/Basic" }], { "Calendar/Locales": 17_847 });
+  assert.deepEqual(work.map(({ id, partition }) => [id, partition.index, partition.count]), [
+    ["Calendar/Locales", 0, 3], ["Calendar/Locales", 1, 3], ["Calendar/Locales", 2, 3], ["Button/Basic", 0, 1],
+  ]);
+  const scheduled = [1, 2, 3].flatMap((shard) => sliceOf(work, shard, 3, "state scans", {}));
+  assert.deepEqual(scheduled.toSorted((a, b) => a.id.localeCompare(b.id) || a.partition.index - b.partition.index),
+    work.toSorted((a, b) => a.id.localeCompare(b.id) || a.partition.index - b.partition.index));
+});
+
 test("the themes shards scan each story under each fixture and scheme in exactly one shard, and every pair has a file", async () => {
   const { sliceOf } = await import("../test/slice-core.ts");
   const costs = JSON.parse(readFileSync(join(root, "test/story-costs.json"), "utf8"));
