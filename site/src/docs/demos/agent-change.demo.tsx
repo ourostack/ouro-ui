@@ -7,7 +7,7 @@ import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { Heading } from "@/registry/ouro/components/ouro/text/heading";
 
-const settingLayout = "grid-cols-[minmax(0,1fr)_auto] [&>[data-slot=switch]]:col-start-2 [&>[data-slot=switch]]:row-start-1 [&>[data-slot=field-label-wrap]]:col-start-1 [&>[data-slot=field-description]]:col-start-1";
+const settingLayout = "grid-cols-[minmax(0,1fr)_auto] [&>[data-slot=switch]]:col-start-2 [&>[data-slot=switch]]:row-start-1 [&>[data-slot=field-label-wrap]]:col-start-1 [&>[data-slot=field-description]]:col-span-full";
 
 export default function AgentChangeDemo(): JSX.Element {
   const [enabled, setEnabled] = useState(false);
