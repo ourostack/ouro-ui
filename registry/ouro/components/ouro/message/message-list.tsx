@@ -412,6 +412,7 @@ function withBareChildren(content: Element, messages: readonly Element[]): Eleme
 function sentAt(child: ReactNode): Date | null {
   const sent = (child as { props?: { dateTime?: unknown } }).props?.dateTime;
   const date = new Date(typeof sent === "string" ? sent : NaN);
+  // Stryker disable next-line UnaryOperator: -date is NaN exactly when +date is, so the sign cannot change what this returns.
   return isNaN(+date) ? null : date;
 }
 
