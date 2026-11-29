@@ -49,7 +49,7 @@ for (const [width, height, touch] of [[390, 500, true], [390, 844, true], [1280,
           });
         });
         await expect.poll(clippedRows).toEqual([]);
-        const receiptAction = demo.getByRole("button", { name: action === "Dismiss" ? "Dismiss message" : action });
+        const receiptAction = demo.getByRole("button", { name: action });
         if (touch) await receiptAction.tap();
         else await receiptAction.click();
         if (action === "Dismiss") await expect(setting).toBeChecked();
