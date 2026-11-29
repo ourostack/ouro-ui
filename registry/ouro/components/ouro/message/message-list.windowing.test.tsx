@@ -1263,9 +1263,10 @@ describe("MessageList windowing", () => {
     return { scroller, content, clock, worst, past, items, root, style, rerender };
   }
 
-  it("holds the reader's place for a message deleted above them in the frame the space above the first message goes, before the list's own scroll is reported", async () => {
+  // At 80px the space is taller than the view, so the wheel's scroll is a view's height or more from where the anchors were taken.
+  it.each([120, 80])("holds the reader's place for a message deleted above them in the frame the space above the first message goes, before the list's own scroll is reported, in a view of %ipx", async (height) => {
     // A short view, so the space is more than half of it.
-    const { scroller, content, clock, items, root, style } = await wheelToTheTop({ height: 120 });
+    const { scroller, content, clock, items, root, style } = await wheelToTheTop({ height });
     await frame();
     const space = content.offsetTop;
     expect(space).toBeGreaterThan(60);
