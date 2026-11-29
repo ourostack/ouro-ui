@@ -658,6 +658,29 @@ describe("MessageList springs", () => {
     expectAtRest(messages());
   });
 
+  it("rests after a scroll made in code within 250ms of the reader's input, where WebKit sends no scrollend after it", async () => {
+    const { scroller, messages } = await render(<Chat count={60} />);
+    await scrollInCode(scroller, 400);
+    const browsers = (event: Event) => void (event.isTrusted && event.stopImmediatePropagation());
+    window.addEventListener("scrollend", browsers, { capture: true });
+    onTestFinished(() => window.removeEventListener("scrollend", browsers, { capture: true }));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const frames = holdFrames();
+    const pointer = scroller.getBoundingClientRect().top;
+    wheel(scroller, -30, pointer);
+    frames.step(16);
+    // The list's own write to the scroll position, not through its springs, while the input still arms them.
+    scroller.scrollTop -= 20;
+    scroller.dispatchEvent(new Event("scroll"));
+    frames.step(16);
+    expect(scroller.querySelector("[data-ouro-settling]")).not.toBeNull();
+    vi.advanceTimersByTime(1000);
+    for (let frame = 0; frame < 120; frame++) frames.step(16);
+    expect(scroller.querySelector("[data-ouro-settling]")).toBeNull();
+    expectAtRest(messages());
+  });
+
   it("springs messages that arrive after it mounts, inside a group already there too", async () => {
     const grouped = (count: number) => (
       <MessageList label="Conversation" style={{ height: 300 }}>
