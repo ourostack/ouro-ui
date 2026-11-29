@@ -2229,7 +2229,10 @@ describe("TimeGrid", () => {
     const { grid } = await render({ view: "day", hourHeight: 3, style: { height: 400 }, events: [short] });
     for (const spacing of [4, 8]) {
       grid.style.setProperty("--spacing", `${spacing}px`);
-      expect(titled("Short").closest("li")!.getBoundingClientRect().height).toBeGreaterThan(0);
+      const event = titled("Short").getBoundingClientRect();
+      const place = titled("Short").closest("li")!.getBoundingClientRect();
+      expect(place.height).toBeGreaterThan(0);
+      expect(event.bottom).toBeLessThanOrEqual(place.bottom + 0.1);
     }
   });
 
