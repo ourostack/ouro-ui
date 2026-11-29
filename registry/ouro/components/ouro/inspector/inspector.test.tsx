@@ -200,7 +200,7 @@ describe("Inspector geometry", () => {
     it(`follows a squircle surface's corner instead of painting a square or a circular arc, ${fallback ? "fallback" : "native"}`, async () => {
       const surface = component(100, 200, 200, 100);
       // The fallback's border radius is only its enclosing circle; --sq-* holds the surface's actual radius.
-      surface.style.borderRadius = `${fallback ? 40 * 0.543 : 40}px`;
+      surface.style.borderRadius = `${fallback ? 40 * 0.575 : 40}px`;
       if (fallback) {
         for (const corner of ["tl", "tr", "br", "bl"]) surface.style.setProperty(`--sq-${corner}`, "40px");
         const points = squircleCorner.map(([x, y]) => `${x * 40} ${y * 40}`);

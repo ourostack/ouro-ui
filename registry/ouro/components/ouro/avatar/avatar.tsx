@@ -691,7 +691,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
         "relative box-border inline-flex shrink-0 align-middle",
         "font-medium leading-none select-none",
         // Where the engine draws corner-shape, the box is the surface's own squircle, so the edge and ring follow it. Elsewhere its corner
-        // is a circle at 0.543 of that radius, the largest circle that encloses the squircle, so a shadow follows it.
+        // is a circle at 0.575 of that radius, the circle that best fits the squircle, so a shadow follows it.
         shape === "circle"
           ? "rounded-[24%] supports-[corner-shape:squircle]:rounded-[44%] supports-[corner-shape:squircle]:[corner-shape:squircle]"
           : "rounded-[13%] supports-[corner-shape:squircle]:rounded-[24%] supports-[corner-shape:squircle]:[corner-shape:squircle]",

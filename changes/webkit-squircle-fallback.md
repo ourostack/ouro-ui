@@ -1,0 +1,1 @@
+- Fixed: In Safari without corner-shape the squircle fallback no longer fades a control's border at its corners or squares its hover fill, and a vendor-only selector can no longer make WebKit drop the squircle rules.
