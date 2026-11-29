@@ -170,7 +170,7 @@ jobs:
       max-parallel: 6
       fail-fast: false
       matrix:
-        group: [clearance, design, layout, components-a, components-b, time-grid, story-fixtures, node]
+        group: [clearance, layout, story-fixtures, components-c, components-d, components-e, checks-extra, touch, node-extra]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -192,12 +192,24 @@ jobs:
             components-a) set -- registry/ouro/components/ouro/accordion/accordion.test.tsx registry/ouro/components/ouro/calendar/calendar.test.tsx registry/ouro/components/ouro/composer/composer.test.tsx registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx ;;
             components-b) set -- registry/ouro/components/ouro/item/item-group.test.tsx registry/ouro/components/ouro/item/item.test.tsx registry/ouro/components/ouro/kbd/kbd.test.tsx registry/ouro/components/ouro/message/thread-summary.test.tsx registry/ouro/components/ouro/navigation-rail/navigation-rail.test.tsx registry/ouro/components/ouro/tooltip/tooltip.test.tsx ;;
             time-grid) set -- registry/ouro/components/ouro/time-grid/time-grid.test.tsx ;;
+            components-c) set -- registry/ouro/components/ouro/card/card.test.tsx registry/ouro/components/ouro/code-block/code-block.test.tsx registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx registry/ouro/components/ouro/family-bar/family-bar.test.tsx registry/ouro/components/ouro/inspector/inspector.test.tsx ;;
+            components-d) set -- registry/ouro/components/ouro/lightbox/lightbox.mosaic.test.tsx registry/ouro/components/ouro/message/attachment.test.tsx registry/ouro/components/ouro/message/message.test.tsx registry/ouro/components/ouro/resizable/resizable.test.tsx registry/ouro/components/ouro/tabs/tabs.test.tsx ;;
+            components-e) set -- registry/ouro/components/ouro/text/heading.test.tsx registry/ouro/components/ouro/theme-picker/theme-picker.test.tsx registry/ouro/components/ouro/thread-layout/thread-layout.test.tsx registry/ouro/components/ouro/toolbar/toolbar.test.tsx registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx registry/ouro/components/ouro/conversation-list/conversation-list.windowing.test.tsx ;;
+            checks-extra) set -- test/check-theme-in-page.test.ts test/check-wrap-in-page.test.ts test/state-hovers.test.tsx ;;
+            touch)
+              pnpm exec vitest run registry/ouro/components/ouro/navigation-rail/navigation-rail.touch.test.tsx --project ouro-touch --reporter=json --outputFile=tests-result.json
+              exit
+              ;;
             story-fixtures)
               pnpm exec vitest run test/stories.test.tsx --project ouro-chromium --project ouro-webkit -t '^(checks |focuses |stops an interrupted)' --reporter=json --outputFile=story-fixtures.json
               set -- test/check-story-edges.test.tsx
               ;;
             node)
               node --test scripts/check.test.mjs scripts/check/check-command.test.mts scripts/check/check-rules.test.mts scripts/check/check.test.mts scripts/check/pointer.test.mts
+              exit
+              ;;
+            node-extra)
+              node --test scripts/check/check-corners.test.mts scripts/check/check-pages.test.mts scripts/check/check-watch.test.mts scripts/shard.test.mjs scripts/story-costs.test.mjs
               exit
               ;;
             *) echo "Unknown group: $GROUP" >&2; exit 1 ;;
