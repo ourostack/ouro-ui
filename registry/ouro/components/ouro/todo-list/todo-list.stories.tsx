@@ -42,7 +42,7 @@ export const Playground: Story = {};
 
 /** Every step done: folded to "Plan · 5 of 5", which the person can open again. */
 export const Done: Story = {
-  args: { items: plan.map((item) => ({ ...item, status: "done" })) },
+  args: { items: plan.map((item): TodoItem => ({ ...item, status: "done" })) },
 };
 
 /** A long step wraps under its own words, its icon on the first line. */

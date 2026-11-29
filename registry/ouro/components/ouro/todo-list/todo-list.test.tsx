@@ -55,7 +55,7 @@ const plan: TodoItem[] = [
   { id: "2", title: "Build the grocery list", status: "in_progress" },
   { id: "3", title: "Book the delivery", status: "pending" },
 ];
-const allDone = plan.map((item) => ({ ...item, status: "done" }));
+const allDone: TodoItem[] = plan.map((item) => ({ ...item, status: "done" }));
 
 function shade(value: string) {
   const probe = document.createElement("span");
