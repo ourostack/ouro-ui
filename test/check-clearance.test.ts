@@ -2837,6 +2837,104 @@ i</span>
     }
   });
 
+  it.each([7, 9, 10])("shares large reveals within a root's group of %i partitions without repeating every root", async (count) => {
+    const rows = Array.from({ length: 12 }, (_, index) => ({
+      ref: `group-row-${index}`, element: `group-row-${index}`, row: true, focus: false,
+    }));
+    const actions = rows.map((row) => Array.from({ length: 12 }, (_, index) => ({
+      ref: `${row.ref}-action-${index}`, element: `${row.ref}-action-${index}`,
+      row: false, focus: true, ancestors: [row.ref],
+    })));
+    const scans: string[][] = [];
+    const walked: string[][] = [];
+    for (let partition = 0; partition < count; partition++) {
+      let active = -1;
+      const saved: number[] = [];
+      const judged: string[] = [];
+      const visited: string[] = [];
+      await walkStates({
+        targets: async () => active < 0 ? rows : [...rows, ...actions[active]!],
+        prepare: async (target, state) => {
+          saved.push(active);
+          const index = rows.findIndex((row) => target.ref === row.ref || target.ancestors?.includes(row.ref));
+          return { point: { x: index, y: 0 }, focused: state === "focus" };
+        },
+        point: async () => ({ x: active, y: 0 }),
+        hover: async ({ x }) => { active = x; },
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (target.row && state === "hover") visited.push(target.ref);
+          if (judge) judged.push(`${state}:${target.ref}`);
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: target.row && state === "hover", attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => { active = -1; },
+        restore: async () => { active = saved.pop()!; },
+      }, undefined, { index: partition, count });
+      scans.push(judged);
+      walked.push(visited);
+    }
+    for (const [index, row] of rows.entries()) {
+      const visits = walked.flat().filter((ref) => ref === row.ref).length;
+      expect(visits).toBeGreaterThanOrEqual(2);
+      expect(visits).toBeLessThanOrEqual(3);
+      expect(scans.flat().filter((entry) => entry === `hover:${row.ref}`)).toHaveLength(1);
+      const focus = actions[index]!.map(({ ref }) => `focus:${ref}`);
+      expect(scans.flat().filter((entry) => focus.includes(entry)).sort()).toEqual(focus.sort());
+      expect(scans.filter((scan) => scan.some((entry) => focus.includes(entry))).length).toBeGreaterThan(1);
+      const hover = actions[index]!.map(({ ref }) => `hover:${ref}`);
+      expect(scans.flat().filter((entry) => hover.includes(entry)).sort()).toEqual(hover.sort());
+    }
+  });
+
+  it("shares scrolling reveals within a dense root's partition group", async () => {
+    const roots = Array.from({ length: 12 }, (_, index) => ({
+      ref: `scroll-root-${index}`, element: `scroll-root-${index}`, row: false, focus: true,
+    }));
+    const actions = Array.from({ length: 12 }, (_, index) => ({
+      ref: `scrolled-action-${index}`, element: `scrolled-action-${index}`, row: false, focus: true,
+    }));
+    const scans: string[][] = [];
+    for (let index = 0; index < 7; index++) {
+      let revealed = false;
+      const saved: boolean[] = [];
+      const judged: string[] = [];
+      await walkStates({
+        targets: async () => revealed ? [...roots, ...actions] : roots,
+        prepare: async (target, state) => {
+          saved.push(revealed);
+          const scrolling = target.ref === roots[0]!.ref && state === "focus";
+          if (scrolling) revealed = true;
+          return { point: { x: 0, y: 0 }, focused: state === "focus", relative: scrolling };
+        },
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => {},
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (judge) judged.push(`${state}:${target.ref}`);
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: target.ref === roots[0]!.ref && state === "focus", attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => {},
+        restore: async () => { revealed = saved.pop()!; },
+      }, undefined, { index, count: 7 });
+      scans.push(judged);
+    }
+    for (const state of ["focus", "hover"]) {
+      const expected = actions.map(({ ref }) => `${state}:${ref}`).sort();
+      expect(scans.flat().filter((entry) => expected.includes(entry)).sort()).toEqual(expected);
+    }
+    expect(scans.filter((scan) => scan.some((entry) => entry.startsWith("focus:scrolled-action-"))).length).toBeGreaterThan(1);
+  });
+
   it("keeps an existing control's focus check in a painted hover without a reveal", async () => {
     const row = { ref: "row", element: "row", row: true, focus: false };
     const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };

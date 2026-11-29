@@ -75,17 +75,29 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   const initial = await driver.targets();
   signal?.throwIfAborted();
   const shareRoots = Boolean(partition && partition.count > 1 && initial.length <= partition.count);
+  const groupCount = partition && !shareRoots && partition.count >= 6 ? Math.ceil(partition.count / 3) : partition?.count ?? 1;
+  const group = partition ? partition.index % groupCount : 0;
+  const groupSize = partition ? Math.ceil((partition.count - group) / groupCount) : 1;
+  const groupPart = partition ? Math.floor(partition.index / groupCount) : 0;
+  const shareGroup = !shareRoots && groupSize > 1;
   const keyOf = (target: StateTarget) => target.route ?? target.identity ?? target.element;
-  // Every partition follows the top-level states; each owns its share of their revealed controls.
-  const owns = (target: StateTarget, state: StateKind, route: readonly string[]) => {
-    if (!partition || partition.count === 1) return true;
+  const hashOf = (target: StateTarget, state: StateKind, route: readonly string[]) => {
     let hash = 0x811c9dc5;
     for (const character of JSON.stringify([...route, state, keyOf(target)])) {
       hash = Math.imul(hash ^ character.codePointAt(0)!, 0x01000193) >>> 0;
     }
     hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
     hash = Math.imul(hash ^ (hash >>> 13), 0xc2b2ae35);
-    return ((hash ^ (hash >>> 16)) >>> 0) % partition.count === partition.index;
+    return (hash ^ (hash >>> 16)) >>> 0;
+  };
+  // Dense roots are shared only within their group, so large reveals can be split without every partition walking every root.
+  const owns = (target: StateTarget, state: StateKind, route: readonly string[], root: boolean) => {
+    if (!partition || partition.count === 1) return true;
+    const hash = hashOf(target, state, route);
+    if (shareGroup) return root
+      ? hash % groupCount === group && Math.floor(hash / groupCount) % groupSize === groupPart
+      : hash % groupSize === groupPart;
+    return hash % partition.count === partition.index;
   };
   const replacement = (target: StateTarget, state: StateKind, before: readonly StateTarget[], after: readonly StateTarget[]) => {
     const same = (candidate: StateTarget) => (target.identity ?? target.element) === (candidate.identity ?? candidate.element) &&
@@ -108,7 +120,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     let keepScroll = false;
     let prepared = true;
     try {
-      const judge = owner === undefined ? owns(target, state, route) : true;
+      const judge = owner === undefined ? owns(target, state, route, !ancestors.size) : true;
       const { point, focused, revealed = false, changes, relative, scrolled } = await driver.prepare(target, state, visibleOnly);
       signal?.throwIfAborted();
       let visited = false;
@@ -174,9 +186,8 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
           const previous = visible.get(candidate.ref);
           return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
         }) : [];
-        // A sparse set of roots shares its reveals; otherwise each root owns its descendants.
-        const splitScroll = shareScroll && shareRoots;
-        const splitHover = shareHover && shareRoots;
+        const splitScroll = shareScroll && (shareRoots || shareGroup);
+        const splitHover = shareHover && (shareRoots || shareGroup);
         const descend = judge || splitScroll || splitHover;
         if (visited && state === "hover") for (const candidate of newlyVisible) {
           if (candidate.focus) origins?.set(candidate.ref, target);
@@ -223,10 +234,13 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, owner?: number, focusOnly = false, snapshot?: StateTarget[], visibleOnly = false, splitFocus = false, includeHover = true) => {
     signal?.throwIfAborted();
     const partitionRoots = Boolean(partition && partition.count > 1 && !shareRoots && !ancestors.size && owner === undefined);
+    const belongs = (candidate: StateTarget, state: StateKind) => partitionRoots && shareGroup
+      ? hashOf(candidate, state, route) % groupCount === group
+      : owns(candidate, state, route, !ancestors.size);
     const focusTargets = targets.filter((candidate) => candidate.focus &&
-      (!(splitFocus || partitionRoots) || owns(candidate, "focus", route)));
+      (!(splitFocus || partitionRoots) || belongs(candidate, "focus")));
     const hoverTargets = focusOnly || (splitFocus && !includeHover) ? [] :
-      targets.filter((candidate) => !partitionRoots || owns(candidate, "hover", route));
+      targets.filter((candidate) => !partitionRoots || belongs(candidate, "hover"));
     if (!focusTargets.length && !hoverTargets.length) return;
     const before = snapshot ?? await driver.targets();
     const visitOwner = splitFocus ? partition?.index : owner;
