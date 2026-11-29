@@ -1,4 +1,4 @@
-import { memo, StrictMode, useState, type ReactNode } from "react";
+import { memo, StrictMode, useRef, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -288,6 +288,117 @@ describe("AgentChange", () => {
     await render(<Settings />);
     await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
     await expect.element(page.getByRole("switch", { name: "Suggestions" })).toHaveFocus();
+  });
+
+  it("does not hand focus to a visible setting hidden from assistive technology", async () => {
+    function Settings() {
+      const [change, setChange] = useState<AgentChangeReceipt | null>(receipt);
+      return (
+        <AgentChange change={change} onDismiss={() => setChange(null)}>
+          <Switch label="Suggestions" defaultChecked />
+          <div aria-hidden="true">
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={() => {}} />}
+            </AgentChangeTarget>
+          </div>
+        </AgentChange>
+      );
+    }
+
+    await render(<Settings />);
+    await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+    await expect.element(page.getByRole("switch", { name: "Suggestions" })).toHaveFocus();
+  });
+
+  it.each(["in progress", "completed"] as const)(
+    "hands focus to the latest changed setting when its replay is %s",
+    async (stage) => {
+      function Settings() {
+        const [change, setChange] = useState<AgentChangeReceipt | null>({ ...receipt, targets: ["agent-chat", "alerts"] });
+        return (
+          <AgentChange change={change} onDismiss={() => setChange(null)} showingLabel="Showing settings">
+            <Switch label="Suggestions" defaultChecked />
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={() => {}} />}
+            </AgentChangeTarget>
+            <AgentChangeTarget name="alerts" before={false} after={true}>
+              {(value) => <Switch label="Task alerts" checked={value} onCheckedChange={() => {}} />}
+            </AgentChangeTarget>
+          </AgentChange>
+        );
+      }
+
+      const view = await render(<Settings />);
+      await act(() => observers[0]!.reveal());
+      await expect.element(page.getByRole("switch", { name: "Agent chat" })).toBeChecked();
+      await expect.poll(() => observers[1]?.observations).toBe(1);
+      if (stage === "completed") {
+        await act(() => observers[1]!.reveal());
+        await expect.poll(() => view.host.textContent).toContain(receipt.summary);
+      }
+      await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+      await expect.element(page.getByRole("switch", { name: "Task alerts" })).toHaveFocus();
+    },
+  );
+
+  it("uses the ordinary focus handoff when a receipt has no matching setting", async () => {
+    function Settings() {
+      const [change, setChange] = useState<AgentChangeReceipt | null>(receipt);
+      return <AgentChange change={change} onDismiss={() => setChange(null)}><Switch label="Suggestions" /></AgentChange>;
+    }
+
+    await render(<Settings />);
+    await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+    await expect.element(page.getByRole("switch", { name: "Suggestions" })).toHaveFocus();
+  });
+
+  it("does not hand focus to a setting from a replaced receipt", async () => {
+    function Settings() {
+      const [change, setChange] = useState<AgentChangeReceipt | null>(receipt);
+      return (
+        <>
+          <button onClick={() => setChange({ id: "replacement", summary: "Changed another setting", by: "Your agent", targets: ["missing"] })}>Replace change</button>
+          <AgentChange change={change} onDismiss={() => setChange(null)}>
+            <Switch label="Suggestions" defaultChecked />
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={() => {}} />}
+            </AgentChangeTarget>
+          </AgentChange>
+        </>
+      );
+    }
+
+    const view = await render(<Settings />);
+    await act(() => observers[0]!.reveal());
+    await expect.element(page.getByRole("switch", { name: "Agent chat" })).toBeChecked();
+    await userEvent.click(page.getByRole("button", { name: "Replace change" }));
+    await expect.poll(() => view.host.textContent).toContain("Changed another setting");
+    await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+    await expect.element(page.getByRole("switch", { name: "Suggestions" })).toHaveFocus();
+  });
+
+  it("does not steal focus that the app moves when it dismisses the receipt", async () => {
+    function Settings() {
+      const [change, setChange] = useState<AgentChangeReceipt | null>(receipt);
+      const next = useRef<HTMLButtonElement>(null);
+      return (
+        <>
+          <button ref={next}>Next action</button>
+          <AgentChange change={change} onDismiss={() => {
+            setChange(null);
+            queueMicrotask(() => next.current?.focus());
+          }}>
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={() => {}} />}
+            </AgentChangeTarget>
+          </AgentChange>
+        </>
+      );
+    }
+
+    await render(<Settings />);
+    await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+    await expect.element(page.getByRole("button", { name: "Next action" })).toHaveFocus();
   });
 
   it("does no layout reads or observation while change is null, and renders the current value", async () => {
