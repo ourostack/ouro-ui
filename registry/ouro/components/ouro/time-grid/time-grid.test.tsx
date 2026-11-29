@@ -2225,7 +2225,7 @@ describe("TimeGrid", () => {
   });
 
   it("keeps a short event visible when the spacing step is larger than its duration on screen", async () => {
-    const short: TimeGridEvent = { id: "short", title: "Short", start: at(12, "09:30"), end: at(12, "09:32") };
+    const short: TimeGridEvent = { id: "short", title: "Short", start: at(12, "23:58"), end: at(13, "00:00") };
     const { grid } = await render({ view: "day", hourHeight: 3, style: { height: 400 }, events: [short] });
     for (const spacing of [4, 8]) {
       grid.style.setProperty("--spacing", `${spacing}px`);
