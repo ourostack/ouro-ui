@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { inOneSentence } from "./phrases";
+import { inOneSentence, nameAndRole } from "./phrases";
 import { heard, startReading, test } from "./screen-reader";
 
 test.use({ storyId: "feedback-agentchange--changed" });
@@ -7,7 +7,7 @@ test.use({ storyId: "feedback-agentchange--changed" });
 test("AgentChange speaks the setting change without moving focus", async ({ page, sr }) => {
   await startReading(sr, page);
   const replay = page.getByRole("button", { name: "Replay change" });
-  await replay.focus();
+  await heard(sr, () => replay.focus(), (phrase) => inOneSentence(phrase, nameAndRole("Replay change", "button")), '"Replay change", button');
   await expect(replay).toBeFocused();
   await heard(
     sr,

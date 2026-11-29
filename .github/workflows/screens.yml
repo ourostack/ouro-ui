@@ -449,7 +449,7 @@ jobs:
       - env:
           GUIDEPUP: ${{ steps.guidepup.outputs.bin }}
         run: pnpm exec "$GUIDEPUP" install
-      - run: pnpm test:sr registry/ouro/e2e/screen-reader/agent-change-proof.sr.spec.ts --project "$PROJECT" 2>&1 | tee "$RUNNER_TEMP/agent-change-sr.log"
+      - run: pnpm test:sr registry/ouro/e2e/screen-reader/agent-change-proof.sr.spec.ts registry/ouro/e2e/screen-reader/toast.sr.spec.ts --project "$PROJECT" 2>&1 | tee "$RUNNER_TEMP/agent-change-sr.log"
       - name: Record screen-reader verdict
         if: ${{ always() }}
         env:
