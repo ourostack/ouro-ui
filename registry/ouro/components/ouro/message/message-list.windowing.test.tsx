@@ -2033,7 +2033,7 @@ describe("MessageList windowing", () => {
     const before = ids(scroller);
     const scheduled = vi.spyOn(window, "setTimeout");
     flushSync(() => {
-      scroller.scrollTop = scroller.scrollHeight / 2;
+      scroller.scrollTop = scroller.scrollHeight;
       scroller.dispatchEvent(new Event("scroll"));
       scheduled.mockClear();
       frames.step();
@@ -2071,7 +2071,7 @@ describe("MessageList windowing", () => {
     flushSync(() => {
       frames.step();
       expect(tasks).toHaveLength(1);
-      scroller.scrollTop = scroller.scrollHeight / 2;
+      scroller.scrollTop = scroller.scrollHeight;
       scroller.dispatchEvent(new Event("scroll"));
       measured.mockClear();
       tasks.shift()!();
