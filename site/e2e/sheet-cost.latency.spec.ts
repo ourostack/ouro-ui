@@ -12,6 +12,9 @@ const VARIANTS: Record<string, string> = {
   backdrop: "[data-ouro-part='backdrop'],[data-ouro='sheet'] ~ *{display:none!important}",
   blur: "*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}",
   shadow: "*{box-shadow:none!important}",
+  hiddenpane: "[data-site-pane][inert]{content-visibility:hidden!important}",
+  docsauto: "[data-site-menu-group]:not(:first-child){content-visibility:auto!important;contain-intrinsic-size:auto 600px!important}",
+  bothfix: "[data-site-pane][inert]{content-visibility:hidden!important}[data-site-menu-group]:not(:first-child){content-visibility:auto!important;contain-intrinsic-size:auto 600px!important}",
   prelocked: "html{overflow:hidden!important}body{overflow:hidden!important}",
   prelockedgutter: "html{overflow:hidden!important;scrollbar-gutter:auto!important}body{overflow:hidden!important;position:relative!important}",
 };
@@ -51,7 +54,7 @@ async function run(page: Page, css: string) {
 
 test.describe("sheet cost probe", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "CPU throttling is a Chromium DevTools feature");
-  for (const [name, css] of Object.entries(VARIANTS)) {
+  for (const [name, css] of Object.entries(VARIANTS).filter(([n]) => ["baseline", "nav", "hiddenpane", "docsauto", "bothfix"].includes(n))) {
     test(`sheet cost probe: ${name}`, async ({ page }) => {
       test.setTimeout(600_000);
       console.log(`SHEETCOST ${name}: start`);
