@@ -80,6 +80,7 @@ describe("stories pass Ouro check's rules", () => {
           known: knownFor(knownFindings, id, "nova"),
           inherited: knownFor(knownFindings, id),
           restore: [390, 844],
+          mode: "rest",
         });
       } finally {
         remove();
