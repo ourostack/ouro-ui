@@ -275,6 +275,41 @@ describe("NavigationRail separators", () => {
 });
 
 describe("NavigationRail counts", () => {
+  it.each([false, true])("keeps item and More counts clear of their focus rings with hideLabels=%s", async (hideLabels) => {
+    const counted: NavigationRailEntry[] = [
+      { label: "Activity", href: "/activity", icon: icon("activity"), count: 5 },
+      { label: "Chat", href: "/chat", icon: icon("chat"), count: 128 },
+      { label: "Calendar", href: "/calendar", icon: icon("calendar"), count: 1 },
+      { label: "Files", href: "/files", icon: icon("files"), count: 1 },
+      { label: "Notes", href: "/notes", icon: icon("notes"), count: 1 },
+      { label: "Tasks", href: "/tasks", icon: icon("tasks"), count: 1 },
+    ];
+    const rail = await render(<NavigationRail label="Main" items={counted} hideLabels={hideLabels} />, 200);
+    const modality = document.documentElement.getAttribute("data-ouro-modality");
+    try {
+      document.documentElement.setAttribute("data-ouro-modality", "keyboard");
+      for (const dir of ["ltr", "rtl"]) {
+        rail.host.setAttribute("dir", dir);
+        for (const item of [...rail.shown.filter((link) => link.querySelector("[data-ouro-navigation-rail-count]"))]) {
+          await act(async () => item.focus({ focusVisible: true } as FocusOptions));
+          const badge = item.querySelector<HTMLElement>("[data-ouro-navigation-rail-count]")!.getBoundingClientRect();
+          const box = item.getBoundingClientRect();
+          const style = getComputedStyle(item);
+          const inset = -parseFloat(style.outlineOffset);
+          expect(style.outlineStyle).not.toBe("none");
+          expect(badge.top).toBeGreaterThanOrEqual(box.top + inset);
+          expect(badge.bottom).toBeLessThanOrEqual(box.bottom - inset);
+          expect(badge.left).toBeGreaterThanOrEqual(box.left + inset);
+          expect(badge.right).toBeLessThanOrEqual(box.right - inset);
+        }
+      }
+      expect(rail.more).not.toBeNull();
+    } finally {
+      if (modality === null) document.documentElement.removeAttribute("data-ouro-modality");
+      else document.documentElement.setAttribute("data-ouro-modality", modality);
+    }
+  });
+
   it("shows a count on the icon, capped at 99+, and speaks the whole number after the label", async () => {
     const counted: NavigationRailEntry[] = [
       { label: "Activity", href: "/activity", icon: icon("activity"), count: 5 },

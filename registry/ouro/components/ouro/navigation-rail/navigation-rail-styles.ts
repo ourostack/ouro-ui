@@ -93,7 +93,7 @@ const labelClass = {
  * off from the pill's middle by whatever the font leaves above its cap, different font to font.
  */
 const countClass =
-  "absolute -end-ouro-2_5 -top-ouro-1_5 box-border flex h-ouro-4 min-w-ouro-4 items-center justify-center rounded-full bg-destructive px-1 text-center text-[0.625rem] leading-none font-semibold text-destructive-foreground tabular-nums " +
+  "absolute -end-ouro-2_5 -top-ouro-1 box-border flex h-ouro-4 min-w-ouro-4 items-center justify-center rounded-full bg-destructive px-1 text-center text-[0.625rem] leading-none font-semibold text-destructive-foreground tabular-nums " +
   "forced-colors:border forced-colors:border-solid";
 
 /**
