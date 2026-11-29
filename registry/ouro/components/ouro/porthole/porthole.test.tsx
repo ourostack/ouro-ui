@@ -193,8 +193,8 @@ describe("Porthole", () => {
     expect(view.spot.getAttribute("aria-expanded")).toBe("true");
     expect(view.spot.getAttribute("aria-controls")).toBe(view.panel!.id);
     expect([...view.panel!.querySelectorAll("li:not([data-porthole-part])")].map((li) => li.textContent)).toEqual(["Chats: verified just now", "Calendar: verified 4 min ago"]);
-    // WebKit on macOS leaves a pressed button unfocused, so the press must only never move focus into the panel
-    expect(view.panel!.contains(document.activeElement)).toBe(false);
+    // WebKit on macOS leaves a pressed button unfocused; wherever a press does focus, it must stay on the spot
+    if (document.activeElement !== document.body) expect(document.activeElement).toBe(view.spot);
     view.spot.focus();
     expect(document.activeElement).toBe(view.spot);
     await userEvent.click(view.spot);
