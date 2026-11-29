@@ -119,6 +119,10 @@ for (const [width, height, touch] of [[320, 568, true], [390, 500, true], [390, 
         await page.keyboard.press("Enter");
         await expect(scroller).toHaveCount(0);
         await expect(message).toBeFocused();
+        const composerFrame = message.locator("xpath=ancestor::*[@data-ouro-composer-frame][1]");
+        await expect(composerFrame).toHaveCSS("outline-style", "solid");
+        await expect(composerFrame).toHaveCSS("outline-width", "2px");
+        await expect(composerFrame).toBeInViewport({ ratio: 1 });
       });
     });
   });
