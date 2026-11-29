@@ -104,6 +104,16 @@ describe("MessageList slide to see times, springing back", () => {
     expect(held.springs.at(-1)!.stop).toHaveBeenCalled();
   });
 
+  it("stops the spring still running when the list goes away", async () => {
+    const [x, y] = await render();
+    await fling(x, y, -1);
+    await commands.touchStep({ type: "touchEnd" });
+    const spring = held.springs.at(-1)!;
+    expect(spring.stop).not.toHaveBeenCalled();
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    expect(spring.stop).toHaveBeenCalled();
+  });
+
   it("takes a new drag over from where the slide is, never snapping it shut first", async () => {
     const [x, y, content] = await render();
     await fling(x, y, -1);

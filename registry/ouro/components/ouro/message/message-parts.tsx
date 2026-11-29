@@ -587,7 +587,9 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
       const layer = layerRef.current;
       if (!layer) return;
       layer.toggleAttribute("data-open", on);
-      layer.style.opacity = on ? "1" : "0";
+      // Stryker disable next-line StringLiteral: an empty opacity drops the inline 0 for the default, 1, the same as "1".
+      if (on) layer.style.opacity = "1";
+      else layer.style.opacity = "0";
     };
     const direction = () => (getComputedStyle(list()).direction === "rtl" ? -1 : 1);
     const draw = (to: number) => {
