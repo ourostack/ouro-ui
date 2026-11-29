@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type JSX } from "react";
+import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 import { AgentChange, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change";
 import { AgentChangeTarget } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
@@ -27,11 +27,32 @@ export default function AgentChangeDemo(): JSX.Element {
   const setting = useRef<HTMLDivElement>(null);
   const showFrame = useRef(0);
 
+  // Removing the receipt can clamp a snap between rows; fit the target with its preceding rows.
+  const keepRowsWhole = useCallback(() => {
+    const target = setting.current;
+    if (target === null) return;
+    const scroller = target.closest<HTMLElement>("[data-scroll-viewport]")!;
+    const bottom = target.getBoundingClientRect().bottom;
+    const first = [...target.parentElement!.children].find((row) =>
+      bottom - row.getBoundingClientRect().top <= scroller.clientHeight - 4,
+    ) ?? target;
+    const top = scroller.getBoundingClientRect().top + scroller.clientTop;
+    scroller.scrollTo({ top: scroller.scrollTop + first.getBoundingClientRect().top - top, behavior: "instant" });
+  }, []);
+
+  const settleRows = () => {
+    cancelAnimationFrame(showFrame.current);
+    showFrame.current = requestAnimationFrame(keepRowsWhole);
+  };
+
   useEffect(() => {
     if (showRequest === 0) return;
-    showFrame.current = requestAnimationFrame(() => setting.current?.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" }));
+    showFrame.current = requestAnimationFrame(() => {
+      setting.current?.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
+      keepRowsWhole();
+    });
     return () => cancelAnimationFrame(showFrame.current);
-  }, [showRequest]);
+  }, [keepRowsWhole, showRequest]);
 
   const send = (text: string) => {
     const request = text.trim();
@@ -110,7 +131,7 @@ export default function AgentChangeDemo(): JSX.Element {
           </div>
           <div>
             <ScrollArea label="Settings options" className="min-h-32 max-h-[min(16rem,calc(100dvh-23rem))] [&_[data-scroll-viewport]]:snap-y [&_[data-scroll-viewport]]:snap-mandatory [&_[data-scroll-viewport]]:scroll-pt-0 [&_[data-ouro-part=highlight]]:snap-start!">
-              <div className={`grid gap-2 ${change ? "pb-[min(16rem,calc(100dvh-23rem))]" : "pb-4"}`}>
+              <div className={`grid gap-2 ${change ? "pb-[min(16rem,calc(100dvh-23rem))]" : "pb-24"}`}>
                 <div className="snap-start px-3 py-2">
                   <Switch className={settingLayout} label="Activity" description="Show recent activity." defaultChecked />
                 </div>
@@ -129,6 +150,7 @@ export default function AgentChangeDemo(): JSX.Element {
                     else {
                       setChange(null);
                       if (reason === "changed") setAgentOpened(false);
+                      settleRows();
                     }
                   }}
                   onUndo={() => {
@@ -139,6 +161,7 @@ export default function AgentChangeDemo(): JSX.Element {
                     }
                     setChange(null);
                     setAgentOpened(false);
+                    settleRows();
                   }}
                 >
                   <AgentChangeTarget name="task-alerts" before={change?.before ?? enabled} after={enabled} className="scroll-mb-3 px-3 pt-1 pb-3">
