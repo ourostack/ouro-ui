@@ -632,20 +632,21 @@ describe("Switch look and motion", () => {
   });
 
   it("keeps the off switch visible when Canvas and button colours use different pairs", async () => {
-    await commands.emulateMedia({ forcedColors: "active" });
-    const palette: Record<string, string> = {
-      canvas: "rgb(255, 255, 255)",
-      canvastext: "rgb(0, 0, 0)",
-      buttonface: "rgb(0, 0, 0)",
-      buttontext: "rgb(255, 255, 255)",
-    };
-    const css = pageCss();
-    const simulated = css.replace(/:\s*(CanvasText|Canvas|ButtonText|ButtonFace)(?=\s*[;}])/gi, (_match, name: string) => `: ${palette[name.toLowerCase()]}`);
-    expect(simulated).not.toBe(css);
+    const wasDark = document.documentElement.classList.contains("dark");
     const sheet = document.createElement("style");
-    sheet.textContent = simulated;
-    document.head.append(sheet);
     try {
+      await commands.emulateMedia({ forcedColors: "active" });
+      const palette: Record<string, string> = {
+        canvas: "rgb(255, 255, 255)",
+        canvastext: "rgb(0, 0, 0)",
+        buttonface: "rgb(0, 0, 0)",
+        buttontext: "rgb(255, 255, 255)",
+      };
+      const css = pageCss();
+      const simulated = css.replace(/:\s*(CanvasText|Canvas|ButtonText|ButtonFace)(?=\s*[;}])/gi, (_match, name: string) => `: ${palette[name.toLowerCase()]}`);
+      expect(simulated).not.toBe(css);
+      sheet.textContent = simulated;
+      document.head.append(sheet);
       for (const dark of [false, true]) {
         document.documentElement.classList.toggle("dark", dark);
         const { host, track, thumb } = await render(<Switch label="Off" />);
@@ -656,7 +657,7 @@ describe("Switch look and motion", () => {
       }
     } finally {
       sheet.remove();
-      document.documentElement.classList.remove("dark");
+      document.documentElement.classList.toggle("dark", wasDark);
       await commands.emulateMedia({ forcedColors: "none" });
     }
   });
