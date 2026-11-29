@@ -1,2 +1,15 @@
 @import "../../app.css";
 @source "./";
+
+[data-testid="settings-scroll"]::-webkit-scrollbar {
+  width: 6px;
+}
+
+[data-testid="settings-scroll"]::-webkit-scrollbar-thumb {
+  background: var(--muted-foreground);
+  border-radius: 9999px;
+}
+
+[data-testid="settings-scroll"]::-webkit-scrollbar-button {
+  display: none;
+}
