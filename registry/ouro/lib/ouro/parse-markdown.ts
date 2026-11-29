@@ -23,31 +23,74 @@ type MarkdownInline =
   | { type: "break" };
 
 /**
- * The address a link may open: an absolute `http:`, `https:` or `mailto:` address, as written, or `undefined` for any
- * other (`javascript:`, `data:`, a relative path), which then stays text.
+ * The address a link may open: an absolute `http:` or `https:` address with its `//`, or a `mailto:` address, as the
+ * browser reads it, or `undefined` for any other (`javascript:`, `data:`, a path on the app's own site), which then
+ * stays text.
  *
  * Internal: Ouro UI components use it; apps don't need to.
  *
- * @claim "an absolute `http:`, `https:` or `mailto:` address" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::safeHref > opens only http, https and mailto addresses)
+ * @claim "an absolute `http:` or `https:` address" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::safeHref > opens only http, https and mailto addresses)
  */
 function safeHref(href: string): string | undefined {
   const trimmed = href.trim();
-  let url: URL;
+  // `https:/api` parses as https://api but opens a path on the app's own site, so the slashes must be written.
+  if (!/^(?:https?:\/\/|mailto:)/i.test(trimmed)) return undefined;
   try {
-    url = new URL(trimmed);
+    return new URL(trimmed).href;
   } catch {
     return undefined;
   }
-  return url.protocol === "http:" || url.protocol === "https:" || url.protocol === "mailto:" ? trimmed : undefined;
 }
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([^`\s]*)[^`]*$/;
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
-const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+/** How deep quotes, lists, link labels and emphasis may nest before the rest stays text. */
+const MAX_DEPTH = 32;
+
 const QUOTE = /^ {0,3}> ?/;
 const ITEM = /^( {0,3})([-*+]|\d{1,9}[.)])([ \t]+|$)/;
 const DELIMITER = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 const blank = (line: string) => line.trim() === "";
+
+/**
+ * A fence's marker and language, or undefined. A backtick fence's info has no backtick.
+ *
+ * @claim "A backtick fence's info has no backtick" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > reads a fence's indent, length and info, and an item's width)
+ */
+function fenceOf(line: string): { marker: string; language: string } | undefined {
+  const found = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+  if (found === null) return undefined;
+  const info = line.slice(found[0].length);
+  if (found[1]![0] === "`" && info.includes("`")) return undefined;
+  return { marker: found[1]!, language: info.trim().split(/\s/)[0]! };
+}
+
+/** A heading's depth and text, or undefined. Written by hand, so a long line of spaces costs one pass. */
+function headingOf(line: string): { depth: number; text: string } | undefined {
+  const found = /^ {0,3}(#{1,6})(?=[ \t]|$)/.exec(line);
+  if (found === null) return undefined;
+  let text = line.slice(found[0].length).trim();
+  // A closing run of `#` goes when a space comes before it, or when it is the whole text.
+  let end = text.length;
+  while (end > 0 && text[end - 1] === "#") end--;
+  if (end < text.length && (end === 0 || text[end - 1] === " " || text[end - 1] === "\t")) text = text.slice(0, end).trimEnd();
+  return { depth: found[1]!.length, text };
+}
+
+/**
+ * Whether `line` is a rule: three or more of one of `-`, `*` or `_`, with only spaces between.
+ *
+ * @claim "Whether `line` is a rule" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > reads a fence's indent, length and info, and an item's width)
+ */
+function isRule(line: string): boolean {
+  const body = line.replace(/^ {0,3}/, "");
+  const mark = body[0];
+  if (mark !== "-" && mark !== "*" && mark !== "_") return false;
+  let count = 0;
+  for (const char of body) {
+    if (char === mark) count++;
+    else if (char !== " " && char !== "\t") return false;
+  }
+  return count >= 3;
+}
 
 /** Splits a table row into its cells' source, without the outer pipes; `\|` stays in its cell. */
 function cells(line: string): string[] {
@@ -55,16 +98,31 @@ function cells(line: string): string[] {
   return row.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, "|"));
 }
 
-/** Whether `line` starts a block other than a paragraph, so a paragraph ends before it. */
-function startsBlock(line: string): boolean {
-  return FENCE.test(line) || HEADING.test(line) || RULE.test(line) || QUOTE.test(line) || ITEM.test(line);
+/** Whether `lines[i]` starts a block other than a paragraph, so a paragraph ends before it. */
+function startsBlock(lines: readonly string[], i: number): boolean {
+  const line = lines[i]!;
+  return fenceOf(line) !== undefined || headingOf(line) !== undefined || isRule(line) || QUOTE.test(line) || ITEM.test(line) || startsTable(lines, i);
+}
+
+/** Whether a table starts at `lines[i]`: a row, then a delimiter row with as many cells. */
+function startsTable(lines: readonly string[], i: number): boolean {
+  const next = lines[i + 1];
+  return lines[i]!.includes("|") && next !== undefined && DELIMITER.test(next) && cells(next).length === cells(lines[i]!).length;
+}
+
+/** The index of the first line at or after `from` that is not blank, or `lines.length`. */
+function nextFilled(lines: readonly string[], from: number): number {
+  let i = from;
+  while (i < lines.length && blank(lines[i]!)) i++;
+  return i;
 }
 
 /**
  * Reads an agent's Markdown into blocks and runs of text, never into HTML: CommonMark's blocks (paragraphs, headings,
  * nested lists, quotes, fenced code, rules) with GitHub's tables, and inline bold, italic, strikethrough, code, links
  * and line breaks. Raw HTML stays text. A fence still open at the end is code so far, and an emphasis or code mark with
- * no closing mark yet stays text, so a reply that streams in never flips from formatted to plain.
+ * no closing mark yet stays text, so a reply that streams in never flips from formatted to plain. Its time grows with
+ * the reply's length, not faster, and nesting past 32 levels stays text.
  *
  * Internal: Ouro UI components use it; apps don't need to.
  *
@@ -72,12 +130,14 @@ function startsBlock(line: string): boolean {
  * parseMarkdown("**Three** dinners"); // [{ type: "paragraph", children: [{ type: "strong", ... }, { type: "text", text: " dinners" }] }]
  * @claim "Reads an agent's Markdown into blocks" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > reads headings, paragraphs, quotes, rules and fenced code)
  * @claim "A fence still open at the end is code so far" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > keeps a reply steady while it streams: an open fence is code, an open mark is text)
+ * @claim "Its time grows with the reply's length" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > reads hostile input in time that grows with its length, and nesting past its limit as text)
  */
 function parseMarkdown(source: string): MarkdownBlock[] {
-  return blocks(source.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").split("\n"));
+  return blocks(source.replace(/\r\n?/g, "\n").replace(/\t/g, "    ").split("\n"), 0);
 }
 
-function blocks(lines: readonly string[]): MarkdownBlock[] {
+function blocks(lines: readonly string[], depth: number): MarkdownBlock[] {
+  if (depth > MAX_DEPTH) return [{ type: "paragraph", children: [{ type: "text", text: lines.join("\n").trim() }] }];
   const out: MarkdownBlock[] = [];
   let i = 0;
   while (i < lines.length) {
@@ -86,33 +146,32 @@ function blocks(lines: readonly string[]): MarkdownBlock[] {
       i++;
       continue;
     }
-    const fence = FENCE.exec(line);
-    if (fence !== null) {
-      const marker = fence[1]!;
+    const fence = fenceOf(line);
+    if (fence !== undefined) {
       const indent = line.length - line.trimStart().length;
+      const closing = new RegExp(`^ {0,3}${fence.marker[0] === "`" ? "`" : "~"}{${fence.marker.length},}[ \\t]*$`);
       const code: string[] = [];
       i++;
       let open = true;
       while (i < lines.length) {
-        const next = lines[i]!;
-        if (new RegExp(`^ {0,3}${marker[0] === "`" ? "`" : "~"}{${marker.length},}[ \\t]*$`).test(next)) {
+        const next = lines[i++]!;
+        if (closing.test(next)) {
           open = false;
-          i++;
           break;
         }
+        // A fence indented by n spaces takes up to n spaces off each of its lines.
         code.push(next.replace(new RegExp(`^ {0,${indent}}`), ""));
-        i++;
       }
-      out.push({ type: "code", language: fence[2]!, code: code.join("\n"), open });
+      out.push({ type: "code", language: fence.language, code: code.join("\n"), open });
       continue;
     }
-    const heading = HEADING.exec(line);
-    if (heading !== null) {
-      out.push({ type: "heading", depth: heading[1]!.length, children: inline(heading[2] ?? "") });
+    const heading = headingOf(line);
+    if (heading !== undefined) {
+      out.push({ type: "heading", depth: heading.depth, children: inline(heading.text, depth) });
       i++;
       continue;
     }
-    if (RULE.test(line)) {
+    if (isRule(line)) {
       out.push({ type: "rule" });
       i++;
       continue;
@@ -120,49 +179,46 @@ function blocks(lines: readonly string[]): MarkdownBlock[] {
     if (QUOTE.test(line)) {
       const quoted: string[] = [];
       while (i < lines.length && QUOTE.test(lines[i]!)) quoted.push(lines[i++]!.replace(QUOTE, ""));
-      out.push({ type: "quote", children: blocks(quoted) });
+      out.push({ type: "quote", children: blocks(quoted, depth + 1) });
       continue;
     }
-    const item = ITEM.exec(line);
-    if (item !== null) {
-      i = list(lines, i, out);
+    if (ITEM.test(line)) {
+      i = list(lines, i, out, depth);
       continue;
     }
-    if (line.includes("|") && i + 1 < lines.length && DELIMITER.test(lines[i + 1]!) && lines[i + 1]!.includes("-")) {
+    if (startsTable(lines, i)) {
       const header = cells(line);
       const align = cells(lines[i + 1]!).map((cell) =>
         cell.startsWith(":") && cell.endsWith(":") ? "center" : cell.endsWith(":") ? "end" : cell.startsWith(":") ? "start" : undefined,
       );
-      if (align.length === header.length) {
-        const rows: MarkdownInline[][][] = [];
-        i += 2;
-        while (i < lines.length && !blank(lines[i]!) && lines[i]!.includes("|")) {
-          const row = cells(lines[i]!);
-          rows.push(header.map((_, column) => inline(row[column] ?? "")));
-          i++;
-        }
-        out.push({ type: "table", align, header: header.map((cell) => inline(cell)), rows });
-        continue;
+      const rows: MarkdownInline[][][] = [];
+      i += 2;
+      while (i < lines.length && !blank(lines[i]!) && lines[i]!.includes("|")) {
+        const row = cells(lines[i++]!);
+        rows.push(header.map((_, column) => inline(row[column] ?? "", depth)));
       }
+      out.push({ type: "table", align, header: header.map((cell) => inline(cell, depth)), rows });
+      continue;
     }
-    const paragraph: string[] = [line];
+    const paragraph: string[] = [line.trim()];
     i++;
-    while (i < lines.length && !blank(lines[i]!) && !startsBlock(lines[i]!)) paragraph.push(lines[i++]!);
-    out.push({ type: "paragraph", children: inline(paragraph.map((part) => part.trim()).join("\n")) });
+    while (i < lines.length && !blank(lines[i]!) && !startsBlock(lines, i)) paragraph.push(lines[i++]!.trim());
+    out.push({ type: "paragraph", children: inline(paragraph.join("\n"), depth) });
   }
   return out;
 }
 
 /** Reads the list that starts at `lines[start]` into `out`, and returns the line after it. */
-function list(lines: readonly string[], start: number, out: MarkdownBlock[]): number {
+function list(lines: readonly string[], start: number, out: MarkdownBlock[], depth: number): number {
   const first = ITEM.exec(lines[start]!)!;
   const ordered = /\d/.test(first[2]!);
-  const kind = ordered ? first[2]!.slice(-1) : first[2]!;
+  // Its kind: the bullet, or an ordered marker's `.` or `)`; another kind starts another list.
+  const kind = first[2]!.slice(-1);
   const items: MarkdownBlock[][] = [];
   let i = start;
   while (i < lines.length) {
     const marker = ITEM.exec(lines[i]!);
-    if (marker === null || (ordered ? marker[2]!.slice(-1) !== kind || !/\d/.test(marker[2]!) : marker[2] !== kind)) break;
+    if (marker === null || marker[2]!.slice(-1) !== kind) break;
     // The item's text starts after its marker; its other lines are indented at least that far.
     const width = marker[1]!.length + marker[2]!.length + Math.max(1, Math.min(marker[3]!.length, 4));
     const body: string[] = [lines[i]!.slice(marker[0]!.length)];
@@ -170,27 +226,25 @@ function list(lines: readonly string[], start: number, out: MarkdownBlock[]): nu
     while (i < lines.length) {
       const next = lines[i]!;
       if (blank(next)) {
-        // A blank line stays in the item only when indented text follows it.
-        const after = lines.slice(i + 1).find((later) => !blank(later));
-        if (after === undefined || after.length - after.trimStart().length < width) break;
-        body.push("");
-        i++;
+        // Blank lines stay in the item only when indented text follows them.
+        const after = nextFilled(lines, i);
+        if (after === lines.length || lines[after]!.length - lines[after]!.trimStart().length < width) break;
+        for (; i < after; i++) body.push("");
         continue;
       }
       const indent = next.length - next.trimStart().length;
       if (indent >= width) body.push(next.slice(width));
-      else if (!startsBlock(next) && !blank(body.at(-1)!)) body.push(next.trim());
+      else if (!startsBlock(lines, i) && !blank(body.at(-1)!)) body.push(next.trim());
       else break;
       i++;
     }
-    items.push(blocks(body));
-    if (i < lines.length && blank(lines[i]!)) {
-      // A blank line keeps the list going only when the next item of it follows.
-      const after = lines.slice(i).findIndex((later) => !blank(later));
-      const next = after === -1 ? null : ITEM.exec(lines[i + after]!);
-      if (next === null || next[1]!.length !== first[1]!.length) break;
-      i += after;
-    }
+    items.push(blocks(body, depth + 1));
+    // A blank line keeps the list going only when the next item of it follows.
+    const after = nextFilled(lines, i);
+    if (after === i) continue;
+    const next = after === lines.length ? null : ITEM.exec(lines[after]!);
+    if (next === null || next[1]!.length !== first[1]!.length) break;
+    i = after;
   }
   out.push({ type: "list", ordered, start: ordered ? Number.parseInt(first[2]!, 10) : 1, items });
   return i;
@@ -198,9 +252,87 @@ function list(lines: readonly string[], start: number, out: MarkdownBlock[]): nu
 
 const PUNCTUATION = /[!-/:-@[-`{-~]/;
 const WORD = /[\p{L}\p{N}]/u;
+const SPACE = /\s/;
 
-/** Reads a block's text into runs: escapes, code, links, emphasis and line breaks. */
-function inline(text: string): MarkdownInline[] {
+/** The marks emphasis is written with, longest first, so `**` is tried before `*`. */
+const MARKS = ["**", "__", "~~", "*", "_"] as const;
+type Mark = (typeof MARKS)[number];
+
+/**
+ * Where marks can open and close in a block's text, found once so an opener looks up its closer.
+ *
+ * @claim "Where marks can open and close" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > reads hostile input in time that grows with its length, and nesting past its limit as text)
+ */
+interface Marks {
+  /** The ascending positions where `mark` can close. */
+  closers: Record<Mark, number[]>;
+  /** The ascending positions where a run of exactly `mark` opens, after a space or the text's start. */
+  openers: Record<Mark, number[]>;
+  /** The `[`s that a `]` closes, by depth as written, with their `]`. */
+  brackets: Map<number, number>;
+}
+
+/** The first index in ascending `values` whose value is at least `at`. */
+function firstAtLeast(values: readonly number[], at: number): number {
+  let low = 0;
+  let high = values.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (values[middle]! < at) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/** The run of `char` that starts at `at`, as its length. */
+function runAt(text: string, at: number): number {
+  let end = at;
+  while (text[end] === text[at]) end++;
+  return end - at;
+}
+
+function scanMarks(text: string): Marks {
+  const closers = { "**": [], __: [], "~~": [], "*": [], _: [] } as Record<Mark, number[]>;
+  const openers = { "**": [], __: [], "~~": [], "*": [], _: [] } as Record<Mark, number[]>;
+  const brackets = new Map<number, number>();
+  const open: number[] = [];
+  for (let at = 0; at < text.length; at++) {
+    const char = text[at]!;
+    if (char === "\\") {
+      at++;
+      continue;
+    }
+    if (char === "[") open.push(at);
+    else if (char === "]" && open.length > 0) brackets.set(open.pop()!, at);
+    if (char !== "*" && char !== "_" && char !== "~") continue;
+    const length = runAt(text, at);
+    const before = text[at - 1] ?? " ";
+    const after = text[at + length] ?? " ";
+    for (const mark of MARKS) {
+      if (mark[0] !== char) continue;
+      const size = mark.length;
+      if (size > length || (char === "~" && length !== 2)) continue;
+      // A run of exactly this mark after a space opens it.
+      if (length === size && SPACE.test(before) && !SPACE.test(after)) openers[mark].push(at);
+      if (SPACE.test(before)) continue;
+      if (char === "_" && WORD.test(after)) continue;
+      // A double mark closes on the run's last two, so `***both***` keeps `*both*` inside; a single only on a lone mark.
+      if (size === 2) closers[mark].push(at + length - 2);
+      else if (length === 1) closers[mark].push(at);
+    }
+    at += length - 1;
+  }
+  return { closers, openers, brackets };
+}
+
+/**
+ * Reads a block's text into runs: escapes, code, links, emphasis and line breaks. Within a link's words, no link.
+ *
+ * @claim "Within a link's words, no link" registry/ouro/lib/ouro/parse-markdown.test.ts verify:testExists(registry/ouro/lib/ouro/parse-markdown.test.ts::parseMarkdown > reads links' targets, titles and escapes, and never puts a link inside a link)
+ */
+function inline(text: string, depth: number, linked = false): MarkdownInline[] {
+  if (depth > MAX_DEPTH) return text === "" ? [] : [{ type: "text", text }];
+  const marks = scanMarks(text);
   const out: MarkdownInline[] = [];
   let buffer = "";
   const flush = () => {
@@ -225,31 +357,29 @@ function inline(text: string): MarkdownInline[] {
       }
     }
     if (char === "\n") {
-      buffer = buffer.replace(/ +$/, "");
       flush();
       out.push({ type: "break" });
       i++;
       continue;
     }
     if (char === "`") {
-      const run = /^`+/.exec(text.slice(i))![0];
-      const close = text.indexOf(run, i + run.length);
+      const length = runAt(text, i);
       // Only a run of the same length closes it; a longer run is part of the code.
-      let end = close;
-      while (end !== -1 && text[end + run.length] === "`") end = text.indexOf(run, end + run.length + 1);
+      let end = text.indexOf("`".repeat(length), i + length);
+      while (end !== -1 && runAt(text, end) !== length) end = text.indexOf("`".repeat(length), end + runAt(text, end));
       if (end === -1) {
-        buffer += run;
-        i += run.length;
+        buffer += text.slice(i, i + length);
+        i += length;
         continue;
       }
       flush();
-      const code = text.slice(i + run.length, end).replace(/\n/g, " ");
-      out.push({ type: "code", text: /^ .* $/.test(code) && code.trim() !== "" ? code.slice(1, -1) : code });
-      i = end + run.length;
+      const code = text.slice(i + length, end).replace(/\n/g, " ");
+      out.push({ type: "code", text: code.length > 2 && code.startsWith(" ") && code.endsWith(" ") && code.trim() !== "" ? code.slice(1, -1) : code });
+      i = end + length;
       continue;
     }
-    if (char === "<") {
-      const auto = /^<((?:https?|mailto):[^\s<>]+)>/i.exec(text.slice(i));
+    if (!linked && char === "<") {
+      const auto = /^<((?:https?|mailto):[^\s<>]+)>/i.exec(text.slice(i, i + 2048));
       if (auto !== null) {
         flush();
         out.push(link(auto[1]!, [{ type: "text", text: auto[1]! }]));
@@ -257,21 +387,21 @@ function inline(text: string): MarkdownInline[] {
         continue;
       }
     }
-    if (char === "[" || (char === "!" && text[i + 1] === "[")) {
-      const image = char === "!";
-      const found = bracket(text, image ? i + 1 : i);
+    if (!linked && (char === "[" || (char === "!" && text[i + 1] === "["))) {
+      const open = char === "!" ? i + 1 : i;
+      const found = bracket(text, open, marks);
       if (found !== undefined) {
         flush();
-        const words = inline(found.label);
-        // An image is never fetched: it stays its words, as a link to where it is.
+        // A link's words hold no link; an image is never fetched: it stays its words, as a link to where it is.
+        const words = inline(found.label, depth + 1, true);
         out.push(link(found.href, words.length > 0 ? words : [{ type: "text", text: found.href }]));
         i = found.end;
         continue;
       }
     }
     // A bare address starts a word, after a space or `*`, `_`, `~` or `(`, as GitHub's autolinks do.
-    if ((char === "h" || char === "H") && (i === 0 || /[\s*_~(]/.test(text[i - 1]!))) {
-      const bare = /^https?:\/\/[^\s<>"'`]+/i.exec(text.slice(i));
+    if (!linked && (char === "h" || char === "H") && (i === 0 || /[\s*_~(]/.test(text[i - 1]!))) {
+      const bare = /^https?:\/\/[^\s<>"'`]+/i.exec(text.slice(i, i + 2048));
       if (bare !== null) {
         // A sentence's closing marks are not part of the address.
         let address = bare[0].replace(/[.,:;!?'"*_~]+$/, "");
@@ -283,16 +413,16 @@ function inline(text: string): MarkdownInline[] {
       }
     }
     if (char === "*" || char === "_" || char === "~") {
-      const found = emphasis(text, i);
+      const found = emphasis(text, i, marks, depth, linked);
       if (found !== undefined) {
         flush();
         out.push(found.node);
         i = found.end;
         continue;
       }
-      const run = new RegExp(`^\\${char}+`).exec(text.slice(i))![0];
-      buffer += run;
-      i += run.length;
+      const length = runAt(text, i);
+      buffer += text.slice(i, i + length);
+      i += length;
       continue;
     }
     buffer += char;
@@ -313,52 +443,34 @@ function plain(children: readonly MarkdownInline[]): string {
   return children.map((child) => ("text" in child ? child.text : "children" in child ? plain(child.children) : "\n")).join("");
 }
 
-/** `[label](href "title")` from `start`, or undefined when it does not close. */
-function bracket(text: string, start: number): { label: string; href: string; end: number } | undefined {
-  let depth = 0;
-  for (let i = start; i < text.length; i++) {
-    const char = text[i]!;
-    if (char === "\\") {
-      i++;
-      continue;
-    }
-    if (char === "[") depth++;
-    else if (char === "]" && --depth === 0) {
-      const target = /^\(\s*(<[^<>\n]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/.exec(text.slice(i + 1));
-      if (target === null) return undefined;
-      const href = target[1]!.replace(/^<|>$/g, "");
-      return { label: text.slice(start + 1, i), href, end: i + 1 + target[0].length };
-    }
-  }
-  return undefined;
+/** `[label](href "title")` from the `[` at `start`, or undefined when it does not close. */
+function bracket(text: string, start: number, marks: Marks): { label: string; href: string; end: number } | undefined {
+  const close = marks.brackets.get(start);
+  if (close === undefined || text[close + 1] !== "(") return undefined;
+  // The title's spaces and the closing spaces are separate branches, so a long run of spaces is read once.
+  const target = /^\(\s*(<[^<>\n]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"\n]*"|'[^'\n]*')\s*|\s*)\)/.exec(text.slice(close + 1, close + 2049));
+  if (target === null) return undefined;
+  return { label: text.slice(start + 1, close), href: target[1]!.replace(/^<|>$/g, ""), end: close + 1 + target[0].length };
 }
 
 /** The emphasis that opens at `start` and closes later in the text, or undefined when it does not close. */
-function emphasis(text: string, start: number): { node: MarkdownInline; end: number } | undefined {
+function emphasis(text: string, start: number, marks: Marks, depth: number, linked: boolean): { node: MarkdownInline; end: number } | undefined {
   const char = text[start]!;
-  const run = new RegExp(`^\\${char}+`).exec(text.slice(start))![0];
-  const size = char === "~" ? 2 : Math.min(run.length, 2);
-  if (char === "~" && run.length !== 2) return undefined;
-  const before = start === 0 ? " " : text[start - 1]!;
-  const after = text[start + run.length] ?? " ";
+  const length = runAt(text, start);
+  if (char === "~" && length !== 2) return undefined;
+  const size = Math.min(length, 2);
+  const mark = char.repeat(size) as Mark;
+  const before = text[start - 1] ?? " ";
   // An opener has text right after it, and `_` inside a word is not one.
-  if (/\s/.test(after) || (char === "_" && WORD.test(before))) return undefined;
-  const mark = char.repeat(size);
-  for (let found = text.indexOf(mark, start + size); found !== -1; found = text.indexOf(mark, found + 1)) {
-    // In `***both***` the strong mark closes on the run's last two, leaving `*both*` inside it.
-    const close = size === 2 && text[found + 2] === char ? found + 1 : found;
-    const inner = text.slice(start + size, close);
-    if (inner === "" || /\s/.test(text[close - 1]!)) continue;
-    const next = text[close + size] ?? " ";
-    if (char === "_" && WORD.test(next)) continue;
-    // A single mark never closes on half of a longer run, as in `*a **b** c*`.
-    if (size === 1 && (text[close - 1] === char || text[close + 1] === char)) continue;
-    // A later opener of the same mark inside takes this closer, as in `*a *b*`.
-    if (new RegExp(`(?:^|\\s)${mark.replace(/./g, "\\$&")}(?![${char === "~" ? "~" : "*_"}\\s])`).test(inner)) return undefined;
-    if (inner.includes("\n\n")) return undefined;
-    const children = inline(inner);
-    const node: MarkdownInline = char === "~" ? { type: "del", children } : size === 2 ? { type: "strong", children } : { type: "em", children };
-    return { node, end: close + size };
-  }
-  return undefined;
+  if (SPACE.test(text[start + length] ?? " ") || (char === "_" && WORD.test(before))) return undefined;
+  const closers = marks.closers[mark];
+  // A closer within the opening run is part of it, as in `*****a`.
+  const close = closers[firstAtLeast(closers, start + length)];
+  if (close === undefined) return undefined;
+  // A later opener of the same mark before the closer takes it, as in `*a *b*`.
+  const openers = marks.openers[mark];
+  if ((openers[firstAtLeast(openers, start + size)] ?? Infinity) < close) return undefined;
+  const children = inline(text.slice(start + size, close), depth + 1, linked);
+  const node: MarkdownInline = char === "~" ? { type: "del", children } : size === 2 ? { type: "strong", children } : { type: "em", children };
+  return { node, end: close + size };
 }

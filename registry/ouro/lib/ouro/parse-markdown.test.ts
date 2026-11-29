@@ -9,9 +9,12 @@ const runs = (source: string) => (parseMarkdown(source)[0] as Extract<MarkdownBl
 describe("safeHref", () => {
   it("opens only http, https and mailto addresses", () => {
     expect(safeHref("https://example.com/a?b=1")).toBe("https://example.com/a?b=1");
-    expect(safeHref(" http://example.com ")).toBe("http://example.com");
+    // As the browser reads it: a host gets its slash, and a scheme its lower case.
+    expect(safeHref(" http://example.com ")).toBe("http://example.com/");
+    expect(safeHref("HTTPS://Example.com/A")).toBe("https://example.com/A");
     expect(safeHref("mailto:ana@example.com")).toBe("mailto:ana@example.com");
-    for (const unsafe of ["javascript:alert(1)", "JAVASCRIPT:alert(1)", "data:text/html,hi", "vbscript:x", "file:///etc/passwd", "/recipes", "recipes/roast.md", "#top", ""]) {
+    // A scheme without its slashes would open a path on the app's own site.
+    for (const unsafe of ["javascript:alert(1)", "JAVASCRIPT:alert(1)", "data:text/html,hi", "vbscript:x", "file:///etc/passwd", "/recipes", "recipes/roast.md", "#top", "", "https:/api/logout", "https:api", "//example.com", "http://[bad", " java\tscript:x"]) {
       expect(safeHref(unsafe)).toBeUndefined();
     }
   });
@@ -137,7 +140,81 @@ describe("parseMarkdown", () => {
     expect(runs("Use `npm")).toEqual([text("Use `npm")]);
     expect(runs("A ~~half")).toEqual([text("A ~~half")]);
     expect(runs("See [the rec")).toEqual([text("See [the rec")]);
-    expect(runs("See [the recipe](https://exa")).toEqual([text("See [the recipe]("), { type: "link", href: "https://exa", children: [text("https://exa")] }]);
+    expect(runs("See [the recipe](https://exa")).toEqual([text("See [the recipe]("), { type: "link", href: "https://exa/", children: [text("https://exa")] }]);
+  });
+
+  it("reads links' targets, titles and escapes, and never puts a link inside a link", () => {
+    expect(runs("[a\\]b](https://x.example) [c](<https://x.example/a b>) [d](https://x.example 'T') [e](https://x.example  )")).toEqual([
+      { type: "link", href: "https://x.example/", children: [text("a]b")] },
+      text(" "),
+      { type: "link", href: "https://x.example/a%20b", children: [text("c")] },
+      text(" "),
+      { type: "link", href: "https://x.example/", children: [text("d")] },
+      text(" "),
+      { type: "link", href: "https://x.example/", children: [text("e")] },
+    ]);
+    expect(runs("[https://example.com](https://example.com) [[a](http://x.example)](http://y.example)")).toEqual([
+      { type: "link", href: "https://example.com/", children: [text("https://example.com")] },
+      text(" "),
+      { type: "link", href: "http://y.example/", children: [text("[a](http://x.example)")] },
+    ]);
+    // An unsafe link keeps its words, marks and line breaks dropped.
+    expect(runs("[**a**\\\nb `c`](javascript:x)")).toEqual([text("a\nb c")]);
+    // A space between the words and the address makes no link of the words; the address is a bare one.
+    expect(runs("[a] (https://x.example) and [b]")).toEqual([text("[a] ("), { type: "link", href: "https://x.example/", children: [text("https://x.example")] }, text(") and [b]")]);
+  });
+
+  it("reads code spans by their run's length, trimming one space each side", () => {
+    expect(runs("`a``b`")).toEqual([{ type: "code", text: "a``b" }]);
+    expect(runs("`  `")).toEqual([{ type: "code", text: "  " }]);
+    expect(runs("` a `")).toEqual([{ type: "code", text: "a" }]);
+    expect(runs("`a\nb`")).toEqual([{ type: "code", text: "a b" }]);
+    expect(runs("``a` and `` ``b")).toEqual([{ type: "code", text: "a` and " }, text(" ``b")]);
+  });
+
+  it("reads a fence's indent, length and info, and an item's width", () => {
+    expect(parseMarkdown("  ```\n  a\n    b\n c\n  ```")).toEqual([{ type: "code", language: "", code: "a\n  b\nc", open: false }]);
+    expect(parseMarkdown("````\n```\n````")).toEqual([{ type: "code", language: "", code: "```", open: false }]);
+    expect(parseMarkdown("```js title\nx\n```")).toEqual([{ type: "code", language: "js", code: "x", open: false }]);
+    expect(parseMarkdown("``` a`b\n")[0]).toEqual(paragraph(text("``` a`b")));
+    expect(parseMarkdown("~~~ a`b\nx\n~~~")).toEqual([{ type: "code", language: "a`b", code: "x", open: false }]);
+    expect(parseMarkdown("1.  a\n\n   b")).toEqual([{ type: "list", ordered: true, start: 1, items: [[paragraph(text("a"))]] }, paragraph(text("b"))]);
+    expect(parseMarkdown("1.  a\n\n    b")).toEqual([{ type: "list", ordered: true, start: 1, items: [[paragraph(text("a")), paragraph(text("b"))]] }]);
+    expect(parseMarkdown("- a\n\n\n  b")).toEqual([{ type: "list", ordered: false, start: 1, items: [[paragraph(text("a")), paragraph(text("b"))]] }]);
+    expect(parseMarkdown("# Title ##\n#\n## a#\n### ###")).toEqual([
+      { type: "heading", depth: 1, children: [text("Title")] },
+      { type: "heading", depth: 1, children: [] },
+      { type: "heading", depth: 2, children: [text("a#")] },
+      { type: "heading", depth: 3, children: [] },
+    ]);
+    expect(parseMarkdown("* * *\n_ _ _\n--\n- - x")).toEqual([
+      { type: "rule" },
+      { type: "rule" },
+      paragraph(text("--")),
+      { type: "list", ordered: false, start: 1, items: [[{ type: "list", ordered: false, start: 1, items: [[paragraph(text("x"))]] }]] },
+    ]);
+  });
+
+  it("starts a table right under a paragraph line, as GitHub does", () => {
+    expect(parseMarkdown("Compare:\n| a | b |\n|---|---|\n| 1 | 2 |")).toEqual([
+      paragraph(text("Compare:")),
+      { type: "table", align: [undefined, undefined], header: [[text("a")], [text("b")]], rows: [[[text("1")], [text("2")]]] },
+    ]);
+  });
+
+  it("reads hostile input in time that grows with its length, and nesting past its limit as text", () => {
+    const N = 50_000;
+    for (const hostile of ["*a ".repeat(N / 3), "_a ".repeat(N / 3), "~~a ".repeat(N / 4), "**a ".repeat(N / 8) + "b" + "**".repeat(N / 8), "[".repeat(N), ("[a](x" + " ".repeat(2000)).repeat(25), "# a" + " ".repeat(N) + "x", "~~~" + " ".repeat(N) + "`", "- a" + "\n".repeat(N) + "    b", "` ``".repeat(N / 4)]) {
+      const started = performance.now();
+      parseMarkdown(hostile);
+      // Each of these took seconds when a step rescanned the rest of the reply; now each is a few milliseconds.
+      expect(performance.now() - started).toBeLessThan(500);
+    }
+    const quotes = parseMarkdown(">".repeat(3000) + " deep");
+    expect(JSON.stringify(quotes)).toContain(">".repeat(2000));
+    expect(() => parseMarkdown("- ".repeat(3000) + "x")).not.toThrow();
+    expect(() => parseMarkdown("[".repeat(3000) + "a" + "](http://x.example)".repeat(3000))).not.toThrow();
+    expect(() => parseMarkdown("*a ".repeat(40) + "b" + "*".repeat(40))).not.toThrow();
   });
 
   it("reads emphasis as CommonMark does at a word's edges", () => {
@@ -147,5 +224,8 @@ describe("parseMarkdown", () => {
     expect(runs("*a **b** c*")).toEqual([{ type: "em", children: [text("a "), { type: "strong", children: [text("b")] }, text(" c")] }]);
     expect(runs("~one~ ~~~three~~~")).toEqual([text("~one~ ~~~three~~~")]);
     expect(runs("**two\n\nparagraphs**")).toEqual([text("**two")]);
+    expect(runs("*****a")).toEqual([text("*****a")]);
+    expect(runs("_foo_bar baz_")).toEqual([{ type: "em", children: [text("foo_bar baz")] }]);
+    expect(runs("**a** **b")).toEqual([{ type: "strong", children: [text("a")] }, text(" **b")]);
   });
 });

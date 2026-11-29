@@ -247,5 +247,7 @@ function renderInline(runs: readonly MarkdownInline[], context: Context): ReactN
 
 /** A cell's words without their marks, for a table's caption and headers. */
 function plainText(runs: readonly MarkdownInline[]): string {
-  return runs.map((run) => (run.type === "text" || run.type === "code" ? run.text : run.type === "break" ? " " : plainText(run.children))).join("");
+  // A table's cell is one line, so it holds no break.
+  // Stryker disable next-line StringLiteral: a break never reaches a table's cell.
+  return runs.map((run) => ("children" in run ? plainText(run.children) : "text" in run ? run.text : "")).join("");
 }

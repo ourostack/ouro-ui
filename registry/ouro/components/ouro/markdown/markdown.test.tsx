@@ -81,6 +81,7 @@ describe("Markdown", () => {
     expect(getComputedStyle(view.parts("code-span")[0]!).fontFamily).toBe(getComputedStyle(view.parts("code")[0]!.querySelector("code, pre")!).fontFamily);
     const [ordered, nested] = view.parts("list");
     expect([ordered!.tagName, ordered!.getAttribute("start"), getComputedStyle(ordered!).listStyleType]).toEqual(["OL", "3", "decimal"]);
+    expect(view.root.querySelectorAll("ol[start]")).toHaveLength(1);
     expect([nested!.tagName, getComputedStyle(nested!).listStyleType, nested!.parentElement!.getAttribute("data-slot")]).toEqual(["UL", "disc", "markdown-item"]);
     expect(view.parts("item").map((item) => item.firstElementChild!.textContent)).toEqual(["Chop", "Fry", "slowly"]);
     // Each item draws its number or bullet.
@@ -101,6 +102,10 @@ describe("Markdown", () => {
     expect(code.getAttribute("data-ouro")).toBe("code-block");
     expect(code.textContent).toContain("recipes scale dal");
     expect(code.querySelector("button")).not.toBeNull();
+    // A list from 1 needs no start; a table's headers name it by their words alone.
+    await view.rerender(<Markdown>{"1. a\n2. b\n\n| `x` | **y** z |\n|--|--|\n| 1 | 2 |"}</Markdown>);
+    expect(view.parts("list")[0]!.hasAttribute("start")).toBe(false);
+    await expect.element(page.getByRole("table", { name: "x, y z" })).toBeInTheDocument();
     // A `#` is one below the section: headingLevel sets it, and depth never passes 6.
     await view.rerender(<Markdown headingLevel={5}>{"# One\n\n## Two\n\n### Three"}</Markdown>);
     expect(view.parts("heading").map((heading) => heading.tagName)).toEqual(["H5", "H6", "H6"]);
@@ -158,8 +163,9 @@ describe("Markdown", () => {
     await view.rerender(<Markdown streaming>{"Three **quick** ones:\n\n```sh\nrecipes scale dal\n```\n"}</Markdown>);
     expect(view.parts("code")[0]!.querySelector("button")).not.toBeNull();
     // The same element carries on as more arrives, so the reader's place holds.
+    const first = view.parts("paragraph")[0];
     await view.rerender(<Markdown>{"Three **quick** ones:\n\n```sh\nrecipes scale dal\n```\n\nDone."}</Markdown>);
-    expect(view.parts("paragraph")[0]).toBe(view.parts("paragraph")[0]);
+    expect(view.parts("paragraph")[0]).toBe(first);
     expect(view.root.hasAttribute("aria-busy")).toBe(false);
     // An open fence when the reply ends still has its Copy.
     await view.rerender(<Markdown>{"```sh\nrecipes"}</Markdown>);
