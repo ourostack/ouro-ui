@@ -103,7 +103,7 @@ export default function AgentChangeDemo(): JSX.Element {
         onSend={send}
       />
       {paneOpen && (
-        <section ref={pane} aria-label="Agent settings" className="grid w-full gap-4 overflow-hidden rounded-ouro-xl border border-border bg-muted px-4 pt-4 [--ouro-scroller-surface:var(--background)]">
+        <section ref={pane} aria-label="Agent settings" className="grid w-full max-w-md gap-4 overflow-hidden rounded-ouro-xl border border-border bg-muted px-4 pt-4 [--ouro-scroller-surface:var(--background)]">
           <div className="flex items-center justify-between gap-3">
             <Heading level={2} size="md">Agent settings</Heading>
             {(!agentOpened || change === null) && <Button variant="plain" size="sm" onClick={close}>Close</Button>}
