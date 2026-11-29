@@ -1030,6 +1030,15 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     let found = 0;
     let visits = 0;
     const started = performance.now();
+    const timings: Record<string, number> = {};
+    const timed = async <T>(name: string, operation: () => Promise<T>) => {
+      const start = performance.now();
+      try {
+        return await operation();
+      } finally {
+        timings[name] = (timings[name] ?? 0) + performance.now() - start;
+      }
+    };
     console.error("TRACE_BEGIN", JSON.stringify({ page: target.page, opening }));
     const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     const restore = async (keepScroll = false) => {
@@ -1042,7 +1051,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       available: (ref) => page.evaluate(stateTargetAvailable, ref),
       prepare: async (control, state, visibleOnly) => {
         visits++;
-        if (visits % 20 === 1) console.error("TRACE_VISIT", JSON.stringify({ visits, state, element: control.element, elapsed: Math.round(performance.now() - started) }));
+        if (visits % 20 === 1) console.error("TRACE_VISIT", JSON.stringify({ visits, state, element: control.element, elapsed: Math.round(performance.now() - started), timings }));
         await page.evaluate(rememberState);
         const request = visibleOnly ? { ref: control.ref, visibleOnly: true as const } : control.ref;
         if (state !== "focus") {
@@ -1057,7 +1066,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           if (changes?.revealed && !changes.targetsUnchanged) changes.targets = await page.evaluate(markStateTargets);
           return { point, focused: false, relative, scrolled, changes };
         }
-        await page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true });
+        await timed("captureFocus", () => page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true }));
         const focused = await page.evaluate(focusState, request);
         const relative = await page.evaluate(stateScrolled, { includeBaseline: true });
         const scrolled = relative && await page.evaluate(stateScrolled, false);
@@ -1084,7 +1093,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         await frame();
         const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
         const request = { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover", discoverOnly };
-        let changes = await page.evaluate(stateChanges, request);
+        let changes = await timed("stateChanges", () => page.evaluate(stateChanges, request));
         if (visits % 20 === 1) console.error("TRACE_CHANGE", JSON.stringify({ visits, state, context, relative, judge, elapsed: Math.round(performance.now() - inspection), layout: changes.layout, paint: changes.paint, ring: changes.ring, revealed: changes.revealed }));
         for (let frames = 0; changes.awaitingExit; frames++) {
           if (frames === 20) throw new Error("Ouro check: an ending overlay did not settle");
@@ -1096,41 +1105,41 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           changes.layout = true;
         }
         if (judge === false) return changes;
-        const current: PageIssue[] = await page.evaluate(findHiddenAnimations);
-        if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
+        const current: PageIssue[] = await timed("hiddenAnimations", () => page.evaluate(findHiddenAnimations));
+        if (state === "focus") current.push(...await timed("focusTheme", () => page.evaluate(findThemeIssues, { focusRef: control.ref })));
         if (changes.layout || (changes.paint && !changes.focusStackOnly)) {
-          current.push(...await page.evaluate(findOverlaps, { currentOnly: true }));
-          current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true }));
-          current.push(...await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) }));
-          current.push(...await page.evaluate(findImageFades));
-          current.push(...await page.evaluate(findDesignIssues, { legacyCorners: !cornerChecks }));
-          current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
-          current.push(...await page.evaluate(findThemeIssues, { maxControls: 0 }));
-          current.push(...await page.evaluate(findPanelIssues, { clip: false }));
-          current.push(...await page.evaluate(findDeadZones, { currentOnly: true }));
+          current.push(...await timed("overlap", () => page.evaluate(findOverlaps, { currentOnly: true })));
+          current.push(...await timed("clearance", () => page.evaluate(findOverlaps, { clearance: true, currentOnly: true })));
+          current.push(...await timed("size", () => page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) })));
+          current.push(...await timed("imageFades", () => page.evaluate(findImageFades)));
+          current.push(...await timed("design", () => page.evaluate(findDesignIssues, { legacyCorners: !cornerChecks })));
+          current.push(...await timed("layout", () => page.evaluate(findLayoutIssues, { clearance: true })));
+          current.push(...await timed("theme", () => page.evaluate(findThemeIssues, { maxControls: 0 })));
+          current.push(...await timed("panels", () => page.evaluate(findPanelIssues, { clip: false })));
+          current.push(...await timed("deadZones", () => page.evaluate(findDeadZones, { currentOnly: true })));
           if (changes.layout) {
-            current.push(...await page.evaluate(findTextIssues));
-            current.push(...await page.evaluate(findWrapIssues, {}));
-            current.push(...await page.evaluate(findFirstRunIssues, config.firstRun ?? {}));
+            current.push(...await timed("text", () => page.evaluate(findTextIssues)));
+            current.push(...await timed("wrap", () => page.evaluate(findWrapIssues, {})));
+            current.push(...await timed("firstRun", () => page.evaluate(findFirstRunIssues, config.firstRun ?? {})));
           }
-          if (changes.layout || changes.reach) current.push(...await page.evaluate(findInteractionIssues));
+          if (changes.layout || changes.reach) current.push(...await timed("interactions", () => page.evaluate(findInteractionIssues)));
         } else if (changes.ring) {
-          current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true, focusOnly: true }));
+          current.push(...await timed("focusClearance", () => page.evaluate(findOverlaps, { clearance: true, currentOnly: true, focusOnly: true })));
           // Both surface finders already exclude a newly drawn focus-only outline.
           if (!changes.focusOutlineOnly) {
-            current.push(...await page.evaluate(findDesignIssues, { legacyCorners: !cornerChecks }));
-            current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
+            current.push(...await timed("design", () => page.evaluate(findDesignIssues, { legacyCorners: !cornerChecks })));
+            current.push(...await timed("layout", () => page.evaluate(findLayoutIssues, { clearance: true })));
           }
         }
         if (!changes.layout && !changes.paint && changes.reach) {
-          current.push(...await page.evaluate(findInteractionIssues));
-          current.push(...await page.evaluate(findPanelIssues, { clip: false }));
-          current.push(...await page.evaluate(findDeadZones, { currentOnly: true }));
+          current.push(...await timed("interactions", () => page.evaluate(findInteractionIssues)));
+          current.push(...await timed("panels", () => page.evaluate(findPanelIssues, { clip: false })));
+          current.push(...await timed("deadZones", () => page.evaluate(findDeadZones, { currentOnly: true })));
         }
-        if (cornerChecks && (changes.layout || changes.paint || changes.ring)) current.push(...await cornerFindings(page));
+        if (cornerChecks && (changes.layout || changes.paint || changes.ring)) current.push(...await timed("corners", () => cornerFindings(page)));
         const decisions = decisionsFor(config, target.page, width);
-        if (decisions.length) current.push(...await page.evaluate(findDecisionIssues, decisions));
-        if (changes.added || changes.attributes || changes.stylesheets) current.push(...await page.evaluate(findOffThemeIssues, { maxIssues: 100000 }));
+        if (decisions.length) current.push(...await timed("decisions", () => page.evaluate(findDecisionIssues, decisions)));
+        if (changes.added || changes.attributes || changes.stylesheets) current.push(...await timed("offTheme", () => page.evaluate(findOffThemeIssues, { maxIssues: 100000 })));
         if (!current.length) return changes;
         try {
           const candidates = current.filter((issue) => !atRest.has(signature(issue)));
