@@ -59,13 +59,9 @@ const prefix = "ourostack/ouro-ui/";
 // hidden-spinner controller: 87,644 and 106,403 bytes with the pinned Node 24 runtime and its bundled zlib.
 // The controller pauses computed ancestor opacity and empty boxes, which CSS cannot select. Its registration
 // now waits for the native size report instead of forcing layout. No headroom or per-pull-request budget is added.
-// dashboard-page's and list-detail-page's JavaScript ceilings set 2026-11-29 to their measurement for #4615: the page
-// scroll hold puts its wheel and touch listeners in when the page loads, not inside the first popup press, where WebKit's
-// event-region rebuild made the popup's first frame late. Measured by CI (scripts 1/3, Node 24): 87,470 and 87,688 bytes.
-// The change was cut to one map and one loop first; no headroom is added.
 export const CEILINGS = {
-  "dashboard-page": { js: 87_470, css: 11_127 + 256 },
-  "list-detail-page": { js: 87_688, css: 10_405 + 512 },
+  "dashboard-page": { js: 86_430 + 1024, css: 11_127 + 256 },
+  "list-detail-page": { js: 87_644, css: 10_405 + 512 },
   "settings-page": { js: 106_403, css: 14_586 + 256 },
 };
 

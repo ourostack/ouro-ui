@@ -24,7 +24,8 @@ const portals = new Set<HTMLElement>();
 let left = 0;
 let top = 0;
 let freeUntil = 0;
-let release: (() => void) | undefined;
+/** The page a hold listens to, while one does. */
+let listening: Window | undefined;
 /** Ends the hold a press on a trigger started, until a popup takes it over. */
 let pressEnds: ReturnType<typeof setTimeout> | undefined;
 /** The key that pressed a trigger: the person opening a popup with it, not scrolling. */
@@ -35,22 +36,63 @@ let pressedBy: Event | undefined;
 let clicked: { trigger: HTMLElement; view: Window } | undefined;
 /** The page's own inline `scroll-behavior` while the hold has made its scrolls instant, else null. */
 let behavior: string | null = null;
-/** The pages whose wheel and touch listeners are in, with the hold's `free` while a hold listens there. */
-const scrolling = new WeakMap<Document, (() => void) | undefined>();
-
 /**
- * Puts a page's wheel and touch listeners in once, for good, before any press: WebKit rebuilds a page's event
- * regions when its first touch listener goes in, which inside a press makes the popup's first frame late.
- * A wheel on a page frees the hold that listens there, and leaves a hold on another page alone.
- * @claim "A wheel on a page frees the hold that listens there, and leaves a hold on another page alone" registry/ouro/lib/ouro/page-scroll-hold.test.ts verify:testExists(registry/ouro/lib/ouro/page-scroll-hold.test.ts::holdPageScroll > frees a page at the wheel only while a hold listens to that page: a wheel on a page held before frees no other)
+ * Puts a page's listeners in once, for good, before any press: WebKit rebuilds a page's event regions when a touch or
+ * pointer listener goes in, which inside a press makes the popup's first frame late. They act only on the page a hold
+ * listens to, so a wheel on a page frees the hold there, leaving a hold on another page alone. Another page's (a frame's)
+ * go in as a hold there starts; adding them again adds nothing, as a listener already in is not added twice.
+ * @claim "a wheel on a page frees the hold there, leaving a hold on another page alone" registry/ouro/lib/ouro/page-scroll-hold.test.ts verify:testExists(registry/ouro/lib/ouro/page-scroll-hold.test.ts::holdPageScroll > frees a page at the wheel only while a hold listens to that page: a wheel on a page held before frees no other)
  */
 function watch(document: Document) {
-  if (scrolling.has(document)) return;
-  scrolling.set(document, undefined);
-  const intent = () => scrolling.get(document)?.();
   // Stryker disable next-line BooleanLiteral: passive only tells the browser the listener never cancels the event, which none does.
-  for (const type of ["wheel", "touchmove"]) document.addEventListener(type, intent, { capture: true, passive: true });
+  for (const type of ["wheel", "touchmove", "pointerdown", "click"]) document.addEventListener(type, handle, { capture: true, passive: true });
+  // Bubbling: after the popup's own handlers, which mark the keys they used, and only the page's own scroll.
+  for (const type of ["keydown", "scroll"]) document.addEventListener(type, handle);
 }
+
+/** Runs what an event does, when it comes on the page a hold listens to. */
+function handle(event: Event) {
+  if (event.currentTarget === listening?.document) handlers[event.type]!(event as never);
+}
+
+/** What the person starts glides as the page sets it. */
+function free() {
+  freeUntil = performance.now() + INTENT_MS;
+  unpin(listening!);
+}
+
+/** What each event does on the page a hold listens to. */
+const handlers: Record<string, (event: never) => void> = {
+  wheel: free,
+  touchmove: free,
+  pointerdown(event: PointerEvent) {
+    // The scroll bar, or a middle-button press that starts the browser's autoscroll.
+    if (event.target === listening!.document.documentElement || event.button === 1) free();
+  },
+  click(event: MouseEvent) {
+    if ([...portals].some((portal) => portal.contains(event.target as Node))) free();
+  },
+  keydown(event: KeyboardEvent) {
+    if (event === pressKey) return;
+    if (event.defaultPrevented) {
+      freeUntil = 0;
+      pin(listening!);
+    } else if (scrollKeys.has(event.key)) free();
+  },
+  scroll() {
+    const view = listening!;
+    const now = performance.now();
+    // The person's scroll, still going, keeps the page free.
+    if (now < freeUntil) freeUntil = Math.max(freeUntil, now + SCROLLING_MS);
+    else if (held()) {
+      // Back where it was, at once: a scroll to where the page already is does nothing.
+      view.scrollTo({ left, top, behavior: "instant" });
+      return;
+    }
+    left = view.scrollX;
+    top = view.scrollY;
+  },
+};
 
 /* istanbul ignore else @preserve -- the else path is server rendering, which has no document */
 // Stryker disable next-line ConditionalExpression,StringLiteral: on a server there is no page to listen to, and every browser the tests run in has a document, so the server branch cannot be reached.
@@ -62,30 +104,40 @@ if (typeof document !== "undefined") watch(document);
  *
  * @claim "an instant one is undone first" registry/ouro/lib/ouro/page-scroll-hold.test.ts verify:testExists(registry/ouro/lib/ouro/page-scroll-hold.test.ts::holdPageScroll > undoes a page scroll while a popup is open, before the next frame paints it)
  */
-function pin(html: HTMLElement) {
-  behavior ??= html.style.scrollBehavior;
-  html.style.scrollBehavior = "auto";
+function pin(view: Window) {
+  const { style } = view.document.documentElement;
+  behavior ??= style.scrollBehavior;
+  style.scrollBehavior = "auto";
 }
 
 /** Gives the page its own `scroll-behavior` back, unless something else has set it since. */
-function unpin(html: HTMLElement) {
-  if (behavior !== null && html.style.scrollBehavior === "auto") html.style.scrollBehavior = behavior;
+function unpin(view: Window) {
+  const { style } = view.document.documentElement;
+  if (behavior !== null && style.scrollBehavior === "auto") style.scrollBehavior = behavior;
   behavior = null;
 }
 
 /** Whether the page is held: a trigger was just pressed, or a portal holds a popup Base UI marks open, not one that is closing. */
-const held = () => pressEnds !== undefined || [...portals].some((portal) => portal.querySelector("[data-open]") !== null);
+const held = () => pressEnds !== undefined || [...portals].some((portal) => portal.querySelector("[data-open]"));
 
 /**
  * Holds the page from where it is now, unless a popup or a press already holds it, and starts listening unless it already
  * listens. A closed popup's portal keeps the listener but holds nothing, so the place is read again here: a scroll whose
- * event has not come yet, as a script's just before a press, is not taken back to where the page was before it.
+ * event has not come yet, as a script's just before a press, is not taken back to where the page was before it. Either
+ * way it ends a pending press's hold, which the caller takes over, and a scroll from now is not the person's: what they
+ * just did opens a popup.
  */
 function start(view: Window) {
-  if (held()) return;
-  left = view.scrollX;
-  top = view.scrollY;
-  if (portals.size === 0) release = listen(view);
+  if (!held()) {
+    left = view.scrollX;
+    top = view.scrollY;
+    if (portals.size === 0) {
+      if (view.document !== document) watch(view.document);
+      listening = view;
+    }
+  }
+  endPress();
+  freeUntil = 0;
 }
 
 /**
@@ -94,8 +146,8 @@ function start(view: Window) {
  */
 function stop(view: Window) {
   if (portals.size > 0 || pressEnds !== undefined) return;
-  release!();
-  unpin(view.document.documentElement);
+  listening = undefined;
+  unpin(view);
 }
 
 /**
@@ -133,21 +185,21 @@ function press(trigger: HTMLElement, event: Event, untilClick: boolean) {
   pressedBy = event;
   if (trigger.getAttribute("aria-expanded") === "true") return;
   const view = trigger.ownerDocument.defaultView!;
-  // Stryker disable next-line ObjectLiteral: scrollTo({}) also scrolls to where the page is, which ends a smooth scroll in flight there too; the place and the instant behaviour are spelled out so that does not rest on the page's scroll-behavior.
-  view.scrollTo({ left: view.scrollX, top: view.scrollY, behavior: "instant" });
+  // A scroll to where the page is (a missing left or top is the current one) ends a smooth scroll in flight; the instant
+  // behaviour is spelled out so that does not rest on the page's scroll-behavior.
+  // Stryker disable next-line ObjectLiteral: scrollTo({}) also scrolls to where the page is, which ends a smooth scroll in flight too.
+  view.scrollTo({ behavior: "instant" });
   start(view);
-  endPress();
   pressEnds = setTimeout(() => {
     endPress();
     stop(view);
   }, PRESS_MS);
-  freeUntil = 0;
   // A dialog's scroll lock saves the page's inline scroll-behavior and puts it back as it closes, so
   // a pinned "auto" would outlast the press; its press holds the page until the click instead.
   if (untilClick) {
     clicked = { trigger, view };
     trigger.addEventListener("click", letGo);
-  } else pin(view.document.documentElement);
+  } else pin(view);
 }
 
 /**
@@ -229,67 +281,10 @@ function holdPageScroll(portal: HTMLElement): () => void {
   const view = portal.ownerDocument.defaultView!;
   // From where the page is, or, when a press on its trigger held it first, from where the press stopped it.
   start(view);
-  endPress();
-  // A popup that opens now was opened by what the person just did; what it scrolls is not theirs.
-  freeUntil = 0;
-  pin(view.document.documentElement);
+  pin(view);
   portals.add(portal);
   return () => {
     portals.delete(portal);
     stop(view);
-  };
-}
-
-function listen(view: Window): () => void {
-  const document = view.document;
-  // What the person starts glides as the page sets it.
-  const free = () => {
-    freeUntil = performance.now() + INTENT_MS;
-    unpin(document.documentElement);
-  };
-  const onPointerDown = (event: PointerEvent) => {
-    // The scroll bar, or a middle-button press that starts the browser's autoscroll.
-    if (event.target === document.documentElement || event.button === 1) free();
-  };
-  const onClick = (event: MouseEvent) => {
-    if ([...portals].some((portal) => portal.contains(event.target as Node))) free();
-  };
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event === pressKey) return;
-    if (event.defaultPrevented) {
-      freeUntil = 0;
-      pin(document.documentElement);
-    } else if (scrollKeys.has(event.key)) free();
-  };
-  const onScroll = () => {
-    const now = performance.now();
-    const theirs = now < freeUntil;
-    if (theirs) freeUntil = Math.max(freeUntil, now + SCROLLING_MS);
-    if (theirs || !held()) {
-      left = view.scrollX;
-      top = view.scrollY;
-      return;
-    }
-    // Back where it was, at once: a scroll to where the page already is does nothing.
-    view.scrollTo({ left, top, behavior: "instant" });
-  };
-  const capture = {
-    capture: true,
-    // Stryker disable next-line BooleanLiteral: passive only tells the browser the listener never cancels the event, which none does.
-    passive: true,
-  };
-  watch(document);
-  scrolling.set(document, free);
-  document.addEventListener("pointerdown", onPointerDown, capture);
-  document.addEventListener("click", onClick, capture);
-  // Bubbling, on the window: after the popup's own handlers, which mark the keys they used.
-  view.addEventListener("keydown", onKeyDown);
-  document.addEventListener("scroll", onScroll);
-  return () => {
-    scrolling.set(document, undefined);
-    document.removeEventListener("pointerdown", onPointerDown, capture);
-    document.removeEventListener("click", onClick, capture);
-    view.removeEventListener("keydown", onKeyDown);
-    document.removeEventListener("scroll", onScroll);
   };
 }

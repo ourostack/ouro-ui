@@ -170,23 +170,21 @@ describe("holdPageScroll", () => {
   });
 
   it("stops listening once the last popup lets go", async () => {
-    const add = vi.spyOn(document, "addEventListener");
-    const remove = vi.spyOn(document, "removeEventListener");
-    const removeFromWindow = vi.spyOn(window, "removeEventListener");
+    // Every listener went in at load: holds add and remove none.
+    const listeners = [document, window].flatMap((target) => [vi.spyOn(target, "addEventListener"), vi.spyOn(target, "removeEventListener")]);
+    const html = document.documentElement;
     const first = portal();
     const second = portal();
-    // One set of listeners, however many popups hold the page; the wheel and touch ones went in at load.
-    expect(add).toHaveBeenCalledTimes(3);
     second.release();
-    expect(remove).not.toHaveBeenCalled();
-    expect(removeFromWindow).not.toHaveBeenCalled();
+    expect(await scrollTo(40, 2400)).toEqual([40, 2000]);
     first.release();
-    expect(remove.mock.calls.map(([type, , options]) => [type, options])).toEqual([
-      ["pointerdown", { capture: true, passive: true }],
-      ["click", { capture: true, passive: true }],
-      ["scroll", undefined],
-    ]);
-    expect(removeFromWindow.mock.calls.map(([type]) => type)).toEqual(["keydown"]);
+    expect(await scrollTo(40, 2400)).toEqual([40, 2400]);
+    // A key something handled no longer makes the page's scrolls instant.
+    html.style.scrollBehavior = "smooth";
+    page.addEventListener("keydown", (event) => event.preventDefault(), { once: true });
+    page.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "ArrowDown" }));
+    expect(html.style.scrollBehavior).toBe("smooth");
+    for (const spy of listeners) expect(spy).not.toHaveBeenCalled();
   });
 
   it("frees a page at the wheel only while a hold listens to that page: a wheel on a page held before frees no other", async () => {
@@ -272,8 +270,8 @@ describe("holdPageAtPress", () => {
     }
     pointerDown();
     portal();
-    expect(types.filter((type) => /^(wheel|mousewheel|touch)/.test(type))).toEqual([]);
-    expect(types).toContain("pointerdown");
+    // None at all: every listener went in at load.
+    expect(types).toEqual([]);
   });
 
   it("stops a smooth scroll in flight where it is, at a press of the primary button or an opening key", async () => {
@@ -326,8 +324,8 @@ describe("holdPageAtPress", () => {
     const add = vi.spyOn(document, "addEventListener");
     pointerDown();
     const { popup, release } = portal();
-    // One set of listeners for the press and the popup; the wheel and touch ones went in at load.
-    expect(add).toHaveBeenCalledTimes(3);
+    // The press and the popup add no listener: they went in at load.
+    expect(add).not.toHaveBeenCalled();
     expect(await scrollTo(40, 3000)).toEqual([40, 2000]);
     // The popup alone holds the page now: once it is closing, nothing does, though the press was just now.
     popup.removeAttribute("data-open");
@@ -401,9 +399,7 @@ describe("holdPageAtPress", () => {
     expect(html.style.scrollBehavior).toBe("smooth");
     expect(await scrollTo(40, 3000)).toEqual([40, 2000]);
     // The click opens the dialog, whose scroll lock holds the page from then: the hold stops listening.
-    const remove = vi.spyOn(document, "removeEventListener");
     page.click();
-    expect(remove.mock.calls.map(([type]) => type)).toContain("scroll");
     expect(await scrollTo(40, 3000)).toEqual([40, 3000]);
     // A key: only Enter and Space click a button.
     keyDown("ArrowDown", "dialog");
