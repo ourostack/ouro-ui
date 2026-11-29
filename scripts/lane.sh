@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes a lane's worktree whose node_modules is cloned from one shared pnpm store, so a lane costs its checkout, not another copy of every package.
-# Usage: bash scripts/lane.sh new <name> [ref] | reimport [dir...] | rm <name> | browser <command> (contributing/testing.md)
+# Usage: bash scripts/lane.sh new <name> [ref] | identity [dir] | reimport [dir...] | rm <name> | browser <command> (contributing/testing.md)
 # The setting is passed by environment for this install only: never write the global ~/.npmrc, which holds the package feed proxy.
 set -euo pipefail
 root=$(git rev-parse --path-format=absolute --git-common-dir | sed 's|/\.git$||')
@@ -8,14 +8,24 @@ lanes=${OURO_LANES:-$(dirname "$root")/_lane}
 export npm_config_package_import_method=clone
 export npm_config_store_dir=${OURO_STORE:-$HOME/Library/pnpm/store/v10}
 free() { df -k "$root" | awk 'NR==2{print $4}'; }
+# The maintainer's noreply identity for this worktree only (the attribution check rejects any other, merge commits included), so the other worktrees' configuration is untouched.
+identity() {
+  git -C "$root" config extensions.worktreeConfig true
+  git -C "$1" config --worktree user.name "Ari Mendelow"
+  git -C "$1" config --worktree user.email "16390116+arimendelow@users.noreply.github.com"
+}
 install() { (cd "$1" && pnpm install --offline --frozen-lockfile --ignore-scripts); }
 case ${1:-} in
   new)
     before=$(free)
     git -C "$root" fetch -q origin
     git -C "$root" worktree add -q --detach "$lanes/$2" "${3:-origin/main}"
+    identity "$lanes/$2"
     install "$lanes/$2"
     echo "lane $2: $(( (before - $(free)) / 1024 )) MB of free space used (df, not du: du counts clones in full)"
+    ;;
+  identity)
+    identity "${2:-.}"
     ;;
   reimport)
     shift
@@ -47,5 +57,5 @@ case ${1:-} in
     echo $$ > "$lock/pid"
     "$@"
     ;;
-  *) echo "usage: lane.sh new <name> [ref] | reimport [dir...] | rm <name> | browser <command>" >&2; exit 2 ;;
+  *) echo "usage: lane.sh new <name> [ref] | identity [dir] | reimport [dir...] | rm <name> | browser <command>" >&2; exit 2 ;;
 esac
