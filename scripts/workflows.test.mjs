@@ -1691,7 +1691,7 @@ function checkNames(block, id) {
   for (const key of keys) combinations = combinations.flatMap((combination) => (matrixValues(block, key) ?? []).map((value) => ({ ...combination, [key]: value })));
   const excluded = [...(block.split(/^ {8}exclude:\n/m)[1] ?? "").matchAll(/^ {10}- (\w+): (\S+)\n {12}(\w+): (\S+)$/gm)].map(([, k1, v1, k2, v2]) => ({ [k1]: v1, [k2]: v2 }));
   combinations = combinations.filter((combination) => !excluded.some((exclusion) => Object.entries(exclusion).every(([key, value]) => combination[key] === value)));
-  return combinations.map((combination) => keys.reduce((text, key) => text.replace(`\${{ matrix.${key} }}`, combination[key]), name).replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 10 || 3 }}", "10").replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 24 || 6 }}", "24").replace("${{ strategy.job-total }}", String(Math.max(...keys.map((key) => matrixValues(block, key).length))))); // a pull request's count: the names the ruleset requires
+  return combinations.map((combination) => keys.reduce((text, key) => text.replace(`\${{ matrix.${key} }}`, combination[key]), name).replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 10 || 3 }}", "10").replace("${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 36 || 6 }}", "24").replace("${{ strategy.job-total }}", String(Math.max(...keys.map((key) => matrixValues(block, key).length))))); // a pull request's count: the names the ruleset requires
 }
 
 /** The condition of every job a push whose tree already passed skips (the plan's `tested`, scripts/ci-proof.mjs). */
@@ -1892,10 +1892,10 @@ test("the design shards run Ouro check on the site at a phone's, a laptop's and 
   const jobs = ciJobs();
   const block = jobs.design;
   assert.match(block, /^ {4}needs: \[plan\]$/m);
-  assert.match(block, /^ {4}name: design \(\$\{\{ matrix\.shard \}\}\/\$\{\{ \(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && 24 \|\| 6 \}\}\)$/m);
-  assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24\]' \|\| '\[1,2,3,4,5,6\]'\) \}\}$/m);
+  assert.match(block, /^ {4}name: design \(\$\{\{ matrix\.shard \}\}\/\$\{\{ \(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && 36 \|\| 6 \}\}\)$/m);
+  assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36\]' \|\| '\[1,2,3,4,5,6\]'\) \}\}$/m);
   // The check itself, through the repository's action, on the build, with the waivers file and no way to pass a finding.
-  assert.match(block, /uses: \.\/\.github\/actions\/check\n {8}with:\n {10}targets: site\/dist\n {10}sizes: 390x844,1440x900,3840x2160\n {10}shard: \$\{\{ matrix\.shard \}\}\/\$\{\{ \(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && 24 \|\| 6 \}\}\n {10}script: registry\/ouro\/check\/check\.ts\n {10}config: \.github\/ouro-check\.json\n/);
+  assert.match(block, /uses: \.\/\.github\/actions\/check\n {8}with:\n {10}targets: site\/dist\n {10}sizes: 390x844,1440x900,3840x2160\n {10}shard: \$\{\{ matrix\.shard \}\}\/\$\{\{ \(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && 36 \|\| 6 \}\}\n {10}script: registry\/ouro\/check\/check\.ts\n {10}config: \.github\/ouro-check\.json\n/);
   assert.doesNotMatch(block, /continue-on-error/);
   assert.match(block, /^ {6}- run: pnpm site:build$/m);
   // The plan decides whether its runners start at all (scripts/ci-relevance.mjs screens): off a pull request (the
@@ -3273,7 +3273,7 @@ test("isExpired reads a quarantine entry's expiry against now; expiredWarning na
 
 test("a job whose container image could not be pulled is retried once, and never forgiven by the run's own judge", () => {
   const ciYml = workflow("ci.yml");
-  const pull = logLines("design (20/24)", ["##[error]Docker pull failed with exit code 1"]);
+  const pull = logLines("design (20/36)", ["##[error]Docker pull failed with exit code 1"]);
   const job = (id, name, conclusion, extra = {}) => ({ id, name, conclusion, url: `https://github.com/o/r/actions/runs/5/job/${id}`, failedSteps: [], ...extra });
   const pulled = job(2, "install (shadcn, nova)", "failure", { failedSteps: ["Initialize containers"], log: pull });
   const runs = (jobs, attempt = 1) => [{ id: "5", attempt, workflow: ciYml, jobs }];

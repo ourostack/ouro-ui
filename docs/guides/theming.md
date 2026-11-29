@@ -45,6 +45,87 @@ The other variables cover the rest of the room: `--background` and `--foreground
 
 Headings are set a little tighter at each larger size, which suits a sans-serif.[^tighter] A serif heading font has less room between its letters, so with one in `--font-heading`, set `--ouro-heading-tracking` in `:root` to the share of that tightening to keep: `0.5` for half, `0` for the font's own spacing. It defaults to `1`.[^tracking]
 
+### Nest corners and pictures
+
+Use `rounded-ouro-inner` for a frame inside another: it subtracts the inset from the outer radius, stopping at zero.[^nested-corners] Set `--ouro-fr` to the outer frame's radius and `--ouro-fi` to its padding plus border.
+
+Choose an outer radius comfortably larger than the inset to keep the inner corner visibly rounded; when the inset reaches the radius, the inner corner is square.[^nested-corners]
+
+```html
+<div class="frame"><div class="rounded-ouro-inner">Inside</div></div>
+```
+
+```css
+.frame {
+  --ouro-fr: calc(var(--radius) * var(--ouro-radius-scale, 1));
+  --ouro-fi: calc(var(--spacing) * 2);
+  --corner-shape: var(--ouro-corner-shape);
+  border-radius: var(--ouro-fr);
+  corner-shape: var(--corner-shape);
+  padding: var(--ouro-fi);
+}
+```
+
+This is the formula for `rounded-ouro-lg`; write the outer step's formula on the frame so a radius set by a nested theme takes effect there too.[^nested-scoped] When the outer frame overrides its shape, set `--corner-shape` there as well, so the inner corner follows it.[^nested-shape]
+
+For a capsule, use `rounded-ouro-control` on the outer frame and take its capped radius from `--ouro-control-r`.[^nested-corners]
+
+```html
+<div role="group" aria-label="Actions" class="capsule rounded-ouro-control">
+  <button class="rounded-ouro-inner">Inside</button>
+</div>
+```
+
+```css
+.capsule {
+  box-sizing: border-box;
+  height: var(--ouro-size-11);
+  padding: var(--ouro-size-1_5);
+  --ouro-control-h: var(--ouro-size-11);
+  --ouro-control-radius: var(--ouro-size-11);
+  --ouro-fr: var(--ouro-control-r);
+  --ouro-fi: var(--ouro-size-1_5);
+}
+.capsule > button { height: 100%; }
+```
+
+Set `--ouro-fr` and `--ouro-fi` again for a frame nested further inside. For a square picture, use `rounded-ouro-picture`: its `--ouro-picture-radius` follows the picture's own size and matches a person's Avatar by default.[^picture-corners] In your own CSS the same corner is:
+
+```css
+.picture {
+  --corner-shape: var(--ouro-corner-shape);
+  border-radius: var(--ouro-picture-radius);
+  corner-shape: var(--corner-shape);
+}
+```
+
+Add [`squircleCorners()` to the build](installing.md) for engines without native `corner-shape`, including when the corners are in your own CSS.
+
+### Floating surfaces
+
+Use `ouro-floating-surface` on a band over content. It paints translucent glass from the local `--card`, uses `--card-foreground` for text and lifts on `--shadow-sm`; the band computes `--ouro-floating-surface` where it is drawn, so a nested theme takes effect too.[^floating-surface][^floating-scoped] It turns solid without blur under reduced transparency, and adds a visible edge under more contrast or forced colours.[^floating-preferences]
+
+```html
+<div class="ouro-floating-surface rounded-ouro-xl">Actions</div>
+```
+
+For a separate lift, use the theme's shadow step rather than a fixed shadow:
+
+```css
+.raised { box-shadow: var(--shadow-md); }
+```
+
+Tailwind and the Pearl preset define the shadow scale; a plain-CSS theme without it needs `--shadow-sm` for the floating band and `--shadow-md` for the separate lift above.[^floating-shadow] Check text contrast against the content behind your own theme's glass.
+
+[^nested-corners]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a control and a frame by their own radii less the inset, down to zero, as squircles verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a control and a frame by their own radii less the inset, down to zero, as squircles)
+[^nested-scoped]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a frame against its scoped theme's radius verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > nests a frame against its scoped theme's radius)
+[^nested-shape]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > keeps a nested corner in its outer control's shape inside an Ouro subtree verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > keeps a nested corner in its outer control's shape inside an Ouro subtree)
+[^picture-corners]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > rounds a picture by its own size, matching a person's Avatar in either engine verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > rounds a picture by its own size, matching a person's Avatar in either engine)
+[^floating-surface]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > paints a floating band from the local theme with the theme's lift and readable text over light and dark content verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > paints a floating band from the local theme with the theme's lift and readable text over light and dark content)
+[^floating-scoped]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > uses the card and foreground overridden in a nested theme verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > uses the card and foreground overridden in a nested theme)
+[^floating-preferences]: test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > makes the floating band solid without blur under reduced transparency, overriding utility paint; test:registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > makes the floating band solid with a visible edge under more contrast and forced colours verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > makes the floating band solid without blur under reduced transparency, overriding utility paint) verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > makes the floating band solid with a visible edge under more contrast and forced colours)
+[^floating-shadow]: registry/ouro/theme/ouro-base.css; site/src/themes/pearl.css; registry/ouro/theme/theme.test.tsx verify:fileLine(registry/ouro/theme/ouro-base.css, /box-shadow: var\(--shadow-sm, none\)/) verify:fileLine(site/src/themes/pearl.css, /--shadow-sm:/) verify:fileLine(site/src/themes/pearl.css, /--shadow-md:/) verify:testExists(registry/ouro/theme/theme.test.tsx::nested corners and floating surfaces > paints a floating band from the local theme with the theme's lift and readable text over light and dark content)
+
 ### Hover, pressed and selected
 
 These variables set how a row looks hovered, pressed and selected. `ouro-base` defines them from shadcn's own `--foreground`, `--background` and `--accent`, so a theme without `ouro-theme` still has them. `ouro-theme` tunes them for the Ouro look.

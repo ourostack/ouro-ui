@@ -499,6 +499,8 @@ export function cssToItem(source: string): { cssVars: CssVars; css?: CssTree } {
   const cssVars: Required<CssVars> = { light: {}, dark: {}, theme: {} };
   const css: CssTree = {};
   const clean = (value: string) => value.replace(/\s+/g, " ").trim();
+  // postcss keeps `!important` apart from the value, so a declaration written with it would lose it in the item.
+  const valueOf = (decl: postcss.Declaration) => clean(decl.important ? `${decl.value} !important` : decl.value);
   // A file may open the same at-rule twice (`@supports not (corner-shape: squircle)` sets the 0.7 radius factor in one
   // block and draws the surfaces in another): the second block joins the first, rule by rule, instead of replacing it,
   // or the first block's rules never reach the item.
@@ -515,7 +517,7 @@ export function cssToItem(source: string): { cssVars: CssVars; css?: CssTree } {
       if (child.type === "comment") return;
       if (child.type !== "decl") throw new Error(`${where}: only declarations are supported, found ${child.toString().split("\n")[0]}`);
       if (customOnly && !child.prop.startsWith("--")) throw new Error(`${where}: only custom properties are supported, found ${child.prop}`);
-      out[customOnly ? child.prop.slice(2) : child.prop] = clean(child.value);
+      out[customOnly ? child.prop.slice(2) : child.prop] = valueOf(child);
     });
     return out;
   };
@@ -539,7 +541,8 @@ export function cssToItem(source: string): { cssVars: CssVars; css?: CssTree } {
       const utility: CssTree = {};
       node.each((child) => {
         if (child.type === "rule") utility[clean(child.selector)] = declarations(child, `@utility ${node.params} ${child.selector}`, false);
-        else if (child.type === "decl") utility[child.prop] = clean(child.value);
+        else if (child.type === "decl") utility[child.prop] = valueOf(child);
+        else if (child.type === "atrule" && child.name === "media") utility[`@media ${child.params}`] = declarations(child, `@utility ${node.params} @media ${child.params}`, false);
       });
       css[`@utility ${node.params}`] = utility;
     } else if (node.type === "atrule" && node.name === "layer" && node.params === "base") {
