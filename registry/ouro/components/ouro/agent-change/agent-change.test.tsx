@@ -4120,7 +4120,7 @@ describe("AgentChange", () => {
       await expect.poll(() => view.host.textContent).toContain(receipt.summary);
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       await view.rerender(<Pane change={{ ...receipt, summary: "Agent chat is on" }} />);
-      await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(AFTER_ACTION_MS); });
       expect(view.host.textContent).toContain("Agent chat is on");
       expect(heard.count("Agent chat is on")).toBe(0);
     } finally {
