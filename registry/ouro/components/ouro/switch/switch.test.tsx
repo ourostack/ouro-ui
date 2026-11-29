@@ -324,6 +324,50 @@ describe("Switch look and motion", () => {
     }
   });
 
+  it("raises both enabled thumbs above their tracks in the dark Ouro theme", async () => {
+    const wasDark = document.documentElement.classList.contains("dark");
+    document.documentElement.classList.add("dark");
+    try {
+      const { host } = await render(
+        <>
+          <Switch label="Off" />
+          <Switch label="On" defaultChecked />
+        </>,
+      );
+      const tracks = [...host.querySelectorAll<HTMLElement>('[role="switch"]')];
+      const thumbs = [...host.querySelectorAll<HTMLElement>("[data-ouro-switch-thumb]")];
+      for (let index = 0; index < tracks.length; index++) {
+        await Promise.all([settled(tracks[index]!), settled(thumbs[index]!)]);
+        const track = rgb(getComputedStyle(tracks[index]!).backgroundColor);
+        const thumb = rgb(getComputedStyle(thumbs[index]!).backgroundColor);
+        const brightness = ([r, g, b]: [number, number, number]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        expect(brightness(thumb), index === 0 ? "off" : "on").toBeGreaterThan(brightness(track));
+        expect(contrast(thumb, track)).toBeGreaterThanOrEqual(3);
+      }
+    } finally {
+      document.documentElement.classList.toggle("dark", wasDark);
+    }
+  });
+
+  it("keeps a dark-theme checked thumb at 3:1 across the primary lightness range", async () => {
+    const wasDark = document.documentElement.classList.contains("dark");
+    document.documentElement.classList.add("dark");
+    try {
+      const view = await render(<Switch label="Alerts" defaultChecked />);
+      for (let channel = 0; channel <= 255; channel++) {
+        const color = [channel, channel, channel] as [number, number, number];
+        const foreground = contrast(color, [255, 255, 255]) >= contrast(color, [0, 0, 0]) ? "white" : "black";
+        view.host.style.setProperty("--primary", `rgb(${channel} ${channel} ${channel})`);
+        view.host.style.setProperty("--primary-foreground", foreground);
+        const track = rgb(getComputedStyle(view.track).backgroundColor);
+        const thumb = rgb(getComputedStyle(view.thumb).backgroundColor);
+        expect(contrast(thumb, track), `primary ${channel}`).toBeGreaterThanOrEqual(3);
+      }
+    } finally {
+      document.documentElement.classList.toggle("dark", wasDark);
+    }
+  });
+
   it("keeps the thumb distinct from its track on the first frame of either change", async () => {
     const wasDark = document.documentElement.classList.contains("dark");
     try {
