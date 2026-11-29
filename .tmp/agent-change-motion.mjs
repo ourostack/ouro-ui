@@ -112,12 +112,21 @@ try {
       };
     };
     const results = [measure("initial")];
-    for (const block of ["nearest", "start", "center", "end"]) {
-      scroller.scrollTop = initial;
-      await frame();
-      target.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
-      await frame();
-      results.push(measure(block));
+    for (const paddingStart of ["0px", "4px", "8px", "12px"]) {
+      scroller.style.scrollPaddingBlockStart = paddingStart;
+      for (const block of ["nearest", "start", "center", "end"]) {
+        scroller.scrollTop = initial;
+        await frame();
+        const previousStart = target.style.scrollMarginBlockStart;
+        const previousEnd = target.style.scrollMarginBlockEnd;
+        target.style.scrollMarginBlockStart = "8px";
+        target.style.scrollMarginBlockEnd = "8px";
+        target.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
+        target.style.scrollMarginBlockStart = previousStart;
+        target.style.scrollMarginBlockEnd = previousEnd;
+        await frame();
+        results.push(measure(block));
+      }
     }
     return results;
   });
