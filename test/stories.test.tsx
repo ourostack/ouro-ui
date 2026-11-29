@@ -566,6 +566,23 @@ it("checks a visible control's focus ring while its row paints an existing eleme
   ]));
 }, storyScanTimeout);
 
+it("does not focus every control again when reaching a quiet row scrolls the page", async () => {
+  const focusedWhileHovered: boolean[] = [];
+  function Row() {
+    return (
+      <div style={{ height: 80, overflow: "auto" }}>
+        <div style={{ height: 600 }} />
+        <div id="quiet-scrolled-row" style={{ height: 40 }}>
+          <button onFocus={() => focusedWhileHovered.push(document.querySelector("#quiet-scrolled-row:hover") !== null)}>Action</button>
+        </div>
+      </div>
+    );
+  }
+  await checkStory(Row);
+  expect(focusedWhileHovered).toContain(false);
+  expect(focusedWhileHovered).not.toContain(true);
+}, storyScanTimeout);
+
 it("checks a visually hidden control when focus reveals it", async () => {
   const found = await checkStory(() => (
     <>

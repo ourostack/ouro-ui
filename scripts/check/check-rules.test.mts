@@ -220,6 +220,35 @@ test("visits each row once when many rows already fill the partitions", async ()
   assert.deepEqual(judged.sort(), expected.sort());
 });
 
+test("does not mistake scrolling to a quiet row for a hover reveal", async () => {
+  const row = { ref: "row", element: "row", row: true, focus: false };
+  const button = { ref: "button", element: "button", row: false, focus: true, ancestors: ["row"] };
+  for (const hoverChanged of [false, true]) {
+    const focused: string[] = [];
+    await walkStates({
+      targets: async () => [row, button],
+      prepare: async (target, state) => ({
+        point: { x: 0, y: 0 }, focused: state === "focus", scrolled: target.ref === row.ref && state === "hover",
+      }),
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => {},
+      inspect: async (target, state, context) => {
+        if (state === "focus") focused.push(context.join());
+        return { layout: state === "hover" && target.ref === row.ref, hoverChanged, paint: false, ring: false,
+          reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    });
+    assert.deepEqual(focused, hoverChanged ? ["", "hover of row"] : [""]);
+  }
+});
+
 describe("Ouro check's design rules", () => {
   test("clearance catches the gutter spill, its focus ring and a gap below the theme's smallest step in every state", async (t) => {
     const folder = site("clearance", Object.fromEntries(
