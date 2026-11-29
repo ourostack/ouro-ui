@@ -724,6 +724,23 @@ function themeColor(variable: string) {
 }
 
 describe("Composer quote", () => {
+  it("keeps the author's text clear of the quoted line", async () => {
+    const { quote } = await render(<Composer label="Reply to Ana" quote={quoteOf()} onSend={() => {}} />);
+    const author = quote!.querySelector<HTMLElement>("[data-ouro-composer-quote-author]")!;
+    const excerpt = quote!.querySelector<HTMLElement>("[data-ouro-composer-quote-excerpt]")!;
+    const textBox = (element: HTMLElement) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect();
+    };
+    const step = document.createElement("span");
+    step.style.width = "calc(var(--spacing, 0.25rem) * 0.5)";
+    step.style.display = "block";
+    quote!.append(step);
+    expect(excerpt.getBoundingClientRect().top - author.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(step.getBoundingClientRect().width);
+    expect(textBox(excerpt).top - textBox(author).bottom).toBeGreaterThanOrEqual(step.getBoundingClientRect().width);
+  });
+
   it("draws a quote present at mount at once, and fades one in that arrives later", async () => {
     await commands.emulateMedia({ reducedMotion: "no-preference" });
     const host = document.createElement("div");
@@ -1016,6 +1033,18 @@ const expandButton = () => document.querySelector<HTMLButtonElement>('[data-ouro
 const formatting = <Button variant="plain" aria-label="Bold">B</Button>;
 
 describe("Composer expanded", () => {
+  it.each([["ltr", "2px"], ["rtl", "4px"]] as const)("keeps the send focus ring clear of the expand button in %s at %s spacing", async (direction, spacing) => {
+    const { host, send } = await render(<Composer label="Reply" defaultValue="Hello" defaultExpanded onSend={() => {}} />);
+    host.dir = direction;
+    host.style.setProperty("--spacing", spacing);
+    await act(async () => send.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    const previous = expandButton()!.getBoundingClientRect();
+    const box = send.getBoundingClientRect();
+    const gap = Math.max(box.left - previous.right, previous.left - box.right);
+    const ring = getComputedStyle(send);
+    expect(gap).toBeGreaterThanOrEqual(parseFloat(ring.outlineWidth) + parseFloat(ring.outlineOffset));
+  });
+
   it("keeps the pressed expand control clearly inset from the frame's lower edge", async () => {
     const { frame } = await render(<Composer label="Reply" defaultExpanded onSend={() => {}} />);
     const button = expandButton()!;

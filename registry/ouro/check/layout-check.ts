@@ -411,6 +411,11 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
           const across = Math.min(pa.right, pb.right) - Math.max(pa.left, pb.left);
           const down = Math.min(pa.bottom, pb.bottom) - Math.max(pa.top, pb.top);
           if (across > touchPx && down > touchPx) continue;
+          const horizontalLine = pa.bottom - pa.top <= 3 && pb.bottom - pb.top <= 3 &&
+            Math.abs(pa.top - pb.top) <= touchPx && Math.abs(pa.bottom - pb.bottom) <= touchPx && across >= -touchPx;
+          const verticalLine = pa.right - pa.left <= 3 && pb.right - pb.left <= 3 &&
+            Math.abs(pa.left - pb.left) <= touchPx && Math.abs(pa.right - pb.right) <= touchPx && down >= -touchPx;
+          if (horizontalLine || verticalLine) continue;
           if ((across <= touchPx && floatsOverScroll(a, b, "x")) || (down <= touchPx && floatsOverScroll(a, b, "y"))) continue;
           gap = Math.min(gap, Math.hypot(Math.max(0, -across), Math.max(0, -down)));
         }

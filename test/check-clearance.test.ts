@@ -94,6 +94,32 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("keeps a floating scroll control separate from the content under it, including its focus ring", () => {
+    const page = render(`
+      <div style="position:relative;width:180px;height:80px">
+        <div style="height:80px;overflow:auto">
+          <div style="height:120px">
+            <div id="scroll-content" style="position:relative;top:40px;height:32px;background:#ddd">A message underneath</div>
+          </div>
+        </div>
+        <div style="position:absolute;inset:40px 0 auto;pointer-events:none">
+          <button id="float-control" style="position:relative;pointer-events:auto;background:white;width:130px;height:32px;outline:2px solid blue;outline-offset:2px">Jump to latest</button>
+        </div>
+      </div>`);
+    const control = page.querySelector<HTMLButtonElement>("#float-control")!;
+    control.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(clearance().filter(({ element }) => /scroll-content/.test(element) && /float-control/.test(element))).toEqual([]);
+    control.style.background = "transparent";
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/scroll-content.*float-control/) }),
+    ]));
+    control.style.background = "white";
+    page.querySelector<HTMLElement>("#scroll-content")!.style.zIndex = "3";
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/scroll-content.*float-control/), detail: expect.stringMatching(/focus ring/) }),
+    ]));
+  });
+
   it("ignores an inert action entirely outside a clipping container, but reports a visible box with cut text", () => {
     render(`
       <div style="position:relative;width:120px;height:40px;overflow:clip">
@@ -158,6 +184,30 @@ describe("Ouro check clearance", () => {
       </div>`);
     expect(findLayoutIssues({ clearance: true })).toEqual(expect.arrayContaining([
       expect.objectContaining({ rule: "clearance", element: expect.stringMatching(/group-first-surface.*group-second-surface/), detail: expect.stringMatching(/1px apart/) }),
+    ]));
+  });
+
+  it("keeps the edges of table cells and description pairs joined without hiding separate surfaces inside them", () => {
+    render(`
+      <table style="border-collapse:collapse;width:200px">
+        <tr><th id="cell-one" style="border-bottom:1px solid gray">One</th><th id="cell-two" style="border-bottom:1px solid gray">Two</th></tr>
+        <tr><td colspan="2"><div style="display:flex;gap:1px">
+          <div id="cell-content-one" style="width:40px;height:20px;background:gray"></div>
+          <div id="cell-content-two" style="width:40px;height:20px;background:gray"></div>
+        </div></td></tr>
+      </table>
+      <dl style="display:grid;grid-template-columns:1fr 1fr;width:200px">
+        <dt id="term" style="border-top:1px solid gray">Term</dt><dd id="details" style="margin:0;border-top:1px solid gray">Details</dd>
+      </dl>
+      <div style="display:flex;gap:1px">
+        <div id="short-line-one" style="width:40px;height:1px;background:gray"></div>
+        <div id="short-line-two" style="width:40px;height:1px;background:gray"></div>
+      </div>`);
+    const issues = findLayoutIssues({ clearance: true }).filter(({ rule }) => rule === "clearance");
+    expect(issues.filter(({ element }) => /cell-one.*cell-two|term.*details/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/cell-content-one.*cell-content-two/) }),
+      expect.objectContaining({ element: expect.stringMatching(/short-line-one.*short-line-two/) }),
     ]));
   });
 

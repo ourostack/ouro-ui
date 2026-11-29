@@ -1815,6 +1815,22 @@ describe("markWalkables", () => {
 describe("findDesignIssues: doubled-line", () => {
   const line = (gap: number, across = "horizontal") => `two ${across} lines ${gap}px apart where one separates: keep one, or space them apart`;
 
+  it("does not pair a tooltip's line with the page behind it, but checks lines inside the tooltip", () => {
+    render(`<div style="position:relative;width:300px">
+      <div id="toolbar" style="border-bottom:1px solid #bbb;height:20px">Toolbar</div>
+      <div data-ouro="tooltip" style="position:absolute;top:24px;left:0;width:300px;background:#fff;z-index:5">
+        <div id="shortcut" style="border-top:1px solid #bbb;height:20px">Shortcut</div>
+      </div>
+    </div>`);
+    expect(of("doubled-line")).toEqual([]);
+    host.remove();
+    render(`<div data-ouro="tooltip" style="width:300px;background:#fff">
+      <div style="border-bottom:1px solid #bbb;height:20px">One</div>
+      <div style="border-top:1px solid #bbb;margin-top:2px;height:20px">Two</div>
+    </div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(2)]);
+  });
+
   it("finds a divider drawn against a frame's edge or another line, across and down, naming both and marking the later", () => {
     render(`<section id="card" style="border:1px solid #bbb;border-radius:12px;overflow:hidden;width:320px"><ul style="margin:0;padding:0;list-style:none"><li style="padding:12px">Rye</li><li id="last" style="padding:12px;border-bottom:2px solid #bbb">Bun</li></ul></section>
 <header id="head" style="border-bottom:1px solid #bbb;width:320px;margin-top:24px;padding:8px">Orders</header><hr id="rule" style="margin:2px 0 0;width:320px"><hr style="margin:2px 0 0;width:320px">

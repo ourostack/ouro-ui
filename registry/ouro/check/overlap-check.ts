@@ -310,6 +310,36 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     const bLevel = second[shared]?.level ?? 0;
     return aLevel < bLevel;
   };
+  // An opaque control floating over a scroller is a separate layer, like the floating panels in coverOf.
+  const floatingOverScroll = (floating: Element, content: Element) => {
+    const control = floating.closest('button, a[href], [role="button"]');
+    if (!control || !backing(control)) return false;
+    let common: Element | null = control;
+    while (common && !common.contains(content)) common = common.parentElement;
+    if (!common || common === control) return false;
+    let layer: Element | null = control;
+    while (layer !== common) {
+      const style = getComputedStyle(layer!);
+      if (/absolute|fixed/.test(style.position) && style.pointerEvents === "none") break;
+      layer = layer!.parentElement;
+    }
+    if (layer === common) return false;
+    let scroller: Element | null = content;
+    while (scroller !== common) {
+      const style = getComputedStyle(scroller!);
+      if ((/auto|scroll/.test(style.overflowX) && scroller!.scrollWidth > scroller!.clientWidth) ||
+        (/auto|scroll/.test(style.overflowY) && scroller!.scrollHeight > scroller!.clientHeight)) break;
+      scroller = scroller!.parentElement;
+    }
+    if (scroller === common) return false;
+    if (behind(content, control)) return true;
+    const first = stackOf(content);
+    const second = stackOf(control);
+    let shared = 0;
+    while (shared < first.length && shared < second.length && first[shared]!.element === second[shared]!.element) shared++;
+    return (first[shared]?.level ?? 0) === (second[shared]?.level ?? 0) &&
+      Boolean(scroller!.compareDocumentPosition(layer!) & Node.DOCUMENT_POSITION_FOLLOWING);
+  };
   const sameProse = (a: Item, b: Item) => {
     if (a.kind === "image" || b.kind === "image" || (a.kind === "surface" && a.el === a.block) || (b.kind === "surface" && b.el === b.block) ||
       a.block !== b.block || /flex|grid/.test(getComputedStyle(a.block).display)) return false;
@@ -425,7 +455,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           if (a.kind === "effect" || b.kind === "effect") continue;
           if (a.rect.right <= a.rect.left || a.rect.bottom <= a.rect.top || b.rect.right <= b.rect.left || b.rect.bottom <= b.rect.top) continue;
           if (a.rect.right + minimum <= b.rect.left || b.rect.right + minimum <= a.rect.left || a.rect.bottom + minimum <= b.rect.top || b.rect.bottom + minimum <= a.rect.top) continue;
-          if (related(a.el, b.el) || sameProse(a, b) || a.cover !== b.cover) continue;
+          if (related(a.el, b.el) || sameProse(a, b) || a.cover !== b.cover ||
+            floatingOverScroll(a.el, b.el) || floatingOverScroll(b.el, a.el)) continue;
           let joined = false;
           for (let group = a.el.closest(groups); group; group = group.parentElement?.closest(groups) ?? null) {
             if (!group.contains(b.el)) continue;
@@ -485,7 +516,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             for (const item of focusOnly ? collect(outer) : items) {
               if (item.rect.right <= item.rect.left || item.rect.bottom <= item.rect.top) continue;
               if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) || item.cover !== ownerCover) continue;
-              if (behind(item.el, owner)) continue;
+              if (behind(item.el, owner) || floatingOverScroll(item.el, owner) || floatingOverScroll(owner, item.el)) continue;
               if (item.effect === "shadow" && owner.contains(item.el) && !behind(owner, item.el)) {
                 const box = item.el.getBoundingClientRect();
                 if (box.left >= ownerBox.left - 0.5 && box.right <= ownerBox.right + 0.5 && box.top >= ownerBox.top - 0.5 && box.bottom <= ownerBox.bottom + 0.5) continue;
