@@ -2846,8 +2846,76 @@ describe("AgentChange", () => {
     }
     const view = await render(<Setting />);
     const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    expect(control.getAttribute("aria-checked")).toBe("false");
     await act(() => control.click());
     expect(view.host.querySelector("output")!.textContent).toBe("false");
+  });
+
+  it("uses the current value for a custom button activated without pointer or keyboard events", async () => {
+    function Setting() {
+      const [enabled, setEnabled] = useState(true);
+      return (
+        <AgentChange change={receipt} onDismiss={() => {}}>
+          <AgentChangeTarget name="agent-chat" before={false} after={enabled}>
+            {(value) => <button type="button" onClick={() => setEnabled(!value)}>{String(value)}</button>}
+          </AgentChangeTarget>
+          <output>{String(enabled)}</output>
+        </AgentChange>
+      );
+    }
+    const view = await render(<Setting />);
+    const control = view.host.querySelector("button:not([data-ouro-control])")!;
+    expect(control.textContent).toBe("false");
+    await act(() => control.click());
+    expect(view.host.querySelector("output")!.textContent).toBe("false");
+  });
+
+  it("leaves a text input's native checked state alone during click-only engagement", async () => {
+    const checked: boolean[] = [];
+    const view = await render(
+      <AgentChange change={receipt} onDismiss={() => {}}>
+        <AgentChangeTarget name="agent-chat" before="old" after="new">
+          {(value) => <input type="text" value={value} onChange={() => {}} onClick={(event) => checked.push(event.currentTarget.checked)} />}
+        </AgentChangeTarget>
+      </AgentChange>,
+    );
+    const control = view.host.querySelector<HTMLInputElement>('input[type="text"]')!;
+    await act(() => control.click());
+    expect(checked).toEqual([false]);
+    expect(control.checked).toBe(false);
+    expect(control.value).toBe("new");
+  });
+
+  it.each([
+    { change: null, dismiss: false, state: "without a receipt" },
+    { change: receipt, dismiss: false, state: "after the setting has focus" },
+    { change: receipt, dismiss: true, state: "after the receipt is dismissed" },
+  ])("keeps a native control's click event batched $state", async ({ change, dismiss }) => {
+    const seen: string[] = [];
+    function Setting({ current }: { current: AgentChangeReceipt | null }) {
+      const [count, setCount] = useState(0);
+      return (
+        <section onClickCapture={() => setCount((value) => value + 1)}>
+          <AgentChange change={current} onDismiss={() => {}}>
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => (
+                <input type="checkbox" checked={value} onChange={() => {}} onClick={(event) => {
+                  seen.push(event.currentTarget.closest("section")!.querySelector("output")!.textContent!);
+                }} />
+              )}
+            </AgentChangeTarget>
+          </AgentChange>
+          <output>{count}</output>
+        </section>
+      );
+    }
+    const view = await render(<Setting current={change} />);
+    const control = view.host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(() => control.focus());
+    if (dismiss) await view.rerender(<Setting current={null} />);
+    await act(() => control.click());
+    expect(seen).toEqual(["0"]);
+    expect(view.host.querySelector("output")!.textContent).toBe("1");
   });
 
   it.each([

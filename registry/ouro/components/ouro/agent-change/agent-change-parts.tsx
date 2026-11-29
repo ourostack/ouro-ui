@@ -141,7 +141,8 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
     let thirdFrame = 0;
     let seen = false;
     let disposed = false;
-    let latest: IntersectionObserverEntry | null = null;
+    // A visibility frame starts only after an intersection assigns this entry.
+    let latest: IntersectionObserverEntry;
     let position: { top: number; left: number; width: number; height: number } | null = null;
     let stableFrames = 0;
     // An intersection can start at the edge while smooth scrolling still hides the control.
@@ -156,7 +157,7 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
         firstFrame = requestAnimationFrame(waitForScroll);
         return;
       }
-      if (latest === null || !fillsVisibleArea(element, latest, receiptRef.current)) {
+      if (!fillsVisibleArea(element, latest, receiptRef.current)) {
         position = null;
         stableFrames = 0;
         return;
