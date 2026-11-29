@@ -164,6 +164,24 @@ describe("QueueDock", () => {
     }
   });
 
+  it("still says the count when the app renders again with new labels before it is said", async () => {
+    // The page's clock is held, so the wait before an announcement passes only when the test says.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const heard = watchAnnouncements();
+    try {
+      const view = await render(<QueueDock items={[queued[0]!]} onRemove={() => {}} labels={{ heading: (count) => `${count} queued` }} />);
+      await view.rerender(<QueueDock items={queued} onRemove={() => {}} labels={{ heading: (count) => `${count} queued` }} />);
+      await act(async () => vi.advanceTimersByTime(500));
+      // A new inline heading, as an app that translates passes on every render.
+      await view.rerender(<QueueDock items={queued} onRemove={() => {}} labels={{ heading: (count) => `${count} queued` }} />);
+      await act(async () => vi.advanceTimersByTime(2000));
+      expect(heard.count("2 queued")).toBe(1);
+    } finally {
+      heard.stop();
+      vi.useRealTimers();
+    }
+  });
+
   it("says nothing for the messages it mounts with", async () => {
     // The page's clock is held, so the wait before an announcement passes at once.
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });

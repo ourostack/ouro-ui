@@ -136,7 +136,10 @@ export function QueueDock(props: QueueDockProps): JSX.Element | null {
     if (heard.current === count) return;
     heard.current = count;
     return announce(count === 0 ? empty : heading(count), { delayMs: AFTER_ACTION_MS });
-  }, [count, heading, empty]);
+    // The words change with the count; new labels alone (an inline heading on each render) are not news, and must not
+    // cancel the message still waiting to be said.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [count]);
   if (count === 0) return null;
   return (
     <section ref={dockRef} data-ouro="queue-dock" data-slot="queue-dock" aria-labelledby={headingId} className={cn(dockClass, className)}>
