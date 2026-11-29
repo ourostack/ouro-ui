@@ -200,4 +200,28 @@ describe("MessageList slide to see times", () => {
     expect(layer.getAnimations().map((animation) => (animation as CSSTransition).transitionProperty)).toEqual(["opacity"]);
     await expect.poll(() => times(host)).toEqual([]);
   });
+
+  it("with reduced motion lets go of a flick released before its times are drawn", async () => {
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    const { host, scroller } = await render(<Chat />);
+    const [x, y] = gap(scroller);
+    const pointer = (type: string, clientX: number) =>
+      scroller.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: "mouse", isPrimary: true, button: 0, buttons: type === "pointerup" ? 0 : 1, clientX, clientY: y }));
+    const errors: unknown[] = [];
+    const caught = (event: ErrorEvent) => {
+      errors.push(event.error);
+      event.preventDefault();
+    };
+    window.addEventListener("error", caught);
+    // Pressed, moved and let go before React draws the times the move showed.
+    await act(async () => {
+      pointer("pointerdown", x);
+      pointer("pointermove", x - 20);
+      pointer("pointermove", x - 40);
+      pointer("pointerup", x - 40);
+    });
+    window.removeEventListener("error", caught);
+    expect(errors).toEqual([]);
+    await expect.poll(() => times(host)).toEqual([]);
+  });
 });
