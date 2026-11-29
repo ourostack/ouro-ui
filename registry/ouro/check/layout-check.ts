@@ -361,6 +361,17 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     }
     return false;
   };
+  const tableRowEdge = (cell: Element, row: Element) => {
+    if (!cell.matches("td, th") || !row.matches("tr")) return false;
+    const ownRow = cell.parentElement;
+    if (!ownRow?.matches("tr") || ownRow.parentElement !== row.parentElement) return false;
+    const style = getComputedStyle(cell);
+    if (!clear(style.backgroundColor) || style.backgroundImage !== "none" || style.outlineStyle !== "none" || style.boxShadow !== "none") return false;
+    const box = rects.get(cell)!;
+    const next = rects.get(row)!;
+    return (ownRow.nextElementSibling === row && Math.abs(box.bottom - next.top) <= touchPx && paintedBorder(bordersOf(style)[2]!)) ||
+      (row.nextElementSibling === ownRow && Math.abs(box.top - next.bottom) <= touchPx && paintedBorder(bordersOf(style)[0]!));
+  };
   const nearSurfaces = surfaces.filter((el) => {
     const r = rects.get(el)!;
     return r.width >= 16 && r.height >= 16 && !optedOut(el, "near-miss") && (!clearance || isSurface(el));
@@ -448,7 +459,8 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
         const ra = rects.get(a)!;
         const rb = rects.get(b)!;
         if (ra.right + clearanceMin <= rb.left || rb.right + clearanceMin <= ra.left || ra.bottom + clearanceMin <= rb.top || rb.bottom + clearanceMin <= ra.top) continue;
-        if (optedOut(b, "clearance") || planes.get(a) !== planes.get(b) || a.contains(b) || b.contains(a) || sameJoinedGroup(a, b) || hiddenFrom(a, b) || hiddenFrom(b, a)) continue;
+        if (optedOut(b, "clearance") || planes.get(a) !== planes.get(b) || a.contains(b) || b.contains(a) || sameJoinedGroup(a, b) ||
+          tableRowEdge(a, b) || tableRowEdge(b, a) || hiddenFrom(a, b) || hiddenFrom(b, a)) continue;
         let gap = Infinity;
         for (const pa of painted.get(a)!) for (const pb of painted.get(b)!) {
           const across = Math.min(pa.right, pb.right) - Math.max(pa.left, pb.left);

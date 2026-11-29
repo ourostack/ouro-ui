@@ -325,6 +325,55 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("measures glyph ink rather than an untrimmed range around cap-trimmed text", () => {
+    if (!CSS.supports("text-box", "trim-both cap alphabetic")) return;
+    render(`
+      <span id="cap-trimmed" style="display:block;width:200px;font:30px/1 Arial;text-box:trim-both cap alphabetic">TIDE</span>
+      <span id="cap-descender" style="display:block;width:200px;font:30px/1 Arial;text-box:trim-both cap alphabetic">gyp</span>`);
+    const issues = clearance();
+    expect(issues.filter(({ element }) => /cap-trimmed/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/cap-descender/), detail: expect.stringMatching(/outside its box/) }),
+    ]));
+  });
+
+  it("measures wrapped code without treating whitespace beyond a line as ink", () => {
+    render(`
+      <pre id="code-width" style="white-space:pre-wrap;overflow-wrap:break-word;font:14px/24px monospace"><code id="wrapped-code" style="display:block">curl -X POST https://api.example.com/v1/projects -H "Authorization: Bearer $TOKEN" -d '{"name":"Field notes","public":false}'</code></pre>`);
+    const pre = host!.querySelector<HTMLElement>("#code-width")!;
+    for (let width = 200; width <= 360; width += 1) {
+      pre.style.width = `${width}px`;
+      expect(clearance().filter(({ element }) => /wrapped-code/.test(element)), `width ${width}`).toEqual([]);
+    }
+  });
+
+  it("recognizes a table's cell borders as the edge of its striped rows without hiding spilled text", () => {
+    render(`
+      <table style="border-collapse:separate;border-spacing:0">
+        <tbody>
+          <tr><td id="table-cell" style="position:relative;border-bottom:1px solid black;padding:8px">First
+            <span id="table-spill" style="position:absolute;top:30px;left:8px;white-space:nowrap">overhang</span>
+          </td></tr>
+          <tr id="table-stripe" style="background:#ddd"><td style="padding:8px">Second</td></tr>
+        </tbody>
+      </table>
+      <table style="border-collapse:separate;border-spacing:0;margin-top:20px">
+        <tbody>
+          <tr><td id="filled-cell" style="border-bottom:1px solid black;padding:8px;background:#aaa">First</td></tr>
+          <tr id="filled-stripe" style="background:#ddd"><td style="padding:8px">Second</td></tr>
+        </tbody>
+      </table>`);
+    const issues = clearance();
+    const surfaces = findLayoutIssues({ clearance: true }).filter(({ rule }) => rule === "clearance");
+    expect(surfaces.filter(({ element }) => /table-cell.*table-stripe|table-stripe.*table-cell/.test(element))).toEqual([]);
+    expect(surfaces).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/filled-cell.*filled-stripe|filled-stripe.*filled-cell/) }),
+    ]));
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/table-spill.*table-stripe|table-stripe.*table-spill/) }),
+    ]));
+  });
+
   it("keeps a slider's indicator joined to its thumb without hiding unrelated overlapping paint", () => {
     render(`
       <div data-ouro-slider-control style="position:relative;width:200px;height:40px">
@@ -351,6 +400,23 @@ describe("Ouro check clearance", () => {
     expect(issues.filter(({ element }) => /(?:grid-line|now-line).*slot-preview/.test(element))).toEqual([]);
     expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/slot-preview.*now-marker|now-marker.*slot-preview/) }),
+    ]));
+  });
+
+  it("recognizes stepped calendar event surfaces without hiding text or unrelated paint over them", () => {
+    render(`
+      <div data-ouro="time-grid" style="position:relative;width:220px;height:80px">
+        <ul style="margin:0;padding:0;list-style:none">
+          <li style="--ouro-time-grid-cover:20px"><button id="stepped-event" data-ouro-event-key="one" style="position:absolute;left:0;top:0;width:80px;height:40px;background:#aaa">First<span id="hidden-event-text" style="position:absolute;left:65px;top:8px;white-space:nowrap">hidden</span></button></li>
+          <li><button id="covering-event" data-ouro-event-key="two" style="position:absolute;left:60px;top:0;width:80px;height:40px;background:#ccc">Second</button></li>
+        </ul>
+        <span id="event-intruder" style="position:absolute;left:70px;top:12px;width:10px;height:10px;background:black"></span>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter(({ element }) => /stepped-event.*covering-event|covering-event.*stepped-event/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/event-intruder.*covering-event|covering-event.*event-intruder/) }),
+      expect.objectContaining({ element: expect.stringMatching(/hidden-event-text.*covering-event|covering-event.*hidden-event-text/) }),
     ]));
   });
 
@@ -760,6 +826,54 @@ describe("Ouro check clearance", () => {
     expect(clearance()).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/time/), detail: expect.stringMatching(/focus ring/) }),
     ]));
+  });
+
+  it.each([
+    ["black", true],
+    ["red", true],
+    ["transparent", false],
+  ])("measures a %s focus outline only when it is painted", (color, painted) => {
+    const page = render(`
+      <style>#color-ring:focus-visible { outline:2px solid ${color}; outline-offset:2px }</style>
+      <div style="position:relative;height:60px">
+        <button id="color-ring" style="position:absolute;left:60px;top:10px;width:100px;height:40px"></button>
+        <div id="color-crossing" style="position:absolute;z-index:2;left:55px;top:15px;width:8px;height:15px;background:gray"></div>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#color-ring"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    page.querySelector<HTMLButtonElement>("#color-ring")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(clearance().some(({ element, detail }) => /color-crossing.*color-ring/.test(element) && /focus ring/.test(detail))).toBe(painted);
+  });
+
+  it("does not report a screen-reader-only control's clipped focus outline", () => {
+    const page = render(`
+      <style>#hidden-input:focus-visible { outline:2px solid blue }</style>
+      <div style="position:relative;height:40px">
+        <input id="hidden-input" class="sr-only" style="position:absolute;left:20px;top:10px;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)">
+        <div id="hidden-backdrop" style="position:absolute;z-index:2;left:16px;top:6px;width:12px;height:12px;background:gray"></div>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#hidden-input"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    page.querySelector<HTMLInputElement>("#hidden-input")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(clearance().filter(({ element, detail }) => /hidden-backdrop.*hidden-input/.test(element) && /focus ring/.test(detail))).toEqual([]);
+  });
+
+  it("measures only the focus outline visible through its clipping ancestor", () => {
+    const page = render(`
+      <style>#clipped-ring:focus-visible { outline:2px solid blue; outline-offset:2px }</style>
+      <div style="position:relative;height:80px">
+        <div style="position:absolute;left:20px;top:0;width:80px;height:60px;overflow:hidden">
+          <button id="clipped-ring" style="position:absolute;left:0;top:10px;width:40px;height:30px"></button>
+        </div>
+        <div id="ring-paint" style="position:absolute;z-index:2;left:16px;top:15px;width:3px;height:10px;background:gray"></div>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#clipped-ring"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    page.querySelector<HTMLButtonElement>("#clipped-ring")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const issues = () => clearance().filter(({ element, detail }) => /ring-paint.*clipped-ring/.test(element) && /focus ring/.test(detail));
+    expect(issues()).toEqual([]);
+    page.querySelector<HTMLElement>("#ring-paint")!.style.left = "62px";
+    expect(issues()).toHaveLength(1);
   });
 
   it.each([
