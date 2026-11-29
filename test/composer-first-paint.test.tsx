@@ -47,7 +47,10 @@ async function hydrate(host: HTMLElement, node: ReactNode) {
 }
 
 describe("Composer's first paint", () => {
-  it("replaces the server's textarea with the rich editor once its module loads, with no input in between", async () => {
+  it.each([{ observerDelayMs: 0 }, { observerDelayMs: 300 }])("replaces the server's textarea with the rich editor once its module loads, with no input in between, when the observer's read is $observerDelayMs ms late", async ({ observerDelayMs }) => {
+    // A busy task queue delays the observer's read of a painted frame; the test must not assume two frames covered it.
+    const post = MessagePort.prototype.postMessage;
+    if (observerDelayMs) vi.spyOn(MessagePort.prototype, "postMessage").mockImplementation(function (this: MessagePort, ...args: unknown[]) { setTimeout(() => (post as (...a: unknown[]) => void).apply(this, args), observerDelayMs); });
     // Warms the browser's own module cache for the editor's chunk, without touching Composer's loadRich() cache, so the
     // cold useEffect below resolves its import on the next microtask: the same fast-network, cache-warm race a returning
     // visitor hits in production, well inside ouro-check's 10-frame observation window.
@@ -55,6 +58,8 @@ describe("Composer's first paint", () => {
     listenForMeasures();
     const host = mount(rich);
     await frames();
+    // The observer reads a painted frame in a later task; hydrate only once it has recorded the server's textarea.
+    await expect.poll(() => [...(window as unknown as { __ouroCheckMeasures: Measures }).__ouroCheckMeasures.painted.keys()].some((element) => element.matches("textarea"))).toBe(true);
     await hydrate(host, rich);
     await expect.poll(() => host.querySelector("[data-ouro-composer-editor][data-lexical-editor]"), { timeout: 10_000 }).not.toBeNull();
     await frames(4);
