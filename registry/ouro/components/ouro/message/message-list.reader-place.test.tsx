@@ -1,8 +1,9 @@
+import { createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
-import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { MessageList, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 const roots: Root[] = [];
@@ -33,9 +34,11 @@ async function open(count = 300, timed = false) {
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
+  const actions = createRef<MessageListActions>();
   const findScroller = () => host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
   let target: number | null = null;
   let endMove: "clamp" | "advance" | null = null;
+  let jumpDuringBand: (() => void) | null = null;
   let shifted = false;
   let shiftedTop = 0;
   let shiftedEnd = 0;
@@ -43,7 +46,9 @@ async function open(count = 300, timed = false) {
     if ((endMove !== null ? node !== null : node === null) && target !== null && !shifted) {
       shifted = true;
       const scroller = findScroller();
-      if (endMove !== null) {
+      if (jumpDuringBand !== null) {
+        jumpDuringBand();
+      } else if (endMove !== null) {
         const end = target + (endMove === "clamp" ? -500 : 500);
         scroller.style.flex = "none";
         scroller.style.height = `${scroller.scrollHeight - end}px`;
@@ -56,7 +61,7 @@ async function open(count = 300, timed = false) {
     }
   };
   const list = (conversation: string) => (
-    <MessageList label="Conversation" conversation={conversation} estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
+    <MessageList label="Conversation" conversation={conversation} actionsRef={actions} estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
       {Array.from({ length: count }, (_, id) => (
         <Message key={`${conversation}-${id}`} id={`m${id}`} ref={ref} role="assistant" name="Ouro" dateTime={timed ? new Date(Date.UTC(2026, 0, 1, id)).toISOString() : undefined} style={{ height: 40, boxSizing: "border-box" }}>
           {`Message ${id}`}
@@ -90,6 +95,14 @@ async function open(count = 300, timed = false) {
       });
       expect(shifted).toBe(true);
       return { top: shiftedTop, end: shiftedEnd };
+    },
+    jumpDuringBandChange(top: number) {
+      target = top;
+      jumpDuringBand = actions.current!.jumpToNewest;
+      shifted = false;
+      flushSync(() => scroller.dispatchEvent(new Event("scroll")));
+      expect(shifted).toBe(true);
+      return shiftedTop;
     },
     switchConversation(top: number) {
       target = top;
@@ -190,6 +203,19 @@ it("does not restore the reader's old place after code scrolls the list", async 
   const chosen = scroller.scrollTop;
   moveDuringBandChange(chosen);
   expect(scroller.scrollTop).toBe(chosen - 500);
+});
+
+it("does not overwrite a list-owned jump during a reader's band change", async () => {
+  const { scroller, jumpDuringBandChange } = await open();
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop -= 4000;
+  const chosen = scroller.scrollTop;
+  const writes = vi.spyOn(scroller, "scrollTop", "set");
+  expect(jumpDuringBandChange(chosen)).toBeGreaterThan(chosen);
+  expect(writes).not.toHaveBeenCalledWith(chosen);
+  await settle(scroller);
+  expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThanOrEqual(1);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 });
 
 it("leaves a band-change move to native scroll anchoring when an app turns it on", async () => {
