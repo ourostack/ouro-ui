@@ -83,8 +83,9 @@ it.each(["light", "dark"] as const)("keeps the nested corners upgrade entry read
   await settle();
   const entry = [...host.querySelectorAll('li > [data-ouro="text"]')].find((item) => item.textContent?.includes("rounded-ouro-inner"));
   expect(entry).toBeDefined();
+  const violations = await scan();
+  expect(violations, describeViolations(violations)).toEqual([]);
   expect(await measureTextContrast(entry!, 4.5)).toEqual({ pass: true });
-  expect(describeViolations(await scan())).toEqual([]);
 }, pageScanTimeout);
 
 describe("home page", () => {
