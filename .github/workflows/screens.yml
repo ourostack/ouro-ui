@@ -65,7 +65,7 @@ defaults:
     shell: bash
 jobs:
   screen-diagnostic:
-    if: ${{ !inputs.mutation && !inputs.test_only && !inputs.switch_only && !inputs.forced_debug && !inputs.snap_debug && !inputs.focused && !inputs.live && !inputs.mobile_pr }}
+    if: ${{ !inputs.mutation && !inputs.test_only && !inputs.switch_only && !inputs.forced_debug && !inputs.snap_debug && !inputs.focused && !inputs.static_only && !inputs.live && !inputs.mobile_pr }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     container:
@@ -119,7 +119,7 @@ jobs:
           path: .tmp/agent-change-probe-logs/
           include-hidden-files: true
   component-tests:
-    if: ${{ !inputs.mutation && !inputs.switch_only && !inputs.forced_debug && !inputs.snap_debug && !inputs.focused && !inputs.live && !inputs.capture_only && !inputs.screen_only && !inputs.mobile_pr }}
+    if: ${{ !inputs.mutation && !inputs.switch_only && !inputs.forced_debug && !inputs.snap_debug && !inputs.focused && !inputs.static_only && !inputs.live && !inputs.capture_only && !inputs.screen_only && !inputs.mobile_pr }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container:
