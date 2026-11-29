@@ -873,7 +873,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const flow = windowed && start === 0;
   const slot = (key: string) => {
     const index = indexes.get(key)!;
-    const gap = index > 0 && (kindOf(key) === "section" ? "pt-2.5" : "pt-(--ouro-gap-min)");
+    const gap = index > 0 && (kindOf(key) === "section" ? "pt-[calc(var(--ouro-gap-min)+var(--spacing)*2)]" : "pt-(--ouro-gap-min)");
     // Stryker disable next-line EqualityOperator: a kept row at index end follows the last flowed row, so flow and its absolute place agree.
     if (flow && index < end) return { className: cn(gap), style: undefined };
     return { className: cn("absolute inset-x-0", gap), style: { top: offsets[index] } };
