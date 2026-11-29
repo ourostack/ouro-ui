@@ -66,9 +66,9 @@ export interface SnapPiPProps {
   /**
    * The corners it may rest in, for a layout that leaves room for the picture in only some of them:
    * `corners={["bottom-right"]}`. A throw lands on the nearest of these, an Option-arrow key moves
-   * only between them, and one corner alone is a supported setup. Without it, any of the four.
+   * only between them, and one corner alone works too. Without it, it may rest in any corner.
    * Use `keepOut` instead to keep a corner clear of something while it stays available.
-   * @default all four corners
+   * @default any corner
    */
   corners?: readonly SnapPiPCorner[] | undefined;
   /**
