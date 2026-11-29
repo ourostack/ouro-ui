@@ -49,13 +49,14 @@ function shortText(text: string): string {
 }
 
 /**
- * The dock: a quiet surface above the Composer, its list scrolling once it is taller than about four messages.
+ * The dock: edged above the Composer, its list scrolling once it is taller than about four messages. It sits on the
+ * page's own background, where Send now's accent text keeps its contrast.
  *
  * @internal
- * @claim "The dock: a quiet surface above the Composer" registry/ouro/components/ouro/queue-dock/queue-dock.test.tsx verify:testExists(registry/ouro/components/ouro/queue-dock/queue-dock.test.tsx::QueueDock > scrolls its list once it is taller than about four messages, and keeps the heading in view)
+ * @claim "The dock: edged above the Composer" registry/ouro/components/ouro/queue-dock/queue-dock.test.tsx verify:testExists(registry/ouro/components/ouro/queue-dock/queue-dock.test.tsx::QueueDock > scrolls its list once it is taller than about four messages, and keeps the heading in view)
  */
 const dockClass =
-  "box-border grid min-w-0 gap-1 rounded-ouro-xl border border-solid border-border bg-muted/50 px-3 py-2 text-base sm:pointer-fine:text-sm " +
+  "box-border grid min-w-0 gap-1 rounded-ouro-xl border border-solid border-border bg-background px-3 py-2 text-base sm:pointer-fine:text-sm " +
   "forced-colors:border-[CanvasText]";
 
 /** @internal */
