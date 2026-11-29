@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { expectAxRendered } from "@/registry/ouro/ax/component";
 import { QueueDock, type QueuedMessage } from "@/registry/ouro/components/ouro/queue-dock/queue-dock";
-import { queueDockAx } from "@/registry/ouro/components/ouro/queue-dock/queue-dock-styles";
+import { queueDockAx, shortText } from "@/registry/ouro/components/ouro/queue-dock/queue-dock-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 
@@ -106,6 +106,13 @@ describe("QueueDock", () => {
     await expect.element(page.getByRole("button", { name: "Remove “Hi there, https://example.com/recipes/a…”" })).toBeVisible();
     // A word that ends exactly at the middle is too early to cut after.
     await expect.element(page.getByRole("button", { name: "Remove “abcdefghijklmnopqrst xxxxxxxxxxxxxxxxxx…”" })).toBeVisible();
+  });
+
+  it("names a button by the message's start on one line, its runs of spaces and line breaks made one space, and every mark that ended the cut word dropped", () => {
+    expect(shortText("Make  it\n\nvegetarian")).toBe("Make it vegetarian");
+    expect(shortText("  Thanks!\t")).toBe("Thanks!");
+    expect(shortText("Before anything else, please wait... afterwards")).toBe("Before anything else, please wait…");
+    expect(shortText("Before anything else, please wait?!, afterwards")).toBe("Before anything else, please wait…");
   });
 
   it("offers Edit and Send now only with their handlers, and renders nothing with no messages", async () => {
