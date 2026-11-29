@@ -386,4 +386,12 @@ jobs:
           cache: ""
       - run: pnpm i --frozen-lockfile
       - run: pnpm site:build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clearance-css
+          path: |
+            site/dist/**/*.css
+            site/dist/index.html
+            site/dist/docs/index.html
+          if-no-files-found: error
       - run: node scripts/size-budget.mjs site/dist
