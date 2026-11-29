@@ -136,7 +136,7 @@ function definitionLines(cli: Cli, cmd: CommandDef, width: number = DEFAULT_WIDT
   return ["Definition", ...wrap(`${cli.name} ${usageOf(cli, cmd)}`, 4, 2, width), ...argLines(cli, cmd, width), ...flagLines(cli, cmd, width)];
 }
 
-/** The tool's own global flags (`--agent`, `--quiet`), one line each: every command takes them, so every command's help says so. */
+/** The tool's own global flags (`--agent`, `--quiet`), a line apiece: the help of a command lists the ones it takes. */
 function sharedFlagLines(cli: Cli, width: number = DEFAULT_WIDTH): string[] {
   const shared = Object.entries(cli.globalFlags).filter(([name]) => !(name in BUILTIN_FLAGS));
   return shared.length ? ["", "Also takes", ...shared.flatMap(([name, spec]) => columns(flagUsage(name, spec), spec.description, width))] : [];
