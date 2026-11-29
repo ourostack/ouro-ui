@@ -68,8 +68,10 @@ try {
     const composer = await message.elementHandle();
     await page.waitForFunction((element) => document.activeElement === element, composer);
     const returned = await message.evaluate((element) => {
-      const style = getComputedStyle(element);
-      const box = element.getBoundingClientRect();
+      const frame = element.closest("[data-ouro-composer-frame]");
+      if (!frame) throw new Error("The focused composer has no frame");
+      const style = getComputedStyle(frame);
+      const box = frame.getBoundingClientRect();
       return {
         focused: document.activeElement === element,
         focusVisible: element.matches(":focus-visible"),
