@@ -440,8 +440,11 @@ it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keep
   await settle(scroller);
   scroller.scrollTop -= 1200;
   scroller.dispatchEvent(new Event("scroll"));
-  await settle(scroller);
+  // A far scroll draws the view first and the rows above it a frame and a task later, which a loaded runner can hold past
+  // settle's frames: wait for the first drawn row to leave the view.
   const viewTop = scroller.getBoundingClientRect().top;
+  await expect.poll(() => scroller.querySelector('[data-ouro="message"]')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(viewTop);
+  await settle(scroller);
   const drawn = [...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')];
   const first = drawn[0]!;
   expect(first.getBoundingClientRect().bottom).toBeLessThanOrEqual(viewTop);
