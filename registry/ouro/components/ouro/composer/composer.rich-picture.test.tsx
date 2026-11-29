@@ -99,4 +99,28 @@ describe("Composer pictures", () => {
     await expect.poll(() => editor.querySelector("[data-ouro-picture] img")).not.toBeNull();
     await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^!\[\]\(blob:.+\)$/);
   });
+  it("puts a dropped image where it lands, and takes a drag over only when it carries an image", async () => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" defaultValue="hello world" onSend={() => {}} onValueChange={onChange} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    const over = (type: string) => {
+      const data = new DataTransfer();
+      data.items.add(new File(["x"], "f", { type }));
+      const event = new DragEvent("dragover", { dataTransfer: data, bubbles: true, cancelable: true });
+      editor.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(over("image/png")).toBe(true);
+    expect(over("text/plain")).toBe(false);
+    await expect.poll(() => editor.textContent).toContain("hello world");
+    const text = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT).nextNode()!;
+    const range = document.createRange();
+    range.setStart(text, 6);
+    range.setEnd(text, 6);
+    const box = range.getBoundingClientRect();
+    const data = new DataTransfer();
+    data.items.add(png());
+    await act(async () => void editor.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: box.left, clientY: box.top + box.height / 2 })));
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^hello !\[\]\(blob:.+\)world$/);
+  });
 });
