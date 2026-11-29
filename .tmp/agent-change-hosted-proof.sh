@@ -17,4 +17,5 @@ node .tmp/agent-change-record.mjs
 node .tmp/agent-change-motion.mjs
 node .tmp/agent-change-reduced.mjs
 node .tmp/agent-change-short-viewport.mjs
+node .tmp/agent-change-keyboard.mjs
 node .tmp/agent-change-cross-renderer.mjs
