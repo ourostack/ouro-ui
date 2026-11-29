@@ -76,3 +76,8 @@ test("design-pages: the shards follow the pages, never more than a full run's, a
   assert.deepEqual([0, 1, 4, 5, 9, 1000].map(shardsFor), [1, 1, 1, 2, 3, 36]);
   assert.deepEqual(outputsFor("", 3), ["pages=", "shards=3", "matrix=[1,2,3]"]);
 });
+
+test("design-pages: a glob literal holding /* does not hide the imports after it", () => {
+  const root = site({ "site/src/shell.tsx": 'import.meta.glob("./demos/*.tsx");\nimport "./late.tsx";\n/* a comment */', "site/src/late.tsx": 'import "@/registry/ouro/components/ouro/twin/twin";', "site/src/demos/x.tsx": "" });
+  assert.equal(designPages(["registry/ouro/components/ouro/twin/twin.tsx"], root).all, true);
+});

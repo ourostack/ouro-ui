@@ -3121,7 +3121,7 @@ test("the plan names the design shards' pages and count: every page in a full ru
   assert.match(jobs.plan, /^ {6}design_shards: \$\{\{ steps\.design-pages\.outputs\.shards \}\}$/m);
   assert.match(jobs.plan, /^ {6}design_matrix: \$\{\{ steps\.design-pages\.outputs\.matrix \}\}$/m);
   const decide = stepScript(jobs.plan, "Which pages can the change reach?");
-  assert.match(decide, /elif \[ "\$EVENT" = merge_group \]; then\n +node scripts\/design-pages\.mjs --full 36\n *else\n +node scripts\/design-pages\.mjs --full 6/);
+  assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 36\n *else\n +node scripts\/design-pages\.mjs --full 6/);
   assert.match(decide, /git diff --name-only HEAD\^1 HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 36/);
   assert.match(decide, /node scripts\/design-pages\.mjs HEAD\^1 HEAD \|\| node scripts\/design-pages\.mjs --full 36/);
 });

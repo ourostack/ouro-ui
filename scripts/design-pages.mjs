@@ -54,7 +54,7 @@ export function closure(root, roots, skip = () => false) {
     if (seen.has(file)) continue;
     seen.add(file);
     if (!CODE.test(file)) continue;
-    const source = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/.*$/gm, "$1");
+    const source = readFileSync(file, "utf8").replace(/(^|\s)\/\*[\s\S]*?\*\//g, "$1").replace(/(^|\s)\/\/.*$/gm, "$1");
     if (COMPUTED_IMPORT.test(source)) throw new Error(`${relative(root, file)} imports a module by a computed name`);
     for (const match of source.matchAll(IMPORT)) {
       const target = resolveImport(root, file, match[1] ?? match[2] ?? match[3]);

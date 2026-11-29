@@ -367,7 +367,7 @@ jobs:
             else
               node scripts/design-pages.mjs HEAD^1 HEAD || node scripts/design-pages.mjs --full 36
             fi
-          elif [ "$EVENT" = merge_group ]; then
+          elif [ "$EVENT" = merge_group ] || [ "$EVENT" = pull_request ]; then
             node scripts/design-pages.mjs --full 36
           else
             node scripts/design-pages.mjs --full 6
