@@ -1,5 +1,5 @@
 import { expect, test } from "../ouro-fixtures";
-import { openStory } from "./story";
+import { openStory, pressTab } from "./story";
 
 test("an agent's setting change stays in place after Dismiss", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -31,4 +31,22 @@ test("undoing an agent's setting change shows the restored setting in the pane",
   await expect(page.getByRole("region", { name: "Agent settings" })).toHaveCount(0);
   await expect(page.getByText("Task alerts are off.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+});
+
+test("keyboard dismissal leaves visible focus on the changed setting", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openStory(page, "feedback-agentchange--changed");
+  const setting = page.getByRole("switch", { name: "Task alerts" });
+  await expect(setting).toBeChecked();
+  await page.getByRole("button", { name: "Close" }).focus();
+  await pressTab(page);
+  await expect(page.getByRole("button", { name: "Undo" })).toBeFocused();
+  await pressTab(page);
+  const dismiss = page.getByRole("button", { name: "Dismiss" });
+  await expect(dismiss).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(dismiss).toHaveCount(0);
+  await expect(setting).toBeFocused();
+  await expect(setting).toHaveCSS("outline-style", "solid");
+  await expect(setting).toHaveCSS("outline-width", "2px");
 });
