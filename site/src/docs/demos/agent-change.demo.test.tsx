@@ -68,6 +68,7 @@ it("finishes an agent-opened review on Dismiss without undoing the setting", asy
 
   const message = await sendRequest();
   await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
+  expect([...host.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Close")).toBe(false);
   await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
   expect(host.querySelector('[aria-label="Agent settings"]')).toBeNull();
   expect(host.textContent).toContain("Task alerts are on.");
@@ -224,7 +225,6 @@ it("keeps the request, pane controls, and changed row visible in a short viewpor
   for (const element of [
     message.element(),
     page.getByRole("heading", { name: "Agent settings" }).element(),
-    page.getByRole("button", { name: "Close pane" }).element(),
     dismiss.element(),
     setting.element(),
   ]) {
@@ -288,6 +288,7 @@ it("keeps the pane open when a person changes the shown setting", async () => {
 
   await sendRequest("Turn task alerts on");
   await expect.element(setting).toBeChecked();
+  await expect.element(page.getByRole("button", { name: "Close" })).toBeVisible();
   await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
   expect(host.querySelector('[aria-label="Agent settings"]')).not.toBeNull();
   await expect.element(setting).toBeChecked();
@@ -309,5 +310,6 @@ it("keeps the restored setting in the pane after Undo", async () => {
   expect(host.querySelector('[aria-label="Agent settings"]')).not.toBeNull();
   expect(host.querySelector('[data-ouro-part="dismiss"]')).toBeNull();
   expect(host.textContent).toContain("Undid: task alerts are off.");
+  await expect.element(page.getByRole("button", { name: "Close" })).toBeVisible();
   await expect.poll(() => document.activeElement?.getAttribute("role")).toBe("switch");
 });
