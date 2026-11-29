@@ -1028,6 +1028,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   const judgeStates = async (page: Page, target: Target, width: number, height: number, theme: string, atRest: ReadonlySet<string>, opening?: string) => {
     let found = 0;
+    const profiling = process.env.OURO_CHECK_PROFILE === "site";
+    let visits = 0;
     const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     const restore = async (keepScroll = false) => {
       if (await page.evaluate(restoreState, keepScroll)) await frame();
@@ -1038,6 +1040,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       targets: () => page.evaluate(markStateTargets),
       available: (ref) => page.evaluate(stateTargetAvailable, ref),
       prepare: async (control, state, visibleOnly) => {
+        visits++;
+        if (profiling && visits % 20 === 1) process.stderr.write(`SITE_STATE ${JSON.stringify({ page: target.page, opening, visits, state, element: control.element })}\n`);
         await page.evaluate(rememberState);
         const request = visibleOnly ? { ref: control.ref, visibleOnly: true as const } : control.ref;
         if (state !== "focus") {
@@ -1067,6 +1071,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       park: () => page.mouse.move(-1, -1),
       restore,
       inspect: async (control, state, context, relative, _fast, judge, _discoverBefore, observePaint) => {
+        const started = profiling ? performance.now() : 0;
         await frame();
         const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
         const request = { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover", discoverOnly };
@@ -1112,6 +1117,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const decisions = decisionsFor(config, target.page, width);
         if (decisions.length) current.push(...await page.evaluate(findDecisionIssues, decisions));
         if (changes.added || changes.attributes || changes.stylesheets) current.push(...await page.evaluate(findOffThemeIssues, { maxIssues: 100000 }));
+        if (profiling && (visits % 20 === 1 || performance.now() - started > 3000)) process.stderr.write(`SITE_INSPECT ${JSON.stringify({ visits, state, context, ms: Math.round(performance.now() - started), changes, count: current.length })}\n`);
         if (!current.length) return changes;
         try {
           const candidates = current.filter((issue) => !atRest.has(signature(issue)));

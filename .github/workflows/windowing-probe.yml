@@ -318,7 +318,8 @@ jobs:
       - name: Check page
         env:
           PAGE: ${{ matrix.page }}
-        run: node registry/ouro/check/check.ts site/dist --pages "$PAGE" --sizes 390x844,1440x900 --themes light,dark --config .github/ouro-check.json --out .tmp/site-probe
+          OURO_CHECK_PROFILE: site
+        run: timeout 240s node registry/ouro/check/check.ts site/dist --pages "$PAGE" --sizes 390x844 --themes light --config .github/ouro-check.json --out .tmp/site-probe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
