@@ -69,6 +69,7 @@ Would give "Book the room" to Ana; the team will see it.
 $ tasks assign t1 Ana --why "Jo asked"
 Gave "Book the room" to Ana.
 Checked: read the task back.
+Seen by: the team.
 Receipt: a-t1
 ```
 
