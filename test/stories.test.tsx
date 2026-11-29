@@ -250,7 +250,8 @@ describe("stories pass Ouro check's rules", () => {
             });
           }
         };
-        await record("closed");
+        const samples = id === "Button/Glass" && width === 1280 && scheme === "dark" ? 15 : 1;
+        for (let sample = 0; sample < samples; sample++) await record("closed");
         await visitStoryOverlays(id, host, async (phase) => record(phase));
       } finally {
         try {
