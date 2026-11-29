@@ -12,6 +12,7 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
       const context = await browser.newContext({
         viewport: { width: 390, height: 844 },
         deviceScaleFactor: 2,
+        reducedMotion: "reduce",
       });
       try {
         const page = await context.newPage();
@@ -20,6 +21,8 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
           document.documentElement.classList.toggle("dark", dark);
           await document.fonts.ready;
         }, theme === "dark");
+        const setting = page.getByRole("switch", { name: "Task alerts" });
+        await setting.and(page.locator('[aria-checked="true"]')).waitFor();
         const highlight = page.locator('[data-ouro-part="highlight"]');
         await highlight.waitFor();
         await highlight.evaluate(async (element) => {
@@ -29,6 +32,7 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
           element.setAttribute("data-highlighted", "");
           await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         });
+        assert.equal(await setting.getAttribute("aria-checked"), "true");
         const row = highlight.locator("..");
         const shape = await highlight.evaluate((element) => {
           const style = getComputedStyle(element);
