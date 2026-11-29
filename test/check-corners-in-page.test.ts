@@ -115,6 +115,28 @@ it("distinguishes a clipped table row fill from an exposed painted corner", () =
   expect(findCornerIssues().map((issue) => issue.element)).toContain("tr in div");
 });
 
+it.each([
+  "0 0 0 1.4px transparent",
+  "0 0 0 0 #123",
+  "0 0 0 1.4px transparent, 0 0 0 0 #123",
+])("ignores an unpainted shadow envelope around a clipped fill: %s", (shadow) => {
+  const root = render(`<div id="envelope" style="position:relative;width:32px;height:32px;border-radius:8px;box-shadow:${shadow}">
+    <div id="clip" style="position:absolute;inset:0;overflow:hidden;background:#789;border-radius:14px;corner-shape:squircle">
+      <div id="fill" style="position:absolute;inset:0;background:#456"></div>
+    </div>
+  </div>`);
+  expect(findCornerIssues()).toEqual([]);
+  root.querySelector<HTMLElement>("#envelope")!.style.boxShadow = `${shadow}, 0 0 0 2px #123`;
+  expect(findCornerIssues().map((issue) => issue.element)).toContain("div#clip in div#envelope");
+});
+
+it("keeps a nonpainting child shadow inside its clipping surface", () => {
+  const root = render('<div id="outer" style="position:relative;width:160px;height:120px;overflow:hidden;background:#345;border-radius:24px;corner-shape:squircle"><div id="fill" style="position:absolute;inset:0;background:linear-gradient(#789,#789);box-shadow:0 0 0 2px transparent"></div></div>');
+  expect(findCornerIssues()).toEqual([]);
+  root.querySelector<HTMLElement>("#outer")!.style.overflow = "visible";
+  expect(findCornerIssues().map((issue) => issue.element)).toContain("div#fill in div#outer");
+});
+
 it("judges a one-sided border only at its adjacent corners", () => {
   const root = render('<div id="outer" style="position:relative;width:160px;height:120px;background:#eef4fa;border-radius:24px;corner-shape:squircle"><div id="inner" style="position:absolute;inset:4px;border-radius:8px;corner-shape:squircle"></div></div>');
   const inner = root.querySelector<HTMLElement>("#inner")!;
