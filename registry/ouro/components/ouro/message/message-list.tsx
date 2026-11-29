@@ -3023,9 +3023,17 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // them, not a new one. The newest of them is the last heard, and what comes after it is drawn until it is.
     let keysHeard = new Set(viewRef.current.keys);
     // Stryker disable next-line LogicalOperator: the check the list's first drawing runs, before any message arrives, sets the same.
-    setHeard(viewRef.current.keys.at(-1) ?? null);
+    let lastHeard = viewRef.current.keys.at(-1) ?? null;
+    setHeard(lastHeard);
     // A reply that streams out of view stays drawn until it is heard, though it stops streaming.
-    const publish = () => setWaitingKeys([...waiting].map(slotKeyOf).join("\n"));
+    let published = waitingKeys;
+    const publish = () => {
+      const next = [...waiting].map(slotKeyOf).join("\n");
+      if (next !== published) {
+        published = next;
+        setWaitingKeys(next);
+      }
+    };
     const redrawn = (message: Element) => viewRef.current.windowed && keysHeard.has(slotKeyOf(message));
     // Marks a message that just arrived, so its bubble grows in (Message's styles read the mark). The mark comes off two
     // frames after the arrival ends, not in its animationend: taking it off there drops the finished animation at once,
@@ -3086,7 +3094,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
       known = now;
       texts = new Map(now.map((message) => [message, textOf(message)]));
       keysHeard = new Set(viewRef.current.keys);
-      setHeard(viewRef.current.keys.at(-1) ?? null);
+      const newest = viewRef.current.keys.at(-1) ?? null;
+      if (newest !== lastHeard) {
+        lastHeard = newest;
+        setHeard(newest);
+      }
       if (content.closest("[hidden]")) {
         waiting = new Set(now.filter(busy));
         return;
@@ -3117,6 +3129,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     });
     observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-busy"] });
     return () => observer.disconnect();
+    // The effect tracks the last waiting keys it published without subscribing again on every change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // The keyboard: the messages are one Tab stop (a roving tabindex). The current message is in the
@@ -3132,6 +3146,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     const scroller = scrollerRef.current!;
     const content = contentRef.current!;
     const doc = scroller.ownerDocument;
+    let lastHasItems: boolean | undefined;
     let current: HTMLElement | null = null;
     // The message focus was last in, and its place among the messages.
     let last: HTMLElement | null = null;
@@ -3306,7 +3321,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (!current?.isConnected) place(list);
       // A switch has its messages in (an empty commit is not one: "does not switch on an empty commit"), so there is a Tab stop.
       if (refocus) focusOn(current!);
-      setHasItems(list.length > 0);
+      const hasMessages = list.length > 0;
+      if (hasMessages !== lastHasItems) {
+        lastHasItems = hasMessages;
+        setHasItems(hasMessages);
+      }
     };
 
     const focusIn = (event: FocusEvent) => {

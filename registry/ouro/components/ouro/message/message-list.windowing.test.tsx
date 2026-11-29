@@ -2408,6 +2408,54 @@ describe("MessageList windowing", () => {
     expect(older()).toBeGreaterThan(OLDER_CHUNK);
   });
 
+  it("does not commit unchanged observer state after an older-row chunk", async () => {
+    let commits = 0;
+    const list = (from: number, count: number) => (
+      <Profiler id="list" onRender={() => void commits++}>
+        <ShortRows ids={span(from, count)} />
+      </Profiler>
+    );
+    const { root, scroller } = await render(list(0, 200));
+    await scrollTo(scroller, 0);
+    const older = () => ids(scroller).filter((id) => id < 0).length;
+    const frames = holdFrames();
+    await landInATask(() => flushSync(() => root.render(list(-200, 400))), () => {});
+    await act(async () => {});
+    // Isolate observer updates from the browser's scroll event after the list keeps its place.
+    const stopScroll = (event: Event) => event.stopImmediatePropagation();
+    scroller.addEventListener("scroll", stopScroll, true);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const before = older();
+      commits = 0;
+      await act(async () => {
+        frames.step();
+        vi.runOnlyPendingTimers();
+      });
+      expect(older()).toBeGreaterThan(before);
+      expect(commits).toBe(1);
+    } finally {
+      vi.useRealTimers();
+      frames.release();
+      scroller.removeEventListener("scroll", stopScroll, true);
+    }
+  });
+
+  it("restores the scrollable list's Tab stop as messages come and go", async () => {
+    const list = (message: boolean) => (
+      <MessageList label="Conversation" style={{ height: 100, width: 360 }}>
+        <p key="start" style={{ height: 300 }}>The start of the conversation</p>
+        {message && <Message key="message" role="assistant" name="Ouro">A reply</Message>}
+      </MessageList>
+    );
+    const { scroller, rerender } = await render(list(false));
+    await expect.poll(() => scroller.getAttribute("tabindex")).toBe("0");
+    await rerender(list(true));
+    expect(scroller.getAttribute("tabindex")).toBeNull();
+    await rerender(list(false));
+    await expect.poll(() => scroller.getAttribute("tabindex")).toBe("0");
+  });
+
   it("commits at most twice a frame as a page of older messages draws in after it lands", async () => {
     let commits = 0;
     const list = (from: number, count: number) => (
@@ -4034,6 +4082,8 @@ describe("MessageList windowing", () => {
     expect(added.has("m319")).toBe(false);
     expect(added.has("m321")).toBe(true);
     expect(added.has("m359")).toBe(true);
+    expect(document.getElementById("m321")).toBeNull();
+    expect(document.getElementById("m359")).not.toBeNull();
   });
 
   it("reveals a message in a list that does not spring", async () => {
