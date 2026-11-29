@@ -504,6 +504,34 @@ describe("AgentChange", () => {
     expect(callbacks).toHaveLength(1);
   });
 
+  it("does not reuse a focus scroll if an outside listener stops the return focus event", async () => {
+    const view = await render(<Pane change={receipt} />);
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const beforeReceipt = document.createElement("button");
+    view.host.prepend(beforeReceipt);
+    await act(() => beforeReceipt.focus());
+    const callbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callbacks.push(callback);
+      return callbacks.length;
+    });
+    await pressTab();
+    const dismiss = page.getByRole("button", { name: "Dismiss" });
+    await expect.element(dismiss).toHaveFocus();
+    await act(() => beforeReceipt.focus());
+    const stopFocus = (event: FocusEvent) => event.stopPropagation();
+    document.addEventListener("focusin", stopFocus, { capture: true, once: true });
+    try {
+      await act(() => view.host.querySelector<HTMLButtonElement>('[data-ouro-part="dismiss"]')!.focus());
+    } finally {
+      document.removeEventListener("focusin", stopFocus, true);
+    }
+    await expect.element(dismiss).toHaveFocus();
+    callbacks[0]!(performance.now());
+    expect(callbacks).toHaveLength(1);
+  });
+
   it("does not scroll a receipt removed before its focus frame", async () => {
     const view = await render(<Pane change={receipt} />);
     await act(() => observers[0]!.reveal());
