@@ -110,7 +110,7 @@ export function Journey() {
         <section ref={pane} aria-label="Agent settings" className="grid gap-4 overflow-hidden rounded-ouro-xl border border-border bg-background px-4 pt-4">
           <div className="flex items-center justify-between gap-3">
             <Heading level={2}>Agent settings</Heading>
-            <Button variant="plain" size="sm" onClick={close}>Close pane</Button>
+            {(!agentOpened || change === null) && <Button variant="plain" size="sm" onClick={close}>Close</Button>}
           </div>
           <div data-testid="settings-scroll" className="max-h-[min(12rem,calc(100dvh-20rem))] min-h-32 snap-y snap-mandatory scroll-pt-0 overflow-y-auto border-t border-border pt-2 pb-5 [scrollbar-width:thin] pointer-coarse:[scrollbar-width:none]">
             <div className="grid gap-2">

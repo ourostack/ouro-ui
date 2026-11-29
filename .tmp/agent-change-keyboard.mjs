@@ -54,8 +54,7 @@ try {
     await pane.getByText("Task alerts: off to on").waitFor();
     assert.equal(await message.evaluate((element) => document.activeElement === element), true);
     await pressTab(page);
-    const close = pane.getByRole("button", { name: "Close pane" });
-    assert.equal(await close.evaluate((element) => document.activeElement === element), true);
+    assert.equal(await pane.getByRole("button", { name: "Close", exact: true }).count(), 0);
     const dismiss = pane.getByRole("button", { name: "Dismiss" });
     for (let count = 0; count < 10 && !(await dismiss.evaluate((element) => document.activeElement === element)); count++) {
       await pressTab(page);
@@ -89,7 +88,7 @@ try {
     await page.screenshot({ path: `${output}/journey-keyboard-${theme}-returned.png` });
 
     await page.evaluate(() => window.agentChangeProof.reopen());
-    await pane.getByRole("button", { name: "Close pane" }).waitFor();
+    await pane.getByRole("button", { name: "Close", exact: true }).waitFor();
     await message.fill("Turn task alerts off");
     await message.press("Enter");
     await setting.and(page.locator('[aria-checked="false"]')).waitFor();

@@ -88,7 +88,7 @@ try {
       await page.waitForFunction((element) => document.activeElement === element, restored);
       await settle(demo);
       await docsPane.screenshot({ path: `${out}/docs-${label}-${theme}-undone.png` });
-      await demo.getByRole("button", { name: "Close pane" }).click();
+      await demo.getByRole("button", { name: "Close", exact: true }).click();
       await demo.getByText("Task alerts are on.").waitFor();
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-closed.png` });
       await page.reload({ waitUntil: "networkidle" });
@@ -195,7 +195,7 @@ try {
       await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
       assert.equal(await page.locator('[data-ouro-part="dismiss"]').count(), 0);
       await page.getByText("Task alerts are on.").waitFor();
-      await pane.getByRole("button", { name: "Close pane" }).waitFor();
+      await pane.getByRole("button", { name: "Close", exact: true }).waitFor();
       await setting.scrollIntoViewIfNeeded();
       await settle(pane);
       const clippedAfterReopen = await pane.evaluate((root) => {

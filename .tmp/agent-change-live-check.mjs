@@ -54,7 +54,7 @@ try {
     await page.waitForFunction((element) => element === document.activeElement, restoredControl);
     await demo.getByText("Undid: task alerts are on.").waitFor();
     await pane.screenshot({ path: `${output}/${name}-undone.png` });
-    await demo.getByRole("button", { name: "Close pane" }).click();
+    await demo.getByRole("button", { name: "Close", exact: true }).click();
     await demo.getByText("Task alerts are on.").waitFor();
     await page.waitForFunction((element) => element === document.activeElement, composer);
     console.log(`${name}: page accepted on and off requests, Dismiss returned to the conversation and preserved the change, Undo reversed it, and Close returned focus`);
