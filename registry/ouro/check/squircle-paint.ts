@@ -587,13 +587,44 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             const computed = getComputedStyle(source, pseudo);
             return (computed.backdropFilter && computed.backdropFilter !== "none") || (computed.filter && computed.filter !== "none");
           }));
+          const sameCorners = async (first: string, second: string) => {
+            const [a, b] = await Promise.all([pixels(first), pixels(second)]);
+            if (a.width !== b.width || a.height !== b.height) throw new Error("squircle-paint screenshots changed size during measurement");
+            const scaleX = a.width / clip.width;
+            const scaleY = a.height / clip.height;
+            for (const fragment of fragments) {
+              for (const [index, corner] of fragment.corners.entries()) {
+                if (!corner.squircle) continue;
+                const left = index === 0 || index === 3;
+                const top = index < 2;
+                const centerX = left ? fragment.rect.left + corner.x * fragment.rect.width / fragment.width : fragment.rect.right - corner.x * fragment.rect.width / fragment.width;
+                const centerY = top ? fragment.rect.top + corner.y * fragment.rect.height / fragment.height : fragment.rect.bottom - corner.y * fragment.rect.height / fragment.height;
+                const guardX = Math.ceil(scaleX * 0.75) + 1;
+                const guardY = Math.ceil(scaleY * 0.75) + 1;
+                const x = (centerX - clip.x) * scaleX;
+                const y = (centerY - clip.y) * scaleY;
+                const startX = left ? 0 : Math.max(0, Math.floor(x) - guardX);
+                const endX = left ? Math.min(a.width, Math.ceil(x) + guardX) : a.width;
+                const startY = top ? 0 : Math.max(0, Math.floor(y) - guardY);
+                const endY = top ? Math.min(a.height, Math.ceil(y) + guardY) : a.height;
+                for (let py = startY; py < endY; py++) {
+                  for (let px = startX; px < endX; px++) {
+                    const offset = (py * a.width + px) * 4;
+                    if (a.data[offset] !== b.data[offset] || a.data[offset + 1] !== b.data[offset + 1] ||
+                      a.data[offset + 2] !== b.data[offset + 2] || a.data[offset + 3] !== b.data[offset + 3]) return false;
+                  }
+                }
+              }
+            }
+            return true;
+          };
           const captureFrame = async () => {
             if (!composited) return capture(clip);
             let previous = await capture(clip);
             for (let frame = 0; frame < 4; frame++) {
               await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
               const current = await capture(clip);
-              if (current === previous) return current;
+              if (current === previous || await sameCorners(previous, current)) return current;
               previous = current;
             }
             throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
