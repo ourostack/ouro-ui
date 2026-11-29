@@ -173,6 +173,12 @@ describe("announce", () => {
     vi.advanceTimersByTime(AFTER_ACTION_MS);
     expect([...regions()].map((item) => item.textContent)).toEqual([""]);
     expect(written).not.toHaveBeenCalled();
+
+    const cancelDelayed = announceIndependent("Setting changed", { delayMs: AFTER_ACTION_MS, onWrite: written });
+    cancelDelayed!();
+    vi.advanceTimersByTime(AFTER_ACTION_MS);
+    expect([...regions()].map((item) => item.textContent)).toEqual([""]);
+    expect(written).not.toHaveBeenCalled();
   });
 
   it("can cancel a pending message without cancelling a later caller's message", () => {
