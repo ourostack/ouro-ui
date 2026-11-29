@@ -532,6 +532,7 @@ Components:
 `porthole`,
 `preview-bar`,
 `progress`,
+`queue-dock`,
 `radio-group`,
 `reaction-bar`,
 `read-receipt`,
@@ -952,6 +953,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **MessageList** — A conversation: `Message`s in a scrolling, labeled region that opens at the newest one. [Docs](docs/MessageList.md)
 - **PermissionPrompt** — An agent asking the person's permission before it acts: what it wants to do, exactly what it would run, why, and how risky it is, with Allow once and Deny. [Docs](docs/PermissionPrompt.md)
 - **PlanApproval** — An agent's plan, waiting for the person before the agent starts on it: Approve, or Request changes, which opens a field to say what should change. [Docs](docs/PlanApproval.md)
+- **QueueDock** — The messages a person typed while their agent was busy, waiting above the Composer to go next, in order. [Docs](docs/QueueDock.md)
 - **ReactionBar** — A message's reactions: each one's emoji and how many chose it, with the person's own pressed and tinted, and quick reactions to add with a single press. [Docs](docs/ReactionBar.md)
 - **readFailure** — Whether a failed read's HTTP status is the service's (`"failed"`: no answer, signed out, throttled, timed out or failing, so every read waits) or this person's (`"missing"`: the service refused them alone, so they are kept as missing and no one waits). [Docs](docs/readFailure.md)
 - **ReadReceipt** — Who has seen a message, as small faces under it: the first three readers, overlapping, then "+N" for the rest. [Docs](docs/ReadReceipt.md)

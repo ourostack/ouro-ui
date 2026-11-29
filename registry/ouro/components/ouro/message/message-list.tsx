@@ -2454,34 +2454,56 @@ export function MessageList(props: MessageListProps): JSX.Element {
     });
   };
   // The keys of children that came into a window already drawn and wait to draw out of view, a chunk a frame (see the band):
-  // how many of them the window draws now, OLDER_CHUNK in the frame it draws them in, else none, and that frame's request.
+  // how many of them the window draws now, OLDER_CHUNK in the task it draws them in, else none, and the pending frame and task.
   const arriving = useRef(new Set<string>());
   // Keys once found out of view this page's task, which the next sync in the same task, drawing rows measured shorter than
   // estimated, must not find in view again: a key found once stays waiting for its frame, so the task commits once, not a
   // growing band each time rows already drawn correct the overscan's reach (ourostack/ouro-ui#3753).
   const everOut = useRef(new Set<string>());
   const budget = useRef(0);
-  const dripping = useRef(0);
+  type Drip = { frame: number; timer?: ReturnType<typeof setTimeout>; after: number; waiting?: boolean };
+  const dripping = useRef<Drip | null>(null);
   // The band the last sync set, until React draws it. A frame that syncs before then reads the DOM without that band's rows,
   // so it would spend another chunk on rows it takes for ordinary ones: it waits for the commit instead.
   const setting = useRef<string | null>(null);
   useLayoutEffect(() => {
-    // Stryker disable next-line ConditionalExpression: a commit of another band also draws the rows the sync stopped waiting for, since a band computed after the sync keeps them, so clearing there draws the same frames.
-    if (band?.id === setting.current) setting.current = null;
+    if (band?.id === setting.current) {
+      setting.current = null;
+      // The window sync later in this commit asks for another frame if rows still wait.
+      if (dripping.current?.waiting) dripping.current = null;
+    }
   }, [band]);
   const drip = () => {
-    // One request a frame: a second would spend a second chunk on rows the first has not committed yet.
-    if (dripping.current !== 0) return;
-    dripping.current = requestAnimationFrame(() => {
-      dripping.current = 0;
-      // The band the last sync set is not drawn yet, and a frame that syncs now would read the DOM without its rows. The commit
-      // that draws it runs the sync that asks for the next frame while rows still wait, so this frame waits.
-      if (setting.current !== null) return;
-      budget.current = OLDER_CHUNK;
-      // Stryker disable next-line BooleanLiteral: measuring here finds the heights the commit before it measured, and changes nothing.
-      windowSync.current!(true);
-      budget.current = 0;
-    });
+    // Keep one request through its frame, task and commit, so a second cannot spend the same chunk.
+    if (dripping.current !== null) return;
+    const pending: Drip = { frame: 0, after: performance.now() };
+    dripping.current = pending;
+    const frame = (time: number) => {
+      // If the previous band has not committed in this frame, its commit will ask for a new frame.
+      if (setting.current !== null) {
+        dripping.current = null;
+        return;
+      }
+      // A late frame callback can have started before the preceding commit.
+      if (time <= pending.after) {
+        pending.frame = requestAnimationFrame(frame);
+        return;
+      }
+      pending.timer = setTimeout(() => {
+        // Another sync may have set a band between this frame and task.
+        if (setting.current !== null) {
+          dripping.current = null;
+          return;
+        }
+        pending.waiting = true;
+        budget.current = OLDER_CHUNK;
+        // Stryker disable next-line BooleanLiteral: measuring here finds the heights the commit before it measured, and changes nothing.
+        windowSync.current!(true);
+        budget.current = 0;
+        if (setting.current === null) dripping.current = null;
+      });
+    };
+    pending.frame = requestAnimationFrame(frame);
   };
   // The reader's own scrolling: when they last gave input, whether a scroll of theirs is going on, and whether they hold the
   // scrollbar. A scroll made by code (find in page, a screen reader, a test tool, the app) is none of these.
@@ -2851,8 +2873,15 @@ export function MessageList(props: MessageListProps): JSX.Element {
       windowSync.current!(false);
     });
     slotWatch.current = slots;
-    // Stryker disable next-line all: once the list is gone, nothing reads what these would change; disconnecting frees memory only.
-    return () => (resized.disconnect(), slots.disconnect(), slotWatch.current === slots && (slotWatch.current = null), scroller.removeEventListener("scroll", onScroll), scroller.removeEventListener("scrollend", onScrollEnd), reading.forEach((type) => scroller.removeEventListener(type, byReader)), scroller.removeEventListener("pointerdown", press), doc.removeEventListener("pointerup", release, true), doc.removeEventListener("pointercancel", release, true), cancelAnimationFrame(widening.current?.frame ?? 0), clearTimeout(widening.current?.timer), cancelAnimationFrame(dripping.current));
+    return () => {
+      // Stryker disable next-line all: once the list is gone, nothing reads what these would change; disconnecting frees memory only.
+      void (resized.disconnect(), slots.disconnect(), slotWatch.current === slots && (slotWatch.current = null), scroller.removeEventListener("scroll", onScroll), scroller.removeEventListener("scrollend", onScrollEnd), reading.forEach((type) => scroller.removeEventListener(type, byReader)), scroller.removeEventListener("pointerdown", press), doc.removeEventListener("pointerup", release, true), doc.removeEventListener("pointercancel", release, true), cancelAnimationFrame(widening.current?.frame ?? 0), clearTimeout(widening.current?.timer));
+      const pending = dripping.current;
+      if (pending !== null) {
+        cancelAnimationFrame(pending.frame);
+        clearTimeout(pending.timer);
+      }
+    };
   },
   // Stryker disable next-line ArrayDeclaration: any list that never changes runs it once, as this one does.
   []);

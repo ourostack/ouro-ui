@@ -179,10 +179,14 @@ function initialFiles(manifest: Record<string, BuildEntry>, kind: "voyage" | "do
  * The voyage's set again for the phone menu's open (#3628): 303,774 bytes, 124 over main's 303,650 in this pull request's
  * e2e run, for the first-callback height in Crossfade and for mounting the pane it is not showing after the first paint,
  * which together keep the open inside its 100 ms budget on a slow CPU.
+ *
+ * The docs' set again 2026-11-29 at 203,510 bytes, what CI measured on #4459 (run 46230724968, e2e job 141245890994),
+ * 114 over its base's 203,396, for QueueDock's catalog entry: as PreviewBar's did (#2814), a new component's entry
+ * reaches the docs' first script. Main had grown to 14 bytes under the ceiling over several merges, so the entry tipped it.
  */
 // #4460's controller adds 568 voyage bytes over main's runtime (291,016 -> 291,584), preserving its headroom.
-// Docs use their measured closure (203,396 -> 203,957) without new headroom. Measured with pinned Node 24.
-const MEASURED = { voyage: 303_774 + 568, docs: 203_957 } as const;
+// Docs pay the measured 561-byte controller cost over QueueDock's baseline, without new headroom. Pinned Node 24.
+const MEASURED = { voyage: 303_774 + 568, docs: 203_510 + 561 } as const;
 /**
  * How far a page may grow past what CI measured before its ceiling is raised, and how much one pull request may add to
  * it: on a pull request the check judges that pull request's growth over its base, so a ceiling main has nearly reached
