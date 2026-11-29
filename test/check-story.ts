@@ -80,7 +80,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       restore: async () => act(async () => restoreState()),
       inspect: async (control, state, context, relative, fast) => {
         await act(async () => {});
-        const changes = stateChanges({ finish: control.ref, relative, fast: Boolean(fast && state === "hover" && !control.focus) });
+        const changes = stateChanges({ finish: control.ref, relative, fast: Boolean(fast && state === "hover") });
         const current: PageIssue[] = [];
         if (changes.layout || changes.paint) {
           current.push(
@@ -98,7 +98,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           if (changes.layout || changes.reach) current.push(...findInteractionIssues());
         } else {
           if (changes.ring) current.push(
-            ...(state === "focus" ? findOverlaps({ clearance: true, currentOnly: true, focusOnly: true }) : []),
+            ...findOverlaps({ clearance: true, currentOnly: true, focusOnly: true }),
             ...findDesignIssues({}),
             ...findLayoutIssues({ clearance: true }),
           );

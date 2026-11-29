@@ -26,6 +26,26 @@ it("checks a row already hovered when scrolling brings it under the pointer", as
   ]));
 }, storyScanTimeout);
 
+it("checks a focused control's ring when hovering a neighboring row moves it", async () => {
+  const found = await checkStory(() => (
+    <>
+      <style>{`
+        #hover-ring-control:focus-visible { outline:2px solid var(--ring); outline-offset:-2px }
+        #hover-ring-row:hover ~ #hover-ring-control:focus-visible { outline-offset:3px }
+      `}</style>
+      <div style={{ display: "flex", alignItems: "center" }}>
+        <div id="hover-ring-row" style={{ position: "relative", width: 40, height: 40 }}>
+          <span id="hover-ring-paint" style={{ position: "absolute", right: 2, top: 10, width: 3, height: 12, background: "gray" }} />
+        </div>
+        <input id="hover-ring-control" aria-label="Action" autoFocus style={{ width: 100, height: 40 }} />
+      </div>
+    </>
+  ));
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of div#hover-ring-row/), detail: expect.stringMatching(/focus ring/) }),
+  ]));
+}, storyScanTimeout);
+
 it.each(["before", "on hover"])("checks paint from a closed shadow root attached %s", async (when) => {
   const attached = new WeakSet<HTMLElement>();
   const attach = (element: HTMLElement) => {

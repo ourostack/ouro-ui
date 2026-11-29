@@ -50,7 +50,7 @@ const walkStoryStates: BrowserCommand<[]> = async (ctx) => {
       point: (ref) => driver.evaluate((value, name) => value.point(name), ref),
       hover: ({ x, y }) => movePointer(ctx.page, offset.x + x, offset.y + y),
       inspect: async (target, state, context, relative) => {
-        const fast = state === "hover" && !target.focus && await shadow.safe();
+        const fast = state === "hover" && await shadow.safe();
         return driver.evaluate(
           (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast),
           { target, state, context, relative, fast },

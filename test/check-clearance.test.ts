@@ -560,6 +560,47 @@ describe("Ouro check clearance", () => {
     expect((await changesOnHover(target.ref, true)).paint).toBe(true);
   });
 
+  it("rechecks the elements affected by hover without rereading unrelated styles", async () => {
+    const page = render(`
+      <style>#fast-control:hover + #fast-dependent { color:red }</style>
+      <button id="fast-control" style="width:80px;height:40px">Action</button>
+      <div id="fast-dependent"><span>Dependent</span></div>
+      <div id="fast-unrelated">Unrelated</div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#fast-control"))!;
+    const unrelated = page.querySelector("#fast-unrelated")!;
+    const computed = window.getComputedStyle;
+    let unrelatedReads = 0;
+    window.getComputedStyle = function (element, pseudo) {
+      if (element === unrelated) unrelatedReads++;
+      return computed.call(window, element, pseudo);
+    };
+    await commands.prepareStoryPointer();
+    await commands.parkStoryPointer();
+    rememberState();
+    try {
+      stateChanges({ capture: true, fast: true });
+      unrelatedReads = 0;
+      await commands.moveStoryPointer(statePoint(target.ref)!);
+      expect(stateChanges({ finish: target.ref, fast: true }).paint).toBe(true);
+      expect(unrelatedReads).toBe(0);
+    } finally {
+      window.getComputedStyle = computed;
+      await commands.parkStoryPointer();
+      restoreState();
+    }
+  });
+
+  it("rechecks inherited tokens when a hover changes an ancestor through :has", async () => {
+    render(`
+      <style>#fast-container:has(#fast-child:hover) { --spacing:8px }</style>
+      <div id="fast-container">
+        <button id="fast-child" style="width:80px;height:40px">Action</button>
+        <span style="display:block;width:40px;height:20px">Sibling</span>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#fast-child"))!;
+    expect((await changesOnHover(target.ref, true)).layout).toBe(true);
+  });
+
   it.each(["::after", ":after"])("notices a hover that draws a %s pseudo-element", async (pseudo) => {
     render(`
       <style>#pseudo-row:hover${pseudo} { content:"";position:absolute;inset:0;background:red }</style>
@@ -621,25 +662,19 @@ describe("Ouro check clearance", () => {
     ["transforms", "text-transform:uppercase"],
     ["aligns", "text-align:right"],
   ])("notices a hover that %s text ink inside an unchanged box", async (_name, declaration) => {
-    const page = render(`
+    render(`
       <style>#text-ink:hover { ${declaration} }</style>
       <div id="text-ink" style="width:160px;height:40px;font:16px Arial">hello</div>`);
-    const target = page.querySelector<HTMLElement>("#text-ink")!;
-    stateChanges(true);
-    await userEvent.hover(target);
-    expect(stateChanges(false).layout).toBe(true);
-    await userEvent.unhover(target);
+    const target = markStateTargets().find(({ element }) => element.includes("#text-ink"))!;
+    expect((await changesOnHover(target.ref, true)).layout).toBe(true);
   });
 
   it("notices a hover that changes a vector's paint", async () => {
-    const page = render(`
+    render(`
       <style>#vector-paint:hover circle { fill:red }</style>
       <div id="vector-paint" style="width:50px;height:50px"><svg width="50" height="50"><circle cx="25" cy="25" r="20" fill="black"></circle></svg></div>`);
-    const target = page.querySelector<HTMLElement>("#vector-paint")!;
-    stateChanges(true);
-    await userEvent.hover(target);
-    expect(stateChanges(false).paint).toBe(true);
-    await userEvent.unhover(target);
+    const target = markStateTargets().find(({ element }) => element.includes("#vector-paint"))!;
+    expect((await changesOnHover(target.ref, true)).paint).toBe(true);
   });
 
   it.each([
@@ -1141,5 +1176,37 @@ describe("Ouro check clearance", () => {
     const rings = clearance().filter((issue) => /spill.*outer/.test(issue.element) && /focus ring/.test(issue.detail));
     expect(rings).toEqual(expect.arrayContaining([expect.objectContaining({ detail: expect.stringMatching(/outline/) })]));
     expect(clearance().filter((issue) => /decoration.*outer/.test(issue.element) && /focus ring/.test(issue.detail))).toEqual([]);
+  });
+
+  it("reads dark-theme tokens only when a light surface needs them", () => {
+    const page = render(`
+      <style>.dark-fixture { --fixture-fill:#fafafa } .dark-fixture .themed { background:var(--fixture-fill) }</style>
+      <div class="dark-fixture"><div style="width:100px;height:40px;background:#222"></div></div>`);
+    const bodyStyle = document.body.getAttribute("style");
+    const descriptor = Object.getOwnPropertyDescriptor(CSSStyleSheet.prototype, "cssRules")!;
+    let reads = 0;
+    Object.defineProperty(CSSStyleSheet.prototype, "cssRules", {
+      ...descriptor,
+      get() {
+        reads++;
+        return descriptor.get!.call(this);
+      },
+    });
+    document.body.style.backgroundColor = "#000";
+    document.body.style.color = "#777";
+    try {
+      expect(findThemeIssues({ maxControls: 0 }).filter(({ rule }) => rule === "dark-miss")).toEqual([]);
+      expect(reads).toBe(0);
+      page.querySelector(".dark-fixture")!.insertAdjacentHTML("beforeend", `
+        <div id="themed-light" class="themed" style="width:100px;height:40px"></div>
+        <div id="unthemed-light" style="width:100px;height:40px;background:#fafafa"></div>`);
+      const misses = findThemeIssues({ maxControls: 0 }).filter(({ rule }) => rule === "dark-miss");
+      expect(reads).toBeGreaterThan(0);
+      expect(misses).toEqual([expect.objectContaining({ element: expect.stringMatching(/unthemed-light/) })]);
+    } finally {
+      Object.defineProperty(CSSStyleSheet.prototype, "cssRules", descriptor);
+      if (bodyStyle === null) document.body.removeAttribute("style");
+      else document.body.setAttribute("style", bodyStyle);
+    }
   });
 });

@@ -287,13 +287,6 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
       else if ("style" in rule) declare((rule as CSSStyleRule).style, dark);
     }
   };
-  for (const sheet of document.styleSheets) {
-    try {
-      walk(sheet.cssRules, false);
-    } catch {
-      // Another origin's stylesheet.
-    }
-  }
   const matching = (el: Element, selector: string) => {
     try {
       return el.matches(selector);
@@ -315,7 +308,18 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
       }
       return darkTokens.has(name) || scopedDark(from, [...(refsOf.get(name) ?? [])], seen);
     });
+  let stylesRead = false;
   const themedFill = (el: Element) => {
+    if (!stylesRead) {
+      stylesRead = true;
+      for (const sheet of document.styleSheets) {
+        try {
+          walk(sheet.cssRules, false);
+        } catch {
+          // Another origin's stylesheet.
+        }
+      }
+    }
     const fills = (style: CSSStyleDeclaration) => varNames(`${style.getPropertyValue("background-color")} ${style.getPropertyValue("background")}`);
     if (scopedDark(el, fills((el as HTMLElement).style))) return true;
     for (const rule of styleRules) {

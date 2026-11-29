@@ -182,6 +182,26 @@ describe("Ouro check's design rules", () => {
     assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /cut/.test(finding.element) && /clip|cut/i.test(finding.detail)));
   });
 
+  test("clearance checks a focused control's ring when hovering a neighboring row moves it", async () => {
+    const markup = `
+      <style>
+        #focus-control:focus-visible { outline:2px solid blue; outline-offset:-2px }
+        #focus-row:hover ~ #focus-control:focus-visible { outline-offset:3px }
+      </style>
+      <div style="display:flex;align-items:center">
+        <div id="focus-row" style="position:relative;width:40px;height:40px">
+          <span id="focus-paint" style="position:absolute;right:2px;top:10px;width:3px;height:12px;background:gray"></span>
+        </div>
+        <input id="focus-control" aria-label="Action" autofocus style="width:100px;height:40px">
+      </div>`;
+    const folder = site("clearance-hover-ring", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-hover-ring"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /hover of div#focus-row/.test(finding.state ?? "") && /focus ring/.test(finding.detail)));
+  });
+
   test("clearance checks the last of more than sixty matching controls, not just one of each kind", async () => {
     const buttons = Array.from({ length: 70 }, (_, i) =>
       `<button class="choice"><span class="time">10:45 am</span><span>Choice ${i + 1}</span></button>`,

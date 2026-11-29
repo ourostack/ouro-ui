@@ -190,7 +190,7 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
     };
   };
   const quickState = (baseline?: FastState): FastState | undefined => {
-    if (document.getAnimations().length || document.querySelector("animate, animateMotion, animateTransform, set")) return undefined;
+    if (document.compatMode !== "CSS1Compat" || document.getAnimations().length || document.querySelector("animate, animateMotion, animateTransform, set")) return undefined;
     const boxes = new Map<Element, DOMRect>();
     const nodes = [document.documentElement, document.body, ...document.body.querySelectorAll("*")].map((element) => quickNode(element, boxes));
     const media: { query: string; matches: boolean }[] = [];
@@ -266,6 +266,7 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
           throw error;
         }
       }
+      queries.push(":is(a, area, button, input, select, option, optgroup, textarea, summary, progress, meter):hover");
     }
     const selectors: FastState["selectors"] = [];
     for (const query of queries) {
@@ -283,24 +284,35 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
       location: location.href, fonts: document.fonts.status,
     };
   };
-  if (!capture && typeof request !== "boolean" && request.fast && saved.__ouroCheckFast && saved.__ouroCheckSheets === stylesheetLook) {
+  let affected: Set<Element> | undefined;
+  if (!capture && typeof request !== "boolean" && request.fast && saved.__ouroCheckFast && saved.__ouroCheckLooks && saved.__ouroCheckSheets === stylesheetLook) {
     const before = saved.__ouroCheckFast;
     const now = quickState(before);
-    const same = now && now.nodes.length === before.nodes.length &&
+    const comparable = now && now.nodes.length === before.nodes.length &&
       now.nodes.every((node, index) => node.element === before.nodes[index]!.element &&
         (request.relative ? node.relative === before.nodes[index]!.relative : node.value === before.nodes[index]!.value)) &&
-      now.selectors.every(({ matches }, index) => matches.length === before.selectors[index]!.matches.length &&
-        matches.every((element, item) => element === before.selectors[index]!.matches[item])) &&
       now.media.every(({ matches }, index) => matches === before.media[index]!.matches) &&
       now.active === before.active && now.location === before.location && now.fonts === before.fonts &&
       now.selection?.anchor === before.selection?.anchor && now.selection?.anchorOffset === before.selection?.anchorOffset &&
       now.selection?.focus === before.selection?.focus && now.selection?.focusOffset === before.selection?.focusOffset;
-    if (same) {
-      delete saved.__ouroCheckLooks;
-      delete saved.__ouroCheckAnimations;
-      delete saved.__ouroCheckSheets;
-      delete saved.__ouroCheckFast;
-      return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
+    if (comparable) {
+      const changed = new Set<Element>();
+      for (const [index, { matches }] of now.selectors.entries()) {
+        const previous = before.selectors[index]!.matches;
+        const was = new Set(previous);
+        const is = new Set(matches);
+        for (const element of matches) if (!was.has(element)) changed.add(element);
+        for (const element of previous) if (!is.has(element)) changed.add(element);
+      }
+      if (!changed.size) {
+        delete saved.__ouroCheckLooks;
+        delete saved.__ouroCheckAnimations;
+        delete saved.__ouroCheckSheets;
+        delete saved.__ouroCheckFast;
+        return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
+      }
+      affected = new Set(changed);
+      for (const element of changed) for (const descendant of element.querySelectorAll("*")) affected.add(descendant);
     }
   }
   const looks = new Map<Element, StateLook>();
@@ -313,7 +325,7 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
   const watched = saved.__ouroCheckThemeAttributes;
   const range = document.createRange();
   const boxes = new Map<Element, DOMRect>();
-  for (const el of [document.documentElement, document.body, ...document.body.querySelectorAll("*")]) {
+  for (const el of affected ?? [document.documentElement, document.body, ...document.body.querySelectorAll("*")]) {
     const style = getComputedStyle(el);
     const rect = el.getBoundingClientRect();
     boxes.set(el, rect);
@@ -371,7 +383,7 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
     return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
   }
   const before = saved.__ouroCheckLooks;
-  const changed: StateChanges = { layout: !before || before.size !== looks.size, paint: false, ring: false, reach: false, added: false, revealed: Boolean(before && before.size > looks.size), attributes: watched?.has("$dynamic") ?? false, stylesheets: saved.__ouroCheckSheets !== stylesheetLook };
+  const changed: StateChanges = { layout: !before || (!affected && before.size !== looks.size), paint: false, ring: false, reach: false, added: false, revealed: Boolean(before && !affected && before.size > looks.size), attributes: watched?.has("$dynamic") ?? false, stylesheets: saved.__ouroCheckSheets !== stylesheetLook };
   for (const [el, now] of looks) {
     const was = before?.get(el);
     if (!was) changed.added = true;
