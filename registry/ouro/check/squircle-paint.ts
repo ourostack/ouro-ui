@@ -583,6 +583,21 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
           const active = layers.filter((layer) => layer.el === el || !(layer.el instanceof HTMLElement) || !covers(layer.el, r));
           const sources = [...new Set(active.flatMap((layer) => [layer.el, ...layer.el.querySelectorAll("*")]))].filter(visible);
           const sourceRects = sources.map((source) => source.getBoundingClientRect());
+          const composited = sources.some((source) => [null, "::before", "::after"].some((pseudo) => {
+            const computed = getComputedStyle(source, pseudo);
+            return (computed.backdropFilter && computed.backdropFilter !== "none") || (computed.filter && computed.filter !== "none");
+          }));
+          const captureFrame = async () => {
+            if (!composited) return capture(clip);
+            let previous = await capture(clip);
+            for (let frame = 0; frame < 4; frame++) {
+              await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+              const current = await capture(clip);
+              if (current === previous) return current;
+              previous = current;
+            }
+            throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
+          };
           let effectBounds: { rect: DOMRect; pad: number }[] | undefined;
           let unboundedEffect = false;
           let hasPseudo = false;
@@ -719,7 +734,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   }
                 }
                 for (const layer of active.slice(1)) layer.el.style.setProperty("opacity", "0", "important");
-                return await capture(clip);
+                return await captureFrame();
               } finally {
                 // Restore opacity before transitions, or a pseudo-element can animate from the probe's zero.
                 probe.replaceSync(`${selector} { transition: none !important; }`);
@@ -751,7 +766,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 for (const layer of active.slice(1)) restore(layer.el, "opacity", layer.saved.get("opacity")!);
               }
             };
-            const actual = await capture(clip);
+            const actual = await captureFrame();
             // A mask can change how a browser composites the restored shadow, so take this reference first.
             let solo = ownEffects ? await captureSolo() : null;
             for (const layer of active) {
@@ -773,9 +788,9 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               });
               layer.el.style.setProperty("clip-path", clipPath(regions), "important");
             }
-            const masked = await capture(clip);
+            const masked = await captureFrame();
             for (const layer of active) layer.el.style.setProperty("opacity", "0", "important");
-            const hidden = await capture(clip);
+            const hidden = await captureFrame();
             for (const layer of active) {
               restore(layer.el, "opacity", layer.saved.get("opacity")!);
               restore(layer.el, "clip-path", layer.saved.get("clip-path")!);
@@ -844,7 +859,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                     override.written = save(override.source, "text-decoration-color");
                   }
                   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-                  withoutLines = await capture(clip);
+                  withoutLines = await captureFrame();
                 } finally {
                   document.adoptedStyleSheets = document.adoptedStyleSheets.filter((current) => current !== sheet);
                   for (const override of overrides) {
@@ -912,13 +927,13 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               }
               try {
                 // Repaint the restored surface before removing effects; Chromium can otherwise capture the previous mask.
-                await capture(clip);
+                await captureFrame();
                 for (const layer of effectLayers) {
                   layer.el.style.setProperty("box-shadow", "none", "important");
                   layer.el.style.setProperty("outline", "none", "important");
                 }
                 await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-                withoutEffects = await capture(clip);
+                withoutEffects = await captureFrame();
               } finally {
                 for (const layer of effectLayers) {
                   restore(layer.el, "box-shadow", layer.saved.get("box-shadow")!);
@@ -941,7 +956,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   node.style.setProperty("transition", "none", "important");
                   node.style.setProperty("opacity", "0", "important");
                 }
-                withoutStrokes = await capture(clip);
+                withoutStrokes = await captureFrame();
               } finally {
                 for (const { node, style, normalized, opacity, transition } of saved) {
                   restore(node, "opacity", opacity);
@@ -981,7 +996,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                     badge.style.setProperty("transition", "none", "important");
                     badge.style.setProperty("opacity", "0", "important");
                   }
-                  withoutBadges = await capture(clip);
+                  withoutBadges = await captureFrame();
                 } finally {
                   for (const { badge, style, normalized, opacity, transition } of saved) {
                     restore(badge, "opacity", opacity);
@@ -997,11 +1012,11 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             // Restored backdrop-filter layers can still show the masked frame until the compositor catches up.
             await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             if (differs) {
-              const restored = await capture(clip);
+              const restored = await captureFrame();
               differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects);
               changed = !differs;
             } else {
-              const restored = await capture(clip);
+              const restored = await captureFrame();
               if (restored !== actual) {
                 changed = (await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, restored)) !== null;
               }
