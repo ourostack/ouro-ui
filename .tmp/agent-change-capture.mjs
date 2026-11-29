@@ -76,11 +76,13 @@ try {
       await settle(changed);
       await capture(page, changed, `${out}/story-${label}-${theme}-changed.png`);
       await page.getByRole("button", { name: "Undo" }).click();
+      await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="false"]')).waitFor();
+      await settle(changed);
+      await capture(page, changed, `${out}/story-${label}-${theme}-undone.png`);
+      await page.getByRole("button", { name: "Close" }).click();
       await page.getByText("You undid the change. Task alerts are off.").waitFor();
       assert.equal(await changed.count(), 0);
       await page.waitForFunction(() => document.activeElement?.getAttribute("placeholder") === "Ask your agent");
-      await settle(conversation);
-      await capture(page, conversation, `${out}/story-${label}-${theme}-undone.png`);
 
       await visitFixture(page, "journey", theme);
       const message = page.getByRole("textbox", { name: "Message" });
@@ -154,6 +156,8 @@ try {
       await page.evaluate(() => window.agentChangeProof.reopen());
       await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
       assert.equal(await page.locator('[data-ouro-part="dismiss"]').count(), 0);
+      await page.getByText("Task alerts are on.").waitFor();
+      await pane.getByRole("button", { name: "Close" }).waitFor();
       await setting.scrollIntoViewIfNeeded();
       await settle(pane);
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-reopened.png` });

@@ -20,10 +20,12 @@ export function Journey() {
   const [open, setOpen] = useState(false);
   const [change, setChange] = useState<AgentChangeReceipt | null>(null);
   const [failure, setFailure] = useState(false);
+  const [reported, setReported] = useState(false);
   const message = useRef<HTMLInputElement>(null);
 
   const turnOnAlerts = useCallback(() => {
     setFailure(false);
+    setReported(false);
     setOpen(true);
     setEnabled(true);
     setChange({ id: "task-alerts-on", summary: "Task alerts: off to on", by: "Your agent", targets: ["task-alerts"] });
@@ -36,6 +38,7 @@ export function Journey() {
         setOpen(false);
         setChange(null);
         setFailure(true);
+        setReported(false);
       },
       reopen: () => setOpen(true),
     };
@@ -56,21 +59,26 @@ export function Journey() {
                 requestAnimationFrame(() => message.current?.focus());
               }}>Retry</Button>
             </Message>
-          : enabled && !open && <Message role="assistant" name="Your agent" avatar={false}>Task alerts are on.</Message>}
+          : reported && <Message role="assistant" name="Your agent" avatar={false}>Task alerts are on.</Message>}
         <TextField ref={message} label="Message" placeholder="Ask your agent" />
       </div>
       {open && (
         <section aria-label="Agent settings" className="overflow-hidden rounded-ouro-xl border border-border bg-background">
-          <div className="px-4 pt-4">
+          <div className="flex items-center justify-between gap-3 px-4 pt-4">
             <Heading level={2}>Agent settings</Heading>
+            {change === null && <Button variant="plain" size="sm" onClick={() => {
+              setOpen(false);
+              requestAnimationFrame(() => message.current?.focus());
+            }}>Close</Button>}
           </div>
           <div className="p-4">
             <AgentChange change={change} onDismiss={() => {
               setChange(null);
               setOpen(false);
+              setReported(true);
               requestAnimationFrame(() => message.current?.focus());
             }}>
-              <div data-testid="settings-scroll" className="max-h-40 overflow-y-auto pb-28 md:max-h-none md:pb-3" style={{ paddingInline: "0.75rem", paddingBlockStart: "0.75rem", scrollPaddingBlockStart: "0.75rem", scrollPaddingBlockEnd: "1.5rem", scrollSnapType: "y mandatory" }}>
+              <div data-testid="settings-scroll" className="max-h-40 overflow-y-auto pb-28 md:max-h-none md:pb-3" style={{ paddingInline: "0.75rem", paddingBlockStart: "0.75rem", scrollPaddingBlockStart: "0.75rem", scrollPaddingBlockEnd: "1.5rem", scrollSnapType: "y mandatory", scrollbarWidth: "thin", scrollbarColor: "var(--muted-foreground) transparent", scrollbarGutter: "stable" }}>
                 <div className="grid gap-4">
                   <div className="border-b border-border/60 pb-3" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Suggestions" description="Suggest next steps as you work." defaultChecked /></div>
                   <div className="border-b border-border/60 pb-3" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Saved context" description="Remember useful details between tasks." defaultChecked /></div>
