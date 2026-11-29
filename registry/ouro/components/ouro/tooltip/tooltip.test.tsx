@@ -117,6 +117,27 @@ async function renderTooltip(props: Partial<TooltipProps> = {}) {
 }
 
 describe("Tooltip", () => {
+  it.each([["empty", ""], ["null", null]] as const)(
+    "leaves its trigger and Escape alone when content is %s",
+    async (_label, content) => {
+      const host = await render(<Tooltip content={content}><Button>Save</Button></Tooltip>);
+      let escapes = 0;
+      host.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") escapes++;
+      });
+      expect(trigger().hasAttribute("data-base-ui-tooltip-trigger")).toBe(false);
+      await pressTab();
+      expect(document.activeElement).toBe(trigger());
+      expect(trigger().hasAttribute("data-popup-open")).toBe(false);
+      expect(tooltip()).toBeNull();
+      await userEvent.keyboard("{Escape}");
+      expect(escapes).toBe(1);
+      await hoverAgainPastDelay();
+      expect(trigger().hasAttribute("data-popup-open")).toBe(false);
+      expect(tooltip()).toBeNull();
+    },
+  );
+
   it("leaves a shortcut clear of the tooltip's top and bottom edges", async () => {
     await render(
       <Tooltip content={<span className="inline-flex items-center gap-2">Bold <Kbd keys={["mod", "b"]} /></span>}>
