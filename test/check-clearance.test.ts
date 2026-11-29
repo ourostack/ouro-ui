@@ -1445,6 +1445,49 @@ describe("Ouro check clearance", () => {
     expect(seen).toEqual(["first:", "action:hover of first", "second:"]);
   });
 
+  it("focuses an existing control again while its row reveals content on hover", async () => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };
+    const reveal = { ref: "reveal", element: "reveal", row: true, focus: false, ancestors: ["row"] };
+    let visible = false;
+    const seen: string[] = [];
+    await walkStates({
+      targets: async () => visible ? [row, action, reveal] : [row, action],
+      prepare: async ({ ref }) => ({ point: { x: ref === "row" ? 0 : 1, y: 0 }, focused: true }),
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async ({ x }) => { if (x === 0) visible = true; },
+      inspect: async ({ ref }, state, context) => {
+        seen.push(`${state}:${ref}:${context.join()}`);
+        return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: ref === "row" && state === "hover", attributes: false, stylesheets: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    });
+    expect(seen).toContain("focus:action:hover of row");
+  });
+
+  it("stops a reveal chain that never settles instead of recursing without a bound", async () => {
+    const targets = Array.from({ length: 34 }, (_, index) => ({ ref: String(index), element: String(index), row: true, focus: false }));
+    let visible = 1;
+    await expect(walkStates({
+      targets: async () => targets.slice(0, visible),
+      prepare: async ({ ref }) => ({ point: { x: Number(ref), y: 0 }, focused: false }),
+      point: async (ref) => ({ x: Number(ref), y: 0 }),
+      hover: async ({ x }) => { visible = Math.max(visible, x + 2); },
+      inspect: async () => ({ layout: true, paint: false, ring: false, reach: false, added: true, revealed: true, attributes: false, stylesheets: false }),
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    })).rejects.toThrow("state traversal exceeded 32 nested reveals");
+  });
+
   it.each([true, false])("visits a control revealed by scrolling, even when the row is reachable: %s", async (reachable) => {
     const row = { ref: "row", element: "row", row: true, focus: false };
     const action = { ref: "action", element: "action", row: false, focus: true };
