@@ -121,16 +121,17 @@ it("keeps the overscan when a jump lands on the newest row kept drawn", async ()
   frames.release();
 });
 
-it.each(["newest", "oldest", "both"] as const)("keeps the reader's row when %s band edges are removed after a far scroll", async (edge) => {
+it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keeps the reader's row after a far scroll when the removed band edges are %s", async (edge) => {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
+  let insertedDrawn = false;
   const list = (ids: number[]) => (
     <MessageList label="Conversation" style={{ height: 300 }}>
       {ids.map((id) => (
-        <Message key={id} id={`m${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "You"}>
+        <Message key={id} id={`m${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "You"} ref={id === -1 ? (node) => { if (node) insertedDrawn = true; } : undefined}>
           {`Message ${id}: ${"step ".repeat(12)}`}
         </Message>
       ))}
@@ -159,8 +160,20 @@ it.each(["newest", "oldest", "both"] as const)("keeps the reader's row when %s b
   expect(first.getBoundingClientRect().bottom).toBeLessThanOrEqual(viewTop);
   const reading = drawn.find((message) => message.getBoundingClientRect().top >= viewTop)!;
   const top = reading.getBoundingClientRect().top;
-  const remaining = ids.filter((id) => (edge === "newest" || `m${id}` !== first.id) && (edge === "oldest" || id < 195));
+  const removeNewest = edge === "newest" || edge === "both";
+  const remaining = ids.filter((id) => (edge === "newest" || `m${id}` !== first.id) && (!removeNewest || id < 195));
+  const frames = edge === "oldest with an insertion" ? holdFrames() : null;
+  if (frames !== null) {
+    const after = remaining.indexOf(Number(first.id.slice(1)) + 1);
+    expect(after).toBeGreaterThanOrEqual(0);
+    remaining.splice(after + 1, 0, -1);
+  }
   flushSync(() => root.render(list(remaining)));
+  if (frames !== null) {
+    expect(insertedDrawn).toBe(false);
+    frames.release();
+    await expect.poll(() => insertedDrawn).toBe(true);
+  }
   await settle(scroller);
   expect(reading.isConnected).toBe(true);
   expect(Math.abs(reading.getBoundingClientRect().top - top)).toBeLessThanOrEqual(8);
