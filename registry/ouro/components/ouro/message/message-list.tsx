@@ -2790,7 +2790,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (moved && band !== null) {
         let drewView = false;
         for (const key of tops.current.keys()) {
-          const index = indexes.get(key) ?? NaN;
+          // A key no longer in the list becomes NaN, which cannot meet the view.
+          const index = Number(indexes.get(key));
           if (starts[index]! + extent(index) > viewTop && starts[index]! < viewBottom) {
             drewView = true;
             break;
