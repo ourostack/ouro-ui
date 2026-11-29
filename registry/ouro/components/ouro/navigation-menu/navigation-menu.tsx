@@ -313,7 +313,7 @@ export function NavigationMenuView(props: NavigationMenuViewProps): JSX.Element 
   // Controlled, so a link in a panel's content can close it.
   const [value, setValue] = useState<number | null>(null);
   const [instant, setInstant] = useState(false);
-  const [sliding, setSliding] = useState(false);
+  const [sliding, setSliding] = useState<boolean>();
 
   // A link's own `current` wins; otherwise the path decides, across the row and the panels.
   const all = items.flatMap((item): ReadonlyArray<{ href: string; current?: boolean | undefined }> =>

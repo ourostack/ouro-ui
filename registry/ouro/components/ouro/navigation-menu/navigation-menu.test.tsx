@@ -569,7 +569,10 @@ describe("NavigationMenu first frame", () => {
     await settledBox(drawn(positioner));
     expect(getComputedStyle(positioner()!).transitionProperty).not.toContain("left");
     expect(positioner()!.hasAttribute("data-sliding")).toBe(false);
+    const opened = positioner()!;
     await userEvent.keyboard("{Escape}");
+    // Closing is not a slide either.
+    expect(opened.hasAttribute("data-sliding")).toBe(false);
     await expect.poll(() => popup()).toBeNull();
   });
 });
