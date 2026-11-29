@@ -23,7 +23,7 @@ function Surface({ children }: { children: ReactNode }) {
         color: "var(--foreground)",
         border: "1px solid var(--border)",
         borderRadius: "calc(var(--radius) + 4px)",
-        padding: 16,
+        padding: "var(--ouro-size-4)",
         display: "grid",
         gap: 16,
         maxWidth: 640,

@@ -81,7 +81,7 @@ describe("stories pass Ouro check's rules", () => {
     expect(knownFindings.filter(({ rule }) => rule === "pane-edge" || rule === "cut-off-edge")).toEqual([]);
   });
 
-  it.each(["Message/Posts", "Message/Thread", "ThreadLayout/Default", "MessageList/WithFloatingComposer"])(
+  it.each(["Message/Posts", "Message/Thread", "ThreadLayout/Default", "MessageList/WithFloatingComposer", "ThreadRail/Playground"])(
     "%s keeps its edges clear under a stock theme at desktop widths",
     async (id) => {
       const entry = stories.find((candidate) => candidate.id === id)!;
@@ -103,4 +103,17 @@ describe("stories pass Ouro check's rules", () => {
     },
     2 * storyScanTimeout,
   );
+
+  it("keeps the quoting example's action bar clear of its surface at a wide Nova size", async () => {
+    const entry = stories.find(({ id }) => id === "Composer/Quoting")!;
+    const remove = applyThemeFixture("nova");
+    try {
+      await page.viewport(2560, 1440);
+      const findings = await checkStory(entry.Story, "padded", undefined, "states");
+      expect(findings.filter(({ rule, element }) => rule === "near-miss" && element.includes("Message actions"))).toEqual([]);
+    } finally {
+      remove();
+      await page.viewport(390, 844);
+    }
+  }, storyScanTimeout);
 });
