@@ -696,7 +696,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
       return undefined;
     },
     onMove: ({ delta }) => slide.draw(slide.shape(Math.max(0, slide.base() - delta * slide.sign()))),
-    onEnd: ({ velocity }) => slide.release(-velocity * slide.sign()),
+    onEnd: ({ velocity }) => slide.release(slide.sign() === 1 ? -velocity : velocity),
   });
   useLayoutEffect(() => {
     handleRef.current = {
