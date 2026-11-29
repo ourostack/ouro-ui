@@ -83,6 +83,27 @@ describe("Ouro check clearance", () => {
     expect(issues.some((issue) => /time/.test(issue.element) && /bubble/.test(issue.element))).toBe(true);
   });
 
+  it("measures italic ink beyond its advance box, including wrapping and clipping", () => {
+    render(`
+      <div style="position:relative;margin-left:20px;width:160px">
+        <span id="italic-spill" style="display:block;width:17px;font:italic 60px/1.5 serif">f</span>
+        <div id="italic-neighbor" style="position:absolute;left:22px;top:0;width:30px;height:90px;background:gray"></div>
+      </div>
+      <span id="italic-wrapped" style="display:block;margin-left:20px;width:17px;overflow-wrap:anywhere;font:italic 60px/1.5 serif">ff</span>
+      <div style="margin-left:20px;width:17px;overflow:hidden">
+        <span id="italic-clipped" style="display:block;width:17px;font:italic 60px/1.5 serif">f</span>
+      </div>
+      <span id="italic-contained" style="display:block;margin-left:20px;width:40px;padding-inline:12px;font:italic 60px/1.5 serif">f</span>`);
+    const issues = clearance();
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/italic-spill/), detail: expect.stringMatching(/outside its box/) }),
+      expect.objectContaining({ element: expect.stringMatching(/italic-spill.*italic-neighbor/), detail: expect.stringMatching(/overlaps/) }),
+      expect.objectContaining({ element: expect.stringMatching(/italic-wrapped/), detail: expect.stringMatching(/outside its box/) }),
+      expect.objectContaining({ element: expect.stringMatching(/italic-clipped/), detail: expect.stringMatching(/clipped/) }),
+    ]));
+    expect(issues.filter(({ element }) => /italic-contained/.test(element))).toEqual([]);
+  });
+
   it("finds separate inline text crossing a sibling surface in the same row", () => {
     render(`
       <div style="position:relative;width:200px;height:40px">
