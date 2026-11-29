@@ -123,4 +123,22 @@ describe("Composer pictures", () => {
     await act(async () => void editor.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: box.left, clientY: box.top + box.height / 2 })));
     await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^hello !\[\]\(blob:.+\)world$/);
   });
+  it("puts a dropped image at the caret position the browser reports for the drop point", async () => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" defaultValue="hello world" onSend={() => {}} onValueChange={onChange} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    await expect.poll(() => editor.textContent).toContain("hello world");
+    const text = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT).nextNode()!;
+    const original = Object.getOwnPropertyDescriptor(document, "caretPositionFromPoint");
+    Object.defineProperty(document, "caretPositionFromPoint", { configurable: true, value: () => ({ offsetNode: text, offset: 5 }) });
+    try {
+      const data = new DataTransfer();
+      data.items.add(png());
+      await act(async () => void editor.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: 1, clientY: 1 })));
+      await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^hello!\[\]\(blob:.+\) world$/);
+    } finally {
+      if (original) Object.defineProperty(document, "caretPositionFromPoint", original);
+      else delete (document as { caretPositionFromPoint?: unknown }).caretPositionFromPoint;
+    }
+  });
 });
