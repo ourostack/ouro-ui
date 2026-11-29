@@ -318,6 +318,7 @@ describe("NavigationMenu", () => {
     await expect.poll(() => popup()?.getBoundingClientRect().width ?? 0).toBeGreaterThan(before + 300);
     // Between panels it slides along the bar, never up or down, so a page that scrolls never leaves it behind.
     expect(getComputedStyle(popup()!.parentElement!).transitionProperty).toBe("left, right");
+    expect(popup()!.parentElement!.getAttribute("data-sliding")).toBe("");
     await settled();
     // The same element throughout, never closed and opened again, and its width and height transitioned, not set.
     expect(popup()).toBe(first);
@@ -567,6 +568,7 @@ describe("NavigationMenu first frame", () => {
     await expect.poll(() => positioner()).not.toBeNull();
     await settledBox(drawn(positioner));
     expect(getComputedStyle(positioner()!).transitionProperty).not.toContain("left");
+    expect(positioner()!.hasAttribute("data-sliding")).toBe(false);
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => popup()).toBeNull();
   });
