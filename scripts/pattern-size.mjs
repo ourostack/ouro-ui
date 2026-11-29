@@ -56,13 +56,13 @@ const prefix = "ourostack/ouro-ui/";
 // request's tree with scripts/pattern-size.mjs: 11,127 bytes of CSS in dashboard-page, 86,889 of JavaScript in
 // list-detail-page, 14,586 of CSS in settings-page, each ceiling set 256 above (1 KiB below the usual margin).
 // list-detail-page's and settings-page's JavaScript ceilings set to their measurement for #4460's shared
-// hidden-spinner controller: 87,534 and 106,338 bytes from node scripts/pattern-size.mjs --out .tmp/hidden-spin-patterns.
+// hidden-spinner controller: 87,644 and 106,403 bytes with the pinned Node 24 runtime and its bundled zlib.
 // The controller pauses computed ancestor opacity and empty boxes, which CSS cannot select. Its registration
 // now waits for the native size report instead of forcing layout. No headroom or per-pull-request budget is added.
 export const CEILINGS = {
   "dashboard-page": { js: 86_430 + 1024, css: 11_127 + 256 },
-  "list-detail-page": { js: 87_534, css: 10_405 + 512 },
-  "settings-page": { js: 106_338, css: 14_586 + 256 },
+  "list-detail-page": { js: 87_644, css: 10_405 + 512 },
+  "settings-page": { js: 106_403, css: 14_586 + 256 },
 };
 
 /**

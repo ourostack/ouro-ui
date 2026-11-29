@@ -180,8 +180,9 @@ function initialFiles(manifest: Record<string, BuildEntry>, kind: "voyage" | "do
  * e2e run, for the first-callback height in Crossfade and for mounting the pane it is not showing after the first paint,
  * which together keep the open inside its 100 ms budget on a slow CPU.
  */
-// The hidden-spinner controller's measured docs closure (#4460), without new ceiling headroom.
-const MEASURED = { voyage: 303_774, docs: 203_780 } as const;
+// #4460's controller adds 568 voyage bytes over main's runtime (291,016 -> 291,584), preserving its headroom.
+// Docs use their measured closure (203,396 -> 203,957) without new headroom. Measured with pinned Node 24.
+const MEASURED = { voyage: 303_774 + 568, docs: 203_957 } as const;
 /**
  * How far a page may grow past what CI measured before its ceiling is raised, and how much one pull request may add to
  * it: on a pull request the check judges that pull request's growth over its base, so a ceiling main has nearly reached
