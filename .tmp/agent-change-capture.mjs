@@ -163,6 +163,7 @@ try {
         });
         return {
           scrollTop: scroller.scrollTop,
+          scrollNeeded: scroller.scrollHeight > scroller.clientHeight + 1,
           receiptVisible: line.top >= paneBounds.top && line.bottom <= paneBounds.bottom,
           targetVisible: target.top >= viewport.top && target.top >= line.bottom && target.bottom <= viewport.bottom,
           focusStayed: document.activeElement?.getAttribute("placeholder") === "Ask your agent",
@@ -179,7 +180,7 @@ try {
           alignedRows: rows.every((row) => Math.abs(row.labelLeft - rows[0].labelLeft) <= 1 && Math.abs(row.controlLeft - rows[0].controlLeft) <= 1),
         };
       });
-      assert.ok(measured.scrollTop > 0 && measured.receiptVisible && measured.targetVisible && measured.focusStayed && measured.layoutFits && measured.alignedRows && measured.overflow <= 1, JSON.stringify(measured));
+      assert.ok((label !== "phone" || measured.scrollTop > 0) && (!measured.scrollNeeded || measured.scrollTop > 0) && measured.receiptVisible && measured.targetVisible && measured.focusStayed && measured.layoutFits && measured.alignedRows && measured.overflow <= 1, JSON.stringify(measured));
       assert.deepEqual(measured.clippedRows, [], JSON.stringify(measured));
       measurements.push({ label, theme, ...measured });
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-open.png` });
