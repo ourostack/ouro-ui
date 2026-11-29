@@ -295,6 +295,27 @@ describe("AgentChange", () => {
     await expect.poll(() => scroll.mock.calls.length).toBe(1);
   });
 
+  it("cancels a pending keyboard scroll when a pointer takes focus inside the receipt", async () => {
+    const view = await render(<Pane change={receipt} onUndo={() => {}} />);
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const beforeReceipt = document.createElement("button");
+    view.host.prepend(beforeReceipt);
+    await act(() => beforeReceipt.focus());
+    const callbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callbacks.push(callback);
+      return callbacks.length;
+    });
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    await pressTab();
+    await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+    await expect.element(page.getByRole("button", { name: "Dismiss" })).toHaveFocus();
+    callbacks[0]!(performance.now());
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
   it("does not reuse a pending scroll after focus leaves and returns to the receipt", async () => {
     const view = await render(<Pane change={receipt} />);
     await act(() => observers[0]!.reveal());
