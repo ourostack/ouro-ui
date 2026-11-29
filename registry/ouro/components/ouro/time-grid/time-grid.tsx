@@ -387,15 +387,18 @@ const mutedClass = "text-[color-mix(in_oklab,var(--muted-foreground)_55%,var(--f
 // is wider than the line.
 const lineClass = "flex h-4 flex-wrap content-start overflow-hidden whitespace-nowrap before:h-4 before:w-0 before:content-['']";
 const mutedLineClass = `${lineClass} ${mutedClass}`;
+// What a line or a title leaves undrawn is left out on purpose, never cut: Ouro check's clipped-text rule lets it be.
+const leftOut = { "data-ouro-allow": "clipped-text", "data-ouro-allow-why": "a line that doesn't fit whole is left out, never cut; the event's name says it all" };
 
 // A time range as its start and the rest, so a narrow event can show only the start rather than cut the range
 // mid-word ("11:00 AM –…"); the full range stays in the text.
 function startAndRest(range: string) {
   const split = /\s[–-]\s/.exec(range);
-  if (!split) return range;
+  // Each piece is its own element, so one that wraps out of its line is an element wholly out of view.
+  if (!split) return <span>{range}</span>;
   return (
     <>
-      {range.slice(0, split.index)}
+      <span>{range.slice(0, split.index)}</span>
       <span data-slot="time-grid-event-time-end" className="ms-1">{range.slice(split.index)}</span>
     </>
   );
@@ -1015,7 +1018,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       !placed || lines === 1 ? (
         // One line: the words of the title that fit, then its start where it fits too. The title wraps in its own box,
         // whose later lines the line's height leaves undrawn; the start never wraps, so it shows whole or not at all.
-        <span className="flex h-4 flex-wrap content-start overflow-hidden">
+        <span className="flex h-4 flex-wrap content-start overflow-hidden" {...leftOut}>
           <span dir="auto" className="min-w-0 font-medium">
             {event.title}
           </span>
@@ -1032,16 +1035,16 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         // or three lines never ends on a word alone (Ouro check's lone-word), and it is as tall as the lines the event
         // holds: a line past them isn't drawn, and none ends in "…".
         <>
-          <span className="max-h-[calc(var(--ouro-lines)*1rem)] overflow-hidden font-medium text-balance [unicode-bidi:isolate]" style={{ "--ouro-lines": lines } as CSSProperties}>
+          <span className="max-h-[calc(var(--ouro-lines)*1rem)] overflow-hidden font-medium text-balance [unicode-bidi:isolate]" style={{ "--ouro-lines": lines } as CSSProperties} {...leftOut}>
             {event.title}
           </span>{" "}
-          <span dir="ltr" data-slot="time-grid-event-time" className={`${mutedLineClass} [unicode-bidi:isolate] rtl:justify-end`}>
+          <span dir="ltr" data-slot="time-grid-event-time" className={`${mutedLineClass} [unicode-bidi:isolate] rtl:justify-end`} {...leftOut}>
             {startAndRest(rangeText(formats.time, start!, end!))}
           </span>
           {lines >= 3 && event.description ? (
             <>
               {" "}
-              <span dir="auto" className={mutedLineClass}>
+              <span dir="auto" className={mutedLineClass} {...leftOut}>
                 <span>{event.description}</span>
               </span>
             </>
@@ -1194,10 +1197,10 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
             >
               <TouchTarget />
               <span className="@container/text flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden @max-[2rem]/text:*:invisible">
-                <span className={`${lineClass} font-medium`}>
+                <span className={`${lineClass} font-medium`} {...leftOut}>
                   <span>{stackLabel(stack.length)}</span>
                 </span>{" "}
-                <span dir="ltr" data-slot="time-grid-stack-time" className={`${mutedLineClass} [unicode-bidi:isolate]`}>{startAndRest(membersRange(members))}</span>
+                <span dir="ltr" data-slot="time-grid-stack-time" className={`${mutedLineClass} [unicode-bidi:isolate]`} {...leftOut}>{startAndRest(membersRange(members))}</span>
               </span>
             </button>
           }
