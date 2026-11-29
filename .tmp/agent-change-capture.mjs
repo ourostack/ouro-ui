@@ -168,6 +168,21 @@ try {
         return viewport && bounds.top >= viewport.top && bounds.bottom <= viewport.bottom;
       });
       assert.equal(stillVisible, true, "Dismiss moved the changed setting out of view");
+      await settle(pane);
+      const clippedAfterDismiss = await pane.evaluate((root) => {
+        const scroller = root.querySelector('[data-testid="settings-scroll"]');
+        if (!scroller) throw new Error("The dismissed settings scrollport is missing");
+        const viewport = scroller.getBoundingClientRect();
+        return [...root.querySelectorAll('[data-ouro="switch"]')].flatMap((row) => {
+          const bounds = row.getBoundingClientRect();
+          const visible = Math.min(bounds.bottom, viewport.bottom) - Math.max(bounds.top, viewport.top);
+          if (visible <= 1 || (bounds.top >= viewport.top + 4 && bounds.bottom <= viewport.bottom - 4)) return [];
+          const control = row.querySelector('[role="switch"]');
+          const label = control && document.getElementById(control.getAttribute("aria-labelledby") ?? "");
+          return [label?.textContent ?? "unnamed"];
+        });
+      });
+      assert.deepEqual(clippedAfterDismiss, [], `Dismissed ${label} ${theme}: ${clippedAfterDismiss.join(", ")}`);
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-dismissed.png` });
       await pane.getByRole("button", { name: "Close" }).click();
       await page.getByText("Task alerts are on.").waitFor();
@@ -188,7 +203,7 @@ try {
         return [...root.querySelectorAll('[data-ouro="switch"]')].flatMap((row) => {
           const bounds = row.getBoundingClientRect();
           const visible = Math.min(bounds.bottom, viewport.bottom) - Math.max(bounds.top, viewport.top);
-          if (visible <= 1 || (bounds.top >= viewport.top - 1 && bounds.bottom <= viewport.bottom + 1)) return [];
+          if (visible <= 1 || (bounds.top >= viewport.top + 4 && bounds.bottom <= viewport.bottom - 4)) return [];
           const control = row.querySelector('[role="switch"]');
           const label = control && document.getElementById(control.getAttribute("aria-labelledby") ?? "");
           return [label?.textContent ?? "unnamed"];
