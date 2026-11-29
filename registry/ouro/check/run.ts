@@ -829,6 +829,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   // A finding, recorded, and photographed with its element outlined unless the page already has one of it or 40.
   const record = async (page: Page, target: Target, issue: PageIssue, width: number, height: number, theme: string) => {
     const { ref, rule, element, detail, state, value, budget, unit, samples, image, swap } = issue;
+    if (process.env.OURO_CHECK_PROFILE === "1" && (findings.length < 20 || findings.length % 100 === 0)) {
+      console.error("OURO_SITE_FINDING", findings.length, rule, element, state ?? "rest");
+    }
     const measured = value === undefined ? {} : { value, budget: budget!, unit: unit!, ...(samples ? { samples } : {}) };
     const f: Finding = { site: target.site, page: target.page, width, height, theme, rule, element, detail, ...(state ? { state } : {}), ...measured, gated: isGated(config, target.page, rule, detail), dpr: dprAt(width), ...(image ? { image: { ...image, ...placeOf(target, image.src) } } : {}), ...(swap ? { swap } : {}) };
     findings.push(f);
@@ -1028,6 +1031,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   const judgeStates = async (page: Page, target: Target, width: number, height: number, theme: string, atRest: ReadonlySet<string>, opening?: string) => {
     let found = 0;
+    let inspected = 0;
+    const started = Date.now();
     const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     const restore = async (keepScroll = false) => {
       if (await page.evaluate(restoreState, keepScroll)) await frame();
@@ -1072,6 +1077,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
         const request = { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover", discoverOnly };
         let changes = await page.evaluate(stateChanges, request);
+        if (process.env.OURO_CHECK_PROFILE === "1" && ++inspected % 20 === 0) {
+          console.error("OURO_SITE_STATE", JSON.stringify({ inspected, seconds: (Date.now() - started) / 1000, state, element: control.element, context, changes, found }));
+        }
         for (let frames = 0; changes.awaitingExit; frames++) {
           if (frames === 20) throw new Error("Ouro check: an ending overlay did not settle");
           await frame();
