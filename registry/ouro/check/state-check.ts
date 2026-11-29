@@ -61,7 +61,7 @@ interface StateDriver {
   point: (ref: string, visibleOnly?: boolean) => Promise<{ x: number; y: number } | null>;
   hover: (point: { x: number; y: number }) => Promise<void>;
   settle: () => Promise<void>;
-  inspect: (target: StateTarget, state: StateKind, context: readonly string[], relative?: boolean, fast?: boolean, judge?: boolean, discoverBefore?: boolean) => Promise<StateChanges>;
+  inspect: (target: StateTarget, state: StateKind, context: readonly string[], relative?: boolean, fast?: boolean, judge?: boolean, discoverBefore?: boolean, observePaint?: boolean) => Promise<StateChanges>;
   park: () => Promise<void>;
   restore: (keepScroll?: boolean, refreshTargets?: boolean) => Promise<StateTarget[] | void>;
 }
@@ -164,7 +164,10 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         }
         return outcome;
       }
-      const inspected = visited ? await driver.inspect(target, state, context, relative, undefined, judge, revealed || Boolean(changes?.revealed)) : changes;
+      const shareHover = Boolean(partition && partition.count > 1 && owner === undefined && state === "hover" &&
+        !context.some((part) => part.startsWith("hover of ")));
+      const splitHover = shareHover && (shareRoots || shareGroup);
+      const inspected = visited ? await driver.inspect(target, state, context, relative, undefined, judge, revealed || Boolean(changes?.revealed), splitHover) : changes;
       const changed = Boolean(visited && inspected?.revealed);
       signal?.throwIfAborted();
       const sameReveal = state === "hover" && inspected?.equivalent && !revealed && !changes?.revealed;
@@ -172,8 +175,6 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         (inspected.layout || inspected.paint || inspected.ring || inspected.stylesheets));
       // Scrolling may reveal a whole virtual list, so its targets need their own shares.
       const shareScroll = Boolean(partition && partition.count > 1 && owner === undefined && state === "focus" && relative);
-      const shareHover = Boolean(partition && partition.count > 1 && owner === undefined && state === "hover" &&
-        !context.some((part) => part.startsWith("hover of ")));
       const discover = judge || shareScroll || shareHover;
       keepScroll = (state === "focus" && Boolean(relative)) ||
         (state === "hover" && !parentHover && context.length === 0 && Boolean(relative) && Boolean(inspected
@@ -187,7 +188,6 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
           return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
         }) : [];
         const splitScroll = shareScroll && (shareRoots || shareGroup);
-        const splitHover = shareHover && (shareRoots || shareGroup);
         const descend = judge || splitScroll || splitHover;
         if (visited && state === "hover") for (const candidate of newlyVisible) {
           if (candidate.focus) origins?.set(candidate.ref, target);
@@ -217,7 +217,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
             );
           });
           if (existingControls.length) {
-            await visitAll(existingControls, target, [...context, `hover of ${target.element}`], [...route, `hover:${keyOf(target)}`], path, splitHover && discovered ? undefined : partition?.index, true, newlyVisible.length && !sameReveal ? undefined : current, false, splitHover && discovered);
+            await visitAll(existingControls, target, [...context, `hover of ${target.element}`], [...route, `hover:${keyOf(target)}`], path, splitHover ? undefined : partition?.index, true, newlyVisible.length && !sameReveal ? undefined : current, false, splitHover);
           }
         }
       }

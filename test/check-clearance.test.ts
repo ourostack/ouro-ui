@@ -2989,9 +2989,9 @@ i</span>
         prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
         point: async () => ({ x: 0, y: 0 }),
         hover: async () => {},
-        inspect: async (target, state, context, _relative, _fast, judge = true) => {
+        inspect: async (target, state, context, _relative, _fast, judge = true, _discoverBefore, observePaint) => {
           if (judge) judged.push(`${state}:${target.ref}:${context.join()}`);
-          return { layout: false, paint: judge && target.ref === row.ref && state === "hover",
+          return { layout: false, paint: (judge || observePaint) && target.ref === row.ref && state === "hover",
             ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
         },
         beginHover: async () => {},
@@ -3277,10 +3277,10 @@ i</span>
         prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
         point: async () => ({ x: 0, y: 0 }),
         hover: async () => {},
-        inspect: async (target, state, context, _relative, _fast, judge = true) => {
+        inspect: async (target, state, context, _relative, _fast, judge = true, _discoverBefore, observePaint) => {
           if (judge) judged.push(`${state}:${target.ref}:${context.join()}`);
           return {
-            layout: false, paint: judge && target.ref === "row" && state === "hover",
+            layout: false, paint: (judge || observePaint) && target.ref === "row" && state === "hover",
             ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false,
           };
         },

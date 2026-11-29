@@ -145,8 +145,8 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       point: async (ref, visibleOnly) => statePoint(visibleOnly ? { ref, visibleOnly: true } : ref),
       restore,
       settle: async () => { await act(nextFrame); },
-      inspect: async (control, state, context, relative, fast, judge, discoverBefore) => {
-        const discoverOnly = judge === false && (state === "focus" || !relative || context.length > 0);
+      inspect: async (control, state, context, relative, fast, judge, discoverBefore, observePaint) => {
+        const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
         const profile = (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile;
         const start = profile ? performance.now() : 0;
         const request = { finish: control.ref, relative, fast: Boolean(fast), hover: state === "hover", discoverOnly };

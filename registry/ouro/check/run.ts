@@ -1066,9 +1066,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       settle: frame,
       park: () => page.mouse.move(-1, -1),
       restore,
-      inspect: async (control, state, context, relative, _fast, judge) => {
+      inspect: async (control, state, context, relative, _fast, judge, _discoverBefore, observePaint) => {
         await frame();
-        const discoverOnly = judge === false && (state === "focus" || !relative || context.length > 0);
+        const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
         const request = { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover", discoverOnly };
         let changes = await page.evaluate(stateChanges, request);
         for (let frames = 0; changes.awaitingExit; frames++) {

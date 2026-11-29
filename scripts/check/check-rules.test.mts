@@ -7,6 +7,7 @@ import { describe, test } from "node:test";
 
 import { chromium } from "playwright";
 import { blank, BUDGETS, caption, check, goTo, summary, transportIssues, type Report } from "../../registry/ouro/check/run.ts";
+import { walkStates } from "../../registry/ouro/check/state-check.ts";
 
 import { globToRegExp, listPages, serve } from "../../registry/ouro/check/serve.ts";
 import { dir, fixtures, page, quiet, site, two } from "./kit.mts";
@@ -142,6 +143,42 @@ describe("Ouro check's server", () => {
     assert.ok(globToRegExp("/?.html").test("/b.html") && !globToRegExp("/?.html").test("/bb.html"));
     assert.ok(globToRegExp("/a+(b).html").test("/a+(b).html") && !globToRegExp("/a.html").test("/aXhtml"));
   });
+});
+
+test("shares focused controls beneath a painted hover between a root's partitions", async () => {
+  const rows = Array.from({ length: 12 }, (_, index) => ({ ref: `row-${index}`, element: `row-${index}`, row: true, focus: false }));
+  const actions = rows.flatMap((row) => Array.from({ length: 12 }, (_, index) => ({
+    ref: `${row.ref}-action-${index}`, element: `${row.ref}-action-${index}`, row: false, focus: true, ancestors: [row.ref],
+  })));
+  const scans: string[][] = [];
+  for (let index = 0; index < 9; index++) {
+    const judged: string[] = [];
+    await walkStates({
+      targets: async () => [...rows, ...actions],
+      prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => {},
+      inspect: async (target, state, context, _relative, _fast, judge = true, _discoverBefore, observePaint) => {
+        if (judge && context.length) judged.push(`${context[0]}:${state}:${target.ref}`);
+        return { layout: false, paint: (judge || observePaint) && target.row && state === "hover", ring: false, reach: false, added: false,
+          revealed: false, attributes: false, stylesheets: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    }, undefined, { index, count: 9 });
+    scans.push(judged);
+  }
+  for (const row of rows) {
+    const expected = actions.filter((action) => action.ancestors.includes(row.ref))
+      .map((action) => `hover of ${row.element}:focus:${action.ref}`).sort();
+    assert.deepEqual(scans.flat().filter((entry) => expected.includes(entry)).sort(), expected);
+    assert.ok(scans.filter((scan) => scan.some((entry) => expected.includes(entry))).length > 1);
+  }
 });
 
 describe("Ouro check's design rules", () => {
