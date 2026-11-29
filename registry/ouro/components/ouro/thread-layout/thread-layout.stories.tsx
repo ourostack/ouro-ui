@@ -43,7 +43,7 @@ const replies = [
 function Conversation() {
   return (
     <>
-      <MessageList label="Messages" className="min-h-0 flex-1">
+      <MessageList label="Messages" className="mb-1 min-h-0 flex-1">
         {messages.map((message) => (
           <Message key={message.id} role="user" name={message.author}>
             {message.text}
@@ -62,7 +62,7 @@ function Conversation() {
 function Replies() {
   return (
     <>
-      <MessageList label="Replies" className="min-h-0 flex-1">
+      <MessageList label="Replies" className="mb-1 min-h-0 flex-1">
         {replies.map((reply) => (
           <Message key={reply.id} role="user" name={reply.author}>
             {reply.text}

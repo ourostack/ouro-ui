@@ -287,15 +287,17 @@ describe("NavigationRail counts", () => {
     const rail = await render(<NavigationRail label="Main" items={counted} hideLabels={hideLabels} />, 200);
     const modality = document.documentElement.getAttribute("data-ouro-modality");
     try {
-      document.documentElement.setAttribute("data-ouro-modality", "keyboard");
+      await pressTab();
+      expect(rail.nav.contains(document.activeElement)).toBe(true);
       for (const dir of ["ltr", "rtl"]) {
         rail.host.setAttribute("dir", dir);
         for (const item of [...rail.shown.filter((link) => link.querySelector("[data-ouro-navigation-rail-count]"))]) {
-          await act(async () => item.focus({ focusVisible: true } as FocusOptions));
+          await act(async () => item.focus());
           const badge = item.querySelector<HTMLElement>("[data-ouro-navigation-rail-count]")!.getBoundingClientRect();
           const box = item.getBoundingClientRect();
           const style = getComputedStyle(item);
           const inset = -parseFloat(style.outlineOffset);
+          expect(document.activeElement).toBe(item);
           expect(style.outlineStyle).not.toBe("none");
           expect(badge.top).toBeGreaterThanOrEqual(box.top + inset);
           expect(badge.bottom).toBeLessThanOrEqual(box.bottom - inset);

@@ -120,6 +120,7 @@ jobs:
           cache: ""
       - run: pnpm i --frozen-lockfile
       - name: Check every story
+        shell: bash
         env:
           SHARD: ${{ matrix.shard }}
           HEADROOM_CHANGED: test/stories.test.tsx
@@ -210,6 +211,7 @@ jobs:
           cache: ""
       - run: pnpm i --frozen-lockfile
       - name: Check every story under nova
+        shell: bash
         env:
           SHARD: ${{ matrix.shard }}
         run: time pnpm exec vitest run test/themes/nova-check.test.tsx --project ouro-chromium --shard="$SHARD/6" -t 'passes Ouro check' --reporter=json --outputFile=nova-result.json
