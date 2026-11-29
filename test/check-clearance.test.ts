@@ -884,6 +884,29 @@ describe("Ouro check clearance", () => {
     }
   });
 
+  it.each([
+    ["a new focus-only outline", "outline:none", "outline:2px solid blue", "", true],
+    ["a changed existing outline", "outline:1px solid red", "outline:2px solid blue", "", false],
+    ["a focus shadow", "outline:none", "box-shadow:0 0 0 2px blue", "", false],
+    ["an unrelated outline", "outline:none", "outline:2px solid blue", "#focus-outline:focus-visible ~ #other-outline { outline:2px solid red }", false],
+  ])("recognizes %s without losing other ring changes", (_name, before, focused, extra, onlyFocusOutline) => {
+    const page = render(`
+      <style>#focus-outline { ${before} } #focus-outline:focus-visible { ${focused} } ${extra}</style>
+      <button id="focus-outline" style="width:80px;height:40px">Action</button>
+      <div id="other-outline" style="width:80px;height:40px"></div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#focus-outline"))!;
+    rememberState();
+    try {
+      findThemeIssues({ focusRef: target.ref, captureFocus: true });
+      stateChanges(true);
+      expect(focusState(target.ref)).toBe(true);
+      expect(stateChanges(false)).toMatchObject({ ring: true, focusOutlineOnly: onlyFocusOutline });
+    } finally {
+      restoreState();
+      page.remove();
+    }
+  });
+
   it("does not requery state selectors that cannot match any element", async () => {
     render(`
       <style>

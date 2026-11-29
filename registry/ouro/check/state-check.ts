@@ -20,6 +20,7 @@ interface StateChanges {
   layout: boolean;
   paint: boolean;
   ring: boolean;
+  focusOutlineOnly?: boolean;
   reach: boolean;
   added: boolean;
   revealed: boolean;
@@ -147,6 +148,8 @@ interface StateLook {
   scrollLayout: string;
   paint: string;
   ring: string;
+  outline: string;
+  shadow: string;
   attributes: string;
   themeAttributes: string;
   tabIndex: string | null;
@@ -165,7 +168,7 @@ interface FastState {
 }
 
 function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; finish?: string; relative?: boolean | undefined }): StateChanges {
-  const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string> };
+  const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline };
   if (typeof request !== "boolean" && request.finish) {
     const el = document.querySelector(`[data-ouro-check-ref~="${request.finish}"]`);
     const animations = new Set([...(el?.getAnimations({ subtree: true }) ?? []), ...document.getAnimations().filter((animation) => !saved.__ouroCheckAnimations?.has(animation))]);
@@ -424,11 +427,12 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
     const semantic = attrs.filter(({ name }) => !transient.has(name)).map(({ name, value }) => `${name}=${value}`).sort().join("|");
     const pseudos = ["::before", "::after"].map((pseudo) => {
       const s = getComputedStyle(el, pseudo);
-      if (s.content === "none" || s.content === "normal" || s.display === "none") return { layout: "", paint: "", ring: "" };
+      if (s.content === "none" || s.content === "normal" || s.display === "none") return { layout: "", paint: "", ring: "", shadow: "" };
       return {
         layout: [s.content, s.position, s.inset, s.width, s.height, values(s, layoutProperties)].join("|"),
         paint: values(s, paintProperties),
         ring: values(s, ringProperties),
+        shadow: s.boxShadow,
       };
     });
     const layoutStyle = values(style, layoutProperties);
@@ -438,6 +442,8 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
       scrollLayout: [relativeX, relativeY, rect.width, rect.height, text, relativeInk, value, semantic, layoutStyle, ...pseudoLayout].join("|"),
       paint: [values(style, paintProperties), el instanceof SVGElement ? values(style, vectorProperties) : "", ...pseudos.map((pseudo) => pseudo.paint)].join("|"),
       ring: [values(style, ringProperties), ...pseudos.map((pseudo) => pseudo.ring)].join("|"),
+      outline: values(style, ["outline", "outline-offset"]),
+      shadow: [style.boxShadow, ...pseudos.map((pseudo) => pseudo.shadow)].join("|"),
       attributes,
       themeAttributes: themeAttributes.join("|"),
       tabIndex: el.getAttribute("tabindex"),
@@ -455,13 +461,20 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
   }
   const before = saved.__ouroCheckLooks;
   const changed: StateChanges = { layout: !before || (!affected && before.size !== looks.size), paint: false, ring: false, reach: false, added: false, revealed: Boolean(before && !affected && before.size > looks.size), attributes: watched?.has("$dynamic") ?? false, stylesheets: saved.__ouroCheckSheets !== stylesheetLook };
+  const focusBaseline = saved.__ouroCheckFocusRings?.control.contains(document.activeElement) ? saved.__ouroCheckFocusRings.looks : undefined;
+  let focusOutlineOnly = true;
   for (const [el, now] of looks) {
     const was = before?.get(el);
     if (!was) changed.added = true;
     const layout = typeof request !== "boolean" && request.relative ? "scrollLayout" : "layout";
     if (!was || now[layout] !== was[layout] || now.visible !== was.visible) changed.layout = true;
     if (!was || now.paint !== was.paint) changed.paint = true;
-    if (!was || now.ring !== was.ring) changed.ring = true;
+    if (!was || now.ring !== was.ring) {
+      changed.ring = true;
+      const previousOutline = focusBaseline?.get(el)?.[0].split("|")[0];
+      if (!was || now.shadow !== was.shadow ||
+        (now.outline !== was.outline && !["none", "hidden"].includes(previousOutline ?? ""))) focusOutlineOnly = false;
+    }
     if (!was || now.tabIndex !== was.tabIndex) changed.reach = true;
     if (!was || now.themeAttributes !== was.themeAttributes) changed.attributes = true;
     if (!was || now.visible !== was.visible || (now.visible && now.attributes !== was.attributes)) changed.revealed = true;
@@ -470,6 +483,7 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
   delete saved.__ouroCheckAnimations;
   delete saved.__ouroCheckSheets;
   delete saved.__ouroCheckFast;
+  changed.focusOutlineOnly = changed.ring && focusOutlineOnly;
   return changed;
 }
 

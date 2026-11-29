@@ -46,6 +46,23 @@ it("checks a focused control's ring when hovering a neighboring row moves it", a
   ]));
 }, storyScanTimeout);
 
+it("checks a new shadow scale when focus changes only a shadow", async () => {
+  const found = await checkStory(() => (
+    <>
+      <style>{"#shadow-focus:focus-visible { box-shadow:0 6px 6px rgba(0, 0, 0, 0.3) }"}</style>
+      <div style={{ display: "flex", gap: 16 }}>
+        {[1, 2, 3, 4, 5].map((size) => (
+          <div key={size} style={{ width: 24, height: 24, boxShadow: `0 ${size}px ${size}px rgba(0, 0, 0, 0.3)` }} />
+        ))}
+        <button id="shadow-focus" style={{ outline: "none" }}>Action</button>
+      </div>
+    </>
+  ));
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "shadow-scale", state: expect.stringMatching(/^focus of button#shadow-focus/) }),
+  ]));
+}, storyScanTimeout);
+
 it.each([
   ["avatar", { "data-ouro": "avatar" }],
   ["toolbar", { role: "toolbar" }],

@@ -1055,8 +1055,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           if (changes.layout || changes.reach) current.push(...await page.evaluate(findInteractionIssues));
         } else if (changes.ring) {
           current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true, focusOnly: true }));
-          current.push(...await page.evaluate(findDesignIssues, {}));
-          current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
+          // Both surface finders already exclude a newly drawn focus-only outline.
+          if (!changes.focusOutlineOnly) {
+            current.push(...await page.evaluate(findDesignIssues, {}));
+            current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
+          }
         }
         if (!changes.layout && !changes.paint && changes.reach) {
           current.push(...await page.evaluate(findInteractionIssues));

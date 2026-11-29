@@ -139,11 +139,9 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           if (changes.layout) current.push(...findTextIssues(), ...findWrapIssues({}), ...findFirstRunIssues());
           if (changes.layout || changes.reach) current.push(...findInteractionIssues());
         } else {
-          if (changes.ring) current.push(
-            ...findOverlaps({ clearance: true, currentOnly: true, focusOnly: true }),
-            ...findDesignIssues({}),
-            ...findLayoutIssues({ clearance: true }),
-          );
+          if (changes.ring) current.push(...findOverlaps({ clearance: true, currentOnly: true, focusOnly: true }));
+          // Both surface finders already exclude a newly drawn focus-only outline.
+          if (changes.ring && !changes.focusOutlineOnly) current.push(...findDesignIssues({}), ...findLayoutIssues({ clearance: true }));
           if (changes.reach) current.push(...findInteractionIssues(), ...findPanelIssues({ clip: false }), ...findDeadZones({ currentOnly: true }));
         }
         if (changes.added || changes.attributes || changes.stylesheets) current.push(...findOffThemeIssues({ maxIssues: 100000 }));
