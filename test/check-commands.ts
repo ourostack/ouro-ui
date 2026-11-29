@@ -62,6 +62,9 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
           hover: ({ x, y }) => movePointer(ctx.page, offset.x + x, offset.y + y),
           settle: () => driver.evaluate((value) => value.settle()),
           inspect: async (target, state, context, relative, _fast, judge, discoverBefore, observePaint, scrolled) => {
+            if (process.env.OURO_CHECK_PROFILE === "1") {
+              console.log("OURO_TRACE_VISIT", JSON.stringify({ state, target: target.element, context, judge, relative, scrolled }));
+            }
             await driver.evaluate((value) => value.settle());
             const fast = await shadow.safe();
             return driver.evaluate(
