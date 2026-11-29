@@ -3081,7 +3081,7 @@ i</span>
     }
   });
 
-  it.each([7, 9, 10])("shares large reveals within a root's group of %i partitions without repeating every root", async (count) => {
+  it.each([7, 9, 10, 12, 18])("shares large reveals within a root's group of %i partitions without repeating every root", async (count) => {
     const rows = Array.from({ length: 12 }, (_, index) => ({
       ref: `group-row-${index}`, element: `group-row-${index}`, row: true, focus: false,
     }));
