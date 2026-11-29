@@ -140,6 +140,9 @@ it("keeps the setting description on one line when the phone pane has room", asy
   expect(description).not.toBeNull();
   const lineHeight = Number.parseFloat(getComputedStyle(description!).lineHeight);
   expect(description!.getBoundingClientRect().height).toBeLessThanOrEqual(lineHeight + 1);
+  const label = document.getElementById(setting.element().getAttribute("aria-labelledby")!);
+  const receiptText = host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!.closest(".sticky")!.firstElementChild!;
+  expect(Math.abs(label!.getBoundingClientRect().left - receiptText.getBoundingClientRect().left)).toBeLessThanOrEqual(1);
   const scroller = host.querySelector<HTMLElement>('[aria-label="Settings options"]')!;
   await expect.poll(() => {
     const viewport = scroller.getBoundingClientRect();
