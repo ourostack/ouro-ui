@@ -26,6 +26,19 @@ it("checks a row already hovered when scrolling brings it under the pointer", as
   ]));
 }, storyScanTimeout);
 
+it("checks paint revealed by hovering a disabled control", async () => {
+  const found = await checkStory(() => (
+    <>
+      <style>{"#disabled-action:hover + #disabled-time { visibility: visible }"}</style>
+      <button id="disabled-action" disabled>Unavailable</button>
+      <span id="disabled-time" style={{ display: "block", visibility: "hidden", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+    </>
+  ));
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of button#disabled-action/), element: expect.stringMatching(/disabled-time/) }),
+  ]));
+}, storyScanTimeout);
+
 it("checks a focused control's ring when hovering a neighboring row moves it", async () => {
   const found = await checkStory(() => (
     <>
