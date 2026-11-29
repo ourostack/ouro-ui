@@ -1195,7 +1195,7 @@ describe("stories pass Ouro check's rules", () => {
   ] as const)("states at $width x $height in $scheme", ({ width, height, scheme }) => {
     for (const { id, Story, partition, part } of sliced(stateWork(selectedStories), `stories: states ${width} ${scheme}`)) {
       it(`${id} passes Ouro check in hover and focus${part}`, async () => {
-        await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: [], restore: [390, 844], mode: "states", partition });
+        await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: knownFor(knownFindings, id), restore: [390, 844], mode: "states", partition });
       }, storyScanTimeout);
     }
   });

@@ -41,6 +41,35 @@ describe("stories pass Ouro check's rules", () => {
     expect(unmarkedFocus).toBe(0);
   }, storyScanTimeout);
 
+  it("compares a known rest finding exactly before reporting state findings", async () => {
+    if (server.browser !== "chromium") return;
+    const Story = () => (
+      <>
+        <style>{`
+          #baseline-row { display:flex; align-items:center }
+          #baseline-time { display:block; width:32px; white-space:nowrap; font:12px/20px monospace }
+          #baseline-bubble { width:80px; height:32px; background:gray }
+          #baseline-bubble:hover { background:#666 }
+        `}</style>
+        <div id="baseline-row"><span id="baseline-time">10:45 am</span><div id="baseline-bubble" /></div>
+      </>
+    );
+    const rest = await checkStory(Story, "padded", undefined, "rest");
+    expect(rest).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: "clearance", element: expect.stringMatching(/baseline-time/) }),
+    ]));
+    await cleanupStories();
+    await expect(sweepStoryCheck({
+      id: "Fixture/KnownRest",
+      Story,
+      sizes: [[390, 844]],
+      schemes: ["light"],
+      known: [{ story: "Fixture/KnownRest", rule: "clearance", issue: 1, reason: "A rest finding." }],
+      restore: [390, 844],
+      mode: "states",
+    })).resolves.toBeUndefined();
+  }, storyScanTimeout);
+
   it("keeps rest and state sweeps separate without waiving a hover finding", async () => {
     await page.viewport(390, 844);
     setScheme("light");

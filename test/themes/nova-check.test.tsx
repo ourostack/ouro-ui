@@ -44,7 +44,7 @@ describe("nova theme, Ouro check", () => {
     describe.each([{ width: 1280, height: 800 }, { width: 2560, height: 1440 }] as const)("states at $width x $height", ({ width, height }) => {
       for (const { id, Story, partition, part } of sliced(stateWork(selectedStories), `nova ${scheme}: states ${width}`)) {
         it(`${id} passes Ouro check in hover and focus${part}`, async () => {
-          await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: [], restore: [1280, 800], mode: "states", partition });
+          await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: knownFor(knownFindings, id, "nova"), inherited: knownFor(knownFindings, id), restore: [1280, 800], mode: "states", partition });
         }, storyScanTimeout);
       }
     });

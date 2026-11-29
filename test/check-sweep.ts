@@ -69,7 +69,8 @@ export async function sweepStoryCheck({ id, Story, sizes, schemes, known, inheri
           signal.throwIfAborted();
           setScheme(scheme);
           const layout = (Story as ComposedStory).parameters?.layout;
-          for (const { rule, element, detail, state } of await checkStory(Story, layout, signal, mode, partition)) {
+          const restBaseline = mode !== "states" || known.length > 0 || inherited.length > 0;
+          for (const { rule, element, detail, state } of await checkStory(Story, layout, signal, mode, partition, restBaseline)) {
             if (judgedOn(rule, platform)) found.push({ story: id, rule, size: `${width}x${height}`, scheme, element, detail, ...(state ? { state } : {}), ...pageState() });
           }
           await cleanupStories();
@@ -80,7 +81,7 @@ export async function sweepStoryCheck({ id, Story, sizes, schemes, known, inheri
       await page.viewport(restore[0], restore[1]);
     }
     const judged = (entries: readonly KnownFinding[]) => entries.filter((entry) => judgedOn(entry.rule, platform));
-    const { unknown, stale } = sweepVerdict(found.filter((finding) => !finding.state), judged(known), judged(inherited));
+    const { unknown, stale } = sweepVerdict(found.filter((finding) => !finding.state), mode === "states" ? [] : judged(known), judged(inherited));
     unknown.push(...found.filter((finding) => finding.state));
     if (unknown.length > 0) throw new Error(`findings not in check-known.ts, as JSON:\n${JSON.stringify(unknown, null, 2)}`);
     if (stale.length > 0) throw new Error(`known findings that no longer show: remove them from check-known.ts, as JSON:\n${JSON.stringify(stale, null, 2)}`);

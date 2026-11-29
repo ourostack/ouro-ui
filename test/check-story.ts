@@ -52,8 +52,8 @@ export async function stopStoryCheck(): Promise<void> {
 // page of an app (registry/ouro/check/run.ts, `checkPage`), so a component Ouro check would fail fails here first.
 // The story sits in a page's <main> with the frame Storybook gives it: 1rem of padding, unless its layout is
 // fullscreen. Every finding is returned; a story's known findings are waived by the caller, not here.
-export async function checkStory(Story: ComponentType, layout: string = "centered", signal?: AbortSignal, mode: "all" | "rest" | "states" = "all", partition?: StatePartition): Promise<PageIssue[]> {
-  if (!signal) return trackStoryCheck((current) => checkStory(Story, layout, current, mode, partition));
+export async function checkStory(Story: ComponentType, layout: string = "centered", signal?: AbortSignal, mode: "all" | "rest" | "states" = "all", partition?: StatePartition, restBaseline = true): Promise<PageIssue[]> {
+  if (!signal) return trackStoryCheck((current) => checkStory(Story, layout, current, mode, partition, restBaseline));
   const holdIntervals = (Story as ComposedStory).parameters?.ouroCheck?.holdIntervals === true;
   try {
     if (holdIntervals) vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
@@ -66,7 +66,9 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     signal.throwIfAborted();
     await decodeImages();
     signal.throwIfAborted();
-    const rest = [
+    // The rest sweep already fails unknown findings. A state slice needs the full baseline only
+    // when an existing rest finding may need to be distinguished from a new state finding.
+    const rest = mode === "states" && !restBaseline ? findOffThemeIssues({ maxIssues: 100000 }) : [
       ...findHiddenAnimations(),
       ...(await findOverlaps({})),
       ...(await findOverlaps({ clearance: true })),
