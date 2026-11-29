@@ -1,6 +1,6 @@
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import AgentChangeDemo from "./agent-change.demo";
 
@@ -64,7 +64,7 @@ it("returns focus to the conversation when a person changes the shown setting", 
   await expect.element(setting).toBeChecked();
   const control = setting.element();
   control.focus();
-  await act(async () => control.click());
+  await userEvent.click(setting);
   await expect.poll(() => host!.textContent).toContain("Task alerts are off.");
   await expect.poll(() => document.activeElement?.getAttribute("placeholder")).toBe("Ask your agent");
 });
