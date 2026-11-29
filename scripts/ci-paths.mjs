@@ -27,6 +27,12 @@ export const scoped = [
     components: false,
     reason: "Ouro Current, which only the install test's current variant and the Node script tests run (install-check.mjs takes its stylesheet module); no browser shard, design shard or heavy job loads it",
   },
+  {
+    pattern: /^\.github\/ouro-check\.json$/,
+    tiers: ["screens", "installs", "heavy"],
+    components: false,
+    reason: "the Ouro check waivers and budgets, which only the check action, the design shards, Screens and scripts/workflows.test.mjs read; no browser shard reads it",
+  },
   { pattern: /^scripts\/lane\.sh$/, tiers: [], components: false, reason: "the lane worktree helper, which people and agents run by hand and no workflow or test runs" },
   { pattern: /^scripts\/probe-windowing\.mjs$/, tiers: [], components: false, reason: "the MessageList windowing probe, which only the dispatch-only windowing-probe workflow runs" },
   { pattern: /^scripts\/bar-eval\//, tiers: [], components: false, reason: "the bar evaluation, run by hand, which no workflow or test runs" },
@@ -80,7 +86,7 @@ export const runsAll = {
     "install-fixture-themes/", "install-fixture-upgrade/", "install-fixture/", "mcp-app/", "motion.ts", "scroll-rest.ts", "shadcn-stock.css", "slice-core.ts", "slice.ts", "stories.tsx",
     "story-axe.ts", "story-costs.json", "story-selection.ts", "theme-fixtures.ts", "theme-fixtures/", "themes/", "warm-stories.ts",
   ],
-  ".github": ["actions/", "copilot/", "dependabot.yml", "ouro-check.json", "ouro-current.json", "quarantine.json", "repeat-red-quarantine.json", "required-checks.json", "workflows/ci.yml", "workflows/screens.yml"],
+  ".github": ["actions/", "copilot/", "dependabot.yml", "ouro-current.json", "quarantine.json", "repeat-red-quarantine.json", "required-checks.json", "workflows/ci.yml", "workflows/screens.yml"],
 };
 
 /** A shared suite over the stories: it can fail on any component, so a change to one runs them all. */

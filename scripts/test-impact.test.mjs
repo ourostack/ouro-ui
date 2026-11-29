@@ -367,6 +367,13 @@ test("a change to a CI helper, a Node script test, another workflow or a baselin
   }
 });
 
+test("the Ouro check waivers file selects no component, while the check action and the workflow that runs it still run everything", () => {
+  assert.equal(testImpact([".github/ouro-check.json"], fixture()).full, false);
+  for (const path of [".github/actions/check/action.yml", ".github/workflows/ci.yml"]) {
+    assert.equal(testImpact([path], fixture()).full, true, path);
+  }
+});
+
 test("in this repository, a reduced run checks conformance on one shard for a few components' stories and on three for most of them", () => {
   assert.equal(conformanceShards(testImpact([`${components}/slider/slider.tsx`]).rendered), "[1]");
   // Nearly every story renders a Button, so a change to it selects most stories: one shard took 17.6 minutes (#2774).
