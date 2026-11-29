@@ -1245,7 +1245,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           height,
           ...{ "--ouro-time-grid-piece-height": height },
           insetInlineEnd: "calc(var(--spacing, 0.25rem) * 0.5)",
-          width: `max(0px, calc(${chipWidth} - var(--spacing, 0.25rem) * 0.5))`,
+          width: chipWidth,
         }}
       >
         <Menu
