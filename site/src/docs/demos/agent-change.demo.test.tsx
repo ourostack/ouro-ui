@@ -135,10 +135,7 @@ it("opens and scrolls the AgentChange demo from the example request without movi
   dismiss.focus();
   await act(async () => dismiss.click());
   expect(host.querySelector('[data-ouro-part="dismiss"]')).toBeNull();
-  await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
-  expect(host.querySelector('[aria-label="Agent settings"]')).not.toBeNull();
-  await expect.poll(() => document.activeElement?.getAttribute("role")).toBe("switch");
-  await userEvent.click(page.getByRole("button", { name: "Close pane" }));
+  expect(host.querySelector('[aria-label="Agent settings"]')).toBeNull();
   expect(host.textContent).toContain("Turn task alerts on");
   expect(host.textContent).toContain("Task alerts are on.");
   await expect.element(message).toHaveFocus();
@@ -256,6 +253,13 @@ it("keeps the pane open when a person changes the shown setting", async () => {
   await expect.poll(() => host!.querySelector('[data-ouro-part="dismiss"]')).toBeNull();
   expect(host.querySelector('[aria-label="Agent settings"]')).not.toBeNull();
   expect(document.activeElement).toBe(control);
+
+  await sendRequest("Turn task alerts on");
+  await expect.element(setting).toBeChecked();
+  await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+  expect(host.querySelector('[aria-label="Agent settings"]')).not.toBeNull();
+  await expect.element(setting).toBeChecked();
+  await expect.element(setting).toHaveFocus();
 });
 
 it("keeps the restored setting in the pane after Undo", async () => {

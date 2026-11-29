@@ -26,6 +26,7 @@ test("undoing an agent's setting change shows the restored setting in the pane",
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(setting).not.toBeChecked();
   await expect(setting).toBeFocused();
+  await expect(page.getByText("Undid: task alerts are off.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Dismiss" })).toHaveCount(0);
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("region", { name: "Agent settings" })).toHaveCount(0);

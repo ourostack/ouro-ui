@@ -19,6 +19,7 @@ function Settings() {
   const [enabled, setEnabled] = useState(true);
   const [change, setChange] = useState<AgentChangeReceipt | null>(changed);
   const [paneOpen, setPaneOpen] = useState(true);
+  const [undone, setUndone] = useState(false);
   const pane = useRef<HTMLElement>(null);
   const replay = useRef<HTMLButtonElement>(null);
   const serial = useRef(0);
@@ -29,6 +30,7 @@ function Settings() {
     setChange(null);
     setEnabled(false);
     setPaneOpen(false);
+    setUndone(false);
     frame.current = requestAnimationFrame(() => {
       setPaneOpen(true);
       setEnabled(true);
@@ -50,6 +52,7 @@ function Settings() {
           Task alerts are {enabled ? "on" : "off"}.
         </Message>
       )}
+      {paneOpen && undone && <Message role="assistant" name="Your agent" avatar={false}>Undid: task alerts are off.</Message>}
       <div>
         <Button ref={replay} variant="outline" tone="secondary" size="sm" onClick={showChange}>Replay change</Button>
       </div>
@@ -62,7 +65,7 @@ function Settings() {
           <AgentChange
             change={change}
             onDismiss={() => setChange(null)}
-            onUndo={() => { setEnabled(false); setChange(null); }}
+            onUndo={() => { setEnabled(false); setChange(null); setUndone(true); }}
           >
             <div style={{ display: "grid", gap: 12 }}>
               <div className="border-b border-border/60 pb-3">
