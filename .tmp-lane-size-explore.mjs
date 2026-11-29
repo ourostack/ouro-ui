@@ -70,6 +70,30 @@ const cardAllLinks = (text) => {
   "after:[outline:inherit] after:[outline-offset:inherit]";`);
   return replace(text, "        rise && riseFocusRing,\n", "");
 };
+const cardOriginalDescription = (text) => {
+  text = replace(text, `  const descriptionText = description && (
+    <Text data-slot="card-description" as="div" size="sm" tone="muted" className={rise ? "min-h-0 overflow-hidden" : undefined}>
+      {description}
+    </Text>
+  );
+`, "");
+  return replace(text, `          {reveal ? (
+            <div data-slot="card-reveal" id={descriptionId} data-card-reveal={rise ? "rise" : ""} className={rise ? riseClass : revealClass}>
+              {descriptionText}
+            </div>
+          ) : descriptionText}`, `          {description &&
+            (reveal ? (
+              <div data-slot="card-reveal" id={descriptionId} data-card-reveal={rise ? "rise" : ""} className={rise ? riseClass : revealClass}>
+                <Text data-slot="card-description" as="div" size="sm" tone="muted" className={rise ? "min-h-0 overflow-hidden" : undefined}>
+                  {description}
+                </Text>
+              </div>
+            ) : (
+              <Text data-slot="card-description" as="div" size="sm" tone="muted">
+                {description}
+              </Text>
+            ))}`);
+};
 const overlayCss = `@utility ouro-outline-overlay {
   &::after {
     content: "";
@@ -98,11 +122,12 @@ const variants = component === "item"
       ["description-media-classes", (text) => itemClasses(itemMedia(itemDescriptions(text)))],
     ]
   : [
-      ["all-links", cardAllLinks],
-      ["all-links-insets", (text) => cardInsets(cardAllLinks(text))],
-      ["all-links-both", (text) => cardBackdrop(cardInsets(cardAllLinks(text)))],
-      ["all-links-tints", (text) => cardTints(cardAllLinks(text))],
-      ["all-links-insets-tints", (text) => cardTints(cardInsets(cardAllLinks(text)))],
+      ["original", cardOriginalDescription],
+      ["original-insets", (text) => cardInsets(cardOriginalDescription(text))],
+      ["original-all-links", (text) => cardAllLinks(cardOriginalDescription(text))],
+      ["original-all-links-insets", (text) => cardInsets(cardAllLinks(cardOriginalDescription(text)))],
+      ["original-all-links-both", (text) => cardBackdrop(cardInsets(cardAllLinks(cardOriginalDescription(text))))],
+      ["original-all-links-handlers", (text) => withHandlers(cardAllLinks(cardOriginalDescription(text)))],
     ];
 try {
   for (const [name, change] of variants) {
