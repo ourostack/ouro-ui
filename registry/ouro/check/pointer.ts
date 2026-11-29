@@ -17,7 +17,12 @@ async function watchShadowRoots(page: Page): Promise<{ safe: () => Promise<boole
     const { root } = await session.send("DOM.getDocument", { depth: -1, pierce: true });
     const nodes = [root];
     for (const node of nodes) {
-      if (node.shadowRoots?.length) hasShadow = true;
+      if (node.shadowRoots?.length) {
+        hasShadow = true;
+        if (process.env.OURO_CHECK_PROFILE === "site") {
+          process.stderr.write(`SITE_SHADOW ${JSON.stringify({ node: node.nodeName, attributes: node.attributes, types: node.shadowRoots.map((shadow) => shadow.shadowRootType) })}\n`);
+        }
+      }
       if (node.children) nodes.push(...node.children);
       if (node.contentDocument) nodes.push(node.contentDocument);
     }
