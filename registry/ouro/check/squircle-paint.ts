@@ -530,7 +530,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     });
     const separateLayers = siblings.length > 0 || outlines.length > 0;
     const expandedClip = (style.overflowX === "clip" || style.overflowY === "clip") &&
-      style.overflowClipMargin.split(/\s+/).some((value) => parseFloat(value) > 0);
+      style.getPropertyValue("overflow-clip-margin").split(/\s+/).some((value) => parseFloat(value) > 0);
     const nativeClip = initial.native && !expandedClip && (style.overflowX !== "visible" || style.overflowY !== "visible") && !escapesOverflow();
     // Overflow clips contents, not the surface's border image.
     const clipped = (style.clipPath !== "none" || (nativeClip && !ownBorderImage)) && !separateLayers;

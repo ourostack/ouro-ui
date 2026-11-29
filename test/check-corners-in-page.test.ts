@@ -1483,6 +1483,27 @@ it("distinguishes a clipped low-contrast fractional corner from a square fill", 
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
 }, paintTimeout);
 
+it("checks an overflow clip when the engine has no overflow-clip-margin property", async () => {
+  render('<div style="position:relative;width:160px;height:120px;border-radius:28px;corner-shape:squircle;overflow:clip"><div style="position:absolute;inset:0;background:#f40"></div></div>');
+  const computed = window.getComputedStyle.bind(window);
+  const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+    const style = computed(element, pseudo);
+    return new Proxy(style, {
+      get(target, property) {
+        if (property === "overflowClipMargin") return undefined;
+        if (property === "getPropertyValue") return (name: string) => name === "overflow-clip-margin" ? "" : target.getPropertyValue(name);
+        const value = Reflect.get(target, property, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+  });
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+  } finally {
+    spy.mockRestore();
+  }
+}, paintTimeout);
+
 it("detects alpha-only paint against a transparent background", async () => {
   render('<div style="position:relative;width:160px;height:120px;border-radius:28px;corner-shape:squircle"><div style="position:absolute;inset:0;background:#000"></div></div>');
   const image = (painted: boolean, clip: PaintClip) => {
