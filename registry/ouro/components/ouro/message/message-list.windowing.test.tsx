@@ -1289,6 +1289,14 @@ describe("MessageList windowing", () => {
     await frame();
     await settle(scroller);
     const reading = firstVisible(scroller);
+    // Each frame's state, so a failure names where the place went (scroll, space above, the reader's own top) rather than only how far.
+    const trace: string[] = [];
+    let tracing = true;
+    const trail = () => {
+      trace.push(`${Math.round(performance.now())}ms top=${scroller.scrollTop} space=${content.offsetTop} reader=${Math.round(reading.message.getBoundingClientRect().top)}`);
+      if (tracing && trace.length < 60) requestAnimationFrame(trail);
+    };
+    requestAnimationFrame(trail);
     const gone = Number(reading.message.id.slice(1)) - 1;
     // As the space goes, once the wheel rests, the message just above the reader is deleted, in the same task.
     let went = false;
@@ -1303,7 +1311,9 @@ describe("MessageList windowing", () => {
     await expect.poll(() => went).toBe(true);
     await settle(scroller);
     expect(document.getElementById(`m${gone}`)).toBeNull();
-    expect(Math.abs(reading.message.getBoundingClientRect().top - reading.top)).toBeLessThanOrEqual(1);
+    tracing = false;
+    const drift = Math.abs(reading.message.getBoundingClientRect().top - reading.top);
+    expect(drift, `reader started at ${reading.top}; space ${space}; frames: ${trace.join(" | ")}`).toBeLessThanOrEqual(1);
   });
 
   it("holds the reader's place at once when something above the view that is no message changes size, as an animation frame's callbacks read it (#702)", async () => {
