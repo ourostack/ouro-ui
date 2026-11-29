@@ -1834,9 +1834,11 @@ describe("MessageList windowing", () => {
       let most = 0;
       for (let next = 100; next < 300; next++) {
         items = [...items, { id: next, text: `Message ${next}${" and more".repeat(next % 7)}` }];
-        await act(async () => root.render(<Chat items={items} />));
-        // A chat that sticks to the bottom itself, on top of the list's own following.
-        if (app) await act(async () => void (scroller.scrollTop = scroller.scrollHeight));
+        await act(() => {
+          flushSync(() => root.render(<Chat items={items} />));
+          // A chat that sticks to the bottom itself, on top of the list's own following.
+          if (app) scroller.scrollTop = scroller.scrollHeight;
+        });
         // The window syncs in a useLayoutEffect, flushed inside the act() above: the count read here already reflects
         // it, so settling for real animation frames on the way through buys nothing but turns the loop into real time.
         most = Math.max(most, messages(scroller).length);
