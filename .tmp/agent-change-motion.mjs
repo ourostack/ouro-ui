@@ -88,6 +88,40 @@ try {
     duration,
     frames: frames.map(({ time, offset }) => ({ time, offset })),
   }, null, 2)}\n`);
+  const snapGeometry = await page.evaluate(async () => {
+    const highlight = document.querySelector('[data-ouro-part="highlight"]');
+    const target = highlight?.parentElement;
+    const scroller = document.querySelector('[data-testid="settings-scroll"]');
+    if (!(highlight instanceof HTMLElement) || !(target instanceof HTMLElement) || !(scroller instanceof HTMLElement)) throw new Error("Missing snap diagnostic elements");
+    const initial = scroller.scrollTop;
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const measure = (block) => {
+      const bounds = target.getBoundingClientRect();
+      const viewport = scroller.getBoundingClientRect();
+      return {
+        block,
+        scrollTop: scroller.scrollTop,
+        top: bounds.top - viewport.top,
+        bottom: bounds.bottom - viewport.bottom,
+        height: bounds.height,
+        viewportHeight: viewport.height,
+        outset: Number.parseFloat(getComputedStyle(highlight).outlineWidth),
+        snap: getComputedStyle(scroller).scrollSnapType,
+        paddingStart: getComputedStyle(scroller).scrollPaddingBlockStart,
+        paddingEnd: getComputedStyle(scroller).scrollPaddingBlockEnd,
+      };
+    };
+    const results = [measure("initial")];
+    for (const block of ["nearest", "start", "center", "end"]) {
+      scroller.scrollTop = initial;
+      await frame();
+      target.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
+      await frame();
+      results.push(measure(block));
+    }
+    return results;
+  });
+  await writeFile(`${out}/journey-snap-geometry.json`, `${JSON.stringify(snapGeometry, null, 2)}\n`);
 } finally {
   await context.close();
   await browser.close();
