@@ -40,7 +40,7 @@ it("sends an example request from the composer and keeps focus there during the 
   await expect.element(message).toHaveFocus();
   await expect.element(message).toHaveValue("");
   expect(host.textContent).toContain("Turn task alerts on.");
-  await expect.element(page.getByRole("button", { name: "Dismiss" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: /^Dismiss/ })).toBeVisible();
 });
 
 it("explains an unsupported example request without changing a setting", async () => {
@@ -87,15 +87,40 @@ it("finishes an agent-opened review on Dismiss without undoing the setting", asy
 
   const message = await sendRequest();
   await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
+  await expect.element(page.getByRole("button", { name: "Dismiss settings", exact: true })).toBeVisible();
   expect([...host.querySelectorAll("button")].some((button) => button.textContent?.trim() === "Close")).toBe(false);
   const composerTop = message.element().getBoundingClientRect().top;
-  await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+  await userEvent.click(page.getByRole("button", { name: /^Dismiss/ }));
   expect(host.querySelector('[aria-label="Agent settings"]')).toBeNull();
   expect(host.textContent).toContain("Task alerts are on.");
   await expect.element(message).toHaveFocus();
   expect(Math.abs(message.element().getBoundingClientRect().top - composerTop)).toBeLessThanOrEqual(1);
   await sendRequest();
   expect(host.textContent).toContain("Task alerts are already on.");
+});
+
+it("reviews a dismissed change again without changing the setting or losing focus", async () => {
+  size = { width: innerWidth, height: innerHeight };
+  await page.viewport(390, 844);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<AgentChangeDemo />));
+
+  await sendRequest();
+  await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
+  await userEvent.click(page.getByRole("button", { name: "Dismiss settings", exact: true }));
+  const review = page.getByRole("button", { name: "Review change" });
+  await userEvent.click(review);
+  await expect.element(review).toHaveFocus();
+  await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
+  expect(host.querySelector('[data-ouro-part="dismiss"]')!.closest(".sticky")!.textContent).toContain("Task alerts: off to on");
+
+  await userEvent.click(page.getByRole("button", { name: "Undo" }));
+  await expect.element(page.getByRole("switch", { name: "Task alerts" })).not.toBeChecked();
+  await userEvent.click(page.getByRole("button", { name: "Close" }));
+  expect(host.textContent).toContain("Undid: task alerts are off.");
+  expect(host.textContent).not.toContain("Review change");
 });
 
 it("shows a dismissed setting again without changing it", async () => {
@@ -110,8 +135,8 @@ it("shows a dismissed setting again without changing it", async () => {
 
   const message = await sendRequest();
   await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
-  await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
-  expect(host.textContent).toContain("Ask to show task alerts.");
+  await userEvent.click(page.getByRole("button", { name: /^Dismiss/ }));
+  expect(host.textContent).not.toContain("Ask to show task alerts.");
   window.scrollBy({
     top: message.element().getBoundingClientRect().bottom - (innerHeight - 24),
     behavior: "instant",
@@ -232,6 +257,32 @@ it("keeps the setting description on one line when the phone pane has room", asy
       return [{ text: row.textContent, top: bounds.top - viewport.top, bottom: bounds.bottom - viewport.bottom }];
     });
   }).toEqual([]);
+  const bottomGap = () => {
+    const bottom = scroller.getBoundingClientRect().bottom;
+    const rowBottoms = [...scroller.querySelectorAll<HTMLElement>('[data-ouro="switch"]')]
+      .map((row) => row.getBoundingClientRect().bottom)
+      .filter((edge) => edge <= bottom + 1);
+    return bottom - Math.max(...rowBottoms);
+  };
+  expect(bottomGap()).toBeLessThanOrEqual(32);
+});
+
+it.each(["light", "dark"] as const)("keeps the settings pane on one %s surface", async (scheme) => {
+  size = { width: innerWidth, height: innerHeight };
+  await page.viewport(390, 844);
+  host = document.createElement("div");
+  if (scheme === "dark") host.className = "dark";
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<AgentChangeDemo />));
+  await sendRequest();
+
+  const pane = host.querySelector<HTMLElement>('[aria-label="Agent settings"]')!;
+  const scroller = host.querySelector<HTMLElement>('[aria-label="Settings options"]')!;
+  const line = host.querySelector<HTMLElement>(".sticky")!;
+  const surface = getComputedStyle(pane).backgroundColor;
+  expect(getComputedStyle(scroller).backgroundColor).toBe(surface);
+  expect(getComputedStyle(line).backgroundColor).toBe(surface);
 });
 
 it.each(["light", "dark"] as const)("makes the demo's scrolling edge visible in %s", async (scheme) => {
@@ -273,15 +324,15 @@ it("keeps the request, pane controls, and changed row visible in a short viewpor
   const message = await sendRequest();
   const setting = page.getByRole("switch", { name: "Task alerts" });
   await expect.element(setting).toBeChecked();
-  const dismiss = page.getByRole("button", { name: "Dismiss" });
+  const dismiss = page.getByRole("button", { name: /^Dismiss/ });
   await expect.element(dismiss).toBeVisible();
   const highlight = host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
   await expect.poll(() => getComputedStyle(highlight).opacity).toBe("0");
 
   const receipt = dismiss.element().closest(".sticky")!.getBoundingClientRect();
   const target = setting.element().closest('[data-ouro="switch"]')!.getBoundingClientRect();
-  expect(target.top - receipt.bottom).toBeGreaterThanOrEqual(0);
-  expect(target.top - receipt.bottom).toBeLessThanOrEqual(8);
+  expect(target.top - receipt.bottom).toBeGreaterThanOrEqual(8);
+  expect(target.top - receipt.bottom).toBeLessThanOrEqual(16);
   for (const element of [
     message.element(),
     page.getByRole("heading", { name: "Agent settings" }).element(),
@@ -360,7 +411,8 @@ it("keeps the pane open when a person changes the shown setting", async () => {
   await sendRequest("Turn task alerts on");
   await expect.element(setting).toBeChecked();
   await expect.element(page.getByRole("button", { name: "Close" })).toBeVisible();
-  await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+  await expect.element(page.getByRole("button", { name: "Dismiss change", exact: true })).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: /^Dismiss/ }));
   expect(host.querySelector('[aria-label="Agent settings"]')).not.toBeNull();
   await expect.element(setting).toBeChecked();
   await expect.element(setting).toHaveFocus();
