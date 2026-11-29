@@ -2242,6 +2242,16 @@ i</span>
     expect(changes.targetsUnchanged).not.toBe(true);
   });
 
+  it("does not reuse target names when hover reveals text inside one", async () => {
+    render(`
+      <style>#named-row span { visibility: hidden } #named-row:hover span { visibility: visible }</style>
+      <div id="named-row" style="width:120px;height:40px"><span>New name</span><button>Action</button></div>`);
+    const row = markStateTargets().find(({ element }) => element.startsWith("div#named-row"))!;
+    const changes = await changesOnHover(row.ref, true);
+    expect(changes.revealed).toBe(true);
+    expect(changes.targetsUnchanged).not.toBe(true);
+  });
+
   it("does not reuse targets after hover changes their identity or order", async () => {
     const page = render('<div id="changed-row" style="width:120px;height:40px"><button>First</button><button>Second</button></div>');
     const row = page.querySelector<HTMLElement>("#changed-row")!;

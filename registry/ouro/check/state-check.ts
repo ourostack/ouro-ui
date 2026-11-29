@@ -284,8 +284,10 @@ interface SelectorCache {
   usable: boolean;
 }
 
+type TargetKind = (el: Element, style?: CSSStyleDeclaration, rect?: DOMRect, candidate?: boolean) => { focus: boolean; row: boolean } | null;
+
 function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
-  const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckSelectorCache?: SelectorCache; __ouroCheckTargetRules?: { controls: string; rows: string } };
+  const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckSelectorCache?: SelectorCache; __ouroCheckTargetKind?: TargetKind };
   if (typeof request !== "boolean" && request.finish) {
     const el = document.querySelector(`[data-ouro-check-ref~="${request.finish}"]`);
     const animations = new Set([...(el?.getAnimations({ subtree: true }) ?? []), ...document.getAnimations().filter((animation) => !saved.__ouroCheckAnimations?.has(animation))]);
@@ -557,30 +559,22 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
   }
   const transient = new Set(["tabindex", "data-focus", "data-focus-visible", "data-focused", "data-hover", "data-hovered", "data-highlighted", "data-popup-open", "data-ouro-modality", "data-ouro-pressed-focus", "data-ouro-pressed-within"]);
   const targetOf = (el: Element, style: CSSStyleDeclaration, rect: DOMRect) => {
-    const rules = saved.__ouroCheckTargetRules;
-    if (!rules || el === document.documentElement || el === document.body ||
-      !(el instanceof HTMLElement || el instanceof SVGElement) || !el.matches(`${rules.controls}, ${rules.rows}`) ||
-      el.closest('[hidden], [inert], [aria-hidden=true]') || !el.checkVisibility({ visibilityProperty: true })) return "";
-    const control = el.matches(rules.controls);
-    const focus = control && !(el as HTMLButtonElement).disabled && !el.closest("fieldset[disabled]");
-    const semanticRow = el.matches('article, li, tr, [role=row], [role=listitem]');
-    const rowCandidate = (control && !focus) || semanticRow || (el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") &&
-      /^(block|inline-block|flex|inline-flex|grid|inline-grid|flow-root|table-row|list-item)$/.test(style.display));
-    const row = rowCandidate && rect.width > 1 && rect.height > 1 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-    return `${Number(focus)}${Number(row)}`;
+    if (el === document.documentElement || el === document.body) return "";
+    const target = saved.__ouroCheckTargetKind?.(el, style, rect);
+    return target ? `${Number(target.focus)}${Number(target.row)}` : "";
   };
   if (!capture && typeof request !== "boolean" && request.discoverOnly) {
     const before = saved.__ouroCheckLooks;
     const elements = affected ? [...affected] : [document.documentElement, document.body, ...document.body.querySelectorAll("*")];
     let revealed = Boolean(before && !affected && before.size > elements.length);
-    let targetsUnchanged = Boolean(affected && before && saved.__ouroCheckTargetRules);
+    let targetsUnchanged = Boolean(affected && before && saved.__ouroCheckTargetKind);
     for (const el of elements) {
       const previous = before?.get(el);
       const style = getComputedStyle(el);
       const rect = el.getBoundingClientRect();
       const attributes = [style.display, ...[...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref" && (name === "tabindex" || !transient.has(name))).map(({ name, value }) => `${name}=${value}`)].sort().join("|");
       const visible = rect.width > 1 && rect.height > 1 && Number(style.opacity) > 0.05 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-      if (!previous || targetOf(el, style, rect) !== previous.target) targetsUnchanged = false;
+      if (!previous || targetOf(el, style, rect) !== previous.target || el.textContent?.trim()) targetsUnchanged = false;
       if (!previous || visible !== previous.visible || (visible && attributes !== previous.attributes)) {
         revealed = true;
         if (!targetsUnchanged) break;
@@ -671,12 +665,12 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
   const before = saved.__ouroCheckLooks;
   const changed: StateChanges = { layout: !before || (!affected && before.size !== looks.size), paint: false, ring: false, reach: false, added: false, revealed: Boolean(before && !affected && before.size > looks.size), attributes: watched?.has("$dynamic") ?? false, stylesheets: saved.__ouroCheckSheets !== stylesheetLook };
   const focusBaseline = saved.__ouroCheckFocusRings?.control.contains(document.activeElement) ? saved.__ouroCheckFocusRings.looks : undefined;
-  let targetsUnchanged = Boolean(affected && before && saved.__ouroCheckTargetRules);
+  let targetsUnchanged = Boolean(affected && before && saved.__ouroCheckTargetKind);
   let focusOutlineOnly = true;
   let stackOnly = Boolean(focusBaseline && document.activeElement);
   for (const [el, now] of looks) {
     const was = before?.get(el);
-    if (!was || now.target !== was.target) targetsUnchanged = false;
+    if (!was || now.target !== was.target || (affected && el.textContent?.trim())) targetsUnchanged = false;
     if (!was) changed.added = true;
     const layout = typeof request !== "boolean" && request.relative ? "scrollLayout" : "layout";
     if (!was || now[layout] !== was[layout] || now.visible !== was.visible) changed.layout = true;
@@ -783,8 +777,19 @@ function releaseStateFindings(refs: string[]): void {
 function markStateTargets(): StateTarget[] {
   const controls = 'a[href], area[href], button, input:not([type=hidden]), select, textarea, summary, audio[controls], video[controls], [tabindex], [contenteditable]:not([contenteditable=false]), [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=checkbox], [role=switch], [role=radio], [role=option], [role=slider], [role=spinbutton], [role=textbox], [role=searchbox], [role=combobox], [role=treeitem]';
   const rows = 'article, li, tr, [role=row], [role=listitem], div, span, section, p, label, header, footer, main, nav, aside, figure';
-  const counter = window as unknown as { __ouroCheckRef?: number; __ouroCheckTargets?: WeakMap<Element, string>; __ouroCheckTargetRules?: { controls: string; rows: string } };
-  counter.__ouroCheckTargetRules = { controls, rows };
+  const counter = window as unknown as { __ouroCheckRef?: number; __ouroCheckTargets?: WeakMap<Element, string>; __ouroCheckTargetKind?: TargetKind };
+  counter.__ouroCheckTargetKind ??= (el, style, rect, candidate) => {
+    if (!(el instanceof HTMLElement || el instanceof SVGElement) || (!candidate && !el.matches(`${controls}, ${rows}`)) ||
+      el.closest('[hidden], [inert], [aria-hidden=true]') || !el.checkVisibility({ visibilityProperty: true })) return null;
+    const control = el.matches(controls);
+    const focus = control && !(el as HTMLButtonElement).disabled && !el.closest("fieldset[disabled]");
+    const semanticRow = el.matches('article, li, tr, [role=row], [role=listitem]');
+    const rowCandidate = (control && !focus) || semanticRow || (el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") &&
+      /^(block|inline-block|flex|inline-flex|grid|inline-grid|flow-root|table-row|list-item)$/.test((style ?? getComputedStyle(el)).display));
+    const box = rowCandidate ? rect ?? el.getBoundingClientRect() : undefined;
+    const row = Boolean(box && box.width > 1 && box.height > 1 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+    return focus || row ? { focus, row } : null;
+  };
   counter.__ouroCheckTargets ??= new WeakMap();
   const targets: StateTarget[] = [];
   const markers: Array<{ el: Element; ref: string }> = [];
@@ -818,15 +823,9 @@ function markStateTargets(): StateTarget[] {
   };
   // A row's reveal can come from an event listener rather than a CSS :hover selector, so its markup does not identify it.
   for (const el of document.body.querySelectorAll(`${controls}, ${rows}`)) {
-    if (!(el instanceof HTMLElement || el instanceof SVGElement) || el.closest('[hidden], [inert], [aria-hidden=true]') || !el.checkVisibility({ visibilityProperty: true })) continue;
-    const control = el.matches(controls);
-    const focus = control && !(el as HTMLButtonElement).disabled && !el.closest("fieldset[disabled]");
-    const semanticRow = el.matches('article, li, tr, [role=row], [role=listitem]');
-    const rowCandidate = (control && !focus) || semanticRow || (el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") &&
-      /^(block|inline-block|flex|inline-flex|grid|inline-grid|flow-root|table-row|list-item)$/.test(getComputedStyle(el).display));
-    const box = rowCandidate ? el.getBoundingClientRect() : undefined;
-    const row = Boolean(box && box.width > 1 && box.height > 1 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
-    if (!focus && !row) continue;
+    const kind = counter.__ouroCheckTargetKind(el, undefined, undefined, true);
+    if (!kind || !(el instanceof HTMLElement || el instanceof SVGElement)) continue;
+    const { focus, row } = kind;
     let ref = counter.__ouroCheckTargets.get(el);
     if (!ref) {
       counter.__ouroCheckRef = (counter.__ouroCheckRef ?? 0) + 1;
