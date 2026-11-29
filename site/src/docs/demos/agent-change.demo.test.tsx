@@ -51,3 +51,20 @@ it("replays the AgentChange demo when its setting comes into view, without movin
   expect(host.textContent).toContain("Task alerts are on.");
   await expect.poll(() => document.activeElement?.getAttribute("placeholder")).toBe("Ask your agent");
 });
+
+it("returns focus to the conversation when a person changes the shown setting", async () => {
+  size = { width: innerWidth, height: innerHeight };
+  await page.viewport(1280, 800);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<AgentChangeDemo />));
+
+  const setting = page.getByRole("switch", { name: "Task alerts" });
+  await expect.element(setting).toBeChecked();
+  const control = setting.element();
+  control.focus();
+  await act(async () => control.click());
+  await expect.poll(() => host!.textContent).toContain("Task alerts are off.");
+  await expect.poll(() => document.activeElement?.getAttribute("placeholder")).toBe("Ask your agent");
+});

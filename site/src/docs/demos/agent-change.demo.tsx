@@ -47,7 +47,7 @@ export default function AgentChangeDemo(): JSX.Element {
   }, [replay]);
 
   const dismiss = () => {
-    const returnFocus = pane.current?.contains(document.activeElement) && document.activeElement?.getAttribute("data-ouro-part") === "dismiss";
+    const returnFocus = pane.current?.contains(document.activeElement);
     setChange(null);
     setPaneOpen(false);
     if (returnFocus) requestAnimationFrame(() => message.current?.focus());
