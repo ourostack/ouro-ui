@@ -9,7 +9,7 @@ import { ThinkingBlock } from "@/registry/ouro/components/ouro/thinking-block/th
 /** A themed panel. It follows the page's scheme (the `.dark` class on the root). */
 function Surface({ children }: { children: ReactNode }) {
   return (
-    <div style={{ background: "var(--background)", color: "var(--foreground)", padding: 16, display: "grid", gap: 8, maxWidth: 560 }}>
+    <div style={{ background: "var(--background)", color: "var(--foreground)", padding: 16, display: "grid", gap: 12, maxWidth: 560 }}>
       {children}
     </div>
   );
