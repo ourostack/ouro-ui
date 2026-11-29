@@ -101,6 +101,13 @@ describe("visibleAnimation", () => {
     host.querySelector("style")!.textContent = ".panel {opacity:1}";
     await frames();
     expect(running(icon!)).toBe(true);
+    const text = host.querySelector("style")!.firstChild!;
+    text.nodeValue = ".panel {opacity:0}";
+    await frames();
+    expect(running(icon!)).toBe(false);
+    text.nodeValue = ".panel {opacity:1}";
+    await frames();
+    expect(running(icon!)).toBe(true);
   });
 
   it("ignores its own markers without dropping other changes in the same mutation batch", async () => {
