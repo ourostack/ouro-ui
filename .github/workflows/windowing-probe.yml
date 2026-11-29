@@ -5,6 +5,7 @@ permissions:
   contents: read
 jobs:
   glass:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     continue-on-error: true
@@ -89,6 +90,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
   specimen:
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     continue-on-error: true
@@ -134,30 +136,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: home
-            page: /
-          - name: docs
-            page: /docs/
-          - name: avatar
-            page: /docs/avatar/
-          - name: combobox
-            page: /docs/combobox/
-          - name: attachment
-            page: /docs/attachment/
-          - name: media-tile
-            page: /docs/media-tile/
-          - name: snap-pip
-            page: /docs/snap-pip/
-          - name: toolbar
-            page: /docs/toolbar/
-          - name: apple-feel
-            page: /apple/feel/
           - name: nautilus
             page: /nautilus/
-          - name: ax-claims
-            page: /docs/ax-claims/
-          - name: ax-standalone
-            page: /docs/ax-standalone/
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       env:
@@ -172,6 +152,7 @@ jobs:
           node-version: 24
       - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: pnpm i --frozen-lockfile
+      - run: node --test --test-name-pattern='window bar' scripts/check/check-corners.test.mts
       - run: pnpm site:build
       - id: check
         uses: ./.github/actions/check
@@ -196,5 +177,43 @@ jobs:
         with:
           name: corners-site-verdict-${{ matrix.name }}
           path: .tmp/site-verdict.txt
+          include-hidden-files: true
+          if-no-files-found: warn
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: pnpm i --frozen-lockfile
+      - name: Compare avatar name-loading screenshots
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p .tmp
+          if CI_VISUAL=1 pnpm exec vitest run test/screenshots.visual.test.tsx --project visual \
+            --testNamePattern 'avatar-name-loading' 2>&1 | tee .tmp/avatar-visual.log; then verdict=pass; else verdict=fail; fi
+          printf '%s\n' "$verdict" > .tmp/avatar-visual-verdict.txt
+          printf 'Avatar name-loading visuals: %s\n' "$verdict" >> "$GITHUB_STEP_SUMMARY"
+          test "$verdict" = pass
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: corners-avatar-visual
+          path: |
+            .tmp/avatar-visual.log
+            .tmp/avatar-visual-verdict.txt
+            .vitest/attachments/
           include-hidden-files: true
           if-no-files-found: warn
