@@ -22,6 +22,12 @@ fi
 # lock, up to 10 minutes, rather than failing at once.
 echo 'DPkg::Lock::Timeout "600";' | sudo tee /etc/apt/apt.conf.d/90ouro-dpkg-lock > /dev/null
 
+# A mirror that stops answering held jobs in "playwright-browsers" for close to an hour (#174's
+# queue run 39783627653): a download that stalls fails after a minute and apt tries it again, and
+# an install that still hangs is stopped after 15 minutes and run again (scripts/retry.sh). Each
+# try first mends what a stopped one left half unpacked, which dpkg would otherwise refuse to
+# install over. The bounds come before the cached files are tried, so the repair below is bounded too.
+printf 'Acquire::http::Timeout "60";\nAcquire::https::Timeout "60";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/90ouro-acquire > /dev/null
 shopt -s nullglob
 debs=("$dir"/*.deb)
 if [ "${#debs[@]}" -gt 0 ]; then
@@ -33,18 +39,15 @@ if [ "${#debs[@]}" -gt 0 ]; then
   echo "The cached system packages did not install (dpkg -i, $dir.log); installing them from the network."
   # Mend what dpkg left half done, and drop the files, so the network install starts clean.
   sudo dpkg --configure -a || true
+  # The runner image's package lists can be older than the cached files (libasound2t64 wants a newer
+  # libasound2-data than the lists name, #4539), so refresh them before apt repairs the graph.
+  sudo apt-get update || true
   sudo apt-get -f install -y || true
   find "$dir" -maxdepth 1 -name '*.deb' -delete
 fi
 
 mkdir -p "$dir/partial"
 printf 'Dir::Cache::Archives "%s/";\nAPT::Keep-Downloaded-Packages "true";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\n' "$dir" | sudo tee /etc/apt/apt.conf.d/90ouro-browser-debs > /dev/null
-# A mirror that stops answering held jobs in "playwright-browsers" for close to an hour (#174's
-# queue run 39783627653): a download that stalls fails after a minute and apt tries it again, and
-# an install that still hangs is stopped after 15 minutes and run again (scripts/retry.sh). Each
-# try first mends what a stopped one left half unpacked, which dpkg would otherwise refuse to
-# install over.
-printf 'Acquire::http::Timeout "60";\nAcquire::https::Timeout "60";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/90ouro-acquire > /dev/null
 # timeout stops pnpm but not the apt-get Playwright started under sudo, which went on holding apt's list lock, so every
 # later try failed at once on it (main's run 44663533747). So a try after the first stops what the last one left
 # running; the first leaves alone an apt the runner started itself, which the lock timeout above waits for. The mark

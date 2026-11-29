@@ -584,7 +584,9 @@ test("browser-deps.sh installs the cached system packages with dpkg, and otherwi
   const broken = run(cached, { DPKG: "1" });
   assert.equal(broken.status, 0, broken.stderr);
   assert.match(broken.stdout, /did not install/);
-  assert.match(broken.calls, /^dpkg -i .*\ndpkg --configure -a\napt-get -f install -y\n(?:.*\n)*pnpm exec playwright install-deps chromium webkit$/m);
+  assert.match(broken.calls, /^dpkg -i .*\ndpkg --configure -a\napt-get update\napt-get -f install -y\n(?:.*\n)*pnpm exec playwright install-deps chromium webkit$/m);
+  // The network bounds are set before the cached files are tried, and the package lists are refreshed before apt repairs the graph (#4539).
+  assert.match(broken.calls, /^tee \/etc\/apt\/apt\.conf\.d\/90ouro-acquire\nAcquire::http::Timeout "60";\nAcquire::https::Timeout "60";\nAcquire::Retries "3";\n(?:.*\n)*dpkg -i /m);
   assert.deepEqual(readdirSync(cached).filter((name) => name.endsWith(".deb")), []);
   // A miss: apt keeps the .deb files it downloads in the folder, for the cache to save.
   const empty = join(scratch, "empty");
