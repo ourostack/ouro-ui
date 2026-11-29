@@ -1,0 +1,1 @@
+- Fixed: SegmentedControl's thumb transition no longer comes from the inset utility, so reduced motion and keyboard use turn it off as they should.

@@ -64,6 +64,9 @@ const thumbClass =
   // Comes after dark:, so under forced colours the fill is Highlight in either theme: the dark fill
   // would otherwise win the cascade and be forced to Canvas, leaving HighlightText unreadable on it.
   "forced-colors:bg-[Highlight] forced-colors:dark:bg-[Highlight] " +
+  // The transition lives here, not in the inset utility, whose [&] variant would out-rank the two overrides below.
+  // WebKit needs both inset longhands to animate the thumb's edges.
+  "[transition:inset-inline-start_var(--ouro-duration-base)_var(--ouro-ease-in-out),inset-inline-end_var(--ouro-duration-base)_var(--ouro-ease-in-out),opacity_var(--ouro-duration-fast)_ease] " +
   "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_ease] in-data-ouro-keyboard:[transition:none]";
 
 /**

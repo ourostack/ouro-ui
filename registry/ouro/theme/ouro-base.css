@@ -492,10 +492,6 @@
   --ouro-control-r: max(0px, calc(var(--ouro-sq-r) - var(--spacing) * 0.5));
   overflow: clip;
   overflow-clip-margin: calc(var(--spacing) * 0.5);
-  transition:
-    inset-inline-start var(--ouro-duration-base) var(--ouro-ease-in-out),
-    inset-inline-end var(--ouro-duration-base) var(--ouro-ease-in-out),
-    opacity var(--ouro-duration-fast) ease;
 }
 
 @utility ouro-inset-shadow {
