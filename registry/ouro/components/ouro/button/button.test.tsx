@@ -7,6 +7,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import { OuroProvider, type OuroLinkComponent } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { expectHiddenSpinner } from "@/registry/ouro/lib/ouro/testing/hidden-spinner";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 
@@ -78,6 +79,10 @@ const Star = (props: SVGProps<SVGSVGElement>) => (
 );
 
 describe("button branch", () => {
+  it("pauses its loading animation while hidden and resumes when shown", async () => {
+    const { button } = await render(<div style={{ opacity: 0 }}><Button loading>Save</Button></div>);
+    await expectHiddenSpinner(button.querySelector("svg")!, button.parentElement!);
+  });
   it("renders a native button with type=button and data-ouro", async () => {
     const { button } = await render(<Button>Go</Button>);
     expect(button.tagName).toBe("BUTTON");

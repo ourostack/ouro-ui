@@ -3,6 +3,7 @@ import { vi } from "vitest";
 import { findDesignIssues } from "@/registry/ouro/check/design-check";
 import { findFirstRunIssues } from "@/registry/ouro/check/first-run-check";
 import { findImageFades } from "@/registry/ouro/check/fade-check";
+import { findHiddenAnimations } from "@/registry/ouro/check/animation-check";
 import { findInteractionIssues } from "@/registry/ouro/check/interaction-check";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
@@ -29,6 +30,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     await settle();
     await decodeImages();
     return [
+      ...findHiddenAnimations(),
       ...(await findOverlaps({})),
       ...(await findSizeIssues({ measures: [] })),
       ...(await findImageFades()),
