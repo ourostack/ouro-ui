@@ -185,8 +185,9 @@ function initialFiles(manifest: Record<string, BuildEntry>, kind: "voyage" | "do
  * reaches the docs' first script. Main had grown to 14 bytes under the ceiling over several merges, so the entry tipped it.
  */
 // #4460's controller adds 568 voyage bytes over main's runtime (291,016 -> 291,584), preserving its headroom.
-// Docs pay the measured 561-byte controller cost over QueueDock's baseline, without new headroom. Pinned Node 24.
-const MEASURED = { voyage: 303_774 + 568, docs: 203_510 + 561 } as const;
+// CI run 46241112350, job 141278027577: docs are 204,164 bytes, 560 over their current base's 203,604.
+// Pay that measured controller cost without new headroom. Pinned Node 24.
+const MEASURED = { voyage: 303_774 + 568, docs: 203_604 + 560 } as const;
 /**
  * How far a page may grow past what CI measured before its ceiling is raised, and how much one pull request may add to
  * it: on a pull request the check judges that pull request's growth over its base, so a ceiling main has nearly reached
