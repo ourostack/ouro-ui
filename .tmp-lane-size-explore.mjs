@@ -5,6 +5,8 @@ const component = process.env.FILTER;
 if (component !== "item" && component !== "card") throw new Error("Choose item or card");
 const file = `registry/ouro/components/ouro/${component}/${component}.tsx`;
 const original = readFileSync(file, "utf8");
+const groupFile = "registry/ouro/components/ouro/item/item-group.tsx";
+const originalGroup = readFileSync(groupFile, "utf8");
 const replace = (text, before, after, count = 1) => {
   const found = text.split(before).length - 1;
   if (found !== count) throw new Error(`Expected ${count} occurrences, found ${found}: ${before}`);
@@ -38,6 +40,14 @@ const itemClasses = (text) => replace(text,
   'showChevron ? "flex flex-wrap items-center gap-2" : "flex flex-wrap items-center justify-end gap-2",',
   '"flex flex-wrap items-center", !showChevron && "justify-end", "gap-2",');
 const itemInteractive = (text) => replace(text, "  const interactive = linked || pressable;", "  const interactive = linked || onSelect !== undefined;");
+const itemTrailing = (text) => {
+  text = replace(text, '  const hasTrailing = Boolean(actions) || showChevron;\n  const trailingColumn = hasTrailing ? "actions" : "none";', '  const trailingColumn = actions || showChevron ? "actions" : "none";');
+  return replace(text, "if (stackBelow && hasTrailing)", 'if (stackBelow && trailingColumn === "actions")');
+};
+const groupSelectors = (text) => {
+  text = replace(text, "[&_[data-ouro=item]]:px-2 [&_[data-ouro=item]:not([data-linked])]:px-0", "[&_[data-ouro=item]]:px-0 [&_[data-ouro=item][data-linked]]:px-2");
+  return replace(text, "[data-ouro=item][data-choosable]", "[data-ouro=item][data-linked][data-choosable]", 2);
+};
 const cardMarkers = (text) => {
   text = replace(text, "  const linked = href !== undefined && Boolean(title);", '  const linked = href !== undefined && Boolean(title);\n  const linkedMarker = linked ? "" : undefined;');
   return replace(text, 'linked ? "" : undefined,', "linkedMarker,", 2);
@@ -46,14 +56,11 @@ const cardTints = (text) => replace(text, "  const tints = Boolean(backdrop) && 
 
 const variants = component === "item"
   ? [
-      ["description", itemDescriptions],
-      ["handlers", withHandlers],
-      ["media", itemMedia],
-      ["classes", itemClasses],
-      ["interactive", itemInteractive],
-      ["selected", itemSelected],
-      ["description-handlers", (text) => withHandlers(itemDescriptions(text))],
-      ["description-media-classes", (text) => itemClasses(itemMedia(itemDescriptions(text)))],
+      ["trailing", itemTrailing],
+      ["trailing-media", (text) => itemMedia(itemTrailing(text))],
+      ["group", (text) => text],
+      ["group-trailing", itemTrailing],
+      ["group-trailing-media", (text) => itemMedia(itemTrailing(text))],
     ]
   : [
       ["markers", cardMarkers],
@@ -65,6 +72,7 @@ const variants = component === "item"
 try {
   for (const [name, change] of variants) {
     writeFileSync(file, change(original));
+    writeFileSync(groupFile, name.startsWith("group") ? groupSelectors(originalGroup) : originalGroup);
     const result = spawnSync(process.execPath, ["scripts/pattern-size.mjs"], { encoding: "utf8" });
     if (result.error) throw result.error;
     const pattern = component === "item" ? "list-detail-page" : "dashboard-page";
@@ -74,4 +82,5 @@ try {
   }
 } finally {
   writeFileSync(file, original);
+  writeFileSync(groupFile, originalGroup);
 }
