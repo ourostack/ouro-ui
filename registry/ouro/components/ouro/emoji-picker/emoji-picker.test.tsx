@@ -1083,20 +1083,28 @@ describe("EmojiPicker opening and closing", () => {
     await phone();
     await open();
     const close = popup()!.querySelector<HTMLElement>('[data-ouro-part="close"]')!;
-    const spacing = document.createElement("div");
-    spacing.style.cssText = "position:absolute;visibility:hidden;width:calc(var(--spacing, 0.25rem) * 0.5)";
-    panel()!.append(spacing);
-    const minimum = spacing.getBoundingClientRect().width;
-    spacing.remove();
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:absolute;visibility:hidden;width:calc(var(--spacing, 0.25rem) * 0.5)";
+    panel()!.append(probe);
     const clearOfClose = async (control: HTMLElement) => {
       await act(async () => control.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
       const style = getComputedStyle(control);
       const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      const minimum = probe.getBoundingClientRect().width;
       expect(control.getBoundingClientRect().top - close.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(ring + minimum);
     };
-    await clearOfClose(toneButton()!);
-    await userEvent.click(toneButton()!);
-    await clearOfClose(toneOptions().at(-1)!);
+    try {
+      for (const spacing of ["0.25rem", "0.2rem"]) {
+        document.body.style.setProperty("--spacing", spacing);
+        await clearOfClose(toneButton()!);
+        await userEvent.click(toneButton()!);
+        await clearOfClose(toneOptions().at(-1)!);
+        await userEvent.click(toneOptions().at(-1)!);
+      }
+    } finally {
+      document.body.style.removeProperty("--spacing");
+      probe.remove();
+    }
   });
 
   it("stays a popover on a phone with presentation popover, and falls back to it for an unknown presentation", async () => {
