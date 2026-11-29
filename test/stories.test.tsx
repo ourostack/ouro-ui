@@ -212,6 +212,7 @@ it("keeps the streaming story's growing reply from creating a stray page scroll"
     const host = await renderStoryPage(story("Markdown/Streaming"));
     host.parentElement!.style.padding = "1rem";
     const shortScrolls: number[] = [];
+    expect(host.querySelector("[data-test-harness] [data-ouro]")).toBeNull();
     expect(host.querySelector('[data-ouro="markdown"][aria-busy="true"]')).not.toBeNull();
     for (let step = 0; step < 100 && host.querySelector('[data-ouro="markdown"][aria-busy="true"]'); step++) {
       await act(() => vi.advanceTimersByTime(40));
@@ -224,6 +225,7 @@ it("keeps the streaming story's growing reply from creating a stray page scroll"
     expect(reply.scrollHeight).toBeGreaterThan(reply.clientHeight);
     reply.scrollTop = reply.scrollHeight;
     expect(reply.scrollTop).toBeGreaterThan(0);
+    expect(getComputedStyle(reply).backgroundColor).not.toBe(getComputedStyle(reply.parentElement!.parentElement!).backgroundColor);
   } finally {
     vi.useRealTimers();
     removeTheme();
