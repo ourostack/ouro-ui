@@ -21,6 +21,7 @@ interface StateChanges {
   paint: boolean;
   ring: boolean;
   focusOutlineOnly?: boolean;
+  focusStackOnly?: boolean;
   reach: boolean;
   added: boolean;
   revealed: boolean;
@@ -147,6 +148,7 @@ interface StateLook {
   layout: string;
   scrollLayout: string;
   paint: string;
+  paintWithoutStack: string;
   ring: string;
   outline: string;
   shadow: string;
@@ -392,7 +394,7 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
   const looks = new Map<Element, StateLook>();
   const values = (style: CSSStyleDeclaration, names: string[]) => names.map((name) => style.getPropertyValue(name)).join("|");
   const layoutProperties = ["display", "visibility", "position", "transform", "overflow-x", "overflow-y", "clip", "clip-path", "contain", "mask-image", "mask-position", "mask-size", "mask-repeat", "font", "letter-spacing", "line-height", "white-space", "text-transform", "text-overflow", "-webkit-line-clamp", "box-sizing", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style", "cursor", "--spacing"];
-  const paintProperties = ["opacity", "color", "background-color", "background-image", "background-position", "background-size", "background-repeat", "background-clip", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "border-radius", "corner-shape", "text-decoration", "text-shadow", "filter", "backdrop-filter", "object-fit", "object-position", "z-index", "isolation", "mix-blend-mode", "pointer-events"];
+  const paintProperties = ["opacity", "color", "background-color", "background-image", "background-position", "background-size", "background-repeat", "background-clip", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "border-radius", "corner-shape", "text-decoration", "text-shadow", "filter", "backdrop-filter", "object-fit", "object-position", "isolation", "mix-blend-mode", "pointer-events"];
   const vectorProperties = ["fill", "fill-opacity", "fill-rule", "stroke", "stroke-opacity", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset", "vector-effect"];
   const ringProperties = ["outline", "outline-offset", "box-shadow"];
   const transient = new Set(["tabindex", "data-focus", "data-focus-visible", "data-focused", "data-hover", "data-hovered", "data-highlighted", "data-popup-open", "data-ouro-modality", "data-ouro-pressed-focus", "data-ouro-pressed-within"]);
@@ -430,17 +432,19 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
       if (s.content === "none" || s.content === "normal" || s.display === "none") return { layout: "", paint: "", ring: "", shadow: "" };
       return {
         layout: [s.content, s.position, s.inset, s.width, s.height, values(s, layoutProperties)].join("|"),
-        paint: values(s, paintProperties),
+        paint: `${values(s, paintProperties)}|${s.zIndex}`,
         ring: values(s, ringProperties),
         shadow: s.boxShadow,
       };
     });
     const layoutStyle = values(style, layoutProperties);
     const pseudoLayout = pseudos.map((pseudo) => pseudo.layout);
+    const paintWithoutStack = [values(style, paintProperties), el instanceof SVGElement ? values(style, vectorProperties) : "", ...pseudos.map((pseudo) => pseudo.paint)].join("|");
     looks.set(el, {
       layout: [rect.x, rect.y, rect.width, rect.height, text, ink, value, semantic, layoutStyle, ...pseudoLayout].join("|"),
       scrollLayout: [relativeX, relativeY, rect.width, rect.height, text, relativeInk, value, semantic, layoutStyle, ...pseudoLayout].join("|"),
-      paint: [values(style, paintProperties), el instanceof SVGElement ? values(style, vectorProperties) : "", ...pseudos.map((pseudo) => pseudo.paint)].join("|"),
+      paint: `${paintWithoutStack}|${style.zIndex}`,
+      paintWithoutStack,
       ring: [values(style, ringProperties), ...pseudos.map((pseudo) => pseudo.ring)].join("|"),
       outline: values(style, ["outline", "outline-offset"]),
       shadow: [style.boxShadow, ...pseudos.map((pseudo) => pseudo.shadow)].join("|"),
@@ -463,12 +467,16 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
   const changed: StateChanges = { layout: !before || (!affected && before.size !== looks.size), paint: false, ring: false, reach: false, added: false, revealed: Boolean(before && !affected && before.size > looks.size), attributes: watched?.has("$dynamic") ?? false, stylesheets: saved.__ouroCheckSheets !== stylesheetLook };
   const focusBaseline = saved.__ouroCheckFocusRings?.control.contains(document.activeElement) ? saved.__ouroCheckFocusRings.looks : undefined;
   let focusOutlineOnly = true;
+  let stackOnly = Boolean(focusBaseline && document.activeElement);
   for (const [el, now] of looks) {
     const was = before?.get(el);
     if (!was) changed.added = true;
     const layout = typeof request !== "boolean" && request.relative ? "scrollLayout" : "layout";
     if (!was || now[layout] !== was[layout] || now.visible !== was.visible) changed.layout = true;
-    if (!was || now.paint !== was.paint) changed.paint = true;
+    if (!was || now.paint !== was.paint) {
+      changed.paint = true;
+      if (!was || now.paintWithoutStack !== was.paintWithoutStack || el !== document.activeElement) stackOnly = false;
+    }
     if (!was || now.ring !== was.ring) {
       changed.ring = true;
       const previousOutline = focusBaseline?.get(el)?.[0].split("|")[0];
@@ -478,6 +486,65 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
     if (!was || now.tabIndex !== was.tabIndex) changed.reach = true;
     if (!was || now.themeAttributes !== was.themeAttributes) changed.attributes = true;
     if (!was || now.visible !== was.visible || (now.visible && now.attributes !== was.attributes)) changed.revealed = true;
+  }
+  if (stackOnly && changed.paint && !changed.layout && !changed.stylesheets && document.activeElement) {
+    const control = document.activeElement;
+    type Box = { left: number; right: number; top: number; bottom: number };
+    const painted = (el: Element): Box[] | null => {
+      const style = getComputedStyle(el);
+      if (style.boxShadow !== "none" || style.textShadow !== "none" || style.filter !== "none" ||
+        parseFloat(style.getPropertyValue("-webkit-text-stroke-width")) > 0 ||
+        style.borderImageOutset.split(" ").some((outset) => parseFloat(outset) > 0) ||
+        (style.display === "list-item" && style.listStylePosition === "outside" && style.listStyleType !== "none")) return null;
+      if (el instanceof SVGElement) {
+        const svg = el.closest("svg");
+        if (svg && !/hidden|clip/.test(getComputedStyle(svg).overflow)) return null;
+      }
+      const rect = el.getBoundingClientRect();
+      const boxes: Box[] = [rect];
+      if (el !== control && !/none|hidden/.test(style.outlineStyle)) {
+        if (style.transform !== "none" || style.scale !== "none" || style.rotate !== "none") return null;
+        const edge = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
+        if (!Number.isFinite(edge)) return null;
+        boxes.push({ left: rect.left - edge, right: rect.right + edge, top: rect.top - edge, bottom: rect.bottom + edge });
+      }
+      for (const node of el.childNodes) {
+        if (node.nodeType !== Node.TEXT_NODE || !node.textContent?.trim()) continue;
+        range.selectNodeContents(node);
+        boxes.push(...range.getClientRects());
+      }
+      for (const pseudo of ["::before", "::after"]) {
+        const part = getComputedStyle(el, pseudo);
+        if (part.content === "none" || part.content === "normal" || part.display === "none" || part.visibility === "hidden" || Number(part.opacity) <= 0.05) continue;
+        const empty = /^(['"])\1$/.test(part.content);
+        const transparent = (color: string) => color === "transparent" || /(?:,|\/)\s*0(?:\.0+)?\)$/.test(color);
+        const border = [part.borderTopWidth, part.borderRightWidth, part.borderBottomWidth, part.borderLeftWidth].some((width) => parseFloat(width) > 0);
+        if (empty && transparent(part.backgroundColor) && part.backgroundImage === "none" && !border && part.boxShadow === "none") continue;
+        if (!empty) return null;
+        if (part.position !== "absolute" || style.position === "static" || style.transform !== "none" || style.scale !== "none" ||
+          style.rotate !== "none" || style.translate !== "none" || part.transform !== "none" || part.scale !== "none" ||
+          part.rotate !== "none" || part.translate !== "none" ||
+          part.filter !== "none" || part.boxShadow !== "none" || part.textShadow !== "none") return null;
+        const width = parseFloat(part.width) + (part.boxSizing === "border-box" ? 0 : parseFloat(part.paddingLeft) + parseFloat(part.paddingRight) + parseFloat(part.borderLeftWidth) + parseFloat(part.borderRightWidth));
+        const height = parseFloat(part.height) + (part.boxSizing === "border-box" ? 0 : parseFloat(part.paddingTop) + parseFloat(part.paddingBottom) + parseFloat(part.borderTopWidth) + parseFloat(part.borderBottomWidth));
+        const left = rect.left + el.clientLeft + (part.left !== "auto" ? parseFloat(part.left) : rect.width - el.clientLeft - parseFloat(part.right) - width);
+        const top = rect.top + el.clientTop + (part.top !== "auto" ? parseFloat(part.top) : rect.height - el.clientTop - parseFloat(part.bottom) - height);
+        if (![left, top, width, height].every(Number.isFinite)) return null;
+        boxes.push({ left, right: left + width, top, bottom: top + height });
+      }
+      return boxes;
+    };
+    const own: Box[] = [];
+    const other: Box[] = [];
+    let safe = true;
+    for (const el of document.body.querySelectorAll("*")) {
+      if (el !== control && el.contains(control)) continue;
+      const boxes = painted(el);
+      if (!boxes) { safe = false; break; }
+      (control.contains(el) ? own : other).push(...boxes);
+    }
+    changed.focusStackOnly = safe && !own.some((a) => other.some((b) =>
+      a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top));
   }
   delete saved.__ouroCheckLooks;
   delete saved.__ouroCheckAnimations;

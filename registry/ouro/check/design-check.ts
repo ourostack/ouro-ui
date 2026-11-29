@@ -629,6 +629,33 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   const paired = new Set<Element>();
   const bars = visible.filter((el) => /sticky|fixed/.test(getComputedStyle(el).position) && rgba(getComputedStyle(el).backgroundColor)[3] >= 0.9);
   const plane = (el: Element) => el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal, [role=tooltip], [data-ouro=tooltip]');
+  const passesSticky = (fixed: Line, moving: Line) => {
+    for (let sticky: Element | null = fixed.el; sticky; sticky = sticky.parentElement) {
+      const style = getComputedStyle(sticky);
+      if (style.position !== "sticky") continue;
+      for (let scroll = sticky.parentElement; scroll; scroll = scroll.parentElement) {
+        const s = getComputedStyle(scroll);
+        if (!/auto|scroll/.test(fixed.across ? s.overflowY : s.overflowX)) continue;
+        const offset = fixed.across ? scroll.scrollTop : scroll.scrollLeft;
+        const extent = fixed.across ? scroll.scrollHeight - scroll.clientHeight : scroll.scrollWidth - scroll.clientWidth;
+        if (offset <= 0 || extent <= 1 || !scroll.contains(moving.el) || sticky.contains(moving.el)) break;
+        let movingWithScroll = true;
+        for (let node: Element | null = moving.el; node && node !== scroll; node = node.parentElement) {
+          if (/sticky|fixed/.test(getComputedStyle(node).position)) { movingWithScroll = false; break; }
+        }
+        if (!movingWithScroll) break;
+        const box = sticky.getBoundingClientRect();
+        const port = scroll.getBoundingClientRect();
+        const start = parseFloat(fixed.across ? style.top : style.left);
+        const end = parseFloat(fixed.across ? style.bottom : style.right);
+        const near = fixed.across ? box.top - port.top - scroll.clientTop : box.left - port.left - scroll.clientLeft;
+        const far = fixed.across ? port.top + scroll.clientTop + scroll.clientHeight - box.bottom : port.left + scroll.clientLeft + scroll.clientWidth - box.right;
+        if ((Number.isFinite(start) && Math.abs(near - start) <= 1) || (Number.isFinite(end) && Math.abs(far - end) <= 1)) return true;
+        break;
+      }
+    }
+    return false;
+  };
   for (const across of [true, false]) {
     const run = lines.filter((l) => l.across === across).sort((a, b) => a.near - b.near);
     for (const [i, a] of run.entries()) {
@@ -637,7 +664,8 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         if (gap > lineGapPx) break;
         const overlap = Math.min(a.to, b.to) - Math.max(a.from, b.from);
         const pair = a.el !== b.el && gap >= 0 && (dividers.has(a.el) || dividers.has(b.el)) && !paired.has(a.el) && !paired.has(b.el);
-        if (!pair || plane(a.el) !== plane(b.el) || overlap < Math.max(24, Math.min(a.to - a.from, b.to - b.from) * 0.5)) continue;
+        if (!pair || plane(a.el) !== plane(b.el) || overlap < Math.max(24, Math.min(a.to - a.from, b.to - b.from) * 0.5) ||
+          passesSticky(a, b) || passesSticky(b, a)) continue;
         // Each line has to be on top where they run together: one under a sticky bar or an opaque layer isn't seen, but
         // a glass or translucent one still shows it. Off the screen nothing can be hit, so only the page's sticky and
         // fixed bars are looked for there. A hit test lands on a whole pixel, so the line is tried at the pixels its

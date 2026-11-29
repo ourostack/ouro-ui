@@ -2102,6 +2102,29 @@ describe("TimeGrid", () => {
     expect(gap).toBeGreaterThanOrEqual(2);
   });
 
+  it.each(["ltr", "rtl"] as const)("keeps both slot outlines clear of the now dot in %s", async (direction) => {
+    const { grid } = await render({ view: "day", slotMinutes: 30, onSlotSelect: vi.fn() }, (content) => <div dir={direction}>{content}</div>);
+    const focus = grid.querySelector<HTMLElement>("[data-slot='time-grid-slots']")!;
+    const slots = grid.querySelector<HTMLElement>("[data-ouro-time-grid-slots]")!;
+    const dot = grid.querySelector<HTMLElement>("[data-ouro-time-grid-now='today'] span")!;
+    const gap = () => {
+      const mark = grid.querySelector<HTMLElement>("[data-ouro-time-grid-slot]")!.getBoundingClientRect();
+      const point = dot.getBoundingClientRect();
+      return direction === "ltr" ? mark.left - point.right : point.left - mark.right;
+    };
+    await act(async () => focus.focus());
+    for (const spacing of [4, 8]) {
+      grid.style.setProperty("--spacing", `${spacing}px`);
+      expect(gap()).toBeGreaterThanOrEqual(spacing / 2);
+    }
+    await act(async () => focus.blur());
+    const box = slots.getBoundingClientRect();
+    await act(async () => slots.dispatchEvent(new PointerEvent("pointermove", {
+      bubbles: true, pointerType: "mouse", clientY: box.top + box.height * (10 * 60 + 41) / 1440,
+    })));
+    expect(gap()).toBeGreaterThanOrEqual(4);
+  });
+
   it("keeps the slots focus ring above the grid lines and events", async () => {
     const { grid } = await render({ view: "day", events: [forum], onSlotSelect: vi.fn() });
     const slots = grid.querySelector<HTMLElement>("[data-slot='time-grid-slots']")!;

@@ -356,6 +356,11 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     return indicator.hasAttribute("data-ouro-slider-indicator") && thumb.hasAttribute("data-ouro-slider-thumb") &&
       control !== null && control === thumb.closest("[data-ouro-slider-control]");
   };
+  const timeGridOverlay = (slot: Element, line: Element) => {
+    const grid = slot.closest('[data-ouro="time-grid"]');
+    return slot.hasAttribute("data-ouro-time-grid-slot") && line.matches('[data-slot="time-grid-line"], [data-ouro-time-grid-now]') &&
+      grid !== null && grid === line.closest('[data-ouro="time-grid"]');
+  };
   const stacks = new Map<Element, { element: Element; level: number }[]>();
   const stackOf = (element: Element) => {
     const cached = stacks.get(element);
@@ -542,7 +547,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           if (related(a.el, b.el) || sameProse(a, b) || separateCovers(a, b) ||
             floatingOverScroll(a.el, b.el) || floatingOverScroll(b.el, a.el)) continue;
           if (a.kind === "surface" && b.kind === "surface" &&
-            (sliderParts(a.el, b.el) || sliderParts(b.el, a.el))) continue;
+            (sliderParts(a.el, b.el) || sliderParts(b.el, a.el) || timeGridOverlay(a.el, b.el) || timeGridOverlay(b.el, a.el))) continue;
           let joined = false;
           for (let group = a.el.closest(groups); group; group = group.parentElement?.closest(groups) ?? null) {
             if (!group.contains(b.el)) continue;

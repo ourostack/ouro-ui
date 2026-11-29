@@ -1434,7 +1434,10 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                         data-slot="time-grid-cursor"
                         data-ouro-time-grid-slot=""
                         data-ouro-time-grid-cursor=""
-                        className={`pointer-events-none absolute inset-x-0.5 box-border rounded-ouro-md border-2 border-dashed border-primary px-1.5 text-[11px] leading-4 forced-colors:border-[Highlight] ${markedMutedClass}`}
+                        className={cn(
+                          `pointer-events-none absolute end-0.5 box-border rounded-ouro-md border-2 border-dashed border-primary px-1.5 text-[11px] leading-4 forced-colors:border-[Highlight] ${markedMutedClass}`,
+                          nowAt && index === todayIndex ? "start-2" : "start-0.5",
+                        )}
                         style={{ top: minutesTall(cursor.minutes), height: minutesTall(slotMinutes) }}
                       >
                         {formats.time.format(formats.clock.instant(day, cursor.minutes))}
@@ -1455,7 +1458,9 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                         data-ouro-time-grid-slot=""
                         className={cn(
                           `pointer-events-none absolute box-border rounded-ouro-md border border-dashed border-primary px-1.5 text-[11px] leading-4 ${markedMutedClass}`,
-                          behind[index]!.some((back) => back.top < hover.minutes + slotMinutes && back.bottom > hover.minutes) ? "start-(--ouro-time-grid-lane) ms-0.5 end-0.5" : "inset-x-0.5",
+                          behind[index]!.some((back) => back.top < hover.minutes + slotMinutes && back.bottom > hover.minutes)
+                            ? "start-(--ouro-time-grid-lane) ms-0.5 end-0.5"
+                            : nowAt && index === todayIndex ? "start-2 end-0.5" : "inset-x-0.5",
                         )}
                         style={{ top: minutesTall(hover.minutes), height: minutesTall(slotMinutes) }}
                       >

@@ -212,6 +212,21 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("recognizes time-slot previews over their grid lines without hiding a colliding marker", () => {
+    render(`
+      <div data-ouro="time-grid" style="position:relative;width:180px;height:80px">
+        <div id="grid-line" data-slot="time-grid-line" style="position:absolute;top:12px;width:160px;height:1px;background:gray"></div>
+        <div id="now-line" data-ouro-time-grid-now="today" style="position:absolute;top:25px;width:160px;height:2px;background:red"></div>
+        <div id="slot-preview" data-ouro-time-grid-slot style="position:absolute;left:8px;top:12px;width:150px;height:30px;border:2px dashed blue"></div>
+        <span id="now-marker" style="position:absolute;left:5px;top:22px;width:8px;height:8px;background:red"></span>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter(({ element }) => /(?:grid-line|now-line).*slot-preview/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/slot-preview.*now-marker|now-marker.*slot-preview/) }),
+    ]));
+  });
+
   it("ignores an inert action entirely outside a clipping container, but reports a visible box with cut text", () => {
     render(`
       <div style="position:relative;width:120px;height:40px;overflow:clip">
@@ -1111,6 +1126,32 @@ describe("Ouro check clearance", () => {
     await userEvent.hover(page.querySelector<HTMLElement>("#surface")!);
     expect(stateChanges(false).paint).toBe(true);
     await userEvent.unhover(page.querySelector<HTMLElement>("#surface")!);
+  });
+
+  it.each([
+    ["an isolated control", "", true],
+    ["another box over the control", '<div style="position:absolute;left:40px;top:0;width:40px;height:40px;background:gray"></div>', false],
+    ["a shadow reaching the control", '<div style="position:absolute;left:100px;top:0;width:20px;height:40px;box-shadow:-30px 0 0 gray"></div>', false],
+    ["a pseudo-element reaching the control", '<style>#stack-other::before { content:"";position:absolute;left:-70px;top:0;width:40px;height:40px;background:gray }</style><div id="stack-other" style="position:absolute;left:100px;top:0;width:20px;height:40px"></div>', false],
+    ["a change to another paint property", '<style>#stack-focus:focus-visible { color:red }</style>', false],
+  ])("recognizes a focus-only stacking change for %s", (_name, other, isolated) => {
+    const page = render(`
+      <style>#stack-focus:focus-visible { z-index:1;outline:2px solid blue }</style>
+      <div style="position:relative;width:160px;height:80px">
+        <button id="stack-focus" style="position:absolute;left:0;top:0;width:80px;height:40px">Focus</button>${other}
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#stack-focus"))!;
+    rememberState();
+    try {
+      findThemeIssues({ focusRef: target.ref, captureFocus: true });
+      stateChanges(true);
+      expect(focusState(target.ref)).toBe(true);
+      const changed = stateChanges(false);
+      expect(changed.paint).toBe(true);
+      expect(changed.focusStackOnly ?? false).toBe(isolated);
+    } finally {
+      restoreState();
+    }
   });
 
   it.each([

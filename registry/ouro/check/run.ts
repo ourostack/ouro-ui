@@ -1037,7 +1037,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const changes = await page.evaluate(stateChanges, { finish: control.ref, relative, fast: await shadow.safe() });
         const current: PageIssue[] = [];
         if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
-        if (changes.layout || changes.paint) {
+        if (changes.layout || (changes.paint && !changes.focusStackOnly)) {
           current.push(...await page.evaluate(findOverlaps, { currentOnly: true }));
           current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true }));
           current.push(...await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) }));

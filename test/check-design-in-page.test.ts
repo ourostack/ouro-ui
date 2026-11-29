@@ -1872,6 +1872,53 @@ describe("findDesignIssues: doubled-line", () => {
     expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
   });
 
+  it("does not mistake a scrolling line passing a glass sticky header for a permanent double line", () => {
+    render(`<div id="scroller" style="height:120px;overflow:auto;width:320px">
+      <div id="head" style="position:sticky;top:0;box-sizing:border-box;height:30px;background:rgb(255 255 255 / 0.88);backdrop-filter:blur(8px);border-bottom:1px solid #bbb;z-index:1">Monday</div>
+      <div style="height:400px;position:relative"><div id="hour" style="position:absolute;top:70px;width:300px;border-top:1px solid #bbb"></div></div>
+    </div>`);
+    const scroller = document.getElementById("scroller")!;
+    scroller.scrollTop = 68;
+    expect(of("doubled-line")).toEqual([]);
+
+    host.remove();
+    render(`<div id="scroller" style="height:120px;overflow:auto;width:320px">
+      <div style="height:180px"></div>
+      <div id="first" style="height:20px;border-bottom:1px solid #bbb"></div>
+      <div id="second" style="margin-top:2px;height:20px;border-top:1px solid #bbb"></div>
+      <div style="height:180px"></div>
+    </div>`);
+    document.getElementById("scroller")!.scrollTop = 120;
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(2)]);
+
+    host.remove();
+    render(`<div style="height:120px;overflow:auto;width:320px">
+      <div style="position:sticky;top:0;height:30px;box-sizing:border-box;border-bottom:1px solid #bbb">Monday</div>
+      <div style="margin-top:2px;height:20px;border-top:1px solid #bbb"></div>
+      <div style="height:300px"></div>
+    </div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(2)]);
+
+    host.remove();
+    render(`<div id="scroller" style="height:120px;overflow:auto;width:320px">
+      <div style="height:80px"></div>
+      <div style="position:sticky;top:0;height:30px;box-sizing:border-box;border-bottom:1px solid #bbb">Monday</div>
+      <div style="margin-top:2px;height:20px;border-top:1px solid #bbb"></div>
+      <div style="height:300px"></div>
+    </div>`);
+    document.getElementById("scroller")!.scrollTop = 20;
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(2)]);
+
+    host.remove();
+    render(`<div id="scroller" style="height:120px;overflow:auto;width:320px">
+      <div style="position:sticky;top:0;height:30px;box-sizing:border-box;border-bottom:1px solid #bbb">Monday</div>
+      <div style="position:sticky;top:32px;margin-top:2px;height:20px;border-top:1px solid #bbb">Tuesday</div>
+      <div style="height:300px"></div>
+    </div>`);
+    document.getElementById("scroller")!.scrollTop = 20;
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(2)]);
+  });
+
   it("passes a pair of lines a fixed opaque layer hides, not just the one under a sticky bar", () => {
     render(`<div style="position:fixed;top:0;left:0;width:320px;height:60px;background:#fff;z-index:5"></div><div style="border-bottom:1px solid #bbb;width:300px;height:20px"></div><div style="border-top:1px solid #bbb;width:300px;height:20px"></div>`);
     expect(of("doubled-line")).toEqual([]);
