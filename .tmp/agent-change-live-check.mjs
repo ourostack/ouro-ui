@@ -25,6 +25,7 @@ try {
     await message.press("Enter");
     await demo.getByText("Task alerts: off to on").waitFor();
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
+    const pane = demo.getByRole("region", { name: "Agent settings" });
     assert.ok(await demo.getByRole("button", { name: "Dismiss" }).isVisible());
     assert.equal(await message.evaluate((element) => document.activeElement === element), true);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -33,13 +34,13 @@ try {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       await Promise.all(root.getAnimations({ subtree: true }).map((animation) => animation.finished));
     });
-    await demo.screenshot({ path: `${output}/${name}-changed.png` });
+    await pane.screenshot({ path: `${output}/${name}-changed.png` });
     await demo.getByRole("button", { name: "Dismiss" }).click();
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
     assert.equal(await demo.getByRole("button", { name: "Dismiss" }).count(), 0);
     const control = await setting.elementHandle();
     await page.waitForFunction((element) => element === document.activeElement, control);
-    await demo.screenshot({ path: `${output}/${name}-dismissed.png` });
+    await pane.screenshot({ path: `${output}/${name}-dismissed.png` });
     await message.fill("Turn task alerts off");
     await message.press("Enter");
     await setting.and(page.locator('[aria-checked="false"]')).waitFor();
@@ -48,7 +49,7 @@ try {
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
     const restoredControl = await setting.elementHandle();
     await page.waitForFunction((element) => element === document.activeElement, restoredControl);
-    await demo.screenshot({ path: `${output}/${name}-undone.png` });
+    await pane.screenshot({ path: `${output}/${name}-undone.png` });
     await demo.getByRole("button", { name: "Close pane" }).click();
     await demo.getByText("Task alerts are on.").waitFor();
     const composer = await message.elementHandle();
