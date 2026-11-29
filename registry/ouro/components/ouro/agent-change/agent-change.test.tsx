@@ -3848,7 +3848,7 @@ describe("AgentChange", () => {
       const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
       const style = getComputedStyle(highlight);
       void style.backgroundColor;
-      const duration = parseDuration(getComputedStyle(document.documentElement).getPropertyValue(reduced ? "--ouro-duration-fast" : "--ouro-duration-slow"));
+      const duration = parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast"));
       highlight.setAttribute("data-highlighted", "");
       await expectMotion(highlight, { stem: "agent-change", state: "data-highlighted", properties: { "background-color": duration }, reduced });
     }

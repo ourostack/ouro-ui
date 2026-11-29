@@ -1,11 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AgentChange, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change";
 import { AgentChangeTarget } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
-import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { Heading } from "@/registry/ouro/components/ouro/text/heading";
 
 const changed: AgentChangeReceipt = {
@@ -21,12 +20,26 @@ function Settings() {
   const [change, setChange] = useState<AgentChangeReceipt | null>(changed);
   const [paneOpen, setPaneOpen] = useState(true);
   const pane = useRef<HTMLElement>(null);
-  const message = useRef<HTMLInputElement>(null);
+  const replay = useRef<HTMLButtonElement>(null);
+  const serial = useRef(0);
+  const frame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  const showChange = () => {
+    cancelAnimationFrame(frame.current);
+    setChange(null);
+    setEnabled(false);
+    setPaneOpen(false);
+    frame.current = requestAnimationFrame(() => {
+      setPaneOpen(true);
+      setEnabled(true);
+      setChange({ ...changed, id: String(++serial.current) });
+    });
+  };
   const close = () => {
     const returnFocus = pane.current?.contains(document.activeElement);
     setChange(null);
     setPaneOpen(false);
-    if (returnFocus) requestAnimationFrame(() => message.current?.focus());
+    if (returnFocus) requestAnimationFrame(() => replay.current?.focus({ preventScroll: true }));
   };
   return (
     <div style={{ display: "grid", gap: 16, maxWidth: 560 }}>
@@ -37,7 +50,9 @@ function Settings() {
           Task alerts are {enabled ? "on" : "off"}.
         </Message>
       )}
-      <TextField ref={message} label="Message" placeholder="Ask your agent" />
+      <div>
+        <Button ref={replay} variant="outline" tone="secondary" size="sm" onClick={showChange}>Replay change</Button>
+      </div>
       {paneOpen && (
         <section ref={pane} aria-label="Agent settings" className="grid gap-4 rounded-ouro-xl border border-border bg-background p-4">
           <div className="flex items-center justify-between gap-3">

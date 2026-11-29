@@ -15,7 +15,7 @@ test("an agent's setting change stays in place after Dismiss", async ({ page }) 
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByText("Turn task alerts back on.")).toBeVisible();
   await expect(page.getByText("Task alerts are on.")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Replay change" })).toBeFocused();
 });
 
 test("undoing an agent's setting change shows the restored setting in the pane", async ({ page }) => {
@@ -30,7 +30,7 @@ test("undoing an agent's setting change shows the restored setting in the pane",
   await page.getByRole("button", { name: "Close" }).click();
   await expect(page.getByRole("region", { name: "Agent settings" })).toHaveCount(0);
   await expect(page.getByText("Task alerts are off.")).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Replay change" })).toBeFocused();
 });
 
 test("keyboard dismissal leaves visible focus on the changed setting", async ({ page }) => {

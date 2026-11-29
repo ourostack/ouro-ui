@@ -38,7 +38,7 @@ it("opens and scrolls the AgentChange demo from the example request without movi
   const replay = page.getByRole("button", { name: "Replay change" });
   await userEvent.click(replay);
   await expect.poll(() => host!.querySelector('[aria-label="Agent settings"]')).not.toBeNull();
-  await expect.poll(() => host!.querySelector<HTMLElement>('[data-testid="settings-scroll"]')?.scrollTop ?? 0).toBeGreaterThan(0);
+  await expect.poll(() => host!.querySelector<HTMLElement>('[aria-label="Settings options"]')?.scrollTop ?? 0).toBeGreaterThan(0);
   await expect.poll(() => host!.querySelector('[role="switch"][aria-checked="true"]')).not.toBeNull();
   await expect.poll(() => scroll.mock.calls.length).toBeGreaterThan(0);
   await expect.element(replay).toHaveFocus();
