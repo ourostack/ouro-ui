@@ -13,7 +13,7 @@
         "data-highlighted": {
           "kind": "motion",
           "parts": {
-            "highlight": { "properties": ["background-color", "outline-color"], "reduced": ["background-color", "outline-color"] }
+            "highlight": { "properties": ["background-color"], "reduced": ["background-color"] }
           },
           "tests": [
             "registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > fades in the row highlight with color only, with and without reduced motion"
