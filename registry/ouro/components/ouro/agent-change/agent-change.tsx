@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { AgentChangeScope, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
 import { completeScrollTarget, releaseScroll, restoreScrollPadding, scrollNext, scrollTarget, type ScrollQueue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
-import { announce } from "@/registry/ouro/lib/ouro/announce";
+import { announceIndependent } from "@/registry/ouro/lib/ouro/announce";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
@@ -158,7 +158,7 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
   );
   useEffect(() => {
     if (announced.current === token) return;
-    return announce(announcement, { independent: true, onWrite: () => { announced.current = token; } });
+    return announceIndependent(announcement, { onWrite: () => { announced.current = token; } });
   }, [announcement, token]);
   return (
     <div
