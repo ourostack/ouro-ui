@@ -460,3 +460,37 @@ test("a pin the app commits passes when it changes only version literals, and fa
   assert.equal(isPinCommit(git(["rev-parse", "HEAD"]), (args) => git(args)), false);
   assert.equal(isPinCommit(pin, () => { throw new Error("git failed"); }), false);
 });
+
+test("attribution passes a merge of main made with another git email, and fails one that adds content or names an AI tool", () => {
+  const dir = scratchDir("ouro-plain-merge-");
+  const who = (name, email) => ({ GIT_AUTHOR_NAME: name, GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: name, GIT_COMMITTER_EMAIL: email });
+  const git = (args, env = {}) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, ...env } }).trim();
+  const write = (name, text) => writeFileSync(join(dir, name), text);
+  git(["init", "-q", "-b", "main"]);
+  git(["config", "user.name", MAINTAINER.name]);
+  git(["config", "user.email", MAINTAINER.email]);
+  write("a", "a\n");
+  git(["add", "."]);
+  git(["commit", "-qm", "Start"]);
+  git(["checkout", "-qb", "feature"]);
+  write("b", "b\n");
+  git(["add", "."]);
+  git(["commit", "-qm", "Feature"]);
+  git(["checkout", "-q", "main"]);
+  write("c", "c\n");
+  git(["add", "."]);
+  git(["commit", "-qm", "Main moves"]);
+  const base = git(["rev-parse", "main"]);
+  git(["checkout", "-q", "feature"]);
+  git(["merge", "-q", "--no-ff", "-m", "Merge branch 'main' into feature", "main"], who("Someone", "someone@example.com"));
+  assert.deepEqual(problems(readCommits(base, git(["rev-parse", "HEAD"]), (args) => git(args))), []);
+  git(["reset", "-q", "--hard", "HEAD^"]);
+  git(["merge", "-q", "--no-ff", "-m", "Merge branch 'main' into feature", "main"], who("Copilot", "198982749+Copilot@users.noreply.github.com"));
+  assert.equal(problems(readCommits(base, git(["rev-parse", "HEAD"]), (args) => git(args))).length > 0, true);
+  git(["reset", "-q", "--hard", "HEAD^"]);
+  git(["merge", "-q", "--no-ff", "--no-commit", "main"]);
+  write("d", "extra\n");
+  git(["add", "."]);
+  git(["commit", "-qm", "Merge with extra"], who("Someone", "someone@example.com"));
+  assert.equal(problems(readCommits(base, git(["rev-parse", "HEAD"]), (args) => git(args))).length > 0, true);
+});

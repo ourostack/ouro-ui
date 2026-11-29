@@ -11,6 +11,7 @@
 //   whose commit may only be GitHub's revert of a pull request (REVERT_SUBJECT), as screen-reader-revert.yml
 //   opens it, or whose commit only merges main into a pull request's branch (queue-unmergeable.yml's update-branch):
 //   two parents, the second already on the base, and a tree equal to the clean merge of its parents, so it adds nothing main lacks, or whose commit is a docs pin that changes only version literals (scripts/pin-only.mjs);
+// (A merge of main into a branch that adds nothing, as above, may carry a worktree's own git email, but never an AI tool's or a bot's name.)
 // - is committed by anyone but those two or GitHub (noreply@github.com, which commits the merge
 //   queue's squash commits and the web editor's);
 // - carries AI attribution in its message: a `*-by:` trailer (Co-authored-by, Assisted-by, ...)
@@ -97,8 +98,10 @@ export function problems(commits, { messages = true } = {}) {
     const current = commit.authorEmail.toLowerCase() === OURO_CURRENT;
     const revert = current && REVERT_SUBJECT.test(commit.message);
     const mainMerge = current && (commit.mainMerge === true || commit.pinOnly === true);
-    if (!AUTHORS.includes(commit.authorEmail.toLowerCase()) && !revert && !mainMerge) report("author", `${commit.authorName} <${commit.authorEmail}> may not author here (only ${AUTHORS.join(" or ")}, or ${OURO_CURRENT} for a revert a merge of main that adds nothing main lacks, or a pin that changes only version literals)`, REAUTHOR);
-    if (!COMMITTERS.includes(commit.committerEmail.toLowerCase()) && !(mainMerge && commit.committerEmail.toLowerCase() === OURO_CURRENT)) report("committer", `${commit.committerName} <${commit.committerEmail}> may not commit here (only ${COMMITTERS.join(", ")})`, REAUTHOR);
+    // A merge of main that adds nothing, made with a worktree's own git email, is dropped by the squash; an AI tool or bot identity never passes.
+    const plainMerge = commit.mainMerge === true && !current && !AI_OR_BOT.test(`${commit.authorName} ${commit.authorEmail} ${commit.committerName} ${commit.committerEmail}`);
+    if (!AUTHORS.includes(commit.authorEmail.toLowerCase()) && !revert && !mainMerge && !plainMerge) report("author", `${commit.authorName} <${commit.authorEmail}> may not author here (only ${AUTHORS.join(" or ")}, or ${OURO_CURRENT} for a revert a merge of main that adds nothing main lacks, or a pin that changes only version literals)`, REAUTHOR);
+    if (!COMMITTERS.includes(commit.committerEmail.toLowerCase()) && !plainMerge && !(mainMerge && commit.committerEmail.toLowerCase() === OURO_CURRENT)) report("committer", `${commit.committerName} <${commit.committerEmail}> may not commit here (only ${COMMITTERS.join(", ")})`, REAUTHOR);
     // A line is read with its hidden characters removed and as spaces. NEL is a line terminator and a hidden character at once, so a message is read split at it and, when it holds one, again whole.
     const read = (raw, field) => {
       for (const line of [raw.replace(INVISIBLE, ""), raw.replace(FILLER, " ").replace(INVISIBLE, "")]) {
@@ -191,9 +194,10 @@ export function readCommits(base, head, git = runGit, pause = sleep) {
       return { sha, authorName, authorEmail, committerName, committerEmail, message: message.trimEnd(), files: names.split("\n").filter(Boolean) };
     });
   if (commits.length === 0) throw new Error(`${base}..${head} holds no commits, so there is nothing that could pass.`);
-  for (const commit of commits) if (commit.authorEmail.toLowerCase() === OURO_CURRENT) {
-    commit.mainMerge = isMainMerge(commit.sha, base, git);
-    commit.pinOnly = isPinCommit(commit.sha, git);
+  for (const commit of commits) {
+    const current = commit.authorEmail.toLowerCase() === OURO_CURRENT;
+    if (current || !AUTHORS.includes(commit.authorEmail.toLowerCase()) || !COMMITTERS.includes(commit.committerEmail.toLowerCase())) commit.mainMerge = isMainMerge(commit.sha, base, git);
+    if (current) commit.pinOnly = isPinCommit(commit.sha, git);
   }
   return commits;
 }
