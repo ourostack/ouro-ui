@@ -291,12 +291,13 @@ export interface ComposerOwnProps {
    */
   formatting?: boolean | undefined;
   /**
-   * `"rich"` swaps the text box for a rich-text editor: bold, italic, underline, strikethrough and
+   * `"rich"` makes the text box a rich-text editor: bold, italic, underline, strikethrough and
    * code, as the keys ⌘B, ⌘I, ⌘U, ⌘⇧X and ⌘⇧E, and as light Markdown typed (`**bold**`, `_italic_`,
    * `++underline++`, `~~strike~~`, a backtick for code). `value`, `defaultValue` and `onSend` stay
    * Markdown text, the shape the plain box has. The editor loads on first use, so a page with only
-   * plain composers pays nothing for it; until it arrives, and on the server, a plain textarea
-   * shows. A paste keeps only what an allowlist names: bold, italic, underline, strikethrough, code,
+   * plain composers pays nothing for it. Until it arrives, the editor's own box shows from the first
+   * frame and takes plain typing, and the editor binds to that same box, keeping the words, the caret
+   * and the focus; on the server a plain textarea shows. A paste keeps only what an allowlist names: bold, italic, underline, strikethrough, code,
    * web and mail links, line breaks, and lists and quotes as lines with their Markdown marks; scripts,
    * styles, attributes and other links are dropped and their text kept. ⌘⇧V pastes the text only, a web
    * address pasted over selected text links it, and ⌘K links the selection or takes its link off: over
@@ -317,7 +318,8 @@ export interface ComposerOwnProps {
    * @claim "with just the caret it still asks, the typed address becoming the new link's own text" registry/ouro/components/ouro/composer/composer.rich-paste.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-paste.test.tsx::Composer rich paste > asks for a link with just the caret too, the typed address becoming the new link's own text)
    * @claim "as the keys ⌘B, ⌘I, ⌘U, ⌘⇧X and ⌘⇧E" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode > formats with the keys: mod+B, mod+I, mod+U, mod+Shift+X for strikethrough and mod+Shift+E for code)
    * @claim "so a page with only plain composers pays nothing for it" scripts/composer-weight.test.mjs verify:testExists(scripts/composer-weight.test.mjs::a page with a plain Composer loads no Lexical with it: the rich editor is a chunk fetched on first use)
-   * @claim "until it arrives, and on the server, a plain textarea shows" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode > renders the plain textarea on the server and until the editor has loaded, so the first render never touches the editor)
+   * @claim "the editor binds to that same box, keeping the words, the caret" registry/ouro/components/ouro/composer/composer.rich-frame-one.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-frame-one.test.tsx::Composer rich mode, before its editor has loaded > draws the editor's own box from the first frame, and the editor binds to that same box, keeping the words, the caret and the focus)
+   * @claim "on the server a plain textarea shows" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode > renders the plain textarea on the server, so a server render never touches the editor)
    * @claim "reads the same way and writes back out with that same mark" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:fileLine(registry/ouro/components/ouro/composer/composer.rich.test.tsx, /a star-spelled italic run.*Hi \*there[*]/) verify:fileLine(registry/ouro/components/ouro/composer/composer.rich.test.tsx, /an underscore-spelled bold run.*__bold__/)
    * @claim "plain text keeps a star, an underscore or a tilde bare where no pair of marks is near enough to read as formatting" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:fileLine(registry/ouro/components/ouro/composer/composer.rich.test.tsx, /a lone star with no partner, as in a sum.*2\*3=6/) verify:fileLine(registry/ouro/components/ouro/composer/composer.rich.test.tsx, /a mention with an underscore in its name.*@quiet_fox hi/)
    */
@@ -583,7 +585,7 @@ function boxPoint(root: Node, offset: number): [Node, number] {
   return point;
 }
 
-/** Draws text in the box as the editor draws plain lines: a paragraph each, an empty one holding a line break. */
+/** Draws text in the box as the editor draws plain lines: a paragraph to a line, with a line break in an empty one. */
 function drawBox(root: HTMLElement, text: string): void {
   root.replaceChildren(
     ...text.split("\n").map((line) => {

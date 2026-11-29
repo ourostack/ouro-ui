@@ -23,7 +23,7 @@ async function render(node: ReactNode) {
   const root = createRoot(host);
   roots.push(root);
   await act(async () => root.render(node));
-  const find = () => host.querySelector<HTMLElement>("[data-ouro-composer-editor]");
+  const find = () => host.querySelector<HTMLElement>("[data-ouro-composer-editor][data-lexical-editor]");
   await expect.poll(find).not.toBeNull();
   return {
     host,
@@ -55,7 +55,7 @@ afterEach(async () => {
 const rich = (props: Partial<React.ComponentProps<typeof Composer>> = {}) => <Composer label="Message Mia" format="rich" onSend={() => {}} {...props} />;
 
 describe("Composer rich mode", () => {
-  it("renders the plain textarea on the server and until the editor has loaded, so the first render never touches the editor", () => {
+  it("renders the plain textarea on the server, so a server render never touches the editor", () => {
     const html = renderToString(rich({ defaultValue: "hi", placeholder: "Write a message" }));
     expect(html).toContain("<textarea");
     expect(html).not.toContain("contenteditable");
@@ -91,7 +91,7 @@ describe("Composer rich mode", () => {
     roots.push(root);
     expect(recoverable).not.toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
-    await expect.poll(() => host.querySelector("[data-ouro-composer-editor]")).not.toBeNull();
+    await expect.poll(() => host.querySelector("[data-ouro-composer-editor][data-lexical-editor]")).not.toBeNull();
   });
 
   it("draws the editor directly, with no plain box first, once a page has already loaded its module", async () => {
@@ -197,7 +197,7 @@ describe("Composer rich mode", () => {
     roots.push(root);
     // A module that loaded before this render swaps in at once, so first load happens in the test above; focus here is the editor's own.
     await act(async () => root.render(rich({ defaultValue: "abc" })));
-    await expect.poll(() => host.querySelector("[data-ouro-composer-editor]")).not.toBeNull();
+    await expect.poll(() => host.querySelector("[data-ouro-composer-editor][data-lexical-editor]")).not.toBeNull();
     const editor = host.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
     editor.focus();
     await userEvent.keyboard("d");
@@ -689,12 +689,12 @@ describe("Composer rich mode", () => {
     await act(async () => root.render(at("plain")));
     host.querySelector("textarea")!.focus();
     await act(async () => root.render(at("rich")));
-    await expect.poll(() => host.querySelector("[data-ouro-composer-editor]")).not.toBeNull();
+    await expect.poll(() => host.querySelector("[data-ouro-composer-editor][data-lexical-editor]")).not.toBeNull();
     await act(async () => root.render(at("plain")));
     await expect.poll(() => host.querySelector("textarea")).not.toBeNull();
     (document.activeElement as HTMLElement).blur();
     await act(async () => root.render(at("rich")));
-    await expect.poll(() => host.querySelector("[data-ouro-composer-editor]")).not.toBeNull();
+    await expect.poll(() => host.querySelector("[data-ouro-composer-editor][data-lexical-editor]")).not.toBeNull();
     expect(document.activeElement).toBe(document.body);
   });
 
@@ -885,7 +885,7 @@ describe("Composer rich mode", () => {
     await page.getByRole("button", { name: "toggle" }).click();
     await expect.poll(() => host.querySelector("textarea")).not.toBeNull();
     await page.getByRole("button", { name: "toggle" }).click();
-    await expect.poll(() => host.querySelector("[data-ouro-composer-editor]")).not.toBeNull();
+    await expect.poll(() => host.querySelector("[data-ouro-composer-editor][data-lexical-editor]")).not.toBeNull();
     expect(document.activeElement).not.toBe(host.querySelector("[data-ouro-composer-editor]"));
   });
 
