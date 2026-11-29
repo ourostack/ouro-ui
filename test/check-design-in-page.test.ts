@@ -1839,6 +1839,25 @@ describe("markWalkables", () => {
 describe("findDesignIssues: doubled-line", () => {
   const line = (gap: number, across = "horizontal") => `two ${across} lines ${gap}px apart where one separates: keep one, or space them apart`;
 
+  it("does not compare lines wholly clipped by an off-screen scroller", () => {
+    render(`
+      <div style="position:absolute;top:3000px;left:0;width:300px;height:40px;overflow:hidden">
+        <div style="position:relative;height:100px">
+          <div id="hidden-line-a" style="position:absolute;top:60px;width:300px;height:1px;background:#777"></div>
+          <div id="hidden-line-b" style="position:absolute;top:63px;width:300px;height:1px;background:#777"></div>
+        </div>
+      </div>
+      <div style="position:absolute;top:3200px;left:0;width:300px">
+        <div id="visible-line-a" style="height:1px;background:#777"></div>
+        <div id="visible-line-b" style="height:1px;margin-top:2px;background:#777"></div>
+      </div>`);
+    const issues = of("doubled-line");
+    expect(issues.filter(({ element }) => /hidden-line/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/visible-line-a.*visible-line-b/), detail: line(2) }),
+    ]));
+  });
+
   it("does not pair a tooltip's line with the page behind it, but checks lines inside the tooltip", () => {
     render(`<div style="position:relative;width:300px">
       <div id="toolbar" style="border-bottom:1px solid #bbb;height:20px">Toolbar</div>

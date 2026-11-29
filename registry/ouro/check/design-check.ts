@@ -151,10 +151,10 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   // The part of a box that is drawn: its rect cut by each ancestor that clips it (overflow other than visible, or paint
   // containment) to that ancestor's padding box, following containing blocks, so an absolutely positioned box escapes
   // ancestors below its positioned one and a fixed box escapes them all. null when nothing of it is drawn.
-  const drawnBoxes = new WeakMap<Element, DOMRect>();
+  const drawnBoxes = new WeakMap<Element, DOMRect | null>();
   const drawnRect = (el: Element): DOMRect | null => {
     const saved = drawnBoxes.get(el);
-    if (saved) return saved;
+    if (saved !== undefined) return saved;
     const box = el.getBoundingClientRect();
     let [left, top, right, bottom] = [box.left, box.top, box.right, box.bottom];
     const own = getComputedStyle(el).position;
@@ -176,7 +176,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         if (s.position === "fixed") break;
       }
     }
-    const drawn = new DOMRect(left, top, right - left, bottom - top);
+    const drawn = right > left && bottom > top ? new DOMRect(left, top, right - left, bottom - top) : null;
     drawnBoxes.set(el, drawn);
     return drawn;
   };
@@ -622,7 +622,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   // A hairline under 2px is too thin for `visible`, which wants a box a person can see whole, so it is found on its own.
   const thin = all.filter((el) => {
     const r = el.getBoundingClientRect();
-    return Math.min(r.width, r.height) > 0 && Math.min(r.width, r.height) < 2 && Math.max(r.width, r.height) >= 16 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    return Math.min(r.width, r.height) > 0 && Math.min(r.width, r.height) < 2 && Math.max(r.width, r.height) >= 16 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && drawnRect(el) !== null;
   });
   for (const el of [...visible, ...thin]) {
     const table = el.closest("table");
@@ -800,8 +800,8 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
       };
       const crossing = textRects.some(crosses) || content.some((child) => {
         const r = child.getBoundingClientRect();
-        const d = drawnRect(child)!;
-        if (d.width < 1 || d.height < 1) return false;
+        const d = drawnRect(child);
+        if (!d || d.width < 1 || d.height < 1) return false;
         return crosses(r) && !clippedBefore(child) && (horizontal ? d.top <= edge + 1 && d.bottom >= edge - 1 : d.left <= edge + 1 && d.right >= edge - 1);
       });
       if (!crossing) return false;
@@ -964,7 +964,8 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         const borderAt = (hit: Element, pane: Element, edge: number, borderSide: typeof side | typeof other, surface: number[] | null) => {
           if (!surface) return false;
           for (let node: Element | null = hit; node && pane.contains(node); node = node.parentElement) {
-            const r = drawnRect(node)!;
+            const r = drawnRect(node);
+            if (!r) continue;
             const onEdge = borderSide === "right" ? r.right : borderSide === "left" ? r.left : borderSide === "bottom" ? r.bottom : r.top;
             const length = across ? Math.min(r.right, to) - Math.max(r.left, from) : Math.min(r.bottom, to) - Math.max(r.top, from);
             if (Math.abs(onEdge - edge) <= 1 && length >= 160 && visibleEdge(node, borderSide, surface)) return true;
