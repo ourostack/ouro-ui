@@ -340,11 +340,19 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
   const profile = (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile;
   if (typeof request !== "boolean" && request.finish) {
     const el = document.querySelector(`[data-ouro-check-ref~="${request.finish}"]`);
-    const ending = [...document.querySelectorAll("[data-ending-style]")].filter((element) => !saved.__ouroCheckEnding?.has(element));
+    const marked = [...document.querySelectorAll("[data-ending-style]")];
+    const endingAnimations = new Map(marked.map((element) => [element, element.getAnimations({ subtree: true })]));
+    const running = marked.filter((element) => saved.__ouroCheckEnding?.has(element) &&
+      endingAnimations.get(element)!.some((animation) => animation.playState !== "finished" && animation.playState !== "idle" &&
+        animation.effect?.getTiming().iterations !== Infinity));
+    if (running.length && saved.__ouroCheckEnding) {
+      saved.__ouroCheckEnding = new Set([...saved.__ouroCheckEnding].filter((element) => !running.includes(element)));
+    }
+    const ending = marked.filter((element) => !saved.__ouroCheckEnding?.has(element));
     const animations = new Set([
       ...(el?.getAnimations({ subtree: true }) ?? []),
       ...document.getAnimations().filter((animation) => !saved.__ouroCheckAnimations?.has(animation)),
-      ...ending.flatMap((element) => element.getAnimations({ subtree: true })),
+      ...ending.flatMap((element) => endingAnimations.get(element)!),
     ]);
     for (const animation of animations) {
       if (animation.effect?.getTiming().iterations === Infinity || animation.playState === "finished") continue;
