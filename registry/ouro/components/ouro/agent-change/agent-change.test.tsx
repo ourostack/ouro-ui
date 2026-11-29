@@ -865,6 +865,33 @@ describe("AgentChange", () => {
     expect(setting.bottom).toBeLessThanOrEqual(viewport.bottom);
   });
 
+  it("keeps the changed row clear of the sticky receipt when scrolling upward", async () => {
+    vi.unstubAllGlobals();
+    vi.mocked(Element.prototype.scrollIntoView).mockRestore();
+    const pane = (change: AgentChangeReceipt | null) => (
+      <div data-testid="scroller" style={{ height: 200, overflowY: "auto" }}>
+        <AgentChange change={change} onDismiss={() => {}}>
+          <div style={{ height: 100 }} />
+          <AgentChangeTarget name="agent-chat" before={false} after={true}>
+            {(value) => <div data-testid="setting" style={{ height: 40 }}>{String(value)}</div>}
+          </AgentChangeTarget>
+          <div style={{ height: 900 }} />
+        </AgentChange>
+      </div>
+    );
+    const view = await render(pane(null));
+    const scroller = view.host.querySelector<HTMLElement>('[data-testid="scroller"]')!;
+    scroller.scrollTop = scroller.scrollHeight;
+    await view.rerender(pane(receipt));
+    const setting = view.host.querySelector<HTMLElement>('[data-testid="setting"]')!;
+    await expect.poll(() => setting.textContent).toBe("true");
+    const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+    const style = getComputedStyle(highlight);
+    const outset = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
+    const line = view.host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!.closest<HTMLElement>(".sticky")!;
+    expect(highlight.getBoundingClientRect().top - outset).toBeGreaterThanOrEqual(line.getBoundingClientRect().bottom);
+  });
+
   it("waits for a scrolling setting to be fully visible before showing its new value", async () => {
     await commands.emulateMedia({ reducedMotion: "no-preference" });
     vi.unstubAllGlobals();
@@ -1062,6 +1089,32 @@ describe("AgentChange", () => {
     await view.rerender(pane(receipt));
     expect(paddingDuringScroll).toBe("11px");
     expect(marginDuringScroll).not.toBe("");
+  });
+
+  it("keeps a larger app scroll padding while locating a nested setting", async () => {
+    const pane = (change: AgentChangeReceipt | null) => (
+      <div data-testid="outer" style={{ height: 220, overflowY: "auto", scrollPaddingBlockStart: 100 }}>
+        <AgentChange change={change} onDismiss={() => {}}>
+          <div style={{ height: 400 }} />
+          <div style={{ height: 140, overflowY: "auto" }}>
+            <div style={{ height: 400 }} />
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => <span>{String(value)}</span>}
+            </AgentChangeTarget>
+          </div>
+          <div style={{ height: 300 }} />
+        </AgentChange>
+      </div>
+    );
+    const view = await render(pane(null));
+    const outer = view.host.querySelector<HTMLElement>('[data-testid="outer"]')!;
+    let paddingDuringScroll = "";
+    vi.mocked(Element.prototype.scrollIntoView).mockImplementation(() => {
+      paddingDuringScroll = getComputedStyle(outer).scrollPaddingBlockStart;
+    });
+    await view.rerender(pane(receipt));
+    expect(paddingDuringScroll).toBe("100px");
+    expect(outer.style.scrollPaddingBlockStart).toBe("100px");
   });
 
   it("restores the setting's scroll margin after locating it", async () => {

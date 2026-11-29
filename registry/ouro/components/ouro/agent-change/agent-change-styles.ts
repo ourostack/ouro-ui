@@ -46,13 +46,21 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
   // The highlight's 8px outline extends beyond the target's box.
   target.style.scrollMarginBlockStart = `max(${scrollMarginBlockStart}, ${(nested ? 0 : receiptSpace) + 8}px)`;
   target.style.scrollMarginBlockEnd = `max(${scrollMarginBlockEnd}, 8px)`;
-  if (nested) receiptScroller.style.scrollPaddingBlockStart = `max(${padding === "auto" ? "0px" : padding}, ${receiptSpace}px)`;
+  const scroll = () => target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: queue.reduced ? "instant" : "smooth" });
   try {
-    target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: queue.reduced ? "instant" : "smooth" });
+    if (nested) {
+      receiptScroller.style.scrollPaddingBlockStart = `max(${padding === "auto" ? "0px" : padding}, ${receiptSpace}px)`;
+      try {
+        scroll();
+      } finally {
+        receiptScroller.style.scrollPaddingBlockStart = previousPadding;
+      }
+    } else {
+      scroll();
+    }
   } finally {
     target.style.scrollMarginBlockStart = previousStart;
     target.style.scrollMarginBlockEnd = previousEnd;
-    if (nested) receiptScroller.style.scrollPaddingBlockStart = previousPadding;
   }
 }
 
