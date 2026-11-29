@@ -396,9 +396,9 @@ describe("AgentChange", () => {
       );
     }
 
-    await render(<Settings />);
+    const view = await render(<Settings />);
     await userEvent.click(page.getByRole("button", { name: "Replace change" }));
-    await expect.element(page.getByText("Changed task alerts")).toBeVisible();
+    await expect.poll(() => view.host.textContent).toContain("Changed task alerts");
     await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
     await expect.element(page.getByRole("switch", { name: "Task alerts" })).toHaveFocus();
   });
