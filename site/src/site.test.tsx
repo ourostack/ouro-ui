@@ -14,6 +14,7 @@ import { patternStories } from "./components/pattern-names";
 import { PhoneStatus, phoneTime } from "./components/phone-status";
 import { collectControls } from "../../test/controls";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { measureTextContrast } from "@/registry/ouro/lib/ouro/testing/axe";
 import { createRoot } from "react-dom/client";
 import { SURPRISES, surpriseNav } from "./components/surprise-me";
 import { docsItems, itemMarkdown, summary } from "./docs/items";
@@ -74,6 +75,19 @@ afterEach(async () => {
 const INIT = "npx shadcn@latest init --base base --preset nova --yes --no-monorepo";
 // The upgrade note is UPGRADING.md, rendered on the Updating page; every command shows.
 const upgradeCommands = parse(upgrading).flatMap((block) => (block.kind === "code" ? [block.text] : []));
+
+it.each(["light", "dark"] as const)("keeps the long upgrade entry readable on a phone in %s", async (scheme) => {
+  await page.viewport(390, 844);
+  setScheme(scheme);
+  const host = await renderPage("/docs/updating/");
+  await settle();
+  const entry = [...host.querySelectorAll('li > [data-ouro="text"]')].find((element) => element.textContent?.includes("After v0.7.0"));
+  expect(entry).toBeDefined();
+  const violations = await scan();
+  const direct = await measureTextContrast(entry!, 4.5);
+  expect(violations, describeViolations(violations)).toEqual([]);
+  expect(direct).toEqual({ pass: true });
+}, pageScanTimeout);
 
 describe("home page", () => {
   describe("the headline beside the story", () => {
