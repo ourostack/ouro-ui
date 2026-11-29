@@ -251,8 +251,8 @@ function plainText(runs: readonly MarkdownInline[]): string {
     .map((run) => {
       if ("children" in run) return plainText(run.children);
       // A table's cell is one line, so it holds no break.
-      /* istanbul ignore else @preserve -- a break never reaches a table's cell */
-      if ("text" in run) return run.text;
+      // Stryker disable next-line ConditionalExpression: a break never reaches a table's cell.
+      /* istanbul ignore else @preserve -- a break never reaches a table's cell */ if ("text" in run) return run.text;
       // Stryker disable next-line StringLiteral: a break never reaches a table's cell.
       /* istanbul ignore next @preserve -- a break never reaches a table's cell */
       return "";

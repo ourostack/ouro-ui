@@ -110,6 +110,23 @@ describe("parseMarkdown", () => {
     expect(runs("\\*not em\\* and \\_ and \\q")).toEqual([text("*not em* and _ and \\q")]);
   });
 
+  it("reads each mark, address and block right up to its edges", () => {
+    expect(runs("~~a~~~")).toEqual([text("~~a~~~")]);
+    expect(runs("**a*")).toEqual([text("**a*")]);
+    expect(runs("`a `")).toEqual([{ type: "code", text: "a " }]);
+    expect(runs("<http://x.example> or http://y.example")).toEqual([
+      { type: "link", href: "http://x.example/", children: [text("http://x.example")] },
+      text(" or "),
+      { type: "link", href: "http://y.example/", children: [text("http://y.example")] },
+    ]);
+    expect(runs("(https://x.example/a(b))")).toEqual([text("("), { type: "link", href: "https://x.example/a(b)", children: [text("https://x.example/a(b)")] }, text(")")]);
+    expect(runs("[a]x(https://y.example)")).toEqual([text("[a]x("), { type: "link", href: "https://y.example/", children: [text("https://y.example")] }, text(")")]);
+    expect(runs("[a](https://x.example/a<b)")).toEqual([{ type: "link", href: "https://x.example/a%3Cb", children: [text("a")] }]);
+    expect(parseMarkdown("a | b\n--|-- x")[0]!.type).toBe("paragraph");
+    expect(parseMarkdown("  ***")).toEqual([{ type: "rule" }]);
+    expect(parseMarkdown("-\ta")).toEqual([{ type: "list", ordered: false, start: 1, items: [[paragraph(text("a"))]] }]);
+  });
+
   it("finds a bare address in a sentence, leaving its closing marks outside", () => {
     expect(runs("See https://example.com/a_(b). Then go.")).toEqual([
       text("See "),
@@ -221,6 +238,7 @@ describe("parseMarkdown", () => {
     // At 32 levels the blocks are still read; past it they stay text.
     expect(JSON.stringify(parseMarkdown(">".repeat(32) + " **x**"))).toContain('"type":"strong"');
     expect(JSON.stringify(parseMarkdown(">".repeat(33) + " **x**"))).toContain('"text":"**x**"');
+    expect(JSON.stringify(parseMarkdown(`${">".repeat(33)} a\n${">".repeat(33)} b`))).toContain('"text":"a\\nb"');
   });
 
   it("reads each block only where it starts, and ends a paragraph at any other block", () => {

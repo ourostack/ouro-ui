@@ -103,6 +103,7 @@ function startsBlock(lines: readonly string[], i: number): boolean {
 /** Whether a table starts at `lines[i]`: a row, then a delimiter row with as many cells. */
 function startsTable(lines: readonly string[], i: number): boolean {
   const next = lines[i + 1];
+  // Stryker disable next-line ConditionalExpression: past the last line DELIMITER reads "undefined", which is no delimiter.
   return lines[i]!.includes("|") && next !== undefined && DELIMITER.test(next) && cells(next).length === cells(lines[i]!).length;
 }
 
@@ -167,6 +168,7 @@ function blocks(lines: readonly string[], depth: number): MarkdownBlock[] {
     }
     if (QUOTE.test(line)) {
       const quoted: string[] = [];
+      // Stryker disable next-line ConditionalExpression: past the last line QUOTE reads "undefined", which is no quote.
       while (i < lines.length && QUOTE.test(lines[i]!)) quoted.push(lines[i++]!.replace(QUOTE, ""));
       out.push({ type: "quote", children: blocks(quoted, depth + 1) });
       continue;
@@ -284,7 +286,7 @@ function scanMarks(text: string): Marks {
     }
     if (char === "[") open.push(at);
     // Stryker disable next-line ConditionalExpression: a `]` with no `[` sets a key nothing looks up.
-    else if (char === "]" && open.length > 0) brackets.set(open.pop()!, at);
+    if (char === "]" && open.length > 0) brackets.set(open.pop()!, at);
     if (char !== "*" && char !== "_" && char !== "~") continue;
     const length = runAt(text, at);
     // The text's edges count as spaces. A run at the start opens before nothing and a run at the end closes after
@@ -363,6 +365,7 @@ function inline(text: string, depth: number, linked = false): MarkdownInline[] {
       i = end + length;
       continue;
     }
+    // Stryker disable next-line ConditionalExpression: a quick test before the pattern, which matches only at a `<`.
     if (!linked && char === "<") {
       const auto = /^<((?:https?|mailto):[^\s<>]+)>/i.exec(text.slice(i, i + 2048));
       if (auto !== null) {
@@ -372,7 +375,7 @@ function inline(text: string, depth: number, linked = false): MarkdownInline[] {
         continue;
       }
     }
-    // Stryker disable next-line ConditionalExpression: only a `[` that a `]` closes is in the map bracket reads.
+    // Stryker disable next-line ConditionalExpression,LogicalOperator: only a `[` that a `]` closes is in the map bracket reads.
     if (!linked && (char === "[" || (char === "!" && text[i + 1] === "["))) {
       const open = char === "!" ? i + 1 : i;
       const found = bracket(text, open, marks);
@@ -386,7 +389,7 @@ function inline(text: string, depth: number, linked = false): MarkdownInline[] {
       }
     }
     // A bare address starts a word, after a space or `*`, `_`, `~` or `(`, as GitHub's autolinks do.
-    // Stryker disable next-line ConditionalExpression: a quick test before the pattern, which matches only at an `h`.
+    // Stryker disable next-line ConditionalExpression,EqualityOperator: a quick test before the pattern, which matches only at an `h`.
     if (!linked && (char === "h" || char === "H") && (i === 0 || /[\s*_~(]/.test(text[i - 1]!))) {
       const bare = /^https?:\/\/[^\s<>"'`]+/i.exec(text.slice(i, i + 2048));
       if (bare !== null) {
@@ -434,8 +437,8 @@ function plain(children: readonly MarkdownInline[]): string {
 /** `[label](href "title")` from the `[` at `start`, or undefined when it does not close. */
 function bracket(text: string, start: number, marks: Marks): { label: string; href: string; end: number } | undefined {
   const close = marks.brackets.get(start);
-  // Stryker disable next-line ConditionalExpression: with no `(` right after the `]`, the target pattern matches nothing anyway.
-  if (close === undefined || text[close + 1] !== "(") return undefined;
+  // Stryker disable next-line ConditionalExpression: without a `]`, the slice is empty and the target pattern matches nothing.
+  if (close === undefined) return undefined;
   // The title's spaces and the closing spaces are separate branches, so a long run of spaces is read once.
   const target = /^\(\s*(<[^<>\n]*>|[^\s()]*(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"\n]*"|'[^'\n]*')\s*|\s*)\)/.exec(text.slice(close + 1, close + 2049));
   if (target === null) return undefined;
@@ -451,7 +454,7 @@ function emphasis(text: string, start: number, marks: Marks, depth: number, link
   const mark = char.repeat(size) as Mark;
   const before = text.charAt(start - 1);
   // An opener has text right after it, and `_` inside a word is not one.
-  if (SPACE.test(text[start + length] ?? " ") || (char === "_" && WORD.test(before))) return undefined;
+  if (SPACE.test(text.charAt(start + length)) || (char === "_" && WORD.test(before))) return undefined;
   const closers = marks.closers[mark];
   // A closer within the opening run is part of it, as in `*****a`.
   const close = closers[firstAtLeast(closers, start + length)];
