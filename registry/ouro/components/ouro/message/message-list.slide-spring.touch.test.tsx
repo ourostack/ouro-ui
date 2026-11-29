@@ -1,8 +1,8 @@
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { commands } from "vitest/browser";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
-import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import type { MessageList as MessageListType } from "@/registry/ouro/components/ouro/message/message-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // Runs in the `touch` project: Chromium as a 390x844 phone with a coarse pointer.
@@ -31,9 +31,14 @@ vi.mock("@/registry/ouro/lib/ouro/use-drag", async (original) => {
   };
 });
 
-// Importing the list starts loading its layer, which imports the two modules mocked above. Waiting for it here keeps
-// that load inside this file: a project that skips every test here would end and close the page while it still ran.
-await import("@/registry/ouro/components/ouro/message/message-parts");
+// Importing the list starts loading its layer, which imports the two modules mocked above, so it is imported only once a
+// test here runs, and the layer awaited: a project that skips every test here would otherwise end and close the page
+// while that load still asked for the mocks.
+let MessageList: typeof MessageListType;
+beforeAll(async () => {
+  ({ MessageList } = await import("@/registry/ouro/components/ouro/message/message-list"));
+  await import("@/registry/ouro/components/ouro/message/message-parts");
+});
 
 const roots: Root[] = [];
 const nodes: Element[] = [];
