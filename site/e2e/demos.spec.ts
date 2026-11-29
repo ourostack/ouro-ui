@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { pressTab } from "../../registry/ouro/e2e/ouro/story";
 
 // The docs' live demos on a phone: what a press shows stays inside the page.
 
@@ -57,5 +58,56 @@ for (const [width, height, touch] of [[390, 500, true], [390, 844, true], [1280,
         await expect.poll(clippedRows).toEqual([]);
       });
     }
+
+    test.describe("AgentChange keyboard on a phone", () => {
+      test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+      test("the AgentChange demo keeps the changed setting visible when keyboard focus reaches Dismiss", async ({ page }) => {
+        await page.goto("docs/agent-change/");
+        const demo = page.locator("[data-site-demo]");
+        await expect(demo).toHaveAttribute("data-site-demo-ready", "");
+        const message = demo.getByRole("textbox", { name: "Message" });
+        await message.fill("Turn task alerts on");
+        await message.press("Enter");
+        const setting = demo.getByRole("switch", { name: "Task alerts" });
+        await expect(setting).toBeChecked();
+        await expect(demo.getByText("Task alerts: off to on")).toBeVisible();
+        await expect(message).toBeFocused();
+        const dismiss = demo.getByRole("button", { name: "Dismiss" });
+        for (let count = 0; count < 12 && !(await dismiss.evaluate((element) => document.activeElement === element)); count++) {
+          await pressTab(page);
+        }
+        await expect(dismiss).toBeFocused();
+
+        const scroller = demo.getByRole("region", { name: "Settings options" });
+        const visibleRows = () => scroller.evaluate((element) => {
+          const bounds = element.getBoundingClientRect();
+          const top = bounds.top + element.clientTop;
+          const bottom = top + element.clientHeight;
+          const receipt = element.querySelector('[data-ouro-part="dismiss"]')?.closest(".sticky")?.getBoundingClientRect();
+          const rows = [...element.querySelectorAll<HTMLElement>('[data-ouro="switch"]')];
+          const target = rows.find((row) => {
+            const control = row.querySelector('[role="switch"]');
+            return document.getElementById(control?.getAttribute("aria-labelledby") ?? "")?.textContent?.trim() === "Task alerts";
+          })?.getBoundingClientRect();
+          const clipped = rows.flatMap((row) => {
+            const rect = row.getBoundingClientRect();
+            const visible = Math.min(rect.bottom, bottom) - Math.max(rect.top, top);
+            const partial = visible > 1 && (rect.top < top + 4 || rect.bottom > bottom - 4);
+            const covered = receipt && rect.top < receipt.bottom - 1 && rect.bottom > receipt.bottom + 1;
+            if (!partial && !covered) return [];
+            return [row.textContent?.trim() ?? "unnamed"];
+          });
+          return {
+            clipped,
+            targetVisible: Boolean(target && target.top >= top && target.bottom <= bottom && (!receipt || target.top >= receipt.bottom)),
+          };
+        });
+        await expect.poll(visibleRows).toEqual({ clipped: [], targetVisible: true });
+        await page.keyboard.press("Enter");
+        await expect(setting).toBeFocused();
+        await expect.poll(visibleRows).toEqual({ clipped: [], targetVisible: true });
+      });
+    });
   });
 }
