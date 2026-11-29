@@ -3453,6 +3453,43 @@ i</span>
     expect(judged.filter((entry) => entry === "focus:sticky:hover of second")).toHaveLength(1);
   });
 
+  it("does not attribute controls mounted by scrolling to the row reached by that scroll", async () => {
+    const rows = ["first", "second"].map((ref) => ({ ref, element: ref, row: true, focus: false }));
+    const action = { ref: "scrolled-control", element: "scrolled-control", row: false, focus: true };
+    const marker = { ref: "hover-marker", element: "hover-marker", row: true, focus: false };
+    const judged: string[] = [];
+    let scrolled = false;
+    let markerVisible = false;
+    const targets = () => [...rows, ...(scrolled ? [action] : []), ...(markerVisible ? [marker] : [])];
+    await walkStates({
+      targets: async () => targets(),
+      prepare: async (target, state) => {
+        const moved = target.ref === "first" && state === "hover" && !scrolled;
+        if (moved) scrolled = true;
+        const changes = moved ? { layout: true, paint: false, ring: false, reach: false, added: true,
+          revealed: true, attributes: false, stylesheets: false, targets: targets() } : undefined;
+        return { point: { x: target.ref === "second" ? 2 : 1, y: 0 }, focused: state === "focus", relative: moved, scrolled: moved, changes };
+      },
+      point: async () => ({ x: 1, y: 0 }),
+      hover: async ({ x }) => { if (x === 2) markerVisible = true; },
+      inspect: async (target, state, context) => {
+        judged.push(`${state}:${target.ref}:${context.join()}`);
+        const reveal = state === "hover" && target.ref === "second";
+        return { layout: reveal, paint: false, ring: false, reach: false, added: reveal,
+          revealed: reveal, attributes: false, stylesheets: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    });
+    expect(judged).toContain("focus:scrolled-control:hover of first");
+    expect(judged).not.toContain("focus:scrolled-control:hover of second");
+  });
+
   it("reuses the discovered target snapshot while checking a revealed action", async () => {
     const row = { ref: "row", element: "row", row: true, focus: false };
     const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };
