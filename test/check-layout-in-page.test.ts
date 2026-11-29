@@ -322,6 +322,28 @@ describe("findLayoutIssues: near-miss", () => {
     expect(found()).toEqual([["div#bubble2 and div#jump2", "4px"]]);
   });
 
+  it("recognizes a floating control over a scroller even when the transient gap is across it", () => {
+    render(`
+      <div id="pane" style="position:fixed;left:10px;top:10px;width:200px;height:200px">
+        <div id="scroller" style="width:200px;height:200px;overflow-y:auto">
+          <div style="height:70px"></div>
+          <div id="bubble" style="width:60px;height:30px;background:#cde"></div>
+          <div style="height:300px"></div>
+        </div>
+        <button id="jump" style="position:absolute;left:61px;top:70px;width:60px;height:30px;background:#abc;border:0">Jump</button>
+      </div>`);
+    const pair = (rule: string) => findLayoutIssues({ clearance: true }).filter((issue) =>
+      issue.rule === rule && issue.element.includes("#bubble") && issue.element.includes("#jump"));
+    expect(pair("near-miss")).toEqual([]);
+    expect(pair("clearance")).toEqual([]);
+    const bubble = host.querySelector<HTMLElement>("#bubble")!;
+    const jump = host.querySelector<HTMLElement>("#jump")!;
+    bubble.style.marginLeft = "139px";
+    jump.style.left = "200px";
+    expect(pair("near-miss")).toHaveLength(1);
+    expect(pair("clearance")).toHaveLength(1);
+  });
+
   it("finds content that scrolls a few pixels short of a bar that sits in the page after the scroller, since that bar does not float", () => {
     render(`
       <div id="pane" style="position:fixed;left:10px;top:10px;width:200px">

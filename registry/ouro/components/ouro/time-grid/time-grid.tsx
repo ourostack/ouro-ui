@@ -1063,9 +1063,9 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         ) : (
           // The title takes the lines it needs first; the time and the description wrap out of the event where no line is
           // left for them, never cut, and its name still says them. lineCount counts the event's padding but not the gap
-          // it is drawn short or a free or unanswered event's border, so the lines reach 3px into its foot: a line the
+          // it is drawn short or a free or unanswered event's border, so the lines reach 4px into its foot: a line the
           // count promised still shows, at most its foot's leading clipped, rather than stepping out.
-          <span className="@container/text -mb-[3px] flex min-h-0 min-w-0 flex-1 flex-col flex-wrap content-start overflow-hidden *:w-full *:shrink-0 @max-[2rem]/text:*:invisible">{content}</span>
+          <span className="@container/text -mb-[4px] flex min-h-0 min-w-0 flex-1 flex-col flex-wrap content-start overflow-hidden *:w-full *:shrink-0 @max-[2rem]/text:*:invisible">{content}</span>
         )}
       </>
     );

@@ -42,8 +42,9 @@ import type { FocusRingBaseline } from "./theme-check.ts";
 //                      that axis is wherever it's scrolled to, not a design gap. The same skip applies to two separate
 //                      surfaces: a floating one (fixed, sticky or absolutely positioned, or inside such an element
 //                      below their shared ancestor, such as a "Jump to latest" button) paired with one that scrolls under it, on the axis their shared scrolling ancestor
-//                      scrolls, since that gap is the scroll position's, not the design's. Two that both scroll, or
-//                      both float, are still judged: only a floating-over-scrolling pair is skipped.
+//                      scrolls, since that gap is the scroll position's, not the design's. When the floating surface
+//                      actually overlaps the scrollport, it is a separate layer on the other axis too: scrolling can
+//                      bring any row beside it. Two that both scroll, or both float, are still judged.
 //                      Modal contents and the page behind their backdrop, and a tooltip and its trigger, are separate
 //                      visual planes, not neighbors; gaps within each plane are still judged.
 //
@@ -295,7 +296,21 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     const container = nearestCommonAncestor(a, b);
     const aScrolls = container !== a && scrollsBetween(a, container, axis);
     const bScrolls = container !== b && scrollsBetween(b, container, axis);
-    return (aScrolls && !bScrolls && floats(b, container)) || (bScrolls && !aScrolls && floats(a, container));
+    const overOtherAxis = (content: Element, floating: Element) => {
+      if (!floats(floating, container)) return false;
+      const box = rects.get(floating)!;
+      const other = axis === "x" ? "y" : "x";
+      for (let node = content.parentElement; node; node = node.parentElement) {
+        if (scrolls(node, other) && !node.contains(floating)) {
+          const port = node.getBoundingClientRect();
+          if (box.left < port.right && box.right > port.left && box.top < port.bottom && box.bottom > port.top) return true;
+        }
+        if (node === container) break;
+      }
+      return false;
+    };
+    return (aScrolls && !bScrolls && floats(b, container)) || (bScrolls && !aScrolls && floats(a, container)) ||
+      overOtherAxis(a, b) || overOtherAxis(b, a);
   };
   const apart = (a: Element, b: Element) => {
     const ra = rects.get(a)!;
