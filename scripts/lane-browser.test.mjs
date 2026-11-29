@@ -32,3 +32,18 @@ test("lane.sh browser stops with the folder it could not make, instead of waitin
   assert.match(result.stderr, /cannot make the lanes folder .*blocked/);
   assert.doesNotMatch(result.stderr, /waiting for pid/);
 });
+
+test("lane.sh identity gives one worktree the maintainer's noreply identity and leaves the main checkout's alone", () => {
+  const repo = scratchDir("lane-identity");
+  const git = (...args) => spawnSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+  git("init", "-q", "-b", "main");
+  git("-c", "user.name=x", "-c", "user.email=x@x", "commit", "-q", "--allow-empty", "-m", "a");
+  const wt = join(repo, "..", `${repo.split("/").pop()}-wt`);
+  git("worktree", "add", "-q", "--detach", wt);
+  const run = spawnSync("bash", [lane, "identity", wt], { cwd: repo, encoding: "utf8", timeout: 20_000 });
+  assert.equal(run.status, 0, run.stderr);
+  const read = (dir, key) => spawnSync("git", ["-C", dir, "config", key], { encoding: "utf8" }).stdout.trim();
+  assert.equal(read(wt, "user.name"), "Ari Mendelow");
+  assert.equal(read(wt, "user.email"), "16390116+arimendelow@users.noreply.github.com");
+  assert.notEqual(read(repo, "user.email"), "16390116+arimendelow@users.noreply.github.com");
+});

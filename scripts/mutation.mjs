@@ -192,9 +192,13 @@ export function shardUnits(changed, { read = (path) => readFileSync(join(root, p
   for (const [path, ranges] of Object.entries(changed)) {
     if (!runtimeSource(path)) continue;
     const text = read(path);
+    const body = parse(text, { sourceType: "module", sourceFilename: path, errorRecovery: true, plugins: ["typescript", "jsx"] }).program.body;
     const tests = testsFor(path);
     const heavy = tests.own.reduce((sum, file) => sum + (seconds[file] ?? unmeasuredSeconds), 0) >= HEAVY_TEST_SECONDS;
     for (const range of ranges) {
+      const statements = body.filter(({ loc }) => loc.start.line <= range[1] && loc.end.line >= range[0]);
+      // Static imports have no Stryker mutants; their empty shards otherwise dry-run the entire component.
+      if (statements.length && statements.every((node) => node.type === "ImportDeclaration" && !node.attributes?.length && !node.assertions?.length)) continue;
       const parts = path in hangRates || heavy ? splitRange(text, path, range, HANG_UNIT_MUTANTS, HANG_UNIT_MUTANTS) : splitRange(text, path, range);
       for (const part of parts) units[`${path}:${part[0]}-${part[1]}`] = { path, range: part, mutants: estimateMutants(text, path, [part]), ...tests };
       const spanning = parts.length > 1 ? spanningMutants(text, path, range, parts) : null;
