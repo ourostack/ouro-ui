@@ -531,7 +531,7 @@ function itemInside(text: string, icon: ReactNode, count: number, countLabel: st
       <span aria-hidden="true" className={iconClass}>
         {icon}
         {count > 0 && (
-          <span data-ouro-navigation-rail-count="" className={countClass}>
+          <span data-ouro-navigation-rail-count="" className={cn(countClass, hideLabels && "-end-ouro-1_5")}>
             {shownCount(count)}
           </span>
         )}
