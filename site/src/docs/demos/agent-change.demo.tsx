@@ -50,7 +50,7 @@ export default function AgentChangeDemo(): JSX.Element {
         <Button ref={replay} variant="outline" tone="secondary" size="sm" onClick={showChange}>Replay change</Button>
       </div>
       {paneOpen && (
-        <section ref={pane} aria-label="Agent settings" className="grid gap-4 rounded-ouro-xl border border-border bg-background p-4">
+        <section ref={pane} aria-label="Agent settings" className="grid w-full max-w-md gap-4 rounded-ouro-xl border border-border bg-background p-4">
           <div className="flex items-center justify-between gap-3">
             <Heading level={2}>Agent settings</Heading>
             <Button variant="plain" size="sm" onClick={close}>Close</Button>
