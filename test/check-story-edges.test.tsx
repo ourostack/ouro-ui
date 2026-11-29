@@ -89,6 +89,7 @@ describe("stories pass Ouro check's rules", () => {
 
   it("keeps a retained focus scroll from triggering another full-page scan", async () => {
     let focused = 0;
+    let firstScans = 0;
     let fullScans = 0;
     const Story = () => (
       <div style={{ height: 80, overflow: "auto" }}>
@@ -101,13 +102,16 @@ describe("stories pass Ouro check's rules", () => {
     );
     const query = document.querySelectorAll.bind(document);
     const spy = vi.spyOn(document, "querySelectorAll").mockImplementation((selector) => {
-      if (selector === '[aria-modal="true"], dialog:modal' && document.activeElement?.id === "retained-scroll-second" &&
-        !document.querySelector(":hover")) fullScans++;
+      if (selector === '[aria-modal="true"], dialog:modal' && !document.querySelector(":hover")) {
+        if (document.activeElement?.id === "retained-scroll-first") firstScans++;
+        if (document.activeElement?.id === "retained-scroll-second") fullScans++;
+      }
       return query(selector);
     });
     try {
       await checkStory(Story, "padded", undefined, "states");
       expect(focused).toBeGreaterThan(0);
+      expect(firstScans).toBeGreaterThan(0);
       expect(fullScans).toBe(0);
     } finally {
       spy.mockRestore();
