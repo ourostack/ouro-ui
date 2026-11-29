@@ -163,6 +163,18 @@ describe("visibleAnimation", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("pauses at the end of a visibility transition and resumes when revealed", async () => {
+    const [icon] = render('<div style="transition:visibility 160ms linear"><svg></svg></div>');
+    const ancestor = icon!.parentElement!;
+    await frames();
+    ancestor.style.visibility = "hidden";
+    await expect.poll(() => running(icon!)).toBe(false);
+    expect(getComputedStyle(ancestor).visibility).toBe("hidden");
+    ancestor.style.visibility = "visible";
+    await expect.poll(() => running(icon!)).toBe(true);
+    await expect.poll(() => ancestor.getAnimations().length).toBe(0);
+  });
+
   it("shares observers and disconnects them when the last active icon leaves", async () => {
     const mutations = vi.spyOn(MutationObserver.prototype, "disconnect");
     const resize = vi.spyOn(ResizeObserver.prototype, "disconnect");
