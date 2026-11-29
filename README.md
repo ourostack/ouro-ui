@@ -558,6 +558,7 @@ Components:
 `spinner`,
 `stack`,
 `stacked-layout`,
+`subagent-thread`,
 `swipe-actions`,
 `switch`,
 `sync-status`,
@@ -954,6 +955,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **readFailure** — Whether a failed read's HTTP status is the service's (`"failed"`: no answer, signed out, throttled, timed out or failing, so every read waits) or this person's (`"missing"`: the service refused them alone, so they are kept as missing and no one waits). [Docs](docs/readFailure.md)
 - **ReadReceipt** — Who has seen a message, as small faces under it: the first three readers, overlapping, then "+N" for the rest. [Docs](docs/ReadReceipt.md)
 - **RingCard** — An incoming call, with the caller and the person's choice of audio, video or decline. [Docs](docs/RingCard.md)
+- **SubagentThread** — A piece of work your agent handed to a helper agent, as a row in the conversation: who, what for, and where it stands, with what they are doing now while they run and what came of it once they finish, how many steps they took and for how long. [Docs](docs/SubagentThread.md)
 - **ThinkingBlock** — An agent's reasoning before its reply: open while it streams in, then closed to one quiet line, "Thought for 12 seconds", that the person can open again. [Docs](docs/ThinkingBlock.md)
 - **ThreadRail** — A thread beside its conversation: a labelled landmark with a header and a close button. [Docs](docs/ThreadRail.md)
 - **ThreadSummary** — The line under a post that leads to its thread: who replied, "N replies" (a button that opens the thread) and when the last reply came. [Docs](docs/ThreadSummary.md)
