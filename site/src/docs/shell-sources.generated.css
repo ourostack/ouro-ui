@@ -69,12 +69,14 @@
 @source not "../../../registry/ouro/components/ouro/porthole";
 @source not "../../../registry/ouro/components/ouro/preview-bar";
 @source not "../../../registry/ouro/components/ouro/progress";
+@source not "../../../registry/ouro/components/ouro/queue-dock";
 @source not "../../../registry/ouro/components/ouro/radio-group";
 @source not "../../../registry/ouro/components/ouro/reaction-bar";
 @source not "../../../registry/ouro/components/ouro/read-receipt";
 @source not "../../../registry/ouro/components/ouro/relative-time";
 @source not "../../../registry/ouro/components/ouro/reorderable";
 @source not "../../../registry/ouro/components/ouro/resizable";
+@source not "../../../registry/ouro/components/ouro/ring-card";
 @source not "../../../registry/ouro/components/ouro/route-progress";
 @source not "../../../registry/ouro/components/ouro/scroll-area";
 @source not "../../../registry/ouro/components/ouro/section-header";
@@ -87,6 +89,7 @@
 @source not "../../../registry/ouro/components/ouro/snap-pip";
 @source not "../../../registry/ouro/components/ouro/spinner";
 @source not "../../../registry/ouro/components/ouro/stack";
+@source not "../../../registry/ouro/components/ouro/subagent-thread";
 @source not "../../../registry/ouro/components/ouro/swipe-actions";
 @source not "../../../registry/ouro/components/ouro/sync-status";
 @source not "../../../registry/ouro/components/ouro/tab-bar";
@@ -100,6 +103,7 @@
 @source not "../../../registry/ouro/components/ouro/time-grid";
 @source not "../../../registry/ouro/components/ouro/timer";
 @source not "../../../registry/ouro/components/ouro/toast";
+@source not "../../../registry/ouro/components/ouro/todo-list";
 @source not "../../../registry/ouro/components/ouro/toggle";
 @source not "../../../registry/ouro/components/ouro/tool-call";
 @source not "../../../registry/ouro/components/ouro/toolbar";

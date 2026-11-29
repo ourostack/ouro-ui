@@ -15,7 +15,7 @@
 export const scoped = [
   { pattern: /^scripts\/[^/]+\.test\.mjs$/, tiers: [], components: false, reason: "a Node script test (pnpm test:scripts)" },
   {
-    pattern: /^scripts\/(ceiling-ratchet|ci-budget|ci-fail-fast|ci-proof|ci-yield|run-jobs|docs-pin-release-check|fresh-main|main-green|required-checks|required-producers|cache-prune|patch-guard|quarantine|repeat-red-quarantine|rerun-guard|size-budget|release-commit|release-note|release-wait|run-script-tests|script-tests|check-node-coverage|check-node-coverage-merge|main-red-signatures|cascade-retrigger|queue-unmergeable|ceiling-fix-exempt|fail-fast-fresh-main|download-newest-artifacts|fetch-newest-release)\.(mjs|sh)$|^scripts\/(required-ci|dispatch-required|scheduled-failure|sr-infra-issue|pages-clear|retry)\.sh$/,
+    pattern: /^scripts\/(ceiling-ratchet|ci-budget|ci-fail-fast|ci-proof|ci-yield|run-jobs|docs-pin-release-check|docs-pin-jump|fresh-main|main-green|required-checks|required-producers|cache-prune|patch-guard|quarantine|repeat-red-quarantine|rerun-guard|size-budget|release-commit|release-note|release-wait|run-script-tests|script-tests|check-node-coverage|check-node-coverage-merge|main-red-signatures|cascade-retrigger|queue-unmergeable|ceiling-fix-exempt|fail-fast-fresh-main|download-newest-artifacts|fetch-newest-release)\.(mjs|sh)$|^scripts\/(required-ci|dispatch-required|scheduled-failure|sr-infra-issue|pages-clear|retry)\.sh$/,
     tiers: [],
     components: false,
     reason: "a CI or release helper that only the workflows and the Node script tests run",
@@ -26,6 +26,12 @@ export const scoped = [
     tiers: ["installs"],
     components: false,
     reason: "Ouro Current, which only the install test's current variant and the Node script tests run (install-check.mjs takes its stylesheet module); no browser shard, design shard or heavy job loads it",
+  },
+  {
+    pattern: /^\.github\/ouro-check\.json$/,
+    tiers: ["screens", "installs", "heavy"],
+    components: false,
+    reason: "the Ouro check waivers and budgets, which only the check action, the design shards, Screens and scripts/workflows.test.mjs read; no browser shard reads it",
   },
   { pattern: /^scripts\/lane\.sh$/, tiers: [], components: false, reason: "the lane worktree helper, which people and agents run by hand and no workflow or test runs" },
   { pattern: /^scripts\/probe-windowing\.mjs$/, tiers: [], components: false, reason: "the MessageList windowing probe, which only the dispatch-only windowing-probe workflow runs" },
@@ -54,6 +60,18 @@ export const scoped = [
     components: false,
     reason: "the install test's own scripts, which the theme install test runs and the docs claims name",
   },
+  {
+    pattern: /^evidence\//,
+    tiers: [],
+    components: false,
+    reason: "recorded measurements, which no workflow, script, test or page reads",
+  },
+  {
+    pattern: /^test\/(action-token|axe-exclude|census-collect|check-components|check-decision|check-[a-z-]+-in-page|check-known|check-measure|composer-first-paint|current-page|disabled-reason-look|field-cap-height|field-contract|finding-fields|focus-modality|inspector-toaster|message-list-switching|message-list-windowing\.bench|navbar-first-paint|navigation-docs|part-names|root-margins|server-elements|stock-theme|theme-findings)\.test\.tsx?$/,
+    tiers: ["browser", "screens", "heavy"],
+    components: false,
+    reason: "a test that renders no story and that no other file imports: a reduced run already runs every test file under test/, so its own change needs no wider run",
+  },
   { pattern: /^test\/__screenshots__\//, tiers: ["heavy"], components: false, reason: "a screenshot baseline, which only the visual job reads" },
   { pattern: /^\.github\/workflows\/(?!ci\.yml$|screens\.yml$)/, tiers: [], components: false, reason: "another workflow, which runs on its own trigger" },
 ];
@@ -78,9 +96,9 @@ export const runsAll = {
     "__screenshots__/", "check-known.ts", "check-story.ts", "check-sweep.ts", "conformance/", "control-suite.tsx", "controls.ts", "fixtures/", "form-answer-fixture/",
     "form-answer.config.ts", "form-answer.probe.tsx", "incumbent-fixture/", "ax-standalone-fixture/", "install-fixture-next/", "install-fixture-tests/",
     "install-fixture-themes/", "install-fixture-upgrade/", "install-fixture/", "mcp-app/", "motion.ts", "scroll-rest.ts", "shadcn-stock.css", "slice-core.ts", "slice.ts", "stories.tsx",
-    "story-axe.ts", "story-costs.json", "story-selection.ts", "theme-fixtures.ts", "theme-fixtures/", "themes/", "warm-stories.ts",
+    "squircle-command.ts", "squircle-fallback.ts", "story-axe.ts", "story-costs.json", "story-selection.ts", "theme-fixtures.ts", "theme-fixtures/", "themes/", "warm-stories.ts",
   ],
-  ".github": ["actions/", "copilot/", "dependabot.yml", "ouro-check.json", "ouro-current.json", "quarantine.json", "repeat-red-quarantine.json", "required-checks.json", "workflows/ci.yml", "workflows/screens.yml"],
+  ".github": ["actions/", "copilot/", "dependabot.yml", "ouro-current.json", "quarantine.json", "repeat-red-quarantine.json", "required-checks.json", "workflows/ci.yml", "workflows/screens.yml"],
 };
 
 /** A shared suite over the stories: it can fail on any component, so a change to one runs them all. */

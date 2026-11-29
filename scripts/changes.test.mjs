@@ -173,15 +173,18 @@ test("`check` fails on a fragment line that is not a top-level change, naming th
   assert.deepEqual(fragmentProblems(fragments({ "ok.md": "- Fine.\n" })), []);
 });
 
-test("release.yml advises deleting a tag only when GitHub says its release was not found", () => {
+test("release.yml deletes an orphan tag itself, and only when GitHub says its release was not found", () => {
   const check = step("Check the version, the tag and main's CI");
   const cleanup = step("Clean up after a failure");
   for (const body of [check.body, cleanup.body]) {
     assert.match(body, /out=\$\(gh release view "\$TAG" --json tagName 2>&1\)/);
-    assert.match(body, /if grep -q 'release not found' <<<"\$out"; then\n\s*echo "::error::Tag \$TAG .*Delete the tag/);
-    assert.match(body, /else\n\s*echo "::error::Could not check the release for \$TAG: \$out"/);
-    assert.doesNotMatch(body, />\/dev\/null 2>&1; then\n\s*echo "::error::Tag/);
+    assert.match(body, /echo "::error::Could not check the release for \$TAG: \$out"/);
+    assert.match(body, /git push origin ":refs\/tags\/\$TAG"/);
+    assert.doesNotMatch(body, /::error::Tag \$TAG/);
   }
+  // Any other gh error stops the check before the delete.
+  assert.match(check.body, /if ! grep -q 'release not found' <<<"\$out"; then\n\s*echo "::error::Could not check the release for \$TAG: \$out"\n\s*exit 1\n\s*fi\n\s*echo "::warning::[^\n]*"\n\s*git push origin ":refs\/tags\/\$TAG"/);
+  assert.match(cleanup.body, /if grep -q 'release not found' <<<"\$out"; then\n\s*echo "::warning::[^\n]*"\n\s*git push origin ":refs\/tags\/\$TAG"\n\s*else/);
 });
 
 test("`lint` fails a fragment with a footnote line, naming the file and line, and passes one change line", () => {

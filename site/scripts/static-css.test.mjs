@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
-import { baseCss, build, outDir, plainBlocks, presetCss, splitBase, SYSTEM_DARK, systemDark } from "./static-css.mts";
+import { baseCss, build, outDir, plainBlocks, plainClasses, presetCss, splitBase, SYSTEM_DARK, systemDark } from "./static-css.mts";
 import { declarations, parseBlocks, presets, readFonts, themesDir } from "./themes.mts";
 
 const repo = resolve(outDir, "../../..");
@@ -37,7 +37,7 @@ test("the files are plain CSS: no Tailwind at-rules, imports or nested rules", (
 test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :root and leaves out its Tailwind utilities", () => {
   const source = readFileSync(join(repo, "registry/ouro/theme/ouro-base.css"), "utf8");
   const split = splitBase(source);
-  assert.deepEqual(split.utilities, ["rounded-full", "rounded-ouro-control", "rounded-ouro-control-md", "rounded-ouro-inner", "rounded-ouro-check", "press", "ouro-fade-end", "ouro-fade-start", "ouro-composer-clip"]);
+  assert.deepEqual(split.utilities, ["rounded-full", "rounded-ouro-control", "rounded-ouro-control-md", "rounded-ouro-inner", "rounded-ouro-picture", "rounded-ouro-check", "press", "ouro-fade-end", "ouro-fade-start", "ouro-composer-clip"]);
   assert.deepEqual(
     split.keyframes.map((text) => /@keyframes\s+([\w-]+)/.exec(text)[1]),
     ["ouro-spin", "ouro-composer-reveal", "ouro-composer-conceal", "ouro-composer-toolbar-in", "ouro-composer-fade-in", "ouro-pulse", "ouro-progress", "ouro-skeleton-breathe", "ouro-hero-rise", "ouro-hero-fade", "ouro-moment-arrive", "ouro-message-sent", "ouro-message-received", "ouro-message-fade"],
@@ -51,12 +51,26 @@ test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :ro
     assert.ok(rootLines.includes(line), line);
   }
   for (const name of ["ouro-spin", "ouro-pulse", "ouro-progress", "ouro-skeleton-breathe"]) assert.ok(css.includes(`@keyframes ${name} {`), name);
-  assert.ok(css.includes("Tailwind utilities left out: rounded-full, rounded-ouro-control, rounded-ouro-control-md, rounded-ouro-inner, rounded-ouro-check, press, ouro-fade-end, ouro-fade-start, ouro-composer-clip."));
+  assert.ok(css.includes("Tailwind utilities left out: rounded-full, rounded-ouro-control, rounded-ouro-control-md, rounded-ouro-inner, rounded-ouro-picture, rounded-ouro-check, press, ouro-fade-end, ouro-fade-start, ouro-composer-clip."));
   assert.equal(split.supports.length, 1);
   assert.match(split.supports[0], /^@supports \(corner-shape: squircle\) and \(clip-path: shape\(from 0 0, close\)\) \{\n {2}\[data-ouro-bite\] \{/);
   assert.ok(css.includes(split.supports[0]));
   assert.throws(() => baseCss(":root { --a: 1; }"), /no @theme inline block/);
   assert.throws(() => baseCss("@theme inline { --a: 1; }\n.dark { --a: 2; }"), /no :root block/);
+});
+
+test("the plain base carries the picture token and floating surface with its preference rules", () => {
+  const { classes } = plainClasses("@layer base { @media (prefers-contrast: more) { .ouro-surface { background: var(--card) !important; } } }");
+  assert.deepEqual(classes, ["@media (prefers-contrast: more) {\n  .ouro-surface {\n    background: var(--card) !important;\n  }\n}"]);
+  const css = outputs["ouro-base.css"];
+  assert.match(css, /--ouro-picture-radius: 44%/);
+  assert.match(css, /--ouro-floating-surface: color-mix\(in oklab, color-mix\(in oklab, var\(--card/);
+  assert.match(css, /\.ouro-floating-surface \{[\s\S]*?box-shadow: var\(--shadow-sm, none\)/);
+  assert.match(css, /@media \(prefers-reduced-transparency: reduce\) \{\s*\.ouro-floating-surface/);
+  assert.match(css, /@media \(prefers-contrast: more\) \{\s*\.ouro-floating-surface/);
+  assert.match(css, /@media \(forced-colors: active\) \{\s*\.ouro-floating-surface/);
+  assert.match(css, /-webkit-backdrop-filter: blur\(var\(--blur-xl, 24px\)\)/);
+  assert.equal((css.match(/-webkit-backdrop-filter: none !important/g) ?? []).length, 3);
 });
 
 test("each .dark block is mirrored for the system's dark mode, at :root's specificity, unless the page chose .light or .dark", () => {
