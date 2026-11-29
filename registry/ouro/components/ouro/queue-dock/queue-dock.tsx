@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, type JSX, type Ref } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import {
   defaultQueueDockLabels,
+  actionsClass,
   dockClass,
   itemClass,
   listClass,
@@ -150,9 +151,9 @@ export function QueueDock(props: QueueDockProps): JSX.Element | null {
               <p data-slot="queue-dock-text" className={textClass}>
                 {item.text}
               </p>
-              <div data-slot="queue-dock-actions" className="flex flex-wrap items-center gap-1">
+              <div data-slot="queue-dock-actions" className={actionsClass}>
                 {onEdit !== undefined ? (
-                  <Button data-ouro-control="queue-dock" data-ouro-part="edit" data-ax-action="edit" variant="plain" size="sm" onClick={() => onEdit(item.id)}>
+                  <Button data-ouro-control="queue-dock" data-ouro-part="edit" data-ax-action="edit" variant="plain" tone="secondary" size="sm" onClick={() => onEdit(item.id)}>
                     {editLabel}
                     <span data-slot="queue-dock-button-text" className="sr-only">{` “${start}”`}</span>
                   </Button>
@@ -163,7 +164,7 @@ export function QueueDock(props: QueueDockProps): JSX.Element | null {
                     <span data-slot="queue-dock-button-text" className="sr-only">{` “${start}”`}</span>
                   </Button>
                 ) : null}
-                <Button data-ouro-control="queue-dock" data-ouro-part="remove" data-ax-action="remove" variant="plain" size="sm" onClick={() => onRemove(item.id)}>
+                <Button data-ouro-control="queue-dock" data-ouro-part="remove" data-ax-action="remove" variant="plain" tone="secondary" size="sm" onClick={() => onRemove(item.id)}>
                   {removeLabel}
                   <span data-slot="queue-dock-button-text" className="sr-only">{` “${start}”`}</span>
                 </Button>

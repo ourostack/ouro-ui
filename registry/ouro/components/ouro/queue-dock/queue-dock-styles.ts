@@ -1,4 +1,4 @@
-export { defaultQueueDockLabels, dockClass, itemClass, listClass, queueDockAx, shortText, textClass };
+export { actionsClass, defaultQueueDockLabels, dockClass, itemClass, listClass, queueDockAx, shortText, textClass };
 export type { QueueDockLabels };
 
 import { defineComponentAx } from "@/registry/ouro/ax/component";
@@ -65,6 +65,14 @@ const listClass = "@container m-0 grid max-h-60 min-w-0 list-none gap-1 overflow
  * @internal
  */
 const itemClass = "grid min-w-0 grid-cols-1 items-center gap-x-2 @sm:grid-cols-[minmax(0,1fr)_auto]";
+
+/**
+ * A message's buttons. Under the message, in a narrow dock, they shift back by a button's padding, so the first label
+ * lines up with the message's text.
+ *
+ * @internal
+ */
+const actionsClass = "flex flex-wrap items-center gap-1 @max-sm:-ms-3 @max-sm:sm:-ms-2.5";
 
 /**
  * The message in full, as the person wrote it, line breaks kept.

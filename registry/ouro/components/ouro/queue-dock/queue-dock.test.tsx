@@ -127,6 +127,13 @@ describe("QueueDock", () => {
     const narrowText = narrow.parts("text")[0]!.getBoundingClientRect();
     const narrowActions = narrow.parts("actions")[0]!.getBoundingClientRect();
     expect(narrowActions.top).toBeGreaterThanOrEqual(narrowText.bottom);
+    // Under the message, the first button's label lines up with the message's text.
+    const label = narrow.buttons("edit")[0]!.querySelector('[data-slot="button-label"]')!.getBoundingClientRect();
+    expect(Math.abs(label.left - narrowText.left)).toBeLessThanOrEqual(1);
+    // Edit and Remove are quiet; Send now carries the accent.
+    expect(narrow.buttons("edit")[0]!.getAttribute("data-tone")).toBe("secondary");
+    expect(narrow.buttons("remove")[0]!.getAttribute("data-tone")).toBe("secondary");
+    expect(narrow.buttons("send-now")[0]!.getAttribute("data-tone")).toBe("primary");
   });
 
   it("scrolls its list once it is taller than about four messages, and keeps the heading in view", async () => {
