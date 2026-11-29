@@ -1040,8 +1040,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const target = effect?.target instanceof Element ? effect.target : null;
         return {
           state: animation.playState,
+          timeline: animation.timeline?.constructor.name,
           time: animation.currentTime,
           timing: effect?.getTiming(),
+          pseudo: effect?.pseudoElement,
           properties: effect?.getKeyframes().map((keyframe) => Object.keys(keyframe)),
           target: target ? `${target.tagName.toLowerCase()}.${[...target.classList].slice(0, 3).join(".")}` : null,
         };

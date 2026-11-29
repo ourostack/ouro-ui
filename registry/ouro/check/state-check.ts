@@ -450,7 +450,15 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       const effect = animation.effect;
       const timeline = animation.timeline;
       if (!(effect instanceof KeyframeEffect) || !(effect.target instanceof Element) || effect.pseudoElement ||
-        (animation.playState === "running" && !(ScrollTimeline && timeline instanceof ScrollTimeline))) return undefined;
+        (animation.playState === "running" && !(ScrollTimeline && timeline instanceof ScrollTimeline))) {
+        if (profile) {
+          const reason = !(effect instanceof KeyframeEffect) ? "effect"
+            : !(effect.target instanceof Element) ? "target"
+              : effect.pseudoElement ? "pseudo" : `clock-${timeline?.constructor.name ?? "none"}`;
+          profile[`animation-reject-${reason}`] = (profile[`animation-reject-${reason}`] ?? 0) + 1;
+        }
+        return undefined;
+      }
       const timing = Object.entries(effect.getTiming()).map(([key, value]) => [key, typeof value === "number" ? value : String(value)]);
       const computed = effect.getComputedTiming();
       animations.push({
