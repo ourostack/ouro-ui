@@ -1419,6 +1419,22 @@ i</span>
     ]));
   });
 
+  it("checks a presence notch outside the viewport without hiding an uncut surface", () => {
+    const page = render(`
+      <div data-ouro="avatar" style="position:absolute;top:200vh;width:60px;height:60px">
+        <span id="offscreen-avatar-surface" data-ouro-avatar-surface data-ouro-bite style="position:absolute;inset:0;clip-path:path(evenodd, 'M0 0H60V60H0Z M38 38H60V60H38Z');background:gray"></span>
+        <span data-ouro-avatar-presence style="position:absolute;right:0;bottom:0">
+          <svg id="offscreen-avatar-presence" width="20" height="20"><rect width="20" height="20"></rect></svg>
+        </span>
+      </div>`);
+    const pair = (issue: { element: string }) => /offscreen-avatar-surface.*offscreen-avatar-presence|offscreen-avatar-presence.*offscreen-avatar-surface/.test(issue.element);
+    expect(clearance().filter(pair)).toEqual([]);
+    page.querySelector<HTMLElement>("#offscreen-avatar-surface")!.style.clipPath = "inset(0)";
+    expect(clearance().filter(pair)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ detail: expect.stringMatching(/overlaps/) }),
+    ]));
+  });
+
   it.each([
     ["shadow", "box-shadow:0 0 0 4px blue", ""],
     ["pseudo-element", "", '<style>.pseudo-ring:focus-visible::after{content:"";position:absolute;inset:-4px;border:2px solid blue;pointer-events:none}</style>'],
