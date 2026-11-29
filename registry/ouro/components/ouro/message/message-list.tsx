@@ -2852,7 +2852,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const id = inBand.join("\n");
       // The same band as drawn asks for no render: a state set to what it holds still renders the list again, in the same task
       // when set from a layout effect.
-      if (band?.id !== id || (farJump.current && setting.current !== null && setting.current !== id)) {
+      if (band?.id !== id || (farJump.current && setting.current !== null)) {
         setting.current = id;
         // Stryker disable next-line ConditionalExpression: when two syncs in a task land on one band, the band already set is returned, which spares a render that draws the same rows.
         setBand((now) => (now?.id === id ? now : { id, from: keys[from]!, to: keys[to]!, held: new Set(inBand) }));
