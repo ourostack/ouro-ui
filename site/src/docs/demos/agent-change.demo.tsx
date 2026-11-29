@@ -65,7 +65,7 @@ export default function AgentChangeDemo(): JSX.Element {
           <Heading level={2}>Agent settings</Heading>
           <AgentChange ref={pane} change={change} onDismiss={dismiss} onUndo={() => { setEnabled(false); setUndone(true); dismiss(); }}>
             <div className="grid gap-3">
-              <div ref={setting}>
+              <div ref={setting} className="border-b border-border/60 pb-3">
                 <AgentChangeTarget name="task-alerts" before={false} after={enabled} className="p-3">
                   {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify me when a task finishes." checked={value} onCheckedChange={setEnabled} />}
                 </AgentChangeTarget>
