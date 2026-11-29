@@ -123,6 +123,54 @@ describe("Composer pictures", () => {
     await act(async () => void editor.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: box.left, clientY: box.top + box.height / 2 })));
     await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^hello !\[\]\(blob:.+\)world$/);
   });
+  it("takes a drop only when it carries an image, and a drag over when any item is one", async () => {
+    const screen = await render(<Composer label="Message" format="rich" defaultValue="hi" onSend={() => {}} onValueChange={() => {}} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    const fire = (type: "drop" | "dragover", files: File[]) => {
+      const data = new DataTransfer();
+      files.forEach((file) => data.items.add(file));
+      const event = new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true });
+      editor.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    // The editor's own drop handling also prevents some drops, so the picture handler's own call is told by its stack.
+    const takenByPictures = (files: File[]) => {
+      const data = new DataTransfer();
+      files.forEach((file) => data.items.add(file));
+      const event = new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true });
+      const prevent = event.preventDefault.bind(event);
+      let taken = false;
+      event.preventDefault = () => {
+        taken ||= new Error().stack!.includes("dropPictures");
+        prevent();
+      };
+      editor.dispatchEvent(event);
+      return taken;
+    };
+    const text = new File(["x"], "f.txt", { type: "text/plain" });
+    expect(takenByPictures([text])).toBe(false);
+    expect(takenByPictures([png()])).toBe(true);
+    expect(fire("dragover", [text, png()])).toBe(true);
+    const failures: unknown[] = [];
+    const record = (event: ErrorEvent) => {
+      event.preventDefault();
+      failures.push(event.error);
+    };
+    window.addEventListener("error", record);
+    const bare = new DragEvent("dragover", { bubbles: true, cancelable: true });
+    editor.dispatchEvent(bare);
+    window.removeEventListener("error", record);
+    expect(failures).toEqual([]);
+    expect(bare.defaultPrevented).toBe(false);
+  });
+
+  it("names a picture with no description \"picture\"", async () => {
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} value="a ![](https://example.com/a.png) b" onValueChange={() => {}} />);
+    const picture = await vi.waitFor(() => screen.container.querySelector("[data-ouro-picture]")!, { timeout: 10_000 });
+    expect(picture.getAttribute("aria-label")).toBe("picture");
+    expect(getComputedStyle(picture).display).toBe("inline-block");
+  });
+
   it("puts a dropped image at the caret position the browser reports for the drop point", async () => {
     const onChange = vi.fn();
     const screen = await render(<Composer label="Message" format="rich" defaultValue="hello world" onSend={() => {}} onValueChange={onChange} />);
