@@ -1475,7 +1475,7 @@ describe("MessageList windowing", () => {
   });
 
   it("lets the space above the first message and the held scroll range go once a wheel that stopped at the top rests, with no further turn of the wheel", async () => {
-    const { scroller, content, clock } = await wheelToTheTop();
+    const { scroller, content, clock } = await wheelToTheTop({ watchRows: false, count: 100 });
     await frame();
     expect(content.offsetTop).toBeGreaterThan(1);
     const floor = scroller.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!;
