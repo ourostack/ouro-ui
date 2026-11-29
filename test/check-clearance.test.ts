@@ -2711,6 +2711,40 @@ i</span>
     expect(queries).toBeLessThanOrEqual(4);
   });
 
+  it("batches refreshed target snapshots with the state that needs them", async () => {
+    const rows = ["first", "second"].map((ref) => ({ ref, element: ref, row: true, focus: false }));
+    const actions = rows.map(({ ref }) => ({ ref: `${ref}-action`, element: `${ref}-action`, row: false, focus: true, ancestors: [ref] }));
+    const revealed = new Set<string>();
+    const seen: string[] = [];
+    let queries = 0;
+    const snapshot = () => [...rows, ...actions.filter(({ ref }) => revealed.has(ref))];
+    await walkStates({
+      batchedTargets: true,
+      targets: async () => { queries++; return snapshot(); },
+      prepare: async (target, state) => ({
+        point: { x: target.ref.startsWith("first") ? 0 : 1, y: 0 },
+        focused: state === "focus",
+      }),
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async ({ x }) => { revealed.add(actions[x]!.ref); },
+      inspect: async (target, state) => {
+        seen.push(`${state}:${target.ref}`);
+        const added = state === "hover" && rows.some(({ ref }) => ref === target.ref);
+        return { layout: false, paint: false, ring: false, reach: false, added: false,
+          revealed: added, attributes: false, stylesheets: false, targets: added ? snapshot() : undefined };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async (refresh) => refresh ? snapshot() : undefined,
+      settle: async () => {},
+      park: async () => {},
+      restore: async (_keep, refresh) => refresh ? snapshot() : undefined,
+    });
+    expect(seen).toEqual(expect.arrayContaining(["focus:first-action", "focus:second-action"]));
+    expect(queries).toBeLessThanOrEqual(2);
+  });
+
   it("rejects an invalid state partition rather than silently skipping coverage", async () => {
     const driver = {} as Parameters<typeof walkStates>[0];
     await expect(walkStates(driver, undefined, { index: 3, count: 3 })).rejects.toThrow("invalid state partition");

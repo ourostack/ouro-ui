@@ -88,9 +88,12 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     if (mode === "states") releaseStateFindings(rest.map((issue) => issue.ref));
     const states: PageIssue[] = [];
     const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-    const restore = (keepScroll = false) => act(async () => {
-      if (restoreState(keepScroll)) await nextFrame();
-    });
+    const restore = async (keepScroll = false, refreshTargets = false) => {
+      await act(async () => {
+        if (restoreState(keepScroll)) await nextFrame();
+      });
+      return refreshTargets ? markStateTargets() : undefined;
+    };
     await act(async () => {});
     await commands.prepareStoryPointer();
     signal.throwIfAborted();
@@ -105,19 +108,23 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           const point = statePoint(request);
           const relative = stateScrolled({ includeBaseline: true });
           const scrolled = relative && stateScrolled();
-          return { point, focused: false, relative, scrolled, changes: relative && !point ? stateChanges({ relative: true }) : undefined };
+          const changes = relative && !point ? stateChanges({ relative: true }) : undefined;
+          if (changes?.revealed && !changes.targetsUnchanged) changes.targets = markStateTargets();
+          return { point, focused: false, relative, scrolled, changes };
         }
         findThemeIssues({ focusRef: control.ref, captureFocus: true });
         let focused = false;
         await act(async () => { focused = focusState(request); });
         const relative = stateScrolled();
-        return { point: null, focused, relative, changes: relative && !focused ? stateChanges({ relative: true }) : undefined };
+        const changes = relative && !focused ? stateChanges({ relative: true }) : undefined;
+        if (changes?.revealed && !changes.targetsUnchanged) changes.targets = markStateTargets();
+        return { point: null, focused, relative, changes };
       },
       beginFocus: async () => {
         rememberState();
         stateChanges({ capture: true, fast: true });
       },
-      endFocus: restore,
+      endFocus: (refreshTargets) => restore(false, refreshTargets),
       beginHover: async () => {
         rememberState();
         stateChanges({ capture: true, fast: true });
@@ -126,10 +133,14 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       point: async (ref, visibleOnly) => statePoint(visibleOnly ? { ref, visibleOnly: true } : ref),
       restore,
       settle: async () => { await act(nextFrame); },
-      inspect: async (control, state, context, relative, fast, judge) => {
+      inspect: async (control, state, context, relative, fast, judge, discoverBefore) => {
         const discoverOnly = judge === false && (state === "focus" || !relative || context.length > 0);
         const changes = stateChanges({ finish: control.ref, relative, fast: Boolean(fast), hover: state === "hover", discoverOnly });
-        if (judge === false) return changes;
+        const withTargets = () => {
+          if ((discoverBefore || changes.revealed) && !changes.targetsUnchanged) changes.targets = markStateTargets();
+          return changes;
+        };
+        if (judge === false) return withTargets();
         const current: PageIssue[] = [];
         try {
           if (changes.layout || (changes.paint && !changes.focusStackOnly)) {
@@ -156,7 +167,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           if (state === "focus") current.push(...findThemeIssues({ focusRef: control.ref }));
           const label = `${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
           states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({ ...issue, state: label, detail: `on ${label}: ${issue.detail}` })));
-          return changes;
+          return withTargets();
         } finally {
           releaseStateFindings(current.map((issue) => issue.ref));
         }

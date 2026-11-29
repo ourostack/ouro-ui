@@ -62,26 +62,27 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
       const shadow = await watchShadowRoots(ctx.page);
       try {
         await walkStates({
+          batchedTargets: true,
           targets: () => measured("targets", () => driver.evaluate((value) => value.targets())),
           available: (ref) => measured("available", () => driver.evaluate((value, name) => value.available(name), ref)),
           prepare: (target, state, visibleOnly) => measured(`prepare:${state}`, () => driver.evaluate((value, args) => value.prepare(args.target, args.state, args.visibleOnly), { target, state, visibleOnly })),
           beginFocus: () => driver.evaluate((value) => value.beginFocus()),
-          endFocus: () => driver.evaluate((value) => value.endFocus()),
+          endFocus: (refresh) => driver.evaluate((value, refreshTargets) => value.endFocus(refreshTargets), refresh),
           beginHover: () => driver.evaluate((value) => value.beginHover()),
           endHover: () => driver.evaluate((value) => value.endHover()),
           point: (ref, visibleOnly) => measured("point", () => driver.evaluate((value, args) => value.point(args.ref, args.visibleOnly), { ref, visibleOnly })),
           hover: ({ x, y }) => measured("hover", () => movePointer(ctx.page, offset.x + x, offset.y + y)),
           settle: () => measured("settle", () => driver.evaluate((value) => value.settle())),
-          inspect: async (target, state, context, relative, _fast, judge) => {
+          inspect: async (target, state, context, relative, _fast, judge, discoverBefore) => {
             await measured("inspect:settle", () => driver.evaluate((value) => value.settle()));
             const fast = await measured("inspect:shadow", () => shadow.safe());
             return measured(`inspect:${state}:${judge === false ? "discover" : "judge"}`, () => driver.evaluate(
-              (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast, args.judge),
-              { target, state, context, relative, fast, judge },
+              (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast, args.judge, args.discoverBefore),
+              { target, state, context, relative, fast, judge, discoverBefore },
             ));
           },
           park: () => measured("park", () => ctx.page.mouse.move(-1, -1)),
-          restore: (keepScroll) => measured("restore", () => driver.evaluate((value, keep) => value.restore(keep), keepScroll)),
+          restore: (keepScroll, refreshTargets) => measured("restore", () => driver.evaluate((value, args) => value.restore(args.keepScroll, args.refreshTargets), { keepScroll, refreshTargets })),
         }, controller.signal, partition);
       } finally {
         await shadow.close();
