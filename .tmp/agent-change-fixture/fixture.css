@@ -1,0 +1,10 @@
+@import "../../app.css";
+@source "./";
+
+:root {
+  color-scheme: light;
+}
+
+:root.dark {
+  color-scheme: dark;
+}

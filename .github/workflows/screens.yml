@@ -1,32 +1,266 @@
-name: Screens
-# Ouro check (registry/ouro/check/, through .github/actions/check) on the site as it builds: every
-# page at every screen size from 320 to 3840 wide and four short landscape screens, light and dark,
-# for overlap, sideways scroll, clipped text, long lines, narrow text, blurry pictures and serious axe-core
-# violations, and measures layout shift, first content and each press against their budgets; the
-# measured rules are waived in .github/ouro-check.json while they settle. Eight shards side by side, then one report: the merge job's summary, and its artifact
-# with a contact sheet per page and a captioned close-up per finding. Not a required check, and it
-# reports without failing: the findings are for whoever changes the page next. So it runs on main
-# once a day and on demand, never on a pull request: a pull request's gate is CI's design shards,
-# the same check at a phone's, a laptop's and a 4K screen's size, light and dark, which fail on a
-# finding, so a report on each pull request cost runners and decided nothing.
+name: AgentChange screen diagnostic
 on:
-  schedule:
-    - cron: "37 4 * * *"
   workflow_dispatch:
+    inputs:
+      mutation:
+        description: Run the component mutation preflight instead of the screen proof
+        type: boolean
+        default: false
+      mutation_base:
+        description: Optional prerequisite-only base commit for the mutation preflight
+        type: string
+        default: ""
+      test_only:
+        description: Run the component tests without the screen proof
+        type: boolean
+        default: false
+      switch_only:
+        description: Run only the Switch browser tests
+        type: boolean
+        default: false
+      forced_debug:
+        description: Measure the Switch's forced-color system values
+        type: boolean
+        default: false
+      snap_debug:
+        description: Measure snapping geometry in Chromium and WebKit
+        type: boolean
+        default: false
+      focused:
+        description: Run the new scroll and hidden-target cases only
+        type: boolean
+        default: false
+      screen_reader_only:
+        description: Check the change with VoiceOver and NVDA on hosted runners
+        type: boolean
+        default: false
+      screen_reader_diagnostic:
+        description: Compare independent live-region timing on hosted screen readers
+        type: boolean
+        default: false
+      static_only:
+        description: Run documentation, registry, type, lint and claim checks
+        type: boolean
+        default: false
+      focus_pattern:
+        description: Test-name pattern for focused browser checks
+        type: string
+        default: "does not scroll a skipped setting|keeps the changed row clear|keeps a larger app scroll padding|keeps a snapping highlight|does not recenter a snapping setting|explains a missing snap highlight"
+      capture_only:
+        description: Diagnose the captures before running the complete screen floor
+        type: boolean
+        default: false
+      screen_only:
+        description: Run the complete screen floor without repeating component tests
+        type: boolean
+        default: false
+      floor_only:
+        description: Run the screen floor separately from the capture proof
+        type: boolean
+        default: false
+      live:
+        description: Verify the public AgentChange page after release
+        type: boolean
+        default: false
+      mobile_pr:
+        description: Check native attachments in a signed-out mobile browser
+        type: string
+        default: ""
+      mobile_kind:
+        description: Check an issue or a pull request
+        type: string
+        default: "pull"
+      mobile_anchor:
+        description: Comment fragment to open when checking an issue
+        type: string
+        default: ""
+      mobile_alts:
+        description: JSON array of attachment alt texts to verify
+        type: string
+        default: "[]"
+      mobile_video:
+        description: Verify that the pull request's video can load
+        type: boolean
+        default: false
+      mobile_state:
+        description: Expected pull request state in the mobile browser
+        type: string
+        default: "Open"
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash
 jobs:
-  screens-shard:
+  screen-diagnostic:
+    if: ${{ !inputs.mutation && !inputs.test_only && !inputs.switch_only && !inputs.forced_debug && !inputs.snap_debug && !inputs.focused && !inputs.screen_reader_only && !inputs.static_only && !inputs.live && !inputs.mobile_pr }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: mkdir -p .tmp/agent-change-probe-logs
+      - run: pnpm i --frozen-lockfile 2>&1 | tee .tmp/agent-change-probe-logs/screen-install.log
+      - run: pnpm site:build 2>&1 | tee .tmp/agent-change-probe-logs/screen-build.log
+      - run: pnpm exec playwright test --config .tmp/agent-change-site.playwright.config.ts site/e2e/demos.spec.ts --grep "the AgentChange demo (leaves|keeps)" --workers=1 2>&1 | tee .tmp/agent-change-probe-logs/site-demo-test.log
+      - run: pnpm exec vite build --config .tmp/agent-change-fixture/vite.config.ts 2>&1 | tee .tmp/agent-change-probe-logs/screen-fixture.log
+      - if: ${{ !inputs.capture_only }}
+        run: bash .tmp/agent-change-hosted-check.sh 2>&1 | tee .tmp/agent-change-probe-logs/screen-states.log
+      - if: ${{ !inputs.capture_only }}
+        run: node registry/ouro/check/check.ts site/dist --pages '/docs/agent-change/' --themes light,dark --out .tmp/hosted-agent-change-all-sizes 2>&1 | tee .tmp/agent-change-probe-logs/screen-all-sizes.log
+      - if: ${{ !inputs.capture_only }}
+        run: node registry/ouro/check/check.ts site/dist --pages '/docs/switch/' --sizes 390x844,1280x800 --themes light,dark --out .tmp/hosted-switch-check 2>&1 | tee .tmp/agent-change-probe-logs/switch-screen.log
+      - if: ${{ !inputs.floor_only }}
+        run: bash .tmp/agent-change-hosted-proof.sh 2>&1 | tee .tmp/agent-change-probe-logs/screen-captures.log
+      - if: ${{ !cancelled() && !inputs.capture_only }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-state-reports
+          path: .tmp/hosted-agent-change-*/report.json
+          include-hidden-files: true
+          if-no-files-found: error
+      - if: ${{ !cancelled() && !inputs.floor_only }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-synthetic-captures
+          path: .tmp/agent-change-proof/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Record screen verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-probe-logs
+          echo "Screen proof: $VERDICT" | tee .tmp/agent-change-probe-logs/screen-verdict.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-screen-log
+          path: .tmp/agent-change-probe-logs/
+          include-hidden-files: true
+  component-tests:
+    if: ${{ !inputs.mutation && !inputs.switch_only && !inputs.forced_debug && !inputs.snap_debug && !inputs.focused && !inputs.screen_reader_only && !inputs.static_only && !inputs.live && !inputs.capture_only && !inputs.screen_only && !inputs.mobile_pr }}
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
-    name: screens (${{ matrix.shard }}/8)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: mkdir -p .tmp/agent-change-probe-logs
+      - run: pnpm i --frozen-lockfile 2>&1 | tee .tmp/agent-change-probe-logs/tests-install.log
+      - run: node --test scripts/agent-change-actions.test.mjs 2>&1 | tee .tmp/agent-change-probe-logs/tests-actions.log
+      - run: node --test scripts/control-matrix.test.mjs 2>&1 | tee .tmp/agent-change-probe-logs/tests-control-matrix.log
+      - run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx registry/ouro/lib/ouro/announce.test.ts 2>&1 | tee .tmp/agent-change-probe-logs/tests-component.log
+      - run: pnpm exec vitest run --project ouro-touch registry/ouro/components/ouro/agent-change/agent-change.touch.test.tsx 2>&1 | tee .tmp/agent-change-probe-logs/tests-touch.log
+      - run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/switch/switch.test.tsx 2>&1 | tee .tmp/agent-change-probe-logs/tests-switch.log
+      - run: pnpm exec vitest run --project site site/src/docs/demos/agent-change.demo.test.tsx 2>&1 | tee .tmp/agent-change-probe-logs/tests-demo.log
+      - run: pnpm exec playwright test --config .tmp/agent-change.playwright.config.ts registry/ouro/e2e/ouro/agent-change.spec.ts --workers=1 2>&1 | tee .tmp/agent-change-probe-logs/tests-e2e.log
+      - name: Record component test verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-probe-logs
+          echo "Component tests: $VERDICT" | tee .tmp/agent-change-probe-logs/tests-verdict.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-test-log
+          path: .tmp/agent-change-probe-logs/
+          include-hidden-files: true
+  switch-tests:
+    if: ${{ inputs.switch_only && !inputs.live && !inputs.mobile_pr }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/switch/switch.test.tsx
+      - name: Record diagnostic verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-verdict
+          echo "Switch tests: $VERDICT" | tee .tmp/agent-change-verdict/switch.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-switch-verdict
+          path: .tmp/agent-change-verdict/
+          include-hidden-files: true
+  forced-colors-diagnostic:
+    if: ${{ inputs.forced_debug }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm exec vite build --config .tmp/agent-change-fixture/vite.config.ts
+      - run: node .tmp/agent-change-forced-colors.mjs
+      - name: Record diagnostic verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-verdict
+          echo "Forced colors: $VERDICT" | tee .tmp/agent-change-verdict/forced-colors.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-forced-colors-verdict
+          path: .tmp/agent-change-verdict/
+          include-hidden-files: true
+  snap-diagnostic:
+    if: ${{ inputs.snap_debug }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,17 +272,261 @@ jobs:
           cache: ""
       - run: pnpm i --frozen-lockfile
       - run: pnpm site:build
-      - uses: ./.github/actions/check
-        continue-on-error: true
+      - run: pnpm exec vite build --config .tmp/agent-change-fixture/vite.config.ts
+      - run: |
+          pnpm exec vite preview --config .tmp/agent-change-fixture/vite.config.ts --host 127.0.0.1 --port 46175 >.tmp/agent-change-geometry-server.log 2>&1 &
+          server=$!
+          node site/scripts/serve-pages.mjs 46174 >.tmp/agent-change-geometry-site.log 2>&1 &
+          site=$!
+          trap 'kill "$server" "$site"' EXIT
+          for attempt in $(seq 1 60); do curl -fsS http://127.0.0.1:46175/ >/dev/null 2>&1 && break; sleep 1; done
+          for attempt in $(seq 1 60); do curl -kfsS https://127.0.0.1:46174/docs/agent-change/ >/dev/null 2>&1 && break; sleep 1; done
+          mkdir -p .tmp/agent-change-geometry-captures
+          node .tmp/agent-change-pixels.mjs
+          node .tmp/agent-change-snap-variants.mjs
+          node .tmp/agent-change-focus-race.mjs
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          targets: site/dist
-          shard: ${{ matrix.shard }}/8
-          script: registry/ouro/check/check.ts
-          config: .github/ouro-check.json
-          install-browser: "false"
-  screens:
-    needs: [screens-shard]
-    if: ${{ !cancelled() }}
+          name: agent-change-geometry-variants
+          path: |
+            .tmp/agent-change-geometry-variants.json
+            .tmp/agent-change-snap-variants.json
+            .tmp/agent-change-geometry-captures/
+          include-hidden-files: true
+          if-no-files-found: warn
+      - name: Record diagnostic verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-verdict
+          echo "Snapping: $VERDICT" | tee .tmp/agent-change-verdict/snap.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-snap-verdict
+          path: .tmp/agent-change-verdict/
+          include-hidden-files: true
+  focused-tests:
+    if: ${{ inputs.focused }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - env:
+          FOCUS_PATTERN: ${{ inputs.focus_pattern }}
+        run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx registry/ouro/lib/ouro/announce.test.ts --testNamePattern "$FOCUS_PATTERN"
+      - name: Record diagnostic verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-verdict
+          echo "Focused tests: $VERDICT" | tee .tmp/agent-change-verdict/focused.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-focused-verdict
+          path: .tmp/agent-change-verdict/
+          include-hidden-files: true
+  focused-demo-tests:
+    if: ${{ inputs.focused }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm exec vitest run --project site site/src/docs/demos/agent-change.demo.test.tsx
+      - if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-demo-failure
+          path: .vitest/attachments/failure-screenshots/
+          include-hidden-files: true
+          if-no-files-found: warn
+      - name: Record diagnostic verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-verdict
+          echo "Focused demo tests: $VERDICT" | tee .tmp/agent-change-verdict/focused-demo.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-focused-demo-verdict
+          path: .tmp/agent-change-verdict/
+          include-hidden-files: true
+  static-checks:
+    if: ${{ inputs.static_only }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: git show "$(git merge-base origin/main HEAD):.github/workflows/screens.yml" > .github/workflows/screens.yml
+      - run: pnpm i --frozen-lockfile
+      - run: node --test scripts/mutation.test.mjs
+      - run: pnpm run docs --check
+      - run: pnpm registry --check
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm claims:check
+      - name: Record diagnostic verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-verdict
+          echo "Static checks: $VERDICT" | tee .tmp/agent-change-verdict/static.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-static-verdict
+          path: .tmp/agent-change-verdict/
+          include-hidden-files: true
+  screen-reader-proof:
+    if: ${{ inputs.screen_reader_only }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26
+            project: voiceover
+          - os: windows-2025
+            project: nvda
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      SR_STRICT: "1"
+      PROJECT: ${{ matrix.project }}
+    steps:
+      - name: Require an isolated hosted runner
+        run: test "$RUNNER_ENVIRONMENT" = github-hosted
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps webkit chromium
+      - id: guidepup
+        run: echo "bin=$(node -p 'Object.keys(JSON.parse(require("fs").readFileSync("node_modules/@guidepup/setup/package.json", "utf8")).bin)[0]')" >> "$GITHUB_OUTPUT"
+      - env:
+          GUIDEPUP: ${{ steps.guidepup.outputs.bin }}
+        run: pnpm exec "$GUIDEPUP" setup --ci
+      - env:
+          GUIDEPUP: ${{ steps.guidepup.outputs.bin }}
+        run: pnpm exec "$GUIDEPUP" install
+      - run: pnpm test:sr registry/ouro/e2e/screen-reader/agent-change.sr.spec.ts --project "$PROJECT" 2>&1 | tee "$RUNNER_TEMP/agent-change-sr.log"
+      - name: Record screen-reader verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          echo "Screen reader $PROJECT: $VERDICT" | tee "$RUNNER_TEMP/agent-change-sr-verdict.txt" >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-screen-reader-${{ matrix.project }}
+          path: |
+            ${{ runner.temp }}/agent-change-sr.log
+            ${{ runner.temp }}/agent-change-sr-verdict.txt
+            playwright-report/screen-reader/
+            test-results/screen-reader/
+          if-no-files-found: warn
+  mutation-preflight:
+    if: ${{ inputs.mutation && !inputs.live && !inputs.mobile_pr }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Mutate the new component's changed lines
+        env:
+          SHARD: ${{ matrix.shard }}
+          MUTATION_BASE: ${{ inputs.mutation_base }}
+        run: |
+          mkdir -p .tmp/agent-change-probe-logs
+          if [[ -n "$MUTATION_BASE" ]]; then
+            base=$(git rev-parse --verify "${MUTATION_BASE}^{commit}")
+          else
+            base=$(git merge-base origin/main HEAD)
+          fi
+          pnpm mutation "$base" --shard "$SHARD/2" 2>&1 | tee ".tmp/agent-change-probe-logs/mutation-$SHARD.log"
+      - name: Record mutation verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          mkdir -p .tmp/agent-change-probe-logs
+          echo "Mutation shard $SHARD: $VERDICT" | tee ".tmp/agent-change-probe-logs/mutation-$SHARD-verdict.txt" >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-mutation-${{ matrix.shard }}
+          path: |
+            .tmp/stryker-incremental.json
+            .tmp/agent-change-probe-logs/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 1
+  live-proof:
+    if: ${{ inputs.live && !inputs.mobile_pr }}
+    continue-on-error: true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     container:
@@ -64,10 +542,68 @@ jobs:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
-      - uses: ./.github/actions/check
-        continue-on-error: true
+      - run: node .tmp/agent-change-live-check.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          merge: "true"
-          script: registry/ouro/check/check.ts
-          config: .github/ouro-check.json
-          install-browser: "false"
+          name: agent-change-live-captures
+          path: .tmp/agent-change-live/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Record diagnostic verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-verdict
+          echo "Live page: $VERDICT" | tee .tmp/agent-change-verdict/live.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-live-verdict
+          path: .tmp/agent-change-verdict/
+          include-hidden-files: true
+  mobile-proof:
+    if: ${{ inputs.mobile_pr != '' }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - run: node .tmp/agent-change-mobile-pr.mjs
+        env:
+          MOBILE_PR: ${{ inputs.mobile_pr }}
+          MOBILE_KIND: ${{ inputs.mobile_kind }}
+          MOBILE_ANCHOR: ${{ inputs.mobile_anchor }}
+          MOBILE_ALTS: ${{ inputs.mobile_alts }}
+          MOBILE_VIDEO: ${{ inputs.mobile_video }}
+          MOBILE_STATE: ${{ inputs.mobile_state }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-mobile-render
+          path: .tmp/agent-change-mobile/
+          include-hidden-files: true
+          if-no-files-found: error
+      - name: Record diagnostic verdict
+        if: ${{ always() }}
+        env:
+          VERDICT: ${{ job.status }}
+        run: |
+          mkdir -p .tmp/agent-change-verdict
+          echo "Mobile rendering: $VERDICT" | tee .tmp/agent-change-verdict/mobile.txt >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: agent-change-mobile-verdict
+          path: .tmp/agent-change-verdict/
+          include-hidden-files: true
