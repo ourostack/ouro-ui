@@ -230,7 +230,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       }
     }
   };
-  const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, owner?: number, focusOnly = false, snapshot?: StateTarget[], visibleOnly = false, splitTargets = false) => {
+  const visitAll = async (targets: readonly StateTarget[], parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, owner?: number, focusOnly = false, snapshot?: readonly StateTarget[], visibleOnly = false, splitTargets = false) => {
     signal?.throwIfAborted();
     const partitionRoots = Boolean(partition && partition.count > 1 && !shareRoots && !ancestors.size && owner === undefined);
     const belongs = (candidate: StateTarget, state: StateKind) => partitionRoots && shareGroup
@@ -421,7 +421,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     const box = element.getBoundingClientRect();
     boxes.set(element, box);
     const parent = element.parentElement;
-    const relative = relativeBox(element, box, boxes);
+    const relative = capture || (typeof request !== "boolean" && request.relative) ? relativeBox(element, box, boxes) : undefined;
     const attributes = [...element.attributes].filter(({ name }) => name !== "data-ouro-check-ref" &&
       !(ignoreModality && element === document.documentElement && name === "data-ouro-modality")).map(({ name, value }) => [name, value]);
     const text = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent);
@@ -436,14 +436,17 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       parent,
       stable,
       value: JSON.stringify([...common, box.x, box.y, element.scrollLeft, element.scrollTop]),
-      relative: JSON.stringify([...common, relative.x, relative.y]),
+      relative: relative ? JSON.stringify([...common, relative.x, relative.y]) : "",
     };
   };
   const quickState = (baseline?: FastState): FastState | undefined => {
     if (profile) profile.quick = (profile.quick ?? 0) + 1;
     const running = document.getAnimations();
     if (running.length && profile) profile.animated = (profile.animated ?? 0) + 1;
-    if (document.compatMode !== "CSS1Compat" || document.querySelector("animate, animateMotion, animateTransform, set")) return undefined;
+    if (document.compatMode !== "CSS1Compat" || document.querySelector("animate, animateMotion, animateTransform, set")) {
+      if (profile) profile.smilOrQuirks = (profile.smilOrQuirks ?? 0) + 1;
+      return undefined;
+    }
     const ScrollTimeline = (window as unknown as { ScrollTimeline?: new (...args: never[]) => AnimationTimeline }).ScrollTimeline;
     const animations: FastState["animations"] = [];
     for (const animation of running) {
@@ -600,6 +603,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       for (const sheet of new Set([...document.styleSheets, ...document.adoptedStyleSheets])) {
         try {
           if (!visit(sheet.cssRules)) {
+            if (profile) profile.selectorUnsupported = (profile.selectorUnsupported ?? 0) + 1;
             saved.__ouroCheckSelectorCache = { sheets: stylesheetLook, mentionsModality, selectors: [], media: [], usable: false };
             return undefined;
           }
@@ -635,7 +639,10 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
         }
         selectors.push({ query, matches: [...document.querySelectorAll(query)] });
       } catch (error) {
-        if (error instanceof DOMException && error.name === "SyntaxError") return undefined;
+        if (error instanceof DOMException && error.name === "SyntaxError") {
+          if (profile) profile.selectorSyntax = (profile.selectorSyntax ?? 0) + 1;
+          return undefined;
+        }
         throw error;
       }
     }

@@ -884,7 +884,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   else for (let y = 0; y < total && positions.length < maxSteps; y += step) positions.push(y);
   const wrappedAway = (item: Item) => {
     for (let child: Element | null = item.el; child?.parentElement && child.parentElement !== document.body; child = child.parentElement) {
-      const parent = child.parentElement;
+      const parent: Element = child.parentElement;
       const style = getComputedStyle(parent);
       if (style.display !== "flex" || style.flexDirection !== "row" || style.flexWrap !== "wrap" ||
         !/^(hidden|clip)$/.test(style.overflowY) || parent.children.length !== 2 || parent.lastElementChild !== child) continue;

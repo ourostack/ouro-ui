@@ -1086,7 +1086,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         await page.evaluate(stateChanges, { capture: true, fast: true });
       },
       endHover: restore,
-      point: (ref, visibleOnly) => page.evaluate(statePoint, visibleOnly ? { ref, visibleOnly: true } : ref),
+      point: (ref, visibleOnly) => visibleOnly ? page.evaluate(statePoint, { ref, visibleOnly: true }) : page.evaluate(statePoint, ref),
       hover: ({ x, y }) => movePointer(page, x, y),
       settle: frame,
       park: () => page.mouse.move(-1, -1),
@@ -1144,7 +1144,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             const details = window as unknown as { __ouroCheckTrace?: unknown[]; __ouroCheckProfile?: Record<string, number> };
             return { trace: details.__ouroCheckTrace, profile: details.__ouroCheckProfile };
           });
-          process.stderr.write(`SITE_INSPECT ${JSON.stringify({ visits, state, element: control.element, context, relative, ms: Math.round(performance.now() - started), changes, count: current.length, ...stats })}\n`);
+          process.stderr.write(`SITE_INSPECT ${JSON.stringify({ visits, state, element: control.element, context, relative, fast: request.fast, ms: Math.round(performance.now() - started), changes, count: current.length, ...stats })}\n`);
         }
         if (!current.length) return changes;
         try {
