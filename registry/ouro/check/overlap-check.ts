@@ -572,7 +572,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     return Number(alpha) >= 0.9 || (Number(alpha) >= 0.6 && (translucent || /blur\(/.test(style.backdropFilter)));
   };
   const backed = (text: Item, picture: Item, translucent = false) => {
-    if (text.kind === "surface" && !text.el.textContent?.trim() && !text.el.querySelector("img, svg, input, button")) return false;
+    if (text.kind === "surface" && ((!text.el.textContent?.trim() && !text.el.querySelector("img, svg, input, button")) ||
+      !inFront(text.el, picture.el))) return false;
     for (let node: Element | null = text.el; node && !node.contains(picture.el); node = node.parentElement) if (backing(node, translucent)) return true;
     // Where the two meet on the screen; a layer counts only where it covers all of that.
     const left = Math.max(text.rect.left, picture.rect.left, 0);
@@ -632,6 +633,26 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   }
   const minimum = clearance ? probe.getBoundingClientRect().width : 0;
   probe.remove();
+  const formDecoration = (icon: Item, control: Item) => {
+    if (icon.kind !== "image" || control.kind !== "surface" || !control.el.matches("input, select, textarea") ||
+      !icon.el.closest('[aria-hidden="true"]') || !inFront(icon.el, control.el)) return false;
+    let layer: Element | null = icon.el;
+    while (layer && layer.parentElement !== control.el.parentElement) layer = layer.parentElement;
+    if (!layer || !/^(absolute|fixed)$/.test(getComputedStyle(layer).position) || getComputedStyle(icon.el).pointerEvents !== "none") return false;
+    const box = control.el.getBoundingClientRect();
+    const style = getComputedStyle(control.el);
+    const left = box.left + parseFloat(style.borderLeftWidth);
+    const right = box.right - parseFloat(style.borderRightWidth);
+    const top = box.top + parseFloat(style.borderTopWidth);
+    const bottom = box.bottom - parseFloat(style.borderBottomWidth);
+    const ink = icon.rect;
+    if (ink.left < left + minimum - 0.5 || ink.right > right - minimum + 0.5 ||
+      ink.top < top + minimum - 0.5 || ink.bottom > bottom - minimum + 0.5) return false;
+    return ink.right <= left + parseFloat(style.paddingLeft) ||
+      ink.left >= right - parseFloat(style.paddingRight) ||
+      ink.bottom <= top + parseFloat(style.paddingTop) ||
+      ink.top >= bottom - parseFloat(style.paddingBottom);
+  };
   const nearbyPairs = (items: Item[], gap: number): [Item, Item][] => {
     const ordered = items.map((item, index) => ({ item, index }))
       .filter(({ item }) => item.rect.right > item.rect.left && item.rect.bottom > item.rect.top)
@@ -729,6 +750,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             (b.kind === "surface" && a.kind !== "surface" && behind(b.el, a.el))) continue;
           if ((a.kind === "image" && insideSvgHole(a, b.rect, minimum)) ||
             (b.kind === "image" && insideSvgHole(b, a.rect, minimum))) continue;
+          if (formDecoration(a, b) || formDecoration(b, a)) continue;
           if ((a.kind === "image" && (backed(b, a) || markedPicture(b, a) || pictureScrim(b, a))) ||
             (b.kind === "image" && (backed(a, b) || markedPicture(a, b) || pictureScrim(a, b)))) continue;
           if ((decorativePicture(a) && !inFront(a.el, b.el) && backed(b, a, true)) ||

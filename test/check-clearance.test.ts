@@ -206,7 +206,7 @@ i</span>
   it("allows a decorative form icon only inside the control's reserved padding", () => {
     const page = render(`
       <div style="position:relative;width:160px">
-        <select id="adorned-select" aria-label="Choice" style="box-sizing:border-box;width:160px;height:40px;padding-right:36px;background:rgba(40,40,40,.3)">
+        <select id="adorned-select" aria-label="Choice" style="appearance:none;box-sizing:border-box;width:160px;height:40px;padding-right:36px;background:rgba(40,40,40,.3)">
           <option>A choice</option>
         </select>
         <svg id="select-icon" aria-hidden="true" style="position:absolute;right:8px;top:12px;pointer-events:none" width="16" height="16">
@@ -214,13 +214,26 @@ i</span>
         </svg>
       </div>`);
     const pair = ({ element }: { element: string }) => /adorned-select/.test(element) && /select-icon/.test(element);
-    expect(clearance().filter(pair)).toEqual([]);
     const icon = page.querySelector<SVGElement>("#select-icon")!;
+    const select = page.querySelector<HTMLSelectElement>("#adorned-select")!;
+    expect(clearance().filter(pair)).toEqual([]);
+    icon.style.pointerEvents = "auto";
+    expect(clearance().filter(pair)).not.toEqual([]);
+    icon.style.pointerEvents = "none";
+    icon.removeAttribute("aria-hidden");
+    expect(clearance().filter(pair)).not.toEqual([]);
+    icon.setAttribute("aria-hidden", "true");
     icon.style.right = "auto";
     icon.style.left = "40px";
     expect(clearance().filter(pair)).not.toEqual([]);
-    page.querySelector<HTMLSelectElement>("#adorned-select")!.style.background = "#ddd";
+    select.style.background = "#ddd";
     expect(clearance().filter(pair)).not.toEqual([]);
+    select.style.paddingRight = "0";
+    select.style.paddingLeft = "36px";
+    icon.style.left = "8px";
+    expect(clearance().filter(pair)).toEqual([]);
+    select.style.appearance = "auto";
+    if (parseFloat(getComputedStyle(select).paddingLeft) === 0) expect(clearance().filter(pair)).not.toEqual([]);
   });
 
   it("keeps a floating scroll control separate from the content under it, including its focus ring", () => {
