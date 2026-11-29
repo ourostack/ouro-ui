@@ -10,8 +10,7 @@
 //   landing page's JavaScript), and site/src/docs/pages.json,
 //   its page per other documented export (Radio, OuroProvider) and per guide (docs/guides/*.md,
 //   written by hand), so every docs page has an address: docs/<kebab-case name>; each with its
-//   summary, so the docs index lists the pages without loading their Markdown; page-index.json
-//   keeps only the routing and navigation fields for the initial client bundle;
+//   summary, so the docs index lists the pages without loading their Markdown;
 // - README.md "Upgrading from v0.1.0", between <!-- upgrade:start --> and <!-- upgrade:end -->,
 //   copied from UPGRADING.md with its {{latestRelease}} placeholder filled in;
 // - the release tag in the install commands of README.md, site/public/llms.txt and
@@ -19,7 +18,7 @@
 // - docs/ax/<item>.md, Ouro AX's page per ax item, from registry/ouro/ax/ (scripts/ax-docs.mts).
 //
 // `--check` exits 1 when a committed file differs from what would be generated. The site's
-// catalog.json, sources.json, pages.json and page-index.json list every component, so main does
+// catalog.json, sources.json and pages.json list every component, so main does
 // not commit them (scripts/generated-files.mjs): `--check` writes them, as `pnpm i` does with
 // `--uncommitted`, and checks them only on a release commit, which adds them. Either way, site/public/llms.txt is
 // written again from site/llms.txt when git does not track it (`pnpm registry --uncommitted`).
@@ -749,7 +748,6 @@ for (const page of sitePages) {
   taken.set(page.name, page.markdown);
 }
 outputs.set("site/src/docs/pages.json", `${JSON.stringify(sitePages, null, 2)}\n`);
-outputs.set("site/src/docs/page-index.json", `${JSON.stringify(sitePages.map(({ name, title, kind, group, summary }) => ({ name, title, kind, group, summary })), null, 2)}\n`);
 
 const catalogLines = () =>
   catalogGroups
