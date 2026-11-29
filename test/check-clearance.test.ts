@@ -120,6 +120,84 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("keeps a backed floating control on its own layer over scrolling text and surfaces", () => {
+    const page = render(`
+      <div style="position:relative;width:180px;height:80px">
+        <div style="position:relative;height:80px;overflow:auto">
+          <div style="height:160px">
+            <div id="scroll-message" style="position:relative;top:40px;height:24px;background:#ddd">A message underneath</div>
+          </div>
+        </div>
+        <div style="position:absolute;inset:40px 0 auto;pointer-events:none">
+          <button id="scroll-jump" style="position:relative;pointer-events:auto;background:white;width:130px;height:32px">Jump to latest</button>
+        </div>
+      </div>`);
+    const pair = ({ element }: { element: string }) => /scroll-message/.test(element) && /scroll-jump/.test(element);
+    expect(findOverlaps({ currentOnly: true }).filter(pair)).toEqual([]);
+    page.querySelector<HTMLElement>("#scroll-message")!.style.top = "15px";
+    expect(findLayoutIssues({ clearance: true }).filter(pair)).toEqual([]);
+    page.querySelector<HTMLElement>("#scroll-jump")!.style.background = "transparent";
+    page.querySelector<HTMLElement>("#scroll-message")!.style.top = "40px";
+    expect(findOverlaps({ currentOnly: true }).filter(pair)).not.toEqual([]);
+  });
+
+  it("keeps backed plates over decorative pictures without hiding unrelated foreground collisions", () => {
+    render(`
+      <div style="position:relative;width:220px;height:120px">
+        <div aria-hidden="true" style="position:absolute;inset:0">
+          <div id="picture-backdrop" style="width:100%;height:100%;background:linear-gradient(black,gray)"></div>
+        </div>
+        <div id="picture-plate" style="position:absolute;left:8px;top:8px;z-index:2;background:rgba(255,255,255,.76)">Mara Lind</div>
+        <div id="plate-intruder" style="position:absolute;left:12px;top:8px;z-index:3;background:black;color:white">Intruder</div>
+      </div>
+      <div style="position:relative;width:180px;height:100px">
+        <div id="picture-circle" aria-hidden="true" style="position:absolute;left:0;top:0;width:80px;height:80px;border-radius:50%;background:gray"></div>
+        <span id="picture-chip" style="position:absolute;left:8px;top:8px;background:white">Name</span>
+        <span id="picture-unbacked" style="position:absolute;left:8px;top:40px">Unbacked</span>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter(({ element }) => /picture-backdrop/.test(element) && /picture-plate/.test(element))).toEqual([]);
+    expect(issues.filter(({ element }) => /picture-circle/.test(element) && /picture-chip/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/picture-plate.*plate-intruder/) }),
+      expect.objectContaining({ element: expect.stringMatching(/picture-unbacked.*picture-circle|picture-circle.*picture-unbacked/) }),
+    ]));
+  });
+
+  it("keeps a glass toolbar over its backdrop but catches foreground paint over its focus ring", () => {
+    const page = render(`
+      <div style="position:relative;width:220px;height:120px">
+        <div id="toolbar-backdrop" style="width:220px;height:120px;background:gray"></div>
+        <div style="position:absolute;left:10px;top:20px">
+          <div id="glass-toolbar" role="toolbar" style="display:flex;background:rgba(255,255,255,.75);backdrop-filter:blur(8px);padding:10px">
+            <button id="toolbar-action" style="width:80px;height:32px;outline:2px solid blue;outline-offset:2px">Action</button>
+          </div>
+        </div>
+        <div id="toolbar-intruder" style="position:absolute;left:17px;top:27px;width:8px;height:12px;z-index:2;background:black"></div>
+      </div>`);
+    page.querySelector<HTMLButtonElement>("#toolbar-action")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const issues = clearance();
+    expect(issues.filter(({ element }) => /toolbar-backdrop/.test(element) && /glass-toolbar|toolbar-action/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/toolbar-intruder.*toolbar-action/), detail: expect.stringMatching(/focus ring/) }),
+    ]));
+  });
+
+  it("measures text ink between separate lines rather than treating their touching line boxes as paint", () => {
+    render(`
+      <div style="display:flex;flex-direction:column;font:16px/16px sans-serif">
+        <span id="ink-title">UPPER TITLE</span><span id="ink-time">TIME</span>
+      </div>
+      <div style="display:flex;flex-direction:column;font:16px/16px sans-serif">
+        <span id="ink-overlap-first">gyp</span><span id="ink-overlap-second" style="margin-top:-10px">Title</span>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter(({ element }) => /ink-title/.test(element) && /ink-time/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/ink-overlap-first.*ink-overlap-second/) }),
+    ]));
+  });
+
   it("keeps a slider's indicator joined to its thumb without hiding unrelated overlapping paint", () => {
     render(`
       <div data-ouro-slider-control style="position:relative;width:200px;height:40px">

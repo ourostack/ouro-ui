@@ -96,15 +96,18 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   const overlay = "[role=dialog], [role=alertdialog], dialog, [role=menu], [role=listbox], [role=tooltip], [data-ouro=tooltip], [popover], [data-popover]";
   const coverOf = (el: Element) => {
     let opaque = false;
+    let glassToolbar: Element | null = null;
     for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) {
       const style = getComputedStyle(node);
       const filled = style.backgroundColor !== "rgba(0, 0, 0, 0)" && style.backgroundColor !== "transparent";
       const [, , , alpha = "1"] = style.backgroundColor.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
       opaque ||= filled && Number(alpha) >= 0.9;
+      if (node.matches("[role=toolbar]") && Number(alpha) >= 0.6 && /blur\(/.test(style.backdropFilter)) glassToolbar = node;
       if ((style.position === "sticky" || style.position === "fixed") && filled) return node;
       const box = node.getBoundingClientRect();
       const floating = (style.position === "absolute" || style.position === "fixed") && box.width >= 120 && box.height >= 48;
       const toolbar = node.matches("[role=toolbar]") && (style.position === "absolute" || style.position === "fixed");
+      if (glassToolbar && /absolute|fixed/.test(style.position)) return glassToolbar;
       if (opaque && (node.matches(overlay) || floating || toolbar)) return node;
     }
     return null;
@@ -186,6 +189,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       (box.left < near.right && box.right > near.left && box.top < near.bottom && box.bottom > near.top);
     const focused = document.activeElement?.matches(":focus-visible");
     const items: Item[] = [];
+    const canvas = clearance ? document.createElement("canvas").getContext("2d") : null;
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
       acceptNode: (node) => (node.textContent!.trim() && !node.parentElement!.closest("svg, script, style, noscript") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
     });
@@ -204,13 +208,34 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       if (!boxes.length || !visible(parent)) continue;
       const block = blockOf(parent);
       // A glyph box is taller than its line when the line height is tight; only the line itself counts.
-      const line = parseFloat(getComputedStyle(parent).lineHeight);
+      const style = getComputedStyle(parent);
+      const line = parseFloat(style.lineHeight);
+      const scale = parent instanceof HTMLElement && parent.offsetHeight > 0 ? parent.getBoundingClientRect().height / parent.offsetHeight : 1;
+      let ink: { ascent: number; top: number; bottom: number } | undefined;
+      const trim = (style as CSSStyleDeclaration & { textBoxTrim?: string }).textBoxTrim;
+      if (canvas && !pictograph && style.writingMode === "horizontal-tb" && style.textTransform === "none" &&
+        style.textDecorationLine === "none" && style.textShadow === "none" &&
+        parseFloat(style.getPropertyValue("-webkit-text-stroke-width")) === 0 && (!trim || trim === "none")) {
+        canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        const ascent = canvas.measureText(text.trim()).fontBoundingBoxAscent;
+        canvas.font = `${style.fontStyle} ${style.fontWeight} 100px ${style.fontFamily}`;
+        const glyphs = canvas.measureText(text.trim());
+        const size = parseFloat(style.fontSize) / 100;
+        if ([ascent, glyphs.actualBoundingBoxAscent, glyphs.actualBoundingBoxDescent, size, scale].every(Number.isFinite)) {
+          ink = { ascent, top: glyphs.actualBoundingBoxAscent * size, bottom: glyphs.actualBoundingBoxDescent * size };
+        }
+      }
       const clip = clipOf(parent);
       const cover = coverOf(parent);
       for (const box of boxes) {
         if (box.width <= 1 || box.height <= 1) continue;
         const trim = Number.isFinite(line) && box.height > line ? (box.height - line) / 2 : 0;
-        const raw = { left: box.left, right: box.right, top: box.top + trim, bottom: box.bottom - trim };
+        const baseline = ink ? box.top + ink.ascent * scale : 0;
+        const raw = {
+          left: box.left, right: box.right,
+          top: ink ? baseline - ink.top * scale : box.top + trim,
+          bottom: ink ? baseline + ink.bottom * scale : box.bottom - trim,
+        };
         const rect = { left: Math.max(raw.left, clip.left), right: Math.min(raw.right, clip.right), top: Math.max(raw.top, clip.top), bottom: Math.min(raw.bottom, clip.bottom) };
         if (clearance || (rect.right - rect.left > 1 && rect.bottom - rect.top > 1)) items.push({ kind: pictograph ? "image" : "text", el: parent, block, section: sectionOf(parent), rect, raw, cover });
       }
@@ -359,6 +384,14 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     const bLevel = second[shared]?.level ?? 0;
     return aLevel < bLevel;
   };
+  const inFront = (a: Element, b: Element) => behind(b, a) ||
+    (!behind(a, b) && Boolean(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING));
+  const separateCovers = (a: Item, b: Item) => {
+    if (a.cover === b.cover) return false;
+    if (a.cover?.matches("[role=toolbar]") && !a.cover.contains(b.el)) return !inFront(b.el, a.cover);
+    if (b.cover?.matches("[role=toolbar]") && !b.cover.contains(a.el)) return !inFront(a.el, b.cover);
+    return true;
+  };
   // An opaque control floating over a scroller is a separate layer, like the floating panels in coverOf.
   const floatingOverScroll = (floating: Element, content: Element) => {
     const control = floating.closest('button, a[href], [role="button"]');
@@ -403,14 +436,14 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   // picture with a nearly opaque fill, or a glass scrim, a fill of 60% or more with the picture blurred behind it. Such a
   // label reads, whatever is under it. The box is around the text, or a layer of its own painted between the two where
   // they meet, as a card's glass band lies under its title.
-  const backing = (node: Element) => {
+  const backing = (node: Element, translucent = false) => {
     const style = getComputedStyle(node);
     // A colour's channels and alpha, including color(profile r g b / a).
     const [, , , alpha = "1"] = style.backgroundColor.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
-    return Number(alpha) >= 0.9 || (Number(alpha) >= 0.6 && /blur\(/.test(style.backdropFilter));
+    return Number(alpha) >= 0.9 || (Number(alpha) >= 0.6 && (translucent || /blur\(/.test(style.backdropFilter)));
   };
-  const backed = (text: Item, picture: Item) => {
-    for (let node: Element | null = text.el; node && !node.contains(picture.el); node = node.parentElement) if (backing(node)) return true;
+  const backed = (text: Item, picture: Item, translucent = false) => {
+    for (let node: Element | null = text.el; node && !node.contains(picture.el); node = node.parentElement) if (backing(node, translucent)) return true;
     // Where the two meet on the screen; a layer counts only where it covers all of that.
     const left = Math.max(text.rect.left, picture.rect.left, 0);
     const right = Math.min(text.rect.right, picture.rect.right, innerWidth);
@@ -424,9 +457,11 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     return stack.slice(0, under).some((node) => {
       if (node === text.el || node.contains(text.el) || text.el.contains(node)) return false;
       const box = node.getBoundingClientRect();
-      return backing(node) && box.left <= left + slack && box.right >= right - slack && box.top <= top + slack && box.bottom >= bottom - slack;
+      return backing(node, translucent) && box.left <= left + slack && box.right >= right - slack && box.top <= top + slack && box.bottom >= bottom - slack;
     });
   };
+  const decorativePicture = (item: Item) => item.kind === "surface" && Boolean(item.el.closest('[aria-hidden="true"]')) &&
+    !item.el.textContent?.trim() && !item.el.querySelector("a[href], button, input, select, textarea, [tabindex]");
   const found = new Map<string, PageIssue>();
   const counter = window as unknown as { __ouroCheckRef?: number };
   const ids = new Map<Element, number>();
@@ -504,7 +539,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           if (a.kind === "effect" || b.kind === "effect") continue;
           if (a.rect.right <= a.rect.left || a.rect.bottom <= a.rect.top || b.rect.right <= b.rect.left || b.rect.bottom <= b.rect.top) continue;
           if (a.rect.right + minimum <= b.rect.left || b.rect.right + minimum <= a.rect.left || a.rect.bottom + minimum <= b.rect.top || b.rect.bottom + minimum <= a.rect.top) continue;
-          if (related(a.el, b.el) || sameProse(a, b) || a.cover !== b.cover ||
+          if (related(a.el, b.el) || sameProse(a, b) || separateCovers(a, b) ||
             floatingOverScroll(a.el, b.el) || floatingOverScroll(b.el, a.el)) continue;
           if (a.kind === "surface" && b.kind === "surface" &&
             (sliderParts(a.el, b.el) || sliderParts(b.el, a.el))) continue;
@@ -528,6 +563,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           if ((a.kind === "image" && insideSvgHole(a, b.rect, minimum)) ||
             (b.kind === "image" && insideSvgHole(b, a.rect, minimum))) continue;
           if (image && other.kind !== "image" && backed(other, image)) continue;
+          if ((decorativePicture(a) && !inFront(a.el, b.el) && backed(b, a, true)) ||
+            (decorativePicture(b) && !inFront(b.el, a.el) && backed(a, b, true))) continue;
           if (a.kind === "image" && b.kind === "image") {
             const presence = a.el.closest("[data-ouro-avatar-presence]") ?? b.el.closest("[data-ouro-avatar-presence]");
             const picture = presence?.contains(a.el) ? b.el : a.el;
@@ -574,7 +611,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
                 return width > 0.5 && height > 0.5 ? Math.min(width, height) : 0;
               }));
               if (!crossing) continue;
-              if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) || item.cover !== ownerCover) continue;
+              if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) ||
+                separateCovers(item, { kind: "surface", el: owner, block: owner, section: sectionOf(owner), rect: ownerBox, raw: ownerBox, cover: ownerCover })) continue;
               if (behind(item.el, owner) || floatingOverScroll(item.el, owner) || floatingOverScroll(owner, item.el)) continue;
               if (owner.parentElement === active.parentElement && active.contains(item.el) &&
                 (active.compareDocumentPosition(owner) & Node.DOCUMENT_POSITION_FOLLOWING) && !behind(owner, item.el)) continue;
@@ -647,7 +685,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
         if (x <= slack || h <= slack) continue;
         if (a.section !== b.section || related(a.block, b.block) || related(a.el, b.el)) continue;
-        if (a.cover !== b.cover) continue;
+        if (separateCovers(a, b) || floatingOverScroll(a.el, b.el) || floatingOverScroll(b.el, a.el)) continue;
         // Text is collected before pictures, so a pair of the two is the text, then the picture.
         if (b.kind === "image" && backed(a, b)) continue;
         const element = `${describe(a.el)} × ${describe(b.el)}`;
