@@ -944,7 +944,7 @@ describe("AgentChange", () => {
     const layout = "grid-cols-[minmax(0,1fr)_auto] [&>[data-slot=switch]]:col-start-2 [&>[data-slot=switch]]:row-start-1 [&>[data-slot=field-label-wrap]]:col-start-1 [&>[data-slot=field-description]]:col-start-1";
     const view = await render(
       <AgentChange change={receipt} onDismiss={() => {}}>
-        <div data-testid="scroller" style={{ height: 160, boxSizing: "border-box", overflowY: "auto", paddingInline: 12, paddingBlockStart: 12, paddingBlockEnd: 112, scrollPaddingBlockStart: 12, scrollPaddingBlockEnd: 24, scrollSnapType: "y mandatory", scrollbarGutter: "stable" }}>
+        <div data-testid="scroller" style={{ width: 326, height: 160, boxSizing: "border-box", overflowY: "auto", paddingInline: 12, paddingBlockStart: 12, paddingBlockEnd: 112, scrollPaddingBlockStart: 12, scrollPaddingBlockEnd: 24, scrollSnapType: "y mandatory", scrollbarGutter: "stable" }}>
           <div style={{ display: "grid", gap: 16 }}>
             <div style={row}><Switch className={layout} label="Suggestions" description="Suggest next steps as you work." defaultChecked /></div>
             <div style={row}><Switch className={layout} label="Saved context" description="Remember useful details between tasks." defaultChecked /></div>
