@@ -48,9 +48,12 @@ export const LongMessage: Story = {
       },
       { id: "q2", text: "Thanks!" },
     ],
-    onEdit: undefined,
-    onSendNow: undefined,
   },
+  render: (args) => (
+    <Surface>
+      <QueueDock items={args.items} onRemove={args.onRemove} />
+    </Surface>
+  ),
 };
 
 /**

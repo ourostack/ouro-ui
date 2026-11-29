@@ -25,7 +25,7 @@ interface QueueDockLabels {
 }
 
 /** @internal */
-const defaultQueueDockLabels: Required<QueueDockLabels> = {
+const defaultQueueDockLabels: { heading: (count: number) => string; empty: string; edit: string; sendNow: string; remove: string } = {
   heading: (count) => (count === 1 ? "1 message queued" : `${count} messages queued`),
   empty: "No messages queued",
   edit: "Edit",
