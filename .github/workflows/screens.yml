@@ -219,7 +219,7 @@ jobs:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
-      - run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx --testNamePattern 'does not scroll a skipped setting|keeps the changed row clear|keeps a larger app scroll padding'
+      - run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx --testNamePattern 'does not scroll a skipped setting|keeps the changed row clear|keeps a larger app scroll padding|keeps a snapping highlight'
   mutation-preflight:
     if: ${{ inputs.mutation && !inputs.live && !inputs.mobile_pr }}
     runs-on: ubuntu-24.04

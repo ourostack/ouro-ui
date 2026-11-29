@@ -6,8 +6,8 @@ for (const [name, engine] of [["chromium", chromium], ["webkit", webkit]]) {
   for (const sticky of [false, true]) {
     for (const padding of [0, 12]) {
       for (const pitch of [80, 100, 110, 125]) {
-        for (const block of ["nearest", "center"]) {
-          for (const paddingMode of ["original", "temporary", "held"]) {
+        for (const snapMode of ["original", "temporary", "held"]) {
+          for (const paddingMode of ["original", "held"]) {
           await page.setContent(`
             <style>
               body { margin: 0 }
@@ -26,19 +26,21 @@ for (const [name, engine] of [["chromium", chromium], ["webkit", webkit]]) {
               <div class="row">Four</div><div id="tail"></div>
             </div>
           `);
-          const result = await page.evaluate(async ({ block, paddingMode }) => {
+          const result = await page.evaluate(async ({ snapMode, paddingMode }) => {
             const scroller = document.querySelector("#scroller");
             const target = document.querySelector("#target");
             const receipt = document.querySelector("#receipt");
-            const previousPadding = scroller.style.scrollPaddingBlockStart;
             const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             target.style.scrollMarginBlockStart = `${(receipt?.offsetHeight ?? 0) + 8}px`;
             target.style.scrollMarginBlockEnd = "8px";
+            if (snapMode !== "original") target.style.scrollSnapAlign = "center none";
             if (paddingMode !== "original") scroller.style.scrollPaddingBlockStart = `${Math.max(parseFloat(getComputedStyle(scroller).scrollPaddingBlockStart), (receipt?.offsetHeight ?? 0) + 8)}px`;
-            target.scrollIntoView({ block, inline: "nearest", behavior: "instant" });
-            target.style.scrollMarginBlockStart = "";
-            target.style.scrollMarginBlockEnd = "";
-            if (paddingMode === "temporary") scroller.style.scrollPaddingBlockStart = previousPadding;
+            target.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+            if (snapMode !== "held") {
+              target.style.scrollMarginBlockStart = "";
+              target.style.scrollMarginBlockEnd = "";
+              target.style.scrollSnapAlign = "";
+            }
             await frame();
             const viewport = scroller.getBoundingClientRect();
             const bounds = target.getBoundingClientRect();
@@ -51,8 +53,8 @@ for (const [name, engine] of [["chromium", chromium], ["webkit", webkit]]) {
               targetVisible: bounds.top >= Math.max(viewport.top, receiptBottom) && bounds.bottom <= viewport.bottom,
               outsetVisible: bounds.top - 8 >= Math.max(viewport.top, receiptBottom) && bounds.bottom + 8 <= viewport.bottom,
             };
-          }, { block, paddingMode });
-          console.log(JSON.stringify({ browser: name, sticky, padding, pitch, block, paddingMode, ...result }));
+          }, { snapMode, paddingMode });
+          console.log(JSON.stringify({ browser: name, sticky, padding, pitch, snapMode, paddingMode, ...result }));
           }
         }
       }
