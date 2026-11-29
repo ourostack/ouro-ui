@@ -117,6 +117,27 @@ describe("findDesignIssues: cramped-heading", () => {
     }
   });
 
+  it("finishes reading the page before marking design findings", () => {
+    render(`<section><div style="height:60px;background:#357"></div>
+      <h2 style="margin:2px 0 0;font-size:24px">Heading</h2></section>
+      <div style="width:80px;height:40px;border:1px solid"></div>`);
+    const observer = new MutationObserver(() => {});
+    observer.observe(host, { attributes: true, subtree: true });
+    const original = Element.prototype.getBoundingClientRect;
+    let readsAfterMark = 0;
+    const read = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (observer.takeRecords().some((record) => record.attributeName === "data-ouro-check-ref")) readsAfterMark++;
+      return original.call(this);
+    });
+    try {
+      expect(findDesignIssues().some(({ rule }) => rule === "cramped-heading")).toBe(true);
+      expect(readsAfterMark).toBe(0);
+    } finally {
+      read.mockRestore();
+      observer.disconnect();
+    }
+  });
+
   it("reads a changed surface again on the next state scan", () => {
     render(`<section><div id="state-surface" style="height:60px"></div><h2 style="margin:2px 0 0;font-size:24px;line-height:30px">Heading</h2></section>`);
     const surface = host.querySelector<HTMLElement>("#state-surface")!;
