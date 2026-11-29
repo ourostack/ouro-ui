@@ -1009,6 +1009,7 @@
     "registry/ouro/e2e/ouro/thinking-block.spec.ts": 3500,
     "registry/ouro/e2e/ouro/tool-call.spec.ts": 3500,
     "registry/ouro/e2e/ouro/tool-call-group.spec.ts": 3500,
+    "registry/ouro/e2e/ouro/markdown.spec.ts": 3500,
     "registry/ouro/e2e/ouro/todo-list.spec.ts": 3500,
     "registry/ouro/e2e/ouro/queue-dock.spec.ts": 3500,
     "registry/ouro/e2e/ouro/subagent-thread.spec.ts": 3500,
