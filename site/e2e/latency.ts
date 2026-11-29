@@ -387,6 +387,11 @@ export async function throttleLoop(page: Page): Promise<number> {
 /** How many throttle retakes this worker has spent, for the one budget. */
 let throttleRetakes = 0;
 
+/** Gives the worker a fresh retake budget; a test of the budget itself starts from one and puts it back. */
+export function resetThrottleRetakes(): void {
+  throttleRetakes = 0;
+}
+
 /**
  * Sets the CPU throttle on a new CDP session of the page and checks it applied, taking it again on a fresh session when
  * it did not. Returns the session whose throttle holds; throws a harness error naming the throttle when the budget of
