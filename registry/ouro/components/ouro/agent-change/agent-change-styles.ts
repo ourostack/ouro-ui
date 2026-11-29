@@ -12,7 +12,6 @@ export interface ScrollQueue {
   token: symbol;
   receipt: HTMLDivElement;
   pending: Map<HTMLElement, (hidden: boolean) => void>;
-  scrolled: Set<HTMLElement>;
   completed: Set<HTMLElement>;
   padding: Map<HTMLElement, PaddingLease>;
   current: HTMLElement | null;
@@ -20,7 +19,24 @@ export interface ScrollQueue {
   finish: () => void;
 }
 
+interface ScrollRequest {
+  queue: ScrollQueue;
+  target: HTMLElement;
+  start: (hidden: boolean) => void;
+  lock: ScrollLock | null;
+  active: boolean;
+  scrolled: boolean;
+  reduced: boolean;
+}
+
+interface ScrollLock {
+  current: ScrollRequest | null;
+  waiting: ScrollRequest[];
+}
+
 const paddingLeases = new WeakMap<HTMLElement, PaddingLease>();
+const scrollLocks = new WeakMap<HTMLElement, ScrollLock>();
+const scrollRequests = new WeakMap<ScrollQueue, ScrollRequest>();
 
 export function sameSettingValue(first: unknown, second: unknown): boolean {
   if (Object.is(first, second)) return true;
@@ -73,6 +89,90 @@ function scrollParent(target: HTMLElement): HTMLElement {
     if ((overflowY === "auto" || overflowY === "scroll" || overflowY === "hidden") && node.scrollHeight > node.clientHeight) return node;
   }
   return document.documentElement;
+}
+
+function outerScrollParent(target: HTMLElement): HTMLElement | null {
+  let outer: HTMLElement | null = null;
+  for (let node = target.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+    const { overflowX, overflowY } = getComputedStyle(node);
+    if ((/auto|scroll|hidden/.test(overflowY) && node.scrollHeight > node.clientHeight)
+      || (/auto|scroll|hidden/.test(overflowX) && node.scrollWidth > node.clientWidth)) outer = node;
+  }
+  const documentScroller = document.scrollingElement;
+  if (documentScroller instanceof HTMLElement
+    && (documentScroller.scrollHeight > documentScroller.clientHeight || documentScroller.scrollWidth > documentScroller.clientWidth)) {
+    outer = documentScroller;
+  }
+  return outer;
+}
+
+function beginScroll(request: ScrollRequest): void {
+  const { queue, target } = request;
+  if (!request.scrolled || (queue.reduced && !request.reduced)) {
+    scrollTarget(queue, target);
+    request.scrolled = true;
+  }
+  request.reduced = queue.reduced;
+  request.start(false);
+}
+
+function startWaitingScroll(lock: ScrollLock): void {
+  while (lock.current === null && lock.waiting.length > 0) {
+    const request = lock.waiting.shift()!;
+    if (request.queue.current !== request.target || !request.queue.pending.has(request.target)) {
+      scrollRequests.delete(request.queue);
+      continue;
+    }
+    lock.current = request;
+    request.active = true;
+    try {
+      beginScroll(request);
+    } catch (error) {
+      releaseScroll(request.queue, request.target);
+      throw error;
+    }
+  }
+}
+
+function requestScroll(queue: ScrollQueue, target: HTMLElement, start: (hidden: boolean) => void): void {
+  const previous = scrollRequests.get(queue);
+  if (previous?.target === target) {
+    previous.start = start;
+    if (previous.active) beginScroll(previous);
+    return;
+  }
+  if (previous) releaseScroll(queue);
+  const parent = outerScrollParent(target);
+  const lock = parent === null ? null : scrollLocks.get(parent) ?? { current: null, waiting: [] };
+  if (parent !== null && lock !== null) scrollLocks.set(parent, lock);
+  const request: ScrollRequest = { queue, target, start, lock, active: lock === null, scrolled: false, reduced: queue.reduced };
+  scrollRequests.set(queue, request);
+  if (lock === null) {
+    try {
+      beginScroll(request);
+    } catch (error) {
+      scrollRequests.delete(queue);
+      throw error;
+    }
+  }
+  else {
+    lock.waiting.push(request);
+    startWaitingScroll(lock);
+  }
+}
+
+export function releaseScroll(queue: ScrollQueue, target?: HTMLElement): void {
+  const request = scrollRequests.get(queue);
+  if (request === undefined || (target !== undefined && request.target !== target)) return;
+  scrollRequests.delete(queue);
+  const lock = request.lock;
+  if (lock === null) return;
+  if (lock.current === request) lock.current = null;
+  else {
+    const index = lock.waiting.indexOf(request);
+    if (index !== -1) lock.waiting.splice(index, 1);
+  }
+  startWaitingScroll(lock);
 }
 
 function snapsVertically(scroller: HTMLElement): boolean {
@@ -196,11 +296,7 @@ export function scrollNext(queue: ScrollQueue): void {
       start(true);
       continue;
     }
-    if (!queue.scrolled.has(target)) {
-      queue.scrolled.add(target);
-      scrollTarget(queue, target);
-    }
-    start(false);
+    requestScroll(queue, target, start);
     return;
   }
 }
@@ -210,5 +306,6 @@ export function completeScrollTarget(queue: ScrollQueue, target: HTMLElement, to
   queue.pending.delete(target);
   queue.completed.add(target);
   queue.current = null;
+  releaseScroll(queue, target);
   scrollNext(queue);
 }
