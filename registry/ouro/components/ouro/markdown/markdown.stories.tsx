@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Markdown } from "@/registry/ouro/components/ouro/markdown/markdown";
+import { ScrollArea } from "@/registry/ouro/components/ouro/scroll-area/scroll-area";
 import { ThinkingBlock } from "@/registry/ouro/components/ouro/thinking-block/thinking-block";
 
 // Layout here uses inline styles and the theme's CSS variables (shadcn's names).
@@ -83,9 +84,9 @@ export const Streaming: Story = {
     return (
       <Surface>
         <ThinkingBlock duration={4}>Planning three dinners that share the oven.</ThinkingBlock>
-        <div role="region" aria-label="Streaming reply" tabIndex={0} data-test-harness="" style={{ maxHeight: "min(30rem, 55vh)", overflowY: "auto" }}>
+        <ScrollArea label="Streaming reply" style={{ maxHeight: "min(30rem, 55vh)", "--ouro-scroller-surface": "var(--background)" } as CSSProperties}>
           <Markdown streaming={streaming}>{reply.slice(0, length)}</Markdown>
-        </div>
+        </ScrollArea>
         <button type="button" data-test-harness="" style={{ justifySelf: "start" }} onClick={() => setLength(0)}>
           Stream again
         </button>
