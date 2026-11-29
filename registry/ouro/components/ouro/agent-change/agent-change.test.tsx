@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { AgentChange, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change";
 import { AgentChangeTarget } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
-import { completeScrollTarget, sameSettingValue, scrollTarget, type ScrollQueue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
+import { completeScrollTarget, restoreScrollPadding, sameSettingValue, scrollTarget, type ScrollQueue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Slider } from "@/registry/ouro/components/ouro/slider/slider";
 import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
@@ -607,6 +607,117 @@ describe("AgentChange", () => {
     expect(target.style.getPropertyPriority("scroll-margin-block-start")).toBe("important");
     expect(target.style.getPropertyValue("scroll-margin-block-end")).toBe("20px");
     expect(target.style.getPropertyPriority("scroll-margin-block-end")).toBe("important");
+  });
+
+  it("preserves app padding edits across successive and repeated receipt cleanup", () => {
+    const outer = document.createElement("div");
+    const line = document.createElement("div");
+    const inner = document.createElement("div");
+    const target = document.createElement("div");
+    const spacer = document.createElement("div");
+    outer.style.cssText = "height: 220px; overflow-y: auto; scroll-snap-type: y mandatory; scroll-padding-block-start: 11px";
+    line.style.height = "40px";
+    inner.style.cssText = "height: 100px; overflow-y: auto";
+    target.style.height = "40px";
+    spacer.style.height = "400px";
+    inner.append(target, spacer);
+    outer.append(line, inner, spacer.cloneNode());
+    document.body.append(outer);
+    hosts.push(outer);
+    const queue = (): ScrollQueue => ({
+      token: Symbol("receipt"),
+      receipt: line,
+      pending: new Map(),
+      completed: new Set(),
+      padding: new Map(),
+      current: target,
+      reduced: false,
+      finish: vi.fn(),
+    });
+    const first = queue();
+    scrollTarget(first, target);
+    const applied = outer.style.scrollPaddingBlockStart;
+    expect(applied).not.toBe("11px");
+    restoreScrollPadding(first);
+    expect(outer.style.scrollPaddingBlockStart).toBe("11px");
+    outer.style.scrollPaddingBlockStart = applied;
+    restoreScrollPadding(first);
+    expect(outer.style.scrollPaddingBlockStart).toBe(applied);
+    const second = queue();
+    scrollTarget(second, target);
+    restoreScrollPadding(second);
+    expect(outer.style.scrollPaddingBlockStart).toBe(applied);
+  });
+
+  it("preserves a padding edit made between receipts sharing a snapping scrollport", () => {
+    const outer = document.createElement("div");
+    const line = document.createElement("div");
+    const inner = document.createElement("div");
+    const target = document.createElement("div");
+    const spacer = document.createElement("div");
+    outer.style.cssText = "height: 220px; overflow-y: auto; scroll-snap-type: y mandatory; scroll-padding-block-start: 11px";
+    line.style.height = "40px";
+    inner.style.cssText = "height: 100px; overflow-y: auto";
+    target.style.height = "40px";
+    spacer.style.height = "400px";
+    inner.append(target, spacer);
+    outer.append(line, inner, spacer.cloneNode());
+    document.body.append(outer);
+    hosts.push(outer);
+    const queue = (): ScrollQueue => ({
+      token: Symbol("receipt"),
+      receipt: line,
+      pending: new Map(),
+      completed: new Set(),
+      padding: new Map(),
+      current: target,
+      reduced: false,
+      finish: vi.fn(),
+    });
+    const first = queue();
+    const second = queue();
+    scrollTarget(first, target);
+    outer.style.setProperty("scroll-padding-block-start", "73px", "important");
+    scrollTarget(second, target);
+    restoreScrollPadding(first);
+    restoreScrollPadding(second);
+    expect(outer.style.scrollPaddingBlockStart).toBe("73px");
+    expect(outer.style.getPropertyPriority("scroll-padding-block-start")).toBe("important");
+  });
+
+  it("leaves a later padding edit alone when the outer scrollport does not snap", () => {
+    const outer = document.createElement("div");
+    const line = document.createElement("div");
+    const inner = document.createElement("div");
+    const target = document.createElement("div");
+    const spacer = document.createElement("div");
+    outer.style.cssText = "height: 220px; overflow-y: auto; scroll-padding-block-start: 11px";
+    line.style.height = "40px";
+    inner.style.cssText = "height: 100px; overflow-y: auto";
+    target.style.height = "40px";
+    spacer.style.height = "400px";
+    inner.append(target, spacer);
+    outer.append(line, inner, spacer.cloneNode());
+    document.body.append(outer);
+    hosts.push(outer);
+    const state: ScrollQueue = {
+      token: Symbol("receipt"),
+      receipt: line,
+      pending: new Map(),
+      completed: new Set(),
+      padding: new Map(),
+      current: target,
+      reduced: false,
+      finish: vi.fn(),
+    };
+    let duringScroll = "";
+    vi.mocked(Element.prototype.scrollIntoView).mockImplementation(() => { duringScroll = outer.style.scrollPaddingBlockStart; });
+    scrollTarget(state, target);
+    expect(outer.style.scrollPaddingBlockStart).toBe("11px");
+    expect(duringScroll).not.toBe("11px");
+    outer.style.scrollPaddingBlockStart = duringScroll;
+    restoreScrollPadding(state);
+    expect(outer.style.scrollPaddingBlockStart).toBe(duringScroll);
   });
 
   it("ignores completion for an older receipt or a different queued setting", () => {
