@@ -3747,7 +3747,10 @@ i</span>
       park: async () => {},
       restore: async () => {},
     });
-    expect(seen.filter((item) => item.startsWith("focus:action:"))).toEqual(["focus:action:hover of row"]);
+    expect(seen.filter((item) => item.startsWith("focus:action:"))).toEqual([
+      "focus:action:hover of row",
+      "focus:action:hover of row,hover of action",
+    ]);
     expect(seen).toEqual(expect.arrayContaining(["hover:first:", "hover:second:"]));
   });
 
@@ -3916,7 +3919,7 @@ i</span>
       hover: async () => {},
       inspect: async ({ ref }, state) => {
         if (state === "focus") focused.push(ref);
-        return { layout: false, paint: false, ring: true, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
+        return { layout: false, paint: false, ring: state === "focus", reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
       },
       beginHover: async () => {},
       endHover: async () => {},
