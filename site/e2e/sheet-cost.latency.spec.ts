@@ -38,11 +38,12 @@ async function run(page: Page, css: string) {
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: LATENCY.throttle });
   const menu = page.getByRole("banner").getByRole("button", { name: "Menu", exact: true });
   for (let i = 0; i < 12; i++) {
+    console.log(`SHEETCOST step ${i} start`);
     await menu.click();
-    await page.locator("[role='dialog']").first().waitFor();
+    await page.locator("[role='dialog']").first().waitFor({ timeout: 10_000 });
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 50)))));
     await page.keyboard.press("Escape");
-    await page.locator("[role='dialog']").waitFor({ state: "detached" });
+    await page.locator("[role='dialog']").first().waitFor({ state: "hidden", timeout: 10_000 });
   }
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   return page.evaluate(() => (window as unknown as { __p: { dur: number; forced: number }[] }).__p);
@@ -53,7 +54,9 @@ test.describe("sheet cost probe", () => {
   for (const [name, css] of Object.entries(VARIANTS)) {
     test(`sheet cost probe: ${name}`, async ({ page }) => {
       test.setTimeout(600_000);
+      console.log(`SHEETCOST ${name}: start`);
       const rows = await run(page, css).catch((e) => { console.log(`SHEETCOST ${name}: FAILED ${String(e).slice(0, 400)}`); throw e; });
+      console.log(`SHEETCOST ${name}: end`);
       const med = (k: "dur" | "forced") => [...rows.map((r) => r[k])].sort((a, b) => a - b)[Math.floor(rows.length / 2)];
       console.log(`SHEETCOST ${name}: n=${rows.length} medianPress=${med("dur")} medianForced=${med("forced")} press=${rows.map((r) => r.dur).join(",")} forced=${rows.map((r) => r.forced.toFixed(1)).join(",")}`);
     });
