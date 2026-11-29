@@ -51,7 +51,7 @@ function Settings() {
           <AgentChange
             change={change}
             onDismiss={dismiss}
-            onUndo={() => { setEnabled(false); setUndone(true); setChange(null); }}
+            onUndo={() => { setEnabled(false); setUndone(true); setChange(null); close(); }}
           >
             <div style={{ display: "grid", gap: 12 }}>
               <div className="border-b border-border/60 pb-3">

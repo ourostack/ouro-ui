@@ -69,7 +69,7 @@ export default function AgentChangeDemo(): JSX.Element {
             <Heading level={2}>Agent settings</Heading>
             {change === null && <Button variant="plain" size="sm" onClick={close}>Close</Button>}
           </div>
-          <AgentChange change={change} onDismiss={dismiss} onUndo={() => { setEnabled(false); setUndone(true); setChange(null); }}>
+          <AgentChange change={change} onDismiss={dismiss} onUndo={() => { setEnabled(false); setUndone(true); setChange(null); close(); }}>
             <div className="grid gap-3">
               <div ref={setting} className="border-b border-border/60 pb-3">
                 <AgentChangeTarget name="task-alerts" before={false} after={enabled} className="p-3">
