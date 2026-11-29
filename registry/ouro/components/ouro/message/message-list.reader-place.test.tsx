@@ -80,6 +80,11 @@ async function open(count = 300) {
       flushSync(() => root.render(list("two")));
       expect(shifted).toBe(true);
     },
+    jumpToLatest() {
+      const button = [...host.querySelectorAll("button")].find((item) => item.textContent?.includes("Jump to latest"));
+      expect(button).toBeDefined();
+      flushSync(() => button!.click());
+    },
   };
 }
 
@@ -163,6 +168,20 @@ it("opens another conversation at its end instead of restoring the previous read
   document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
   switchConversation(previous);
   await settle(scroller);
+  expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThanOrEqual(1);
+});
+
+it("does not restore the previous reader's place if another conversation opens before a scroll event", async () => {
+  const { scroller, jumpToLatest, switchConversation } = await open();
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop -= 4000;
+  await act(async () => void scroller.dispatchEvent(new Event("scroll")));
+  await settle(scroller);
+  const previous = scroller.scrollTop;
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+  jumpToLatest();
+  scroller.scrollTop = previous;
+  switchConversation(previous);
   expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThanOrEqual(1);
 });
 
