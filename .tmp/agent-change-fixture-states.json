@@ -58,7 +58,7 @@
     },
     "/?story=proposed": {
       "accepted": [
-        "role=switch[name=\"Send messages for me\"]"
+        "role=switch[name=\"Send messages without asking\"]"
       ],
       "dismissed": [
         "role=button[name=\"Dismiss\"]"
