@@ -445,6 +445,8 @@ const halfHourLineClass = "absolute inset-x-0 border-0 border-t border-solid bor
 
 /** A length in minutes as a share of the grid's hour height. */
 const minutesTall = (minutes: number) => `calc(var(--ouro-time-grid-hour) * ${minutes / 60})`;
+// A short piece at the end of a day must retain some height even when the gap is taller than it.
+const eventHeight = (minutes: number) => `max(calc(${minutesTall(minutes)} * 0.5), calc(${minutesTall(minutes)} - var(--spacing, 0.25rem) * 0.5))`;
 
 /**
  * A day, work week or week of hours, with events placed by their times: the calendar grid of
@@ -1151,7 +1153,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           data-ouro-allow-why={`An event sits where its time puts it, so events that start and end together touch. ${ownLines}`}
           style={{
             top: minutesTall(placed.top),
-            height: `calc(${minutesTall(placed.bottom - placed.top)} - var(--spacing, 0.25rem) * 0.5)`,
+            height: eventHeight(placed.bottom - placed.top),
             ...(cover ? { "--ouro-time-grid-cover": cover } : {}),
             insetInlineStart: cleared ? `calc(var(--ouro-time-grid-lane) + ${free} * ${placed.column / placed.columns})` : startAt,
             width: cleared ? `calc(${free} * ${placed.span / placed.columns})` : widthAt,
@@ -1180,7 +1182,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         className="pointer-events-auto absolute end-0 start-0"
         data-ouro-allow="lone-word"
         data-ouro-allow-why={ownLines}
-        style={{ top: minutesTall(top), height: `calc(${minutesTall(bottom - top)} - var(--spacing, 0.25rem) * 0.5)`, ...(clearOfLane ? { insetInlineStart: "var(--ouro-time-grid-lane)" } : {}) }}
+        style={{ top: minutesTall(top), height: eventHeight(bottom - top), ...(clearOfLane ? { insetInlineStart: "var(--ouro-time-grid-lane)" } : {}) }}
       >
         <Menu
           side="right"
@@ -1234,7 +1236,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         className="pointer-events-auto absolute"
         style={{
           top: minutesTall(top),
-          height: `calc(${minutesTall(bottom - top)} - var(--spacing, 0.25rem) * 0.5)`,
+          height: eventHeight(bottom - top),
           insetInlineEnd: "calc(var(--spacing, 0.25rem) * 0.5)",
           width: `max(0px, calc(${chipWidth} - var(--spacing, 0.25rem) * 0.5))`,
         }}
