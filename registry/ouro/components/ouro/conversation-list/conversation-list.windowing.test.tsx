@@ -970,6 +970,13 @@ describe("ConversationList windowing with sections", () => {
     const long = await render(<ConversationList label="Chats" items={[...few, ...fill]} sections={sections} onSelect={() => {}} />);
     expect(long.list().style.height).not.toBe("");
     expect(gaps(long.pane)).toEqual(gaps(short.pane));
+    for (const pane of [short.pane, long.pane]) {
+      pane.style.setProperty("--ouro-gap-min", "12px");
+      pane.style.setProperty("--spacing", "3px");
+    }
+    await frames();
+    expect(gaps(short.pane)).toEqual([0, 12, 18, 12, 12, 18]);
+    expect(gaps(long.pane)).toEqual(gaps(short.pane));
   });
 
   it("estimates the rows and headers it has not measured from those it has, so the list's height holds as it scrolls", async () => {
