@@ -214,6 +214,26 @@ describe("Ouro check's design rules", () => {
     assert.ok(readFileSync(join(out, pictured.closeUp)).length > 0, "the hover close-up was written");
   });
 
+  test("checks a hidden animation started by hover or focus", async () => {
+    const markup = `
+      <style>
+        @keyframes check-hidden-spin { to { transform:rotate(360deg) } }
+        #animation-row { width:180px; height:60px }
+        #animation-hidden { display:block; width:12px; height:12px; opacity:0; animation:check-hidden-spin 1s linear infinite paused }
+        #animation-row:hover #animation-hidden, #animation-row:focus-within #animation-hidden { animation-play-state:running }
+      </style>
+      <h1>Actions</h1><div id="animation-row"><button>Action</button><span id="animation-hidden"></span></div>`;
+    const folder = site("hidden-animation-states", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("hidden-animation-states"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    for (const state of ["hover of div#animation-row", "focus of button"]) {
+      assert.ok(report.findings.some((finding) => finding.rule === "hidden-animation" && finding.state?.startsWith(state)),
+        `${state}: ${JSON.stringify(report.findings)}`);
+    }
+  });
+
   test("clearance checks a focused control's ring when hovering a neighboring row moves it", async () => {
     const markup = `
       <style>
