@@ -304,7 +304,9 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             const variation = Math.max(...[0, 1, 2, 3].map((channel) => Math.abs(a.data[index + channel]! - a.data[neighbor + channel]!)));
             if (variation > Math.max(1, delta / 4)) continue;
           }
-          if ((outsideCorner || clippedEffects[cornerIndex]) && noEffects && roundedEffects[cornerIndex] && difference(a.data, noEffects.data, index) >= 2 && difference(noEffects.data, c.data, index) < 2) continue;
+          // A clipped fill can expose its host's enclosing-circle shadow inside the box.
+          if ((outsideCorner || clippedEffects[cornerIndex] || (own && difference(a.data, own.data, index) < 2)) &&
+            noEffects && roundedEffects[cornerIndex] && difference(a.data, noEffects.data, index) >= 2 && difference(noEffects.data, c.data, index) < 2) continue;
           if (own && noNativePaint && roundedEffects[cornerIndex] &&
             difference(a.data, own.data, index) >= 2 && difference(noNativePaint.data, own.data, index) < 2) continue;
           if (outsideCorner && difference(a.data, c.data, index) < 2) continue;
