@@ -514,13 +514,30 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     });
     const surfaceLayers = [...el.querySelectorAll("*"), ...siblings, ...outlines].filter(visible);
     // Overflow does not clip a positioned descendant whose containing block lies outside the surface.
+    const containsFixed = (start: Element | null) => {
+      const properties = ["transform", "translate", "rotate", "scale", "perspective", "filter", "backdrop-filter"];
+      for (let ancestor = start; ancestor; ancestor = ancestor.parentElement) {
+        const computed = getComputedStyle(ancestor);
+        if (properties.some((property) => {
+          const value = computed.getPropertyValue(property);
+          return value !== "" && value !== "none";
+        }) || /\b(layout|paint|strict|content)\b/.test(computed.getPropertyValue("contain")) ||
+          ["auto", "hidden"].includes(computed.getPropertyValue("content-visibility")) ||
+          computed.getPropertyValue("will-change").split(",").some((value) => properties.includes(value.trim()))) return true;
+        if (ancestor === el) break;
+      }
+      return false;
+    };
     const escapesOverflow = () => [el, ...el.querySelectorAll("*")].some((source) => {
       const positions = [source === el ? "" : getComputedStyle(source).position];
       for (const pseudo of ["::before", "::after"]) {
         const computed = getComputedStyle(source, pseudo);
-        if (computed.content !== "none" && computed.content !== "normal") positions.push(computed.position);
+        if (computed.content !== "none" && computed.content !== "normal") {
+          if (computed.position === "fixed" && !containsFixed(source)) return true;
+          positions.push(computed.position);
+        }
       }
-      if (positions.includes("fixed")) return true;
+      if (positions[0] === "fixed" && !containsFixed(source.parentElement)) return true;
       if (!positions.includes("absolute")) return false;
       for (let ancestor: Element | null = source === el ? el : source.parentElement; ancestor; ancestor = ancestor.parentElement) {
         if (getComputedStyle(ancestor).position !== "static") return false;

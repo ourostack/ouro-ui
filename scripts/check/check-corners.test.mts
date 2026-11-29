@@ -553,6 +553,24 @@ test("squircle-paint detects positioned descendant paint that escapes an overflo
   }
 });
 
+test("squircle-paint finds fixed paint that escapes through a query container", async () => {
+  const browser = await chromium.launch({ headless: true });
+  const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
+  await bindCapture(tab);
+  try {
+    await tab.setContent(`<style>
+      body { margin: 0; background: #f8f8fc; }
+      #surface { position: absolute; left: 40px; top: 40px; width: 178px; height: 120px;
+        border-radius: 18px; corner-shape: squircle; overflow: hidden; background: #def; }
+      #container { container-type: size; width: 100%; height: 100%; }
+      #fill { position: fixed; left: 41px; top: 41px; width: 176px; height: 118px; background: #c43; }
+    </style><div id="surface"><div id="container"><div id="fill"></div></div></div>`);
+    assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /#surface/);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("squircle-paint separates a window bar's clipped corner and wrapped code from square paint", async () => {
   const css = await styles(`
     body { margin: 0; background: #09090b; color: #eee; font: 16px/24px sans-serif; }
@@ -645,6 +663,27 @@ test("squircle-paint keeps a scaled fill clipped at a fractional corner", async 
       assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /#surface/, height);
       await tab.locator("#surface").evaluate((surface) => { surface.style.overflow = "hidden"; });
     }
+  } finally {
+    await browser.close();
+  }
+});
+
+test("squircle-paint keeps a fixed descendant inside a transformed clipping surface", async () => {
+  const browser = await chromium.launch({ headless: true });
+  const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2 });
+  await bindCapture(tab);
+  try {
+    await tab.setContent(`<style>
+      body { margin: 0; background: #f8f8fc; }
+      #surface { position: absolute; left: 16px; top: 80.5px; width: 120px; height: 80px; display: flex;
+        align-items: center; justify-content: center; overflow: hidden; border-radius: 25.2px;
+        corner-shape: squircle; background: rgba(245, 245, 247, .5); }
+      #scaled { display: flex; align-items: safe center; justify-content: center; box-sizing: border-box;
+        width: 360px; height: 240px; padding: 16px; flex: none; scale: .3333; }
+      #content { align-self: flex-start; width: 100%; height: 245px; background: repeating-linear-gradient(45deg, #edb547 0 3px, #394b25 3px 4px); }
+      #hidden { position: fixed; width: 1px; height: 1px; clip-path: inset(50%); }
+    </style><div id="surface"><div id="scaled"><div id="content"></div><input id="hidden"></div></div>`);
+    assert.deepEqual(await tab.evaluate(findSquirclePaint), []);
   } finally {
     await browser.close();
   }

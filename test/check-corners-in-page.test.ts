@@ -204,6 +204,28 @@ it("keeps a scaled fill inside its native clip", async () => {
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
 }, paintTimeout);
 
+it("keeps fixed paint inside its containing block's clipped surface", async () => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const root = render(`<div id="surface" style="position:relative;width:160px;height:120px;background:#def;border-radius:28px;corner-shape:squircle;overflow:hidden">
+    <div id="container" style="width:100%;height:100%"><div style="position:fixed;inset:0;background:#c43"></div></div>
+  </div>`);
+  const container = root.querySelector<HTMLElement>("#container")!;
+  for (const declaration of ["scale:1", "transform:translateX(0)", "filter:opacity(1)", "contain:layout", "content-visibility:auto", "will-change:transform"]) {
+    container.style.cssText = `width:100%;height:100%;${declaration}`;
+    expect(await findSquirclePaint(), declaration).toEqual([]);
+  }
+}, paintTimeout);
+
+it("distinguishes a clipped fixed pseudo-element from an escaping one", async () => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const root = render(`<style>#fixed-surface::after { content:""; position:fixed; inset:0; background:#c43; }</style>
+    <div id="fixed-surface" style="position:relative;width:160px;height:120px;background:#def;border-radius:28px;corner-shape:squircle;overflow:hidden;transform:translateX(0)"></div>`);
+  const surface = root.querySelector<HTMLElement>("#fixed-surface")!;
+  expect(await findSquirclePaint()).toEqual([]);
+  surface.style.transform = "none";
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#fixed-surface");
+}, paintTimeout);
+
 it("keeps an independently zoomed sibling out of a surface's paint", async () => {
   const root = render(`<div style="position:relative;width:160px;height:120px">
     <div class="surface" style="position:absolute;inset:0;background:#eef4fa;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"></div>
@@ -1584,6 +1606,8 @@ it.each([null, "saved"])("measures detached divider paint and restores its marke
     expect(hiddenCaptures).toBeGreaterThan(0);
     expect(surface.getAttribute("data-ouro-paint-divider")).toBe(saved);
     expect(document.adoptedStyleSheets).toEqual(sheets);
+    // The fallback clip otherwise keeps the added fill inside the curve.
+    surface.style.clipPath = "none";
     surface.insertAdjacentHTML("beforeend", '<span style="position:absolute;inset:0;background:#c30"></span>');
     expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.divider-surface.rounded-ouro-xl");
     expect(surface.getAttribute("data-ouro-paint-divider")).toBe(saved);
