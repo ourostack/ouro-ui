@@ -540,7 +540,7 @@ export const Rich: Story = {
 export const RichPictures: Story = {
   render: () => (
     <Surface>
-      <Composer label="Write a message" format="rich" defaultValue="Here is the plan ![a grey plan](data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='90'%3E%3Crect width='160' height='90' fill='%23888'/%3E%3C/svg%3E) as drawn" onSend={() => {}} />
+      <Composer label="Write a message" format="rich" defaultValue="Here is the plan ![a grey plan](data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27160%27%20height=%2790%27%3E%3Crect%20width=%27160%27%20height=%2790%27%20fill=%27%23888%27%2F%3E%3C/svg%3E) as drawn" onSend={() => {}} />
     </Surface>
   ),
   play: async ({ canvasElement }) => {
