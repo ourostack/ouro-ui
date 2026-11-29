@@ -144,10 +144,18 @@ try {
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-reopened.png` });
       await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
       await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
+      await message.focus();
       await page.evaluate(() => window.agentChangeProof.fail());
-      await page.getByText("I couldn't turn on task alerts because the service didn't respond. Try again.").waitFor();
+      await page.getByText("I couldn't turn on task alerts because the service didn't respond.").waitFor();
+      assert.equal(await message.evaluate((element) => document.activeElement === element), true);
+      const retry = page.getByRole("button", { name: "Retry" });
+      await retry.waitFor();
       assert.equal(await page.locator('[data-ouro="agent-change"]').count(), 0);
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-failed.png` });
+      await retry.click();
+      await setting.and(page.locator('[aria-checked="true"]')).waitFor();
+      await pane.getByText("Turned on task alerts").waitFor();
+      await page.waitForFunction(() => document.activeElement?.getAttribute("placeholder") === "Ask your agent");
       await page.goto("http://127.0.0.1:46175/?story=changed", { waitUntil: "networkidle" });
       await page.evaluate(() => { document.documentElement.dir = "rtl"; });
       const direction = await page.getByRole("switch", { name: "Task alerts" }).evaluate((control) => {

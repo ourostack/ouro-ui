@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentChange, type AgentChangeReceipt } from "../../registry/ouro/components/ouro/agent-change/agent-change";
 import { AgentChangeTarget } from "../../registry/ouro/components/ouro/agent-change/agent-change-parts";
+import { Button } from "../../registry/ouro/components/ouro/button/button";
 import { Message } from "../../registry/ouro/components/ouro/message/message";
 import { Switch } from "../../registry/ouro/components/ouro/switch/switch";
 import { TextField } from "../../registry/ouro/components/ouro/text-field/text-field";
@@ -21,14 +22,16 @@ export function Journey() {
   const [failure, setFailure] = useState(false);
   const message = useRef<HTMLInputElement>(null);
 
+  const turnOnAlerts = useCallback(() => {
+    setFailure(false);
+    setOpen(true);
+    setEnabled(true);
+    setChange({ id: "task-alerts-on", summary: "Turned on task alerts", by: "Your agent", targets: ["task-alerts"] });
+  }, []);
+
   useEffect(() => {
     window.agentChangeProof = {
-      turnOnAlerts: () => {
-        setFailure(false);
-        setOpen(true);
-        setEnabled(true);
-        setChange({ id: "task-alerts-on", summary: "Turned on task alerts", by: "Your agent", targets: ["task-alerts"] });
-      },
+      turnOnAlerts,
       fail: () => {
         setOpen(false);
         setChange(null);
@@ -38,14 +41,20 @@ export function Journey() {
     };
     if (new URLSearchParams(location.search).has("auto")) window.agentChangeProof.turnOnAlerts();
     return () => { delete window.agentChangeProof; };
-  }, []);
+  }, [turnOnAlerts]);
 
   return (
     <div className="grid max-w-xl gap-4">
       <Heading level={1}>Conversation</Heading>
       <Message role="user" name="You" avatar={false}>Turn task alerts back on.</Message>
       {failure
-        ? <Message role="assistant" name="Your agent" avatar={false}>I couldn't turn on task alerts because the service didn't respond. Try again.</Message>
+        ? <Message role="assistant" name="Your agent" avatar={false}>
+            I couldn't turn on task alerts because the service didn't respond.{" "}
+            <Button variant="plain" size="inline" onClick={() => {
+              turnOnAlerts();
+              requestAnimationFrame(() => message.current?.focus());
+            }}>Retry</Button>
+          </Message>
         : enabled && !open && <Message role="assistant" name="Your agent" avatar={false}>Task alerts are on.</Message>}
       <TextField ref={message} label="Message" placeholder="Ask your agent" />
       {open && (
