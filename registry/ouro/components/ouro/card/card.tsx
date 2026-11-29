@@ -196,7 +196,7 @@ const linkFocusRing =
   "outline-ring -outline-offset-2 has-[[data-card-link]:focus-visible]:outline-2 has-[[data-card-link]:focus-visible]:outline-solid";
 const riseFocusRing =
   "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] " +
-  "after:outline-ring after:-outline-offset-2 has-[[data-card-link]:focus-visible]:after:outline-2 has-[[data-card-link]:focus-visible]:after:outline-solid";
+  "after:outline-ring after:-outline-offset-2 after:outline-0 after:outline-solid has-[[data-card-link]:focus-visible]:after:outline-2";
 
 // zoomMedia and revealDescription follow the card's hover with a mouse and keyboard focus anywhere in it.
 // Only pictures grow: a control over the media keeps its place above the card's link.
