@@ -156,6 +156,7 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
       ref={ref}
       onFocusCapture={(event) => {
         const visible = event.target.matches(":focus-visible");
+        // Restarting a smooth scroll between receipt actions can stop it at a snap point.
         if (visible && !keyboardFocus.current) keepReceiptTargetVisible(event.currentTarget, queue, token, currentToken, focusVisit);
         else if (!visible && keyboardFocus.current) focusVisit.current += 1;
         keyboardFocus.current = visible;
