@@ -361,6 +361,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     ]);
     for (const animation of animations) {
       if (animation.effect?.getTiming().iterations === Infinity || animation.playState === "finished") continue;
+      if (typeof ScrollTimeline !== "undefined" && animation.timeline instanceof ScrollTimeline) continue;
       try {
         animation.finish();
       } catch (error) {
