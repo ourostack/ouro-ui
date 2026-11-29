@@ -1,0 +1,1 @@
+- Fixed: a theme change no longer waits on a slow view-transition capture; it applies after 400 ms at most.
