@@ -70,7 +70,7 @@ export function Journey() {
               setOpen(false);
               requestAnimationFrame(() => message.current?.focus());
             }}>
-              <div data-testid="settings-scroll" className="overflow-y-auto" style={{ maxHeight: "10rem", paddingInline: "0.75rem", paddingBlockStart: "0.75rem", paddingBlockEnd: "7rem", scrollPaddingBlockStart: "0.75rem", scrollPaddingBlockEnd: "1.5rem", scrollSnapType: "y mandatory" }}>
+              <div data-testid="settings-scroll" className="max-h-40 overflow-y-auto pb-28 md:max-h-none md:pb-3" style={{ paddingInline: "0.75rem", paddingBlockStart: "0.75rem", scrollPaddingBlockStart: "0.75rem", scrollPaddingBlockEnd: "1.5rem", scrollSnapType: "y mandatory" }}>
                 <div className="grid gap-4">
                   <div className="border-b border-border/60 pb-3" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Suggestions" description="Suggest next steps as you work." defaultChecked /></div>
                   <div className="border-b border-border/60 pb-3" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Saved context" description="Remember useful details between tasks." defaultChecked /></div>
