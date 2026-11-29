@@ -89,7 +89,7 @@ export const InAConversation: Story = {
           conversationLabel="Your agent"
           conversation={
             <div style={{ padding: 16, display: "grid", gap: 4, alignContent: "start", overflow: "auto" }}>
-              <h2 style={{ margin: 0, fontSize: "1rem" }}>Dinner for Thursday</h2>
+              <h2 style={{ margin: 0, fontSize: "1rem", fontFamily: "var(--font-heading, inherit)" }}>Dinner for Thursday</h2>
               <ToolCall name="Read file" detail="notes/thursday.md" status="done" duration={0.4} />
               <SubagentThread
                 name="Research helper"
