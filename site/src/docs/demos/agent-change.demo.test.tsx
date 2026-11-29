@@ -99,7 +99,7 @@ it("reports an already-on request and can change the setting back off through th
   await expect.element(setting).not.toBeChecked();
   await expect.element(message).toHaveFocus();
   await expect.poll(() => host!.querySelector('[data-ouro-part="dismiss"]')?.closest(".sticky")?.textContent)
-    .toContain("Task alerts: on to off");
+    .toContain("Task alerts off");
   const receiptText = host.querySelector('[data-ouro-part="dismiss"]')!.closest(".sticky")!.firstElementChild!;
   await expect.element(page.elementLocator(receiptText)).toBeVisible();
   await userEvent.click(page.getByRole("button", { name: "Undo" }));
@@ -235,7 +235,7 @@ it("keeps the request, pane controls, and changed row visible in a short viewpor
   await expect.element(message).toHaveFocus();
 });
 
-it("keeps a wrapped receipt and its neighboring settings whole on a narrow phone", async () => {
+it("keeps the receipt and neighboring settings whole on a narrow phone", async () => {
   size = { width: innerWidth, height: innerHeight };
   await page.viewport(320, 568);
   host = document.createElement("div");
@@ -265,6 +265,9 @@ it("keeps a wrapped receipt and its neighboring settings whole on a narrow phone
   await userEvent.click(page.getByRole("button", { name: "Undo" }));
   await expect.element(setting).not.toBeChecked();
   await expect.poll(clearEdges).toEqual({ receiptVisible: true, clipped: [] });
+  const heading = page.getByRole("heading", { name: "Agent settings" }).element();
+  const lineHeight = Number.parseFloat(getComputedStyle(heading).lineHeight);
+  expect(heading.getBoundingClientRect().height).toBeLessThanOrEqual(lineHeight + 1);
 });
 
 it("keeps the pane open when a person changes the shown setting", async () => {
