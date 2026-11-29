@@ -27,7 +27,7 @@ async function settle(scroller: HTMLElement) {
   }).toBe(true);
 }
 
-async function open() {
+async function open(count = 300) {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
@@ -52,7 +52,7 @@ async function open() {
   };
   const list = (conversation: string) => (
     <MessageList label="Conversation" conversation={conversation} estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
-      {Array.from({ length: 300 }, (_, id) => (
+      {Array.from({ length: count }, (_, id) => (
         <Message key={`${conversation}-${id}`} id={`m${id}`} ref={ref} role="assistant" name="Ouro" style={{ height: 40, boxSizing: "border-box" }}>
           {`Message ${id}`}
         </Message>
@@ -64,6 +64,10 @@ async function open() {
   await settle(scroller);
   return {
     scroller,
+    grow(size: number) {
+      count = size;
+      flushSync(() => root.render(list("one")));
+    },
     moveDuringBandChange(top: number, atEnd = false) {
       target = top;
       clamp = atEnd;
@@ -88,6 +92,18 @@ it("keeps the reader's scroll position when layout moves it during a band change
   expect(scroller.scrollTop).toBe(chosen);
   await settle(scroller);
   expect(Math.abs(scroller.scrollTop - chosen)).toBeLessThanOrEqual(1);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+});
+
+it("keeps the reader's place when a held short list grows into a windowed one", async () => {
+  const { scroller, grow, moveDuringBandChange } = await open(20);
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  grow(300);
+  await settle(scroller);
+  scroller.scrollTop -= 4000;
+  const chosen = scroller.scrollTop;
+  moveDuringBandChange(chosen);
+  expect(scroller.scrollTop).toBe(chosen);
   document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 });
 
