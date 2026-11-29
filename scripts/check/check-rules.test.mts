@@ -137,6 +137,7 @@ describe("Ouro check's server", () => {
     assert.deepEqual(await listPages(folder), ["/", "/b.html", "/docs/", "/docs/deep/x.html"]);
     assert.deepEqual(await listPages(folder, "docs/**"), ["/docs/", "/docs/deep/x.html"]);
     assert.deepEqual(await listPages(folder, "/docs/*"), ["/docs/"]);
+    assert.deepEqual(await listPages(folder, "/b.html,docs/deep/*"), ["/b.html", "/docs/deep/x.html"]);
     assert.ok(globToRegExp("/**/x.html").test("/x.html") && globToRegExp("/**/x.html").test("/docs/deep/x.html"));
     assert.ok(globToRegExp("/?.html").test("/b.html") && !globToRegExp("/?.html").test("/bb.html"));
     assert.ok(globToRegExp("/a+(b).html").test("/a+(b).html") && !globToRegExp("/a.html").test("/aXhtml"));
