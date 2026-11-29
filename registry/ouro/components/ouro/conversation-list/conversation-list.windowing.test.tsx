@@ -112,6 +112,17 @@ function expectBand(pane: HTMLElement, kept: readonly string[]) {
 }
 
 describe("ConversationList windowing", () => {
+  it.each(["comfortable", "compact"] as const)("keeps the themed gap between scrolled windowed %s rows", async (density) => {
+    const view = await render(<ConversationList label="Conversations" items={many(200)} density={density} onSelect={() => {}} />);
+    view.pane.style.setProperty("--ouro-gap-min", "12px");
+    await frames();
+    await scrollPane(view.pane, 3000);
+    await expect.poll(() => {
+      const rows = visibleRows(view.pane);
+      return rows.length < 2 ? null : rows[1]!.top - rows[0]!.bottom;
+    }).toBeCloseTo(12, 1);
+  });
+
   it("forces no layout while a windowed list mounts, and then sets its window from the observer's first callback", async () => {
     const warm = document.createElement("div");
     document.body.append(warm);
@@ -464,8 +475,8 @@ describe("ConversationList windowing", () => {
     host.innerHTML = renderToString(node);
     document.body.append(host);
     mounted.push(host);
-    // As many rows as the first 1000 pixels hold at a comfortable row's 58 pixels, before anything is measured.
-    expect(host.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(18);
+    // As many rows as the first 1000 pixels hold at a comfortable row's 64 pixels, before anything is measured.
+    expect(host.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(16);
     const error = vi.spyOn(console, "error");
     const recoverable = vi.fn();
     await act(async () => {
@@ -959,6 +970,13 @@ describe("ConversationList windowing with sections", () => {
     const long = await render(<ConversationList label="Chats" items={[...few, ...fill]} sections={sections} onSelect={() => {}} />);
     expect(long.list().style.height).not.toBe("");
     expect(gaps(long.pane)).toEqual(gaps(short.pane));
+    for (const pane of [short.pane, long.pane]) {
+      pane.style.setProperty("--ouro-gap-min", "12px");
+      pane.style.setProperty("--spacing", "3px");
+    }
+    await frames();
+    expect(gaps(short.pane)).toEqual([0, 12, 18, 12, 12, 18]);
+    expect(gaps(long.pane)).toEqual(gaps(short.pane));
   });
 
   it("estimates the rows and headers it has not measured from those it has, so the list's height holds as it scrolls", async () => {
@@ -1010,8 +1028,8 @@ describe("ConversationList windowing with sections", () => {
     roots.push(root);
     flushSync(() => root.render(<ConversationList label="Chats" items={many(500)} onSelect={() => {}} />));
     const first = [...pane.querySelectorAll<HTMLElement>('[data-ouro-part="row"]')];
-    // The window's height at a comfortable row's 58 pixels: an upper bound on the list's own height.
-    expect(first).toHaveLength(Math.ceil(innerHeight / 58));
+    // The window's height at a comfortable row's 64 pixels: an upper bound on the list's own height.
+    expect(first).toHaveLength(Math.ceil(innerHeight / 64));
     expect(first.map((row) => row.closest("li")!.getAttribute("aria-posinset"))).toEqual(first.map((_, at) => String(at + 1)));
     expect(new Set(first.map((row) => row.closest("li")!.getAttribute("aria-setsize")))).toEqual(new Set(["500"]));
     // The first frame's rows already fill the pane, so nothing is blank before the first callback sets the window.
@@ -1044,8 +1062,8 @@ describe("ConversationList windowing with sections", () => {
     expect(names).toEqual([]);
     expect(commits).toBe(1);
     const rows = [...pane.querySelectorAll<HTMLElement>('[data-ouro-part="row"]')];
-    expect(rows.length).toBeLessThanOrEqual(Math.ceil(innerHeight / 58) + Math.ceil(320 / 58));
-    expect(rows.length).toBeGreaterThanOrEqual(Math.floor(400 / 58));
+    expect(rows.length).toBeLessThanOrEqual(Math.ceil(innerHeight / 64) + Math.ceil(320 / 64));
+    expect(rows.length).toBeGreaterThanOrEqual(Math.floor(400 / 64));
     expect(rows.map((row) => row.closest("li")!.getAttribute("aria-posinset"))).toEqual(rows.map((_, at) => String(at + 1)));
     expect(new Set(rows.map((row) => row.closest("li")!.getAttribute("aria-setsize")))).toEqual(new Set(["500"]));
   });
@@ -1081,21 +1099,21 @@ describe("ConversationList windowing with sections", () => {
       pane.remove();
       return rows;
     };
-    expect(count({})).toBe(Math.ceil(900 / 58));
-    expect(count({ density: "compact" })).toBe(Math.ceil(900 / 34));
+    expect(count({})).toBe(Math.ceil(900 / 64));
+    expect(count({ density: "compact" })).toBe(Math.ceil(900 / 40));
     expect(count({ estimatedRowHeight: 44 })).toBe(Math.ceil(900 / 44));
     expect(count({ density: "compact", estimatedRowHeight: 50 })).toBe(Math.ceil(900 / 50));
     // A height under one pixel is no estimate: the density's rows are used.
-    expect(count({ estimatedRowHeight: 0 })).toBe(Math.ceil(900 / 58));
-    expect(count({ estimatedRowHeight: 0.5 })).toBe(Math.ceil(900 / 58));
+    expect(count({ estimatedRowHeight: 0 })).toBe(Math.ceil(900 / 64));
+    expect(count({ estimatedRowHeight: 0.5 })).toBe(Math.ceil(900 / 64));
     expect(count({ estimatedRowHeight: 1 })).toBe(200);
   });
   it("renders exactly the rows that start inside the first view on a short list's first commit", () => {
     const count = (density: "comfortable" | "compact") =>
       renderToString(<ConversationList label="Chats" items={many(50)} density={density} onSelect={() => {}} />).split('data-ouro-part="row"').length - 1;
-    // The first frame assumes rows of 58 and 34 pixels, so the first 1000 pixels start 18 and 30 of them.
-    expect(count("comfortable")).toBe(18);
-    expect(count("compact")).toBe(30);
+    // The first frame assumes rows of 64 and 40 pixels, so the first 1000 pixels start 16 and 25 of them.
+    expect(count("comfortable")).toBe(16);
+    expect(count("compact")).toBe(25);
   });
 
   it("mounts only the visible window of a windowed list's sections on the first commit, and re-renders only the two rows a selection switch touches", async () => {

@@ -263,7 +263,14 @@ export function CodeBlock(props: CodeBlockProps): JSX.Element {
         // The hairline sits beside the code, under its transparent top border, so it spans the figure from border to border (#530).
         <span aria-hidden="true" data-slot="rule" className="[[data-ouro-message-content]_&]:hidden pointer-events-none col-span-2 col-start-1 row-start-2 h-px self-start border-0 border-t border-solid border-border" />
       ) : null}
-      <div data-slot="code-clip" className={cn("col-span-2 col-start-1 grid min-h-0 min-w-0 overflow-hidden", bar ? "row-start-2 [[data-ouro-message-content]_&]:row-start-1" : "row-start-1")}>
+      <div
+        data-slot="code-clip"
+        className={cn(
+          "col-span-2 col-start-1 grid min-h-0 min-w-0 overflow-hidden",
+          bar ? "row-start-2 [[data-ouro-message-content]_&]:row-start-1" : "row-start-1",
+          copy && "[[data-ouro-message-content]_&]:pe-[calc(max(var(--ouro-size-6),var(--spacing)*9)_+_var(--spacing)_+_max(var(--ouro-gap-min),4px_+_var(--spacing)*0.5))] [[data-ouro-message-content]_&]:sm:pe-[calc(max(var(--ouro-size-6),var(--spacing)*8)_+_var(--spacing)_+_max(var(--ouro-gap-min),4px_+_var(--spacing)*0.5))]",
+        )}
+      >
         <pre
           ref={scrollable}
           data-ouro-control="code-block"
@@ -271,6 +278,7 @@ export function CodeBlock(props: CodeBlockProps): JSX.Element {
           className={cn(
             "m-0 min-h-0 min-w-0 overflow-auto p-4 font-mono text-sm leading-6 outline-none",
             "[[data-ouro-message-content]_&]:p-3 [[data-ouro-message-content]_&]:text-[length:inherit] [[data-ouro-message-content]_&]:leading-relaxed [[data-ouro-message-content]_&]:rounded-ouro-lg [[data-ouro-message-content]_&]:border-t-0",
+            "[[data-ouro-message-content]_&]:[--ouro-fade-size:var(--ouro-size-2)] [[data-ouro-message-content]_&]:ouro-fade-both",
             bar ? "rounded-b-[calc(var(--radius-ouro-lg)-1px)] border-0 border-t border-solid border-transparent" : "rounded-[calc(var(--radius-ouro-lg)-1px)]",
             wrap ? "whitespace-pre-wrap break-words" : "whitespace-pre",
           )}

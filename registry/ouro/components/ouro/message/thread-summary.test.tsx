@@ -186,7 +186,7 @@ describe("ThreadSummary", () => {
     await expect.element(page.getByRole("button", { name: "Répondre" })).toBeVisible();
   });
 
-  it("lines the Reply label up with the text above it, and puts the count just after the faces", async () => {
+  it("lines the Reply label up with the text above it, and puts the count after the faces", async () => {
     const { summary, rerender } = await render(
       <div style={{ paddingInlineStart: 40 }}>
         <ThreadSummary count={0} onOpen={() => {}} />
@@ -203,15 +203,27 @@ describe("ThreadSummary", () => {
       </div>,
     );
     const faces = summary.querySelector('[role="group"]')!.getBoundingClientRect().right;
-    expect(label().getBoundingClientRect().left - faces).toBeLessThan(8);
+    expect(label().getBoundingClientRect().left - faces).toBeGreaterThanOrEqual(8);
   });
 
-  it("keeps the Reply label tucked over the faces at a compact --spacing", async () => {
+  it("keeps the count's focus ring clear of the faces at both spacing densities and writing directions", async () => {
     const { host, summary } = await render(<ThreadSummary count={2} repliers={repliers.slice(0, 2)} onOpen={() => {}} />);
-    const label = () => summary.querySelector("button")!;
-    expect(getComputedStyle(label()).marginLeft).toBe("-4px");
-    host.style.setProperty("--spacing", "0.2rem");
-    expect(getComputedStyle(label()).marginLeft).toBe("-4px");
+    const button = summary.querySelector("button")!;
+    const faces = summary.querySelector<HTMLElement>('[role="group"]')!;
+    button.focus({ focusVisible: true } as FocusOptions);
+    for (const direction of ["ltr", "rtl"] as const) {
+      host.dir = direction;
+      for (const spacing of ["0.25rem", "0.2rem"]) {
+        host.style.setProperty("--spacing", spacing);
+        const faceBox = faces.getBoundingClientRect();
+        const buttonBox = button.getBoundingClientRect();
+        const gap = direction === "ltr" ? buttonBox.left - faceBox.right : faceBox.left - buttonBox.right;
+        const style = getComputedStyle(button);
+        expect(style.outlineStyle).toBe("solid");
+        const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+        expect(gap - ring).toBeGreaterThanOrEqual(parseFloat(spacing) * parseFloat(getComputedStyle(document.documentElement).fontSize) / 2);
+      }
+    }
   });
 
   it("renders in server HTML and hydrates without a warning", async () => {

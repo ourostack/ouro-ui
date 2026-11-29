@@ -358,7 +358,7 @@ const headerClass =
   "gap-1.5 py-1.5 text-sm data-[drop=into]:bg-[color:var(--ouro-row-selected,color-mix(in_oklab,var(--accent)_94%,var(--foreground)))] data-[drop=into]:text-accent-foreground data-[drop=into]:outline-2 data-[drop=into]:outline-solid";
 // A dragged header or row is lifted off the list, as Reorderable lifts a row.
 const liftedClass = "data-dragging:z-10 data-dragging:rounded-ouro-lg data-dragging:bg-background data-dragging:shadow-(--shadow-lg)";
-const listClass = "m-0 flex list-none flex-col gap-0.5 p-0";
+const listClass = "m-0 flex list-none flex-col gap-(--ouro-gap-min) p-0";
 
 const moves: Readonly<Record<string, (index: number, last: number) => number>> = {
   ArrowDown: (index, last) => Math.min(index + 1, last),
@@ -393,7 +393,7 @@ const keptWindowHeight = () => {
   return keptHeight;
 };
 // A row's height before any is measured, with the gap before it, by density; a header's too, until one is measured.
-const estimates: Readonly<Record<ConversationListDensity, number>> = { comfortable: 58, compact: 34 };
+const estimates: Readonly<Record<ConversationListDensity, number>> = { comfortable: 64, compact: 40 };
 // A header's height on the first frame, at most: headers are shorter than a row, and guessing them as tall would leave the view's bottom unfilled.
 const headerHeight = 32;
 const noHeights: ReadonlyMap<string, number> = new Map();
@@ -549,7 +549,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
         ) : (
           <Avatar name={item.name ?? (item.title as string)} src={item.avatar} members={item.members} alt="" size={density === "compact" ? "xs" : "sm"} />
         )}
-        <span id={contentId} className="flex min-w-0 flex-1 flex-col">
+        <span id={contentId} className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-2">
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
               {shown(item.icon) && (
@@ -873,7 +873,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const flow = windowed && start === 0;
   const slot = (key: string) => {
     const index = indexes.get(key)!;
-    const gap = index > 0 && (kindOf(key) === "section" ? "pt-2.5" : "pt-0.5");
+    const gap = index > 0 && (kindOf(key) === "section" ? "pt-[calc(var(--ouro-gap-min)+var(--spacing)*2)]" : "pt-(--ouro-gap-min)");
     // Stryker disable next-line EqualityOperator: a kept row at index end follows the last flowed row, so flow and its absolute place agree.
     if (flow && index < end) return { className: cn(gap), style: undefined };
     return { className: cn("absolute inset-x-0", gap), style: { top: offsets[index] } };
@@ -1596,7 +1596,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                 {open &&
                   // Stryker disable next-line ConditionalExpression,EqualityOperator: an empty <div> and an empty <ul> differ only for assistive tech, which the accessibility-tree test covers for open sections with rows outside the window
                   (shownRows.length > 0 ? (
-                    <ul id={groupId} aria-label={section.title} className={windowed ? "m-0 list-none p-0" : cn(listClass, "mt-0.5")}>
+                    <ul id={groupId} aria-label={section.title} className={windowed ? "m-0 list-none p-0" : cn(listClass, "mt-(--ouro-gap-min)")}>
                       {shownRows}
                     </ul>
                   ) : (
