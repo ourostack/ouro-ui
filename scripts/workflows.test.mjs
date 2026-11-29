@@ -562,7 +562,7 @@ test("browser-deps.sh installs the cached system packages with dpkg, and otherwi
   writeFileSync(join(bin, "dpkg"), `#!/usr/bin/env bash\nprintf 'dpkg %s\\n' "$*" >> "${log}"\nexit "\${DPKG:-0}"\n`);
   // pnpm fails its first $PNPM_FAILS calls, as an install stopped by timeout does.
   writeFileSync(join(bin, "pnpm"), `#!/usr/bin/env bash\nprintf 'pnpm %s\\n' "$*" >> "${log}"\nn=$(grep -c '^pnpm ' "${log}")\n[ "$n" -gt "\${PNPM_FAILS:-0}" ]\n`);
-  writeFileSync(join(bin, "apt-get"), `#!/usr/bin/env bash\nprintf 'apt-get %s\\n' "$*" >> "${log}"\n`);
+  writeFileSync(join(bin, "apt-get"), `#!/usr/bin/env bash\nprintf 'apt-get %s\\n' "$*" >> "${log}"\nif [ "$1" = update ]; then exit "\${APT_UPDATE:-0}"; fi\nexit "\${APT_REPAIR:-0}"\n`);
   writeFileSync(join(bin, "timeout"), `#!/usr/bin/env bash\nprintf 'timeout %s\\n' "$1" >> "${log}"\nshift\nexec "$@"\n`);
   writeFileSync(join(bin, "pkill"), `#!/usr/bin/env bash\nprintf 'pkill %s\\n' "$*" >> "${log}"\n`);
   writeFileSync(join(bin, "sleep"), `#!/usr/bin/env bash\n`);
@@ -579,13 +579,24 @@ test("browser-deps.sh installs the cached system packages with dpkg, and otherwi
   const hit = run(cached);
   assert.equal(hit.status, 0, hit.stderr);
   assert.match(hit.calls, /^dpkg -i .*libavif16_1\.0\.4_amd64\.deb .*libwoff1_1\.0\.2_amd64\.deb$/m);
-  assert.doesNotMatch(hit.calls, /pnpm/);
+  assert.doesNotMatch(hit.calls, /pnpm|apt-get/);
   // dpkg fails: what it left half done is mended, the cached files go, and Playwright installs them from the network.
   const broken = run(cached, { DPKG: "1" });
   assert.equal(broken.status, 0, broken.stderr);
   assert.match(broken.stdout, /did not install/);
-  assert.match(broken.calls, /^dpkg -i .*\ndpkg --configure -a\napt-get -f install -y\n(?:.*\n)*pnpm exec playwright install-deps chromium webkit$/m);
+  assert.match(broken.calls, /^dpkg -i .*\ndpkg --configure -a\napt-get update\napt-get -f install -y\n(?:.*\n)*pnpm exec playwright install-deps chromium webkit$/m);
+  assert.ok(broken.calls.indexOf('Acquire::Retries "3";') < broken.calls.indexOf("apt-get update"));
   assert.deepEqual(readdirSync(cached).filter((name) => name.endsWith(".deb")), []);
+  for (const failure of ["APT_UPDATE", "APT_REPAIR"]) {
+    const dir = join(scratch, failure);
+    mkdirSync(dir);
+    writeFileSync(join(dir, "libwoff1_1.0.2_amd64.deb"), "");
+    const failed = run(dir, { DPKG: "1", [failure]: "1", RETRY_DELAYS: "0" });
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.stdout, /::error::/);
+    assert.doesNotMatch(failed.calls, /^pnpm/m);
+    if (failure === "APT_UPDATE") assert.doesNotMatch(failed.calls, /^apt-get -f/m);
+  }
   // A miss: apt keeps the .deb files it downloads in the folder, for the cache to save.
   const empty = join(scratch, "empty");
   const miss = run(empty);
@@ -4089,7 +4100,9 @@ test("Docs pin's stale job points a refresh at the open pull request's own tag, 
   const dir = scratchDir("ouro-refresh-tag-");
   const gh = `gh() {
   case "$*" in
-    "pr list"*) if [ -n "$PR_NUMBER" ]; then echo "$PR_NUMBER"; fi ;;
+    "pr list"*)
+      if [ -n "$FAIL_LISTS" ] && [ "$(cat "$FAIL_LISTS")" -gt 0 ]; then echo $(($(cat "$FAIL_LISTS") - 1)) > "$FAIL_LISTS"; echo "HTTP 504" >&2; return 1; fi
+      if [ -n "$PR_NUMBER" ]; then echo "$PR_NUMBER"; fi ;;
     "api repos/o/r/contents/package.json?ref=docs/point-at-release --jq .content") printf '%s' "$CONTENT" ;;
     *) echo "unexpected gh $*" >&2; return 1 ;;
   esac
@@ -4114,6 +4127,16 @@ test("Docs pin's stale job points a refresh at the open pull request's own tag, 
   const refreshed = step(check, { REFRESH: "true", PR_TAG: "v9.9.9" });
   assert.equal(refreshed.status, 0, refreshed.stderr);
   assert.equal(refreshed.outputs.tag, "v9.9.9");
+  // A list GitHub answers with a 504 is tried again, so a stale pin pull request is still found; one that never answers fails the job.
+  const failing = join(dir, "fail-lists.txt");
+  writeFileSync(failing, "2");
+  const retried = step(refresh, { PR_NUMBER: "7", CONTENT: pinned, FAIL_LISTS: failing, LIST_RETRY_SECONDS: "0" });
+  assert.equal(retried.status, 0, retried.stderr);
+  assert.deepEqual(retried.outputs, { refresh: "true", tag: "v9.9.9" });
+  writeFileSync(failing, "9");
+  const gaveUp = step(refresh, { PR_NUMBER: "7", CONTENT: pinned, FAIL_LISTS: failing, LIST_RETRY_SECONDS: "0" });
+  assert.notEqual(gaveUp.status, 0);
+  assert.match(gaveUp.stdout, /::error::Could not list the pin pull request\./);
   // No open pull request: main's ouro.latestRelease is the release, as before.
   const none = step(refresh, { PR_NUMBER: "", CONTENT: pinned });
   assert.deepEqual(none.outputs, { refresh: "false" });
