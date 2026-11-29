@@ -69,7 +69,7 @@ Would give "Book the room" to Ana; the team will see it.
 $ tasks assign t1 Ana --why "Jo asked"
 Gave "Book the room" to Ana.
 Checked: read the task back.
-Receipt: a-t1
+Receipt: a-t1 (seen by the team)
 ```
 
 - `--help` lists the commands under "Only you see these" and "Other people see these"; `help --json` gives the same as data, with the commands' input schemas.
