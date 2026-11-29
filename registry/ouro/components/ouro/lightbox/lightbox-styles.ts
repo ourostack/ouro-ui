@@ -117,6 +117,7 @@ const fullScreenClass =
  */
 const fitClass =
   "-m-4 h-[calc(100%+2rem)] max-h-none w-[calc(100%+2rem)] max-w-none rounded-none bg-transparent ring-0 shadow-none " +
+  "[anchor-scope:--ouro-lightbox-viewport,--ouro-lightbox-picture] " +
   "[--ouro-bg:transparent] [--ouro-bd:transparent] [--ouro-sq-w:0px] " +
   "data-starting-style:[transform:translate(var(--ouro-lightbox-from-x,0px),var(--ouro-lightbox-from-y,0px))_scale(var(--ouro-lightbox-from-scale,0.9))] " +
   "data-ending-style:[transform:translate(var(--ouro-lightbox-from-x,0px),var(--ouro-lightbox-from-y,0px))_scale(var(--ouro-lightbox-from-scale,0.9))]";
@@ -131,7 +132,11 @@ const fitQuietTitleClass =
  * picture rather than at the screen's edge. The gallery's name is kept for screen readers only. The glass is dark in
  * either theme, as a photo viewer's controls are, so its light text and icons read over a picture of any colour. @internal
  */
-const fitHeaderClass = "dark absolute top-0 end-0 z-1 flex items-center gap-2 [&>:first-child]:sr-only [&>*]:[--ouro-glass:black] [&>*]:[--ouro-glass-tint:55%]";
+const fitHeaderClass =
+  "dark absolute z-1 flex items-center gap-2 [position-anchor:--ouro-lightbox-viewport] " +
+  "top-[calc(anchor(--ouro-lightbox-picture_top)+12px)] " +
+  "end-[calc(anchor(end)+(anchor-size(width)-anchor-size(--ouro-lightbox-picture_width))/2+12px)] " +
+  "[&>:first-child]:sr-only [&>*]:[--ouro-glass:black] [&>*]:[--ouro-glass-tint:55%]";
 
 /** With `fit`, "2 of 4" sits between Previous and Next in their glass group. @internal */
 const fitCounterClass = "flex items-center px-1 text-foreground";
@@ -146,7 +151,7 @@ const fitImageClass = "rounded-ouro-2xl";
 const fitCarouselControlsClass = "[&_[data-ouro-carousel-buttons]]:hidden";
 
 /** With `fit`, the picture keeps the same margin above it as below and beside it. @internal */
-const fitStageClass = `pt-3 sm:pt-5 ${fitCarouselControlsClass}`;
+const fitStageClass = `pt-3 sm:pt-5 [&_[data-ouro-carousel-viewport]]:[anchor-name:--ouro-lightbox-viewport] ${fitCarouselControlsClass}`;
 
 /**
  * Around a mosaic: as wide as its column, at most 25rem, and no wider than keeps it 17.5rem tall at
