@@ -174,6 +174,7 @@ const mediaPull = { outline: { md: "-mt-6", sm: "-mt-4" }, plain: { md: "rounded
 // An outlined card's backdrop takes the card's own corner; a plain card has none, so its backdrop rounds itself as plain
 // media does. What is the backdrop's alone is inline style, not a class, so an app whose cards have no backdrop compiles
 // none of it (#2643).
+const backdropCorner = { outline: { md: "rounded-[inherit]", sm: "rounded-[inherit]" }, plain: { md: "rounded-ouro-xl", sm: "rounded-ouro-lg" } } as const;
 const backdropClass = "pointer-events-none absolute -z-1 overflow-clip";
 // An outlined card's picture reaches under its 1px border, to the border box's edge.
 const backdropStyle: CSSProperties = { inset: "-1px" };
@@ -323,11 +324,10 @@ export function Card(props: CardProps): JSX.Element {
   // Stryker disable next-line ConditionalExpression,LogicalOperator: a card with no backdrop or no link draws no tint, so following the pointer there changes nothing anyone sees; the check only spares the renders.
   const tints = Boolean(backdrop) && linked;
   const onLink = (event: PointerEvent<HTMLElement>) => event.target instanceof Element && event.target.closest("[data-card-link]") !== null;
-  const hasMedia = Boolean(media);
-  const zoom = linked && zoomMedia === true && hasMedia;
+  const zoom = linked && zoomMedia === true && Boolean(media);
   const reveal = linked && (revealDescription === true || revealDescription === "rise") && Boolean(description);
   // The rising description needs media to rise over; without it the description fades in place.
-  const rise = reveal && revealDescription === "rise" && hasMedia;
+  const rise = reveal && revealDescription === "rise" && Boolean(media);
   useAppearanceClassNameCheck(
     "Card",
     className,
@@ -395,24 +395,22 @@ export function Card(props: CardProps): JSX.Element {
       )}
     </Heading>
   ) : null;
+  const descriptionText = description && (
+    <Text data-slot="card-description" as="div" size="sm" tone="muted" className={rise ? "min-h-0 overflow-hidden" : undefined}>
+      {description}
+    </Text>
+  );
   // The title, description and action; for a rising description, laid over the media's bottom.
   const titleBlock = (place?: string) =>
     (heading || description || action) && (
       <div data-slot="card-header" className={cn("flex items-start gap-4", stackBelow && headerStacked[stackBelow], titlePad, place)}>
         <div data-slot="card-text" className="flex min-w-0 flex-1 flex-col gap-1">
           {heading}
-          {description &&
-            (reveal ? (
-              <div data-slot="card-reveal" id={descriptionId} data-card-reveal={rise ? "rise" : ""} className={rise ? riseClass : revealClass}>
-                <Text data-slot="card-description" as="div" size="sm" tone="muted" className={rise ? "min-h-0 overflow-hidden" : undefined}>
-                  {description}
-                </Text>
-              </div>
-            ) : (
-              <Text data-slot="card-description" as="div" size="sm" tone="muted">
-                {description}
-              </Text>
-            ))}
+          {reveal ? (
+            <div data-slot="card-reveal" id={descriptionId} data-card-reveal={rise ? "rise" : ""} className={rise ? riseClass : revealClass}>
+              {descriptionText}
+            </div>
+          ) : descriptionText}
         </div>
         {action && <div data-slot="card-action" className="flex shrink-0 items-center gap-2">{action}</div>}
       </div>
@@ -453,7 +451,7 @@ export function Card(props: CardProps): JSX.Element {
         data-slot="card-backdrop"
         data-card-backdrop=""
         data-ouro-avatar-surface=""
-        className={cn(backdropClass, variant === "outline" ? "rounded-[inherit]" : mediaPull.plain[size])}
+        className={cn(backdropClass, backdropCorner[variant][size])}
         style={variant === "plain" ? plainBackdropStyle : backdropStyle}
       >
         {isValidElement<{ style?: CSSProperties }>(backdrop) ? cloneElement(backdrop, { style: { ...backdropPictureStyle, ...backdrop.props.style } }) : backdrop}
