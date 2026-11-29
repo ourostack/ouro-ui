@@ -238,13 +238,13 @@ describe("AgentChange", () => {
     await expect.element(page.getByRole("button", { name: action })).toHaveFocus();
   });
 
-  it("waits for focus-driven scrolling to settle before bringing the setting into view", async () => {
+  it.each(["top", "left", "width", "height"] as const)("waits for a focus-driven change in %s to settle before bringing the setting into view", async (dimension) => {
     const view = await render(<Pane change={receipt} onUndo={() => {}} />);
     await act(() => observers[0]!.reveal());
     await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
     const target = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!.parentElement!;
-    let top = 100;
-    vi.spyOn(target, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, top, 100, 40));
+    const bounds = { top: 100, left: 0, width: 100, height: 40 };
+    vi.spyOn(target, "getBoundingClientRect").mockImplementation(() => new DOMRect(bounds.left, bounds.top, bounds.width, bounds.height));
     const beforeReceipt = document.createElement("button");
     view.host.prepend(beforeReceipt);
     await act(() => beforeReceipt.focus());
@@ -259,12 +259,47 @@ describe("AgentChange", () => {
     await expect.element(page.getByRole("button", { name: "Undo" })).toHaveFocus();
     callbacks[0]!(performance.now());
     expect(scroll).not.toHaveBeenCalled();
-    top = 90;
+    bounds[dimension] += 10;
     callbacks[1]!(performance.now());
     callbacks[2]!(performance.now());
     expect(scroll).not.toHaveBeenCalled();
     callbacks[3]!(performance.now());
     expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for the replacement target to settle if the earlier one becomes hidden during focus scrolling", async () => {
+    const view = await render(
+      <AgentChange change={{ ...receipt, targets: ["one", "two"] }} onDismiss={() => {}} showingLabel="Showing changes">
+        <AgentChangeTarget name="one" before={false} after={true}>{(value) => <span data-testid="one">{String(value)}</span>}</AgentChangeTarget>
+        <AgentChangeTarget name="two" before={false} after={true}>{(value) => <span data-testid="two">{String(value)}</span>}</AgentChangeTarget>
+      </AgentChange>,
+    );
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => observers[1]!.target).toBeDefined();
+    await act(() => observers[1]!.reveal());
+    await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const first = view.host.querySelector<HTMLElement>('[data-testid="one"]')!.parentElement!.parentElement!;
+    const second = view.host.querySelector<HTMLElement>('[data-testid="two"]')!.parentElement!.parentElement!;
+    vi.spyOn(first, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 40));
+    vi.spyOn(second, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 40));
+    const beforeReceipt = document.createElement("button");
+    view.host.prepend(beforeReceipt);
+    await act(() => beforeReceipt.focus());
+    const callbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callbacks.push(callback);
+      return callbacks.length;
+    });
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    await pressTab();
+    callbacks[0]!(performance.now());
+    second.style.display = "none";
+    callbacks[1]!(performance.now());
+    callbacks[2]!(performance.now());
+    expect(scroll).not.toHaveBeenCalled();
+    callbacks[3]!(performance.now());
+    expect(scroll.mock.contexts).toEqual([first]);
   });
 
   it("reschedules a pending scroll when keyboard focus moves to another receipt action", async () => {
