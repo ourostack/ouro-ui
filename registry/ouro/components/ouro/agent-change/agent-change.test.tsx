@@ -314,6 +314,7 @@ describe("AgentChange", () => {
     try {
       await act(() => observers[0]!.reveal());
       await expect.poll(() => fade).toBeDefined();
+      expect(getComputedStyle(highlight).outlineColor).toBe("rgba(0, 0, 0, 0)");
       const duration = parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-press"));
       fade!.currentTime = duration / 2;
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -2463,7 +2464,7 @@ describe("AgentChange", () => {
     const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
     expect(control.getAttribute("aria-checked")).toBe("true");
     const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
-    expect(getComputedStyle(highlight).transitionProperty).toBe("background-color, outline-color, opacity");
+    expect(getComputedStyle(highlight).transitionProperty).toBe("background-color, opacity");
     await act(() => observers[0]!.reveal());
     await expect.poll(() => getComputedStyle(highlight).opacity).toBe("0");
     expect(getComputedStyle(highlight).transform).toBe("none");
@@ -2516,10 +2517,9 @@ describe("AgentChange", () => {
       const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
       const style = getComputedStyle(highlight);
       void style.backgroundColor;
-      void style.outlineColor;
       const duration = parseDuration(getComputedStyle(document.documentElement).getPropertyValue(reduced ? "--ouro-duration-fast" : "--ouro-duration-slow"));
       highlight.setAttribute("data-highlighted", "");
-      await expectMotion(highlight, { stem: "agent-change", state: "data-highlighted", properties: { "background-color": duration, "outline-color": duration }, reduced });
+      await expectMotion(highlight, { stem: "agent-change", state: "data-highlighted", properties: { "background-color": duration }, reduced });
     }
   });
 
