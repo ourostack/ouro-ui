@@ -220,6 +220,10 @@ it("keeps the streaming story's growing reply from creating a stray page scroll"
     }
     expect(host.querySelector('[data-ouro="markdown"][aria-busy="true"]')).toBeNull();
     expect(shortScrolls).toEqual([]);
+    const reply = host.querySelector<HTMLElement>('[role="region"][aria-label="Streaming reply"]')!;
+    expect(reply.scrollHeight).toBeGreaterThan(reply.clientHeight);
+    reply.scrollTop = reply.scrollHeight;
+    expect(reply.scrollTop).toBeGreaterThan(0);
   } finally {
     vi.useRealTimers();
     removeTheme();
