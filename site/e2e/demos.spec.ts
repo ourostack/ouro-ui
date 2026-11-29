@@ -31,7 +31,11 @@ test.describe("on a phone", () => {
         const rect = row.getBoundingClientRect();
         const visible = Math.min(rect.bottom, bottom) - Math.max(rect.top, top);
         if (visible <= 1 || (rect.top >= top + 4 && rect.bottom <= bottom - 4)) return [];
-        return [row.textContent?.trim() ?? "unnamed"];
+        return [{
+          row: row.textContent?.trim() ?? "unnamed",
+          topInset: Math.round(rect.top - top),
+          bottomInset: Math.round(bottom - rect.bottom),
+        }];
       });
     })).toEqual([]);
   });
