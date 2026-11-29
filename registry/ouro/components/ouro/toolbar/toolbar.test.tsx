@@ -433,6 +433,22 @@ describe("Toolbar overflow", () => {
     expect(document.activeElement).not.toBe(slot().querySelector("button"));
   });
 
+  it("reserves the end slot and the gap before it: one pixel short of the whole row brings More", async () => {
+    const view = await render(<Toolbar label="Call" size="sm" items={formatting} end={<button type="button">Leave</button>} />, 900);
+    const style = getComputedStyle(view.toolbar);
+    const gap = parseFloat(style.columnGap);
+    const children = [...view.toolbar.children].map((child) => child.getBoundingClientRect().width);
+    const padding = parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd);
+    const around = view.host.offsetWidth - view.toolbar.clientWidth;
+    const whole = children.reduce((sum, width) => sum + width, 0) + gap * (children.length - 1) + padding + around;
+    view.host.style.width = `${Math.ceil(whole)}px`;
+    await frames();
+    expect(view.host.querySelector("[data-ouro-toolbar-more]")).toBeNull();
+    view.host.style.width = `${Math.floor(whole) - 2}px`;
+    await frames();
+    expect(view.host.querySelector("[data-ouro-toolbar-more]")).not.toBeNull();
+  });
+
   it("fits a row that narrows, widens and narrows again exactly as one drawn at that width from the start", async () => {
     const row = (view: { host: HTMLElement }) => ({
       shown: view.host.querySelectorAll("[data-ouro-toolbar-entry]").length,
