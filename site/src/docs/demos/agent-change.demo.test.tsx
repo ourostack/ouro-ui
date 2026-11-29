@@ -100,11 +100,13 @@ it("finishes an agent-opened review on Dismiss without undoing the setting", asy
 
 it("shows a dismissed setting again without changing it", async () => {
   size = { width: innerWidth, height: innerHeight };
-  await page.viewport(390, 844);
+  await page.viewport(390, 500);
   host = document.createElement("div");
+  host.style.margin = "150vh 0";
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root!.render(<AgentChangeDemo />));
+  window.scrollTo({ top: host.getBoundingClientRect().top + window.scrollY, behavior: "instant" });
 
   const message = await sendRequest();
   await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
@@ -124,9 +126,10 @@ it("shows a dismissed setting again without changing it", async () => {
     return {
       requested: scroll.mock.contexts.includes(setting.element().closest('[data-ouro="agent-change"]')!),
       scrolled: scroller.scrollTop > 0,
-      visible: row.top >= viewport.top && row.bottom <= viewport.bottom,
+      visible: row.top >= viewport.top && row.bottom <= viewport.bottom && row.top >= 0 && row.bottom <= innerHeight,
+      composerVisible: message.element().getBoundingClientRect().top >= 0 && message.element().getBoundingClientRect().bottom <= innerHeight,
     };
-  }).toEqual({ requested: true, scrolled: true, visible: true });
+  }).toEqual({ requested: true, scrolled: true, visible: true, composerVisible: true });
 });
 
 it("reports an already-on request and can change the setting back off through the same composer", async () => {
