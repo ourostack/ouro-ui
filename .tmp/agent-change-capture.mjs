@@ -170,6 +170,7 @@ try {
       await page.evaluate(() => window.agentChangeProof.reopen());
       await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
       assert.equal(await page.locator('[data-ouro-part="dismiss"]').count(), 0);
+      await setting.scrollIntoViewIfNeeded();
       await settle(pane);
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-reopened.png` });
       await visitFixture(page, "journey", theme);

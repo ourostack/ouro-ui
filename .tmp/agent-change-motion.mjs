@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import { chromium } from "playwright";
+import sharp from "sharp";
+
+const out = ".tmp/agent-change-proof";
+await mkdir(out, { recursive: true });
+const browser = await chromium.launch({ headless: true });
+const context = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+  deviceScaleFactor: 2,
+});
+
+try {
+  const page = await context.newPage();
+  await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
+  await page.evaluate(() => document.fonts.ready);
+  await page.getByRole("textbox", { name: "Message" }).focus();
+  await page.evaluate(() => {
+    const watch = () => {
+      const control = [...document.querySelectorAll('[role="switch"]')].find((item) => {
+        const label = document.getElementById(item.getAttribute("aria-labelledby") ?? "");
+        return label?.textContent?.trim() === "Task alerts";
+      });
+      const thumb = control?.querySelector("[data-ouro-switch-thumb]");
+      const slide = thumb?.getAnimations().find((animation) => animation.transitionProperty === "translate");
+      if (control?.getAttribute("aria-checked") === "true" && slide) {
+        const track = control.getAnimations().filter((animation) => animation instanceof CSSTransition);
+        window.__agentChangeMotion = [slide, ...track];
+        for (const animation of window.__agentChangeMotion) {
+          animation.pause();
+          animation.currentTime = 0;
+        }
+        return;
+      }
+      requestAnimationFrame(watch);
+    };
+    requestAnimationFrame(watch);
+    window.agentChangeProof.turnOnAlerts();
+  });
+  await page.waitForFunction(() => window.__agentChangeMotion !== undefined);
+  const duration = await page.evaluate(() => window.__agentChangeMotion[0].effect.getComputedTiming().duration);
+  assert.equal(typeof duration, "number");
+  assert.ok(duration > 0);
+
+  const setting = page.getByRole("switch", { name: "Task alerts" });
+  const row = setting.locator('xpath=ancestor::*[@data-ouro="switch"][1]');
+  const frames = [];
+  for (const fraction of [0, 0.25, 0.5, 0.75, 0.95, 1]) {
+    const time = Math.round(duration * fraction);
+    await page.evaluate((sample) => {
+      for (const animation of window.__agentChangeMotion) {
+        if (sample.finished) animation.finish();
+        else animation.currentTime = sample.time;
+      }
+    }, { time, finished: fraction === 1 });
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const offset = await setting.locator("[data-ouro-switch-thumb]").evaluate((thumb) => parseFloat(getComputedStyle(thumb).translate));
+    const image = await row.screenshot({ animations: "allow" });
+    frames.push({ time, offset, image });
+  }
+  assert.ok(frames[0].offset < frames[1].offset && frames[1].offset < frames[2].offset && frames[2].offset < frames[3].offset, JSON.stringify(frames.map(({ time, offset }) => ({ time, offset }))));
+  assert.ok(frames.at(-1).offset >= 15.9);
+  assert.equal(await page.getByRole("textbox", { name: "Message" }).evaluate((element) => document.activeElement === element), true);
+
+  const size = await sharp(frames[0].image).metadata();
+  assert.ok(size.width && size.height);
+  const width = size.width + 32;
+  const rowHeight = size.height + 52;
+  const layers = frames.flatMap(({ time, image }, index) => {
+    const label = Buffer.from(`<svg width="${width}" height="44" xmlns="http://www.w3.org/2000/svg"><text x="16" y="31" font-family="sans-serif" font-size="26" fill="#222">${time} ms</text></svg>`);
+    return [
+      { input: label, left: 0, top: index * rowHeight },
+      { input: image, left: 16, top: index * rowHeight + 44 },
+    ];
+  });
+  await sharp({ create: { width, height: rowHeight * frames.length, channels: 4, background: "#ffffff" } })
+    .composite(layers)
+    .png()
+    .toFile(`${out}/journey-motion-sampled.png`);
+  await writeFile(`${out}/journey-motion-sampled.json`, `${JSON.stringify({
+    method: "Paused and sought the browser's real CSS transitions; each row is a rendered screenshot, not a natural-time recording.",
+    duration,
+    frames: frames.map(({ time, offset }) => ({ time, offset })),
+  }, null, 2)}\n`);
+} finally {
+  await context.close();
+  await browser.close();
+}
