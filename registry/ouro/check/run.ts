@@ -1034,7 +1034,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       restore,
       inspect: async (control, state, context, relative) => {
         await frame();
-        const changes = await page.evaluate(stateChanges, { finish: control.ref, relative, fast: await shadow.safe() });
+        const changes = await page.evaluate(stateChanges, { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover" });
         const current: PageIssue[] = [];
         if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
         if (changes.layout || (changes.paint && !changes.focusStackOnly)) {

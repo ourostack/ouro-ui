@@ -123,7 +123,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       restore,
       settle: async () => { await act(nextFrame); },
       inspect: async (control, state, context, relative, fast) => {
-        const changes = stateChanges({ finish: control.ref, relative, fast: Boolean(fast) });
+        const changes = stateChanges({ finish: control.ref, relative, fast: Boolean(fast), hover: state === "hover" });
         const current: PageIssue[] = [];
         if (changes.layout || (changes.paint && !changes.focusStackOnly)) {
           current.push(

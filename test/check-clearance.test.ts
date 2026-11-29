@@ -969,6 +969,74 @@ describe("Ouro check clearance", () => {
     page.remove();
   });
 
+  it("reuses a checked hover only when another target draws the identical state", async () => {
+    const page = render(`
+      <style>#cache-reveal { opacity:0 } #cache-row:hover #cache-reveal { opacity:1 }</style>
+      <div id="cache-row" style="display:flex">
+        <div id="cache-first" style="width:40px;height:40px"></div>
+        <div id="cache-second" style="width:40px;height:40px"></div>
+        <div id="cache-reveal" style="width:40px;height:40px;background:gray">Action</div>
+      </div>`);
+    const targets = markStateTargets();
+    const first = targets.find(({ element }) => element.includes("#cache-first"))!;
+    const second = targets.find(({ element }) => element.includes("#cache-second"))!;
+    await commands.prepareStoryPointer();
+    await commands.parkStoryPointer();
+    rememberState();
+    stateChanges({ capture: true, fast: true });
+    try {
+      rememberState();
+      await commands.moveStoryPointer(statePoint(first.ref)!);
+      expect(stateChanges({ finish: first.ref, fast: true, hover: true })).toMatchObject({ paint: true, revealed: true });
+      restoreState();
+      rememberState();
+      await commands.moveStoryPointer(statePoint(second.ref)!);
+      expect(stateChanges({ finish: second.ref, fast: true, hover: true })).toMatchObject({ equivalent: true, revealed: true });
+      restoreState();
+      page.querySelector("#cache-reveal")!.textContent = "Changed";
+      rememberState();
+      await commands.moveStoryPointer(statePoint(first.ref)!);
+      expect(stateChanges({ finish: first.ref, fast: true, hover: true }).equivalent).not.toBe(true);
+      restoreState();
+    } finally {
+      await commands.parkStoryPointer();
+      restoreState();
+    }
+  });
+
+  it("rechecks hover selectors for elements mounted after the initial snapshot", async () => {
+    const page = render(`
+      <style>#mount-first:hover ~ #mount-reveal strong { color:red }</style>
+      <div style="display:flex">
+        <div id="mount-first" style="width:40px;height:40px"></div>
+        <div id="mount-second" style="width:40px;height:40px"></div>
+        <div id="mount-reveal" style="width:60px;height:40px"></div>
+      </div>`);
+    const targets = markStateTargets();
+    const first = targets.find(({ element }) => element.includes("#mount-first"))!;
+    const second = targets.find(({ element }) => element.includes("#mount-second"))!;
+    await commands.prepareStoryPointer();
+    await commands.parkStoryPointer();
+    rememberState();
+    stateChanges({ capture: true, fast: true });
+    try {
+      rememberState();
+      await commands.moveStoryPointer(statePoint(first.ref)!);
+      page.querySelector("#mount-reveal")!.innerHTML = "<strong>New</strong>";
+      expect(stateChanges({ finish: first.ref, fast: true, hover: true }).added).toBe(true);
+      restoreState();
+      rememberState();
+      await commands.moveStoryPointer(statePoint(second.ref)!);
+      const changed = stateChanges({ finish: second.ref, fast: true, hover: true });
+      expect(changed.equivalent).not.toBe(true);
+      expect(changed.paint).toBe(true);
+      restoreState();
+    } finally {
+      await commands.parkStoryPointer();
+      restoreState();
+    }
+  });
+
   it("rechecks a hover handler that changes a form value without changing the DOM", async () => {
     const page = render('<div id="value-row" style="width:160px;height:40px">Row</div><input value="before">');
     const row = page.querySelector<HTMLElement>("#value-row")!;

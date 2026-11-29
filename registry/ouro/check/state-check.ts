@@ -20,6 +20,7 @@ interface StateChanges {
   layout: boolean;
   paint: boolean;
   ring: boolean;
+  equivalent?: boolean;
   focusOutlineOnly?: boolean;
   focusStackOnly?: boolean;
   reach: boolean;
@@ -180,9 +181,10 @@ interface FastState {
   selection: { anchor: Node | null; anchorOffset: number; focus: Node | null; focusOffset: number } | null;
   location: string;
   fonts: FontFaceSetLoadStatus;
+  hover?: { state: FastState; sheets: string; revealed: boolean } | undefined;
 }
 
-function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; finish?: string; relative?: boolean | undefined }): StateChanges {
+function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
   const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline };
   if (typeof request !== "boolean" && request.finish) {
     const el = document.querySelector(`[data-ouro-check-ref~="${request.finish}"]`);
@@ -370,6 +372,34 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
       location: location.href, fonts: document.fonts.status,
     };
   };
+  let hoverLook: FastState | undefined;
+  if (!capture && typeof request !== "boolean" && request.hover && saved.__ouroCheckFast) {
+    const previous = saved.__ouroCheckFast.hover;
+    if (request.fast && previous && previous.sheets === stylesheetLook) {
+      const now = quickState(previous.state);
+      if (now && now.nodes.length === previous.state.nodes.length &&
+        now.nodes.every((node, index) => node.element === previous.state.nodes[index]!.element && node.value === previous.state.nodes[index]!.value)) {
+        hoverLook = now;
+        const same = now.active === previous.state.active &&
+          now.media.every(({ matches }, index) => matches === previous.state.media[index]!.matches) &&
+          now.location === previous.state.location && now.fonts === previous.state.fonts &&
+          now.selection?.anchor === previous.state.selection?.anchor && now.selection?.anchorOffset === previous.state.selection?.anchorOffset &&
+          now.selection?.focus === previous.state.selection?.focus && now.selection?.focusOffset === previous.state.selection?.focusOffset &&
+          now.selectors.every(({ matches }, index) => {
+            const before = previous.state.selectors[index]!.matches;
+            return matches.length === before.length && matches.every((element, position) => element === before[position]);
+          });
+        if (same) {
+          delete saved.__ouroCheckLooks;
+          delete saved.__ouroCheckAnimations;
+          delete saved.__ouroCheckSheets;
+          delete saved.__ouroCheckFast;
+          return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: previous.revealed, attributes: false, stylesheets: false, equivalent: true };
+        }
+      }
+    }
+    if (!request.fast) saved.__ouroCheckFast.hover = undefined;
+  }
   let affected: Set<Element> | undefined;
   if (!capture && typeof request !== "boolean" && request.fast && saved.__ouroCheckFast && saved.__ouroCheckLooks && saved.__ouroCheckSheets === stylesheetLook) {
     const before = saved.__ouroCheckFast;
@@ -559,6 +589,11 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
     }
     changed.focusStackOnly = safe && !own.some((a) => other.some((b) =>
       a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top));
+  }
+  if (typeof request !== "boolean" && request.hover && request.fast && saved.__ouroCheckFast &&
+    !document.querySelector("canvas, video")) {
+    const state = hoverLook ?? quickState();
+    saved.__ouroCheckFast.hover = state ? { state, sheets: stylesheetLook, revealed: changed.revealed } : undefined;
   }
   delete saved.__ouroCheckLooks;
   delete saved.__ouroCheckAnimations;
