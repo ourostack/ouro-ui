@@ -2281,7 +2281,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (placed === null) pinned.current = Math.abs(end - scroller.scrollTop) <= AT_BOTTOM || (pinned.current && farthest() < end - AT_BOTTOM);
       // A scroll of the list's height or more since the anchors were taken that ended at the top set its own place: nothing is above it to hold. Elsewhere, the held anchors move with what changed above the view, and the correction reads that.
       // Stryker disable next-line EqualityOperator: a scroll of exactly the list's height leaves the held message at the view's edge either way.
-      const near = scroller.scrollTop > 0 || Math.abs(scroller.scrollTop - taken) < scroller.clientHeight;
+      const near = scroller.scrollTop > 0 || taken < scroller.clientHeight;
       // Where an app turned the browser's own anchoring back on, the browser corrects.
       // Stryker disable next-line ConditionalExpression,StringLiteral: Chrome gives up its own anchoring once the list scrolls in that frame, so whether a second correction lands depends on timing a test cannot hold.
       const native = getComputedStyle(scroller).overflowAnchor === "auto";
