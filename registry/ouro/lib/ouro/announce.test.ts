@@ -85,6 +85,16 @@ describe("announce", () => {
     expect([...regions()].map((item) => item.textContent)).toEqual(["Loaded"]);
   });
 
+  it("cancels an independent message and removes its region before it is written", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const written = vi.fn();
+    const cancel = announce("Setting changed", { independent: true, onWrite: written });
+    cancel!();
+    vi.advanceTimersByTime(100);
+    expect(regions()).toHaveLength(0);
+    expect(written).not.toHaveBeenCalled();
+  });
+
   it("can cancel a pending message without cancelling a later caller's message", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const cancel = announce("Obsolete", { delayMs: 1500 });
