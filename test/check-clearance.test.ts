@@ -713,6 +713,20 @@ describe("Ouro check clearance", () => {
     expect(stateChanges(false).attributes).toBe(true);
   });
 
+  it("rechecks an app variable when its scoped definition becomes applicable", () => {
+    const page = render(`
+      <style>.radius-scope[data-active] { --custom-corner:37px } #scoped-tile { border-radius:var(--custom-corner) }</style>
+      <div class="radius-scope"><div id="scoped-tile" style="width:80px;height:40px"></div></div>`);
+    const scope = page.querySelector(".radius-scope")!;
+    expect(findOffThemeIssues({ maxIssues: 100000 }).filter(({ element }) => element.includes("#scoped-tile"))).toEqual([]);
+    stateChanges(true);
+    scope.setAttribute("data-active", "");
+    expect(stateChanges(false).attributes).toBe(true);
+    expect(findOffThemeIssues({ maxIssues: 100000 })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: "off-theme", element: expect.stringMatching(/#scoped-tile/) }),
+    ]));
+  });
+
   it("distinguishes a focus ring and roving tab stop from a layout change", () => {
     const page = render(`
       <style>#roving-button { outline:none } #roving-button:focus-visible { outline:2px solid blue; outline-offset:2px }</style>

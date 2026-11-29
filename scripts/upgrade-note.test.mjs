@@ -45,6 +45,17 @@ test("the README section is the note, between its markers, with the newest relea
   assert.equal(section[1], fillPlaceholder(noteBody(note), latestRelease()));
 });
 
+test("the nested-corner upgrade gives every declaration of the current utility", () => {
+  const utility = read("registry/ouro/theme/ouro-base.css").match(/@utility rounded-ouro-inner \{([^}]*)\}/);
+  assert.ok(utility);
+  const instruction = note.split("\n").find((line) => line.startsWith("- **After") && line.includes("(nested corners)"));
+  const declarations = [...utility[1].matchAll(/^\s*([^;]+);$/gm)];
+  assert.ok(instruction && declarations.length);
+  for (const [, declaration] of declarations) {
+    assert.ok(instruction.includes(`\`${declaration.trim()}\``), `the upgrade note lacks ${declaration.trim()}`);
+  }
+});
+
 test("the site's Updating page renders the note itself", async () => {
   const docs = read("site/src/pages/docs.tsx");
   assert.match(read("site/src/release.ts"), /import upgradingNote from "\.\.\/\.\.\/UPGRADING\.md\?raw";/);
