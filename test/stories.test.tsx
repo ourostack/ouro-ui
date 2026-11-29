@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commands, page } from "vitest/browser";
 import { menuItemClass, menuSheetPopupClass, menuSheetPositionerClass } from "@/registry/ouro/components/ouro/menu/menu-styles";
@@ -259,6 +259,25 @@ it("checks a time mounted by a row's React hover handler", async () => {
   const found = await checkStory(Row);
   expect(found).toEqual(expect.arrayContaining([
     expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of div#react-row/), element: expect.stringMatching(/react-time/) }),
+  ]));
+}, storyScanTimeout);
+
+it.each(["microtask", "transition"] as const)("checks a time mounted by a %s React hover update", async (kind) => {
+  function Row() {
+    const [hovered, setHovered] = useState(false);
+    const reveal = () => {
+      if (kind === "microtask") queueMicrotask(() => setHovered(true));
+      else startTransition(() => setHovered(true));
+    };
+    return (
+      <div id="scheduled-row" style={{ width: 120, height: 40 }} onMouseEnter={reveal} onMouseLeave={() => setHovered(false)}>
+        {hovered && <span id="scheduled-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>}
+      </div>
+    );
+  }
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of div#scheduled-row/), element: expect.stringMatching(/scheduled-time/) }),
   ]));
 }, storyScanTimeout);
 

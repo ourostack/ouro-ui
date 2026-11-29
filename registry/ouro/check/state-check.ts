@@ -195,6 +195,7 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
     const nodes = [document.documentElement, document.body, ...document.body.querySelectorAll("*")].map((element) => quickNode(element, boxes));
     const media: { query: string; matches: boolean }[] = [];
     const queries: string[] = [];
+    let withoutHover: ((selector: string) => string | null) | undefined;
     if (baseline) {
       queries.push(...baseline.selectors.map(({ query }) => query));
       media.push(...baseline.media.map(({ query }) => ({ query, matches: matchMedia(query).matches })));
@@ -216,6 +217,32 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
           }
         }
         return false;
+      };
+      withoutHover = (selector: string): string | null => {
+        let bracket = 0, depth = 0, quote = "", escaped = false, start = 0;
+        const parts: string[] = [];
+        for (let i = 0; i < selector.length; i++) {
+          const char = selector[i]!;
+          if (escaped) { escaped = false; continue; }
+          if (char === "\\") { escaped = true; continue; }
+          if (quote) { if (char === quote) quote = ""; continue; }
+          if (char === '"' || char === "'") { quote = char; continue; }
+          if (char === "[") bracket++;
+          else if (char === "]") bracket--;
+          else if (!bracket && char === "(") depth++;
+          else if (!bracket && char === ")") depth--;
+          else if (!bracket && char === ":" && selector[i - 1] !== ":" && selector[i + 1] !== ":") {
+            const name = /^[\w-]+/.exec(selector.slice(i + 1))?.[0]?.toLowerCase();
+            if (!name) return null;
+            if (name === "hover") {
+              if (depth) return null;
+              parts.push(selector.slice(start, i));
+              i += name.length;
+              start = i + 1;
+            } else if (!structural.has(name)) return null;
+          }
+        }
+        return parts.length ? parts.join("") + selector.slice(start) : null;
       };
       const split = (selector: string) => {
         const parts: string[] = [];
@@ -269,8 +296,18 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
       queries.push(":is(a, area, button, input, select, option, optgroup, textarea, summary, progress, meter):hover");
     }
     const selectors: FastState["selectors"] = [];
-    for (const query of queries) {
+    for (const query of new Set(queries)) {
       try {
+        if (withoutHover) {
+          const possible = withoutHover(query);
+          if (possible) {
+            try {
+              if (!document.querySelector(possible)) continue;
+            } catch (error) {
+              if (!(error instanceof DOMException) || error.name !== "SyntaxError") throw error;
+            }
+          }
+        }
         selectors.push({ query, matches: [...document.querySelectorAll(query)] });
       } catch (error) {
         if (error instanceof DOMException && error.name === "SyntaxError") return undefined;

@@ -590,6 +590,36 @@ describe("Ouro check clearance", () => {
     }
   });
 
+  it("rechecks a hover that mounts a previously absent selector subject", async () => {
+    const page = render(`
+      <style>#new-hover-scope:hover + #new-hover-target { color:red }</style>
+      <div id="mount-hover-row" style="width:80px;height:40px">Row</div>
+      <span id="new-hover-target">Target</span>`);
+    const row = page.querySelector("#mount-hover-row")!;
+    row.addEventListener("mouseenter", () => {
+      row.insertAdjacentHTML("afterend", '<div id="new-hover-scope"></div>');
+    });
+    const target = markStateTargets().find(({ element }) => element.includes("#mount-hover-row"))!;
+    expect((await changesOnHover(target.ref, true)).added).toBe(true);
+  });
+
+  it("rechecks a hover selected inside a functional pseudo-class", async () => {
+    render(`
+      <style>#functional-row:not(:hover) + #functional-target { color:red }</style>
+      <div id="functional-row" style="width:80px;height:40px">Row</div>
+      <span id="functional-target">Target</span>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#functional-row"))!;
+    expect((await changesOnHover(target.ref, true)).paint).toBe(true);
+  });
+
+  it("rechecks a hover whose selector starts with a universal hovered parent", async () => {
+    render(`
+      <style>:hover > #universal-hover-target { color:red }</style>
+      <div id="universal-hover-row" style="width:80px;height:40px"><span id="universal-hover-target">Target</span></div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#universal-hover-row"))!;
+    expect((await changesOnHover(target.ref, true)).paint).toBe(true);
+  });
+
   it("rechecks inherited tokens when a hover changes an ancestor through :has", async () => {
     render(`
       <style>#fast-container:has(#fast-child:hover) { --spacing:8px }</style>
