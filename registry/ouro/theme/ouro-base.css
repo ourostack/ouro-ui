@@ -494,14 +494,16 @@
 }
 
 @utility ouro-fade-scroll {
-  /* fade-ok: fades a scrolling row of links, not a picture; gradient-ok: the masks show which edges are cut off. */
   &[data-before], &:dir(rtl)[data-more] {
+    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
     mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent);
   }
   &[data-more], &:dir(rtl)[data-before] {
+    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
     mask-image: linear-gradient(to right, #000 calc(100% - 3rem), transparent);
   }
   &[data-before][data-more] {
+    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows both cut-off edges. */
     mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
   }
 }
