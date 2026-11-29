@@ -3855,6 +3855,34 @@ i</span>
     }
   });
 
+  it("uses the fast comparison for a stable paused pseudo-element animation but catches changed progress", () => {
+    const page = render(`<style>
+      @keyframes check-pseudo-paint { from { background:white } to { background:black } }
+      #paused-pseudo::before { content:"";display:block;width:40px;height:40px;animation:check-pseudo-paint 100s linear paused both }
+    </style><div id="paused-pseudo"></div>`);
+    const animation = page.querySelector("#paused-pseudo")!.getAnimations()[0]!;
+    expect((animation.effect as KeyframeEffect).pseudoElement).toBe("::before");
+    animation.currentTime = 500;
+    const computed = window.getComputedStyle.bind(window);
+    let pseudos = 0;
+    const spy = vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      if (pseudo) pseudos++;
+      return computed(element, pseudo);
+    });
+    try {
+      stateChanges({ capture: true, fast: true });
+      pseudos = 0;
+      expect(stateChanges({ fast: true }).paint).toBe(false);
+      expect(pseudos).toBe(0);
+      stateChanges({ capture: true, fast: true });
+      animation.currentTime = 80_000;
+      expect(stateChanges({ fast: true }).paint).toBe(true);
+    } finally {
+      spy.mockRestore();
+      animation.cancel();
+    }
+  });
+
   it("compares the whole page while a clock-driven animation is running", () => {
     const page = render('<div id="running-paint" style="width:40px;height:40px"></div>');
     const animation = page.querySelector("#running-paint")!.animate([{ opacity: 0 }, { opacity: 1 }], 100_000);
@@ -3875,11 +3903,12 @@ i</span>
     }
   });
 
-  it("uses the fast comparison for a stable scroll animation but catches changed progress", async () => {
+  it.each(["element", "pseudo-element"])("uses the fast comparison for a stable scroll animation on %s but catches changed progress", async (part) => {
     if (!CSS.supports("animation-timeline: scroll()")) return;
     const page = render(`<style>
       @keyframes check-scroll-paint { from { background:white } to { background:black } }
-      #scroll-paint { width:40px;height:40px;animation:check-scroll-paint 1s linear both;animation-timeline:scroll(nearest) }
+      #scroll-paint { width:40px;height:40px }
+      #scroll-paint${part === "pseudo-element" ? "::before" : ""} { ${part === "pseudo-element" ? 'content:"";display:block;width:40px;height:40px;' : ""} animation:check-scroll-paint 1s linear both;animation-timeline:scroll(nearest) }
     </style>
     <div id="animation-scroll" style="height:100px;overflow:auto"><div style="height:400px"><div id="scroll-paint"></div></div></div>`);
     const scroll = page.querySelector<HTMLElement>("#animation-scroll")!;
