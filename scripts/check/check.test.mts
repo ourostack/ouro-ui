@@ -69,7 +69,7 @@ describe("Ouro check", () => {
     const out = dir("rules");
     // long-lines is checked only against a declared measure, on main's paragraphs; "**" would also declare a measure on every
     // page's prose, which holds narrow-text off everywhere.
-    const result = await check({ targets: [fixtures], out, sizes: two, themes: ["light"], axe, config: { measure: { "main p": "100 chars" } }, chromium, log: quiet });
+    const result = await check({ targets: [fixtures], out, sizes: two, themes: ["light"], axe, config: { cornerChecks: true, measure: { "main p": "100 chars" } }, chromium, log: quiet });
     // http-error and not-ready are about the page, not its content, https about a site on the web, and dark-art compares
     // a light run with a dark one, and decision runs only what the config declares: each has tests of its own.
     // The wrap rules read where a font broke a page's lines, and the system font the other fixtures' words are set in breaks
@@ -90,14 +90,18 @@ describe("Ouro check", () => {
     assert.match(swap.taker.first, /^<(button|a)\b/);
     assert.match(swap.taker.rest, /^<(button|a)\b/);
     assert.ok(swap.gone.rest === null || /^<(button|a)\b/.test(swap.gone.rest));
-    assert.equal(result.shots.length, 147 * 2);
+    const fixturePages = readdirSync(fixtures, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".html"))
+      .map((entry) => `/${entry.name}`)
+      .sort();
+    assert.equal(result.shots.length, fixturePages.length * two.length);
     const report = JSON.parse(readFileSync(join(out, "report.json"), "utf8")) as Report;
-    assert.equal(report.pages.length, 147);
+    assert.deepEqual(report.pages.map(({ page }) => page).sort(), fixturePages);
     // report.json says what it scanned, so a run that reached nothing reads differently from one with no findings
     // (#3864): every page, size and theme the sweep swept, with the elements and rules each visit read.
-    assert.deepEqual(report.scanned, { pages: 147, sizes: 2, themes: 1, visits: 147 * 2, ready: 147 * 2, elements: report.shots.reduce((sum, s) => sum + s.elements, 0), rules: report.shots.reduce((sum, s) => sum + s.rules, 0) });
+    assert.deepEqual(report.scanned, { pages: fixturePages.length, sizes: two.length, themes: 1, visits: fixturePages.length * two.length, ready: fixturePages.length * two.length, elements: report.shots.reduce((sum, s) => sum + s.elements, 0), rules: report.shots.reduce((sum, s) => sum + s.rules, 0) });
     assert.ok(report.scanned!.elements > 0 && report.scanned!.rules > 0);
-    assert.match(readFileSync(join(out, "summary.md"), "utf8"), /^### Ouro check: 147 pages at 2 sizes, light, density 2 \(1 above 3072px wide\)$/m);
+    assert.ok(readFileSync(join(out, "summary.md"), "utf8").includes(`### Ouro check: ${fixturePages.length} pages at ${two.length} sizes, light, density 2 (1 above 3072px wide)\n`));
     for (const ref of report.pages) assert.ok(existsSync(join(out, "sheets", `${ref.name}.png`)), ref.name);
     for (const f of result.findings.filter((f) => f.closeUp)) {
       assert.ok(existsSync(join(out, f.closeUp!)) && existsSync(join(out, f.closeUp!.replace(/\.png$/, "-raw.png"))), f.closeUp);
@@ -176,7 +180,7 @@ describe("Ouro check", () => {
 
   test("a sharded run, merged, finds what one run does, with every shot, and a config gates the merge again", async () => {
     const sizes: [number, number][] = [[320, 640], [390, 844], [1440, 900]];
-    const options = { targets: [fixtures], pages: "*-fail.html", sizes, themes: ["light", "dark"], axe, config: { measure: { "**": "100 chars" } }, chromium, log: quiet };
+    const options = { targets: [fixtures], pages: "*-fail.html", sizes, themes: ["light", "dark"], axe, config: { cornerChecks: true as const, measure: { "**": "100 chars" } }, chromium, log: quiet };
     const shards = [dir("shard"), dir("shard"), dir("shard")];
     // The whole run and the three shards are independent, so they run side by side.
     const [whole, ...parts] = await Promise.all([
@@ -190,8 +194,14 @@ describe("Ouro check", () => {
     // extra or missing sample from run to run even once serialized (#3503), so it's left out of this merge-equals-
     // whole comparison the way the measured-rules test above already leaves it out of its own (#3836).
     assert.deepEqual(spots(steady(merged.findings)), spots(steady(whole.findings)));
+    assert.equal(merged.cornerChecks, true);
     assert.equal(merged.shots.length, whole.shots.length);
-    assert.equal(merged.pages.length, 74);
+    const failPages = readdirSync(fixtures, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith("-fail.html"))
+      .map((entry) => `/${entry.name}`)
+      .sort();
+    assert.deepEqual(merged.pages.map(({ page }) => page).sort(), failPages);
+    assert.deepEqual(whole.pages.map(({ page }) => page).sort(), failPages);
     // A merge sums the shards' own coverage rather than reading one shard's, so scanned.visits is every shard's
     // shots added together, the same total a single whole run reads from its own.
     assert.deepEqual(merged.scanned, whole.scanned);

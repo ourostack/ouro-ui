@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -269,7 +269,7 @@ test("every declaration in ouro-base.css reaches the ouro-base item, under the a
         if (!named.has(prelude)) missing.push(prelude);
         continue;
       }
-      const at = prelude.startsWith("@") && !prelude.startsWith("@utility") && !prelude.startsWith("@theme");
+      const at = prelude.startsWith("@") && !prelude.startsWith("@theme");
       if (at) visit(child, prelude === "@layer base" ? wrappers : [...wrappers, prelude]);
       for (const decl of child.decls) {
         const key = `${wrappers.join(" ")}|${prelude}|${decl.prop}`;
@@ -279,6 +279,28 @@ test("every declaration in ouro-base.css reaches the ouro-base item, under the a
   };
   visit(tree, []);
   assert.deepEqual(missing, []);
+});
+
+test("Ouro Current adds the floating surface and its preference rules without replacing an app's paint", async () => {
+  const { applyItem, parseCss } = await import("./current/stylesheet.mjs");
+  const base = item("ouro-base");
+  const previous = { name: "ouro-base" };
+  const css = '@import "tailwindcss";\n:root { --ouro-layer: 70; }\n.dark { --background: #111; }\n@layer base { .ouro-floating-surface { color: rebeccapurple; } }\n';
+  const result = applyItem(css, base, previous);
+  assert.deepEqual(result.skipped, []);
+  const layer = parseCss(result.text).children.find((node) => node.prelude === "@layer base");
+  const declarations = (node) => Object.fromEntries(node.decls.map(({ prop, value }) => [prop, value]));
+  const direct = declarations(layer.children.find((node) => node.prelude === ".ouro-floating-surface"));
+  const source = base.css["@layer base"];
+  assert.equal(direct.color, "rebeccapurple");
+  for (const [prop, value] of Object.entries(source[".ouro-floating-surface"])) {
+    if (prop !== "color") assert.equal(direct[prop], value);
+  }
+  for (const media of ["@media (prefers-reduced-transparency: reduce)", "@media (prefers-contrast: more)", "@media (forced-colors: active)"]) {
+    const rule = layer.children.find((node) => node.prelude === media).children.find((node) => node.prelude === ".ouro-floating-surface");
+    assert.deepEqual(declarations(rule), source[media][".ouro-floating-surface"]);
+  }
+  assert.equal(applyItem(result.text, base, previous).text, result.text);
 });
 
 test("cssToItem converts rules and rejects what shadcn's format can't carry", () => {
@@ -291,6 +313,9 @@ test("cssToItem converts rules and rejects what shadcn's format can't carry", ()
   assert.deepEqual(cssToItem("@supports not (corner-shape: squircle) { :root { --ouro-s: 0.7; } }").css, {
     "@supports not (corner-shape: squircle)": { ":root": { "--ouro-s": "0.7" } },
   });
+  assert.deepEqual(cssToItem("@utility fade { color: red; @media (forced-colors: active) { color: CanvasText !important; } }").css, {
+    "@utility fade": { color: "red", "@media (forced-colors: active)": { color: "CanvasText !important" } },
+  });
   assert.deepEqual(cssToItem("@container style(--corner-shape: round) { [data-x] > [data-y] { clip-path: inset(0); } }").css, {
     "@container style(--corner-shape: round)": { "[data-x] > [data-y]": { "clip-path": "inset(0)" } },
   });
@@ -301,6 +326,9 @@ test("cssToItem converts rules and rejects what shadcn's format can't carry", ()
   });
   assert.deepEqual(cssToItem('@property --ouro-i { syntax: "<length>"; inherits: false; initial-value: 0px; }').css, {
     "@property --ouro-i": { syntax: '"<length>"', inherits: "false", "initial-value": "0px" },
+  });
+  assert.deepEqual(cssToItem("@layer base { @media (prefers-contrast: more) { .ouro-surface { background-color: var(--card) !important; border-color: var(--foreground) !important; } } }").css, {
+    "@layer base": { "@media (prefers-contrast: more)": { ".ouro-surface": { "background-color": "var(--card) !important", "border-color": "var(--foreground) !important" } } },
   });
   assert.throws(() => cssToItem(":root { color: red; }"), /:root.*only custom properties/);
   assert.throws(() => cssToItem("@import 'x.css';"), /@import/);
@@ -488,7 +516,7 @@ test("the Node-only Ouro AX files install under scripts/ouro/ax, and the shared 
   assert.deepEqual(installedAt("@lib/ouro/images/"), []);
   // A file that installs outside src reaches the shared kit as #ouro-ax/<file>; a relative import from it lands on a file that moves too.
   const moved = new Set([...nodeOnly, ...tools]);
-  for (const path of moved) for (const [, specifier] of readFileSync(join(root, path), "utf8").matchAll(/from "(\.[^"]+)"/g)) assert.ok(moved.has(join(dirname(path), specifier)), `${path} imports ${specifier}`);
+  for (const path of moved) for (const [, specifier] of readFileSync(join(root, path), "utf8").matchAll(/from "(\.[^"]+)"/g)) assert.ok(moved.has(posix.join(posix.dirname(path), specifier)), `${path} imports ${specifier}`);
 });
 
 test("a helper's Node script names what it imports as devDependencies without a version, so lib-claims leaves the app's TypeScript alone", () => {

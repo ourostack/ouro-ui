@@ -353,6 +353,7 @@ const tapSlop = 24;
 
 interface FigureProps {
   image: LightboxImage;
+  shown: boolean;
   /** How many times larger than fitted the image is drawn, up to its own size. */
   scale: number;
   onScale: (scale: number) => void;
@@ -538,7 +539,7 @@ function useDoubleTap(onDoubleTap: (x: number, y: number) => void): Pick<HTMLAtt
  * finger, a trackpad or the arrow keys move around it, and a swipe there pans instead of turning
  * the page. A double-tap zooms to the image's own size at the tap and back; a pinch zooms it too.
  */
-function LightboxFigure({ image, scale, onScale, onMaxScale, zoomLabel, priority, fit }: FigureProps): JSX.Element {
+function LightboxFigure({ image, shown, scale, onScale, onMaxScale, zoomLabel, priority, fit }: FigureProps): JSX.Element {
   const figure = useRef<HTMLElement>(null);
   const picture = useRef<HTMLImageElement>(null);
   const view = useRef<HTMLDivElement>(null);
@@ -600,7 +601,7 @@ function LightboxFigure({ image, scale, onScale, onMaxScale, zoomLabel, priority
       className={figureClass}
       {...taps}
     >
-      <img ref={picture} src={image.src} alt={image.alt} decoding="async" fetchPriority={priority} data-ouro-lightbox-image="" className={cn(imageClass, fit && fitImageClass, zoomed && "invisible")} style={fill} />
+      <img ref={picture} src={image.src} alt={image.alt} decoding="async" fetchPriority={priority} data-ouro-lightbox-image="" className={cn(imageClass, fit && fitImageClass, fit && shown && "[anchor-name:--ouro-lightbox-picture]", zoomed && "invisible")} style={fill} />
       {/* Zoomed, the image covers the caption, so the caption steps aside until it is fitted again. */}
       {(image.title !== undefined || image.caption !== undefined) && (
         <figcaption className={cn(captionClass, fit && "text-foreground", zoomed && "invisible")}>
@@ -750,7 +751,11 @@ function LightboxViewer({
   const scale = zoom?.index === shown ? zoom.scale : 1;
   // Stryker disable next-line EqualityOperator: no layout draws an image at exactly minZoom of its fitted size, so > and >= agree.
   const zoomable = (maxima[shown] ?? 1) > minZoom;
-  useLayoutEffect(() => (fit ? followPictureCorner(header.current!, shown) : undefined), [fit, shown]);
+  useLayoutEffect(() => {
+    if (fit && !CSS.supports("(anchor-scope: --ouro-lightbox-viewport) and (position-anchor: --ouro-lightbox-viewport) and (top: anchor(--ouro-lightbox-picture top)) and (inset-inline-end: calc(anchor(end) + (anchor-size(width) - anchor-size(--ouro-lightbox-picture width)) / 2 + 12px))")) {
+      return followPictureCorner(header.current!, shown);
+    }
+  }, [fit, shown]);
   // As on the carousel's own, focus never falls to the page: Previous or Next disabled under focus at an end hands it on.
   useLayoutEffect(() => {
     const had = document.activeElement as HTMLButtonElement;
@@ -873,6 +878,7 @@ function LightboxViewer({
           <LightboxFigure
             key={position}
             image={image}
+            shown={position === shown}
             scale={position === shown ? scale : 1}
             onScale={(next) => setZoom({ index: position, scale: next })}
             onMaxScale={(max) => setMaxima((list) => ({ ...list, [position]: max }))}

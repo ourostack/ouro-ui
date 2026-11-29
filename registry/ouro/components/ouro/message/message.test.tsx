@@ -1389,7 +1389,7 @@ describe("Message chat", () => {
     expect(getComputedStyle(bubbleOf(mine!)).color).toBe(probeColor(host, "var(--foreground)"));
   });
 
-  it("groups a continued message under the one before, without avatar or name, its time on hover", async () => {
+  it("groups a continued message under the one before, without avatar or name, its time read but not shown", async () => {
     const { host } = await render(
       <>
         <Message variant="chat" role="assistant" name="Mara Quill" time="9:41 AM">
@@ -1409,38 +1409,92 @@ describe("Message chat", () => {
     expect(second!.querySelector('[data-ouro="avatar"]')).toBeNull();
     // The bubbles line up in one column.
     expect(bubbleOf(second!).getBoundingClientRect().left).toBeCloseTo(bubbleOf(first!).getBoundingClientRect().left, 0);
-    // The name and time are read, not shown.
+    // The name and time are read, not shown: the time is the header's, with its machine date.
     expect(visible(headerOf(second!))).toBe(false);
     expect(headerOf(second!).textContent).toBe("Mara Quill, 9:42 AM");
-    // The time in the gutter shows on hover, and is not read twice.
-    const gutterTime = second!.querySelector<HTMLElement>("[data-ouro-message-gutter] time")!;
-    expect(gutterTime.getAttribute("aria-hidden")).toBe("true");
-    expect(gutterTime.getAttribute("dateTime")).toBe("2026-05-04T09:42");
-    expect(getComputedStyle(gutterTime).opacity).toBe("0");
+    expect(headerOf(second!).querySelector("time")!.getAttribute("dateTime")).toBe("2026-05-04T09:42");
+    // Hovering shows no time: the gutter stays empty, and the bubble's tooltip waits for keyboard focus.
     await userEvent.hover(bubbleOf(second!));
-    await expect.poll(() => getComputedStyle(gutterTime).opacity).toBe("1");
+    expect(second!.querySelector("[data-ouro-message-gutter]")!.childElementCount).toBe(0);
+    expect(visible(second!.querySelector("[data-ouro-message-time-tooltip]")!)).toBe(false);
     expect(third!.querySelector("[data-ouro-message-gutter]")!.childElementCount).toBe(0);
+    expect(third!.querySelector("[data-ouro-message-time-tooltip]")).toBeNull();
   });
 
-  it("keeps a continued message's hover time clear of the bubble, with a one- or two-digit hour alike", async () => {
-    const timeRight = async (time: string) => {
-      const { host } = await render(
-        <Message variant="chat" role="assistant" name="Mara Quill" time={time} dateTime="2026-05-04T00:52" continued>
+  it("shows a continued message's time in its own tooltip on keyboard focus, which screen readers do not hear twice", async () => {
+    const seen: string[] = [];
+    const { host } = await render(
+      <>
+        <button type="button">Before</button>
+        <Message
+          variant="chat"
+          role="assistant"
+          name="Mara Quill"
+          time="9:42 AM"
+          dateTime="2026-05-04T09:42"
+          continued
+          tabIndex={0}
+          onFocus={() => seen.push("focus")}
+          onBlur={() => seen.push("blur")}
+        >
           The venue confirmed.
-        </Message>,
-      );
-      const message = host.querySelector<HTMLElement>('[data-ouro="message"]')!;
-      const gutterTime = message.querySelector<HTMLElement>("[data-ouro-message-gutter] time")!;
-      await userEvent.hover(bubbleOf(message));
-      await expect.poll(() => getComputedStyle(gutterTime).opacity).toBe("1");
-      // Its end never reaches the bubble's own leading edge, whatever the time's width.
-      expect(gutterTime.getBoundingClientRect().right).toBeLessThanOrEqual(bubbleOf(message).getBoundingClientRect().left);
-      return gutterTime.getBoundingClientRect().right;
-    };
-    const oneDigitHour = await timeRight("9:41 AM");
-    const twoDigitHour = await timeRight("12:52 AM");
-    // A two-digit hour is wider than a one-digit one, but its end sits no further right: growth goes left, away from the bubble.
-    expect(twoDigitHour).toBeLessThanOrEqual(oneDigitHour + 0.5);
+        </Message>
+        <Message variant="chat" role="user" name="You" time="9:43 AM" continued tabIndex={0}>
+          See you there.
+        </Message>
+        <Message variant="chat" role="user" name="You" time="9:44 AM" continued tabIndex={0} actions={actionsFor([])} actionsPlacement="beside">
+          Candles?
+        </Message>
+        <Message variant="chat" role="user" name="You" time="9:45 AM" continued tabIndex={0} actions={actionsFor([])}>
+          Cake?
+        </Message>
+      </>,
+    );
+    const [theirs, mine, besideBar, barred] = [...host.querySelectorAll<HTMLElement>('[data-ouro="message"]')];
+    const tip = (message: HTMLElement) => message.querySelector<HTMLElement>("[data-ouro-message-time-tooltip]")!;
+    const shown = (message: HTMLElement) => getComputedStyle(tip(message)).display !== "none";
+    const box = (element: Element) => element.getBoundingClientRect();
+    expect(shown(theirs!)).toBe(false);
+    host.querySelector("button")!.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(theirs);
+    expect(shown(theirs!)).toBe(true);
+    // The time is the tooltip's text, hidden from screen readers and kept out of the bubble, so it is not read after the header's.
+    expect(tip(theirs!).textContent).toBe("9:42 AM");
+    expect(tip(theirs!).closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(bubbleOf(theirs!).contains(tip(theirs!))).toBe(false);
+    // Ouro's tooltip colours: the foreground behind the background's ink.
+    expect(getComputedStyle(tip(theirs!)).backgroundColor).toBe(probeColor(host, "var(--foreground)"));
+    expect(getComputedStyle(tip(theirs!)).color).toBe(probeColor(host, "var(--background)"));
+    // It sits above the bubble, at the bubble's start for others' messages and at its end for the user's own.
+    expect(box(tip(theirs!)).bottom).toBeLessThan(box(bubbleOf(theirs!)).top);
+    expect(box(tip(theirs!)).left).toBeCloseTo(box(bubbleOf(theirs!)).left, 0);
+    await pressTab();
+    // The app's own focus handlers still run.
+    expect(seen).toEqual(["focus", "blur"]);
+    expect(document.activeElement).toBe(mine);
+    expect(shown(theirs!)).toBe(false);
+    expect(shown(mine!)).toBe(true);
+    expect(tip(mine!).textContent).toBe("9:43 AM");
+    expect(box(tip(mine!)).right).toBeCloseTo(box(bubbleOf(mine!)).right, 0);
+    // A bar beside the bubble leaves the corner above it free, so the time stays above.
+    await pressTab();
+    expect(document.activeElement).toBe(besideBar);
+    expect(box(tip(besideBar!)).bottom).toBeLessThan(box(bubbleOf(besideBar!)).top);
+    // Where the action bar takes the corner above the bubble, the time goes below it instead.
+    // (Tab goes through the beside bar's own controls first.)
+    while (document.activeElement !== barred && besideBar!.contains(document.activeElement)) await pressTab();
+    expect(document.activeElement).toBe(barred);
+    expect(shown(barred!)).toBe(true);
+    expect(box(tip(barred!)).top).toBeGreaterThan(box(bubbleOf(barred!)).bottom);
+    // Focus in the message's bar is not on the message, and its time goes.
+    await pressTab();
+    expect(barred!.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(barred);
+    expect(shown(barred!)).toBe(false);
+    // A pointer's focus shows none: the time is for the keyboard, as a slide shows the times to a pointer.
+    await userEvent.click(bubbleOf(theirs!));
+    expect(shown(theirs!)).toBe(false);
   });
 
   it("keeps its fixed sizes at a compact --spacing: the typing dots, the sending and failed icons, the gutter, a reply's column, and the bar's icons and reactions", async () => {
@@ -2899,35 +2953,6 @@ describe("Message actions", () => {
     );
     await act(async () => void bubbleOf(message).dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" })));
     expect(message.getAttribute("data-ouro-message-active")).toBe("");
-  });
-
-  it("keeps the focus ring off a continued message's time in the leading gutter", async () => {
-    const { host } = await render(
-      <>
-        <button type="button">Before</button>
-        <Message variant="chat" role="assistant" name="Mara Quill" time="9:11 AM" dateTime="2026-05-04T09:11" continued tabIndex={0}>
-          The venue confirmed.
-        </Message>
-      </>,
-    );
-    const message = host.querySelector<HTMLElement>('[data-ouro="message"]')!;
-    host.querySelector("button")!.focus();
-    await pressTab();
-    expect(document.activeElement).toBe(message);
-    const style = getComputedStyle(message);
-    expect(style.outlineStyle).toBe("solid");
-    const widthPx = Number.parseFloat(style.outlineWidth);
-    const offsetPx = Number.parseFloat(style.outlineOffset);
-    const box = message.getBoundingClientRect();
-    // The ring's own band, drawn along the article's leading edge, outside the box by its offset.
-    const ringInner = box.left - offsetPx;
-    const time = message.querySelector("time")!;
-    const range = document.createRange();
-    range.selectNodeContents(time);
-    const glyph = range.getClientRects()[0]!;
-    expect(glyph.width).toBeGreaterThan(0);
-    expect(widthPx).toBeGreaterThan(0);
-    expect(glyph.left).toBeGreaterThanOrEqual(ringInner);
   });
 
   it.each(["default", "chat"] as const)("draws a rounded focus ring on a %s message that takes keyboard focus, as one in a MessageList does", async (variant) => {
