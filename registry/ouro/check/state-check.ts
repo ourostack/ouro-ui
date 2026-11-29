@@ -180,11 +180,14 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       const discover = judge || shareScroll || shareHover;
       keepScroll = (state === "focus" && Boolean(relative)) ||
         (state === "hover" && !parentHover && context.length === 0 && Boolean(relative) && Boolean(inspected
-          && !revealed && !changes?.revealed && !inspected.layout && !inspected.paint && !inspected.ring
+          && !revealed && !changes?.revealed && !changes?.layout && !changes?.paint && !changes?.ring && !changes?.stylesheets
+          && (!inspected.layout || (scrolled && inspected.hoverChanged === false)) && !inspected.paint && !inspected.ring
           && !inspected.reach && !inspected.added && !inspected.revealed && !inspected.attributes && !inspected.stylesheets));
       if (revealed || changes?.revealed || changed || (paintedHover && discover)) {
         const discovered = revealed || Boolean(changes?.revealed) || changed;
-        const current = discovered && !inspected?.targetsUnchanged ? inspected?.targets ?? await driver.targets() : before;
+        const current = !discovered ? before
+          : inspected?.targets ?? (inspected?.targetsUnchanged ? changes?.targets : undefined)
+            ?? (inspected?.targetsUnchanged && (!changes || changes.targetsUnchanged) ? before : await driver.targets());
         const newlyVisible = discovered ? current.filter((candidate) => {
           const previous = visible.get(candidate.ref);
           return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);

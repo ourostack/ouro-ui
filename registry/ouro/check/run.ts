@@ -1049,7 +1049,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           const point = await page.evaluate(statePoint, request);
           const relative = await page.evaluate(stateScrolled, { includeBaseline: true });
           const scrolled = relative && await page.evaluate(stateScrolled, false);
-          return { point, focused: false, relative, scrolled, changes: relative && !point ? await page.evaluate(stateChanges, { relative: true }) : undefined };
+          if (scrolled) await frame();
+          const changes = scrolled || (relative && !point) ? await page.evaluate(stateChanges, { relative: true, fast: await shadow.safe() }) : undefined;
+          if (changes?.revealed && !changes.targetsUnchanged) changes.targets = await page.evaluate(markStateTargets);
+          if (scrolled && point) await page.evaluate(stateChanges, { capture: true, fast: true });
+          return { point, focused: false, relative, scrolled, changes };
         }
         await page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true });
         const focused = await page.evaluate(focusState, request);
