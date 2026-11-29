@@ -18,7 +18,7 @@ const proposed: AgentChangeReceipt = {
   kind: "proposed",
   summary: "Send messages without asking",
   by: "Your agent",
-  reason: "Only you can allow sending messages without asking each time. Turn on the switch to allow it.",
+  reason: "Only you can allow sending without asking each time.",
   targets: ["send-messages"],
 };
 
@@ -42,7 +42,7 @@ function Settings({ proposal = false }: { proposal?: boolean }) {
     <div style={{ display: "grid", gap: 16, maxWidth: 560 }}>
       <Heading level={2}>Conversation</Heading>
       <Message role="user" name="You" avatar={false}>
-        {proposal ? "Can you send messages for me?" : "Turn task alerts back on."}
+        {proposal ? "Can you send messages without asking each time?" : "Turn task alerts back on."}
       </Message>
       {!paneOpen && (
         <Message role="assistant" name="Your agent" avatar={false}>
@@ -51,9 +51,10 @@ function Settings({ proposal = false }: { proposal?: boolean }) {
                 <>
                   Sending without asking stays off.{" "}
                   <Button variant="plain" size="inline" onClick={() => {
+                    setChange(proposed);
                     setPaneOpen(true);
                     requestAnimationFrame(() => setting.current?.focus());
-                  }}>Open agent settings</Button>{" "}if you change your mind.
+                  }}>Review sending without asking</Button>.
                 </>
               )
             : undone ? "You undid the change. Task alerts are off." : enabled ? "Task alerts are on." : "Task alerts are off."}
@@ -70,20 +71,22 @@ function Settings({ proposal = false }: { proposal?: boolean }) {
             onUndo={proposal ? undefined : () => { setEnabled(false); setUndone(true); dismiss(); }}
           >
             <div style={{ display: "grid", gap: 12 }}>
-              <AgentChangeTarget name={proposal ? "send-messages" : "task-alerts"} before={false} after={enabled} className="p-3">
-                {(value, personChanged) => (
-                  <Switch
-                    ref={setting}
-                    className={settingLayout}
-                    label={proposal ? "Send messages without asking" : "Task alerts"}
-                    description={proposal
-                      ? "Your agent can send messages to people you choose without asking you each time."
-                      : "Notify me when a task finishes."}
-                    checked={value}
-                    onCheckedChange={(next) => { setEnabled(next); personChanged(next); }}
-                  />
-                )}
-              </AgentChangeTarget>
+              <div className="border-b border-border/60 pb-3">
+                <AgentChangeTarget name={proposal ? "send-messages" : "task-alerts"} before={false} after={enabled} className="p-3">
+                  {(value, personChanged) => (
+                    <Switch
+                      ref={setting}
+                      className={settingLayout}
+                      label={proposal ? "Send messages without asking" : "Task alerts"}
+                      description={proposal
+                        ? "Your agent can send messages to people you choose without asking you each time."
+                        : "Notify me when a task finishes."}
+                      checked={value}
+                      onCheckedChange={(next) => { setEnabled(next); personChanged(next); }}
+                    />
+                  )}
+                </AgentChangeTarget>
+              </div>
               <div style={{ paddingInline: 12 }}>
                 <Switch className={settingLayout} label="Suggestions" description="Suggest next steps as you work." defaultChecked />
               </div>
