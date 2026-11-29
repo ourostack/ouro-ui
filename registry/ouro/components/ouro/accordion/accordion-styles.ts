@@ -69,4 +69,4 @@ const iconClass =
   "group-data-panel-open/trigger:rotate-180 motion-reduce:transition-none";
 
 /** @internal */
-const panelContentClass = "pb-4 text-base sm:pointer-fine:text-sm";
+const panelContentClass = "pt-[max(4px,var(--spacing,0.25rem))] pb-4 text-base sm:pointer-fine:text-sm";

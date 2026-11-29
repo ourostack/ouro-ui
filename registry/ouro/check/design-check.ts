@@ -637,13 +637,18 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
               const r = bar.getBoundingClientRect();
               return !bar.contains(l.el) && x > r.left && x < r.right && y >= r.top && y < r.bottom;
             });
-            if (under) return !clippedAway(l.el, x, y) && !opaqueCover(under);
             const offScreen = x < 0 || y < 0 || x >= innerWidth || y >= innerHeight;
+            // A translucent first bar may have an opaque layer above it.
+            if (under && (offScreen || opaqueCover(under))) return !clippedAway(l.el, x, y) && !opaqueCover(under);
             return (
               offScreen ||
               tries.some(([hx, hy]) => {
                 const hit = document.elementFromPoint(hx, hy);
-                return hit !== null && (l.el.contains(hit) || (!clippedAway(l.el, hx, hy) && !opaqueCover(hit)));
+                // A pointer-pass-through line can hit its painted ancestor, not a cover.
+                return hit !== null && (
+                  l.el.contains(hit) ||
+                  (!clippedAway(l.el, hx, hy) && (!opaqueCover(hit) || (under !== undefined && hit.contains(l.el))))
+                );
               })
             );
           });

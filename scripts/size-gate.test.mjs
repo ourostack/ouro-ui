@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { scratchDir } from "./scratch.mjs";
+import { stableGzip } from "../site/e2e/bytes.ts";
 import { LOOKBACK, baseReport, judgeSizes, mainBreaches, readBase, readZipEntry, reportName, treeBreaches } from "./size-gate.mjs";
 
 // The docs page's JavaScript as #2747 found it: main had crept to 191,889 bytes, 114 under a ceiling of 192,003, and
@@ -178,4 +179,11 @@ test("a base taken from an earlier commit is named in each size's line, which sa
 
   writeFileSync(join(dir, "base-closure.origin.json"), JSON.stringify({ commit: "abcdef1234567890", behind: 0 }));
   assert.doesNotMatch(judgeSizes(docs(192_051), { mode: "pull", base: readBase("closure", dir) }).lines[0], /measured at/);
+});
+
+test("a release pin measures the same as the release before it, so pinning cannot tip a ceiling by gzip noise", () => {
+  const page = (tag) => `${"export const a=function(){return 1};".repeat(200)}"npx shadcn@latest add ourostack/ouro-ui/ouro-base#${tag}";`;
+  assert.equal(stableGzip(page("v1.3.680"), []), stableGzip(page("v1.3.721"), []));
+  assert.equal(stableGzip(page("v1.3.680"), []), stableGzip(page("v9.9.999"), []));
+  assert.notEqual(stableGzip(page("v1.3.680"), []), stableGzip(page("v1.3.680") + "x".repeat(500), []));
 });
