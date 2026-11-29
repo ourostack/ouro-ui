@@ -165,6 +165,40 @@ describe("Skeleton correction scheduling", () => {
 });
 
 describe("Skeleton", () => {
+  it("cancels the component's discovery frame when it unmounts before paint", async () => {
+    const frame = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(42);
+    const cancel = vi.spyOn(window, "cancelAnimationFrame");
+    try {
+      await render(<Skeleton />);
+      await act(async () => roots.pop()!.unmount());
+      expect(cancel).toHaveBeenCalledWith(42);
+    } finally {
+      frame.mockRestore();
+      cancel.mockRestore();
+    }
+  });
+
+  it("handles a discovered animation whose pending play is cancelled", async () => {
+    const callbacks: FrameRequestCallback[] = [];
+    const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => { callbacks.push(callback); return 42; });
+    try {
+      const row = await render(<Skeleton />);
+      const animation = row.getAnimations()[0]!;
+      const ready = vi.spyOn(animation, "ready", "get").mockImplementation(() => Promise.reject(new DOMException("cancelled", "AbortError")));
+      const animations = vi.spyOn(row, "getAnimations").mockReturnValue([animation]);
+      try {
+        frame.mockRestore();
+        for (const callback of callbacks) callback(performance.now());
+        await expect.poll(() => ready.mock.calls.length).toBeGreaterThan(0);
+      } finally {
+        animations.mockRestore();
+        ready.mockRestore();
+      }
+    } finally {
+      frame.mockRestore();
+    }
+  });
+
   it("defers still-wave discovery past paint, keeps only live rows, and corrects imminent breaths before paint", async () => {
     // real clock: freeze at the actual initial time, without moving the shared wave into a synthetic future.
     const initial = performance.now();
@@ -567,6 +601,18 @@ describe("Skeleton", () => {
     const animation = { playState: "running", currentTime: null as number | null };
     correctAnimationClock(animation, 5000, 4000, 1000);
     expect(animation.currentTime).toBe(1000 - Number.parseFloat(joinWave(5000, 1, 0, 4000).delay));
+  });
+
+  it.each(["running", "paused", "without timeline"] as const)("corrects a %s animation without mixing its frame timestamp with the shared origin", (state) => {
+    const animation = { playState: state === "without timeline" ? "running" : state, currentTime: 17 as number | null, startTime: null as number | null, timeline: state === "without timeline" ? null : document.timeline };
+    correctAnimationClock(animation, 6500, 4000, 300);
+    if (state === "running") {
+      expect(animation.startTime).toBe(4700);
+      expect(animation.currentTime).toBe(17);
+    } else {
+      expect(animation.startTime).toBeNull();
+      expect(animation.currentTime).toBe(1800);
+    }
   });
 
   it("measures a phase gap the short way around the circle, so a near-whole-breath difference reads as close", () => {
