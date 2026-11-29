@@ -415,21 +415,42 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     }
     return false;
   };
-  const fixedOverPage = (floating: Element, content: Element, axis: "x" | "y") => {
-    const page = document.scrollingElement;
-    if (!page || (axis === "y" ? page.scrollHeight <= page.clientHeight : page.scrollWidth <= page.clientWidth)) return false;
-    let fixed: Element | null = floating;
+  const viewportFixed = new WeakMap<Element, boolean>();
+  const pageFlow = new WeakMap<Element, boolean>();
+  const fixedToViewport = (el: Element) => {
+    const cached = viewportFixed.get(el);
+    if (cached !== undefined) return cached;
+    let fixed: Element | null = el;
     while (fixed && getComputedStyle(fixed).position !== "fixed") fixed = fixed.parentElement;
-    if (!fixed || fixed.contains(content)) return false;
-    for (let node: Element | null = content; node && node !== document.body; node = node.parentElement) {
-      if (/^(fixed|sticky)$/.test(getComputedStyle(node).position)) return false;
-    }
-    for (let node = fixed.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+    let viewport = Boolean(fixed);
+    for (let node = fixed?.parentElement; node && node !== document.documentElement; node = node.parentElement) {
       const style = getComputedStyle(node);
       if (style.transform !== "none" || style.perspective !== "none" || style.filter !== "none" || style.backdropFilter !== "none" ||
-        /layout|paint|strict|content/.test(style.contain) || /transform|perspective|filter/.test(style.willChange) || style.contentVisibility === "auto") return false;
+        /layout|paint|strict|content/.test(style.contain) || /transform|perspective|filter/.test(style.willChange) || style.contentVisibility === "auto") {
+        viewport = false;
+        break;
+      }
     }
-    return true;
+    viewportFixed.set(el, viewport);
+    return viewport;
+  };
+  const scrollsWithPage = (el: Element) => {
+    const cached = pageFlow.get(el);
+    if (cached !== undefined) return cached;
+    let scrolls = true;
+    for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) {
+      if (/^(fixed|sticky)$/.test(getComputedStyle(node).position)) {
+        scrolls = false;
+        break;
+      }
+    }
+    pageFlow.set(el, scrolls);
+    return scrolls;
+  };
+  const fixedOverPage = (floating: Element, content: Element, axis: "x" | "y") => {
+    const page = document.scrollingElement;
+    return Boolean(page && (axis === "y" ? page.scrollHeight > page.clientHeight : page.scrollWidth > page.clientWidth) &&
+      fixedToViewport(floating) && scrollsWithPage(content));
   };
   // A pair where one sits over a scroll area the other scrolls in (a "Jump to latest" button, a header pill over a
   // picture that scrolls under it): their gap depends on scroll position, not a design gap, like a surface's own
