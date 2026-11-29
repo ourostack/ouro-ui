@@ -87,7 +87,7 @@ const familyScrollerClass =
   "pointer-coarse:snap-x pointer-coarse:snap-proximity scroll-px-12 " +
   "pointer-coarse:-my-[calc((44px-var(--ouro-family-h))/2)] pointer-coarse:py-[calc((44px-var(--ouro-family-h))/2)] " +
   "data-[before]:ouro-fade-start rtl:data-[before]:ouro-fade-end data-[more]:ouro-fade-end rtl:data-[more]:ouro-fade-start " +
-  // gradient-ok: the mask shows links cut off at both edges, including with an older ouro-base.
+  // gradient-ok: the mask shows links cut off at both edges; fade-ok: fades links, not pictures.
   "data-[before]:data-[more]:[mask-image:linear-gradient(to_right,transparent,#000_3rem,#000_calc(100%_-_3rem),transparent)]";
 
 /**
