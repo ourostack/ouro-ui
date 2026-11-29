@@ -1030,11 +1030,11 @@ test("squircle-paint leaves a wrapped link beside wrapped code alone", async () 
         .line { position: absolute; left: 16px; top: 80.40625px; width: 358px; font: 16px/24px sans-serif; }
         .prefix { display: inline-block; width: 129px; }
         code { font: 14px/21px monospace; background: #f5f5f7; border-radius: 4.806px; corner-shape: squircle; padding: .1em .3em; }
-        a { color: #7b69d0; }
-      </style><p class="line"><span class="prefix"></span><code>alpha/bravo/charlie/delta echo</code> text words and a <a href="#">violet link wraps after the first portion of this line</a> more words</p>`);
+        a { color: #7b69d0; white-space: nowrap; }
+      </style><p class="line"><span class="prefix"></span><code>alpha/bravo/charlie/delta<br>echo</code> text words and a <a href="#">violet<br>link</a> more words</p>`);
       const rects = await tab.locator("code").evaluate((el) => [...el.getClientRects()]);
       assert.equal(rects.length, 2);
-      assert.equal(await tab.locator("a").evaluate((el) => el.getClientRects().length), 2);
+      assert.equal(await tab.locator("a").evaluate((el) => [...el.getClientRects()].filter((rect) => rect.width > 0).length), 2);
       assert.deepEqual(await tab.evaluate(findSquirclePaint), []);
       await tab.locator("code").evaluate((el) => {
         const rect = el.getClientRects()[0]!;
