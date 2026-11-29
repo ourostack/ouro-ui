@@ -74,7 +74,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   const initial = await driver.targets();
   signal?.throwIfAborted();
   const keyOf = (target: StateTarget) => target.route ?? target.identity ?? target.element;
-  // Every partition follows the top-level states; one owns each ordinary reveal branch.
+  // Every partition follows the top-level states; each owns its share of their revealed controls.
   const owns = (target: StateTarget, state: StateKind, route: readonly string[]) => {
     if (!partition || partition.count === 1) return true;
     let hash = 0x811c9dc5;
@@ -156,7 +156,9 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         (inspected.layout || inspected.paint || inspected.ring || inspected.stylesheets));
       // Scrolling may reveal a whole virtual list, so its targets need their own shares.
       const splitScroll = Boolean(partition && partition.count > 1 && owner === undefined && state === "focus" && relative);
-      const descend = judge || splitScroll;
+      const splitHover = Boolean(partition && partition.count > 1 && owner === undefined && state === "hover" &&
+        !context.some((part) => part.startsWith("hover of ")));
+      const descend = judge || splitScroll || splitHover;
       keepScroll = (state === "focus" && Boolean(relative)) ||
         (state === "hover" && !parentHover && context.length === 0 && Boolean(relative) && Boolean(inspected
           && !revealed && !changes?.revealed && !inspected.layout && !inspected.paint && !inspected.ring
@@ -178,12 +180,14 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
             visited ? [...context, `${state} of ${target.element}`] : context,
             visited ? [...route, `${state}:${keyOf(target)}`] : route,
             path,
-            splitScroll ? undefined : partition?.index,
+            splitScroll || splitHover ? undefined : partition?.index,
             false,
             current,
             // An incidental scroll can mount an unbounded virtual list. Check the newly painted
             // viewport, but let a later hover or focus reveal its own offscreen controls normally.
             Boolean((scrolled ?? relative) && visited),
+            splitHover,
+            judge,
           );
         }
         if (visited && state === "hover" && descend) {
@@ -195,7 +199,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
             );
           });
           if (existingControls.length) {
-            await visitAll(existingControls, target, [...context, `hover of ${target.element}`], [...route, `hover:${keyOf(target)}`], path, partition?.index, true, newlyVisible.length && !sameReveal ? undefined : current);
+            await visitAll(existingControls, target, [...context, `hover of ${target.element}`], [...route, `hover:${keyOf(target)}`], path, splitHover && discovered ? undefined : partition?.index, true, newlyVisible.length && !sameReveal ? undefined : current, false, splitHover && discovered);
           }
         }
       }
@@ -208,10 +212,13 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       }
     }
   };
-  const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, owner?: number, focusOnly = false, snapshot?: StateTarget[], visibleOnly = false) => {
+  const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, owner?: number, focusOnly = false, snapshot?: StateTarget[], visibleOnly = false, splitFocus = false, includeHover = true) => {
     signal?.throwIfAborted();
+    const focusTargets = targets.filter((candidate) => candidate.focus && (!splitFocus || owns(candidate, "focus", route)));
+    const hoverTargets = focusOnly || (splitFocus && !includeHover) ? [] : targets;
+    if (!focusTargets.length && !hoverTargets.length) return;
     const before = snapshot ?? await driver.targets();
-    const focusTargets = targets.filter((candidate) => candidate.focus);
+    const visitOwner = splitFocus ? partition?.index : owner;
     let afterFocus: StateTarget[] | void = undefined;
     if (focusTargets.length) {
       await driver.beginFocus();
@@ -220,7 +227,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         let visible = new Map(before.map((candidate) => [candidate.ref, candidate]));
         for (const [index, target] of focusTargets.entries()) {
           const more = index < focusTargets.length - 1;
-          const result = await visit(target, "focus", parentHover, context, route, ancestors, visible, owner, undefined, before, false, visibleOnly, more);
+          const result = await visit(target, "focus", parentHover, context, route, ancestors, visible, visitOwner, undefined, before, false, visibleOnly, more);
           if (result.revealed && more) {
             visible = new Map((result.targets ?? await driver.targets()).map((candidate) => [candidate.ref, candidate]));
           }
@@ -237,9 +244,9 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     await driver.beginHover();
     try {
       signal?.throwIfAborted();
-      for (const [index, target] of targets.entries()) {
-        const more = index < targets.length - 1;
-        const result = await visit(target, "hover", parentHover, context, route, ancestors, visible, owner, origins, hoverBefore, false, visibleOnly, more);
+      for (const [index, target] of hoverTargets.entries()) {
+        const more = index < hoverTargets.length - 1;
+        const result = await visit(target, "hover", parentHover, context, route, ancestors, visible, visitOwner, origins, hoverBefore, false, visibleOnly, more);
         if (result.revealed && more) {
           visible = new Map((result.targets ?? await driver.targets()).map((candidate) => [candidate.ref, candidate]));
         }

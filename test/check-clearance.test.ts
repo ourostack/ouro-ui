@@ -2590,6 +2590,67 @@ i</span>
     expect(walked.filter((entry) => entry === "hover:action:hover of row")).toHaveLength(1);
   });
 
+  it("shares the controls revealed by a dense hover across state partitions", async () => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const actions = Array.from({ length: 12 }, (_, index) => ({
+      ref: `action-${index}`, element: `action-${index}`, row: false, focus: true, ancestors: ["row"],
+    }));
+    const scans: string[][] = [];
+    for (let index = 0; index < 3; index++) {
+      let revealed = false;
+      const judged: string[] = [];
+      await walkStates({
+        targets: async () => revealed ? [row, ...actions] : [row],
+        prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => { revealed = true; },
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (judge && target.ref !== row.ref) judged.push(`${state}:${target.ref}`);
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: target.ref === row.ref && state === "hover", attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => { revealed = false; },
+        restore: async () => {},
+      }, undefined, { index, count: 3 });
+      scans.push(judged);
+    }
+    expect(scans.flat().filter((entry) => entry.startsWith("focus:")).sort())
+      .toEqual(actions.map(({ ref }) => `focus:${ref}`).sort());
+    expect(scans.filter((scan) => scan.some((entry) => entry.startsWith("focus:"))).length).toBeGreaterThan(1);
+  });
+
+  it("keeps an existing control's focus check in a painted hover without a reveal", async () => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };
+    const judged: string[] = [];
+    for (let index = 0; index < 3; index++) {
+      await walkStates({
+        targets: async () => [row, action],
+        prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => {},
+        inspect: async (target, state, context, _relative, _fast, judge = true) => {
+          if (judge) judged.push(`${state}:${target.ref}:${context.join()}`);
+          return { layout: false, paint: judge && target.ref === row.ref && state === "hover",
+            ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => {},
+        restore: async () => {},
+      }, undefined, { index, count: 3 });
+    }
+    expect(judged.filter((entry) => entry === "focus:action:hover of row")).toHaveLength(1);
+  });
+
   it("shares the states revealed by scrolling across partitions without dropping any", async () => {
     const root = { ref: "root", element: "root", identity: "root", row: true, focus: true };
     const revealed = Array.from({ length: 12 }, (_, index) => ({
