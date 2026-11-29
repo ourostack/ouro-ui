@@ -118,6 +118,19 @@ const cardCompact = (text) => cardShareCorners(cardBackdrop(cardInsets(text)));
 const cardRevealOrder = (text) => replace(text,
   'const reveal = linked && (revealDescription === true || revealDescription === "rise") && Boolean(description);',
   'const reveal = linked && Boolean(description) && (revealDescription === true || revealDescription === "rise");');
+const cardBackdropInset = (text) => {
+  text = replace(text, 'const backdropStyle: CSSProperties = { inset: "-1px" };\nconst plainBackdropStyle: CSSProperties = { inset: 0 };', "");
+  return replace(text, 'style={variant === "plain" ? plainBackdropStyle : backdropStyle}', 'style={{ inset: variant === "plain" ? 0 : "-1px" }}');
+};
+const cardOnLink = (text) => replace(text,
+  'event.target instanceof Element && event.target.closest("[data-card-link]") !== null',
+  'event.target instanceof Element && Boolean(event.target.closest("[data-card-link]"))');
+const cardRiseOrder = (text) => replace(text,
+  'const rise = reveal && revealDescription === "rise" && Boolean(media);',
+  'const rise = reveal && Boolean(media) && revealDescription === "rise";');
+const cardLinkedOrder = (text) => replace(text,
+  'const linked = href !== undefined && Boolean(title);',
+  'const linked = Boolean(title) && href !== undefined;');
 const overlayCss = `@utility ouro-outline-overlay {
   &::after {
     content: "";
@@ -159,6 +172,18 @@ const variants = component === "item"
       ["compact-follow", (text) => cardFollowHandlers(cardCompact(text))],
       ["compact-bools-follow", (text) => cardFollowHandlers(cardBooleans(cardCompact(text)))],
       ["compact-z2", (text) => cardZTwo(cardCompact(text))],
+      ["shared-tints-order", (text) => cardTints(cardShared(cardRevealOrder(text)))],
+      ["shared-tints-inset", (text) => cardBackdropInset(cardTints(cardShared(text)))],
+      ["shared-tints-onlink", (text) => cardOnLink(cardTints(cardShared(text)))],
+      ["shared-tints-rise", (text) => cardRiseOrder(cardTints(cardShared(text)))],
+      ["shared-tints-linked", (text) => cardLinkedOrder(cardTints(cardShared(text)))],
+      ["shared-tints-order-inset", (text) => cardBackdropInset(cardTints(cardShared(cardRevealOrder(text))))],
+      ["shared-tints-order-onlink", (text) => cardOnLink(cardTints(cardShared(cardRevealOrder(text))))],
+      ["shared-tints-order-rise", (text) => cardRiseOrder(cardTints(cardShared(cardRevealOrder(text))))],
+      ["compact-inset", (text) => cardBackdropInset(cardCompact(text))],
+      ["compact-inset-tints", (text) => cardBackdropInset(cardTints(cardCompact(text)))],
+      ["compact-inset-onlink", (text) => cardBackdropInset(cardOnLink(cardCompact(text)))],
+      ["compact-inset-rise", (text) => cardBackdropInset(cardRiseOrder(cardCompact(text)))],
     ];
 try {
   for (const [name, change] of variants) {
