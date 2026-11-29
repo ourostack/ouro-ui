@@ -13,7 +13,7 @@ declare global {
   }
 }
 
-const settingLayout = "grid-cols-[minmax(0,1fr)_auto] [&>[data-slot=switch]]:col-start-2 [&>[data-slot=switch]]:row-start-1 [&>[data-slot=field-label-wrap]]:col-start-1 [&>[data-slot=field-description]]:col-start-1";
+const settingLayout = "grid-cols-[minmax(0,1fr)_auto] [&>[data-slot=switch]]:col-start-2 [&>[data-slot=switch]]:row-start-1 [&>[data-slot=field-label-wrap]]:col-start-1 [&>[data-slot=field-description]]:col-span-full";
 
 export function Journey() {
   const [enabled, setEnabled] = useState(false);
@@ -85,7 +85,7 @@ export function Journey() {
                   <div className="grid min-h-20 content-center border-b border-border/60 px-2 md:min-h-0 md:pb-3" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Search" description="Include conversations in search." defaultChecked /></div>
                   <div className="grid min-h-20 content-center md:min-h-0" style={{ scrollSnapAlign: "start" }}>
                     <AgentChangeTarget name="task-alerts" before={false} after={enabled} className="px-2 py-1">
-                      {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify me after tasks." checked={value} onCheckedChange={setEnabled} />}
+                      {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify me when a task finishes." checked={value} onCheckedChange={setEnabled} />}
                     </AgentChangeTarget>
                   </div>
                 </div>
