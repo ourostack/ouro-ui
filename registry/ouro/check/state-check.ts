@@ -641,10 +641,11 @@ function markStateTargets(): StateTarget[] {
   for (const el of document.body.querySelectorAll("*")) {
     if (!(el instanceof HTMLElement || el instanceof SVGElement) || el.closest('[hidden], [inert], [aria-hidden=true]') || !el.checkVisibility({ visibilityProperty: true })) continue;
     const box = el.getBoundingClientRect();
-    const focus = el.matches(controls) && !(el as HTMLButtonElement).disabled && !el.closest("fieldset[disabled]");
+    const control = el.matches(controls);
+    const focus = control && !(el as HTMLButtonElement).disabled && !el.closest("fieldset[disabled]");
     const semanticRow = el.matches('article, li, tr, [role=row], [role=listitem]');
     const row = box.width > 1 && box.height > 1 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-      (semanticRow || (el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") &&
+      ((control && !focus) || semanticRow || (el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") &&
         /^(block|inline-block|flex|inline-flex|grid|inline-grid|flow-root|table-row|list-item)$/.test(getComputedStyle(el).display)));
     if (!focus && !row) continue;
     let ref = counter.__ouroCheckTargets.get(el);
