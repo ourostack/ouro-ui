@@ -140,6 +140,7 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
     let thirdFrame = 0;
     let seen = false;
     let disposed = false;
+    let latest: IntersectionObserverEntry | null = null;
     let position: { top: number; left: number; width: number; height: number } | null = null;
     let stableFrames = 0;
     // An intersection can start at the edge while smooth scrolling still hides the control.
@@ -154,8 +155,15 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
         firstFrame = requestAnimationFrame(waitForScroll);
         return;
       }
+      if (latest === null || !fillsVisibleArea(element, latest)) {
+        position = null;
+        stableFrames = 0;
+        return;
+      }
       seen = true;
       observer.disconnect();
+      document.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onScroll);
       setArrived(activeToken);
       secondFrame = requestAnimationFrame(() => {
         thirdFrame = requestAnimationFrame(() => {
@@ -182,7 +190,8 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
       if (disposed || seen) return;
       const entry = entries.findLast((candidate) => candidate.target === element);
       if (entry === undefined) return;
-      if (!fillsVisibleArea(element, entry)) {
+      latest = entry;
+      if (!entry.isIntersecting) {
         cancelAnimationFrame(firstFrame);
         firstFrame = 0;
         position = null;
@@ -191,13 +200,24 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
       }
       if (firstFrame === 0) firstFrame = requestAnimationFrame(waitForScroll);
     }, { threshold: visibilityThresholds });
+    const onScroll = () => {
+      if (!disposed && !seen && latest?.isIntersecting && firstFrame === 0) {
+        firstFrame = requestAnimationFrame(waitForScroll);
+      }
+    };
     const unregister = registerTarget(element, activeToken, reduced, (hidden) => {
       if (hidden) setRevealed(activeToken);
-      else observer.observe(element);
+      else {
+        document.addEventListener("scroll", onScroll, true);
+        window.addEventListener("resize", onScroll);
+        observer.observe(element);
+      }
     });
     return () => {
       disposed = true;
       observer.disconnect();
+      document.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onScroll);
       cancelAnimationFrame(firstFrame);
       cancelAnimationFrame(secondFrame);
       cancelAnimationFrame(thirdFrame);
