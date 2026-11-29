@@ -49,6 +49,7 @@ test("dismissing a person-only proposal leaves the setting off", async ({ page }
   await expect(page.getByRole("switch", { name: "Send messages without asking" })).not.toBeChecked();
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(page.getByText("Sending without asking stays off.", { exact: false })).toBeVisible();
+  await expect(page.getByText("I can still send with your confirmation.", { exact: false })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
   await page.getByRole("button", { name: "Review sending without asking" }).click();
   const setting = page.getByRole("switch", { name: "Send messages without asking" });

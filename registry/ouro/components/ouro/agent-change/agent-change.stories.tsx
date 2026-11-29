@@ -49,7 +49,7 @@ function Settings({ proposal = false }: { proposal?: boolean }) {
           {proposal
             ? enabled ? "I can send messages to people you choose without asking each time." : (
                 <>
-                  Sending without asking stays off.{" "}
+                  Sending without asking stays off. I can still send with your confirmation.{" "}
                   <Button variant="plain" size="inline" onClick={() => {
                     setChange(proposed);
                     setPaneOpen(true);
