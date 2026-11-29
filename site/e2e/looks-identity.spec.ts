@@ -10,6 +10,20 @@ const html = `<main>
   <button data-ouro-control="beta" data-ouro-part="trigger" style="padding: 12px 8px; font: 14px sans-serif">Beta</button>
 </main>`;
 
+test("token-derived half radii stay squircles while intentional circles drawn as squircles are reported", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "This check needs native corner-shape.");
+  await page.setContent(`<style>div { width: 32px; height: 32px; border-radius: 16px; corner-shape: squircle; background: blue; }</style>
+    <div data-ouro="control-token" class="rounded-ouro-control"></div>
+    <div data-ouro="control-md-token" class="rounded-ouro-control-md"></div>
+    <div data-ouro="largest-token" class="rounded-ouro-4xl"></div>
+    <div data-ouro="full-circle" class="rounded-ouro-control rounded-full"></div>
+    <div data-ouro="percent-circle" class="rounded-ouro-sm" style="border-radius: 50%"></div>`);
+  const { escapes } = await page.evaluate(describe, { selector: LOOK_SELECTOR });
+  expect(escapes).toHaveLength(2);
+  expect(escapes[0]).toContain("full-circle|");
+  expect(escapes[1]).toContain("percent-circle|");
+});
+
 test("toolbar item tones separate different looks and keep matching tones comparable", async ({ page }) => {
   await page.goto("./docs/");
   await page.evaluate(() => {
