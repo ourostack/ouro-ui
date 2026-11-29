@@ -9,6 +9,7 @@ import { useDisabledReason } from "@/registry/ouro/lib/ouro/disabled-reason";
 import { PageDirection } from "@/registry/ouro/lib/ouro/page-direction";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
+import { oneText } from "@/registry/ouro/lib/ouro/one-text";
 import {
   indicatorClass,
   linkListClass,
@@ -279,7 +280,7 @@ export function TabsTab(allProps: TabsTabProps): JSX.Element {
         : {})}
       className={cn(tabClass, className)}
     >
-      <span data-slot="tabs-face" className={tabFaceClass}>{children}</span>
+      <span data-slot="tabs-face" className={tabFaceClass}>{oneText(children)}</span>
       {reason.note}
     </BaseTabs.Tab>
   );

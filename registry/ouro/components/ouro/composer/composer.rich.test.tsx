@@ -1041,6 +1041,13 @@ describe("Composer rich mode with a catalogue", () => {
     expect(field(editor).value).toBe(":wave-tone3: :nope: :party");
   });
 
+  it("keeps a link followed by a colon a link: a token never spans its address", async () => {
+    const { editor } = await render(withCatalogue({ defaultValue: "[docs](https://example.com/docs): read it :party:" }));
+    expect(editor.querySelector("a")?.getAttribute("href")).toBe("https://example.com/docs");
+    expect(pictures(editor).map((img) => img.getAttribute("alt"))).toEqual(["Party popper"]);
+    expect(field(editor).value).toBe("[docs](https://example.com/docs): read it :party:");
+  });
+
   it("draws nothing without a catalogue, and tokens stay text", async () => {
     const { editor } = await render(rich({ defaultValue: "hi :party:" }));
     expect(pictures(editor)).toEqual([]);

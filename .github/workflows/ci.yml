@@ -1606,8 +1606,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]' || '[1,2,3,4,5,6]') }}
-    name: design (${{ matrix.shard }}/${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 24 || 6 }})
+        shard: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36]' || '[1,2,3,4,5,6]') }}
+    name: design (${{ matrix.shard }}/${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 36 || 6 }})
     steps:
       # Its checkout needs the base commit (HEAD^1), which a tarball lacks, so it has no last resort: its last try may fail as before (#1765).
       - id: checkout
@@ -1667,7 +1667,7 @@ jobs:
         with:
           targets: site/dist
           sizes: 390x844,1440x900,3840x2160
-          shard: ${{ matrix.shard }}/${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 24 || 6 }}
+          shard: ${{ matrix.shard }}/${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 36 || 6 }}
           script: registry/ouro/check/check.ts
           config: .github/ouro-check.json
           artifact: design-check
@@ -3483,17 +3483,17 @@ jobs:
         variant: [shadcn, ouro]
         # Another shadcn preset than the README's, so its preset wording is verified.
         preset: [nova, vega]
-        # Three shards, not ten, for a push (a pull request's run, and the merge queue's, which every merge waits on, use ten; the install gate reads the same count).
-        shard: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8,9,10]' || '[1,2,3]') }}
+        # Full runs need the same split as pull requests to finish before the watchdog.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
         exclude:
           - variant: ouro
             preset: vega
-    name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 10 || 3 }})
+    name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/10)
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
       OURO_PRESET: ${{ matrix.preset }}
-      OURO_SHARD: ${{ matrix.shard }}/${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 10 || 3 }}
+      OURO_SHARD: ${{ matrix.shard }}/10
       OURO_APP: /tmp/ouro-app
       PASSED: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-${{ matrix.shard }}
     steps:
@@ -3716,7 +3716,7 @@ jobs:
           SHARDS: ${{ needs.install-shard.result }}
           CHECKS: ${{ needs.install-checks.result }}
           INSTALLS: ${{ needs.plan.outputs.installs }}
-          SHARD_COUNT: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 10 || 3 }}
+          SHARD_COUNT: 10
         run: |
           if [ "$INSTALLS" = skip ]; then
             echo "::notice::Not affected: this pull request changes only files the install test never reads (the plan's installs=skip)."
@@ -3725,6 +3725,9 @@ jobs:
           failed=0
           if [ "$SHARDS" != success ]; then
             echo "::error::an install shard of this attempt did not pass ($SHARDS): see the install (…, n/N) jobs."
+            case "$SHARDS" in cancelled|skipped)
+              echo "::error::a retry of only some jobs leaves a cancelled or skipped shard in place: re-run all jobs of the workflow run, or push for a fresh attempt." ;;
+            esac
             failed=1
           fi
           if [ "$CHECKS" != success ]; then

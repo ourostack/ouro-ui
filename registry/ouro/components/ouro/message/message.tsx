@@ -233,11 +233,12 @@ export interface MessageOwnProps {
   dateTime?: string | undefined;
   /**
    * The message follows one from the same author: no avatar and no name line, so a run of
-   * messages reads as one. Its time shows beside it on hover and focus. Screen readers still
-   * hear the name and time. Not for `post`: every post shows its author.
+   * messages reads as one. Screen readers still hear the name and time, and keyboard focus shows
+   * the time in a tooltip by the bubble. Not for `post`: every post shows its author.
    *
    * @claim "Not for `post`: every post shows" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message post > keeps its avatar and name when continued, since every post shows its author)
-   * @claim "The message follows one from the" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message chat > groups a continued message under the one before, without avatar or name, its time on hover)
+   * @claim "The message follows one from the" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message chat > groups a continued message under the one before, without avatar or name, its time read but not shown)
+   * @claim "keyboard focus shows the time in a tooltip" registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message chat > shows a continued message's time in its own tooltip on keyboard focus, which screen readers do not hear twice)
    */
   continued?: boolean | undefined;
   /** A post's subject, in semibold above its text. `post` only. */
@@ -765,6 +766,8 @@ export function Message(props: MessageProps): JSX.Element {
   );
   // Tapped on a touch screen: the action bar shows until a press lands outside the message.
   const [active, setActive] = useState(false);
+  // Focused from the keyboard (:focus-visible), which shows a continued message's time: a pointer's focus shows none.
+  const [keyed, setKeyed] = useState(false);
   // The message's element, kept in a ref rather than state: setting state as the element mounts would draw every
   // message of a list again, in a second commit, as the list opens.
   const element = useRef<HTMLElement | null>(null);
@@ -1135,6 +1138,15 @@ export function Message(props: MessageProps): JSX.Element {
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
       onPointerUp={tap}
+      onFocus={(event) => {
+        rest.onFocus?.(event);
+        // Only the focused element is :focus-visible, so focus inside the message, in its bar, shows no time.
+        setKeyed(event.currentTarget.matches(":focus-visible"));
+      }}
+      onBlur={(event) => {
+        rest.onBlur?.(event);
+        setKeyed(false);
+      }}
       style={articleStyle}
       className={cn(
         "group/message box-border flex w-full min-w-0 items-start text-base pointer-fine:text-sm",
@@ -1149,24 +1161,8 @@ export function Message(props: MessageProps): JSX.Element {
       {!end && avatar !== false && (
         <span data-ouro-message-gutter="" className="flex w-ouro-8 shrink-0 justify-end">
           {continued ? (
-            showing ? (
-              // A continued reply's line holds its text, so its clock sits in the gutter, where its time shows on hover.
-              <PendingIcon data-ouro-message-pending-gutter="" aria-hidden="true" className={cn(pendingClass, "mt-1.5 size-ouro-3_5")} />
-            ) : (
-              time !== undefined && (
-              <time
-                aria-hidden="true"
-                dateTime={dateTime}
-                // End-aligned so a two-digit hour overflows left (away from the bubble) instead of right, under it: -me-2
-                // holds its end at the same slack the gutter always gave it, whatever its width, so it never reaches the
-                // bubble and still clears the row's focus ring for a short time; it reuses the 2 step other parts of
-                // this file already apply at this inline edge (ms-2, me-2), rather than a new arbitrary value.
-                className="-me-2 mt-2.5 text-[0.625rem] leading-none whitespace-nowrap text-muted-foreground [[data-ouro=message-list]_&]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] tabular-nums opacity-0 transition-opacity duration-(--ouro-duration-fast) ease-[ease] pointer-fine:group-hover/message:opacity-100 group-focus-within/message:opacity-100"
-              >
-                {time}
-              </time>
-              )
-            )
+            // A continued reply's line holds its text, so its pending clock sits in the gutter.
+            showing && <PendingIcon data-ouro-message-pending-gutter="" aria-hidden="true" className={cn(pendingClass, "mt-1.5 size-ouro-3_5")} />
           ) : (
             avatarSlot(avatar, nameLoading ? null : name, presence, presenceLabel)
           )}
@@ -1185,6 +1181,24 @@ export function Message(props: MessageProps): JSX.Element {
         )}
       >
         {header}
+        {continued && time !== undefined && (
+          // A continued message's time, which its hidden header holds for screen readers, shows to the keyboard in Ouro's
+          // tooltip at the bubble's tail side: above it, or below it when the action bar takes the corner above. Hidden
+          // from screen readers, so the time is not read twice, and outside the bubble, whose text MessageList reads.
+          <span
+            aria-hidden="true"
+            data-slot="message-time-tooltip"
+            data-ouro-message-time-tooltip=""
+            className={cn(
+              "pointer-events-none absolute z-10 rounded-ouro-md bg-foreground px-2 py-1 text-xs leading-4 whitespace-nowrap text-background tabular-nums",
+              !keyed && "hidden",
+              end ? "end-0" : "start-0",
+              hasBar && beside === undefined ? "top-full mt-1.5" : "bottom-full mb-1.5",
+            )}
+          >
+            {time}
+          </span>
+        )}
         {!post && !room && worded ? (
           contentBox
         ) : (

@@ -833,7 +833,8 @@
   --numeral-glow: none;
   --row-gap: 0.875rem;
   --control-h: 2.25rem;
-  --frame-radius: calc(var(--radius) * 2.2);
+  --frame-base-radius: calc(var(--radius) * 2.2);
+  --frame-radius: var(--frame-base-radius);
   --frame-shadow: var(--shadow-md);
   position: relative;
   container-type: inline-size;
@@ -1523,7 +1524,7 @@
 
 @media (max-width: 40rem) {
   .stage {
-    --frame-radius: calc(var(--radius) * 1.6);
+    --frame-base-radius: calc(var(--radius) * 1.6);
   }
   .stage-porthole {
     padding: 0.375rem 0.5rem 0;
@@ -1704,18 +1705,21 @@
 [data-theme="brass"] .stage {
   --numeral-font: var(--font-heading);
   --panel-line: color-mix(in oklab, var(--chart-3) 45%, var(--border));
+  --stage-border: var(--ouro-size-0_5);
+  --stage-inset: var(--ouro-size-1_5);
+  --frame-radius: max(var(--frame-base-radius), calc(2 * (var(--stage-border) + var(--stage-inset))));
 }
 [data-theme="brass"] .stage-frame {
-  border-width: 2px;
+  border-width: var(--stage-border);
   border-color: color-mix(in oklab, var(--chart-3) 60%, var(--border));
 }
 [data-theme="brass"] .stage-frame::after {
   /* An engraved rule inside the edge, and a screw in each corner. */
   content: "";
   position: absolute;
-  inset: 6px;
+  inset: var(--stage-inset);
   border: 1px solid color-mix(in oklab, var(--chart-3) 55%, transparent);
-  border-radius: calc(var(--radius) * 2.2 - 6px); corner-shape: var(--ouro-corner-shape);
+  border-radius: max(0px, calc(var(--frame-radius) - var(--stage-inset) - var(--stage-border))); corner-shape: var(--ouro-corner-shape);
   pointer-events: none;
   --screw: radial-gradient(circle at 40% 35%, color-mix(in oklab, var(--chart-3) 45%, white) 0 1.5px, color-mix(in oklab, var(--chart-3) 80%, black) 4px, transparent 4.5px);
   background:

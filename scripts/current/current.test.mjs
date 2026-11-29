@@ -429,6 +429,20 @@ test("a utility the app has from the previous tag gains a line the new tag adds 
   assert.equal(applyItem(result.text, item, previous).text, result.text, "a second run changes nothing");
 });
 
+test("a utility with declarations and nested media rules is written whole when the app lacks it, and gains a missing nested line when it has it", () => {
+  const item = { name: "ouro-base", css: { "@utility fade": { color: "red", "@media (forced-colors: active)": { color: "CanvasText", border: "1px solid CanvasText" } } } };
+  const whole = applyItem(":root {\n  --ouro-layer: 50;\n}\n", item);
+  assert.deepEqual(whole.skipped, []);
+  assert.equal(whole.text, ":root {\n  --ouro-layer: 50;\n}\n\n@utility fade {\n  color: red;\n  @media (forced-colors: active) {\n    color: CanvasText;\n    border: 1px solid CanvasText;\n  }\n}\n");
+  const css = ":root {\n  --ouro-layer: 50;\n}\n\n@utility fade {\n  color: blue;\n  @media (forced-colors: active) {\n    color: Mark;\n  }\n}\n";
+  const kept = applyItem(css, item);
+  assert.deepEqual(kept.skipped, []);
+  assert.equal(kept.text, css.replace("    color: Mark;\n", "    color: Mark;\n    border: 1px solid CanvasText;\n"), "the app's own values stay and the missing nested line comes in");
+  assert.equal(applyItem(kept.text, item).text, kept.text, "a second run changes nothing");
+  const bare = applyItem(":root {\n  --ouro-layer: 50;\n}\n\n@utility fade {\n  color: blue;\n}\n", item);
+  assert.match(bare.text, /@utility fade \{\n {2}color: blue;\n {2}@media \(forced-colors: active\) \{\n {4}color: CanvasText;\n {4}border: 1px solid CanvasText;\n {2}\}\n\}/);
+});
+
 test("rules added to the same block keep the item's order: a wider @media step after a narrower one, so the wider wins", () => {
   const item = {
     name: "ouro-base",

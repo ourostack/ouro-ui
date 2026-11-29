@@ -5,7 +5,7 @@ The guardrail kits hold an app to Ouro UI. The **census** (`ouro-census`) measur
 Add them from the same place and release tag as your components:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.661 ourostack/ouro-ui/ouro-source-rules#v1.3.661
+npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.680 ourostack/ouro-ui/ouro-source-rules#v1.3.680
 ```
 
 `ouro-census` installs `e2e/ouro-census/` and names `@playwright/test` and `axe-core` as devDependencies. `ouro-source-rules` installs `scripts/ouro-source-rules.mjs` and names `typescript` and `postcss`. Like the test kit, they carry no version, so the CLI installs a package only when your app lacks it.[^kit-versions] The census reads names with axe-core and needs 4.13.0 or later: on an older one it throws before it loads axe into the page, naming the version it found.[^census-axe]
@@ -304,6 +304,8 @@ The check reads the page's own style rules, whose values still name the tokens t
 | `off-theme` | A rule the app wrote that sets a colour (hex, a colour function or a colour's name, a gradient of them, or Tailwind's palette such as `var(--color-rose-500)`), a corner radius, a shadow or a font family to a fixed value.[^check-token] The finding names the token to use: the theme colour nearest it among those that fit the property (a foreground for text, a surface for a fill, the line tokens for a border), the nearest radius step, the theme's shadows, or the heading, mono or sans font.[^check-token] It follows a value through a variable of the app's own (`--brand: #6d28d9`) to what it holds, and finds Tailwind's palette in a utility's own variables (a gradient's stops, a ring's colour), while an alias of a theme token passes; a rule scoped to the dark theme or a `data-theme` is judged too.[^check-token-other] A variable of the app's own that the theme's tokens are defined through (`--muted: var(--color-undergrowth)`), or that holds a theme value (a colour a theme token is given, a radius step, a whole spacing step such as `--gutter: 1.5rem`), names the theme and passes, as does the fixed fallback a rule writes before setting the same property through a variable under `@supports`.[^check-token-own] Ouro's own components style themselves with Tailwind utilities on their own elements, which it leaves alone; so are a drawing's fills and strokes, see-through colours, system colours, a pill's or a circle's radius and keywords such as `inherit`.[^check-token-pass] |
 | `off-scale` | A padding, margin or gap the app set to a fixed `px` or `rem` where Tailwind's `--spacing` step is defined, with the step to use (`p-6`).[^check-token-scale] Spacing in `em`, fluid spacing (`clamp()`, `min()`, `max()`, a viewport unit) and a hairline under half a step are left alone.[^check-token-scale-pass] |
 
+A radius formula with a fixed length is reported even beside a theme variable; a formula using theme radius and spacing tokens, including a token's fallback, passes.[^check-token-radius-math]
+
 ### Controls a person can't use without knowing why
 
 The check reads each disabled control for a reason the page gives for it, as Apple's [Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons) guidance asks that a person can tell why a button is unavailable, and as WCAG 2.2's [Info and Relationships](https://www.w3.org/WAI/WCAG22/Understanding/info-and-relationships.html) asks that what explains a control is tied to it, so a screen reader says it too.[^check-interaction]
@@ -371,7 +373,7 @@ A new rule can start without failing a build: waive it on all pages, with the re
 Add it, build your app, run it on the built folder (or on URLs), and fix what it reports:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.661
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.680
 node scripts/ouro/check/check.ts dist
 ```
 
@@ -455,7 +457,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out, install and build first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.661
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.680
         with:
           targets: dist
           shard: ${{ matrix.shard }}/4
@@ -465,7 +467,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out and install first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.661
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.680
         with:
           merge: "true"
 ```
@@ -485,7 +487,7 @@ It reads `.css`, `.scss`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, 
 A `blurry-image` finding means the screen draws a picture larger than its file. `ouro-images` writes each raster picture in a folder as AVIF and WebP at each of 320, 640, 960, 1280, 1920, 2560, 3840 and 5120 pixels wide that is narrower than the picture, and at its own width, with `images.json` listing the srcset of each.[^images] `images.json` records what each picture's files were made from, its bytes and the options, so a second run writes only what changed, and a new `--quality` writes them all again.[^images-kept] It turns a photo upright as its EXIF orientation says, and leaves out an animated picture, which would lose its frames; serve that one as it is.[^images-upright]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.661
+npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.680
 node scripts/ouro/images/images.ts pictures --out public/images --base /images/
 ```
 
@@ -565,7 +567,7 @@ Fix the findings that fail first, so a session is spent on the task and not on a
 [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures how a scrolling list feels while real input moves it: the reader's row jumping, blank frames, late frames and how long a wheel waits to move it. Its probe is `ouro-feel-probe`, one plain script the page runs first, before its own scripts.[^feel-probe]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.661
+npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.680
 ```
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.
@@ -803,6 +805,7 @@ It needs `sudo -n`, as a GitHub-hosted Mac has, and one difference stays: WebKit
 [^check-resolve]: test:scripts/check/ax-hooks.test.mts::the check finds the app's Ouro AX kit through components.json and the tsconfig paths, with no imports entry; test:scripts/check/ax-hooks.test.mts::the check runs as a command in an app with no imports entry for the kit verify:testExists(scripts/check/ax-hooks.test.mts::the check finds the app's Ouro AX kit through components.json and the tsconfig paths, with no imports entry) verify:testExists(scripts/check/ax-hooks.test.mts::the check runs as a command in an app with no imports entry for the kit)
 [^check-token-page]: test:test/check-token-in-page.test.ts::findOffThemeIssues: the page and the opt-outs > judges nothing on a page with no theme; test:test/check-token-in-page.test.ts::findOffThemeIssues: the page and the opt-outs > judges only the kinds whose token the page defines verify:testExists(test/check-token-in-page.test.ts::findOffThemeIssues: the page and the opt-outs > judges nothing on a page with no theme) verify:testExists(test/check-token-in-page.test.ts::findOffThemeIssues: the page and the opt-outs > judges only the kinds whose token the page defines)
 [^check-token]: test:test/check-token-in-page.test.ts::findOffThemeIssues: off-theme > finds an app's fixed colour, radius, shadow and font, each named by its rule and the token to use verify:testExists(test/check-token-in-page.test.ts::findOffThemeIssues: off-theme > finds an app's fixed colour, radius, shadow and font, each named by its rule and the token to use)
+[^check-token-radius-math]: test:test/check-token-in-page.test.ts::findOffThemeIssues: off-theme > finds fixed lengths mixed into radius formulas, even through aliases, without judging token fallbacks verify:testExists(test/check-token-in-page.test.ts::findOffThemeIssues: off-theme > finds fixed lengths mixed into radius formulas, even through aliases, without judging token fallbacks)
 [^check-token-pass]: test:test/check-token-in-page.test.ts::findOffThemeIssues: off-theme > passes the theme's own tokens, keywords, see-through, system colours, a pill or circle, and a gradient of tokens; test:test/check-token-in-page.test.ts::findOffThemeIssues: off-theme > leaves an Ouro component's own utilities, Tailwind's theme and base layers and a drawing's colours alone, and judges an app's utility outside a component verify:testExists(test/check-token-in-page.test.ts::findOffThemeIssues: off-theme > passes the theme's own tokens, keywords, see-through, system colours, a pill or circle, and a gradient of tokens) verify:testExists(test/check-token-in-page.test.ts::findOffThemeIssues: off-theme > leaves an Ouro component's own utilities, Tailwind's theme and base layers and a drawing's colours alone, and judges an app's utility outside a component)
 [^check-token-scale]: test:test/check-token-in-page.test.ts::findOffThemeIssues: off-scale > finds a fixed padding, margin or gap off the spacing step, once for its longhands, with the step verify:testExists(test/check-token-in-page.test.ts::findOffThemeIssues: off-scale > finds a fixed padding, margin or gap off the spacing step, once for its longhands, with the step)
 [^check-token-scale-pass]: test:test/check-token-in-page.test.ts::findOffThemeIssues: off-scale > passes the step, em, fluid spacing, a hairline, zero and auto verify:testExists(test/check-token-in-page.test.ts::findOffThemeIssues: off-scale > passes the step, em, fluid spacing, a hairline, zero and auto)

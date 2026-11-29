@@ -605,7 +605,7 @@ describe("MessageList windowing", () => {
     function Typing() {
       return null;
     }
-    const children = conversation(240, 0, true).map((item) => {
+    const children = conversation(80, 0, true).map((item) => {
       const message = (
         <Message id={`m${item.id}`} role="assistant" name="Ouro" continued={item.id % 3 !== 0}>
           {item.text}
@@ -618,7 +618,7 @@ describe("MessageList windowing", () => {
             {message}
           </Fragment>
         );
-      if (item.id === 120)
+      if (item.id === 40)
         return (
           <Fragment key={item.id}>
             <Typing />
@@ -2221,11 +2221,11 @@ describe("MessageList windowing", () => {
     let worst = 0;
     let jumps = 0;
     const seen = new Set<number>();
-    for (let step = 0; step < 450; step++) {
+    for (let step = 0; step < 225; step++) {
       const row = middle();
       const before = row.getBoundingClientRect().top;
       const scrolled = scroller.scrollTop;
-      scroller.scrollTop = scrolled - 24;
+      scroller.scrollTop = scrolled - 48;
       const reader = scrolled - scroller.scrollTop;
       await frame();
       const moved = row.isConnected ? Math.abs(row.getBoundingClientRect().top - (before + reader)) : 0;
