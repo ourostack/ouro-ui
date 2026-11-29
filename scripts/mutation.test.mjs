@@ -687,6 +687,32 @@ test("shardUnits cuts a file whose own tests are slow into parts of a few mutant
   assert.ok(Math.max(...Object.values(quick).filter((unit) => !unit.parts).map((unit) => unit.mutants)) > 4);
 });
 
+test("shardUnits avoids collecting many slow mutants in one spanning unit when finer cuts cross their nodes", () => {
+  const file = "registry/ouro/components/ouro/heavy/heavy.tsx";
+  const lines = [
+    "export function heavy(x) {",
+    ...Array.from({ length: 20 }, (_, index) => [
+      `  if (x > ${index} && x < ${index + 1}) {`,
+      `    x = x + ${index};`,
+      `    x = x + ${index + 1};`,
+      "  }",
+    ]).flat(),
+    "  return x;",
+    "}",
+  ];
+  const text = lines.join("\n");
+  const range = [1, lines.length];
+  const finest = splitRange(text, file, range, 3, 3);
+  const finestSpanning = spanningMutants(text, file, range, finest);
+  const units = shardUnits({ [file]: [range] }, {
+    read: () => text,
+    testsFor: () => ({ own: ["heavy.test.tsx"], wider: [] }),
+    seconds: { "heavy.test.tsx": HEAVY_TEST_SECONDS },
+  });
+  assert.ok(finestSpanning > 30, "the finest cuts collect many spanning mutants");
+  assert.ok(Math.max(...Object.values(units).map((unit) => unit.mutants)) < finestSpanning);
+});
+
 test("scopeReport and inScope drop the mutants of lines another shard owns, so a spanning unit reports only its own", () => {
   const file = "registry/ouro/components/ouro/big/big.tsx";
   const at = (start, end) => ({ start: { line: start, column: 1 }, end: { line: end, column: 2 } });
