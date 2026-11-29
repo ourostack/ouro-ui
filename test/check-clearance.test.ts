@@ -2069,6 +2069,34 @@ describe("Ouro check clearance", () => {
     expect(page.querySelector("#inner-row")!.contains(document.elementFromPoint(point.x, point.y))).toBe(false);
   });
 
+  it("finds the reachable part of a row when nested controls cover its usual points", () => {
+    const page = render(`<div id="outer-row" style="position:relative;width:200px;height:200px">
+      <button style="position:absolute;left:4px;top:4px;width:32px;height:32px"></button>
+      <button style="position:absolute;right:4px;top:4px;width:32px;height:32px"></button>
+      <button style="position:absolute;left:4px;bottom:4px;width:32px;height:32px"></button>
+      <button style="position:absolute;right:4px;bottom:4px;width:32px;height:32px"></button>
+      <button style="position:absolute;left:84px;top:84px;width:32px;height:32px"></button>
+    </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#outer-row"))!;
+    const point = statePoint(target.ref);
+    expect(point).not.toBeNull();
+    expect(document.elementFromPoint(point!.x, point!.y)).toBe(page.querySelector("#outer-row"));
+  });
+
+  it("does not mistake a fully covered row for its nested control", () => {
+    render('<div id="covered-row" style="position:relative;width:200px;height:200px"><button style="position:absolute;inset:0"></button></div>');
+    const target = markStateTargets().find(({ element }) => element.includes("#covered-row"))!;
+    expect(statePoint(target.ref)).toBeNull();
+  });
+
+  it("finds the exposed corners around a rounded nested control", () => {
+    const page = render('<div id="rounded-row" style="position:relative;width:200px;height:200px"><button style="position:absolute;inset:0;border-radius:20px"></button></div>');
+    const target = markStateTargets().find(({ element }) => element.includes("#rounded-row"))!;
+    const point = statePoint(target.ref);
+    expect(point).not.toBeNull();
+    expect(document.elementFromPoint(point!.x, point!.y)).toBe(page.querySelector("#rounded-row"));
+  });
+
   it("keeps a visible target at its current scroll position while preparing and focusing it", () => {
     const page = render('<div style="height:180vh"><button id="visible-target" style="position:absolute;top:70vh">Action</button></div>');
     const target = markStateTargets().find(({ element }) => element.includes("#visible-target"))!;

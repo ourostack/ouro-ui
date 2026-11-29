@@ -317,6 +317,27 @@ it("checks a row's revealed time on hover and across the bubble's focus ring", a
   ]));
 }, storyScanTimeout);
 
+it("checks a row's direct pointer reveal when its usual hover points are occupied", async () => {
+  function Row() {
+    const [revealed, setRevealed] = useState(false);
+    return (
+      <div id="direct-row" style={{ position: "relative", width: 200, height: 200 }}
+        onPointerMove={(event) => { if (event.target === event.currentTarget) setRevealed(true); }}
+        onPointerLeave={() => setRevealed(false)}>
+        {[["4px", "4px"], ["164px", "4px"], ["4px", "164px"], ["164px", "164px"], ["84px", "84px"]].map(([left, top], index) => (
+          <button key={index} type="button" aria-label={`Control ${index + 1}`} style={{ position: "absolute", left, top, width: 32, height: 32 }} />
+        ))}
+        <span id="direct-time" style={{ position: "absolute", left: 60, top: 120, display: revealed ? "block" : "none", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+        <div style={{ position: "absolute", left: 96, top: 116, width: 80, height: 24, background: "gray" }} />
+      </div>
+    );
+  }
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of div#direct-row/), element: expect.stringMatching(/direct-time/) }),
+  ]));
+}, storyScanTimeout);
+
 it("checks a visible control's focus ring while its row reveals paint", async () => {
   const found = await checkStory(() => (
     <>

@@ -104,6 +104,25 @@ describe("ThemePicker", () => {
     expect(getComputedStyle(option(el, "pearl")).boxShadow).toMatch(/0px 0px 0px 4px/);
   });
 
+  it.each([
+    ["a row", "500px", "4px"],
+    ["a wrapped column", "120px", "3px"],
+  ])("keeps the chosen ring clear of adjacent focus rings in %s", async (_layout, width, spacing) => {
+    const el = await render(<div style={{ width, ...{ "--spacing": spacing } }}><ThemePicker presets={three} defaultPreset="abyss" /></div>);
+    const selected = option(el, "abyss");
+    const spread = Math.max(...[...getComputedStyle(selected).boxShadow.matchAll(/0px 0px 0px ([\d.]+)px/g)].map((match) => Number(match[1])));
+    await pressTab();
+    for (const key of ["{ArrowLeft}", "{End}"]) {
+      await userEvent.keyboard(key);
+      const focused = document.activeElement!;
+      const a = focused.getBoundingClientRect();
+      const b = selected.getBoundingClientRect();
+      const gap = Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom);
+      const style = getComputedStyle(focused);
+      expect(gap).toBeGreaterThanOrEqual(spread + parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth) - 0.5);
+    }
+  });
+
   it("is one Tab stop on the chosen look, moves with the arrow keys, Home and End, and rings keyboard focus outside the choice", async () => {
     const el = await render(<ThemePicker presets={three} defaultPreset="abyss" />);
     const looks = [...el.querySelectorAll<HTMLButtonElement>("button")];
@@ -600,7 +619,7 @@ describe("ThemePicker popover", () => {
     const shown = [...trigger.querySelectorAll<HTMLElement>("[data-shows]")].find((wordmark) => !wordmark.hidden)!;
     const names = [shown, ...inline!.querySelectorAll<HTMLElement>('[data-slot="theme-picker-wordmark"]')].map((box) => box.querySelector<HTMLElement>('[data-slot="theme-picker-name"]')!);
     for (const name of names) {
-      // Trimmed to its capitals and baseline, the name's own box is the capitals, so the tile's centring centres them.
+      // Balanced ink room keeps the box's centre at the capitals even after the trim.
       expect(Math.abs(middle(name) - middle(name.closest('[data-slot="theme-picker-wordmark"]')!))).toBeLessThan(0.5);
       expect(getComputedStyle(name).getPropertyValue("text-box-trim")).toBe("trim-both");
     }
