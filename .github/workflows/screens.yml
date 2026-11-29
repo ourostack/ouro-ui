@@ -14,6 +14,10 @@ on:
         description: Diagnose the captures before running the complete screen floor
         type: boolean
         default: false
+      screen_only:
+        description: Run the complete screen floor without repeating component tests
+        type: boolean
+        default: false
       live:
         description: Verify the public AgentChange page after release
         type: boolean
@@ -91,7 +95,7 @@ jobs:
           path: .tmp/agent-change-probe-logs/
           include-hidden-files: true
   component-tests:
-    if: ${{ !inputs.mutation && !inputs.live && !inputs.capture_only && !inputs.mobile_pr }}
+    if: ${{ !inputs.mutation && !inputs.live && !inputs.capture_only && !inputs.screen_only && !inputs.mobile_pr }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     container:

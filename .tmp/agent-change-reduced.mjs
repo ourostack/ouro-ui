@@ -53,14 +53,17 @@ try {
         firstValue: window.__reducedChanges[0],
         scrollBehavior: window.__reducedScroll[0]?.behavior,
         thumbTransition: getComputedStyle(thumb).transitionProperty,
+        thumbTransitionDuration: getComputedStyle(thumb).transitionDuration,
         highlightTransition: getComputedStyle(highlight).transitionProperty,
+        highlightTransitionDuration: getComputedStyle(highlight).transitionDuration,
         focusStayed: document.activeElement?.getAttribute("placeholder") === "Ask your agent",
       };
     });
     assert.equal(result.firstValue, "true", JSON.stringify(result));
     assert.equal(result.scrollBehavior, "instant", JSON.stringify(result));
-    assert.doesNotMatch(result.thumbTransition, /translate|transform|scale|width/, JSON.stringify(result));
+    assert.ok(result.thumbTransitionDuration.split(",").every((duration) => parseFloat(duration) === 0), JSON.stringify(result));
     assert.equal(result.highlightTransition, "opacity", JSON.stringify(result));
+    assert.ok(parseFloat(result.highlightTransitionDuration) > 0, JSON.stringify(result));
     assert.equal(result.focusStayed, true, JSON.stringify(result));
     await page.screenshot({ path: `${out}/journey-phone-${theme}-reduced.png` });
     results.push({ theme, ...result });
