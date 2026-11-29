@@ -205,7 +205,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     image.close();
     return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
   };
-  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null) => {
+  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined, withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null) => {
     const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noLines] = await Promise.all([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutLines ? pixels(withoutLines) : null]);
     if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height)) || (noLines && (a.width !== noLines.width || a.height !== noLines.height))) {
       throw new Error("squircle-paint screenshots changed size during measurement");
@@ -273,7 +273,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             py < rect.top - clip.height / a.height / 2 || py >= rect.bottom + clip.height / a.height / 2;
           if (detached && noLines && difference(a.data, noLines.data, index) >= 2 && difference(noLines.data, c.data, index) < 2) continue;
           // A separate rounded badge or detached indicator is not paint from the surface.
-          if (noBadges && difference(a.data, noBadges.data, index) >= 2 && difference(noBadges.data, c.data, index) < 2 && badges.some((badge) => {
+          if (noBadges && difference(a.data, noBadges.data, index) >= 2 && badges.some((badge) => {
             const radius = Math.min(badge.width, badge.height) / 2;
             const dx = Math.max(0, Math.abs(px - (badge.left + badge.right) / 2) - (badge.width / 2 - radius));
             const dy = Math.max(0, Math.abs(py - (badge.top + badge.bottom) / 2) - (badge.height / 2 - radius));
@@ -281,7 +281,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             const pixelRadius = Math.hypot(clip.width / a.width, clip.height / a.height) / 2
               + Math.max(clip.width / a.width, clip.height / a.height) / 4;
             return dx * dx + dy * dy <= (radius + pixelRadius) ** 2;
-          })) continue;
+          }) && (difference(noBadges.data, c.data, index) < 2 || clippedBadgeBackground?.(px, py))) continue;
           // A pixel straddling the box edge can contain the surface's own antialiasing, even when its centre is inside.
           const edgeX = Math.min(Math.abs(px - rect.left), Math.abs(px - rect.right)) <= clip.width / a.width / 2 + 0.001;
           const edgeY = Math.min(Math.abs(py - rect.top), Math.abs(py - rect.bottom)) <= clip.height / a.height / 2 + 0.001;
@@ -862,11 +862,12 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             }
             let clippedEffects: boolean[] = [];
             let withoutLines: string | null = null;
+            let clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined;
             const compare = async (withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, restored: string | null = null, withoutEffects: string | null = null, roundedEffects: boolean[] = [], current = actual) => {
               try {
                 for (const fragment of fragments) {
                   const otherFragments = fragments.filter((other) => other !== fragment).map((other) => other.rect);
-                  const result = await differences(current, masked, hidden, solo, withoutBadges, badges, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, roundedEffects, clippedEffects, withoutLines);
+                  const result = await differences(current, masked, hidden, solo, withoutBadges, badges, clippedBadgeBackground, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, roundedEffects, clippedEffects, withoutLines);
                   if (result) return { ...result, x: Math.round(result.x + fragment.rect.left - r.left), y: Math.round(result.y + fragment.rect.top - r.top) };
                 }
                 return null;
@@ -1070,6 +1071,37 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   }
                 }
                 badgeRects = badges.map((badge) => badge.getBoundingClientRect());
+                const unbadged = sources.filter((source) => !badges.some((badge) => badge.contains(source)));
+                const painted = unbadged.filter((source) => {
+                  const style = getComputedStyle(source);
+                  return hasPaint(source) || style.filter !== "none" || style.textShadow !== "none" ||
+                    [...source.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()) ||
+                    ["::before", "::after"].some((pseudo) => {
+                      const content = getComputedStyle(source, pseudo).content;
+                      return content !== "none" && content !== "normal" && content !== '""';
+                    });
+                });
+                const clips = painted.map((source) => {
+                  const candidates: InlineElement[] = [];
+                  for (let ancestor: Element | null = source; ancestor; ancestor = ancestor.parentElement) {
+                    if (hasInlineStyle(ancestor) && getComputedStyle(ancestor).clipPath !== "none") candidates.push(ancestor);
+                    if (active.some((layer) => layer.el === ancestor)) break;
+                  }
+                  return candidates;
+                });
+                // If every remaining painted source is clipped away at this point, its residual is clip antialiasing.
+                clippedBadgeBackground = (x, y) => painted.length > 0 && clips.every((candidates) => candidates.some((candidate) => {
+                  const original = candidate.getAttribute("style");
+                  const normalized = candidate.style.cssText;
+                  const pointer = save(candidate, "pointer-events");
+                  try {
+                    candidate.style.setProperty("pointer-events", "auto", "important");
+                    return !document.elementsFromPoint(x, y).includes(candidate);
+                  } finally {
+                    restore(candidate, "pointer-events", pointer);
+                    restoreStyle(candidate, original, normalized);
+                  }
+                }));
                 differs = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects);
               }
             }
