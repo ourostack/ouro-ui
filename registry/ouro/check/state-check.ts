@@ -170,8 +170,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         }
         return outcome;
       }
-      const shareHover = Boolean(partition && partition.count > 1 && owner === undefined && state === "hover" &&
-        !context.some((part) => part.startsWith("hover of ")));
+      const shareHover = Boolean(partition && partition.count > 1 && owner === undefined && state === "hover");
       const splitHover = shareHover && (shareRoots || shareGroup);
       const inspected = visited ? await driver.inspect(target, state, context, relative, undefined, judge, revealed || Boolean(changes?.revealed), splitHover, scrolled) : changes;
       const changed = Boolean(visited && inspected?.revealed);
@@ -251,8 +250,9 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       : owns(candidate, state, route, !ancestors.size);
     const focusTargets = targets.filter((candidate) => candidate.focus &&
       (!(splitTargets || partitionRoots) || belongs(candidate, "focus")));
+    // Every member of the group follows a revealed row, so a deeper reveal can be shared too.
     const hoverTargets = focusOnly ? [] :
-      targets.filter((candidate) => !(splitTargets || partitionRoots) || belongs(candidate, "hover"));
+      targets.filter((candidate) => !(splitTargets || partitionRoots) || (splitTargets && candidate.row) || belongs(candidate, "hover"));
     if (!focusTargets.length && !hoverTargets.length) return;
     const before = snapshot ?? await driver.targets();
     const visitOwner = splitTargets ? partition?.index : owner;
@@ -300,7 +300,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
           }
         }
         const more = index < hoverTargets.length - 1;
-        const result = await visit(target, "hover", parentHover, context, route, ancestors, visible, visitOwner, origins, hoverBefore, false, visibleOnly, more);
+        const result = await visit(target, "hover", parentHover, context, route, ancestors, visible, splitTargets && target.row ? owner : visitOwner, origins, hoverBefore, false, visibleOnly, more);
         rebase = Boolean(result.rebase);
         if (result.revealed && more && !rebase) {
           visible = new Map((result.targets ?? await driver.targets()).map((candidate) => [candidate.ref, candidate]));
