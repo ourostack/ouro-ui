@@ -2,7 +2,7 @@ import type { BrowserCommand } from "vitest/node";
 import { movePointer, watchShadowRoots } from "../registry/ouro/check/pointer.ts";
 import { walkStates, type StateDriver } from "../registry/ouro/check/state-check.ts";
 
-export type StoryStateDriver = Omit<StateDriver, "hover" | "park">;
+export type StoryStateDriver = Omit<StateDriver, "hover" | "park"> & { settle: () => Promise<void> };
 
 const offsets = new WeakMap<object, { x: number; y: number }>();
 
@@ -50,6 +50,7 @@ const walkStoryStates: BrowserCommand<[]> = async (ctx) => {
       point: (ref) => driver.evaluate((value, name) => value.point(name), ref),
       hover: ({ x, y }) => movePointer(ctx.page, offset.x + x, offset.y + y),
       inspect: async (target, state, context, relative) => {
+        await driver.evaluate((value) => value.settle());
         const fast = state === "hover" && await shadow.safe();
         return driver.evaluate(
           (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast),

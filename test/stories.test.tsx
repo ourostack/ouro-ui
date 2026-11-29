@@ -46,7 +46,7 @@ it("checks a focused control's ring when hovering a neighboring row moves it", a
   ]));
 }, storyScanTimeout);
 
-it.each(["before", "on hover"])("checks paint from a closed shadow root attached %s", async (when) => {
+it.each(["before", "on hover", "on the next frame"])("checks paint from a closed shadow root attached %s", async (when) => {
   const attached = new WeakSet<HTMLElement>();
   const attach = (element: HTMLElement) => {
     if (attached.has(element)) return;
@@ -58,7 +58,13 @@ it.each(["before", "on hover"])("checks paint from a closed shadow root attached
       <div
         id="closed-shadow-row"
         ref={(element) => { if (element && when === "before") attach(element); }}
-        onMouseEnter={(event) => { if (when === "on hover") attach(event.currentTarget); }}
+        onMouseEnter={(event) => {
+          if (when === "on hover") attach(event.currentTarget);
+          if (when === "on the next frame") {
+            const element = event.currentTarget;
+            requestAnimationFrame(() => attach(element));
+          }
+        }}
         style={{ position: "relative", width: 32, height: 40 }}
       >
         <span id="closed-shadow-paint" style={{ position: "absolute", left: 32, width: 16, height: 20, background: "var(--shadow-paint, transparent)" }} />

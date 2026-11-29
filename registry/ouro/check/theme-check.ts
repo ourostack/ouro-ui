@@ -163,9 +163,16 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
       const focused = active instanceof HTMLElement || active instanceof SVGElement ? active : null;
       const wasFocused = focused && el.contains(focused);
       if (wasFocused) {
-        const controlled = (el.getAttribute("aria-controls") ?? "").split(/\s+/).map((id) => document.getElementById(id)).filter((popup): popup is HTMLElement => Boolean(popup));
-        const alternate = controlled.flatMap((popup) => [...popup.querySelectorAll<HTMLElement>(focusable)])
-          .find((candidate) => !candidate.matches(":disabled") && drawn(candidate));
+        const ids = `${el.getAttribute("aria-controls") ?? ""} ${el.getAttribute("aria-owns") ?? ""}`.trim().split(/\s+/);
+        const controlled = ids.map((id) => document.getElementById(id)).filter((popup): popup is HTMLElement => popup !== null && drawn(popup));
+        const role = el.getAttribute("aria-haspopup");
+        const selector = role === "true" ? '[role="menu"]'
+          : role === "dialog" ? '[role="dialog"], dialog'
+            : role && ["menu", "listbox", "tree", "grid"].includes(role) ? `[role="${role}"]` : "";
+        const visiblePopups = selector ? [...document.querySelectorAll<HTMLElement>(selector)].filter(drawn) : [];
+        const popups = controlled.length ? controlled : visiblePopups.length === 1 ? visiblePopups : [];
+        const alternate = popups.flatMap((popup) => [popup, ...popup.querySelectorAll<HTMLElement>(focusable)])
+          .find((candidate) => candidate !== focused && candidate.matches(focusable) && !candidate.matches(":disabled") && drawn(candidate));
         if (alternate) alternate.focus({ preventScroll: true });
         if (document.activeElement === focused) focused.blur();
       }

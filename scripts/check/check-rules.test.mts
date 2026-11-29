@@ -483,10 +483,10 @@ describe("Ouro check's design rules", () => {
     assert.ok(!unwalked.findings.some((finding) => /popup-action/.test(finding.state ?? "")));
   });
 
-  test("keeps a focus-dismissed popup open while checking its controls", async () => {
+  for (const labelled of [true, false]) test(`keeps a focus-dismissed popup open while checking its controls, ${labelled ? "with" : "without"} aria-controls`, async () => {
     const markup = `
       <h1>Actions</h1>
-      <button id="open" type="button" aria-haspopup="menu" aria-controls="popup">Open</button>
+      <button id="open" type="button" aria-haspopup="menu"${labelled ? ' aria-controls="popup"' : ""}>Open</button>
       <div id="popup" role="menu" aria-label="Actions" hidden>
         <button id="popup-action" type="button">Action<span id="popup-time">10:45 am</span></button>
       </div>

@@ -85,8 +85,8 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       endHover: restore,
       point: async (ref) => statePoint(ref),
       restore,
+      settle: async () => { await act(nextFrame); },
       inspect: async (control, state, context, relative, fast) => {
-        await act(nextFrame);
         const changes = stateChanges({ finish: control.ref, relative, fast: Boolean(fast && state === "hover") });
         const current: PageIssue[] = [];
         if (changes.layout || changes.paint) {
