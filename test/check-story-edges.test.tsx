@@ -150,10 +150,13 @@ describe("stories pass Ouro check's rules", () => {
         detail,
         owners: [...document.querySelectorAll(`[data-ouro-check-ref~="${ref}"]`)].map((node) => {
           const owner = node.closest('[data-ouro="avatar"]');
+          const surface = owner?.querySelector("[data-ouro-avatar-surface]");
+          const dot = owner?.querySelector("[data-ouro-avatar-presence] svg")?.getBoundingClientRect();
           return {
             label: owner?.getAttribute("aria-label"),
             size: owner?.getBoundingClientRect().width,
-            clip: getComputedStyle(owner?.querySelector("[data-ouro-avatar-surface]") ?? node).clipPath,
+            clip: getComputedStyle(surface ?? node).clipPath,
+            centerHitsSurface: dot && document.elementsFromPoint(dot.x + dot.width / 2, dot.y + dot.height / 2).some((hit) => hit === surface || surface?.contains(hit)),
           };
         }),
       }));
