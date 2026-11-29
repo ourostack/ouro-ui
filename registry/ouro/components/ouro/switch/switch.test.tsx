@@ -301,21 +301,25 @@ describe("Switch look and motion", () => {
     expect(measured.dark).not.toEqual(measured.light);
   });
 
-  it("keeps the thumb distinct from its track in both states and themes", async () => {
+  it("keeps the thumb distinct from its track in both states, themes and contrast preferences", async () => {
     const wasDark = document.documentElement.classList.contains("dark");
     try {
-      for (const dark of [false, true]) {
-        document.documentElement.classList.toggle("dark", dark);
-        const view = await render(<Switch label="Alerts" checked={false} readOnly />);
-        for (const checked of [false, true]) {
-          await view.rerender(<Switch label="Alerts" checked={checked} readOnly />);
-          await Promise.all([settled(view.track), settled(view.thumb)]);
-          const track = getComputedStyle(view.track).backgroundColor;
-          const thumb = getComputedStyle(view.thumb).backgroundColor;
-          expect(contrast(rgb(thumb, track), rgb(track)), `${dark ? "dark" : "light"} ${checked ? "on" : "off"}`).toBeGreaterThanOrEqual(3);
+      for (const preference of ["no-preference", "more"] as const) {
+        await commands.emulateMedia({ contrast: preference });
+        for (const dark of [false, true]) {
+          document.documentElement.classList.toggle("dark", dark);
+          const view = await render(<Switch label="Alerts" checked={false} readOnly />);
+          for (const checked of [false, true]) {
+            await view.rerender(<Switch label="Alerts" checked={checked} readOnly />);
+            await Promise.all([settled(view.track), settled(view.thumb)]);
+            const track = getComputedStyle(view.track).backgroundColor;
+            const thumb = getComputedStyle(view.thumb).backgroundColor;
+            expect(contrast(rgb(thumb, track), rgb(track)), `${preference} ${dark ? "dark" : "light"} ${checked ? "on" : "off"}`).toBeGreaterThanOrEqual(3);
+          }
         }
       }
     } finally {
+      await commands.emulateMedia({ contrast: "no-preference" });
       document.documentElement.classList.toggle("dark", wasDark);
     }
   });
