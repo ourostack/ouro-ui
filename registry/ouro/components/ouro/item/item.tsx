@@ -223,13 +223,6 @@ const mediaSizes = {
 // With a description, the media lines up with the title and the description's first line (24px,
 // 2px apart, 20px: 46px) instead of the whole text, so it stays level with the title when the
 // description runs longer. A 40px media sits 3px down that band, where centering put it before.
-const mediaWithDescription = {
-  icon: "self-start mt-0.75",
-  sm: "self-start mt-0.75",
-  md: "self-start",
-  lg: "self-start",
-} as const;
-
 // revealActions follows the row's hover with a mouse, focus anywhere in it, and a menu of its actions left
 // open. It hides them only where the pointer can hover, since Tailwind also negates group-hover under
 // not (hover: hover), which would hide them for good from a stylus.
@@ -450,12 +443,8 @@ export function Item(props: ItemProps): JSX.Element {
   const lifted = media && mediaAbove && mediaSize !== "icon" ? above[mediaAbove] : undefined;
   const stackLayouts: { root: string; actions: string }[] = [];
   if (stackBelow && hasTrailing) {
-    if (!lifted) stackLayouts.push(stacked[hasMedia][stackBelow]);
-    else if (mediaAbove === "always") stackLayouts.push(stacked.none[stackBelow]);
-    else {
-      stackLayouts.push(stacked.media[stackBelow]);
-      stackLayouts.push(stacked.none[mediaAbove === "sm" || stackBelow === "sm" ? "sm" : "md"]);
-    }
+    if (lifted && mediaAbove !== "always") stackLayouts.push(stacked.media[stackBelow]);
+    stackLayouts.push(stacked[lifted ? "none" : hasMedia][lifted && mediaAbove === "sm" ? "sm" : stackBelow]);
   }
   return createElement(
     element,
@@ -486,7 +475,7 @@ export function Item(props: ItemProps): JSX.Element {
     media && (
       <div
         aria-hidden={mediaSize === "icon" ? true : undefined}
-        className={cn("shrink-0", mediaSizes[mediaSize], description && !lifted && mediaWithDescription[mediaSize], lifted?.media)}
+        className={cn("shrink-0", mediaSizes[mediaSize], description && !lifted && (mediaSize === "icon" || mediaSize === "sm" ? "self-start mt-0.75" : "self-start"), lifted?.media)}
       >
         {media}
       </div>
