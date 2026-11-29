@@ -1155,7 +1155,7 @@
     "site/e2e/hero-preload.spec.ts": 16875,
     "site/e2e/latency-rules.spec.ts": 97446,
     "site/e2e/looks-identity.spec.ts": 136108,
-    "site/e2e/open-story.spec.ts": 7000,
+    "site/e2e/open-story.spec.ts": 530,
     "site/e2e/ready.spec.ts": 2750,
     "site/e2e/restyle-scope.spec.ts": 2849,
     "site/e2e/sameness-dark-chromium.spec.ts": 330079,
