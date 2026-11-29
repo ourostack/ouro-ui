@@ -317,6 +317,7 @@ interface FastState {
   nodes: { element: Element; parent: Element | null; stable: string; value: string; relative: string }[];
   selectors: { query: string; matches: Element[] }[];
   media: { query: string; matches: boolean }[];
+  animations: { animation: Animation; effect: KeyframeEffect; target: Element; timeline: AnimationTimeline | null; value: string }[];
   active: Element | null;
   ignoreModality: boolean;
   selection: { anchor: Node | null; anchorOffset: number; focus: Node | null; focusOffset: number } | null;
@@ -440,9 +441,24 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
   };
   const quickState = (baseline?: FastState): FastState | undefined => {
     if (profile) profile.quick = (profile.quick ?? 0) + 1;
-    const animations = document.getAnimations();
-    if (animations.length && profile) profile.animated = (profile.animated ?? 0) + 1;
-    if (document.compatMode !== "CSS1Compat" || animations.length || document.querySelector("animate, animateMotion, animateTransform, set")) return undefined;
+    const running = document.getAnimations();
+    if (running.length && profile) profile.animated = (profile.animated ?? 0) + 1;
+    if (document.compatMode !== "CSS1Compat" || document.querySelector("animate, animateMotion, animateTransform, set")) return undefined;
+    const ScrollTimeline = (window as unknown as { ScrollTimeline?: new (...args: never[]) => AnimationTimeline }).ScrollTimeline;
+    const animations: FastState["animations"] = [];
+    for (const animation of running) {
+      const effect = animation.effect;
+      const timeline = animation.timeline;
+      if (!(effect instanceof KeyframeEffect) || !(effect.target instanceof Element) || effect.pseudoElement ||
+        (animation.playState === "running" && !(ScrollTimeline && timeline instanceof ScrollTimeline))) return undefined;
+      const timing = Object.entries(effect.getTiming()).map(([key, value]) => [key, typeof value === "number" ? value : String(value)]);
+      const computed = effect.getComputedTiming();
+      animations.push({
+        animation, effect, target: effect.target, timeline,
+        value: JSON.stringify([animation.playState, animation.pending, animation.playbackRate, String(animation.currentTime),
+          String(animation.startTime), effect.composite, timing, effect.getKeyframes(), computed.progress, computed.currentIteration]),
+      });
+    }
     const watched = saved.__ouroCheckThemeAttributes;
     const cached = !baseline && saved.__ouroCheckSelectorCache?.sheets === stylesheetLook ? saved.__ouroCheckSelectorCache : undefined;
     const css = baseline || cached ? "" : sheets.map((sheet) => sheet[3]).join("\n").replace(
@@ -616,11 +632,17 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     }
     const selection = document.getSelection();
     return {
-      nodes, selectors, media, active: document.activeElement, ignoreModality,
+      nodes, selectors, media, animations, active: document.activeElement, ignoreModality,
       selection: selection ? { anchor: selection.anchorNode, anchorOffset: selection.anchorOffset, focus: selection.focusNode, focusOffset: selection.focusOffset } : null,
       location: location.href, fonts: document.fonts.status,
     };
   };
+  const sameAnimations = (a: FastState, b: FastState) =>
+    a.animations.length === b.animations.length && a.animations.every((animation, index) => {
+      const other = b.animations[index]!;
+      return animation.animation === other.animation && animation.effect === other.effect && animation.target === other.target &&
+        animation.timeline === other.timeline && animation.value === other.value;
+    });
   let hoverLook: FastState | undefined;
   if (!capture && typeof request !== "boolean" && request.hover && saved.__ouroCheckFast) {
     const previous = saved.__ouroCheckFast.hover;
@@ -630,7 +652,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
         now.nodes.every((node, index) => node.element === previous.state.nodes[index]!.element &&
           node.parent === previous.state.nodes[index]!.parent && node.value === previous.state.nodes[index]!.value)) {
         hoverLook = now;
-        const same = now.active === previous.state.active &&
+        const same = sameAnimations(now, previous.state) && now.active === previous.state.active &&
           now.media.every(({ matches }, index) => matches === previous.state.media[index]!.matches) &&
           now.location === previous.state.location && now.fonts === previous.state.fonts &&
           now.selection?.anchor === previous.state.selection?.anchor && now.selection?.anchorOffset === previous.state.selection?.anchorOffset &&
@@ -655,7 +677,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
   if (!capture && typeof request !== "boolean" && request.fast && saved.__ouroCheckFast && saved.__ouroCheckLooks && saved.__ouroCheckSheets === stylesheetLook) {
     const before = saved.__ouroCheckFast;
     const now = quickState(before);
-    const comparable = now && now.nodes.length === before.nodes.length &&
+    const comparable = now && sameAnimations(now, before) && now.nodes.length === before.nodes.length &&
       now.nodes.every((node, index) => node.element === before.nodes[index]!.element &&
         node.parent === before.nodes[index]!.parent && node.stable === before.nodes[index]!.stable) &&
       now.media.every(({ matches }, index) => matches === before.media[index]!.matches) &&
