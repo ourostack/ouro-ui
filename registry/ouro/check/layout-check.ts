@@ -35,7 +35,7 @@ import type { FocusRingBaseline } from "./theme-check.ts";
 //                      A surface's inner edge is never judged against the surface it sits in when that surface is, or
 //                      sits inside, a button or a switch, checkbox, radio or slider role: a control's own parts
 //                      (Switch's track and thumb, a custom checkbox's box and mark) are drawn as one piece. Nor is it
-//                      judged against an outside focus outline alone: that ring is not a surface, and clearance
+//                      judged against a focus-only outline alone: that ring is not a surface, and clearance
 //                      separately checks paint crossing it. A filled or bordered box is still a surface.
 //                      Nor is it
 //                      judged on an axis a scrolling ancestor between it and that surface scrolls: where it sits down
@@ -213,7 +213,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     const outline = `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor} ${s.outlineOffset}`;
     const focusOutline = baseline && (baseline[0] === "none" || baseline[0] === "hidden") && baseline[0] !== outline;
     const outlined = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && !clear(s.outlineColor) &&
-      !(parseFloat(s.outlineOffset) >= 0 && (focusOutline || (!baseline && innerEdge && el.matches(":focus-within"))));
+      !focusOutline && !(parseFloat(s.outlineOffset) >= 0 && !baseline && innerEdge && el.matches(":focus-within"));
     const ring = /0px 0px 0px [1-9]/;
     const ringed = ring.test(s.boxShadow.replace(/[^,]*inset[^,]*/g, "")) && (!baseline || ring.test(baseline[1] ?? ""));
     return filled || (partial && s.backgroundImage !== "none") || framed || outlined || ringed;

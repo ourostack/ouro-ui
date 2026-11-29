@@ -1,16 +1,19 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
+import { markStateTargets } from "@/registry/ouro/check/state-check";
+import { findThemeIssues, type FocusRingBaseline } from "@/registry/ouro/check/theme-check";
 
 // Ouro check's layout rules, off-screen, duplicate-control, stray-scrollbar and near-miss, in a real browser: for each a page that
 // fails it and the near misses that pass, and the opt-outs. scripts/check/check.test.mts runs the whole check on their
 // fixture pages.
 
-const state = window as unknown as { __ouroCheckRef?: number };
+const state = window as unknown as { __ouroCheckRef?: number; __ouroCheckFocusRings?: FocusRingBaseline };
 let host: HTMLDivElement;
 
 afterEach(() => {
   host?.remove();
   delete state.__ouroCheckRef;
+  delete state.__ouroCheckFocusRings;
   window.scrollTo(0, 0);
 });
 
@@ -212,6 +215,22 @@ describe("findLayoutIssues: near-miss", () => {
       <div id="x" style="position:fixed;left:10px;top:10px;width:100px;height:80px;background:#eee"><div style="width:50px;height:30px;background:#cde"></div></div>
       <div id="y" style="position:fixed;left:114px;top:10px;width:100px;height:80px;background:#eee"><div style="width:50px;height:30px;background:#cde"></div></div>`;
     expect(found()).toEqual([["div#x and div#y", "4px"]]);
+  });
+
+  it("does not mistake an inset focus-only ring for a surface, but still judges a filled focused control", () => {
+    render(`
+      <style>#tab { outline:none } #tab:focus-visible { outline:2px solid blue; outline-offset:-2px }</style>
+      <div id="bar" style="position:fixed;left:10px;top:10px;width:200px;height:60px;box-sizing:border-box;padding:4px;background:#ddd">
+        <a id="tab" href="#tab" style="display:block;width:80px;height:52px">Tab</a>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#tab"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    const tab = host.querySelector<HTMLElement>("#tab")!;
+    tab.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(getComputedStyle(tab).outlineStyle).toBe("solid");
+    expect(found()).toEqual([]);
+    tab.style.background = "#cde";
+    expect(found()).toEqual([['div#bar "Tab" and a#tab "Tab"', "4px"]]);
   });
 
   it("reads the minimum from the page's --ouro-gap-min, and the option's value where the page has none", () => {
