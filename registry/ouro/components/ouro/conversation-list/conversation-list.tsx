@@ -549,7 +549,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
         ) : (
           <Avatar name={item.name ?? (item.title as string)} src={item.avatar} members={item.members} alt="" size={density === "compact" ? "xs" : "sm"} />
         )}
-        <span id={contentId} className="flex min-w-0 flex-1 flex-col">
+        <span id={contentId} className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-2">
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
               {shown(item.icon) && (
