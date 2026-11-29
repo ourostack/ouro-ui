@@ -2217,6 +2217,44 @@ i</span>
     expect(stateChanges(false).revealed).toBe(true);
   });
 
+  it("recognizes a decorative hover reveal that cannot change the target list", async () => {
+    render(`
+      <style>#stable-row circle { opacity: 0 } #stable-row:hover circle { opacity: 1 }</style>
+      <div id="stable-row" style="width:120px;height:40px">
+        <svg width="20" height="20"><circle cx="10" cy="10" r="8"></circle></svg>
+        <button>Action</button>
+      </div>`);
+    const row = markStateTargets().find(({ element }) => element.startsWith("div#stable-row"))!;
+    const changes = await changesOnHover(row.ref, true);
+    expect(changes.revealed).toBe(true);
+    expect(changes.targetsUnchanged).toBe(true);
+  });
+
+  it("does not reuse targets when hover reveals an interactive element", async () => {
+    render(`
+      <style>#new-row button { visibility: hidden } #new-row:hover button { visibility: visible }</style>
+      <div id="new-row" style="width:120px;height:40px">
+        <button>Action</button>
+      </div>`);
+    const row = markStateTargets().find(({ element }) => element.startsWith("div#new-row"))!;
+    const changes = await changesOnHover(row.ref, true);
+    expect(changes.revealed).toBe(true);
+    expect(changes.targetsUnchanged).not.toBe(true);
+  });
+
+  it("does not reuse targets after hover changes their identity or order", async () => {
+    const page = render('<div id="changed-row" style="width:120px;height:40px"><button>First</button><button>Second</button></div>');
+    const row = page.querySelector<HTMLElement>("#changed-row")!;
+    row.addEventListener("pointerenter", () => {
+      row.firstElementChild!.setAttribute("aria-label", "Renamed");
+      row.append(row.firstElementChild!);
+    });
+    const target = markStateTargets().find(({ element }) => element.startsWith("div#changed-row"))!;
+    const changes = await changesOnHover(target.ref, true);
+    expect(changes.revealed).toBe(true);
+    expect(changes.targetsUnchanged).not.toBe(true);
+  });
+
   it("treats a shadow-only hover as a ring change, without an unrelated paint change", async () => {
     const page = render('<style>#shadow-action:hover { box-shadow:0 0 0 2px blue }</style><button id="shadow-action">Action</button>');
     stateChanges(true);
@@ -2630,6 +2668,40 @@ i</span>
       expect(queries).toBe(2);
     }
     expect(judged.filter((entry) => entry === "focus:action:hover of row")).toHaveLength(1);
+  });
+
+  it("reuses the post-focus snapshot when an earlier focus changes a row's controls", async () => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const first = { ref: "first", element: "first", row: false, focus: true, ancestors: ["row"] };
+    const later = { ref: "later", element: "later", row: false, focus: true, ancestors: ["row"] };
+    let replaced = false;
+    const seen: string[] = [];
+    await walkStates({
+      targets: async () => [row, replaced ? later : first],
+      prepare: async (target, state) => {
+        if (target.ref === "first" && state === "focus") replaced = true;
+        return { point: { x: 0, y: 0 }, focused: state === "focus" };
+      },
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => {},
+      inspect: async (target, state, context) => {
+        seen.push(`${state}:${target.ref}:${context.join()}`);
+        const rowHover = target.ref === "row" && state === "hover";
+        return {
+          layout: false, paint: false, ring: false, reach: false, added: false,
+          revealed: rowHover || (target.ref === "first" && state === "focus"),
+          attributes: false, stylesheets: false, targetsUnchanged: rowHover,
+        };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    });
+    expect(seen).toContain("focus:later:hover of row");
   });
 
   it("does not refocus the same revealed control for every child of its hovered row", async () => {

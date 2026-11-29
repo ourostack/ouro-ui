@@ -28,6 +28,7 @@ interface StateChanges {
   paint: boolean;
   ring: boolean;
   equivalent?: boolean;
+  targetsUnchanged?: boolean;
   focusOutlineOnly?: boolean;
   focusStackOnly?: boolean;
   reach: boolean;
@@ -157,7 +158,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
           && !inspected.reach && !inspected.added && !inspected.revealed && !inspected.attributes && !inspected.stylesheets));
       if (revealed || changes?.revealed || changed || (paintedHover && descend)) {
         const discovered = revealed || Boolean(changes?.revealed) || changed;
-        const current = discovered ? await driver.targets() : before;
+        const current = discovered && !inspected?.targetsUnchanged ? await driver.targets() : before;
         const newlyVisible = discovered ? current.filter((candidate) => {
           const previous = visible.get(candidate.ref);
           return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
@@ -215,13 +216,14 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     }
     signal?.throwIfAborted();
     if (focusOnly) return;
-    let visible = new Map((focusTargets.length ? await driver.targets() : before).map((candidate) => [candidate.ref, candidate]));
+    const hoverBefore = focusTargets.length ? await driver.targets() : before;
+    let visible = new Map(hoverBefore.map((candidate) => [candidate.ref, candidate]));
     const origins = new Map<string, StateTarget>();
     await driver.beginHover();
     try {
       signal?.throwIfAborted();
       for (const [index, target] of targets.entries()) {
-        if (await visit(target, "hover", parentHover, context, route, ancestors, visible, owner, origins, before) && index < targets.length - 1) {
+        if (await visit(target, "hover", parentHover, context, route, ancestors, visible, owner, origins, hoverBefore) && index < targets.length - 1) {
           visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
         }
       }
@@ -259,6 +261,7 @@ interface StateLook {
   themeAttributes: string;
   tabIndex: string | null;
   visible: boolean;
+  target: string;
 }
 
 interface FastState {
@@ -282,7 +285,7 @@ interface SelectorCache {
 }
 
 function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
-  const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckSelectorCache?: SelectorCache };
+  const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckSelectorCache?: SelectorCache; __ouroCheckTargetRules?: { controls: string; rows: string } };
   if (typeof request !== "boolean" && request.finish) {
     const el = document.querySelector(`[data-ouro-check-ref~="${request.finish}"]`);
     const animations = new Set([...(el?.getAnimations({ subtree: true }) ?? []), ...document.getAnimations().filter((animation) => !saved.__ouroCheckAnimations?.has(animation))]);
@@ -553,19 +556,34 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     }
   }
   const transient = new Set(["tabindex", "data-focus", "data-focus-visible", "data-focused", "data-hover", "data-hovered", "data-highlighted", "data-popup-open", "data-ouro-modality", "data-ouro-pressed-focus", "data-ouro-pressed-within"]);
+  const targetOf = (el: Element, style: CSSStyleDeclaration, rect: DOMRect) => {
+    const rules = saved.__ouroCheckTargetRules;
+    if (!rules || el === document.documentElement || el === document.body ||
+      !(el instanceof HTMLElement || el instanceof SVGElement) || !el.matches(`${rules.controls}, ${rules.rows}`) ||
+      el.closest('[hidden], [inert], [aria-hidden=true]') || !el.checkVisibility({ visibilityProperty: true })) return "";
+    const control = el.matches(rules.controls);
+    const focus = control && !(el as HTMLButtonElement).disabled && !el.closest("fieldset[disabled]");
+    const semanticRow = el.matches('article, li, tr, [role=row], [role=listitem]');
+    const rowCandidate = (control && !focus) || semanticRow || (el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") &&
+      /^(block|inline-block|flex|inline-flex|grid|inline-grid|flow-root|table-row|list-item)$/.test(style.display));
+    const row = rowCandidate && rect.width > 1 && rect.height > 1 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+    return `${Number(focus)}${Number(row)}`;
+  };
   if (!capture && typeof request !== "boolean" && request.discoverOnly) {
     const before = saved.__ouroCheckLooks;
     const elements = affected ? [...affected] : [document.documentElement, document.body, ...document.body.querySelectorAll("*")];
     let revealed = Boolean(before && !affected && before.size > elements.length);
+    let targetsUnchanged = Boolean(affected && before && saved.__ouroCheckTargetRules);
     for (const el of elements) {
       const previous = before?.get(el);
       const style = getComputedStyle(el);
       const rect = el.getBoundingClientRect();
       const attributes = [style.display, ...[...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref" && (name === "tabindex" || !transient.has(name))).map(({ name, value }) => `${name}=${value}`)].sort().join("|");
       const visible = rect.width > 1 && rect.height > 1 && Number(style.opacity) > 0.05 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+      if (!previous || targetOf(el, style, rect) !== previous.target) targetsUnchanged = false;
       if (!previous || visible !== previous.visible || (visible && attributes !== previous.attributes)) {
         revealed = true;
-        break;
+        if (!targetsUnchanged) break;
       }
     }
     if (request.hover && request.fast && saved.__ouroCheckFast && !document.querySelector("canvas, video")) {
@@ -576,7 +594,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     delete saved.__ouroCheckAnimations;
     delete saved.__ouroCheckSheets;
     delete saved.__ouroCheckFast;
-    return { layout: false, paint: false, ring: false, reach: false, added: false, revealed, attributes: false, stylesheets: false };
+    return { layout: false, paint: false, ring: false, reach: false, added: false, revealed, attributes: false, stylesheets: false, targetsUnchanged };
   }
   const looks = new Map<Element, StateLook>();
   const values = (style: CSSStyleDeclaration, names: string[]) => names.map((name) => style.getPropertyValue(name)).join("|");
@@ -638,6 +656,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       themeAttributes: themeAttributes.join("|"),
       tabIndex: el.getAttribute("tabindex"),
       visible: rect.width > 1 && rect.height > 1 && Number(style.opacity) > 0.05 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+      target: targetOf(el, style, rect),
     });
   }
   if (capture) {
@@ -652,10 +671,12 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
   const before = saved.__ouroCheckLooks;
   const changed: StateChanges = { layout: !before || (!affected && before.size !== looks.size), paint: false, ring: false, reach: false, added: false, revealed: Boolean(before && !affected && before.size > looks.size), attributes: watched?.has("$dynamic") ?? false, stylesheets: saved.__ouroCheckSheets !== stylesheetLook };
   const focusBaseline = saved.__ouroCheckFocusRings?.control.contains(document.activeElement) ? saved.__ouroCheckFocusRings.looks : undefined;
+  let targetsUnchanged = Boolean(affected && before && saved.__ouroCheckTargetRules);
   let focusOutlineOnly = true;
   let stackOnly = Boolean(focusBaseline && document.activeElement);
   for (const [el, now] of looks) {
     const was = before?.get(el);
+    if (!was || now.target !== was.target) targetsUnchanged = false;
     if (!was) changed.added = true;
     const layout = typeof request !== "boolean" && request.relative ? "scrollLayout" : "layout";
     if (!was || now[layout] !== was[layout] || now.visible !== was.visible) changed.layout = true;
@@ -743,6 +764,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
   delete saved.__ouroCheckSheets;
   delete saved.__ouroCheckFast;
   changed.focusOutlineOnly = changed.ring && focusOutlineOnly;
+  changed.targetsUnchanged = targetsUnchanged;
   return changed;
 }
 
@@ -761,7 +783,8 @@ function releaseStateFindings(refs: string[]): void {
 function markStateTargets(): StateTarget[] {
   const controls = 'a[href], area[href], button, input:not([type=hidden]), select, textarea, summary, audio[controls], video[controls], [tabindex], [contenteditable]:not([contenteditable=false]), [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=checkbox], [role=switch], [role=radio], [role=option], [role=slider], [role=spinbutton], [role=textbox], [role=searchbox], [role=combobox], [role=treeitem]';
   const rows = 'article, li, tr, [role=row], [role=listitem], div, span, section, p, label, header, footer, main, nav, aside, figure';
-  const counter = window as unknown as { __ouroCheckRef?: number; __ouroCheckTargets?: WeakMap<Element, string> };
+  const counter = window as unknown as { __ouroCheckRef?: number; __ouroCheckTargets?: WeakMap<Element, string>; __ouroCheckTargetRules?: { controls: string; rows: string } };
+  counter.__ouroCheckTargetRules = { controls, rows };
   counter.__ouroCheckTargets ??= new WeakMap();
   const targets: StateTarget[] = [];
   const markers: Array<{ el: Element; ref: string }> = [];
