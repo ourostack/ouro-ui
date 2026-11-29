@@ -36,7 +36,7 @@ export function Journey() {
     setEnabled(true);
     setChange({
       before: false,
-      receipt: { id: "task-alerts-on", summary: "Task alerts: off to on", by: "Your agent", targets: ["task-alerts"] },
+      receipt: { id: "task-alerts-on", summary: "Task alerts on", by: "Your agent", targets: ["task-alerts"] },
     });
   }, []);
 
@@ -63,7 +63,7 @@ export function Journey() {
       before: enabled,
       receipt: {
         id: `task-alerts-${next ? "on" : "off"}`,
-        summary: `Task alerts: ${enabled ? "on" : "off"} to ${next ? "on" : "off"}`,
+        summary: `Task alerts ${next ? "on" : "off"}`,
         by: "Your agent",
         targets: ["task-alerts"],
       },
@@ -109,10 +109,10 @@ export function Journey() {
       {open && (
         <section ref={pane} aria-label="Agent settings" className="grid gap-4 overflow-hidden rounded-ouro-xl border border-border bg-background px-4 pt-4">
           <div className="flex items-center justify-between gap-3">
-            <Heading level={2}>Agent settings</Heading>
+            <Heading level={2} size="md">Agent settings</Heading>
             {(!agentOpened || change === null) && <Button variant="plain" size="sm" onClick={close}>Close</Button>}
           </div>
-          <div data-testid="settings-scroll" className="max-h-[min(12rem,calc(100dvh-20rem))] min-h-32 snap-y snap-mandatory scroll-pt-0 overflow-y-auto border-t border-border pt-2 pb-5 [scrollbar-width:thin] pointer-coarse:[scrollbar-width:none]">
+          <div data-testid="settings-scroll" className={`max-h-[min(9rem,calc(100dvh-20rem))] min-h-32 snap-y snap-mandatory scroll-pt-0 overflow-y-auto border-t border-border pt-2 [scrollbar-width:thin] pointer-coarse:[scrollbar-width:none] ${change ? "pb-6" : "pb-1"}`}>
             <div className="grid gap-2">
               <div className="snap-start px-3 py-2"><Switch className={settingLayout} label="Suggestions" description="Suggest next steps." defaultChecked /></div>
               <div className="snap-start px-3 py-2"><Switch className={settingLayout} label="Saved context" description="Remember useful details." defaultChecked /></div>
@@ -122,7 +122,7 @@ export function Journey() {
               <AgentChange
                 className="snap-start gap-0 [&>.sticky]:px-3"
                 change={change?.receipt ?? null}
-                showingLabel={`Turning task alerts ${enabled ? "on" : "off"}`}
+                showingLabel="Updating"
                 onDismiss={(reason) => {
                   if (reason === "dismiss" && agentOpened) close();
                   else {
@@ -140,7 +140,7 @@ export function Journey() {
                 }}
               >
                 <AgentChangeTarget name="task-alerts" before={change?.before ?? enabled} after={enabled} className="scroll-mb-3 px-3 pt-1 pb-3">
-                  {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify me when a task finishes." checked={value} onCheckedChange={setEnabled} />}
+                  {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify when tasks finish." checked={value} onCheckedChange={setEnabled} />}
                 </AgentChangeTarget>
               </AgentChange>
             </div>

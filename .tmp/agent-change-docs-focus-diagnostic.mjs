@@ -19,7 +19,7 @@ try {
     await demo.getByRole("textbox", { name: "Message" }).fill("Turn task alerts on");
     await demo.getByRole("textbox", { name: "Message" }).press("Enter");
     await demo.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
-    await demo.getByText("Task alerts: off to on").waitFor();
+    await demo.getByText(/^Task alerts on/).waitFor();
     const scroller = demo.getByRole("region", { name: "Settings options" });
     if (padding !== null) {
       await scroller.evaluate((element, value) => {

@@ -62,7 +62,7 @@ try {
       await docsMessage.fill("Turn task alerts on");
       await docsMessage.press("Enter");
       assert.equal(await docsMessage.evaluate((element) => document.activeElement === element), true);
-      await demo.getByText("Task alerts: off to on").waitFor();
+      await demo.getByText(/^Task alerts on/).waitFor();
       await demo.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
       assert.ok(await demo.getByRole("region", { name: "Settings options" }).evaluate((element) => element.scrollTop > 0));
       await settle(demo);
@@ -78,7 +78,7 @@ try {
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-dismissed.png` });
       await docsMessage.fill("Turn task alerts off");
       await docsMessage.press("Enter");
-      await demo.getByText("Task alerts: on to off").waitFor();
+      await demo.getByText(/^Task alerts off/).waitFor();
       const docsSetting = demo.getByRole("switch", { name: "Task alerts" });
       await docsSetting.and(page.locator('[aria-checked="false"]')).waitFor();
       await demo.getByRole("button", { name: "Undo" }).click();
@@ -124,7 +124,7 @@ try {
       const setting = page.getByRole("switch", { name: "Task alerts" });
       const dismiss = pane.getByRole("button", { name: "Dismiss" });
       await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-      await pane.getByText("Task alerts: off to on").waitFor();
+      await pane.getByText(/^Task alerts on/).waitFor();
       await settle(pane);
       const measured = await page.evaluate(() => {
         const pane = document.querySelector('[aria-label="Agent settings"]');
@@ -216,7 +216,7 @@ try {
 
       await message.fill("Turn task alerts off");
       await message.press("Enter");
-      await pane.getByText("Task alerts: on to off").waitFor();
+      await pane.getByText(/^Task alerts off/).waitFor();
       await setting.and(page.locator('[aria-checked="false"]')).waitFor();
       await dismiss.click();
       await setting.and(page.locator('[aria-checked="false"]')).waitFor();
@@ -266,7 +266,7 @@ try {
       await failureMessage.fill("Turn task alerts on");
       await failureMessage.press("Enter");
       await failurePage.getByRole("switch", { name: "Task alerts" }).and(failurePage.locator('[aria-checked="true"]')).waitFor();
-      await failurePage.getByRole("region", { name: "Agent settings" }).getByText("Task alerts: off to on").waitFor();
+      await failurePage.getByRole("region", { name: "Agent settings" }).getByText(/^Task alerts on/).waitFor();
       await failurePage.waitForFunction(() => document.activeElement?.getAttribute("name") === "message");
       await failurePage.close();
       await visitFixture(page, "changed", theme);

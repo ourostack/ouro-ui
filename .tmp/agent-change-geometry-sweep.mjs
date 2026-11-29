@@ -70,7 +70,7 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
             await message.press("Enter");
             const setting = demo.getByRole("switch", { name: "Task alerts" });
             await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-            await demo.getByText("Task alerts: off to on").waitFor();
+            await demo.getByText(/^Task alerts on/).waitFor();
             await page.waitForFunction(() => {
               const highlight = document.querySelector('[data-ouro-part="highlight"]');
               return highlight && getComputedStyle(highlight).opacity === "0";

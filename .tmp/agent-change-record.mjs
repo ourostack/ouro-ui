@@ -48,7 +48,7 @@ try {
   await page.waitForTimeout(600);
   await message.press("Enter");
   const pane = page.getByRole("region", { name: "Agent settings" });
-  await pane.getByText("Turning task alerts on").waitFor();
+  await pane.getByText(/^Updating/).waitFor();
   await page.waitForFunction(() => window.__agentChangeTrace.some((item) => item.checked === "false" && item.visible));
   await page.screenshot({ path: `${out}/journey-phone-before-setting.png` });
   await page.waitForFunction(() => window.__agentChangeTrace.some((item) => {

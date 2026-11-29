@@ -51,7 +51,7 @@ try {
     const pane = page.getByRole("region", { name: "Agent settings" });
     const setting = pane.getByRole("switch", { name: "Task alerts" });
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-    await pane.getByText("Task alerts: off to on").waitFor();
+    await pane.getByText(/^Task alerts on/).waitFor();
     assert.equal(await message.evaluate((element) => document.activeElement === element), true);
     await pressTab(page);
     assert.equal(await pane.getByRole("button", { name: "Close", exact: true }).count(), 0);

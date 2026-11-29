@@ -27,7 +27,7 @@ try {
     const pane = page.getByRole("region", { name: "Agent settings" });
     const setting = pane.getByRole("switch", { name: "Task alerts" });
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-    await pane.getByText("Task alerts: off to on").waitFor();
+    await pane.getByText(/^Task alerts on/).waitFor();
     await pane.evaluate(async (element) => {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       await Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished));

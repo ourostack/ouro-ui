@@ -21,7 +21,7 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
         await message.fill("Turn task alerts on");
         await message.press("Enter");
         const pane = page.getByRole("region", { name: "Agent settings" });
-        await pane.getByText("Task alerts: off to on").waitFor();
+        await pane.getByText(/^Task alerts on/).waitFor();
         await page.evaluate((choice) => {
           const button = document.querySelector('[data-ouro-part="dismiss"]');
           const scroller = document.querySelector('[data-testid="settings-scroll"]');
