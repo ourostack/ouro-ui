@@ -77,9 +77,10 @@ try {
       await settle(changed);
       await capture(page, changed, `${out}/story-${label}-${theme}-changed.png`);
       await page.getByRole("button", { name: "Undo" }).click();
-      await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="false"]')).waitFor();
-      await settle(changed);
-      await capture(page, changed, `${out}/story-${label}-${theme}-undone.png`);
+      await page.getByText("Task alerts are off.").waitFor();
+      assert.equal(await changed.count(), 0);
+      await page.waitForFunction(() => document.activeElement?.getAttribute("placeholder") === "Ask your agent");
+      await capture(page, page.getByRole("heading", { name: "Conversation" }).locator("xpath=.."), `${out}/story-${label}-${theme}-undone.png`);
 
       await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
       await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
