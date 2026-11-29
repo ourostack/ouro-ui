@@ -117,6 +117,18 @@ describe("Heading", () => {
     expect(px).toBe((window.innerWidth >= 640 ? 3.75 : 2.5) * rem);
   });
 
+  it("keeps a display heading's letter boxes inside its own box", async () => {
+    const { host, el } = await render(<Heading level={1} size="display">Good morning, Jo</Heading>);
+    host.style.width = "1200px";
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const box = el.getBoundingClientRect();
+    for (const line of range.getClientRects()) {
+      expect(line.top).toBeGreaterThanOrEqual(box.top - 1);
+      expect(line.bottom).toBeLessThanOrEqual(box.bottom + 1);
+    }
+  });
+
   it.each([
     ["3xl", '[ouro-ui] Heading: size="3xl" is not a size; use "sm", "md", "lg", "xl", "2xl", "display", "inherit". Fix: <Heading level={1} size="display">.'],
     ["huge", '[ouro-ui] Heading: size="huge" is not a size; use "sm", "md", "lg", "xl", "2xl", "display", "inherit". Fix: <Heading level={1} size="2xl">.'],
