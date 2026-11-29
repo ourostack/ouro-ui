@@ -34,6 +34,35 @@ async function visitFixture(page, story, theme) {
 }
 
 try {
+  for (const theme of ["light", "dark"]) {
+    const context = await browser.newContext({
+      viewport: { width: 320, height: 568 },
+      deviceScaleFactor: 2,
+      colorScheme: theme,
+      ignoreHTTPSErrors: true,
+      isMobile: true,
+      hasTouch: true,
+    });
+    const page = await context.newPage();
+    await page.goto("https://127.0.0.1:46174/docs/agent-change/", { waitUntil: "networkidle" });
+    await page.evaluate(() => document.fonts.ready);
+    const demo = page.getByRole("region", { name: "Live demo" });
+    await demo.scrollIntoViewIfNeeded();
+    const message = demo.getByRole("textbox", { name: "Message" });
+    await message.fill("Turn task alerts on");
+    await message.press("Enter");
+    const pane = demo.getByRole("region", { name: "Agent settings" });
+    const setting = pane.getByRole("switch", { name: "Task alerts" });
+    await setting.and(page.locator('[aria-checked="true"]')).waitFor();
+    await pane.getByText(/^Task alerts on/).waitFor();
+    await settle(pane);
+    await pane.screenshot({ path: `${out}/docs-narrow-${theme}-pane.png` });
+    await pane.getByRole("button", { name: "Undo" }).tap();
+    await setting.and(page.locator('[aria-checked="false"]')).waitFor();
+    await settle(pane);
+    await pane.screenshot({ path: `${out}/docs-narrow-${theme}-undone.png` });
+    await context.close();
+  }
   for (const [label, width, height] of [["phone", 390, 844], ["desktop", 1280, 800]]) {
     for (const theme of ["light", "dark"]) {
       const context = await browser.newContext({

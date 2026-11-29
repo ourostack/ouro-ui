@@ -8,12 +8,12 @@ await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 
 try {
-  for (const [name, width, height] of [["phone", 390, 844], ["desktop", 1280, 800]]) {
+  for (const [name, width, height] of [["narrow-phone", 320, 568], ["phone", 390, 844], ["desktop", 1280, 800]]) {
     const context = await browser.newContext({
       viewport: { width, height },
       deviceScaleFactor: 2,
-      isMobile: name === "phone",
-      hasTouch: name === "phone",
+      isMobile: name !== "desktop",
+      hasTouch: name !== "desktop",
     });
     const page = await context.newPage();
     const response = await page.goto(url, { waitUntil: "networkidle" });
