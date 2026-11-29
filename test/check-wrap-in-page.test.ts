@@ -86,10 +86,22 @@ describe("findWrapIssues: lone-word", () => {
           <div>Another short title</div>
           <div>aaaa bbbb cccc dddd</div>
         </div>
+      </li>
+      <li id="wrapped-short-row" style="${mono(16, "10ch")}">
+        <div style="display:grid"><div style="display:flex;flex-direction:column">
+          <div>One short title</div>
+          <div>aaaa bbbb cccc</div>
+        </div></div>
+      </li>
+      <li id="wrapped-long-row" style="${mono(16, "15ch")}">
+        <div style="display:grid"><div style="display:flex;flex-direction:column">
+          <div>Another short title</div>
+          <div>aaaa bbbb cccc dddd</div>
+        </div></div>
       </li>`);
     const issues = of("lone-word");
     expect(issues.filter(({ element }) => element.includes("short-row"))).toEqual([]);
-    expect(issues).toHaveLength(1);
+    expect(issues).toHaveLength(2);
     expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ detail: 'ends on "dddd" alone: aaaa bbbb cccc / dddd' }),
     ]));
