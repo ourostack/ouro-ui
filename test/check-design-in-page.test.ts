@@ -102,6 +102,21 @@ describe("findDesignIssues: giant-picture", () => {
 });
 
 describe("findDesignIssues: cramped-heading", () => {
+  it("bounds geometry reads when many drawn boxes share a clip", () => {
+    render(`<div id="shared-clip" style="position:relative;width:400px;height:400px;overflow:hidden">
+      ${Array.from({ length: 40 }, (_, index) =>
+        `<span style="position:absolute;left:${(index % 5) * 70}px;top:${Math.floor(index / 5) * 40}px">Text</span>`).join("")}
+    </div>`);
+    const clip = host.querySelector<HTMLElement>("#shared-clip")!;
+    const reads = vi.spyOn(clip, "getBoundingClientRect");
+    try {
+      findDesignIssues();
+      expect(reads.mock.calls.length).toBeLessThan(12);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
   it("reads a changed surface again on the next state scan", () => {
     render(`<section><div id="state-surface" style="height:60px"></div><h2 style="margin:2px 0 0;font-size:24px;line-height:30px">Heading</h2></section>`);
     const surface = host.querySelector<HTMLElement>("#state-surface")!;
