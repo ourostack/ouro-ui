@@ -35,8 +35,23 @@ const LONGHANDS: Record<string, number> = {
  * A PostCSS plugin that draws Ouro's squircle corners at build time, in engines without `corner-shape` (WebKit's WKWebView).
  * Where `corner-shape` exists it sets `corner-shape: squircle` instead.
  *
+ * Use `squircle-stroke()` on the paint pseudo, inheriting the host's four `--sq-*` radii.
+ * Set width with `--ouro-squircle-stroke-<side>`: top, right, bottom or left.
+ * Stroke widths default to 1px and clamp between zero and half their axis; unset radii use zero.
+ * @claim "Stroke widths default to 1px and clamp between zero and half their axis; unset radii use zero." scripts/squircle-stroke.test.mjs verify:testExists(scripts/squircle-stroke.test.mjs::squircle strokes preserve their painted contours)
+ *
  * @example
  * // vite.config.ts: css: { postcss: { plugins: [squircleCorners()] } }
+ * // CSS:
+ * // .edge { position: relative; border-radius: var(--ouro-control-radius); }
+ * // @supports not (corner-shape: squircle) {
+ * //   .edge::after {
+ * //     content: ""; position: absolute; inset: 0; pointer-events: none;
+ * //     --sq-tl: inherit; --sq-tr: inherit; --sq-br: inherit; --sq-bl: inherit;
+ * //     --ouro-squircle-stroke-bottom: 2px;
+ * //     background: var(--border); clip-path: squircle-stroke();
+ * //   }
+ * // }
  *
  * It is the one way Ouro UI draws squircles where the engine lacks `corner-shape`: it needs no code in the page.
  */
@@ -45,6 +60,9 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
     postcssPlugin: "ouro-squircle-corners",
     OnceExit(input: unknown) {
       const root = input as Node;
+      root.walkDecls?.((decl) => {
+        if (decl.value?.includes("squircle-stroke()")) decl.value = decl.value.replaceAll("squircle-stroke()", strokePath());
+      });
       const selectors = new Set<string>();
       // Two rules in the same place (the same @media, @supports or layer) that round to the same radii need the
       // same fallback declarations: grouped by parent and by those declarations, they share one sibling rule
@@ -265,24 +283,79 @@ function isRound(value: string, rule: Node): boolean {
   return (rule.nodes ?? []).some((d) => (d.prop === "corner-shape" && d.value === "round") || ((d.prop === "height" || d.prop === "width") && px(value) >= px(d.value!) / 2 - 0.5));
 }
 
+type Insets = Record<"top" | "right" | "bottom" | "left", string>;
+
+function boundedCorner(): [number, number][] {
+  const [a, b, c, d] = squircleCorner;
+  const t = -3 * c[0] / (d[0] - 3 * c[0]);
+  const mix = (p: readonly number[], q: readonly number[]): [number, number] => [p[0]! + (q[0]! - p[0]!) * t, p[1]! + (q[1]! - p[1]!) * t];
+  const ab = mix(a, b), bc = mix(b, c), cd = mix(c, d);
+  const abc = mix(ab, bc), bcd = mix(bc, cd);
+  const start = mix(abc, bcd);
+  start[0] = 0;
+  return [start, bcd, cd, [...d], [cd[1], cd[0]], [bcd[1], bcd[0]], [start[1], 0]];
+}
+
+function squirclePath(insets?: Insets, zeroFallback = false): string[] {
+  const radius = (k: string, axis: "x" | "y") => {
+    const side = axis === "x" ? (k === "tl" || k === "bl" ? "left" : "right") : (k === "tl" || k === "tr" ? "top" : "bottom");
+    const value = `var(--sq-${k}${zeroFallback ? ", 0px" : ""})`;
+    return insets ? `max(0px, calc(${value} - ${insets[side]}))` : value;
+  };
+  const n = (x: number, k: string, axis: "x" | "y") => `calc(${radius(k, axis)} * ${Number(x.toFixed(4))})`;
+  const curves = KEYS.map((k, i) => {
+    const place = ([u, v]: readonly number[]): [number, number] => [i === 1 || i === 2 ? -u! : u!, i >= 2 ? -v! : v!];
+    const full = squircleCorner.map(place);
+    // The element box clips the fitted curve's tiny overshoot, but an inner hole has no box of its own.
+    const placed = (insets ? boundedCorner() : squircleCorner).map(place);
+    if (i === 1 || i === 3) full.reverse();
+    if (i === 1 || i === 3) placed.reverse();
+    const rel = (p: [number, number], from: [number, number]) => `${n(p[0] - from[0], k, "x")} ${n(p[1] - from[1], k, "y")}`;
+    const midpoint = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const segments = [0, 3].flatMap(s => {
+      const a = placed[s]!, b = placed[s + 1]!, c = placed[s + 2]!, d = placed[s + 3]!;
+      if (!insets) return [[a, b, c, d]];
+      const ab = midpoint(a, b), bc = midpoint(b, c), cd = midpoint(c, d);
+      const abc = midpoint(ab, bc), bcd = midpoint(bc, cd), centre = midpoint(abc, bcd);
+      return [[a, ab, abc, centre], [centre, bcd, cd, d]];
+    }).map(([a, b, c, d]) => `curve by ${rel(d!, a!)} with ${rel(b!, a!)} / ${rel(c!, a!)}`);
+    if (insets) {
+      segments.unshift(`line by ${rel(placed[0]!, full[0]!)}`);
+      segments.push(`line by ${rel(full[6]!, placed[6]!)}`);
+    }
+    return segments.join(", ");
+  });
+  const forward = (axis: "x" | "y", a: string, b: string) => {
+    const edge = insets ? axis === "x" ? `${insets.left} - ${insets.right} - ` : `${insets.top} - ${insets.bottom} - ` : "";
+    return `calc(100% - ${edge}${radius(a, axis)} - ${radius(b, axis)})`;
+  };
+  const backward = (axis: "x" | "y", a: string, b: string) => {
+    const edge = insets ? axis === "x" ? ` + ${insets.left} + ${insets.right}` : ` + ${insets.top} + ${insets.bottom}` : "";
+    return `calc(${radius(a, axis)} + ${radius(b, axis)}${edge} - 100%)`;
+  };
+  return [
+    `move to ${insets?.left ?? "0"} ${insets ? `calc(${insets.top} + ${radius("tl", "y")})` : radius("tl", "y")}`,
+    curves[0]!, `hline by ${forward("x", "tl", "tr")}`, curves[1]!,
+    `vline by ${forward("y", "tr", "br")}`, curves[2]!, `hline by ${backward("x", "br", "bl")}`, curves[3]!,
+    `vline by ${backward("y", "bl", "tl")}`, "close",
+  ];
+}
+
+function strokePath(): string {
+  const width = (side: string) => `clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%)`;
+  const insets: Insets = { top: width("top"), right: width("right"), bottom: width("bottom"), left: width("left") };
+  return `shape(evenodd ${squirclePath(undefined, true).join(", ").replace(/^move to/, "from")}, ${squirclePath(insets, true).join(", ")})`;
+}
+
 // One path: a rectangle far outside, minus the box, plus the squircle. Under the nonzero rule the slivers a plain circular corner
 // leaves are the only part cut, so a shadow, an outline and overflow outside the corners survive. --sq-notch is one more subpath an
 // element may set (a circle wound like the box cuts a hole, as an avatar's presence dot does); unset, it is an empty one. The caller
 // reads this shape() back through --sq-clip rather than writing it straight into clip-path: Chromium 149 to 157 drops every later
 // rule in the stylesheet when a shape() segment is a bare var(), and --sq-notch's fallback here is exactly that (ourostack/ouro-ui#3491).
 function clipPath(): string {
-  const n = (x: number, k: string) => `calc(var(--sq-${k}) * ${Number(x.toFixed(4))})`;
-  const curves = KEYS.map((k, i) => {
-    const placed = squircleCorner.map(([u, v]) => [i === 1 || i === 2 ? -u : u, i >= 2 ? -v : v] as [number, number]);
-    if (i === 1 || i === 3) placed.reverse();
-    const rel = (p: [number, number], from: [number, number]) => `${n(p[0] - from[0], k)} ${n(p[1] - from[1], k)}`;
-    return [0, 3].map((s) => `curve by ${rel(placed[s + 3]!, placed[s]!)} with ${rel(placed[s + 1]!, placed[s]!)} / ${rel(placed[s + 2]!, placed[s]!)}`).join(", ");
-  });
   return [
     "shape(nonzero from -9999px -9999px", "hline to calc(100% + 9999px)", "vline to calc(100% + 9999px)", "hline to -9999px", "close",
     "move to 0 0", "vline to 100%", "hline to 100%", "vline to 0", "close",
-    "move to 0 var(--sq-tl)", curves[0], "hline by calc(100% - var(--sq-tl) - var(--sq-tr))", curves[1],
-    "vline by calc(100% - var(--sq-tr) - var(--sq-br))", curves[2], "hline by calc(var(--sq-br) + var(--sq-bl) - 100%)", curves[3],
-    "vline by calc(var(--sq-bl) + var(--sq-tl) - 100%)", "close", "var(--sq-notch, move to 0 0, close))",
+    ...squirclePath(), "var(--sq-notch, move to 0 0, close))",
   ].join(", ");
 }

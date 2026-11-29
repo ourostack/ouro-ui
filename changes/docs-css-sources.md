@@ -1,0 +1,1 @@
+- Changed: [The Ouro UI site builds documentation CSS from the pages and demos it renders](site/scripts/page-css.test.mjs "verify:testExists(site/scripts/page-css.test.mjs::the full docs' CSS sources are current and keep glob-loaded demos, but leave out unrelated pages)").

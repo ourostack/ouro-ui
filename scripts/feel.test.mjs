@@ -546,11 +546,12 @@ test("Ouro Feel's probe counts a wheel event's frames from the first frame that 
       const list = document.getElementById("list");
       ouroFeel.watch({ case: "wheel in a frame", scroller: list, rows: ".row" });
       for (let frame = 0; frame < 3; frame++) await ouroFeel.painted();
-      // A wheel down the list after this frame began, so the next frame is the first after it, and that frame moves the list.
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      list.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, bubbles: true }));
-      await ouroFeel.painted();
-      list.scrollTop += 100;
+      // The event's clock can round to the frame's time; pin it just after, and move before the next frame paints.
+      const began = await new Promise((resolve) => requestAnimationFrame(resolve));
+      const wheel = new WheelEvent("wheel", { deltaY: 100, bubbles: true });
+      Object.defineProperty(wheel, "timeStamp", { value: began + 1 });
+      list.dispatchEvent(wheel);
+      await new Promise((resolve) => requestAnimationFrame(() => { list.scrollTop += 100; resolve(); }));
       for (let frame = 0; frame < 3; frame++) await ouroFeel.painted();
       return ouroFeel.stop(true).measures;
     });

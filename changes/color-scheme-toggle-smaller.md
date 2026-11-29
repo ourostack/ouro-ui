@@ -1,0 +1,1 @@
+- ColorSchemeToggle: builds its options and reads its variant more directly, which makes the list-detail page script a little smaller.
