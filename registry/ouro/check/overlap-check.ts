@@ -37,8 +37,15 @@ interface Item {
 
 function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly = false, focusOnly = false }: OverlapOptions = {}): PageIssue[] {
   const styles = new WeakMap<Element, CSSStyleDeclaration>();
+  const pseudoStyles = new WeakMap<Element, Map<string, CSSStyleDeclaration>>();
   const getComputedStyle = (el: Element, pseudo?: string | null) => {
-    if (pseudo) return window.getComputedStyle(el, pseudo);
+    if (pseudo) {
+      let parts = pseudoStyles.get(el);
+      if (!parts) { parts = new Map(); pseudoStyles.set(el, parts); }
+      let style = parts.get(pseudo);
+      if (!style) { style = window.getComputedStyle(el, pseudo); parts.set(pseudo, style); }
+      return style;
+    }
     let style = styles.get(el);
     if (!style) { style = window.getComputedStyle(el); styles.set(el, style); }
     return style;
@@ -72,8 +79,10 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     for (let node: Element | null = el; node && node !== document.documentElement; node = node.parentElement) {
       const s = getComputedStyle(node);
       if (Number(s.opacity) <= 0.05 || /inset\(50%\)/.test(s.clipPath)) return false;
-      const box = node.getBoundingClientRect();
-      if (box.width <= 1 && box.height <= 1 && (s.clip !== "auto" || s.clipPath !== "none")) return false;
+      if (s.clip !== "auto" || s.clipPath !== "none") {
+        const box = node.getBoundingClientRect();
+        if (box.width <= 1 && box.height <= 1) return false;
+      }
     }
     return true;
   };
@@ -451,9 +460,10 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         range.setEnd(node, text.trimEnd().length);
       }
       // A glyph box is taller than its line when the line height is tight; only the line itself counts.
-      const style = getComputedStyle(parent);
       const allBoxes = [...range.getClientRects()].filter((box) => box.width > 1 && box.height > 1);
       let boxes = allBoxes.filter(intersects);
+      if (!boxes.length) continue;
+      const style = getComputedStyle(parent);
       let boxText: string[] | undefined = allBoxes.length === 1 ? [text.trim()] : undefined;
       if (clearance && style.whiteSpace === "pre-wrap" && allBoxes.length > 1) {
         boxes = [];
