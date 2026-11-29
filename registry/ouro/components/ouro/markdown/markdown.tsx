@@ -1,0 +1,239 @@
+"use client";
+
+import { useMemo, type JSX, type ReactNode, type Ref } from "react";
+import { CodeBlock } from "@/registry/ouro/components/ouro/code-block/code-block";
+import { Link } from "@/registry/ouro/components/ouro/link/link";
+import { codeSpanClass, headingSizes, itemClass, listClass, quoteClass, rootClass, ruleClass } from "@/registry/ouro/components/ouro/markdown/markdown-styles";
+import { Table } from "@/registry/ouro/components/ouro/table/table";
+import { Heading } from "@/registry/ouro/components/ouro/text/heading";
+import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
+import { cn } from "@/registry/ouro/lib/ouro/cn";
+import { parseMarkdown, type MarkdownBlock, type MarkdownInline } from "@/registry/ouro/lib/ouro/parse-markdown";
+import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
+
+/** Props for {@link Markdown}. */
+export interface MarkdownProps {
+  /** The agent's reply, as Markdown text. */
+  children: string;
+  /**
+   * Whether a link opens. With `false` every link shows as its words alone, for apps whose agent text must stay data.
+   * @default true
+   */
+  links?: boolean | undefined;
+  /**
+   * Whether the reply is still coming in. It marks the reply busy, and code whose closing fence hasn't arrived yet
+   * has no Copy until it does.
+   */
+  streaming?: boolean | undefined;
+  /** The heading level of a `#` in the reply, one below the section's heading; `##` is one more. @default 3 */
+  headingLevel?: 2 | 3 | 4 | 5 | 6 | undefined;
+  /** Layout only: margins, width (`mt-2`). Appearance classes warn in development. */
+  className?: string | undefined;
+  ref?: Ref<HTMLDivElement> | undefined;
+
+  /** Not a prop. The Markdown is the children: `<Markdown>{reply}</Markdown>`. */
+  text?: { 'Pass the Markdown as children: <Markdown>{reply}</Markdown>': never };
+  /** Not a prop. The Markdown is the children: `<Markdown>{reply}</Markdown>`. */
+  content?: { 'Pass the Markdown as children: <Markdown>{reply}</Markdown>': never };
+  /** Not a prop. The Markdown is the children: `<Markdown>{reply}</Markdown>`. */
+  source?: { 'Pass the Markdown as children: <Markdown>{reply}</Markdown>': never };
+  /** Not a prop. Markdown never renders HTML; raw HTML in the reply shows as text. */
+  allowHtml?: { 'Markdown never renders HTML; raw HTML shows as text': never };
+  /** Not a prop. Markdown never renders HTML; raw HTML in the reply shows as text. */
+  dangerouslySetInnerHTML?: { 'Markdown never renders HTML; raw HTML shows as text': never };
+}
+
+/**
+ * An agent's reply, written in Markdown, drawn with Ouro's own parts: headings, paragraphs, lists, quotes, tables and
+ * rules, with bold, italic, strikethrough, inline code and links; fenced code is a CodeBlock with Copy. It builds React
+ * elements and never HTML: raw HTML in the reply shows as text, a link opens only to an `http:`, `https:` or `mailto:`
+ * address, and an image stays its words as a link to it, so the reply never makes the page fetch or run anything.
+ * While it streams in, an emphasis or code mark with no closing mark yet stays text and an open fence is code so far,
+ * so the reply never flips between plain and formatted. It takes the size of the text around it.
+ *
+ * Use `Text` instead for the app's own words, and `CodeBlock` alone for code that isn't part of a reply.
+ *
+ * @group Chat
+ * @see https://ui.ouroboros.bot/docs/markdown
+ *
+ * @example
+ * <Markdown streaming={!done}>{reply}</Markdown>
+ * @claim "drawn with Ouro's own parts" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > draws headings, paragraphs, lists, quotes, rules, a table and code with Ouro's parts)
+ * @claim "It builds React elements and never HTML" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > shows raw HTML, unsafe links and images as words, and fetches nothing)
+ * @claim "While it streams in" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > stays steady while it streams, and gives code its Copy once the fence closes)
+ * @claim "It takes the size of the text around it" registry/ouro/components/ouro/markdown/markdown.test.tsx verify:testExists(registry/ouro/components/ouro/markdown/markdown.test.tsx::Markdown > takes the size of the text around it)
+ */
+export function Markdown(props: MarkdownProps): JSX.Element {
+  const {
+    children,
+    links = true,
+    streaming = false,
+    headingLevel = 3,
+    className,
+    ref,
+    // Guard props (hint types), dropped here so they never reach the DOM.
+    text,
+    content,
+    source,
+    allowHtml,
+    dangerouslySetInnerHTML,
+  } = props;
+  useAppearanceClassNameCheck(
+    "Markdown",
+    className,
+    process.env.NODE_ENV !== "production"
+      ? (token: string) => `remove "${token}"; Markdown sets its own look from the theme`
+      : // Stryker disable next-line StringLiteral: production only; the check never runs there.
+        /* istanbul ignore next @preserve -- production only */ "",
+  );
+  useDevWarnings(
+    "Markdown",
+    process.env.NODE_ENV !== "production"
+      ? () => [
+          typeof children !== "string" && ["children must be the Markdown text, a string", "<Markdown>{reply}</Markdown>"],
+          text !== undefined && ["text is not a prop; the Markdown is the children", "<Markdown>{reply}</Markdown>"],
+          content !== undefined && ["content is not a prop; the Markdown is the children", "<Markdown>{reply}</Markdown>"],
+          source !== undefined && ["source is not a prop; the Markdown is the children", "<Markdown>{reply}</Markdown>"],
+          allowHtml !== undefined && ["allowHtml is not a prop; Markdown never renders HTML", "<Markdown>{reply}</Markdown>"],
+          dangerouslySetInnerHTML !== undefined && ["dangerouslySetInnerHTML is not a prop; Markdown never renders HTML", "<Markdown>{reply}</Markdown>"],
+        ]
+      : /* istanbul ignore next @preserve -- production only */ undefined,
+  );
+  const blocks = useMemo(() => parseMarkdown(typeof children === "string" ? children : ""), [children]);
+  const context: Context = { links, streaming, headingLevel };
+  return (
+    <div ref={ref} data-ouro="markdown" data-slot="markdown" aria-busy={streaming || undefined} className={cn(rootClass, className)}>
+      {renderBlocks(blocks, context)}
+    </div>
+  );
+}
+
+interface Context {
+  links: boolean;
+  streaming: boolean;
+  headingLevel: number;
+}
+
+function renderBlocks(blocks: readonly MarkdownBlock[], context: Context): ReactNode[] {
+  return blocks.map((block, index) => renderBlock(block, index, context));
+}
+
+function renderBlock(block: MarkdownBlock, key: number, context: Context): ReactNode {
+  switch (block.type) {
+    case "paragraph":
+      return (
+        <p key={key} data-slot="markdown-paragraph" className="m-0 min-w-0">
+          {renderInline(block.children, context)}
+        </p>
+      );
+    case "heading": {
+      const level = Math.min(6, context.headingLevel + block.depth - 1) as 2 | 3 | 4 | 5 | 6;
+      return (
+        <Heading key={key} data-slot="markdown-heading" level={level} size={block.depth === 1 ? headingSizes[1] : headingSizes[2]} className="mt-[0.25em]">
+          {renderInline(block.children, context)}
+        </Heading>
+      );
+    }
+    case "list": {
+      const items = block.items.map((item, index) => (
+        <li key={index} data-slot="markdown-item" className={itemClass}>
+          {renderBlocks(item, context)}
+        </li>
+      ));
+      return block.ordered ? (
+        <ol key={key} data-slot="markdown-list" start={block.start === 1 ? undefined : block.start} className={cn(listClass, "list-decimal")}>
+          {items}
+        </ol>
+      ) : (
+        <ul key={key} data-slot="markdown-list" className={cn(listClass, "list-disc")}>
+          {items}
+        </ul>
+      );
+    }
+    case "quote":
+      return (
+        <blockquote key={key} data-slot="markdown-quote" className={quoteClass}>
+          {renderBlocks(block.children, context)}
+        </blockquote>
+      );
+    case "code":
+      return (
+        <CodeBlock
+          key={key}
+          data-slot="markdown-code"
+          code={block.code}
+          language={block.language === "" ? undefined : block.language}
+          copy={!(context.streaming && block.open)}
+        />
+      );
+    case "rule":
+      return <hr key={key} data-slot="markdown-rule" className={ruleClass} />;
+    case "table": {
+      const headers = block.header.map((cell) => plainText(cell));
+      return (
+        <Table
+          key={key}
+          data-slot="markdown-table"
+          caption={headers.join(", ")}
+          hideCaption
+          columns={block.header.map((_, column) => ({
+            key: String(column),
+            header: headers[column]!,
+            align: block.align[column],
+            wrap: true,
+            cell: (row: MarkdownInline[][]) => renderInline(row[column]!, context),
+          }))}
+          rows={block.rows}
+        />
+      );
+    }
+  }
+}
+
+function renderInline(runs: readonly MarkdownInline[], context: Context): ReactNode[] {
+  return runs.map((run, key) => {
+    switch (run.type) {
+      case "text":
+        return run.text;
+      case "break":
+        return <br key={key} />;
+      case "code":
+        return (
+          <code key={key} data-slot="markdown-code-span" className={codeSpanClass}>
+            {run.text}
+          </code>
+        );
+      case "strong":
+        return (
+          <strong key={key} data-slot="markdown-strong" className="font-semibold">
+            {renderInline(run.children, context)}
+          </strong>
+        );
+      case "em":
+        return (
+          <em key={key} data-slot="markdown-em" className="italic">
+            {renderInline(run.children, context)}
+          </em>
+        );
+      case "del":
+        return (
+          <del key={key} data-slot="markdown-del" className="line-through">
+            {renderInline(run.children, context)}
+          </del>
+        );
+      case "link":
+        return context.links ? (
+          <Link key={key} data-slot="markdown-link" data-ouro-control="markdown" data-ouro-part="link" href={run.href} external={!run.href.startsWith("mailto:")}>
+            {renderInline(run.children, context)}
+          </Link>
+        ) : (
+          renderInline(run.children, context)
+        );
+    }
+  });
+}
+
+/** A cell's words without their marks, for a table's caption and headers. */
+function plainText(runs: readonly MarkdownInline[]): string {
+  return runs.map((run) => (run.type === "text" || run.type === "code" ? run.text : run.type === "break" ? " " : plainText(run.children))).join("");
+}
