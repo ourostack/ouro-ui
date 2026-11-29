@@ -2460,7 +2460,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // growing band each time rows already drawn correct the overscan's reach (ourostack/ouro-ui#3753).
   const everOut = useRef(new Set<string>());
   const budget = useRef(0);
-  type Drip = { frame: number; timer?: ReturnType<typeof setTimeout>; after: number | undefined; waiting?: boolean; again?: boolean };
+  type Drip = { frame: number; timer?: ReturnType<typeof setTimeout>; after: number; waiting?: boolean; again?: boolean };
   const dripping = useRef<Drip | null>(null);
   // The band the last sync set, until React draws it. A frame that syncs before then reads the DOM without that band's rows,
   // so it would spend another chunk on rows it takes for ordinary ones: it waits for the commit instead.
@@ -2471,18 +2471,18 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const pending = dripping.current;
       if (pending?.waiting) {
         dripping.current = null;
-        if (pending.again) drip(performance.now());
+        if (pending.again) drip();
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- drip reads only refs; this runs when the band commits.
   }, [band]);
-  const drip = (after?: number) => {
+  const drip = () => {
     // Keep one request through its frame, task and commit, so a second cannot spend the same chunk.
     if (dripping.current !== null) {
       if (dripping.current.waiting) dripping.current.again = true;
       return;
     }
-    const pending: Drip = { frame: 0, after };
+    const pending: Drip = { frame: 0, after: performance.now() };
     dripping.current = pending;
     const frame = (time: number) => {
       // If the previous band has not committed in this frame, its commit will ask for a new frame.
@@ -2491,7 +2491,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         return;
       }
       // A late frame callback can have started before the preceding commit.
-      if (pending.after !== undefined && time <= pending.after) {
+      if (time <= pending.after) {
         pending.frame = requestAnimationFrame(frame);
         return;
       }

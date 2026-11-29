@@ -2020,6 +2020,42 @@ describe("MessageList windowing", () => {
     frames.release();
   });
 
+  it("waits for a frame that begins after an older page lands before drawing its first chunk", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const older = () => ids(scroller).filter((id) => id < 0).length;
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const tasks: Array<() => void> = [];
+    const timeout = globalThis.setTimeout.bind(globalThis);
+    const handles: Array<ReturnType<typeof setTimeout>> = [];
+    onTestFinished(() => handles.forEach((handle) => clearTimeout(handle)));
+    const scheduled = vi.spyOn(window, "setTimeout").mockImplementation((handler, delay) => {
+      if (delay === undefined) {
+        tasks.push(() => handler());
+        const handle = timeout(() => {}, 60_000);
+        handles.push(handle);
+        return handle;
+      }
+      return timeout(handler, delay);
+    });
+    flushSync(() => {
+      frames.step(0);
+      tasks.splice(0).forEach((task) => task());
+    });
+    expect(older()).toBe(0);
+    flushSync(() => {
+      frames.step();
+      tasks.splice(0).forEach((task) => task());
+    });
+    expect(older()).toBeGreaterThan(0);
+    scheduled.mockRestore();
+    frames.release();
+  });
+
   it("does not schedule the next older-row task until a frame after the previous chunk commits", async () => {
     const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
     await scrollTo(scroller, 0);
