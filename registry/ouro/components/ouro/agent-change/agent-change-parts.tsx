@@ -89,16 +89,16 @@ export interface AgentChangeTargetProps<Value> {
  * <AgentChange
  *   change={{
  *     kind: "proposed",
- *     summary: "Send messages for me",
+ *     summary: "Send messages without asking",
  *     by: "Your agent",
- *     reason: "Only you can allow messages to be sent for you.",
+ *     reason: "Only you can allow sending messages without asking each time.",
  *   }}
  *   onDismiss={dismiss}
  * >
  *   <AgentChangeTarget name="send" before={false} after={sending}>
  *     {(value, personChanged) => (
  *       <Switch
- *         label="Send messages for me"
+ *         label="Send messages without asking"
  *         checked={value}
  *         onCheckedChange={(next) => {
  *           setSending(next);
