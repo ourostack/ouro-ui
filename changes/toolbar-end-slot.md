@@ -1,0 +1,1 @@
+- New: `Toolbar` takes `end`, a control at the bar's end that never moves into More, drawn inside the same glass with its own Tab stop.

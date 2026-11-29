@@ -412,6 +412,27 @@ describe("Toolbar", () => {
 });
 
 describe("Toolbar overflow", () => {
+  it("keeps the end slot in the bar at every width, with its own Tab stop, while the items and More share what is left", async () => {
+    const leave = <button type="button">Leave</button>;
+    const view = await render(<Toolbar label="Call" size="sm" items={formatting} end={leave} />, 900);
+    const slot = () => view.host.querySelector<HTMLElement>('[data-ouro-part="end"]')!;
+    expect(slot().parentElement).toBe(view.toolbar);
+    expect(view.host.querySelector("[data-ouro-toolbar-more]")).toBeNull();
+    view.host.style.width = "170px";
+    await frames();
+    expect(view.host.querySelector("[data-ouro-toolbar-more]")).not.toBeNull();
+    expect(slot().textContent).toBe("Leave");
+    expect(slot().getBoundingClientRect().right).toBeLessThanOrEqual(view.toolbar.getBoundingClientRect().right);
+    expect(view.toolbar.scrollWidth).toBeLessThanOrEqual(view.toolbar.clientWidth);
+    const stops = [...view.toolbar.querySelectorAll<HTMLElement>("button")].filter((button) => button.tabIndex === 0);
+    expect(stops).toHaveLength(2);
+    expect(stops.at(-1)!.textContent).toBe("Leave");
+    const first = view.buttons[0]!;
+    first.focus();
+    await userEvent.keyboard("{End}");
+    expect(document.activeElement).not.toBe(slot().querySelector("button"));
+  });
+
   it("fits a row that narrows, widens and narrows again exactly as one drawn at that width from the start", async () => {
     const row = (view: { host: HTMLElement }) => ({
       shown: view.host.querySelectorAll("[data-ouro-toolbar-entry]").length,
