@@ -4133,7 +4133,7 @@ describe("AgentChange", () => {
     }
   });
 
-  it("keeps a setting's description readable over its row highlight", async () => {
+  it("keeps 4.5:1 contrast for a setting's description over the row highlight", async () => {
     const wasDark = document.documentElement.classList.contains("dark");
     try {
       for (const dark of [false, true]) {
