@@ -40,12 +40,23 @@ describe("stories pass Ouro check's rules", () => {
     expect(states.every(({ state }) => state)).toBe(true);
     await cleanupStories();
     if (server.browser === "chromium") {
+      const known = [{ story: "Fixture/Split", rule: "clearance", issue: 1, reason: "A rest finding." }];
       await expect(sweepStoryCheck({
         id: "Fixture/Split",
         Story,
         sizes: [[390, 844]],
         schemes: ["light"],
-        known: [{ story: "Fixture/Split", rule: "clearance", issue: 1, reason: "A rest finding." }],
+        known,
+        restore: [390, 844],
+        mode: "rest",
+      })).rejects.toThrow("known findings that no longer show");
+      await cleanupStories();
+      await expect(sweepStoryCheck({
+        id: "Fixture/Split",
+        Story,
+        sizes: [[390, 844]],
+        schemes: ["light"],
+        known,
         restore: [390, 844],
         mode: "states",
       })).rejects.toThrow("findings not in check-known.ts");
