@@ -834,6 +834,18 @@ describe("audit", () => {
     });
   });
 
+  it("still fails a line drawn over a tall paragraph below a sticky header", async () => {
+    await atPhone(async () => {
+      mountPage(
+        '<header style="position:sticky;top:0;height:80px;background:#111;color:#fff">Header</header>' +
+          `<div style="height:1200px"></div><div style="position:relative">${tallParagraph("#fff")}` +
+          '<div aria-hidden="true" style="position:absolute;top:960px;left:0;width:300px;height:24px;background:#767676"></div></div>' +
+          '<div style="height:1200px"></div>',
+      );
+      expect(await measureTextContrast(document.querySelector("#tall")!, 4.5)).toEqual({ pass: false, reason: expect.stringMatching(/^measured/) });
+    });
+  });
+
   it("fails a tall paragraph whose gradient darkens below the fold, and names the part below the fold that fails", async () => {
     await atPhone(async () => {
       mountPage(tallParagraph(darkBelowTheFold));
