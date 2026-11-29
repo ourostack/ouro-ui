@@ -2790,11 +2790,11 @@ i</span>
     expect(scans.filter((scan) => scan.some((entry) => entry.startsWith("focus:"))).length).toBeGreaterThan(1);
   });
 
-  it("keeps a small hover reveal with its row instead of replaying it in every partition", async () => {
+  it.each([4, 12])("keeps a row's %i revealed controls with it when there are enough rows to partition", async (count) => {
     const rows = Array.from({ length: 4 }, (_, index) => ({
       ref: `small-row-${index}`, element: `small-row-${index}`, row: true, focus: false,
     }));
-    const actions = rows.map((row) => Array.from({ length: 4 }, (_, index) => ({
+    const actions = rows.map((row) => Array.from({ length: count }, (_, index) => ({
       ref: `${row.ref}-action-${index}`, element: `${row.ref}-action-${index}`,
       row: false, focus: true, ancestors: [row.ref],
     })));
@@ -3550,6 +3550,25 @@ i</span>
       expect(animation.playState).toBe("finished");
     } finally {
       animation.cancel();
+    }
+  });
+
+  it("waits for an exiting overlay after finishing its already running animation", () => {
+    const page = render('<div id="closing" data-ending-style></div><div id="unrelated"></div><button id="outside">Action</button>');
+    const target = markStateTargets().find(({ element }) => element.includes("#outside"))!;
+    const closing = page.querySelector<HTMLElement>("#closing")!;
+    const exit = closing.animate([{ opacity: 1 }, { opacity: 0 }], 100_000);
+    const unrelated = page.querySelector("#unrelated")!.animate([{ opacity: 0 }, { opacity: 1 }], 100_000);
+    stateChanges(true);
+    try {
+      expect(stateChanges({ finish: target.ref, awaitingExit: true }).awaitingExit).toBe(true);
+      expect(exit.playState).toBe("finished");
+      expect(unrelated.playState).toBe("running");
+      closing.remove();
+      expect(stateChanges({ finish: target.ref, awaitingExit: true }).awaitingExit).toBeUndefined();
+    } finally {
+      exit.cancel();
+      unrelated.cancel();
     }
   });
 

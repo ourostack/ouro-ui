@@ -147,7 +147,14 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         const discoverOnly = judge === false && (state === "focus" || !relative || context.length > 0);
         const profile = (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile;
         const start = profile ? performance.now() : 0;
-        const changes = stateChanges({ finish: control.ref, relative, fast: Boolean(fast), hover: state === "hover", discoverOnly });
+        const request = { finish: control.ref, relative, fast: Boolean(fast), hover: state === "hover", discoverOnly, awaitingExit: false };
+        let changes = stateChanges(request);
+        for (let frames = 0; changes.awaitingExit; frames++) {
+          if (frames === 20) throw new Error("Ouro check: an ending overlay did not settle");
+          await act(nextFrame);
+          request.awaitingExit = true;
+          changes = stateChanges(request);
+        }
         if (profile) {
           profile.stateChangesMs = (profile.stateChangesMs ?? 0) + performance.now() - start;
           profile.stateChangesCount = (profile.stateChangesCount ?? 0) + 1;

@@ -116,4 +116,42 @@ describe("stories pass Ouro check's rules", () => {
       await page.viewport(390, 844);
     }
   }, storyScanTimeout);
+
+  it("keeps autocomplete suggestions separate from the page behind their popup", async () => {
+    const entry = stories.find(({ id }) => id === "Autocomplete/Open")!;
+    await page.viewport(390, 844);
+    const findings = await checkStory(entry.Story, "padded", undefined, "rest");
+    expect(findings.filter(({ rule, element }) => (rule === "clearance" || rule === "near-miss") &&
+      element.includes("Message") && element.includes("Avery Kim"))).toEqual([]);
+  }, storyScanTimeout);
+
+  it("keeps a section menu on screen while its story's controls receive focus", async () => {
+    const entry = stories.find(({ id }) => id === "ConversationList/SectionMenu")!;
+    await page.viewport(390, 844);
+    const findings = await checkStory(entry.Story, "padded", undefined, "states");
+    expect(findings.filter(({ rule }) => rule === "panel-off-screen")).toEqual([]);
+  }, storyScanTimeout);
+
+  it("keeps floating toast actions separate from the page behind them", async () => {
+    const entry = stories.find(({ id }) => id === "Toaster/AtTheTop")!;
+    await page.viewport(390, 844);
+    const findings = await checkStory(entry.Story, "padded", undefined, "states");
+    expect(findings.filter(({ rule, element }) => rule === "near-miss" &&
+      element.includes("Hover the toasts") && element.includes("Undo"))).toEqual([]);
+  }, storyScanTimeout);
+
+  it("does not mistake a whole wrapped-away conversation label for partially clipped text", async () => {
+    const entry = stories.find(({ id }) => id === "ConversationList/Filtered")!;
+    const remove = applyThemeFixture("nova");
+    try {
+      await page.viewport(2560, 1440);
+      const findings = await checkStory(entry.Story, "padded", undefined, "rest");
+      const clipped = findings.filter(({ rule, ref }) => rule === "clearance" &&
+        document.querySelector(`[data-ouro-check-ref~="${ref}"]`)?.closest("[data-ouro-conversation-where]"));
+      expect(clipped).toEqual([]);
+    } finally {
+      remove();
+      await page.viewport(390, 844);
+    }
+  }, storyScanTimeout);
 });

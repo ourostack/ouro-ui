@@ -31,6 +31,7 @@ interface StateChanges {
   targetsUnchanged?: boolean;
   focusOutlineOnly?: boolean;
   focusStackOnly?: boolean;
+  awaitingExit?: boolean;
   reach: boolean;
   added: boolean;
   revealed: boolean;
@@ -73,6 +74,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   }
   const initial = await driver.targets();
   signal?.throwIfAborted();
+  const shareRoots = Boolean(partition && partition.count > 1 && initial.length <= partition.count);
   const keyOf = (target: StateTarget) => target.route ?? target.identity ?? target.element;
   // Every partition follows the top-level states; each owns its share of their revealed controls.
   const owns = (target: StateTarget, state: StateKind, route: readonly string[]) => {
@@ -172,9 +174,10 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
           const previous = visible.get(candidate.ref);
           return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
         }) : [];
-        // Small reveals stay with the state that exposed them; replay only dense reveals across partitions.
-        const splitScroll = shareScroll && newlyVisible.length > 8;
-        const splitHover = shareHover && newlyVisible.length > 8;
+        // A sparse set of roots shares its reveals; otherwise each root owns its descendants.
+        // Scroll reveals are always shared because a virtual list can fill the viewport.
+        const splitScroll = shareScroll;
+        const splitHover = shareHover && shareRoots;
         const descend = judge || splitScroll || splitHover;
         if (visited && state === "hover") for (const candidate of newlyVisible) {
           if (candidate.focus) origins?.set(candidate.ref, target);
@@ -316,19 +319,29 @@ interface SelectorCache {
 
 type TargetKind = (el: Element, style?: CSSStyleDeclaration, rect?: DOMRect, candidate?: boolean) => { focus: boolean; row: boolean } | null;
 
-function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
+function stateChanges(request: boolean | { awaitingExit?: boolean; capture?: boolean; discoverOnly?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
   const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckSelectorCache?: SelectorCache; __ouroCheckTargetKind?: TargetKind };
   const profile = (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile;
   if (typeof request !== "boolean" && request.finish) {
     const el = document.querySelector(`[data-ouro-check-ref~="${request.finish}"]`);
-    const animations = new Set([...(el?.getAnimations({ subtree: true }) ?? []), ...document.getAnimations().filter((animation) => !saved.__ouroCheckAnimations?.has(animation))]);
+    const ending = [...document.querySelectorAll("[data-ending-style]")];
+    const animations = new Set([
+      ...(el?.getAnimations({ subtree: true }) ?? []),
+      ...document.getAnimations().filter((animation) => !saved.__ouroCheckAnimations?.has(animation)),
+      ...(request.awaitingExit ? ending.flatMap((element) => element.getAnimations({ subtree: true })) : []),
+    ]);
+    let finished = false;
     for (const animation of animations) {
       if (animation.effect?.getTiming().iterations === Infinity || animation.playState === "finished") continue;
       try {
         animation.finish();
+        finished = true;
       } catch (error) {
         if (!(error instanceof DOMException) || error.name !== "InvalidStateError") throw error;
       }
+    }
+    if ((finished || request.awaitingExit) && ending.length) {
+      return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false, awaitingExit: true };
     }
   }
   const capture = request === true || (typeof request !== "boolean" && request.capture === true);

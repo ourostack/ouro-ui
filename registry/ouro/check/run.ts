@@ -1066,7 +1066,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       inspect: async (control, state, context, relative, _fast, judge) => {
         await frame();
         const discoverOnly = judge === false && (state === "focus" || !relative || context.length > 0);
-        const changes = await page.evaluate(stateChanges, { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover", discoverOnly });
+        const request = { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover", discoverOnly, awaitingExit: false };
+        let changes = await page.evaluate(stateChanges, request);
+        for (let frames = 0; changes.awaitingExit; frames++) {
+          if (frames === 20) throw new Error("Ouro check: an ending overlay did not settle");
+          await frame();
+          request.awaitingExit = true;
+          changes = await page.evaluate(stateChanges, request);
+        }
         if (judge === false) return changes;
         const current: PageIssue[] = [];
         if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
