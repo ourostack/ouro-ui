@@ -210,7 +210,9 @@ it("keeps the streaming story's growing reply from creating a stray page scroll"
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
     const host = await renderStoryPage(story("Markdown/Streaming"));
+    host.parentElement!.style.padding = "1rem";
     const shortScrolls: number[] = [];
+    expect(host.querySelector('[data-ouro="markdown"][aria-busy="true"]')).not.toBeNull();
     for (let step = 0; step < 100 && host.querySelector('[data-ouro="markdown"][aria-busy="true"]'); step++) {
       await act(() => vi.advanceTimersByTime(40));
       const down = document.documentElement.scrollHeight - window.innerHeight;
