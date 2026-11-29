@@ -1,7 +1,7 @@
 "use client";
 
 import { Children, createContext, isValidElement, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
-import type { HTMLAttributes, JSX, ReactNode, Ref } from "react";
+import type { CSSProperties, HTMLAttributes, JSX, ReactNode, Ref } from "react";
 import { sizeFor } from "@/registry/ouro/lib/ouro/appearance-hints";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
@@ -290,19 +290,19 @@ const presenceSizes = {
   "3xl": "size-[31px] -end-[6.6px] -bottom-[6.6px]",
 } as const;
 
-// Where the dot's center falls (--ouro-bite-c, from the lower end corner) and the radius of
-// its ring (--ouro-bite-r): the avatar's surface is cut away there, so what lies behind the
+// Where the dot's center falls (--ouro-bc, from the lower end corner) and the radius of
+// its ring (--ouro-br): the avatar's surface is cut away there, so what lies behind the
 // avatar shows through the gap, as a ring in the surface's color could not. ouro-base cuts it from
 // the surface's clip path, only while a dot is drawn (data-ouro-bite).
 const biteSizes = {
-  xs: "[--ouro-bite-c:1.9px] [--ouro-bite-r:5.5px]",
-  sm: "[--ouro-bite-c:2.5px] [--ouro-bite-r:6.1px]",
-  md: "[--ouro-bite-c:3.2px] [--ouro-bite-r:7.5px]",
-  lg: "[--ouro-bite-c:3.8px] [--ouro-bite-r:8.9px]",
-  xl: "[--ouro-bite-c:5.1px] [--ouro-bite-r:12.2px]",
-  "2xl": "[--ouro-bite-c:5.7px] [--ouro-bite-r:13.6px]",
-  "3xl": "[--ouro-bite-c:8.9px] [--ouro-bite-r:21.1px]",
-} as const;
+  xs: { "--ouro-bc": "1.9px", "--ouro-br": "5.5px" },
+  sm: { "--ouro-bc": "2.5px", "--ouro-br": "6.1px" },
+  md: { "--ouro-bc": "3.2px", "--ouro-br": "7.5px" },
+  lg: { "--ouro-bc": "3.8px", "--ouro-br": "8.9px" },
+  xl: { "--ouro-bc": "5.1px", "--ouro-br": "12.2px" },
+  "2xl": { "--ouro-bc": "5.7px", "--ouro-br": "13.6px" },
+  "3xl": { "--ouro-bc": "8.9px", "--ouro-br": "21.1px" },
+} as Record<string, CSSProperties>;
 // Below 40px a glyph cannot be read, so the dot is a plain colour; from 40px up it carries its glyph.
 const plainSizes: readonly AvatarSize[] = ["xs", "sm"];
 
@@ -680,6 +680,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
   return (
     <span
       {...rest}
+      style={drawn ? { ...biteSizes[size], ...rest.style } : rest.style}
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
       data-ouro="avatar"
       data-image={image}
@@ -697,7 +698,6 @@ export function Avatar(props: AvatarProps): JSX.Element {
           : "rounded-[13%] supports-[corner-shape:squircle]:rounded-[24%] supports-[corner-shape:squircle]:[corner-shape:squircle]",
         shape === "square" && squareEdgeClass,
         !nameLoading && !group && ink,
-        drawn && biteSizes[size],
         sizes[size],
         (shape === "square" || group) && edges[size],
         className,

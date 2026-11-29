@@ -403,11 +403,12 @@
 /* An avatar's presence notch: a circle round the dot, cut out of the surface so the picture behind the avatar shows through the gap. It exists only while a dot is drawn (data-ouro-bite). Where corner-shape is missing the squircleCorners() plugin's clip path carries it as one more subpath (--sq-notch), and where corner-shape draws the corners it is the whole clip path. The shape() is read back through --ouro-notch-clip rather than written straight into clip-path: Chromium 149 to 157 drops every later rule in the stylesheet when a shape() segment is a bare var(), because that engine eagerly parses an ordinary property's value but a custom property's value only lazily (ourostack/ouro-ui#3491). */
 @layer base {
   [data-ouro-bite] {
-    --ouro-bite-x: calc(100% - var(--ouro-bite-c));
-    --sq-notch: move to calc(var(--ouro-bite-x) + var(--ouro-bite-r)) calc(100% - var(--ouro-bite-c)), arc to calc(var(--ouro-bite-x) - var(--ouro-bite-r)) calc(100% - var(--ouro-bite-c)) of var(--ouro-bite-r), arc to calc(var(--ouro-bite-x) + var(--ouro-bite-r)) calc(100% - var(--ouro-bite-c)) of var(--ouro-bite-r), close;
+    --ouro-bx: calc(100% - var(--ouro-bc));
+    --ouro-by: calc(100% - var(--ouro-bc));
+    --sq-notch: move to calc(var(--ouro-bx) + var(--ouro-br)) var(--ouro-by), arc to calc(var(--ouro-bx) - var(--ouro-br)) var(--ouro-by) of var(--ouro-br), arc to calc(var(--ouro-bx) + var(--ouro-br)) var(--ouro-by) of var(--ouro-br), close;
   }
   [dir="rtl"] [data-ouro-bite] {
-    --ouro-bite-x: calc(0% + var(--ouro-bite-c));
+    --ouro-bx: calc(0% + var(--ouro-bc));
   }
 }
 @supports (corner-shape: squircle) and (clip-path: shape(from 0 0, close)) {
@@ -419,7 +420,7 @@
 @supports not (corner-shape: squircle) {
   [data-ouro-bite] {
     /* gradient-ok: a hard-edged bite cut out of a corner, not a drawn gradient. */
-    mask-image: radial-gradient(circle at var(--ouro-bite-x) calc(100% - var(--ouro-bite-c)), transparent var(--ouro-bite-r), #000 0);
+    mask-image: radial-gradient(circle at var(--ouro-bx) var(--ouro-by), transparent var(--ouro-br), #000 0);
   }
 }
 
@@ -480,12 +481,12 @@
 }
 
 @utility ouro-key {
-  border-radius: min(var(--radius-ouro-sm), 0.75em);
+  border-radius: min(var(--radius-ouro-sm),.75em);
   corner-shape: var(--ouro-corner-shape);
 }
 
 @utility ouro-att {
-  border-radius: max(0px, calc(var(--radius) * var(--ouro-radius-scale, 1) - var(--spacing) * 1.5 - var(--ouro-at-b, 0px)));
+  border-radius: max(0px,calc(var(--radius)*var(--ouro-radius-scale,1) - var(--spacing)*1.5 - var(--ouro-at-b,0px)));
 }
 
 @utility press {
@@ -496,25 +497,17 @@
 
 /* A sliding indicator follows its track's inset corner; WebKit needs both longhands to animate its edges. */
 @utility ouro-thumb {
-  --ouro-control-r: max(0px, calc(var(--ouro-sq-r) - var(--spacing) * 0.5));
+  --ouro-control-r: max(0px,calc(var(--ouro-sq-r) - var(--spacing)*.5));
   overflow: clip;
-  overflow-clip-margin: calc(var(--spacing) * 0.5);
-}
-
-[data-ouro-segment-thumb]::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: var(--shadow-sm);
+  overflow-clip-margin: calc(var(--spacing)*.5);
 }
 
 @utility ouro-tbr {
-  --ouro-sq-r: min(max(0px, calc(var(--radius) * var(--ouro-radius-scale, 1) * 1.4 - var(--ouro-tb-i, var(--spacing)))), var(--ouro-control-cap));
+  --ouro-sq-r: min(max(0px,calc(var(--radius)*var(--ouro-radius-scale,1)*1.4 - var(--ouro-tb-i,var(--spacing)))),var(--ouro-control-cap));
 }
 
 @utility ouro-act {
-  min-height: calc(max(var(--ouro-ma-h, var(--spacing) * 9), var(--ouro-size-6)) + 2 * max(var(--spacing), 4px) + var(--ouro-ma-b, 0px));
+  min-height: calc(max(var(--ouro-ma-h,var(--spacing)*9),var(--ouro-size-6)) + 2*max(var(--spacing),4px) + var(--ouro-ma-b,0px));
 }
 
 /* The fade a row that scrolls sideways draws over its cut-off end, in a left-to-right page (FamilyBar's row). An
