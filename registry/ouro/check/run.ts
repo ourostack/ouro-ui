@@ -998,6 +998,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   const judgeStates = async (page: Page, target: Target, width: number, height: number, theme: string, atRest: ReadonlySet<string>, opening?: string) => {
     let found = 0;
+    const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    const restore = async () => {
+      await page.evaluate(restoreState);
+      await frame();
+    };
     const shadow = await watchShadowRoots(page);
     try {
       await walkStates({
@@ -1015,17 +1020,18 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         await page.evaluate(rememberState);
         await page.evaluate(stateChanges, true);
       },
-      endFocus: () => page.evaluate(restoreState),
+      endFocus: restore,
       beginHover: async () => {
         await page.evaluate(rememberState);
         await page.evaluate(stateChanges, { capture: true, fast: true });
       },
-      endHover: () => page.evaluate(restoreState),
+      endHover: restore,
       point: (ref) => page.evaluate(statePoint, ref),
       hover: ({ x, y }) => movePointer(page, x, y),
       park: () => page.mouse.move(-1, -1),
-      restore: () => page.evaluate(restoreState),
+      restore,
       inspect: async (control, state, context, relative) => {
+        await frame();
         const changes = await page.evaluate(stateChanges, { finish: control.ref, relative, fast: state === "hover" && await shadow.safe() });
         const current: PageIssue[] = [];
         if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));

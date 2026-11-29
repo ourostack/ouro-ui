@@ -842,6 +842,19 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("does not treat a control's focus outline as a new nested surface", () => {
+    const page = render(`
+      <style>#outlined:focus-visible { outline:2px solid blue; outline-offset:2px }</style>
+      <div id="surface" style="width:160px;height:80px;padding:4px;background:gray">
+        <button id="outlined" style="width:40px;height:32px;border:0;background:transparent">Open</button>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#outlined"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(focusState(target.ref)).toBe(true);
+    expect(findLayoutIssues({ clearance: true }).filter((issue) => issue.rule === "near-miss" && /surface.*outlined/.test(issue.element))).toEqual([]);
+    page.querySelector<HTMLButtonElement>("#outlined")!.blur();
+  });
+
   it("restores keyboard focus, modality and a scroller after judging another control", () => {
     const root = document.documentElement;
     const modality = root.getAttribute("data-ouro-modality");
@@ -1101,6 +1114,20 @@ describe("Ouro check clearance", () => {
     for (const id of ["custom-combobox", "custom-treeitem", "editor"]) {
       expect(targets.find(({ element }) => element.includes(`#${id}`))?.focus).toBe(true);
     }
+  });
+
+  it("visits a control inside an image without treating the image itself as a row", () => {
+    const page = render(`
+      <div id="image-row" style="display:flex">
+        <span id="avatar-root" data-ouro="avatar" role="img" aria-label="Person" style="display:inline-flex;width:40px;height:40px">
+          <button id="avatar-control">Open</button>
+        </span>
+      </div>`);
+    const targets = markStateTargets();
+    expect(targets.find(({ element }) => element.includes("#image-row"))?.row).toBe(true);
+    expect(targets.some(({ element }) => element.includes("#avatar-root"))).toBe(false);
+    expect(targets.find(({ element }) => element.includes("#avatar-control"))?.focus).toBe(true);
+    page.remove();
   });
 
   it("aims at a row rather than a different nested hover target", () => {

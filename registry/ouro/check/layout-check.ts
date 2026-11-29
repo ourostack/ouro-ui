@@ -1,6 +1,7 @@
 export { findLayoutIssues };
 
 import type { PageIssue } from "./size-check.ts";
+import type { FocusRingBaseline } from "./theme-check.ts";
 
 // Runs in the page (page.evaluate), so nothing in it may close over anything outside its function. Layout a person sees
 // as broken, measured from the boxes the browser drew, after Apple's Human Interface Guidelines on layout (content stays
@@ -34,8 +35,8 @@ import type { PageIssue } from "./size-check.ts";
 //                      A surface's inner edge is never judged against the surface it sits in when that surface is, or
 //                      sits inside, a button or a switch, checkbox, radio or slider role: a control's own parts
 //                      (Switch's track and thumb, a custom checkbox's box and mark) are drawn as one piece. Nor is it
-//                      judged against an outside focus outline alone: that ring is not an inner edge, and clearance
-//                      separately checks paint crossing it. A filled or bordered container still has an inner edge.
+//                      judged against an outside focus outline alone: that ring is not a surface, and clearance
+//                      separately checks paint crossing it. A filled or bordered box is still a surface.
 //                      Nor is it
 //                      judged on an axis a scrolling ancestor between it and that surface scrolls: where it sits down
 //                      that axis is wherever it's scrolled to, not a design gap. The same skip applies to two separate
@@ -208,9 +209,12 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     const filled = !clear(s.backgroundColor) && s.backgroundColor !== behind(el);
     const borders = bordersOf(s);
     const framed = partial ? borders.some(paintedBorder) : borders.every(paintedBorder);
+    const baseline = (window as unknown as { __ouroCheckFocusRings?: FocusRingBaseline }).__ouroCheckFocusRings?.looks.get(el)?.[0].split("|");
+    const outline = `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor} ${s.outlineOffset}`;
+    const focusOutline = baseline && baseline[0] !== outline;
     const outlined = s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && !clear(s.outlineColor) &&
-      !(innerEdge && el.matches(":focus-within") && parseFloat(s.outlineOffset) >= 0);
-    const ringed = /0px 0px 0px [1-9]/.test(s.boxShadow.replace(/[^,]*inset[^,]*/g, ""));
+      !(parseFloat(s.outlineOffset) >= 0 && (focusOutline || (!baseline && innerEdge && el.matches(":focus-within"))));
+    const ringed = /0px 0px 0px [1-9]/.test(s.boxShadow.replace(/[^,]*inset[^,]*/g, "")) && (!baseline || baseline[1] === s.boxShadow);
     return filled || (partial && s.backgroundImage !== "none") || framed || outlined || ringed;
   };
   // A control's own parts (Switch's track and thumb, a custom checkbox's box and mark, a slider's track and thumb)

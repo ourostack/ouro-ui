@@ -262,12 +262,13 @@ it("checks a time mounted by a row's React hover handler", async () => {
   ]));
 }, storyScanTimeout);
 
-it.each(["microtask", "transition"] as const)("checks a time mounted by a %s React hover update", async (kind) => {
+it.each(["microtask", "transition", "frame"] as const)("checks a time mounted by a %s React hover update", async (kind) => {
   function Row() {
     const [hovered, setHovered] = useState(false);
     const reveal = () => {
       if (kind === "microtask") queueMicrotask(() => setHovered(true));
-      else startTransition(() => setHovered(true));
+      else if (kind === "transition") startTransition(() => setHovered(true));
+      else requestAnimationFrame(() => setHovered(true));
     };
     return (
       <div id="scheduled-row" style={{ width: 120, height: 40 }} onMouseEnter={reveal} onMouseLeave={() => setHovered(false)}>

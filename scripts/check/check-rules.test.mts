@@ -182,6 +182,32 @@ describe("Ouro check's design rules", () => {
     assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /cut/.test(finding.element) && /clip|cut/i.test(finding.detail)));
   });
 
+  test("checks hover and focus content mounted on the next frame", async () => {
+    const markup = `
+      <h1>Messages</h1>
+      <div id="frame-row" style="width:160px;height:40px"></div>
+      <button id="frame-control" type="button">Message</button>
+      <script>
+        const row = document.querySelector("#frame-row"), control = document.querySelector("#frame-control");
+        const show = (parent, id) => requestAnimationFrame(() => {
+          if (!parent.matches(id === "focus-time" ? ":focus" : ":hover")) return;
+          if (!parent.querySelector("span")) parent.insertAdjacentHTML("beforeend", '<span id="' + id + '" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>');
+        });
+        row.addEventListener("mouseenter", () => show(row, "hover-time"));
+        row.addEventListener("mouseleave", () => row.replaceChildren());
+        control.addEventListener("focus", () => show(control, "focus-time"));
+        control.addEventListener("blur", () => control.querySelector("span")?.remove());
+      </script>`;
+    const folder = site("clearance-next-frame", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-next-frame"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    for (const [state, element] of [["hover of div#frame-row", "hover-time"], ["focus of button#frame-control", "focus-time"]]) {
+      assert.ok(report.findings.some((finding) => finding.rule === "clearance" && finding.state?.startsWith(state!) && finding.element.includes(element!)), `${state}: ${JSON.stringify(report.findings)}`);
+    }
+  });
+
   test("clearance checks a focused control's ring when hovering a neighboring row moves it", async () => {
     const markup = `
       <style>

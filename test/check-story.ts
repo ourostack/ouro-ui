@@ -52,6 +52,11 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     const signature = (issue: PageIssue) => JSON.stringify([issue.rule, issue.element, issue.detail]);
     const atRest = new Set(rest.map(signature));
     const states: PageIssue[] = [];
+    const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    const restore = () => act(async () => {
+      restoreState();
+      await nextFrame();
+    });
     await commands.prepareStoryPointer();
     const driver: StoryStateDriver = {
       targets: async () => markStateTargets(),
@@ -70,16 +75,16 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         rememberState();
         stateChanges(true);
       },
-      endFocus: async () => act(async () => restoreState()),
+      endFocus: restore,
       beginHover: async () => {
         rememberState();
         stateChanges({ capture: true, fast: true });
       },
-      endHover: async () => act(async () => restoreState()),
+      endHover: restore,
       point: async (ref) => statePoint(ref),
-      restore: async () => act(async () => restoreState()),
+      restore,
       inspect: async (control, state, context, relative, fast) => {
-        await act(async () => {});
+        await act(nextFrame);
         const changes = stateChanges({ finish: control.ref, relative, fast: Boolean(fast && state === "hover") });
         const current: PageIssue[] = [];
         if (changes.layout || changes.paint) {
