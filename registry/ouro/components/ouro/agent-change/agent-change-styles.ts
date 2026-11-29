@@ -1,16 +1,26 @@
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 
+interface PaddingLease {
+  original: string;
+  originalPriority: string;
+  applied: string;
+  appliedPriority: string;
+  owners: Set<ScrollQueue>;
+}
+
 export interface ScrollQueue {
   token: symbol;
   receipt: HTMLDivElement;
   pending: Map<HTMLElement, (hidden: boolean) => void>;
   scrolled: Set<HTMLElement>;
   completed: Set<HTMLElement>;
-  padding: Map<HTMLElement, { original: string; applied: string }>;
+  padding: Map<HTMLElement, PaddingLease>;
   current: HTMLElement | null;
   reduced: boolean;
   finish: () => void;
 }
+
+const paddingLeases = new WeakMap<HTMLElement, PaddingLease>();
 
 export function sameSettingValue(first: unknown, second: unknown): boolean {
   if (Object.is(first, second)) return true;
@@ -33,8 +43,14 @@ function snapsVertically(scroller: HTMLElement): boolean {
 }
 
 export function restoreScrollPadding(queue: ScrollQueue): void {
-  for (const [scroller, { original, applied }] of queue.padding) {
-    if (scroller.style.scrollPaddingBlockStart === applied) scroller.style.scrollPaddingBlockStart = original;
+  for (const [scroller, lease] of queue.padding) {
+    lease.owners.delete(queue);
+    if (lease.owners.size !== 0) continue;
+    if (scroller.style.scrollPaddingBlockStart === lease.applied
+      && scroller.style.getPropertyPriority("scroll-padding-block-start") === lease.appliedPriority) {
+      scroller.style.setProperty("scroll-padding-block-start", lease.original, lease.originalPriority);
+    }
+    paddingLeases.delete(scroller);
   }
   queue.padding.clear();
 }
@@ -56,6 +72,7 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
   const previousStart = target.style.scrollMarginBlockStart;
   const previousEnd = target.style.scrollMarginBlockEnd;
   const previousPadding = receiptScroller.style.scrollPaddingBlockStart;
+  const previousPriority = receiptScroller.style.getPropertyPriority("scroll-padding-block-start");
   const { scrollMarginBlockStart, scrollMarginBlockEnd } = getComputedStyle(target);
   const padding = getComputedStyle(receiptScroller).scrollPaddingBlockStart;
   const receiptSpace = fits ? receiptHeight : 0;
@@ -90,18 +107,29 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
     }
     if (nested) {
       const holdPadding = fits && receiptSpace > 0 && snapsVertically(receiptScroller);
-      const previous = queue.padding.get(receiptScroller);
       receiptScroller.style.scrollPaddingBlockStart = `max(${padding === "auto" ? "0px" : padding}, ${receiptSpace}px)`;
       if (holdPadding) {
-        queue.padding.set(receiptScroller, {
-          original: previous && previous.applied === previousPadding ? previous.original : previousPadding,
-          applied: receiptScroller.style.scrollPaddingBlockStart,
-        });
+        const lease = paddingLeases.get(receiptScroller) ?? {
+          original: previousPadding,
+          originalPriority: previousPriority,
+          applied: previousPadding,
+          appliedPriority: previousPriority,
+          owners: new Set<ScrollQueue>(),
+        };
+        if (lease.applied !== previousPadding || lease.appliedPriority !== previousPriority) {
+          lease.original = previousPadding;
+          lease.originalPriority = previousPriority;
+        }
+        lease.applied = receiptScroller.style.scrollPaddingBlockStart;
+        lease.appliedPriority = receiptScroller.style.getPropertyPriority("scroll-padding-block-start");
+        lease.owners.add(queue);
+        queue.padding.set(receiptScroller, lease);
+        paddingLeases.set(receiptScroller, lease);
       }
       try {
         scroll();
       } finally {
-        if (!holdPadding) receiptScroller.style.scrollPaddingBlockStart = previousPadding;
+        if (!holdPadding) receiptScroller.style.setProperty("scroll-padding-block-start", previousPadding, previousPriority);
       }
     } else {
       scroll();
