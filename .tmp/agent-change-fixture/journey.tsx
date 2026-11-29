@@ -81,6 +81,7 @@ export function Journey() {
                   <div className="grid min-h-20 content-center px-2 md:min-h-0" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Saved context" description="Remember useful details." defaultChecked /></div>
                   <div className="grid min-h-20 content-center px-2 md:min-h-0" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Search" description="Include conversations in search." defaultChecked /></div>
                   <div className="grid min-h-20 content-center px-2 md:min-h-0" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Activity" description="Show recent activity." defaultChecked /></div>
+                  <div className="grid min-h-20 content-center px-2 md:min-h-0" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Quick replies" description="Suggest replies in conversations." defaultChecked /></div>
                   <div className="grid min-h-20 content-center md:min-h-0" style={{ scrollSnapAlign: "start" }}>
                     <AgentChangeTarget name="task-alerts" before={false} after={enabled} className="px-2 py-1">
                       {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify me when a task finishes." checked={value} onCheckedChange={setEnabled} />}
