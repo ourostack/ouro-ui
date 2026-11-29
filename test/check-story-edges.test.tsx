@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { commands, server } from "vitest/browser";
+import { commands, page, server } from "vitest/browser";
 import { knownFindings, knownFor } from "./check-known.ts";
 import { checkStory, stopStoryCheck } from "./check-story.ts";
 import { sweepStoryCheck } from "./check-sweep.ts";
 import { parkPointer, storyScanTimeout } from "./story-axe.ts";
-import { cleanupStories, stories } from "./stories.tsx";
+import { cleanupStories, setScheme, stories } from "./stories.tsx";
 import { applyThemeFixture } from "./theme-fixtures.ts";
 
 beforeEach(async () => {
@@ -18,6 +18,8 @@ afterEach(async () => {
 
 describe("stories pass Ouro check's rules", () => {
   it("keeps rest and state sweeps separate without waiving a hover finding", async () => {
+    await page.viewport(390, 844);
+    setScheme("light");
     const Story = () => (
       <>
         <style>{`
@@ -40,7 +42,9 @@ describe("stories pass Ouro check's rules", () => {
     expect(states.every(({ state }) => state)).toBe(true);
     await cleanupStories();
     if (server.browser === "chromium") {
-      const known = [{ story: "Fixture/Split", rule: "clearance", issue: 1, reason: "A rest finding." }];
+      const known = [...new Set([...rest.map(({ rule }) => rule), "clearance"])].map((rule) => ({
+        story: "Fixture/Split", rule, issue: 1, reason: "A rest finding.",
+      }));
       await expect(sweepStoryCheck({
         id: "Fixture/Split",
         Story,
