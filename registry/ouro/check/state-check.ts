@@ -158,6 +158,7 @@ interface FastState {
   selectors: { query: string; matches: Element[] }[];
   media: { query: string; matches: boolean }[];
   active: Element | null;
+  ignoreModality: boolean;
   selection: { anchor: Node | null; anchorOffset: number; focus: Node | null; focusOffset: number } | null;
   location: string;
   fonts: FontFaceSetLoadStatus;
@@ -188,14 +189,15 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
     return [sheet.href, sheet.disabled, sheet.media.mediaText, rules];
   });
   const stylesheetLook = JSON.stringify(sheets);
-  const quickNode = (element: Element, boxes: Map<Element, DOMRect>) => {
+  const quickNode = (element: Element, boxes: Map<Element, DOMRect>, ignoreModality: boolean) => {
     const box = element.getBoundingClientRect();
     boxes.set(element, box);
     const parent = element.parentElement;
     const parentBox = parent ? boxes.get(parent) ?? parent.getBoundingClientRect() : undefined;
     const relativeX = parentBox ? box.x - parentBox.x + (parent !== document.scrollingElement ? parent?.scrollLeft ?? 0 : 0) : box.x + window.scrollX;
     const relativeY = parentBox ? box.y - parentBox.y + (parent !== document.scrollingElement ? parent?.scrollTop ?? 0 : 0) : box.y + window.scrollY;
-    const attributes = [...element.attributes].filter(({ name }) => name !== "data-ouro-check-ref").map(({ name, value }) => [name, value]);
+    const attributes = [...element.attributes].filter(({ name }) => name !== "data-ouro-check-ref" &&
+      !(ignoreModality && element === document.documentElement && name === "data-ouro-modality")).map(({ name, value }) => [name, value]);
     const text = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent);
     const value = element instanceof HTMLInputElement ? [element.value, element.checked, element.indeterminate, element.validity.valid]
       : element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement ? [element.value, element.validity.valid]
@@ -210,8 +212,17 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
   };
   const quickState = (baseline?: FastState): FastState | undefined => {
     if (document.compatMode !== "CSS1Compat" || document.getAnimations().length || document.querySelector("animate, animateMotion, animateTransform, set")) return undefined;
+    const watched = saved.__ouroCheckThemeAttributes;
+    const css = baseline ? "" : sheets.map((sheet) => sheet[3]).join("\n").replace(
+      /\\(?:([0-9a-f]{1,6})(?:\r\n|[\t\n\f\r ])?|([^\n\r\f]))/gi,
+      (_escape, hex: string | undefined, char: string | undefined) => hex
+        ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff))
+        : char ?? "",
+    );
+    const ignoreModality = baseline?.ignoreModality ??
+      (!watched?.has("*") && !watched?.has("data-ouro-modality") && !/data-ouro-modality/i.test(css));
     const boxes = new Map<Element, DOMRect>();
-    const nodes = [document.documentElement, document.body, ...document.body.querySelectorAll("*")].map((element) => quickNode(element, boxes));
+    const nodes = [document.documentElement, document.body, ...document.body.querySelectorAll("*")].map((element) => quickNode(element, boxes, ignoreModality));
     const media: { query: string; matches: boolean }[] = [];
     const queries: string[] = [];
     let withoutState: ((selector: string) => string | null) | undefined;
@@ -336,7 +347,7 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
     }
     const selection = document.getSelection();
     return {
-      nodes, selectors, media, active: document.activeElement,
+      nodes, selectors, media, active: document.activeElement, ignoreModality,
       selection: selection ? { anchor: selection.anchorNode, anchorOffset: selection.anchorOffset, focus: selection.focusNode, focusOffset: selection.focusOffset } : null,
       location: location.href, fonts: document.fonts.status,
     };
@@ -349,7 +360,7 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
       now.nodes.every((node, index) => node.element === before.nodes[index]!.element &&
         (request.relative ? node.relative === before.nodes[index]!.relative : node.value === before.nodes[index]!.value)) &&
       now.media.every(({ matches }, index) => matches === before.media[index]!.matches) &&
-      now.active === before.active && now.location === before.location && now.fonts === before.fonts &&
+      now.location === before.location && now.fonts === before.fonts &&
       now.selection?.anchor === before.selection?.anchor && now.selection?.anchorOffset === before.selection?.anchorOffset &&
       now.selection?.focus === before.selection?.focus && now.selection?.focusOffset === before.selection?.focusOffset;
     if (comparable) {
@@ -360,6 +371,9 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
         const is = new Set(matches);
         for (const element of matches) if (!was.has(element)) changed.add(element);
         for (const element of previous) if (!is.has(element)) changed.add(element);
+      }
+      if (now.active !== before.active) for (const element of [before.active, now.active]) {
+        if (element && element !== document.body && element !== document.documentElement) changed.add(element);
       }
       if (!changed.size) {
         delete saved.__ouroCheckLooks;
@@ -471,8 +485,8 @@ function markStateTargets(): StateTarget[] {
     const focus = el.matches(controls) && !(el as HTMLButtonElement).disabled && !el.closest("fieldset[disabled]");
     const semanticRow = el.matches('article, li, tr, [role=row], [role=listitem]');
     const row = box.width > 1 && box.height > 1 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-      (semanticRow || (!el.parentElement?.closest('[data-ouro="avatar"]') &&
-        el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") && /^(block|inline-block|flex|inline-flex|grid|inline-grid|flow-root|table-row|list-item)$/.test(getComputedStyle(el).display) && !el.closest('[role=tooltip], [role=toolbar], [data-ouro^="tooltip"]') && !el.parentElement?.closest(controls)));
+      (semanticRow || (el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") &&
+        /^(block|inline-block|flex|inline-flex|grid|inline-grid|flow-root|table-row|list-item)$/.test(getComputedStyle(el).display)));
     if (!focus && !row) continue;
     let ref = counter.__ouroCheckTargets.get(el);
     if (!ref) {

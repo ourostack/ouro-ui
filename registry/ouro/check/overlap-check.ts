@@ -570,6 +570,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
               if (item.rect.right <= item.rect.left || item.rect.bottom <= item.rect.top) continue;
               if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) || item.cover !== ownerCover) continue;
               if (behind(item.el, owner) || floatingOverScroll(item.el, owner) || floatingOverScroll(owner, item.el)) continue;
+              if (owner.parentElement === active.parentElement && active.contains(item.el) &&
+                (active.compareDocumentPosition(owner) & Node.DOCUMENT_POSITION_FOLLOWING) && !behind(owner, item.el)) continue;
               if (item.kind === "image" && insideSvgHole(item, outer, 0)) continue;
               if (item.effect === "shadow" && owner.contains(item.el) && !behind(owner, item.el)) {
                 const box = item.el.getBoundingClientRect();

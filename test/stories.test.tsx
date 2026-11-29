@@ -46,6 +46,34 @@ it("checks a focused control's ring when hovering a neighboring row moves it", a
   ]));
 }, storyScanTimeout);
 
+it.each([
+  ["avatar", { "data-ouro": "avatar" }],
+  ["toolbar", { role: "toolbar" }],
+  ["tooltip", { role: "tooltip" }],
+  ["control", { role: "button", tabIndex: 0 }],
+] as const)("checks a hover reveal on a row inside a %s", async (_kind, attributes) => {
+  const Row = () => {
+    const [revealed, setRevealed] = useState(false);
+    return (
+      <div {...attributes} style={{ position: "relative", width: 200, height: 40 }}>
+        <div
+          id="avatar-inner-row"
+          onMouseEnter={() => setRevealed(true)}
+          onMouseLeave={() => setRevealed(false)}
+          style={{ position: "absolute", left: 0, top: 0, width: 40, height: 20 }}
+        >
+          {revealed && <span id="avatar-inner-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>}
+        </div>
+        <div id="avatar-inner-bubble" style={{ position: "absolute", left: 44, top: 0, width: 100, height: 40, background: "gray" }} />
+      </div>
+    );
+  };
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of div#avatar-inner-row/), element: expect.stringMatching(/avatar-inner-time/) }),
+  ]));
+}, storyScanTimeout);
+
 it.each(["before", "on hover", "on the next frame"])("checks paint from a closed shadow root attached %s", async (when) => {
   const attached = new WeakSet<HTMLElement>();
   const attach = (element: HTMLElement) => {

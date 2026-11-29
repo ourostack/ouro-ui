@@ -1020,7 +1020,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       },
       beginFocus: async () => {
         await page.evaluate(rememberState);
-        await page.evaluate(stateChanges, true);
+        await page.evaluate(stateChanges, { capture: true, fast: true });
       },
       endFocus: restore,
       beginHover: async () => {
@@ -1034,7 +1034,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       restore,
       inspect: async (control, state, context, relative) => {
         await frame();
-        const changes = await page.evaluate(stateChanges, { finish: control.ref, relative, fast: state === "hover" && await shadow.safe() });
+        const changes = await page.evaluate(stateChanges, { finish: control.ref, relative, fast: await shadow.safe() });
         const current: PageIssue[] = [];
         if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
         if (changes.layout || changes.paint) {

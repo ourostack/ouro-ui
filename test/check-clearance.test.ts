@@ -298,6 +298,31 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("keeps a scroller's content behind its sibling focus overlay while finding paint above it", () => {
+    const page = render(`
+      <style>#scroll-focus:focus-visible + #scroll-ring { outline:2px solid blue; outline-offset:-2px }</style>
+      <div style="position:relative;width:100px;height:60px">
+        <div id="scroll-focus" tabindex="0" style="position:relative;width:100%;height:100%;overflow:auto;outline:none;background:white">
+          <div id="scroll-paint" style="width:100%;height:100px;background:gray"></div>
+          <div id="inner-front" style="position:absolute;z-index:3;left:40px;top:0;width:12px;height:4px;background:red"></div>
+        </div>
+        <span id="scroll-ring" style="position:absolute;inset:0;pointer-events:none"></span>
+        <span id="front-paint" style="position:absolute;z-index:2;left:20px;top:0;width:12px;height:4px;background:red"></span>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#scroll-focus"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(focusState(target.ref)).toBe(true);
+    for (const focusOnly of [false, true]) {
+      const rings = findOverlaps({ clearance: true, currentOnly: true, focusOnly }).filter(({ detail }) => detail.includes("focus ring"));
+      expect(rings.filter(({ element }) => /(?:scroll-focus|scroll-paint).*scroll-ring/.test(element))).toEqual([]);
+      expect(rings).toEqual(expect.arrayContaining([
+        expect.objectContaining({ element: expect.stringMatching(/front-paint.*scroll-ring/) }),
+        expect.objectContaining({ element: expect.stringMatching(/inner-front.*scroll-ring/) }),
+      ]));
+    }
+    page.querySelector<HTMLElement>("#scroll-focus")!.blur();
+  });
+
   it("finds the same crossings when checking only a focused ring", () => {
     const page = render(`
       <style>#ring-focus:focus-visible + #ring-cover { outline:2px solid blue; outline-offset:3px }</style>
@@ -698,7 +723,7 @@ describe("Ouro check clearance", () => {
     expect(targets.some(({ element, focus }) => focus && element.includes("#focusable-image"))).toBe(true);
     expect(targets.some(({ element, focus }) => focus && element.includes("#photo-control"))).toBe(true);
     expect(targets.some(({ element, row }) => row && element.includes("#photo-slice"))).toBe(true);
-    expect(targets.filter(({ element, row }) => row && element.includes("#avatar-slice"))).toEqual([]);
+    expect(targets.some(({ element, row }) => row && element.includes("#avatar-slice"))).toBe(true);
     expect(targets.some(({ element, row }) => row && element.includes("#nested-row"))).toBe(true);
   });
 
@@ -805,6 +830,57 @@ describe("Ouro check clearance", () => {
       window.getComputedStyle = computed;
       await commands.parkStoryPointer();
       restoreState();
+    }
+  });
+
+  it("rechecks focus-dependent paint without rereading unrelated styles", () => {
+    const page = render(`
+      <style>#fast-focus:focus-visible + #focus-dependent { color:red }</style>
+      <button id="fast-focus" style="width:80px;height:40px">Action</button>
+      <div id="focus-dependent"><span>Dependent</span></div>
+      <div id="focus-unrelated">Unrelated</div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#fast-focus"))!;
+    const unrelated = page.querySelector("#focus-unrelated")!;
+    const modality = document.documentElement.getAttribute("data-ouro-modality");
+    const computed = window.getComputedStyle;
+    let unrelatedReads = 0;
+    try {
+      document.documentElement.removeAttribute("data-ouro-modality");
+      rememberState();
+      stateChanges({ capture: true, fast: true });
+      expect(focusState(target.ref)).toBe(true);
+      window.getComputedStyle = function (element, pseudo) {
+        if (element === unrelated) unrelatedReads++;
+        return computed.call(window, element, pseudo);
+      };
+      expect(stateChanges({ finish: target.ref, fast: true }).paint).toBe(true);
+      expect(unrelatedReads).toBe(0);
+    } finally {
+      window.getComputedStyle = computed;
+      restoreState();
+      if (modality === null) document.documentElement.removeAttribute("data-ouro-modality");
+      else document.documentElement.setAttribute("data-ouro-modality", modality);
+    }
+  });
+
+  it("rechecks paint selected by an escaped keyboard-modality attribute", () => {
+    const page = render(`
+      <style>:root[data-ouro-\\6d odality="keyboard"] #modality-dependent { color:red }</style>
+      <button id="modality-focus">Action</button>
+      <span id="modality-dependent">Dependent</span>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#modality-focus"))!;
+    const modality = document.documentElement.getAttribute("data-ouro-modality");
+    try {
+      document.documentElement.removeAttribute("data-ouro-modality");
+      rememberState();
+      stateChanges({ capture: true, fast: true });
+      expect(focusState(target.ref)).toBe(true);
+      expect(stateChanges({ finish: target.ref, fast: true }).paint).toBe(true);
+      expect(getComputedStyle(page.querySelector("#modality-dependent")!).color).toBe("rgb(255, 0, 0)");
+    } finally {
+      restoreState();
+      if (modality === null) document.documentElement.removeAttribute("data-ouro-modality");
+      else document.documentElement.setAttribute("data-ouro-modality", modality);
     }
   });
 
@@ -1193,14 +1269,15 @@ describe("Ouro check clearance", () => {
     expect(document.activeElement).toBe(first);
   });
 
-  it("finds rows and controls without treating their decorative children as separate hover targets", () => {
+  it("finds rows, controls and their hoverable children without treating inline text as a row", () => {
     render('<div id="row"><button id="action"><span id="icon" style="display:inline-flex">+</span>Act</button><span id="label">Label</span></div>');
     const targets = markStateTargets();
     expect(targets.map(({ element }) => element)).toEqual(expect.arrayContaining([
       expect.stringMatching(/#row/),
       expect.stringMatching(/#action/),
+      expect.stringMatching(/#icon/),
     ]));
-    expect(targets.filter(({ element }) => /#icon|#label/.test(element))).toEqual([]);
+    expect(targets.filter(({ element }) => /#label/.test(element))).toEqual([]);
   });
 
   it("visits only targets newly revealed by the current state", async () => {
