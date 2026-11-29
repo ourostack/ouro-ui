@@ -705,6 +705,7 @@ describe("AgentChange", () => {
     { axis: "y", top: 270, height: 40, block: "nearest" },
     { axis: "y", top: 271, height: 40, block: "center" },
     { axis: "y", top: 90, height: 160, block: "center" },
+    { axis: "y", top: 90, height: 200, block: "center" },
     { axis: "y", top: 90, height: 201, block: "nearest" },
     { axis: "y", top: 120, height: 170, block: "nearest" },
   ] as const)("scrolls a $axis snapping row at $top with height $height using $block", ({ axis, top, height, block }) => {
@@ -2736,6 +2737,49 @@ describe("AgentChange", () => {
     await userEvent.click(control);
     expect(view.host.querySelector("output")!.textContent).toBe("false");
     expect(dismiss).toHaveBeenCalledOnce();
+  });
+
+  it("uses the current setting when a pending replay receives focus", async () => {
+    const view = await render(<Pane change={receipt} />);
+    const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    expect(control.getAttribute("aria-checked")).toBe("false");
+    await act(() => control.focus());
+    expect(document.activeElement).toBe(control);
+    expect(control.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it.each([
+    { change: null, dismiss: false, state: "without a receipt" },
+    { change: receipt, dismiss: false, state: "after the setting has focus" },
+    { change: receipt, dismiss: true, state: "after the receipt is dismissed" },
+  ])("keeps the app's pointer event batched $state", async ({ change, dismiss }) => {
+    const seen: string[] = [];
+    function Setting({ current }: { current: AgentChangeReceipt | null }) {
+      const [count, setCount] = useState(0);
+      return (
+        <section onPointerDownCapture={() => setCount((value) => value + 1)}>
+          <AgentChange change={current} onDismiss={() => {}}>
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => (
+                <button type="button" onPointerDown={(event) => {
+                  seen.push(event.currentTarget.closest("section")!.querySelector("output")!.textContent!);
+                }}>
+                  {String(value)}
+                </button>
+              )}
+            </AgentChangeTarget>
+          </AgentChange>
+          <output>{count}</output>
+        </section>
+      );
+    }
+    const view = await render(<Setting current={change} />);
+    const control = view.host.querySelector("button:not([data-ouro-control])")!;
+    await act(() => control.focus());
+    if (dismiss) await view.rerender(<Setting current={null} />);
+    await act(() => control.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+    expect(seen).toEqual(["0"]);
+    expect(view.host.querySelector("output")!.textContent).toBe("1");
   });
 
   it("uses the current setting for click-only activation before replay", async () => {
