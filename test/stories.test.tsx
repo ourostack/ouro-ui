@@ -675,6 +675,83 @@ it("reopens a row's actions after an earlier focus hides them", async () => {
   ]));
 }, storyScanTimeout);
 
+it("reopens the right one of identically named actions after focus hides them", async () => {
+  function Row() {
+    const [hovered, setHovered] = useState(false);
+    const [focused, setFocused] = useState(false);
+    return (
+      <div id="matching-actions-row" style={{ position: "relative", width: 220, height: 80 }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+        Row
+        {hovered && (
+          <div style={{ position: "absolute", top: 20, left: 0 }}>
+            <button onFocus={() => setHovered(false)}>Action</button>
+            <button onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+              {focused ? <span id="matching-actions-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span> : "Action"}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button/), element: expect.stringMatching(/matching-actions-time/) }),
+  ]));
+}, storyScanTimeout);
+
+it("reopens actions when their row is replaced during an earlier focus", async () => {
+  function Row() {
+    const [hovered, setHovered] = useState(false);
+    const [version, setVersion] = useState(0);
+    const [focused, setFocused] = useState(false);
+    return (
+      <div key={version} id="replaced-actions-row" style={{ position: "relative", width: 220, height: 80 }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+        Row
+        {hovered && (
+          <div style={{ position: "absolute", top: 20, left: 0 }}>
+            <button onFocus={() => { setHovered(false); setVersion(1); }}>First</button>
+            <button onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+              {focused ? <span id="replaced-actions-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span> : "Second"}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button/), element: expect.stringMatching(/replaced-actions-time/) }),
+  ]));
+}, storyScanTimeout);
+
+it("reopens actions after focusing one scrolls the row under the pointer", async () => {
+  function Row() {
+    const [hovered, setHovered] = useState(false);
+    const [focused, setFocused] = useState(false);
+    return (
+      <div style={{ width: 240, height: 80, overflow: "auto" }} onScroll={() => setHovered(false)}>
+        <div style={{ height: 50 }} />
+        <div id="scrolled-actions-row" style={{ position: "relative", width: 220, height: 100 }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+          Row
+          {hovered && (
+            <div style={{ position: "absolute", top: 60, left: 0 }}>
+              <button>First</button>
+              <button onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+                {focused ? <span id="scrolled-actions-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span> : "Second"}
+              </button>
+            </div>
+          )}
+        </div>
+        <div style={{ height: 150 }} />
+      </div>
+    );
+  }
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button/), element: expect.stringMatching(/scrolled-actions-time/) }),
+  ]));
+}, storyScanTimeout);
+
 it("checks a linked card's new dead zone while its link is hovered", async () => {
   const found = await checkStory(() => (
     <>

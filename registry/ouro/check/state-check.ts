@@ -9,6 +9,7 @@ import type { FocusRingBaseline } from "./theme-check.ts";
 interface StateTarget {
   ref: string;
   element: string;
+  identity?: string;
   focus: boolean;
   row: boolean;
   ancestors?: string[];
@@ -65,12 +66,25 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   }
   const initial = await driver.targets();
   signal?.throwIfAborted();
-  const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>, origins?: Map<string, StateTarget>) => {
+  const replacement = (target: StateTarget, state: StateKind, before: readonly StateTarget[], after: readonly StateTarget[]) => {
+    const same = (candidate: StateTarget) => (target.identity ?? target.element) === (candidate.identity ?? candidate.element) &&
+      (state !== "focus" || candidate.focus);
+    for (const ancestor of [...(target.ancestors ?? []), ""]) {
+      const inScope = (candidate: StateTarget) => !ancestor || candidate.ancestors?.includes(ancestor);
+      const previous = before.filter((candidate) => same(candidate) && inScope(candidate));
+      const next = after.filter((candidate) => same(candidate) && inScope(candidate));
+      const index = previous.findIndex((candidate) => candidate.ref === target.ref);
+      if (index >= 0 && next.length) return next[index];
+    }
+    return undefined;
+  };
+  const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>, origins?: Map<string, StateTarget>, before: readonly StateTarget[] = [], replayed = false): Promise<boolean> => {
     signal?.throwIfAborted();
     if (ancestors.has(target.ref)) return false;
     if (ancestors.size >= 32) throw new Error(`Ouro check: state traversal exceeded 32 nested reveals at ${target.element}; make the reveal stable while it is inspected`);
     const path = new Set([...ancestors, target.ref]);
     let keepScroll = false;
+    let prepared = true;
     try {
       const { point, focused, revealed = false, changes, relative } = await driver.prepare(target, state);
       signal?.throwIfAborted();
@@ -80,13 +94,44 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         visited = true;
       } else if (state === "focus" && focused) visited = true;
       signal?.throwIfAborted();
+      if (!visited && parentHover && !replayed && !changes?.revealed) {
+        prepared = false;
+        await driver.restore();
+        signal?.throwIfAborted();
+        let parent = parentHover;
+        let anchor = await driver.point(parent.ref);
+        if (!anchor) {
+          const current = await driver.targets();
+          signal?.throwIfAborted();
+          const nextParent = replacement(parent, "hover", before, current);
+          if (nextParent) {
+            parent = nextParent;
+            anchor = await driver.point(parent.ref);
+          }
+        }
+        if (anchor) {
+          signal?.throwIfAborted();
+          await driver.park();
+          signal?.throwIfAborted();
+          await driver.hover(anchor);
+          signal?.throwIfAborted();
+          const current = await driver.targets();
+          signal?.throwIfAborted();
+          const next = replacement(target, state, before, current);
+          if (next && next.ref !== target.ref) {
+            return await visit(next, state, parent, context, ancestors, new Map(current.map((candidate) => [candidate.ref, candidate])), origins, before, true);
+          }
+        }
+        return false;
+      }
       const inspected = visited ? await driver.inspect(target, state, context, relative) : changes;
       const changed = Boolean(visited && inspected?.revealed);
       signal?.throwIfAborted();
       const sameReveal = state === "hover" && inspected?.equivalent && !revealed && !changes?.revealed;
-      keepScroll = state === "hover" && !parentHover && context.length === 0 && Boolean(relative) && Boolean(inspected
-        && !revealed && !changes?.revealed && !inspected.layout && !inspected.paint && !inspected.ring
-        && !inspected.reach && !inspected.added && !inspected.revealed && !inspected.attributes && !inspected.stylesheets);
+      keepScroll = (state === "focus" && Boolean(relative)) ||
+        (state === "hover" && !parentHover && context.length === 0 && Boolean(relative) && Boolean(inspected
+          && !revealed && !changes?.revealed && !inspected.layout && !inspected.paint && !inspected.ring
+          && !inspected.reach && !inspected.added && !inspected.revealed && !inspected.attributes && !inspected.stylesheets));
       if (revealed || changes?.revealed || changed) {
         const current = await driver.targets();
         const newlyVisible = current.filter((candidate) => {
@@ -119,19 +164,20 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       }
       return revealed || Boolean(changes?.revealed) || changed;
     } finally {
-      await driver.restore(keepScroll && !signal?.aborted);
+      if (prepared) await driver.restore(keepScroll && !signal?.aborted);
     }
   };
   const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], ancestors: ReadonlySet<string>, focusOnly = false) => {
     signal?.throwIfAborted();
+    const before = await driver.targets();
     const focusTargets = targets.filter((candidate) => candidate.focus);
     if (focusTargets.length) {
       await driver.beginFocus();
       try {
         signal?.throwIfAborted();
-        let visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
+        let visible = new Map(before.map((candidate) => [candidate.ref, candidate]));
         for (const target of focusTargets) {
-          if (await visit(target, "focus", parentHover, context, ancestors, visible)) {
+          if (await visit(target, "focus", parentHover, context, ancestors, visible, undefined, before)) {
             visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
           }
         }
@@ -147,7 +193,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     try {
       signal?.throwIfAborted();
       for (const target of targets) {
-        if (await visit(target, "hover", parentHover, context, ancestors, visible, origins)) {
+        if (await visit(target, "hover", parentHover, context, ancestors, visible, origins, before)) {
           visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
         }
       }
@@ -686,12 +732,14 @@ function markStateTargets(): StateTarget[] {
     }
     const words = (el.getAttribute("aria-label") || (el instanceof HTMLElement ? el.innerText : el.textContent) || "").trim().replace(/\s+/g, " ");
     const element = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${el.classList.length ? `.${[...el.classList].slice(0, 3).join(".")}` : ""}${words ? ` "${words.slice(0, 60)}${words.length > 60 ? "…" : ""}"` : ""}`;
+    const id = el.id && !/^(_r_[a-z0-9]+_|:r[a-z0-9]+:)$/i.test(el.id) ? el.id : "";
+    const identity = JSON.stringify([el.tagName.toLowerCase(), el.getAttribute("role"), el.getAttribute("type"), id || words]);
     const ancestors: string[] = [];
     for (let parent = el.parentElement; parent; parent = parent.parentElement) {
       const ancestor = counter.__ouroCheckTargets.get(parent);
       if (ancestor) ancestors.push(ancestor);
     }
-    targets.push({ ref, element, focus, row, ancestors });
+    targets.push({ ref, element, identity, focus, row, ancestors });
   }
   for (const { el, ref } of markers) {
     el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${ref}`.trim());
@@ -747,54 +795,59 @@ function statePoint(ref: string): { x: number; y: number } | null {
   };
   if (!receivesPointer(el) && ![...el.querySelectorAll("*")].some(receivesPointer)) return null;
   const targets = (window as unknown as { __ouroCheckTargets?: WeakMap<Element, string> }).__ouroCheckTargets;
-  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-  const box = el.getBoundingClientRect();
-  const at = (x: number, y: number) => {
-    const hit = document.elementFromPoint(x, y);
-    if (!el.contains(hit)) return { hit, reachable: false };
-    for (let node = hit; node && node !== el; node = node.parentElement) {
-      if (targets?.has(node)) return { hit, reachable: false };
+  const visiblePoint = () => {
+    const box = el.getBoundingClientRect();
+    const at = (x: number, y: number) => {
+      const hit = document.elementFromPoint(x, y);
+      if (!el.contains(hit)) return { hit, reachable: false };
+      for (let node = hit; node && node !== el; node = node.parentElement) {
+        if (targets?.has(node)) return { hit, reachable: false };
+      }
+      return { hit, reachable: true };
+    };
+    for (const [x, y] of [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]]) {
+      const px = box.left + box.width * x!;
+      const py = box.top + box.height * y!;
+      if (px < 0 || py < 0 || px >= innerWidth || py >= innerHeight) continue;
+      if (at(px, py).reachable) return { x: px, y: py };
     }
-    return { hit, reachable: true };
+    // The usual points can all land on nested controls while another part of the row is reachable.
+    const areas = [{ left: Math.max(0, box.left), top: Math.max(0, box.top), right: Math.min(innerWidth, box.right), bottom: Math.min(innerHeight, box.bottom) }];
+    while (areas.length) {
+      const area = areas.pop()!;
+      if (area.right - area.left < 1 || area.bottom - area.top < 1) continue;
+      const x = (area.left + area.right) / 2;
+      const y = (area.top + area.bottom) / 2;
+      const { hit, reachable } = at(x, y);
+      if (reachable) return { x, y };
+      if (!hit) continue;
+      for (const [px, py] of [
+        [area.left + 0.5, area.top + 0.5],
+        [area.right - 0.5, area.top + 0.5],
+        [area.left + 0.5, area.bottom - 0.5],
+        [area.right - 0.5, area.bottom - 0.5],
+      ]) {
+        if (at(px!, py!).reachable) return { x: px!, y: py! };
+      }
+      const blocker = hit.getBoundingClientRect();
+      const left = Math.max(area.left, blocker.left);
+      const right = Math.min(area.right, blocker.right);
+      const top = Math.max(area.top, blocker.top);
+      const bottom = Math.min(area.bottom, blocker.bottom);
+      if (right <= left || bottom <= top) continue;
+      areas.push(
+        { left: area.left, right: left, top: area.top, bottom: area.bottom },
+        { left: right, right: area.right, top: area.top, bottom: area.bottom },
+        { left, right, top: area.top, bottom: top },
+        { left, right, top: bottom, bottom: area.bottom },
+      );
+    }
+    return null;
   };
-  for (const [x, y] of [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]]) {
-    const px = box.left + box.width * x!;
-    const py = box.top + box.height * y!;
-    if (px < 0 || py < 0 || px >= innerWidth || py >= innerHeight) continue;
-    if (at(px, py).reachable) return { x: px, y: py };
-  }
-  // The usual points can all land on nested controls while another part of the row is reachable.
-  const areas = [{ left: Math.max(0, box.left), top: Math.max(0, box.top), right: Math.min(innerWidth, box.right), bottom: Math.min(innerHeight, box.bottom) }];
-  while (areas.length) {
-    const area = areas.pop()!;
-    if (area.right - area.left < 1 || area.bottom - area.top < 1) continue;
-    const x = (area.left + area.right) / 2;
-    const y = (area.top + area.bottom) / 2;
-    const { hit, reachable } = at(x, y);
-    if (reachable) return { x, y };
-    if (!hit) continue;
-    for (const [px, py] of [
-      [area.left + 0.5, area.top + 0.5],
-      [area.right - 0.5, area.top + 0.5],
-      [area.left + 0.5, area.bottom - 0.5],
-      [area.right - 0.5, area.bottom - 0.5],
-    ]) {
-      if (at(px!, py!).reachable) return { x: px!, y: py! };
-    }
-    const blocker = hit.getBoundingClientRect();
-    const left = Math.max(area.left, blocker.left);
-    const right = Math.min(area.right, blocker.right);
-    const top = Math.max(area.top, blocker.top);
-    const bottom = Math.min(area.bottom, blocker.bottom);
-    if (right <= left || bottom <= top) continue;
-    areas.push(
-      { left: area.left, right: left, top: area.top, bottom: area.bottom },
-      { left: right, right: area.right, top: area.top, bottom: area.bottom },
-      { left, right, top: area.top, bottom: top },
-      { left, right, top: bottom, bottom: area.bottom },
-    );
-  }
-  return null;
+  const point = visiblePoint();
+  if (point) return point;
+  el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  return visiblePoint();
 }
 
 function focusState(ref: string): boolean {

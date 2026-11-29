@@ -88,6 +88,21 @@ describe("Ouro check clearance", () => {
     expect(statePoint(pseudo.ref)).not.toBeNull();
   });
 
+  it("uses a visible part of a hover target without scrolling its container", () => {
+    const page = render(`
+      <div id="partial-scroll" style="width:160px;height:100px;overflow:auto">
+        <div style="height:70px"></div>
+        <div id="partial-row" style="width:120px;height:60px"></div>
+      </div>`);
+    const scroll = page.querySelector<HTMLElement>("#partial-scroll")!;
+    const row = page.querySelector<HTMLElement>("#partial-row")!;
+    const target = markStateTargets().find(({ element }) => element.startsWith("div#partial-row"))!;
+    const point = statePoint(target.ref);
+    expect(point).not.toBeNull();
+    expect(row.contains(document.elementFromPoint(point!.x, point!.y))).toBe(true);
+    expect(scroll.scrollTop).toBe(0);
+  });
+
   it("moves between hover targets with trusted events and no press or release", async () => {
     const page = render(`
       <div id="pointer-first" style="display:inline-block;width:60px;height:40px"></div>
