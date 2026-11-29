@@ -1,4 +1,4 @@
-import { createRef, useState, type ReactNode } from "react";
+import { createRef, useLayoutEffect, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -20,6 +20,7 @@ import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
 let mounted: HTMLElement[] = [];
+const nextFrame = requestAnimationFrame.bind(window);
 
 async function render(node: ReactNode, width = 480) {
   const host = document.createElement("div");
@@ -30,6 +31,7 @@ async function render(node: ReactNode, width = 480) {
   const root = createRoot(host);
   roots.push(root);
   await act(async () => root.render(node));
+  await new Promise<void>((resolve) => nextFrame(() => resolve()));
   return {
     host,
     rerender: (next: ReactNode) => act(async () => root.render(next)),
@@ -95,7 +97,7 @@ function onPlatform(platform: "macOS" | "Windows") {
 describe("Composer conversation", () => {
   it("starts an uncontrolled draft over when conversation changes, and keeps it while it stays", async () => {
     const view = await render(<Composer label="Message" conversation="a" onSend={() => {}} />);
-    await userEvent.type(view.textarea, "half a thought");
+    await userEvent.fill(view.textarea, "half a thought");
     await view.rerender(<Composer label="Message" conversation="a" onSend={() => {}} />);
     expect(view.textarea.value).toBe("half a thought");
     await view.rerender(<Composer label="Message" conversation="b" defaultValue="Hi" onSend={() => {}} />);
@@ -1014,6 +1016,13 @@ const expandButton = () => document.querySelector<HTMLButtonElement>('[data-ouro
 const formatting = <Button variant="plain" aria-label="Bold">B</Button>;
 
 describe("Composer expanded", () => {
+  it("keeps the pressed expand control clearly inset from the frame's lower edge", async () => {
+    const { frame } = await render(<Composer label="Reply" defaultExpanded onSend={() => {}} />);
+    const button = expandButton()!;
+    const inset = frame.getBoundingClientRect().bottom - button.getBoundingClientRect().bottom - parseFloat(getComputedStyle(frame).borderBottomWidth);
+    expect(inset).toBeGreaterThanOrEqual(parseFloat(getComputedStyle(document.documentElement).fontSize) / 2);
+  });
+
   it("shows the expand button first among the actions, pressed while expanded, with the toolbar only while expanded", async () => {
     const onExpandedChange = vi.fn();
     const { root, textarea } = await render(
@@ -1072,7 +1081,7 @@ describe("Composer expanded", () => {
     expect(onExpandedChange).toHaveBeenCalledWith(true);
     await rerender(<Composer label="Reply" expanded={false} toolbar={formatting} onSend={() => {}} />);
     expect(expandButton()).toBeNull();
-    expect(root.querySelector("[data-ouro-composer-toolbar]")).toBeNull();
+    await expect.poll(() => root.querySelector("[data-ouro-composer-toolbar]")).toBeNull();
   });
 
   it("gives the expanded text the whole width, with the buttons on a row under it", async () => {
@@ -1370,6 +1379,117 @@ describe("Composer expanded motion", () => {
     await moves[1]!.playing;
   });
 
+  it.each(["button", "shortcut"])("starts an expansion by %s at the current height after the text rewraps", async (control) => {
+    onPlatform("Windows");
+    const text = "A long draft that rewraps when its container gets narrower. ".repeat(5);
+    const { host, frame, textarea } = await render(<Composer label="Reply" defaultExpanded={false} defaultValue={text} onSend={() => {}} />, 600);
+    const initial = frame.getBoundingClientRect().height;
+    host.style.width = "240px";
+    await expect.poll(() => frame.getBoundingClientRect().height).toBeGreaterThan(initial + 10);
+    const before = frame.getBoundingClientRect().height;
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    await act(async () => {
+      if (control === "button") expandButton()!.click();
+      else {
+        textarea.focus();
+        textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "X", code: "KeyX", ctrlKey: true, shiftKey: true, bubbles: true }));
+      }
+    });
+    expect(moves).toHaveLength(1);
+    expect(moves[0]!.from).toBeCloseTo(before, 0);
+    expect(frame.getBoundingClientRect().height - clipTop(frame)).toBeCloseTo(before, 0);
+    await moves[0]!.playing;
+  });
+
+  it("reads the settled height on a press but not while turning a move round", async () => {
+    let pressing = false;
+    let reads = 0;
+    const changed = () => { pressing = false; };
+    const { frame } = await render(<Composer label="Reply" defaultExpanded={false} onExpandedChange={changed} onSend={() => {}} />);
+    const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!.get!;
+    Object.defineProperty(frame, "offsetHeight", {
+      configurable: true,
+      get() {
+        if (pressing) reads++;
+        return offsetHeight.call(this);
+      },
+    });
+    await act(async () => {
+      pressing = true;
+      expandButton()!.click();
+    });
+    expect(reads).toBe(1);
+    const animation = frame.getAnimations()[0]!;
+    animation.pause();
+    animation.currentTime = Number(animation.effect!.getTiming().duration) / 2;
+    await act(async () => {
+      pressing = true;
+      expandButton()!.click();
+    });
+    expect(reads).toBe(1);
+  });
+
+  it("keeps the previous height when a child presses during a controlled expansion commit", async () => {
+    const changed = vi.fn();
+    function PressOnCommit({ active }: { active: boolean }) {
+      useLayoutEffect(() => {
+        if (active) expandButton()!.click();
+      }, [active]);
+      return null;
+    }
+    const { frame, host, rerender } = await render(
+      <Composer label="Reply" expanded={false} onExpandedChange={changed} onSend={() => {}} actions={<PressOnCommit active={false} />} />,
+    );
+    const before = frame.getBoundingClientRect().height;
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    await rerender(<Composer label="Reply" expanded onExpandedChange={changed} onSend={() => {}} actions={<PressOnCommit active />} />);
+    expect(changed).toHaveBeenCalledWith(false);
+    expect(moves).toHaveLength(1);
+    expect(moves[0]!.from).toBeCloseTo(before, 0);
+    await moves[0]!.playing;
+  });
+
+  it("does not read a height before the initial measurement has run", async () => {
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
+    let pressing = false;
+    let reads = 0;
+    const changed = () => { pressing = false; };
+    try {
+      const { frame } = await render(<Composer label="Reply" defaultExpanded={false} onExpandedChange={changed} onSend={() => {}} />);
+      const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight")!.get!;
+      Object.defineProperty(frame, "offsetHeight", {
+        configurable: true,
+        get() {
+          if (pressing) reads++;
+          return offsetHeight.call(this);
+        },
+      });
+      await act(async () => {
+        pressing = true;
+        expandButton()!.click();
+      });
+      expect(reads).toBe(0);
+      expect(frame.hasAttribute("data-ouro-moving")).toBe(false);
+    } finally {
+      frames.mockRestore();
+    }
+  });
+
+  it("accepts a child press before the first measurement is scheduled", async () => {
+    const changed = vi.fn();
+    function PressOnMount() {
+      useLayoutEffect(() => { expandButton()!.click(); }, []);
+      return null;
+    }
+    const { root } = await render(
+      <Composer label="Reply" defaultExpanded={false} onExpandedChange={changed} onSend={() => {}} actions={<PressOnMount />} />,
+    );
+    expect(changed).toHaveBeenCalledWith(true);
+    expect(root.hasAttribute("data-expanded")).toBe(true);
+  });
+
   it("starts the move back from the height the clip had left to clear when it is turned round mid-way", async () => {
     const { host, root } = await render(<Composer label="Reply" defaultExpanded={false} onSend={() => {}} />);
     const moves: ComposerMove[] = [];
@@ -1377,16 +1497,18 @@ describe("Composer expanded motion", () => {
     await act(async () => expandButton()!.click());
     expect(moves).toHaveLength(1);
     expect(frameOf(root).getAttribute("data-ouro-moving")).toBe("grow");
-    const clipped = getComputedStyle(frameOf(root)).clipPath;
-    await expect.poll(() => getComputedStyle(frameOf(root)).clipPath).not.toBe(clipped);
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const animation = frameOf(root).getAnimations()[0]!;
+    animation.pause();
+    animation.currentTime = Number(animation.effect!.getTiming().duration) / 2;
     await act(async () => expandButton()!.click());
     expect(moves).toHaveLength(2);
     expect(moves[1]!.from).toBeLessThan(moves[0]!.to - 1);
     expect(moves[1]!.from).toBeGreaterThan(moves[0]!.from - 2);
-    // The first move's own frames are over by now, and leave the second move running.
-    for (let i = 0; i < 6; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    const closing = frameOf(root).getAnimations()[0]!;
+    closing.playbackRate = 0;
+    await expect.poll(() => frameOf(root).style.animationPlayState).toBe("");
     expect(frameOf(root).getAttribute("data-ouro-moving")).toBe("shrink");
+    closing.playbackRate = 1;
     await moves[1]!.playing;
   });
 
@@ -1395,9 +1517,9 @@ describe("Composer expanded motion", () => {
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
     await act(async () => expandButton()!.click());
-    const clipped = getComputedStyle(frameOf(root)).clipPath;
-    await expect.poll(() => getComputedStyle(frameOf(root)).clipPath).not.toBe(clipped);
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const animation = frameOf(root).getAnimations()[0]!;
+    animation.pause();
+    animation.currentTime = Number(animation.effect!.getTiming().duration) / 2;
     await act(async () => expandButton()!.click());
     expect(moves).toHaveLength(2);
     expect(moves[1]!.from).toBeGreaterThan(moves[0]!.to + 1);
@@ -1412,6 +1534,45 @@ describe("Composer expanded motion", () => {
     expect(toolbar()).not.toBeNull();
     await expect.poll(() => toolbar()).toBeNull();
     expect(frameOf(root).hasAttribute("data-ouro-moving")).toBe(false);
+  });
+
+  it("keeps the toolbar on screen for a collapse that turns an expand round mid-way, and takes it away at the end", async () => {
+    const { host, root } = await render(<Composer label="Reply" defaultExpanded={false} toolbar={<span>Tools</span>} onSend={() => {}} />);
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    const toolbar = () => root.querySelector('[data-ouro-part="toolbar"]');
+    await act(async () => expandButton()!.click());
+    const animation = frameOf(root).getAnimations()[0]!;
+    animation.pause();
+    animation.currentTime = Number(animation.effect!.getTiming().duration) / 2;
+    await act(async () => expandButton()!.click());
+    expect(frameOf(root).getAttribute("data-ouro-moving")).toBe("shrink");
+    expect(toolbar()).not.toBeNull();
+    await moves[1]!.playing;
+    expect(toolbar()).toBeNull();
+  });
+
+  it("takes the collapsing toolbar out of the DOM in the same commit that clears data-ouro-moving, with no frame showing the full-height box and the toolbar together", async () => {
+    const { root } = await render(<Composer label="Reply" defaultExpanded toolbar={<span>Tools</span>} onSend={() => {}} />);
+    const frame = frameOf(root);
+    const toolbar = () => root.querySelector('[data-ouro-part="toolbar"]');
+    await act(async () => expandButton()!.click());
+    expect(frame.hasAttribute("data-ouro-moving")).toBe(true);
+    // flushSync forces the toolbar's unmount to commit before data-ouro-moving clears (see the comment
+    // on `end` in composer.tsx); without it, the unmount is a later, separately scheduled React commit,
+    // so a MutationObserver callback woken by the attribute clearing (a microtask, ahead of that
+    // scheduled commit) would still see the toolbar in the DOM.
+    let toolbarGoneWhenMovingCleared: boolean | null = null;
+    const observer = new MutationObserver(() => {
+      if (toolbarGoneWhenMovingCleared === null && !frame.hasAttribute("data-ouro-moving")) toolbarGoneWhenMovingCleared = toolbar() === null;
+    });
+    observer.observe(frame, { attributes: true, attributeFilter: ["data-ouro-moving"] });
+    try {
+      await expect.poll(() => toolbarGoneWhenMovingCleared).not.toBeNull();
+      expect(toolbarGoneWhenMovingCleared).toBe(true);
+    } finally {
+      observer.disconnect();
+    }
   });
 
   it("takes the toolbar away at once when motion is reduced", async () => {
@@ -1471,7 +1632,7 @@ describe("Composer expanded motion", () => {
           ]);
         } else {
           await Promise.all([
-            expectMotion(frameOf(root), { stem: "composer", state: "data-expanded", properties: { "clip-path": slow }, reduced }),
+            expectMotion(frameOf(root), { stem: "composer", state: "data-expanded", properties: { "--ouro-composer-inset": slow }, reduced }),
             expectMotion(toolbar(), { stem: "composer", state: "data-expanded", properties: { opacity: slow, transform: slow }, reduced }),
           ]);
         }
@@ -1793,6 +1954,7 @@ describe("Composer development messages", () => {
     ["sendDisabled", { sendDisabled: true }, "sendDisabled is not a prop; say why sending is off", '<Composer sendDisabledReason="Sending is off">'],
     ["replyTo", { replyTo: "message-1" }, "replyTo is not a prop; the message a reply quotes is quote", '<Composer quote={{ author: "Ana", excerpt: "Lunch?", onRemove }}>'],
     ["expandable", { expandable: true }, "expandable is not a prop; defaultExpanded or onExpandedChange shows the expand button", "<Composer defaultExpanded={false}>"],
+    ["resize", { resize: true }, "resize is not a prop; a composer with a resize edge takes resizable", '<Composer resizable resizeLabel="Resize the box">'],
   ])("says what to use instead of %s", async (name, extra, problem, fix) => {
     const props = { label: "Message", onSend: () => {}, ...extra } as unknown as ComposerProps;
     const { host } = await render(<Composer {...props} />);

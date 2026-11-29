@@ -1,7 +1,7 @@
 import { Suspense, type JSX } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { watchLayoutReads, type LayoutRead } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { itemFor } from "@/registry/ouro/components/ouro/inspector/inspector-styles";
@@ -23,7 +23,6 @@ const patterns = import.meta.glob<Record<string, unknown>>(["../registry/ouro/pa
 const waivers: Record<string, string> = {
   "chart": "the plot reads its box's client size and font (getComputedStyle) before paint to lay out its axes and marks, so the first frame shows the plot rather than an empty box that fills a frame later",
   "conversation-find": "its demo mounts a message list, which pins the first frame to the newest message and needs scroll and client sizes to do so, and the find box takes focus on open",
-  "composer": "the composer measures its action row's offsetHeight before paint so the text box and its buttons are sized in the first frame",
   "family-bar": "the bar measures which chips fit before paint, or the first frame would show chips that overflow and then drop them",
   "hero": "the hero checks whether its picture is shown (getComputedStyle) before paint, to choose between the picture and its fallback in the first frame",
   "level-meter": "Base UI's Slider reads getComputedStyle on its track in a callback it runs at mount (the read is in @base-ui/react, so only an upstream change can move it)",
@@ -46,6 +45,7 @@ const waivers: Record<string, string> = {
 /** Demos that read at mount in WebKit alone, each with the reason; a demo here must read in WebKit and read nothing in Chromium. */
 const webkitWaivers: Record<string, string> = {
   "autocomplete": "WebKit cannot size a text box by its content, so the text box measures its scroll height before the first paint, or the first frame would show one line and then jump",
+  "composer": "WebKit cannot size its plain textarea by its content, so that fallback measures its scroll height before the first paint; Composer's frame itself reads nothing before its animation pass",
   "text-area": "WebKit cannot size a text box by its content, so it measures its scroll height before the first paint, or the first frame would show one line and then jump",
 };
 
@@ -76,25 +76,34 @@ beforeAll(async () => {
 
 describe("mounting a docs demo", () => {
   it.each(names)("reads no layout: %s", async (name) => {
-    const Demo = (await modules[`../site/src/docs/demos/${name}.demo.tsx`]!()).default;
-    // Render once first: each component's own once-per-page work is not what a second mount costs.
-    await mount(Demo)();
-    const watch = watchLayoutReads();
-    let unmount: (() => Promise<void>) | undefined;
-    try {
-      unmount = mount(Demo);
-    } finally {
-      watch.stop();
+    if (name === "time-grid") {
+      // Sunday used to put the demo's events outside the grid's week.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 10, 29, 10));
     }
-    await unmount?.();
-    const found = watch.names();
-    const detail = [...new Set(watch.reads.map((read) => `${read.name} on ${read.target}`))].join("; ");
-    const webkit = !/Chrome/.test(navigator.userAgent);
-    if (webkitWaivers[name]) {
-      if (webkit) expect(found.length, `${name} is waived in WebKit (${webkitWaivers[name]}) but reads nothing: remove the waiver`).toBeGreaterThan(0);
-      else expect(found, `${name} reads layout in Chromium (${detail}): read it after paint`).toEqual([]);
-    } else if (waivers[name]) expect(found.length, `${name} is waived (${waivers[name]}) but reads nothing: remove the waiver`).toBeGreaterThan(0);
-    else expect(found, `${name}'s mount reads layout (${detail}): read it on first use or after paint, or waive it with a reason in test/mount-reads.test.tsx`).toEqual([]);
+    try {
+      const Demo = (await modules[`../site/src/docs/demos/${name}.demo.tsx`]!()).default;
+      // Render once first: each component's own once-per-page work is not what a second mount costs.
+      await mount(Demo)();
+      const watch = watchLayoutReads();
+      let unmount: (() => Promise<void>) | undefined;
+      try {
+        unmount = mount(Demo);
+      } finally {
+        watch.stop();
+      }
+      await unmount?.();
+      const found = watch.names();
+      const detail = [...new Set(watch.reads.map((read) => `${read.name} on ${read.target}`))].join("; ");
+      const webkit = !/Chrome/.test(navigator.userAgent);
+      if (webkitWaivers[name]) {
+        if (webkit) expect(found.length, `${name} is waived in WebKit (${webkitWaivers[name]}) but reads nothing: remove the waiver`).toBeGreaterThan(0);
+        else expect(found, `${name} reads layout in Chromium (${detail}): read it after paint`).toEqual([]);
+      } else if (waivers[name]) expect(found.length, `${name} is waived (${waivers[name]}) but reads nothing: remove the waiver`).toBeGreaterThan(0);
+      else expect(found, `${name}'s mount reads layout (${detail}): read it on first use or after paint, or waive it with a reason in test/mount-reads.test.tsx`).toEqual([]);
+    } finally {
+      if (name === "time-grid") vi.useRealTimers();
+    }
   });
 });
 

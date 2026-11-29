@@ -14,7 +14,8 @@ export const tries: Readonly<Record<string, string>> = {
   "segmented-control": "Press Grid and watch the thumb slide over. With the arrow keys, or with reduced motion on, it moves at once.",
   lightbox: "Open a photo, then step through them with the arrow keys or a swipe.",
   kbd: "On a Mac, iPhone or iPad this reads ⌘K. Elsewhere it reads Ctrl+K.",
-  toaster: "Send a few toasts, then press F6 to jump to them. On a phone, swipe one down to dismiss it.",
+  toaster: "Send a few toasts, then press F6 to reach them. Swipe one up at the top, or turn off Hang from the top and swipe down.",
+  "thread-rail": "Write a reply, then press Escape in the reply box. Move to Close thread and press Escape to return to the conversation.",
   resizable: "Drag the line between Ingredients and Method. Or tab to it and use the arrow keys.",
   "number-field": "With a mouse, drag the Servings label sideways. The number follows your hand.",
   command: "Open it and type dark mode. It finds Switch theme by its keywords.",
@@ -23,6 +24,6 @@ export const tries: Readonly<Record<string, string>> = {
   "color-scheme-toggle": "Pick Dark. The whole page goes dark, not just the demo.",
   timer: "Start Focus, then reload the page. It keeps counting from where it was.",
   celebrate: "Press Finish the task. Confetti bursts from the badge. With reduced motion on, the badge just fades in.",
-  combobox: "On a phone, tap Herb. It opens as a sheet with the search on top.",
+  combobox: "Type Rowan and press Enter straight away. Then press Enter again to start your message. On a phone, tap To to search in a sheet.",
   carousel: "Swipe it, scroll it sideways on a trackpad, or tab to it and press the arrow keys. It stops on a slide.",
 };

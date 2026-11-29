@@ -16,6 +16,7 @@
       "off-curve": "A rule new on this site (#3320): its transitions report without failing while their findings are fixed.",
       "opacity-step": "A rule new on this site (#3320): its transitions report without failing while their findings are fixed.",
       "label-clip": "A rule new on this site (#3320): its transitions report without failing while their findings are fixed.",
+      "off-centre-ink": "A rule new on this site: it reports without failing while its first findings are fixed (ourostack/ouro-ui#3257).",
       "off-centre-text": "A rule new on this site: it reports without failing while its first findings are fixed (ourostack/ouro-ui#3257)."
     },
     "/docs/patterns/": {
@@ -26,6 +27,14 @@
     },
     "/docs/model-interviews/": {
       "lone-word": "The interview tables quote each model's own picks and pairings from the run records, which can't be reworded; at a phone's width a long list's last name can wrap alone even with text-wrap: pretty."
+    }
+  },
+  "states": {
+    "/docs/ring-card/": {
+      "connecting": ["[data-ouro='ring-card'] button:has-text('Audio')"],
+      "failure": ["[role='radio']:has-text('Failure')"],
+      "replying": ["[data-ouro='ring-card'] button:has-text('Message instead')"],
+      "audio-fallback": ["[role='radio']:has-text('Failure')", "[data-ouro='ring-card'] button:has-text('Answer with audio')"]
     }
   },
   "known": {

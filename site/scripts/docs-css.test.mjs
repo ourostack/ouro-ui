@@ -16,11 +16,35 @@ test("a top-level statement the shell has is dropped, and a descriptor's lines a
   assert.equal(dropDeclarations(css, declarationsByRule(css)), css.replace("@layer theme, base;\n", ""));
 });
 
+test("shared keyframes are omitted, while changed keyframes stay whole", () => {
+  const spin = "@keyframes spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n";
+  const fade = "@keyframes fade {\n  from {\n    opacity: 0;\n  }\n  to {\n    opacity: 1;\n  }\n}\n";
+  const changedFade = fade.replace("    opacity: 0;\n", "    opacity: 0;\n    transform: scale(.9);\n");
+  const delta = dropDeclarations(spin + changedFade, declarationsByRule(spin + fade));
+  assert.doesNotMatch(delta, /@keyframes spin/);
+  assert.equal(delta, changedFade);
+  const shorterFade = fade.replace("  to {\n    opacity: 1;\n  }\n", "");
+  assert.equal(dropDeclarations(shorterFade, declarationsByRule(fade)), shorterFade);
+});
+
+test("keyframes with the same name in different conditions keep their order", () => {
+  const spin = "@keyframes spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n";
+  const reduced = "@media (prefers-reduced-motion: reduce) {\n  @keyframes spin {\n    to {\n      transform: none;\n    }\n  }\n}\n";
+  assert.equal(dropDeclarations(spin, declarationsByRule(spin + reduced)), spin);
+});
+
 test("a page without a demo adds nothing to the shell, and a demo adds the classes the shell lacks", async () => {
   assert.equal(await docsDelta(undefined), "");
   const delta = await docsDelta(demo("message-list"));
   assert.match(delta, /\.h-72\{/);
   assert.doesNotMatch(delta, /\.flex-wrap\{/, "flex-wrap is in the shell");
   assert.doesNotMatch(delta, /\/\*!/, "Tailwind's licence banner is the shell's");
+  assert.doesNotMatch(delta, /@keyframes ouro-spin\b/, "the shared animation remains defined by the shell");
   assert.doesNotMatch(delta, /@supports \(color:color-mix/, "the colour-mix fallbacks are dropped");
+});
+
+test("the call pages add the full scene's layout without putting it in the shared shell", async () => {
+  for (const name of ["toolbar", "media-tile", "snap-pip"]) {
+    assert.match(await docsDelta(demo(name)), /\.bottom-14\{/);
+  }
 });

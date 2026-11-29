@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { classify } from "./ci-paths.mjs";
 import { storyFileSelected } from "../test/story-selection.ts";
 import { conformanceShards, decideReducedRun, e2eArgs, runBrowserShard, storyFolders, testImpact, vitestArgs } from "./test-impact.mjs";
 import { treeFiles } from "./tree.mjs";
@@ -152,6 +154,33 @@ for (const [path, reason] of [
     assert.deepEqual(impact.components, ["checkbox", "checkbox-group", "checklist", "field", "form", "radio", "slider", "toggle"]);
   });
 }
+
+test("a new component's agent snippets and server section, named after it, keep its pull request a reduced run", () => {
+  const dir = fixture();
+  const added = [
+    `${components}/checklist/checklist.tsx`,
+    "scripts/fixtures/agent-types/checklist.cases.ts",
+    "scripts/fixtures/agent-types/checklist.snippets.tsx",
+    "test/install-fixture-next/src/app/sections/checklist.tsx",
+  ];
+  const impact = testImpact(added, dir);
+  assert.equal(impact.full, false, impact.reasons.join("\n"));
+  assert.deepEqual(impact.components, ["checklist", "form"]);
+  assert.ok(impact.reasons.includes("scripts/fixtures/agent-types/checklist.cases.ts: checklist's agent snippets, which run its folder's tests and render no story"), impact.reasons.join("\n"));
+  assert.ok(impact.reasons.includes("test/install-fixture-next/src/app/sections/checklist.tsx: checklist's server section, which the install jobs check in full on every run, no component's tests"), impact.reasons.join("\n"));
+  // Alone, the snippets run their component's tests and render no story; the section selects nothing.
+  assert.deepEqual(testImpact(["scripts/fixtures/agent-types/checkbox-group.snippets.tsx"], dir), {
+    full: false,
+    reasons: ["scripts/fixtures/agent-types/checkbox-group.snippets.tsx: checkbox-group's agent snippets, which run its folder's tests and render no story"],
+    components: ["checkbox", "checkbox-group"],
+    rendered: [],
+  });
+  assert.deepEqual(testImpact(["test/install-fixture-next/src/app/sections/slider.tsx"], dir).components, []);
+  // A file named after no component, or the shared helpers beside them, still runs everything.
+  for (const path of ["scripts/fixtures/agent-types/nobody.cases.ts", "scripts/fixtures/agent-types/shared.ts", "test/install-fixture-next/src/app/sections/nobody.tsx", "test/install-fixture-next/src/app/page.tsx"]) {
+    assert.equal(testImpact([path], dir).full, true, path);
+  }
+});
 
 test("no changed file at all runs everything", () => {
   assert.deepEqual(testImpact([], fixture()).full, true);
@@ -332,10 +361,17 @@ test("the reduced run stands when the shards' merged coverage reaches 100%, and 
 });
 
 test("a change to a CI helper, a Node script test, another workflow or a baseline selects no component, and a shared suite or test kit still runs everything", () => {
-  for (const path of ["scripts/main-green.mjs", "scripts/workflows.test.mjs", ".github/workflows/release.yml", "test/__screenshots__/a/b-linux.png"]) {
+  for (const path of ["scripts/main-green.mjs", "scripts/workflows.test.mjs", ".github/workflows/release.yml", "test/__screenshots__/a/b-linux.png", "scripts/fixtures/interactive-components.json"]) {
     assert.equal(testImpact([path], fixture()).full, false, path);
   }
   for (const path of ["scripts/gen-docs.mts", "test/first-frame.test.tsx", "test/stories.tsx", ".github/workflows/ci.yml"]) {
+    assert.equal(testImpact([path], fixture()).full, true, path);
+  }
+});
+
+test("the Ouro check waivers file selects no component, while the check action and the workflow that runs it still run everything", () => {
+  assert.equal(testImpact([".github/ouro-check.json"], fixture()).full, false);
+  for (const path of [".github/actions/check/action.yml", ".github/workflows/ci.yml"]) {
     assert.equal(testImpact([path], fixture()).full, true, path);
   }
 });
@@ -346,4 +382,33 @@ test("in this repository, a reduced run checks conformance on one shard for a fe
   const button = testImpact([`${components}/button/button.tsx`]);
   assert.equal(button.full, false);
   assert.equal(conformanceShards(button.rendered), "[1,2,3]");
+});
+
+test("a test file that renders no story and that no other file imports, and the evidence folder, keep a pull request a reduced run", () => {
+  for (const path of ["test/field-contract.test.tsx", "test/check-known.test.ts", "test/stock-theme.test.tsx", "evidence/4351-scroll-publication.json"]) {
+    const impact = testImpact([path]);
+    assert.equal(impact.full, false, path);
+    assert.deepEqual(impact.components, [], path);
+  }
+});
+
+test("a test file that renders the stories, or that another file imports, still runs everything", () => {
+  for (const path of ["test/stories.test.tsx", "test/controls.test.tsx", "test/mount-reads.test.tsx", "test/check-story.ts", "test/themes/nova-dark.test.ts", "test/conformance/rtl.test.tsx"]) {
+    assert.equal(testImpact([path]).full, true, path);
+  }
+});
+
+test("no test file a rule narrows renders a story or is imported by another file, so its change cannot reach a dependent", () => {
+  const tracked = spawnSync("git", ["ls-files"], { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout.split("\n").filter(Boolean);
+  const narrowed = tracked.filter((path) => /^test\/[^/]+\.test\.tsx?$/.test(path) && classify(path)?.scope === "scoped");
+  assert.ok(narrowed.length > 20);
+  const readable = tracked.filter((path) => /\.(tsx?|mts|mjs|json|ya?ml)$/.test(path) && !path.startsWith("docs/"));
+  const harness = /story-selection|\/slice|ouroStories|renderStory|import\.meta\.glob|control-suite|theme-fixtures|check-story|check-sweep|\/stories["']/;
+  const sources = new Map(readable.map((path) => [path, readFileSync(join(root, path), "utf8")]));
+  for (const path of narrowed) {
+    assert.equal(harness.test(sources.get(path)), false, `${path} renders the stories: leave it out of the narrowed rule in scripts/ci-paths.mjs`);
+    const stem = path.replace(/^test\//, "").replace(/\.tsx?$/, "");
+    const importers = [...sources].filter(([other, text]) => other !== path && text.includes(`${stem}"`) && /import|from|require/.test(text)).map(([other]) => other);
+    assert.deepEqual(importers, [], `${path} is imported: leave it out of the narrowed rule in scripts/ci-paths.mjs`);
+  }
 });

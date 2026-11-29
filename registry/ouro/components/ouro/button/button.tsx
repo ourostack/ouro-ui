@@ -26,6 +26,7 @@ import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { toneWarning } from "@/registry/ouro/lib/ouro/tones";
+import { oneText } from "@/registry/ouro/lib/ouro/one-text";
 
 /** An icon component, such as one from `lucide-react` or `@heroicons/react`. */
 export type ButtonIcon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -546,15 +547,8 @@ export function Button(props: ButtonProps): JSX.Element {
   // button, so the button's accessible name stays exactly its label.
   const wasLoading = useRef(loading);
   // A button that mounts already loading draws its spinner on the first frame; it fades in only when loading turns on later.
-  const [mounted, setMounted] = useState(false);
-  useEffect(
-    () => {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setMounted(true);
-    },
-    // Stryker disable next-line ArrayDeclaration: an effect that only sets a flag to true runs the same whatever its list holds.
-    [],
-  );
+  const [initialLoading, setInitialLoading] = useState(loading);
+  if (initialLoading && !loading) setInitialLoading(false);
   useEffect(() => {
     if (loading && !wasLoading.current) announce(loadingLabel);
     wasLoading.current = loading;
@@ -622,10 +616,10 @@ export function Button(props: ButtonProps): JSX.Element {
         className={cn("inline-flex grow items-center gap-[inherit] [justify-content:inherit]", fade)}
       >
         {StartIcon && <StartIcon aria-hidden="true" className={cn(iconClass, "-ms-0.5")} />}
-        {children}
+        {oneText(children)}
       </span>
       {EndIcon && <EndIcon aria-hidden="true" className={cn(iconClass, fade, "-me-0.5")} />}
-      {loading && <Spinner fadeIn={mounted} />}
+      {loading && <Spinner fadeIn={!initialLoading} />}
     </>
   );
 

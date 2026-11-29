@@ -124,8 +124,14 @@ export function itemTargets(item) {
       }
       const values = Object.values(value);
       if (values.every((entry) => typeof entry === "string")) {
-        if (at && at !== "@utility" && !isTheme(key)) unknown.push(key);
+        // shadcn writes a `@property` like a rule at the stylesheet's top, so it is read as one.
+        if (at && at !== "@utility" && at !== "@property" && !isTheme(key)) unknown.push(key);
         else rules.push({ wrappers, prelude: key, decls: Object.entries(value) });
+      } else if (at === "@utility" && values.every((entry) => typeof entry === "string" || (entry && typeof entry === "object" && !Array.isArray(entry) && Object.values(entry).every((inner) => typeof inner === "string")))) {
+        // A utility's own declarations, then each nested rule (`@media …`) as a rule under the utility.
+        const own = Object.entries(value).filter(([, entry]) => typeof entry === "string");
+        if (own.length) rules.push({ wrappers, prelude: key, decls: own });
+        for (const [inner, entry] of Object.entries(value)) if (typeof entry === "object") rules.push({ wrappers: [...wrappers, key], prelude: inner, decls: Object.entries(entry) });
       } else if (values.every((entry) => entry && typeof entry === "object" && !Array.isArray(entry)) && at && WRAPPERS.test(key)) {
         visit(value, [...wrappers, key]);
       } else {
@@ -375,7 +381,7 @@ export function cssTargets(text) {
         continue;
       }
       if (child.decls.length) rules.push({ wrappers, prelude, decls: child.decls.map((decl) => [decl.prop, normal(decl.value)]) });
-      if (prelude.startsWith("@") && atName(prelude) !== "@utility" && !isTheme(prelude)) visit(child, [...wrappers, prelude]);
+      if (prelude.startsWith("@") && !isTheme(prelude)) visit(child, [...wrappers, prelude]);
     }
   };
   if (tree) visit(tree, []);

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Lightbox } from "@/registry/ouro/components/ouro/lightbox/lightbox";
 import { Attachment } from "@/registry/ouro/components/ouro/message/attachment";
 import { Message, type MessageAction } from "@/registry/ouro/components/ouro/message/message";
@@ -153,6 +153,61 @@ export const Live: Story = {
   render: () => <LiveChat />,
 };
 
+/** A composer that grows as its draft gets longer, floating over the conversation's foot as a phone's messaging app does. */
+function FloatingComposer() {
+  const [draft, setDraft] = useState("");
+  const grow = (node: HTMLTextAreaElement | null) => {
+    if (!node) return;
+    node.style.height = "auto";
+    node.style.height = `${Math.min(node.scrollHeight, 160)}px`;
+  };
+  return (
+    <textarea
+      ref={grow}
+      data-test-harness=""
+      value={draft}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        grow(event.target);
+      }}
+      placeholder="Message Ouro…"
+      rows={1}
+      className="placeholder:text-muted-foreground"
+      style={{
+        width: "100%",
+        resize: "none",
+        overflow: "hidden",
+        font: "inherit",
+        padding: "10px 14px",
+        borderRadius: "var(--radius)",
+        border: "1px solid var(--border)",
+        background: "var(--background)",
+        color: "var(--foreground)",
+        boxShadow: "var(--shadow-lg)",
+      }}
+    />
+  );
+}
+
+/** The composer floats over the list's bottom edge with `foot`; type a longer draft and the last message stays just above it. */
+export const WithFloatingComposer: Story = {
+  args: { label: "Conversation with Ouro", children: null },
+  parameters: { screenshot: { name: "message-list-foot" } },
+  render: () => (
+    <div data-ouro-allow="overlap" data-ouro-allow-why="The composer floats over the last message by design, as foot does.">
+      <Surface>
+        <MessageList label="Conversation with Ouro" style={{ height: 420 }} foot={<FloatingComposer />}>
+          {start.map((item) => (
+            <Message key={item.id} role={item.role} name={item.role === "user" ? "Ana Lind" : "Ouro"}>
+              {item.text}
+            </Message>
+          ))}
+        </MessageList>
+      </Surface>
+    </div>
+  ),
+};
+
 /** A reader who scrolls back through the conversation gets "Jump to latest". The story scrolls to the top. */
 export const ScrolledBack: Story = {
   args: { label: "Conversation with Ouro", children: null },
@@ -170,12 +225,12 @@ export const ScrolledBack: Story = {
 };
 
 const launchPosts = [
-  { id: 1, author: "Grace Hopper", text: "The launch checklist is up. Have a look before Thursday." },
-  { id: 2, author: "Ana Lind", text: "Read it. The rollback step needs an owner." },
-  { id: 3, author: "Grace Hopper", text: "I'll take rollback. Ouro drafts the release notes." },
+  { id: 1, author: "Guest A", text: "The launch checklist is up. Have a look before Thursday." },
+  { id: 2, author: "Guest B", text: "Read it. The rollback step needs an owner." },
+  { id: 3, author: "Guest A", text: "I'll take rollback. Ouro drafts the release notes." },
   { id: 4, author: "Ouro", text: "Release notes drafted from the merged changes." },
-  { id: 5, author: "Ana Lind", text: "Thanks! Shipping Thursday at 10." },
-  { id: 6, author: "Grace Hopper", text: "Calendar invite sent for the launch call." },
+  { id: 5, author: "Guest B", text: "Thanks! Shipping Thursday at 10." },
+  { id: 6, author: "Guest A", text: "Calendar invite sent for the launch call." },
 ];
 const quickReactions = ["👍", "🎉", "❤️"];
 
@@ -254,6 +309,67 @@ export const ReadingWidth: Story = {
   ),
 };
 
+/** Today's date at a local hour and minute, moved by whole days. */
+function onDay(days: number, hour: number, minute: number): Date {
+  const date = new Date();
+  date.setHours(hour, minute, 0, 0);
+  date.setDate(date.getDate() + days);
+  return date;
+}
+
+const dated = [
+  { day: -1, hour: 21, minute: 12, role: "user", text: "Is the starter ready to bake with tomorrow?" },
+  { day: -1, hour: 21, minute: 13, role: "assistant", text: "If it doubled since this afternoon, yes. Feed it once more before bed." },
+  { day: 0, hour: 7, minute: 58, role: "user", text: "It doubled overnight." },
+  { day: 0, hour: 7, minute: 59, role: "user", text: "Mix the dough now?" },
+  { day: 0, hour: 8, minute: 0, role: "assistant", text: "Yes: flour, water and starter first, salt after half an hour." },
+  { day: 0, hour: 8, minute: 41, role: "user", text: "Salt's in. The dough feels slack." },
+  { day: 0, hour: 8, minute: 42, role: "assistant", text: "Give it a set of folds every 30 minutes. It firms up as it goes." },
+] as const;
+
+/**
+ * Time dividers: a centred day and time before the first message, before each day's first, and
+ * before one that comes after 15 quiet minutes, read from each message's `dateTime`.
+ */
+export const TimeDividers: Story = {
+  args: { label: "Conversation with Ouro", children: null },
+  render: function Render() {
+    // The times are the reader's clock and time zone, which a server render doesn't have: it draws an empty box of the
+    // list's height, and the browser draws the conversation once it has hydrated, so the two never disagree.
+    const hydrated = useSyncExternalStore(
+      subscribeNever,
+      () => true,
+      () => false,
+    );
+    return hydrated ? <DatedConversation /> : <div style={{ height: 520 }} />;
+  },
+};
+
+const subscribeNever = () => () => {};
+
+function DatedConversation() {
+  const messages = useMemo(() => dated.map((item) => ({ ...item, date: onDay(item.day, item.hour, item.minute) })), []);
+  return (
+    <Surface>
+      <MessageList label="Conversation with Ouro" style={{ height: 520 }}>
+        {messages.map((item, index) => (
+          <Message
+            key={index}
+            variant="chat"
+            role={item.role}
+            name={item.role === "user" ? "Ana Lind" : "Ouro"}
+            time={item.date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+            dateTime={item.date.toISOString()}
+            continued={index > 0 && messages[index - 1]!.role === item.role}
+          >
+            {item.text}
+          </Message>
+        ))}
+      </MessageList>
+    </Surface>
+  );
+}
+
 /**
  * Opened at a message found by search, with `initialAnchor`: the list starts with that message in
  * the middle of its view, never showing the newest first, and "Jump to latest" takes the reader to
@@ -262,7 +378,7 @@ export const ReadingWidth: Story = {
 export const OpenedAtMessage: Story = {
   args: { label: "Conversation with Ouro", children: null },
   render: () => (
-    <div data-ouro-allow="overlap" data-ouro-allow-why="Jump to latest floats over the end of the conversation at this scroll position, as a floating control does by design.">
+    <div data-ouro-allow="overlap near-miss" data-ouro-allow-why="Jump to latest floats over the end of the conversation, so how far the last message sits from it follows the scroll position, as a floating control does by design.">
       <Surface>
         <ChatHistory items={longChat.slice(0, 20)} initialAnchor="found-10" />
       </Surface>
@@ -389,15 +505,17 @@ function LongChat() {
   };
   return (
     <Surface>
-      <form role="search" onSubmit={find} style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <input data-test-harness="" aria-label="Find in chat" value={query} onChange={(event) => setQuery(event.target.value)} style={{ ...harnessStyle, flex: 1 }} />
+      <form role="search" onSubmit={find} style={{ display: "flex", gap: "var(--ouro-gap-min)", alignItems: "center" }}>
+        <input data-test-harness="" aria-label="Find in chat" value={query} onChange={(event) => setQuery(event.target.value)} style={{ ...harnessStyle, flex: 1, minWidth: 0 }} />
         <button type="submit" data-test-harness="" style={harnessStyle}>
           Find
         </button>
+      </form>
+      {found && (
         <span role="status" style={{ color: "var(--muted-foreground)" }}>
           {found}
         </span>
-      </form>
+      )}
       <MessageList label="Conversation with Ouro" style={{ height: 420 }} actionsRef={actions}>
         {history.map((item) => (
           <Message
@@ -618,7 +736,7 @@ function SwitchingChats() {
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: 12, maxWidth: 760 }}>
-      <div style={{ display: "grid", alignContent: "start", gap: 8 }}>
+      <div style={{ display: "grid", alignContent: "start", gap: "var(--ouro-gap-min)" }}>
         {chatPeople.map((each) => (
           <button
             key={each.id}

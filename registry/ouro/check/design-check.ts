@@ -14,20 +14,26 @@ import type { PageIssue } from "./size-check.ts";
 //                      size (a quarter, for its own item's picture, as a card's title under the card's picture): no room
 //                      to breathe between a title and the art before it. What follows a heading belongs to it, so the
 //                      space below isn't judged
-//   nested-frame       a frame drawn inside a frame: a framed box hugging another within a few pixels on every side (a
-//                      double border), or a rounded, filled or framed box whose child, with an edge of its own (a fill,
+//   nested-frame       a frame drawn inside a frame: a framed box hugging another within a few pixels on every side, or
+//                      a lighter framed surface inside it, or a rounded, filled or framed box whose child has an edge
+//                      of its own (a fill,
 //                      a frame, or a picture that runs to its corner, not an icon or a clear logo), sits in its corner
 //                      (under half the radius in) with a radius that isn't the outer radius less the inset, so the
 //                      corners don't nest
 //   doubled-line       two dividing lines side by side where one would separate: a divider (a border on some sides of
 //                      a box, an hr, a separator or a hairline fill) within a few pixels of another line, or of a
 //                      frame's edge, along most of its length, such as a list's last row's border over its card's
+//   cut-off-edge       scrollable content cut off before the window edge into the same surface, without a visible edge
+//   pane-edge          large adjoining panes split by a line, with no surface step, or with a notch in that step
 //   count-badge        a count on a small filled pill laid over an icon: clipped by a box around it, its numerals'
 //                      ink off the pill's middle by more than `badgeSlackPx`, or at another offset from its icon than
 //                      the page's other count badges on icons of that size
 //   off-centre-text    one line of words in a control (a button, a tab, a field's value or placeholder) whose cap
 //                      height sits more than `textSlackPx` off the control's middle, as a placeholder pushed low by
 //                      uneven padding does; a writing area tall enough for two lines starts at its top, and is left alone
+//   off-centre-ink     a control holding a thing other than words (an icon, a picture, or a typed glyph such as "…")
+//                      whose ink sits more than `inkSlackPx` off the control's middle, across or down: an icon read by
+//                      what its drawing covers, a glyph by where its strokes fall, so a typed "…" on its baseline is low
 //   baked-corner       (readCorners) a picture or video whose own pixels draw a corner of another colour, such as a
 //                      screen recording of a window with its dark corner, inside the page's frame
 //   type-scale         more text sizes, or more font weights in running text or in headings, than a type scale holds
@@ -74,6 +80,8 @@ interface DesignOptions {
    * whose line box sits a little off its cap height, as shadcn's nova preset does.
    */
   fieldSlackPx?: number;
+  /** How far, in pixels, the ink of a control's icon, picture or glyph may sit from the control's middle, across or down. */
+  inkSlackPx?: number;
   /** The limit on a page's text sizes and font weights. */
   maxSizes?: number;
   maxWeights?: number;
@@ -85,6 +93,8 @@ interface DesignOptions {
   cornerShape?: boolean;
   /** The radius, in CSS pixels, under which a circle's arc and a squircle's look alike. */
   squirclePx?: number;
+  /** Keep the original nested-frame corner finding; the runner uses corners-nest instead. */
+  legacyCorners?: boolean;
 }
 
 interface CornerMedia {
@@ -110,7 +120,7 @@ interface CornerReading {
   corners: string[];
 }
 
-function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin = 240, headingRoom = 0.5, hugPx = 6, maxSizes = 10, maxWeights = 3, maxShadows = 5, readingPx = 24, cornerShape = CSS.supports("corner-shape", "squircle"), squirclePx = 4, lineGapPx = 6, badgeSlackPx = 0.75, textSlackPx = 2.5, fieldSlackPx = 1.5 }: DesignOptions = {}): PageIssue[] {
+function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin = 240, headingRoom = 0.5, hugPx = 6, maxSizes = 10, maxWeights = 3, maxShadows = 5, readingPx = 24, cornerShape = CSS.supports("corner-shape", "squircle"), squirclePx = 4, lineGapPx = 6, badgeSlackPx = 0.75, textSlackPx = 2.5, fieldSlackPx = 1.5, legacyCorners = true, inkSlackPx = 1 }: DesignOptions = {}): PageIssue[] {
   const issues: PageIssue[] = [];
   const counter = window as unknown as { __ouroCheckRef?: number };
   const ref = (el: Element) => {
@@ -174,6 +184,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   const px = (value: string) => parseFloat(value) || 0;
   const all = [...document.body.querySelectorAll("*")].filter((el) => !el.closest("svg, script, style, template, head") || el.tagName === "svg");
   const visible = all.filter(shown);
+  const visibleSet = new Set(visible);
   const hasText = (el: Element) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim());
 
   // Colours as the browser resolves them, through a canvas, so every syntax (color-mix, oklch, a keyword) reads alike.
@@ -208,6 +219,59 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
       if (fill[3] >= 0.5) return fill;
     }
     return matchMedia("(prefers-color-scheme: dark)").matches && /dark/.test(getComputedStyle(document.documentElement).colorScheme) ? [18, 18, 18, 1] : [255, 255, 255, 1];
+  };
+  // The actual solid surface, with translucent fills and group opacity composited over their ancestors. A picture,
+  // gradient or filter that affects the result cannot be represented by one colour, so an edge over it is not guessed.
+  const surfaces = new WeakMap<Element, [number, number, number] | null>();
+  const surfaceOf = (el: Element): [number, number, number] | null => {
+    const known = surfaces.get(el);
+    if (known !== undefined) return known;
+    const colour: [number, number, number] = [0, 0, 0];
+    let alpha = 0;
+    for (let n: Element | null = el; n; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if ((s.backgroundImage !== "none" && alpha < 0.999) || s.filter !== "none" || (s.backdropFilter && s.backdropFilter !== "none") || s.mixBlendMode !== "normal") {
+        surfaces.set(el, null);
+        return null;
+      }
+      const fill = rgba(s.backgroundColor);
+      const weight = (1 - alpha) * fill[3];
+      for (let i = 0; i < 3; i++) colour[i]! += fill[i]! * weight;
+      alpha += weight;
+      const opacity = Number(s.opacity);
+      for (let i = 0; i < 3; i++) colour[i]! *= opacity;
+      alpha *= opacity;
+    }
+    const canvas = matchMedia("(prefers-color-scheme: dark)").matches && /dark/.test(getComputedStyle(document.documentElement).colorScheme) ? 18 : 255;
+    const result = colour.map((channel) => channel + canvas * (1 - alpha)) as [number, number, number];
+    surfaces.set(el, result);
+    return result;
+  };
+  const colourDistance = (a: number[], b: number[]) => Math.abs(a[0]! - b[0]!) + Math.abs(a[1]! - b[1]!) + Math.abs(a[2]! - b[2]!);
+  const visibleInk = (colour: string, surface: number[]) => {
+    const ink = rgba(colour);
+    const drawn = surface.map((channel, i) => ink[i]! * ink[3] + channel * (1 - ink[3]));
+    return colourDistance(drawn, surface) > 12;
+  };
+  const visibleBorder = (el: Element, side: "top" | "right" | "bottom" | "left", surface: number[]) => {
+    const s = getComputedStyle(el);
+    if (/none|hidden/.test(s.getPropertyValue(`border-${side}-style`)) || px(s.getPropertyValue(`border-${side}-width`)) < 0.5) return false;
+    return visibleInk(s.getPropertyValue(`border-${side}-color`), surface);
+  };
+  const sideNames = ["top", "right", "bottom", "left"] as const;
+  const visibleEdge = (el: Element, side: typeof sideNames[number], surface: number[]) => {
+    if (visibleBorder(el, side, surface)) return true;
+    const s = getComputedStyle(el);
+    if (!/none|hidden/.test(s.outlineStyle) && px(s.outlineWidth) >= 0.5 && Math.abs(px(s.outlineOffset)) <= 1 && visibleInk(s.outlineColor, surface)) return true;
+    const ring = /(?:^|,\s*)([a-z]+\([^)]*\))\s+0px 0px 0px ([\d.]+)px/.exec(s.boxShadow);
+    return ring !== null && px(ring[2]!) >= 0.5 && visibleInk(ring[1]!, surface);
+  };
+  const gradientFades = (image: string) => {
+    if (!/gradient\(/.test(image)) return false;
+    const stops = image.match(/(?:rgba?|hsla?|oklch|lab|lch|color)\([^()]*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi) ?? [];
+    if (stops.length < 2) return false;
+    const alphas = stops.map((stop) => rgba(stop)[3]);
+    return Math.max(...alphas) - Math.min(...alphas) > 0.05;
   };
   const pictureLike = (el: Element) => el.matches("img, video, canvas, picture, svg, [role=img]") || (getComputedStyle(el).backgroundImage.includes("url(") && !el.textContent!.trim());
   // A page behind a gradient or a picture has no one colour to differ from, so no fill is judged against it.
@@ -316,6 +380,19 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   };
   // A layer hidden from readers that takes no presses (a window's corner overlay) draws only its edge, never a box a heading sits below.
   const decoration = (el: Element) => el.matches("[aria-hidden=true]") && getComputedStyle(el).pointerEvents === "none";
+  const editorSelector = 'textarea, select, input:not([type="hidden"]), [role="textbox"], [contenteditable="true"]';
+  const filledByEditor = (frame: Element, editors: Element[]) => {
+    const i = frame.getBoundingClientRect();
+    return editors.some((el) => {
+      const r = el.getBoundingClientRect();
+      let region = el;
+      while (region.parentElement && region.parentElement !== frame) region = region.parentElement;
+      const box = region.getBoundingClientRect();
+      const share = el.matches('textarea, [role="textbox"], [contenteditable="true"]') ? 0.3 : 0.35;
+      return r.width >= i.width / 2 && (r.height >= i.height * share
+        || (box.height >= i.height * share && !region.querySelector("p, article, section")));
+    });
+  };
   const blocks = visible.filter((el) => {
     const r = drawnRect(el)!;
     return r.width >= 48 && r.height >= 48 && filled(el) && !windowLayer(el) && !decoration(el);
@@ -352,8 +429,8 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     }
   }
 
-  // nested-frame: a frame hugging a frame, or corners that don't nest. An Ouro surface layer is its parent's own paint
-  // (where the engine has no corner-shape it draws the parent's fill and border), never a frame inside it.
+  // nested-frame: a frame hugging a frame, a lighter framed surface inside one, or corners that don't nest. An Ouro
+  // surface layer is its parent's own paint, never a frame inside it.
   const isLayer = (el: Element) => el.hasAttribute("data-ouro-surface") || el.hasAttribute("data-ouro-avatar-surface");
   const framed = visible.filter((el) => frameOf(el) !== null);
   const reported = new Set<Element>();
@@ -361,12 +438,72 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     if (optedOut(outer, "nested-frame")) continue;
     const o = outer.getBoundingClientRect();
     for (const inner of framed) {
-      if (inner === outer || !outer.contains(inner) || reported.has(inner) || isLayer(inner)) continue;
+      if (inner === outer || !outer.contains(inner) || reported.has(inner) || isLayer(inner) || optedOut(inner, "nested-frame")) continue;
       const i = inner.getBoundingClientRect();
+      const drawn = drawnRect(inner)!;
+      if (i.width < 48 || i.height < 32 || drawn.width < 2 || drawn.height < 2) continue;
       const insets = [i.top - o.top, o.right - i.right, o.bottom - i.bottom, i.left - o.left];
-      if (i.width >= 48 && i.height >= 32 && insets.every((d) => d >= -1 && d <= hugPx)) {
+      const hugs = insets.every((d) => d >= -1 && d <= hugPx);
+      const inside = Math.min(drawn.right, o.right) - Math.max(drawn.left, o.left) > 1
+        && Math.min(drawn.bottom, o.bottom) - Math.max(drawn.top, o.top) > 1;
+      let lighter = false;
+      if (!hugs && inside && !inner.matches("button, input, select, textarea, [role=button], [role=combobox]") && rgba(getComputedStyle(inner).backgroundColor)[3] > 0) {
+        const [surface, behind] = [surfaceOf(inner), surfaceOf(inner.parentElement!)];
+        if (surface && behind && colourDistance(surface, behind) > 12 && hsl(surface).l > hsl(behind).l) {
+          const editors = [...inner.querySelectorAll(editorSelector)].filter((el) => visibleSet.has(el));
+          const noHeading = !inner.querySelector("h1, h2, h3, h4, h5, h6, [role=heading]");
+          const fillsField = filledByEditor(inner, editors);
+          const flexItems = (parent: Element): Element[] => [...parent.children].flatMap((el) =>
+            getComputedStyle(el).display === "contents" ? flexItems(el) : visibleSet.has(el) ? [el] : []);
+          const style = getComputedStyle(inner);
+          const items = noHeading && editors.some((el) => el.matches('[role="combobox"]')) && /flex/.test(style.display) && style.flexWrap !== "nowrap"
+            ? flexItems(inner) : [];
+          const holdsEditor = (el: Element) => editors.some((editor) => el === editor || el.contains(editor));
+          const isChip = (el: Element) => !holdsEditor(el)
+            && (rgba(getComputedStyle(el).backgroundColor)[3] > 0 || frameOf(el) !== null || el.querySelector('button, [role="button"]') !== null);
+          const chipLayout = items.some(isChip)
+            && items.every((el) => holdsEditor(el) || isChip(el) || el.matches('button, [role="button"]')
+              || (!el.textContent?.trim() && el.querySelector("svg") !== null));
+          const boxes = chipLayout ? items.map((el) => el.getBoundingClientRect()) : [];
+          const fillsChips = boxes.length > 0
+            && Math.max(...boxes.map((r) => r.right)) - Math.min(...boxes.map((r) => r.left)) >= i.width / 2
+            && Math.max(...boxes.map((r) => r.bottom)) - Math.min(...boxes.map((r) => r.top)) >= i.height * 0.35;
+          const fieldFrame = noHeading && (fillsField || fillsChips || (inner instanceof HTMLLabelElement && inner.control !== null));
+          const media = [...inner.querySelectorAll("img, video, canvas, svg")].flatMap((el) => {
+            const r = visibleSet.has(el) ? drawnRect(el) : null;
+            if (!r) return [];
+            const box = { left: Math.max(r.left, drawn.left), right: Math.min(r.right, drawn.right), top: Math.max(r.top, drawn.top), bottom: Math.min(r.bottom, drawn.bottom) };
+            return box.right > box.left && box.bottom > box.top ? [box] : [];
+          });
+          const cuts = [...new Set(media.flatMap(({ left, right }) => [left, right]))].sort((a, b) => a - b);
+          let covered = 0;
+          for (let x = 1; x < cuts.length; x++) {
+            const left = cuts[x - 1]!, right = cuts[x]!;
+            const spans = media.filter((r) => r.left < right && r.right > left).sort((a, b) => a.top - b.top);
+            let bottom = drawn.top;
+            for (const span of spans) {
+              covered += (right - left) * Math.max(0, span.bottom - Math.max(bottom, span.top));
+              bottom = Math.max(bottom, span.bottom);
+            }
+          }
+          const caption = [inner, ...inner.querySelectorAll("*")].some((el) =>
+            visibleSet.has(el) && hasText(el) && !el.closest('button, [role="button"]'));
+          const mediaFrame = noHeading && !caption && covered >= drawn.width * drawn.height * 0.8;
+          lighter = !fieldFrame && !mediaFrame && sideNames.some((side) => {
+            const edgeDrawn = side === "top" ? drawn.top <= i.top + 0.5
+              : side === "right" ? drawn.right >= i.right - 0.5
+                : side === "bottom" ? drawn.bottom >= i.bottom - 0.5
+                  : drawn.left <= i.left + 0.5;
+            return edgeDrawn && visibleEdge(inner, side, surface);
+          });
+        }
+      }
+      if (hugs || lighter) {
         reported.add(inner);
-        issues.push({ ref: ref(inner), rule: "nested-frame", element: `${describe(inner)} in ${describe(outer)}`, detail: `a frame drawn ${Math.round(Math.max(...insets))}px inside another: a double border` });
+        const detail = hugs
+          ? `a frame drawn ${Math.round(Math.max(...insets))}px inside another: a double border`
+          : "a lighter framed surface inside another frame: remove its border and use a step between theme surface tokens";
+        issues.push({ ref: ref(inner), rule: "nested-frame", element: `${describe(inner)} in ${describe(outer)}`, detail });
       }
     }
   }
@@ -375,7 +512,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     const r = el.getBoundingClientRect();
     return Math.min(px(getComputedStyle(el).borderTopLeftRadius), r.width / 2, r.height / 2);
   };
-  for (const outer of visible) {
+  for (const outer of legacyCorners ? visible : []) {
     const os = getComputedStyle(outer);
     const radius = radiusOf(outer);
     // Only a corner people see: a visible frame or fill, which doesn't clip what is in it, around a child near enough
@@ -514,6 +651,293 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         const [first, second] = a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? [a.el, b.el] : [b.el, a.el];
         paired.add(a.el).add(b.el);
         issues.push({ ref: ref(second), rule: "doubled-line", element: `${describe(first)} and ${describe(second)}`, detail: `two ${across ? "horizontal" : "vertical"} lines ${Math.round(gap)}px apart where one separates: keep one, or space them apart` });
+      }
+    }
+  }
+
+  // cut-off-edge: a scrollable row that crosses the scrollport's edge into an indistinguishable surface. Read the
+  // current position without scrolling it, and judge only an edge the viewport and clipping ancestors actually show.
+  for (const el of visible) {
+    if (!(el instanceof HTMLElement) || optedOut(el, "cut-off-edge")) continue;
+    const s = getComputedStyle(el);
+    const scrollX = /auto|scroll/.test(s.overflowX) && el.scrollWidth > el.clientWidth + 1;
+    const scrollY = /auto|scroll/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1;
+    const mask = s.maskImage || "none";
+    if ((!scrollX && !scrollY) || (mask !== "none" && (!/gradient\(/.test(mask) || gradientFades(mask)))) continue;
+    if (el.tabIndex >= 0 && el.children.length === 1 && el.firstElementChild?.matches("img, video, canvas")) continue;
+    const surface = surfaceOf(el);
+    if (!surface) continue;
+    const box = el.getBoundingClientRect();
+    const drawn = drawnRect(el)!;
+    const scaleX = box.width / (el.offsetWidth || box.width);
+    const scaleY = box.height / (el.offsetHeight || box.height);
+    const left = box.left + el.clientLeft * scaleX;
+    const top = box.top + el.clientTop * scaleY;
+    const right = left + el.clientWidth * scaleX;
+    const bottom = top + el.clientHeight * scaleY;
+    const content = [...el.querySelectorAll("*")].filter((child) => {
+      if (!child.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+      const cs = getComputedStyle(child);
+      return hasText(child) || child.matches("img, video, canvas, svg, input, textarea, button, [role=row], li") || rgba(cs.backgroundColor)[3] > 0 || frameOf(child) !== null;
+    });
+    const textRects = [...el.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim()).flatMap((node) => {
+      const range = document.createRange();
+      range.selectNode(node);
+      return [...range.getClientRects()];
+    });
+    const enclosingEdge = (side: typeof sideNames[number], edge: number) => {
+      for (let n = el.parentElement; n; n = n.parentElement) {
+        const r = n.getBoundingClientRect();
+        const sx = r.width / (n.offsetWidth || r.width);
+        const sy = r.height / (n.offsetHeight || r.height);
+        const x = r.left + n.clientLeft * sx;
+        const y = r.top + n.clientTop * sy;
+        const onEdge = side === "top" ? y : side === "bottom" ? y + n.clientHeight * sy : side === "left" ? x : x + n.clientWidth * sx;
+        if (Math.abs(onEdge - edge) <= 1 && visibleEdge(n, side, surfaceOf(n) ?? surface)) return true;
+      }
+      return false;
+    };
+    const cut = sideNames.filter((side) => {
+      const horizontal = side === "top" || side === "bottom";
+      if (horizontal ? !scrollY : !scrollX) return false;
+      const edge = side === "top" ? top : side === "right" ? right : side === "bottom" ? bottom : left;
+      const limit = horizontal ? innerHeight : innerWidth;
+      if (edge <= 1 || edge >= limit - 1 || visibleEdge(el, side, surface) || enclosingEdge(side, edge)) return false;
+      if ((side === "top" && drawn.top > edge + 1) || (side === "bottom" && drawn.bottom < edge - 1)
+        || (side === "left" && drawn.left > edge + 1) || (side === "right" && drawn.right < edge - 1)) return false;
+      const crosses = (r: DOMRect) => horizontal
+        ? r.top < edge - 0.5 && r.bottom > edge + 0.5 && r.right > left && r.left < right
+        : r.left < edge - 0.5 && r.right > edge + 0.5 && r.bottom > top && r.top < bottom;
+      const clippedBefore = (child: Element) => {
+        let escaping = getComputedStyle(child).position === "absolute";
+        for (let n = child.parentElement; n && n !== el; n = n.parentElement) {
+          const style = getComputedStyle(n);
+          const positioned = style.position !== "static";
+          const clips = !/^(inline|contents)$/.test(style.display) && (!escaping || positioned);
+          if (clips && (/paint|strict|content/.test(style.contain) || (horizontal ? style.overflowY : style.overflowX) !== "visible")) {
+            const r = n.getBoundingClientRect();
+            const scale = horizontal ? r.height / (n.offsetHeight || r.height) : r.width / (n.offsetWidth || r.width);
+            const near = horizontal ? r.top + n.clientTop * scale : r.left + n.clientLeft * scale;
+            const far = near + (horizontal ? n.clientHeight : n.clientWidth) * scale;
+            if (side === "top" || side === "left" ? near >= edge - 0.5 : far <= edge + 0.5) return true;
+          }
+          if (positioned) escaping = style.position === "absolute";
+          if (style.position === "fixed") break;
+        }
+        return false;
+      };
+      const crossing = textRects.some(crosses) || content.some((child) => {
+        const r = child.getBoundingClientRect();
+        const d = drawnRect(child)!;
+        if (d.width < 1 || d.height < 1) return false;
+        return crosses(r) && !clippedBefore(child) && (horizontal ? d.top <= edge + 1 && d.bottom >= edge - 1 : d.left <= edge + 1 && d.right >= edge - 1);
+      });
+      if (!crossing) return false;
+      const unclear = [0.25, 0.5, 0.75].some((share) => {
+        const along = horizontal ? left + (right - left) * share : top + (bottom - top) * share;
+        const direction = side === "top" || side === "left" ? -1 : 1;
+        const [ix, iy] = horizontal ? [along, edge - direction * 2] : [edge - direction * 2, along];
+        const [ox, oy] = horizontal ? [along, edge + direction * 2] : [edge + direction * 2, along];
+        const inside = document.elementFromPoint(ix, iy);
+        const outside = document.elementFromPoint(ox, oy);
+        if (!inside || !el.contains(inside) || !outside || el.contains(outside)) return false;
+        let painted: Element = inside;
+        while (painted !== el) {
+          const r = painted.getBoundingClientRect();
+          const width = horizontal ? r.width : r.height;
+          const span = horizontal ? right - left : bottom - top;
+          const style = getComputedStyle(painted);
+          if (width >= span * 0.9 && (rgba(style.backgroundColor)[3] > 0 || style.backgroundImage !== "none")) break;
+          painted = painted.parentElement!;
+        }
+        const within = surfaceOf(painted);
+        const beyond = surfaceOf(outside);
+        return within !== null && beyond !== null && colourDistance(within, beyond) <= 12;
+      });
+      if (!unclear) return false;
+      const fade = visible.some((candidate) => {
+        if (candidate === el || candidate.contains(el) || !el.parentElement?.contains(candidate)) return false;
+        const cs = getComputedStyle(candidate);
+        if (!/absolute|fixed|sticky/.test(cs.position) || (!gradientFades(cs.backgroundImage) && !gradientFades(cs.maskImage))) return false;
+        const z = Number.parseFloat(cs.zIndex);
+        const scrollZ = Number.parseFloat(s.zIndex);
+        if (z < 0 || (!(el.compareDocumentPosition(candidate) & Node.DOCUMENT_POSITION_FOLLOWING) && !(z > (Number.isFinite(scrollZ) ? scrollZ : 0)))) return false;
+        const r = drawnRect(candidate)!;
+        const overlap = horizontal ? Math.min(r.right, right) - Math.max(r.left, left) : Math.min(r.bottom, bottom) - Math.max(r.top, top);
+        if (overlap < (horizontal ? right - left : bottom - top) / 2) return false;
+        if (side === "top") return r.top <= edge + 1 && r.bottom > edge + 1;
+        if (side === "bottom") return r.top < edge - 1 && r.bottom >= edge - 1;
+        if (side === "left") return r.left <= edge + 1 && r.right > edge + 1;
+        return r.left < edge - 1 && r.right >= edge - 1;
+      });
+      const pseudoFade = (() => {
+        for (let owner = el.parentElement; owner; owner = owner.parentElement) {
+          if (getComputedStyle(owner).position === "static") continue;
+          const box = owner.getBoundingClientRect();
+          const sx = box.width / (owner.offsetWidth || box.width);
+          const sy = box.height / (owner.offsetHeight || box.height);
+          for (const pseudo of ["::before", "::after"]) {
+            const style = getComputedStyle(owner, pseudo);
+            if (style.content === "none" || style.display === "none" || style.visibility !== "visible"
+              || style.position !== "absolute" || Number(style.opacity) <= 0.05 || !gradientFades(style.backgroundImage)) continue;
+            const z = Number.parseFloat(style.zIndex);
+            const scrollZ = Number.parseFloat(s.zIndex);
+            if (z < 0 || (Number.isFinite(scrollZ) && !(z > scrollZ))) continue;
+            const x = box.left + px(style.left) * sx;
+            const y = box.top + px(style.top) * sy;
+            const r = { left: x, right: x + px(style.width) * sx, top: y, bottom: y + px(style.height) * sy };
+            const overlap = horizontal ? Math.min(r.right, right) - Math.max(r.left, left) : Math.min(r.bottom, bottom) - Math.max(r.top, top);
+            if (overlap < (horizontal ? right - left : bottom - top) / 2) continue;
+            if (side === "top" && r.top <= edge + 1 && r.bottom > edge + 1) return true;
+            if (side === "bottom" && r.top < edge - 1 && r.bottom >= edge - 1) return true;
+            if (side === "left" && r.left <= edge + 1 && r.right > edge + 1) return true;
+            if (side === "right" && r.left < edge - 1 && r.right >= edge - 1) return true;
+          }
+        }
+        return false;
+      })();
+      return !fade && !pseudoFade;
+    });
+    if (cut.length) {
+      issues.push({
+        ref: ref(el),
+        rule: "cut-off-edge",
+        element: describe(el),
+        detail: `content is clipped at the ${cut.join(" and ")} into the same surface: use a step between theme surface tokens`,
+      });
+    }
+  }
+
+  // pane-edge: sibling regions with a shared edge, not small controls or cards spaced apart. A separator can be a
+  // border on either pane or a hairline between them; a colour step without that line is the intended separation.
+  for (const parent of [document.body, ...visible]) {
+    const ps = getComputedStyle(parent);
+    const children = [...parent.children].filter((el) => visibleSet.has(el) && !isLayer(el));
+    if (children.length < 2 || parent.matches("ul, ol, table, thead, tbody, tfoot, tr, [role=list], [role=row]")) continue;
+    const panes = children.flatMap((el) => {
+      const box = el.getBoundingClientRect();
+      if (box.width < 80 || box.height < 80 || el.matches("button, input, select, textarea, [role=button]")) return [];
+      const r = drawnRect(el)!;
+      return r.width >= 80 && r.height >= 80 ? [{ el, r }] : [];
+    });
+    if (panes.length < 2) continue;
+    if (!/flex|grid/.test(ps.display) && !panes.some(({ el }) => el.matches("aside, main, nav, [role=main], [role=complementary], [role=navigation]")) && !panes.some(({ el }) => {
+      const style = getComputedStyle(el);
+      return rgba(style.backgroundColor)[3] > 0 || style.backgroundImage !== "none"
+        || sideNames.some((side) => px(style.getPropertyValue(`border-${side}-width`)) >= 0.5);
+    })) continue;
+    const gridPeers = /grid/.test(ps.display) ? children.map((el) => el.getBoundingClientRect()) : [];
+    for (const [index, { el: a, r: ar }] of panes.entries()) {
+      for (const { el: b, r: br } of panes.slice(index + 1)) {
+        if (optedOut(a, "pane-edge") || optedOut(b, "pane-edge")) continue;
+        const directions = [
+          { first: a, second: b, f: ar, s: br, side: "right" as const, other: "left" as const, across: false },
+          { first: b, second: a, f: br, s: ar, side: "right" as const, other: "left" as const, across: false },
+          { first: a, second: b, f: ar, s: br, side: "bottom" as const, other: "top" as const, across: true },
+          { first: b, second: a, f: br, s: ar, side: "bottom" as const, other: "top" as const, across: true },
+        ];
+        const seam = directions.find(({ f, s, across }) => {
+          const gap = across ? s.top - f.bottom : s.left - f.right;
+          const overlap = across ? Math.min(f.right, s.right) - Math.max(f.left, s.left) : Math.min(f.bottom, s.bottom) - Math.max(f.top, s.top);
+          return gap >= -0.5 && gap <= 3 && overlap >= 160;
+        });
+        if (!seam) continue;
+        if (gridPeers.length) {
+          const aBox = a.getBoundingClientRect();
+          const bBox = b.getBoundingClientRect();
+          const column = aBox.width >= bBox.width ? aBox : bBox;
+          const matchesColumn = (r: DOMRect) => Math.abs(r.width - column.width) <= 1 && Math.abs(r.height - column.height) <= 1;
+          const isGutter = (r: DOMRect) => r.width < column.width / 2 && Math.abs(r.height - column.height) <= 1;
+          const columns = gridPeers.filter(matchesColumn).length;
+          const gutter = gridPeers.some(isGutter);
+          const gutterPair = (a.matches('[aria-hidden="true"]') && isGutter(aBox) && matchesColumn(bBox))
+            || (b.matches('[aria-hidden="true"]') && isGutter(bBox) && matchesColumn(aBox));
+          if (columns >= 3 && gutter && ((matchesColumn(aBox) && matchesColumn(bBox)) || gutterPair)) continue;
+        }
+        const { first, second, f, s, side, other, across } = seam;
+        const at = across ? f.bottom : f.right;
+        const from = across ? Math.max(f.left, s.left) : Math.max(f.top, s.top);
+        const to = across ? Math.min(f.right, s.right) : Math.min(f.bottom, s.bottom);
+        const gap = across ? s.top - f.bottom : s.left - f.right;
+        const separator = lines.some((line) => line.across === across && line.el.parentElement === parent
+          && line.el !== first && line.el !== second && line.near >= at - 1 && line.far <= at + gap + 1
+          && Math.min(line.to, to) - Math.max(line.from, from) >= 160);
+        const samples = [0.25, 0.5, 0.75].flatMap((share) => {
+          const along = from + (to - from) * share;
+          const [fx, fy] = across ? [along, at - 2] : [at - 2, along];
+          const [sx, sy] = across ? [along, at + gap + 2] : [at + gap + 2, along];
+          const firstHit = document.elementFromPoint(fx, fy);
+          const secondHit = document.elementFromPoint(sx, sy);
+          if (!firstHit || !secondHit || !first.contains(firstHit) || !second.contains(secondHit)
+            || optedOut(firstHit, "pane-edge") || optedOut(secondHit, "pane-edge")) return [];
+          return [{ firstHit, secondHit, firstSurface: surfaceOf(firstHit), secondSurface: surfaceOf(secondHit) }];
+        });
+        if (samples.length < 2) continue;
+        const ownsSurface = (hit: Element, pane: Element) => {
+          const box = pane.getBoundingClientRect();
+          for (let node: Element | null = hit; node && pane.contains(node); node = node.parentElement) {
+            const r = node.getBoundingClientRect();
+            const fills = r.left <= box.left + 1 && r.right >= box.right - 1
+              && r.top <= box.top + 1 && r.bottom >= box.bottom - 1;
+            if (fills && (rgba(getComputedStyle(node).backgroundColor)[3] > 0 || frameOf(node) !== null)) return true;
+            if (node === pane) break;
+          }
+          return false;
+        };
+        const flexiblePanes = /flex/.test(ps.display) && ps.flexDirection.startsWith("column")
+          && [first, second].every((pane) => Number(getComputedStyle(pane).flexGrow) > 0);
+        const complementaryPane = [first, second].some((pane) => pane.matches("aside, [role=complementary]"));
+        if (across && !flexiblePanes && !complementaryPane && !samples.some(({ firstHit, secondHit }) =>
+          ownsSurface(firstHit, first) && ownsSurface(secondHit, second))) continue;
+        const borderAt = (hit: Element, pane: Element, edge: number, borderSide: typeof side | typeof other, surface: number[] | null) => {
+          if (!surface) return false;
+          for (let node: Element | null = hit; node && pane.contains(node); node = node.parentElement) {
+            const r = drawnRect(node)!;
+            const onEdge = borderSide === "right" ? r.right : borderSide === "left" ? r.left : borderSide === "bottom" ? r.bottom : r.top;
+            const length = across ? Math.min(r.right, to) - Math.max(r.left, from) : Math.min(r.bottom, to) - Math.max(r.top, from);
+            if (Math.abs(onEdge - edge) <= 1 && length >= 160 && visibleEdge(node, borderSide, surface)) return true;
+            if (node === pane) break;
+          }
+          return false;
+        };
+        const line = separator || samples.some(({ firstHit, secondHit, firstSurface, secondSurface }) =>
+          borderAt(firstHit, first, at, side, firstSurface) || borderAt(secondHit, second, at + gap, other, secondSurface));
+        const sameSurface = samples.filter(({ firstSurface, secondSurface }) =>
+          firstSurface && secondSurface && colourDistance(firstSurface, secondSurface) <= 12).length >= 2;
+        const notch = !line && !sameSurface && gap <= 0.5 && (() => {
+          const count = Math.min(80, Math.ceil((to - from) / 8));
+          let run = 0;
+          for (let index = 0; index < count; index++) {
+            const along = from + (to - from) * (index + 0.5) / count;
+            const changed = [
+              { pane: first, near: at - 2, deep: at - 16 },
+              { pane: second, near: at + gap + 2, deep: at + gap + 16 },
+            ].some(({ pane, near, deep }) => {
+              const edgeHit = across ? document.elementFromPoint(along, near) : document.elementFromPoint(near, along);
+              const innerHit = across ? document.elementFromPoint(along, deep) : document.elementFromPoint(deep, along);
+              if (!edgeHit || !innerHit || !pane.contains(edgeHit) || !pane.contains(innerHit)
+                || optedOut(edgeHit, "pane-edge") || optedOut(innerHit, "pane-edge")) return false;
+              const control = innerHit.closest("button, input, select, textarea, [role=button], [role=textbox], [contenteditable=true]");
+              if (control && pane.contains(control)) return false;
+              for (let frame: Element | null = innerHit; frame && frame !== pane; frame = frame.parentElement) {
+                if (!frame.querySelector("h1, h2, h3, h4, h5, h6, [role=heading]")
+                  && filledByEditor(frame, [...frame.querySelectorAll(editorSelector)].filter((el) => visibleSet.has(el)))) return false;
+              }
+              const [edgeSurface, innerSurface] = [surfaceOf(edgeHit), surfaceOf(innerHit)];
+              return edgeSurface !== null && innerSurface !== null && colourDistance(edgeSurface, innerSurface) > 12;
+            });
+            run = changed ? run + 1 : 0;
+            if (run >= 2) return true;
+          }
+          return false;
+        })();
+        if (!line && (gap > 0.5 || (!sameSurface && !notch))) continue;
+        const detail = line
+          ? "large panes are split by a drawn line: remove the border and use a step between theme surface tokens"
+          : notch
+            ? "a pane's surface changes at its edge: keep a consistent step between theme surface tokens, without a border"
+            : "large panes share the same surface: use a step between theme surface tokens, without a border";
+        issues.push({ ref: ref(second), rule: "pane-edge", element: `${describe(first)} and ${describe(second)}`, detail });
       }
     }
   }
@@ -657,6 +1081,72 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     const dy = (baseline - (cap / 2) * scale - middle) / scale;
     if (Math.abs(dy) > (field || editor ? fieldSlackPx : textSlackPx)) {
       issues.push({ ref: ref(el), rule: "off-centre-text", element: `${describe(el)}${quoted(el)}`, detail: `its ${placeholder ? "placeholder" : "text"} sits ${Math.abs(dy).toFixed(1)}px ${dy < 0 ? "high" : "low"}, by its cap height: even the padding above and below it, and centre it on its cap height, not its line box` });
+    }
+  }
+
+  // off-centre-ink: a control that holds a thing other than words (an icon, a picture, or a typed glyph such as "…", "·"
+  // or "+") whose ink sits off the control's middle, across or down. Ink, not boxes: an icon by what its drawing covers,
+  // a glyph by where its strokes fall, so a typed "…" resting on its baseline reads as low. Words are off-centre-text's,
+  // and emoji, whose ink the canvas can't read, are left alone. A count or a dot laid over the control is its own thing.
+  for (const el of visible.filter((el) => el.matches("button, [role=button], [role=tab]") && !optedOut(el, "off-centre-ink"))) {
+    const b = el.getBoundingClientRect();
+    const scale = b.height / (el as HTMLElement).offsetHeight;
+    if (b.width <= 1 || b.height <= 1 || b.height > 72 * scale) continue;
+    const inFlow = (n: Element) => {
+      for (let a: Element | null = n; a && a !== el; a = a.parentElement) if (/^(absolute|fixed)$/.test(getComputedStyle(a).position)) return false;
+      return true;
+    };
+    const drawn = (n: Element) => {
+      const r = n.getBoundingClientRect();
+      return r.width > 1 && r.height > 1 && n.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && inFlow(n);
+    };
+    let ink: { left: number; top: number; right: number; bottom: number } | null = null;
+    const add = (left: number, top: number, right: number, bottom: number) => {
+      ink = ink ? { left: Math.min(ink.left, left), top: Math.min(ink.top, top), right: Math.max(ink.right, right), bottom: Math.max(ink.bottom, bottom) } : { left, top, right, bottom };
+    };
+    let hasWords = false;
+    const glyphs = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = glyphs.nextNode() as Text | null; n && !hasWords; n = glyphs.nextNode() as Text | null) {
+      const text = n.textContent!.trim();
+      if (!text || !drawn(n.parentElement!)) continue;
+      if (/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(text)) hasWords = true;
+      else {
+        const range = document.createRange();
+        const start = n.textContent!.indexOf(text);
+        range.setStart(n, start);
+        range.setEnd(n, start + text.length);
+        const line = range.getBoundingClientRect();
+        const ts = getComputedStyle(n.parentElement!);
+        context.font = `${ts.fontStyle} ${ts.fontWeight} ${ts.fontSize} ${ts.fontFamily}`;
+        const m = context.measureText(text);
+        const baseline = line.top + m.fontBoundingBoxAscent * scale;
+        add(line.left - m.actualBoundingBoxLeft * scale, baseline - m.actualBoundingBoxAscent * scale, line.left + m.actualBoundingBoxRight * scale, baseline + m.actualBoundingBoxDescent * scale);
+      }
+    }
+    if (hasWords) continue;
+    for (const svg of el.querySelectorAll("svg")) {
+      if (svg.parentElement?.closest("svg") || !drawn(svg)) continue;
+      const box = svg.getBBox();
+      const ctm = svg.getScreenCTM();
+      if (!ctm || (!box.width && !box.height)) continue;
+      const corners = [[box.x, box.y], [box.x + box.width, box.y], [box.x, box.y + box.height], [box.x + box.width, box.y + box.height]].map(([x, y]) => new DOMPoint(x, y).matrixTransform(ctm));
+      add(Math.min(...corners.map((p) => p.x)), Math.min(...corners.map((p) => p.y)), Math.max(...corners.map((p) => p.x)), Math.max(...corners.map((p) => p.y)));
+    }
+    for (const media of el.querySelectorAll("img, canvas, video")) {
+      if (!drawn(media)) continue;
+      const r = media.getBoundingClientRect();
+      add(r.left, r.top, r.right, r.bottom);
+    }
+    const found = ink as { left: number; top: number; right: number; bottom: number } | null;
+    if (!found) continue;
+    const s = getComputedStyle(el);
+    const middleX = b.left + (px(s.borderLeftWidth) + (el as HTMLElement).clientWidth / 2) * scale;
+    const middleY = b.top + (px(s.borderTopWidth) + (el as HTMLElement).clientHeight / 2) * scale;
+    const dx = ((found.left + found.right) / 2 - middleX) / scale;
+    const dy = ((found.top + found.bottom) / 2 - middleY) / scale;
+    const off = [Math.abs(dy) > inkSlackPx ? `${Math.abs(dy).toFixed(1)}px ${dy < 0 ? "high" : "low"}` : "", Math.abs(dx) > inkSlackPx ? `${Math.abs(dx).toFixed(1)}px to the ${dx < 0 ? "left" : "right"}` : ""].filter(Boolean);
+    if (off.length) {
+      issues.push({ ref: ref(el), rule: "off-centre-ink", element: `${describe(el)}${quoted(el)}`, detail: `its ink sits ${off.join(" and ")} of its middle: centre what it draws, not its box, and draw a more or overflow control as an icon, never a typed "…", which rests on the text's baseline` });
     }
   }
 
