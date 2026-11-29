@@ -28,9 +28,6 @@ try {
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
     assert.equal(await message.evaluate((element) => document.activeElement === element), true);
     await pressTab(page);
-    const send = page.getByRole("button", { name: "Send" });
-    assert.equal(await send.evaluate((element) => document.activeElement === element), true);
-    await pressTab(page);
     const close = pane.getByRole("button", { name: "Close" });
     assert.equal(await close.evaluate((element) => document.activeElement === element), true);
     const dismiss = pane.getByRole("button", { name: "Dismiss message" });

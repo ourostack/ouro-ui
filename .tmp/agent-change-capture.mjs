@@ -226,7 +226,7 @@ try {
       await settle(failurePage.getByTestId("conversation"));
       const failureGeometry = await failurePage.getByTestId("conversation").evaluate((root) => {
         const heading = root.querySelector("h1");
-        const composer = root.querySelector('input[name="message"]');
+        const composer = root.querySelector('textarea[name="message"]');
         if (!heading || !composer) throw new Error("The failure journey has no heading or message field");
         return {
           scrollY: window.scrollY,

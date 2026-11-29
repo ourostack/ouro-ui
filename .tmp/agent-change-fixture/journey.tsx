@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AgentChange, type AgentChangeReceipt } from "../../registry/ouro/components/ouro/agent-change/agent-change";
 import { AgentChangeTarget } from "../../registry/ouro/components/ouro/agent-change/agent-change-parts";
 import { Button } from "../../registry/ouro/components/ouro/button/button";
+import { Composer } from "../../registry/ouro/components/ouro/composer/composer";
 import { Message } from "../../registry/ouro/components/ouro/message/message";
 import { Switch } from "../../registry/ouro/components/ouro/switch/switch";
 import { Heading } from "../../registry/ouro/components/ouro/text/heading";
-import { TextField } from "../../registry/ouro/components/ouro/text-field/text-field";
 
 declare global {
   interface Window {
@@ -24,7 +24,7 @@ export function Journey() {
   const [sent, setSent] = useState<string | null>(null);
   const [reply, setReply] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const composer = useRef<HTMLInputElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   const pane = useRef<HTMLElement>(null);
 
   const turnOnAlerts = useCallback(() => {
@@ -40,9 +40,8 @@ export function Journey() {
     });
   }, []);
 
-  const send = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const request = message.trim();
+  const send = (text: string) => {
+    const request = text.trim();
     const normalized = request.replace(/[.!?]+$/, "").toLowerCase();
     if (!/^turn task alerts (?:back )?(on|off)$/.test(normalized)) {
       setError("This example can turn task alerts on or off.");
@@ -101,13 +100,16 @@ export function Journey() {
               }}>Retry</Button>
             </Message>
           : reply && <Message role="assistant" name="Your agent" avatar={false}>{reply}</Message>}
-        <form className="grid gap-1" onSubmit={send}>
-          <p className="m-0 text-sm text-muted-foreground">Example: ask to turn task alerts on or off.</p>
-          <div className="flex items-end gap-2">
-            <TextField ref={composer} label="Message" name="message" className="min-w-0 flex-1" value={message} error={error ?? undefined} onChange={(event) => { setMessage(event.target.value); setError(null); }} />
-            <Button type="submit">Send</Button>
-          </div>
-        </form>
+        <Composer
+          ref={composer}
+          label="Message"
+          name="message"
+          value={message}
+          aria-invalid={error !== null || undefined}
+          description={error ? <span role="status">{error}</span> : "Example: ask to turn task alerts on or off."}
+          onValueChange={(text) => { setMessage(text); setError(null); }}
+          onSend={send}
+        />
       </div>
       {open && (
         <section ref={pane} aria-label="Agent settings" className="overflow-hidden rounded-ouro-xl border border-border bg-background">
