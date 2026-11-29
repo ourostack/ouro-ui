@@ -22,8 +22,12 @@ export interface AgentChangeOwnProps {
    * @claim "The agent's change, or null when there is none." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > does no layout reads or observation while change is null, and renders the current value)
    */
   change: AgentChangeReceipt | null;
-  /** Clears the receipt without undoing the setting, on Dismiss or if that setting changes again. */
-  onDismiss: () => void;
+  /**
+   * Clears the receipt without undoing the setting. The reason is `"dismiss"` when the person
+   * presses Dismiss, or `"changed"` when the setting changes again. An app can close a pane
+   * opened for review on Dismiss while leaving it open after a person's edit.
+   */
+  onDismiss: (reason: "dismiss" | "changed") => void;
   /** The pane holding the settings and their `AgentChangeTarget`s. */
   children: ReactNode;
   /** Calls the app's undo action; omitted when the change cannot be undone. */
@@ -51,7 +55,7 @@ export type AgentChangeProps = Omit<HTMLAttributes<HTMLDivElement>, keyof AgentC
 interface ReceiptLineProps {
   change: AgentChangeReceipt;
   token: symbol;
-  onDismiss: () => void;
+  onDismiss: AgentChangeOwnProps["onDismiss"];
   onUndo: (() => void) | undefined;
   dismissLabel: string;
   undoLabel: string;
@@ -151,7 +155,7 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
       </span>
       <span className="flex flex-wrap items-center gap-x-3">
         {onUndo && <Button variant="plain" size="inline" data-ouro-control="agent-change" data-ouro-part="undo" onClick={onUndo}>{undoLabel}</Button>}
-        <Button variant="plain" size="inline" data-ouro-control="agent-change" data-ouro-part="dismiss" onClick={onDismiss}>{dismissLabel}</Button>
+        <Button variant="plain" size="inline" data-ouro-control="agent-change" data-ouro-part="dismiss" onClick={() => onDismiss("dismiss")}>{dismissLabel}</Button>
       </span>
     </div>
   );
@@ -222,7 +226,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   const invalidate = useCallback((current: symbol) => {
     if (invalidated.current === current) return;
     invalidated.current = current;
-    onDismiss();
+    onDismiss("changed");
   }, [onDismiss]);
   const queue = useRef<ScrollQueue | null>(null);
   const paddingLease = useRef<symbol | null>(null);

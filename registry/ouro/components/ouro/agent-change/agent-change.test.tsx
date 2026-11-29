@@ -193,6 +193,13 @@ afterEach(async () => {
 });
 
 describe("AgentChange", () => {
+  it("tells the app when the person dismisses the receipt", async () => {
+    const dismiss = vi.fn();
+    await render(<Pane change={receipt} onDismiss={dismiss} />);
+    await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+    expect(dismiss).toHaveBeenCalledWith("dismiss");
+  });
+
   it.each(["Dismiss", "Undo"])("hands focus to the changed setting rather than an earlier unrelated setting after %s", async (action) => {
     function Settings() {
       const [change, setChange] = useState<AgentChangeReceipt | null>(receipt);
@@ -3995,6 +4002,7 @@ describe("AgentChange", () => {
     await view.rerender(<Pane change={replacement} onDismiss={second} />);
     await view.rerender(<Pane change={replacement} after={false} onDismiss={second} />);
     await expect.poll(() => second).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledWith("changed");
     expect(first).not.toHaveBeenCalled();
   });
 

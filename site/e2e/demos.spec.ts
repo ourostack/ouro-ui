@@ -53,9 +53,18 @@ for (const [width, height, touch] of [[390, 500, true], [390, 844, true], [1280,
         const receiptAction = demo.getByRole("button", { name: action });
         if (touch) await receiptAction.tap();
         else await receiptAction.click();
-        if (action === "Dismiss") await expect(setting).toBeChecked();
-        else await expect(setting).not.toBeChecked();
-        await expect.poll(clippedRows).toEqual([]);
+        if (action === "Dismiss") {
+          await expect(scroller).toHaveCount(0);
+          await expect(message).toBeFocused();
+          await expect(demo.getByText("Task alerts are on.")).toBeVisible();
+          await message.fill("Turn task alerts on");
+          await message.press("Enter");
+          await expect(demo.getByText("Task alerts are already on.")).toBeVisible();
+        } else {
+          await expect(setting).not.toBeChecked();
+          await expect(demo.getByText("Undid: task alerts are off.")).toBeVisible();
+          await expect.poll(clippedRows).toEqual([]);
+        }
       });
     }
 
@@ -103,8 +112,8 @@ for (const [width, height, touch] of [[390, 500, true], [390, 844, true], [1280,
         });
         await expect.poll(visibleRows).toEqual({ clipped: [], targetVisible: true });
         await page.keyboard.press("Enter");
-        await expect(setting).toBeFocused();
-        await expect.poll(visibleRows).toEqual({ clipped: [], targetVisible: true });
+        await expect(scroller).toHaveCount(0);
+        await expect(message).toBeFocused();
       });
     });
   });
