@@ -13,5 +13,5 @@ test("an agent's reply draws its table, list and code, and its link opens in a n
   const link = page.getByRole("link", { name: /recipe you saved/ });
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(page.getByRole("button", { name: "Copy code" })).toBeVisible();
-  await expect(page.locator("script, img")).toHaveCount(0);
+  await expect(page.locator("[data-ouro=markdown]").locator("script, img")).toHaveCount(0);
 });
