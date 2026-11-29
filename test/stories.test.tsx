@@ -583,6 +583,50 @@ it("does not focus every control again when reaching a quiet row scrolls the pag
   expect(focusedWhileHovered).not.toContain(true);
 }, storyScanTimeout);
 
+it("does not treat scroll-driven paint as a row's hover reveal", async () => {
+  const focusedWhileHovered: boolean[] = [];
+  function Row() {
+    const [scrolled, setScrolled] = useState(false);
+    return (
+      <div style={{ height: 80, overflow: "auto" }} onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}>
+        <div style={{ height: 600, background: scrolled ? "gray" : "transparent" }} />
+        <div id="painted-scrolled-row" style={{ height: 40 }}>
+          <button onFocus={() => focusedWhileHovered.push(document.querySelector("#painted-scrolled-row:hover") !== null)}>Action</button>
+        </div>
+      </div>
+    );
+  }
+  await checkStory(Row);
+  expect(focusedWhileHovered).toContain(false);
+  expect(focusedWhileHovered).not.toContain(true);
+}, storyScanTimeout);
+
+it("checks a focus ring against paint revealed by a row after scrolling to it", async () => {
+  const found = await checkStory(() => (
+    <>
+      <style>{`
+        #scrolled-reveal { display: none }
+        #scrolled-reveal-row:hover #scrolled-reveal { display: block }
+        #scrolled-reveal-control:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px }
+      `}</style>
+      <div style={{ height: 80, overflow: "auto" }}>
+        <div style={{ height: 600 }} />
+        <div id="scrolled-reveal-row" style={{ position: "relative", width: 160, height: 60 }}>
+          <button id="scrolled-reveal-control" style={{ position: "absolute", left: 50, top: 10, width: 80, height: 40 }}>Action</button>
+          <span id="scrolled-reveal" style={{ position: "absolute", left: 47, top: 15, width: 4, height: 20, background: "gray" }} />
+        </div>
+      </div>
+    </>
+  ));
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      rule: "clearance",
+      state: expect.stringMatching(/^focus of button#scrolled-reveal-control.*while hover of div#scrolled-reveal-row/),
+      detail: expect.stringMatching(/focus ring/),
+    }),
+  ]));
+}, storyScanTimeout);
+
 it("checks a visually hidden control when focus reveals it", async () => {
   const found = await checkStory(() => (
     <>
