@@ -415,6 +415,18 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     const bLevel = second[shared]?.level ?? 0;
     return aLevel < bLevel;
   };
+  const behindPositioned = (a: Element, b: Element) => {
+    let common: Element | null = a;
+    while (common && !common.contains(b)) common = common.parentElement;
+    if (!common) return false;
+    const positioned = (el: Element) => {
+      for (let node: Element | null = el; node && node !== common; node = node.parentElement) {
+        if (getComputedStyle(node).position !== "static") return true;
+      }
+      return stackOf(el).some(({ element }) => element !== common && common!.contains(element));
+    };
+    return !positioned(a) && positioned(b);
+  };
   const inFront = (a: Element, b: Element) => behind(b, a) ||
     (!behind(a, b) && Boolean(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING));
   const steppedEvents = (a: Item, b: Item) => {
@@ -507,6 +519,11 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       const box = node.getBoundingClientRect();
       return backing(node, translucent) && box.left <= left + slack && box.right >= right - slack && box.top <= top + slack && box.bottom >= bottom - slack;
     });
+  };
+  const markedPicture = (foreground: Item, picture: Item) => {
+    const scope = foreground.el.closest('[data-ouro-allow~="overlap"][data-ouro-allow-why]');
+    return Boolean(scope && reasonOf(scope, "data-ouro-allow-why") && scope.contains(picture.el) &&
+      !inFront(picture.el, foreground.el) && backed(foreground, picture, true));
   };
   const decorativePicture = (item: Item) => item.kind === "surface" && Boolean(item.el.closest('[aria-hidden="true"]')) &&
     !item.el.textContent?.trim() && !item.el.querySelector("a[href], button, input, select, textarea, [tabindex]");
@@ -627,7 +644,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             (b.kind === "surface" && a.kind !== "surface" && behind(b.el, a.el))) continue;
           if ((a.kind === "image" && insideSvgHole(a, b.rect, minimum)) ||
             (b.kind === "image" && insideSvgHole(b, a.rect, minimum))) continue;
-          if ((a.kind === "image" && backed(b, a)) || (b.kind === "image" && backed(a, b))) continue;
+          if ((a.kind === "image" && (backed(b, a) || markedPicture(b, a))) ||
+            (b.kind === "image" && (backed(a, b) || markedPicture(a, b)))) continue;
           if ((decorativePicture(a) && !inFront(a.el, b.el) && backed(b, a, true)) ||
             (decorativePicture(b) && !inFront(b.el, a.el) && backed(a, b, true))) continue;
           if (a.kind === "image" && b.kind === "image") {
@@ -679,7 +697,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
               if (!crossing) continue;
               if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) ||
                 separateCovers(item, { kind: "surface", el: owner, block: owner, section: sectionOf(owner), rect: ownerBox, raw: ownerBox, cover: ownerCover })) continue;
-              if (behind(item.el, owner) || floatingOverScroll(item.el, owner, true) || floatingOverScroll(owner, item.el, true)) continue;
+              if (behind(item.el, owner) || behindPositioned(item.el, owner) || floatingOverScroll(item.el, owner, true) || floatingOverScroll(owner, item.el, true)) continue;
               if (owner.parentElement === active.parentElement && active.contains(item.el) &&
                 (active.compareDocumentPosition(owner) & Node.DOCUMENT_POSITION_FOLLOWING) && !behind(owner, item.el)) continue;
               if (item.kind === "image" && insideSvgHole(item, outer, 0)) continue;

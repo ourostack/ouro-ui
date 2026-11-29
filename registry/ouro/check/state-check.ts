@@ -184,8 +184,16 @@ interface FastState {
   hover?: { state: FastState; sheets: string; revealed: boolean } | undefined;
 }
 
+interface SelectorCache {
+  sheets: string;
+  mentionsModality: boolean;
+  selectors: { query: string; possible: string | null }[];
+  media: string[];
+  usable: boolean;
+}
+
 function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
-  const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline };
+  const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckSelectorCache?: SelectorCache };
   if (typeof request !== "boolean" && request.finish) {
     const el = document.querySelector(`[data-ouro-check-ref~="${request.finish}"]`);
     const animations = new Set([...(el?.getAnimations({ subtree: true }) ?? []), ...document.getAnimations().filter((animation) => !saved.__ouroCheckAnimations?.has(animation))]);
@@ -233,14 +241,16 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
   const quickState = (baseline?: FastState): FastState | undefined => {
     if (document.compatMode !== "CSS1Compat" || document.getAnimations().length || document.querySelector("animate, animateMotion, animateTransform, set")) return undefined;
     const watched = saved.__ouroCheckThemeAttributes;
-    const css = baseline ? "" : sheets.map((sheet) => sheet[3]).join("\n").replace(
+    const cached = !baseline && saved.__ouroCheckSelectorCache?.sheets === stylesheetLook ? saved.__ouroCheckSelectorCache : undefined;
+    const css = baseline || cached ? "" : sheets.map((sheet) => sheet[3]).join("\n").replace(
       /\\(?:([0-9a-f]{1,6})(?:\r\n|[\t\n\f\r ])?|([^\n\r\f]))/gi,
       (_escape, hex: string | undefined, char: string | undefined) => hex
         ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff))
         : char ?? "",
     );
+    const mentionsModality = cached?.mentionsModality ?? /data-ouro-modality/i.test(css);
     const ignoreModality = baseline?.ignoreModality ??
-      (!watched?.has("*") && !watched?.has("data-ouro-modality") && !/data-ouro-modality/i.test(css));
+      (!watched?.has("*") && !watched?.has("data-ouro-modality") && !mentionsModality);
     const boxes = new Map<Element, DOMRect>();
     const nodes = [document.documentElement, document.body, ...document.body.querySelectorAll("*")].map((element) => quickNode(element, boxes, ignoreModality));
     const media: { query: string; matches: boolean }[] = [];
@@ -249,6 +259,12 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
     if (baseline) {
       queries.push(...baseline.selectors.map(({ query }) => query));
       media.push(...baseline.media.map(({ query }) => ({ query, matches: matchMedia(query).matches })));
+    } else if (cached) {
+      if (!cached.usable) return undefined;
+      queries.push(...cached.selectors.map(({ query }) => query));
+      const possible = new Map(cached.selectors.map(({ query, possible }) => [query, possible]));
+      withoutState = (selector) => possible.get(selector) ?? null;
+      media.push(...cached.media.map((query) => ({ query, matches: matchMedia(query).matches })));
     } else {
       const structural = new Set(["is", "where", "not", "has", "root", "scope", "empty", "first-child", "last-child", "only-child", "nth-child", "nth-last-child", "first-of-type", "last-of-type", "only-of-type", "nth-of-type", "nth-last-of-type", "lang", "dir", "before", "after", "first-line", "first-letter"]);
       const stateful = (selector: string) => {
@@ -338,13 +354,26 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
       };
       for (const sheet of new Set([...document.styleSheets, ...document.adoptedStyleSheets])) {
         try {
-          if (!visit(sheet.cssRules)) return undefined;
+          if (!visit(sheet.cssRules)) {
+            saved.__ouroCheckSelectorCache = { sheets: stylesheetLook, mentionsModality, selectors: [], media: [], usable: false };
+            return undefined;
+          }
         } catch (error) {
-          if (error instanceof DOMException && error.name === "SecurityError") return undefined;
+          if (error instanceof DOMException && error.name === "SecurityError") {
+            saved.__ouroCheckSelectorCache = { sheets: stylesheetLook, mentionsModality, selectors: [], media: [], usable: false };
+            return undefined;
+          }
           throw error;
         }
       }
       queries.push(":is(a, area, button, input, select, option, optgroup, textarea, summary, progress, meter):hover");
+      saved.__ouroCheckSelectorCache = {
+        sheets: stylesheetLook,
+        mentionsModality,
+        selectors: [...new Set(queries)].map((query) => ({ query, possible: withoutState!(query) })),
+        media: [...new Set(media.map(({ query }) => query))],
+        usable: true,
+      };
     }
     const selectors: FastState["selectors"] = [];
     for (const query of new Set(queries)) {
@@ -677,17 +706,50 @@ function statePoint(ref: string): { x: number; y: number } | null {
   const targets = (window as unknown as { __ouroCheckTargets?: WeakMap<Element, string> }).__ouroCheckTargets;
   el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   const box = el.getBoundingClientRect();
+  const at = (x: number, y: number) => {
+    const hit = document.elementFromPoint(x, y);
+    if (!el.contains(hit)) return { hit, reachable: false };
+    for (let node = hit; node && node !== el; node = node.parentElement) {
+      if (targets?.has(node)) return { hit, reachable: false };
+    }
+    return { hit, reachable: true };
+  };
   for (const [x, y] of [[0.5, 0.5], [0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9]]) {
     const px = box.left + box.width * x!;
     const py = box.top + box.height * y!;
     if (px < 0 || py < 0 || px >= innerWidth || py >= innerHeight) continue;
-    const hit = document.elementFromPoint(px, py);
-    if (!el.contains(hit)) continue;
-    let nested = false;
-    for (let node = hit; node && node !== el; node = node.parentElement) {
-      if (targets?.has(node)) { nested = true; break; }
+    if (at(px, py).reachable) return { x: px, y: py };
+  }
+  // The usual points can all land on nested controls while another part of the row is reachable.
+  const areas = [{ left: Math.max(0, box.left), top: Math.max(0, box.top), right: Math.min(innerWidth, box.right), bottom: Math.min(innerHeight, box.bottom) }];
+  while (areas.length) {
+    const area = areas.pop()!;
+    if (area.right - area.left < 1 || area.bottom - area.top < 1) continue;
+    const x = (area.left + area.right) / 2;
+    const y = (area.top + area.bottom) / 2;
+    const { hit, reachable } = at(x, y);
+    if (reachable) return { x, y };
+    if (!hit) continue;
+    for (const [px, py] of [
+      [area.left + 0.5, area.top + 0.5],
+      [area.right - 0.5, area.top + 0.5],
+      [area.left + 0.5, area.bottom - 0.5],
+      [area.right - 0.5, area.bottom - 0.5],
+    ]) {
+      if (at(px!, py!).reachable) return { x: px!, y: py! };
     }
-    if (!nested) return { x: px, y: py };
+    const blocker = hit.getBoundingClientRect();
+    const left = Math.max(area.left, blocker.left);
+    const right = Math.min(area.right, blocker.right);
+    const top = Math.max(area.top, blocker.top);
+    const bottom = Math.min(area.bottom, blocker.bottom);
+    if (right <= left || bottom <= top) continue;
+    areas.push(
+      { left: area.left, right: left, top: area.top, bottom: area.bottom },
+      { left: right, right: area.right, top: area.top, bottom: area.bottom },
+      { left, right, top: area.top, bottom: top },
+      { left, right, top: bottom, bottom: area.bottom },
+    );
   }
   return null;
 }

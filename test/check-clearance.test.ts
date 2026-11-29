@@ -1242,6 +1242,23 @@ describe("Ouro check clearance", () => {
     expect(await changesOnHover(target.ref, true)).toMatchObject({ layout: true, stylesheets: true });
   });
 
+  it("uses newly inserted hover selectors after an earlier state snapshot", async () => {
+    const page = render('<style>#cache-paint { width:20px;height:20px }</style><div id="cache-style-row" style="width:160px;height:40px">Row</div><div id="cache-paint">Paint</div>');
+    const target = markStateTargets().find(({ element }) => element.includes("#cache-style-row"))!;
+    expect((await changesOnHover(target.ref, true)).paint).toBe(false);
+    const sheet = page.querySelector<HTMLStyleElement>("style")!.sheet!;
+    sheet.insertRule("#cache-style-row:hover + #cache-paint { color:red }", sheet.cssRules.length);
+    expect((await changesOnHover(target.ref, true)).paint).toBe(true);
+  });
+
+  it("reconsiders a cached hover selector when a matching element is mounted", async () => {
+    const page = render('<style>#cache-mount:hover .cache-new { color:red }</style><div id="cache-mount" style="width:160px;height:40px">Row</div>');
+    const target = markStateTargets().find(({ element }) => element.includes("#cache-mount"))!;
+    expect((await changesOnHover(target.ref, true)).paint).toBe(false);
+    page.querySelector("#cache-mount")!.insertAdjacentHTML("beforeend", '<span class="cache-new">New</span>');
+    expect((await changesOnHover(target.ref, true)).paint).toBe(true);
+  });
+
   it("notices a hover that changes which selector in a list wins", async () => {
     render(`
       <style>#specific-row:hover, .specific-row { background:red } .specific-row { background:blue }</style>

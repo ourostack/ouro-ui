@@ -78,10 +78,16 @@ describe("Tabs", () => {
       const line = r.indicator!.getBoundingClientRect();
       const gap = orientation === "horizontal" ? line.top - box.bottom - ring : line.left - box.right - ring;
       expect(gap).toBeGreaterThanOrEqual(spacing / 2 - 0.1);
+      const face = tab.querySelector('[data-slot="tabs-face"]')!.getBoundingClientRect();
+      const inset = -parseFloat(style.outlineOffset);
+      expect(face.top - box.top - inset).toBeGreaterThanOrEqual(spacing / 2 - 0.1);
+      expect(box.bottom - face.bottom - inset).toBeGreaterThanOrEqual(spacing / 2 - 0.1);
+      expect(face.left - box.left - inset).toBeGreaterThanOrEqual(spacing / 2 - 0.1);
+      expect(box.right - face.right - inset).toBeGreaterThanOrEqual(spacing / 2 - 0.1);
     }
   });
 
-  it("keeps its fixed sizes at a compact --spacing: a 2px underline, and a fine pointer's tab at least 20px tall", async () => {
+  it("keeps a 2px underline and room for the focus outline at a compact --spacing", async () => {
     await page.viewport(1280, 800);
     const { host, tabs } = await render(<Tabs label="Recipe" items={items} />);
     const underline = () => {
@@ -94,7 +100,7 @@ describe("Tabs", () => {
     expect(tabHeight()).toBeCloseTo(36);
     host.style.setProperty("--spacing", "0.05rem");
     expect(underline()).toEqual([expect.closeTo(1), expect.closeTo(2)]);
-    expect(tabHeight()).toBeCloseTo(20);
+    expect(tabHeight()).toBeGreaterThanOrEqual(28);
   });
 
   it("draws each tab's edge under forced colours, where its fill and the underline drop away", async () => {
