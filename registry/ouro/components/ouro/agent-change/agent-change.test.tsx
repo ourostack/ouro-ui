@@ -192,6 +192,62 @@ afterEach(async () => {
 });
 
 describe("AgentChange", () => {
+  it.each(["Dismiss", "Undo"])("hands focus to the changed setting rather than an earlier unrelated setting after %s", async (action) => {
+    function Settings() {
+      const [change, setChange] = useState<AgentChangeReceipt | null>(receipt);
+      return (
+        <AgentChange change={change} onDismiss={() => setChange(null)} onUndo={() => setChange(null)}>
+          <Switch label="Suggestions" defaultChecked />
+          <AgentChangeTarget name="agent-chat" before={false} after={true}>
+            {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={() => {}} />}
+          </AgentChangeTarget>
+        </AgentChange>
+      );
+    }
+
+    await render(<Settings />);
+    await act(() => observers[0]!.reveal());
+    await expect.element(page.getByRole("switch", { name: "Agent chat" })).toBeChecked();
+    await userEvent.click(page.getByRole("button", { name: action }));
+    await expect.element(page.getByRole("switch", { name: "Agent chat" })).toHaveFocus();
+  });
+
+  it("does not move focus from elsewhere when Dismiss is invoked programmatically", async () => {
+    function Settings() {
+      const [change, setChange] = useState<AgentChangeReceipt | null>(receipt);
+      return <Pane change={change} onDismiss={() => setChange(null)} />;
+    }
+
+    const view = await render(<Settings />);
+    const elsewhere = document.createElement("button");
+    elsewhere.type = "button";
+    document.body.append(elsewhere);
+    hosts.push(elsewhere);
+    elsewhere.focus();
+    await act(() => view.host.querySelector<HTMLButtonElement>('[data-ouro-part="dismiss"]')!.click());
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("uses the ordinary focus handoff when the changed setting is hidden", async () => {
+    function Settings() {
+      const [change, setChange] = useState<AgentChangeReceipt | null>(receipt);
+      return (
+        <AgentChange change={change} onDismiss={() => setChange(null)}>
+          <Switch label="Suggestions" defaultChecked />
+          <div style={{ display: "none" }}>
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={() => {}} />}
+            </AgentChangeTarget>
+          </div>
+        </AgentChange>
+      );
+    }
+
+    await render(<Settings />);
+    await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+    await expect.element(page.getByRole("switch", { name: "Suggestions" })).toHaveFocus();
+  });
+
   it("does no layout reads or observation while change is null, and renders the current value", async () => {
     Reflect.deleteProperty(window, Symbol.for("ouro-ui.theme-checked"));
     const reads = watchLayoutReads();
