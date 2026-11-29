@@ -10,11 +10,11 @@ import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 const roots: Root[] = [];
 const hosts: HTMLElement[] = [];
 
-function list(prefix: string, onMount?: (id: number) => void, height = 400, timed = false, actionsRef?: Ref<MessageListActions>) {
+function list(prefix: string, onMount?: (id: number) => void, height = 400, timed = false, actionsRef?: Ref<MessageListActions>, streaming?: number) {
   return (
     <MessageList label="Conversation" conversation={prefix} actionsRef={actionsRef} estimatedItemHeight={40} style={{ height, width: 360 }}>
       {Array.from({ length: 300 }, (_, id) => (
-        <Message key={`${prefix}${id}`} id={`${prefix}${id}`} ref={(node) => { if (node) onMount?.(id); }} role="assistant" name="Ouro" dateTime={timed ? new Date(Date.UTC(2026, 0, 1, id)).toISOString() : undefined} style={{ height: 40, boxSizing: "border-box" }}>
+        <Message key={`${prefix}${id}`} id={`${prefix}${id}`} ref={(node) => { if (node) onMount?.(id); }} role="assistant" name="Ouro" dateTime={timed ? new Date(Date.UTC(2026, 0, 1, id)).toISOString() : undefined} streaming={id === streaming || undefined} style={{ height: 40, boxSizing: "border-box" }}>
           {`Message ${id}`}
         </Message>
       ))}
@@ -28,13 +28,13 @@ afterEach(async () => {
   for (const host of hosts.splice(0)) host.remove();
 });
 
-async function open(onMount?: (id: number) => void, height = 400, timed = false, actionsRef?: Ref<MessageListActions>) {
+async function open(onMount?: (id: number) => void, height = 400, timed = false, actionsRef?: Ref<MessageListActions>, streaming?: number) {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
-  await act(async () => root.render(list("m", onMount, height, timed, actionsRef)));
+  await act(async () => root.render(list("m", onMount, height, timed, actionsRef, streaming)));
   const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
   let last = "";
   await expect.poll(async () => {
@@ -334,6 +334,47 @@ it("keeps the overscan when a jump lands on the newest row kept drawn", async ()
   flushSync(() => jump(scroller, scroller.scrollHeight));
   expect(newest.isConnected).toBe(true);
   expect(outsideView(scroller).length).toBeGreaterThan(0);
+  frames.release();
+});
+
+it.each(["above", "below", "inside"] as const)("checks a separately kept row %s the view before widening a far jump", async (position) => {
+  const scroller = await open(undefined, 400, false, undefined, 150);
+  const retained = scroller.querySelector<HTMLElement>("#m150")!;
+  const content = scroller.querySelector<HTMLElement>("[data-ouro-message-list-content]")!;
+  const gap = parseFloat(getComputedStyle(content).rowGap);
+  const top = scroller.getBoundingClientRect().top;
+  const bottom = top + scroller.clientHeight;
+  const box = retained.getBoundingClientRect();
+  const delta = position === "below" ? box.top - gap - bottom : box.bottom - top - (position === "inside" ? 2 : 0);
+  const frames = holdFrames();
+  flushSync(() => jump(scroller, scroller.scrollTop + delta));
+  const after = retained.getBoundingClientRect();
+  if (position === "below") expect(after.top - gap - bottom).toBeCloseTo(0, 0);
+  else expect(after.bottom - top).toBeCloseTo(position === "inside" ? 2 : 0, 0);
+  const beyond = () =>
+    [...scroller.querySelectorAll<HTMLElement>("[data-ouro=message]")]
+      .filter((message) => message.id !== "m150" && message.id !== "m299")
+      .filter((message) => {
+        const row = message.getBoundingClientRect();
+        return row.bottom < top - gap || row.top > bottom + gap;
+      });
+  if (position === "inside") {
+    expect(beyond().length).toBeGreaterThan(0);
+  } else {
+    expect(beyond()).toHaveLength(0);
+    flushSync(() => frames.step());
+    await expect.poll(() => beyond().length).toBeGreaterThan(0);
+  }
+  frames.release();
+});
+
+it("keeps the overscan when a jump reaches the first row kept drawn", async () => {
+  const scroller = await open(undefined, 400, false, undefined, 0);
+  const frames = holdFrames();
+  flushSync(() => jump(scroller, 0));
+  expect(scroller.querySelector("#m0")).not.toBeNull();
+  const bottom = scroller.getBoundingClientRect().top + scroller.clientHeight;
+  expect(outsideView(scroller).some((message) => message.getBoundingClientRect().top > bottom + 100)).toBe(true);
   frames.release();
 });
 
