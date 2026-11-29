@@ -69,6 +69,20 @@ it("finds mismatched nested corners in the browser", () => {
   expect(findCornerIssues().map((issue) => issue.element)).toContain("div#inner in div#outer");
 });
 
+it("distinguishes an independent round action from a geometrically nested surface", () => {
+  const root = render(`<div style="position:relative;width:160px;height:120px">
+    <div id="outer" style="position:absolute;inset:0;background:#345;border-radius:24px;corner-shape:squircle"></div>
+    <button id="action" style="position:absolute;right:2px;top:2px;width:28px;height:28px;padding:0;border:0;border-radius:50%;corner-shape:round;background:#789"></button>
+  </div>`);
+  expect(findCornerIssues().map((issue) => issue.element)).not.toContain("button#action in div#outer");
+  root.querySelector("#action")!.remove();
+  root.firstElementChild!.insertAdjacentHTML("beforeend", '<div id="panel" style="position:absolute;inset:4px;background:#789;border-radius:6px;corner-shape:squircle"></div>');
+  expect(findCornerIssues().map((issue) => issue.element)).toContain("div#panel in div#outer");
+  root.querySelector("#panel")!.remove();
+  root.querySelector("#outer")!.innerHTML = '<button id="nested" style="position:absolute;right:2px;top:2px;width:28px;height:28px;padding:0;border:0;border-radius:50%;corner-shape:round;background:#789"></button>';
+  expect(findCornerIssues().map((issue) => issue.element)).toContain("button#nested in div#outer");
+});
+
 it("replaces the legacy corner finding without removing other frame checks", () => {
   render('<div id="outer" style="width:160px;height:120px;padding:4px;box-sizing:border-box;background:#345;border-radius:24px;corner-shape:squircle"><div id="inner" style="width:100%;height:100%;box-sizing:border-box;border:1px solid #789;border-radius:6px;corner-shape:squircle"></div></div><div style="border:1px solid #888;padding:4px"><div id="frame" style="border:1px solid #888;height:40px"></div></div>');
   const legacy = findDesignIssues().filter((issue) => issue.rule === "nested-frame");
