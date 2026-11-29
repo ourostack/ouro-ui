@@ -112,6 +112,17 @@ function expectBand(pane: HTMLElement, kept: readonly string[]) {
 }
 
 describe("ConversationList windowing", () => {
+  it.each(["comfortable", "compact"] as const)("keeps the themed gap between scrolled windowed %s rows", async (density) => {
+    const view = await render(<ConversationList label="Conversations" items={many(200)} density={density} onSelect={() => {}} />);
+    view.pane.style.setProperty("--ouro-gap-min", "12px");
+    await frames();
+    await scrollPane(view.pane, 3000);
+    await expect.poll(() => {
+      const rows = visibleRows(view.pane);
+      return rows.length < 2 ? null : rows[1]!.top - rows[0]!.bottom;
+    }).toBeCloseTo(12, 1);
+  });
+
   it("forces no layout while a windowed list mounts, and then sets its window from the observer's first callback", async () => {
     const warm = document.createElement("div");
     document.body.append(warm);

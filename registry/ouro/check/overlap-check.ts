@@ -572,6 +572,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     return Number(alpha) >= 0.9 || (Number(alpha) >= 0.6 && (translucent || /blur\(/.test(style.backdropFilter)));
   };
   const backed = (text: Item, picture: Item, translucent = false) => {
+    if (text.kind === "surface" && !text.el.textContent?.trim() && !text.el.querySelector("img, svg, input, button")) return false;
     for (let node: Element | null = text.el; node && !node.contains(picture.el); node = node.parentElement) if (backing(node, translucent)) return true;
     // Where the two meet on the screen; a layer counts only where it covers all of that.
     const left = Math.max(text.rect.left, picture.rect.left, 0);

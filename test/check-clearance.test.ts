@@ -203,6 +203,26 @@ i</span>
     ]));
   });
 
+  it("allows a decorative form icon only inside the control's reserved padding", () => {
+    const page = render(`
+      <div style="position:relative;width:160px">
+        <select id="adorned-select" aria-label="Choice" style="box-sizing:border-box;width:160px;height:40px;padding-right:36px;background:rgba(40,40,40,.3)">
+          <option>A choice</option>
+        </select>
+        <svg id="select-icon" aria-hidden="true" style="position:absolute;right:8px;top:12px;pointer-events:none" width="16" height="16">
+          <rect width="16" height="16"></rect>
+        </svg>
+      </div>`);
+    const pair = ({ element }: { element: string }) => /adorned-select/.test(element) && /select-icon/.test(element);
+    expect(clearance().filter(pair)).toEqual([]);
+    const icon = page.querySelector<SVGElement>("#select-icon")!;
+    icon.style.right = "auto";
+    icon.style.left = "40px";
+    expect(clearance().filter(pair)).not.toEqual([]);
+    page.querySelector<HTMLSelectElement>("#adorned-select")!.style.background = "#ddd";
+    expect(clearance().filter(pair)).not.toEqual([]);
+  });
+
   it("keeps a floating scroll control separate from the content under it, including its focus ring", () => {
     const page = render(`
       <div style="position:relative;width:180px;height:80px">
