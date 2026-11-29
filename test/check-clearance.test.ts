@@ -2502,6 +2502,27 @@ i</span>
   });
 
   it.each([
+    ["a shadow", "#stack-focus:focus-visible { box-shadow:0 0 0 3px red }"],
+    ["a pseudo-element outline", '#stack-focus::before { content:"";position:absolute;inset:0 } #stack-focus:focus-visible::before { outline:3px solid red }'],
+  ])("keeps a full check when focus changes both stacking and %s", (_name, extra) => {
+    render(`<style>#stack-focus:focus-visible { z-index:1;outline:2px solid blue } ${extra}</style>
+      <button id="stack-focus" style="position:relative;width:80px;height:40px">Focus</button>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#stack-focus"))!;
+    rememberState();
+    try {
+      findThemeIssues({ focusRef: target.ref, captureFocus: true });
+      stateChanges(true);
+      expect(focusState(target.ref)).toBe(true);
+      const changed = stateChanges(false);
+      expect(changed.paint).toBe(true);
+      expect(changed.ring).toBe(true);
+      expect(changed.focusStackChangeOnly ?? false).toBe(false);
+    } finally {
+      restoreState();
+    }
+  });
+
+  it.each([
     ["transforms", "text-transform:uppercase"],
     ["aligns", "text-align:right"],
   ])("notices a hover that %s text ink inside an unchanged box", async (_name, declaration) => {

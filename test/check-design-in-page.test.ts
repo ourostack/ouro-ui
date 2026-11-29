@@ -2078,13 +2078,13 @@ describe("findDesignIssues: doubled-line", () => {
     render(`<div style="border-bottom:1px solid #bbb;width:300px;height:20px"></div>
       <div style="border-top:1px solid #bbb;width:300px;height:20px"></div>
       <section><div style="height:60px;background:#357"></div><h2 style="margin:2px 0 0;font-size:24px">Heading</h2></section>
-      <div id="cover" style="position:fixed;top:0;left:0;width:320px;height:60px;background:#fff;z-index:5"></div>`);
+      <div id="cover" style="position:absolute;top:0;left:0;width:320px;height:60px;background:#fff;z-index:5"></div>`);
     const baseline = findDesignIssues({ legacyCorners: false });
     expect(baseline.some(({ rule }) => rule === "cramped-heading")).toBe(true);
     expect(baseline.some(({ rule }) => rule === "doubled-line")).toBe(false);
     host.querySelector<HTMLElement>("#cover")!.style.zIndex = "-1";
     const full = findDesignIssues({ legacyCorners: false });
-    const stacking = findDesignIssues({ legacyCorners: false, ...{ stackingOnly: true } });
+    const stacking = findDesignIssues({ legacyCorners: false, stackingOnly: true });
     const signature = ({ rule, element, detail }: { rule: string; element: string; detail: string }) =>
       JSON.stringify([rule, element, detail]);
     const rest = new Set(baseline.map(signature));

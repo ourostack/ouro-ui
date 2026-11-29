@@ -96,6 +96,8 @@ interface DesignOptions {
   squirclePx?: number;
   /** Keep the original nested-frame corner finding; the runner uses corners-nest instead. */
   legacyCorners?: boolean;
+  /** Recheck rules whose results can change when paint order alone changes. */
+  stackingOnly?: boolean;
 }
 
 interface CornerMedia {
@@ -121,7 +123,7 @@ interface CornerReading {
   corners: string[];
 }
 
-function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin = 240, headingRoom = 0.5, hugPx = 6, maxSizes = 10, maxWeights = 3, maxShadows = 5, readingPx = 24, cornerShape = CSS.supports("corner-shape", "squircle"), squirclePx = 4, lineGapPx = 6, badgeSlackPx = 0.75, textSlackPx = 2.5, fieldSlackPx = 1.5, legacyCorners = true, inkSlackPx = 1 }: DesignOptions = {}): PageIssue[] {
+function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin = 240, headingRoom = 0.5, hugPx = 6, maxSizes = 10, maxWeights = 3, maxShadows = 5, readingPx = 24, cornerShape = CSS.supports("corner-shape", "squircle"), squirclePx = 4, lineGapPx = 6, badgeSlackPx = 0.75, textSlackPx = 2.5, fieldSlackPx = 1.5, legacyCorners = true, inkSlackPx = 1, stackingOnly = false }: DesignOptions = {}): PageIssue[] {
   const issues: PageIssue[] = [];
   const styles = new WeakMap<Element, CSSStyleDeclaration>();
   const getComputedStyle = (el: Element, pseudo?: string | null) => {
@@ -131,11 +133,16 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     return style;
   };
   const counter = window as unknown as { __ouroCheckRef?: number };
+  const marks: { el: Element; id: string }[] = [];
   const ref = (el: Element) => {
     counter.__ouroCheckRef = (counter.__ouroCheckRef ?? 0) + 1;
     const id = `d${counter.__ouroCheckRef}`;
-    el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${id}`.trim());
+    marks.push({ el, id });
     return id;
+  };
+  const finish = () => {
+    for (const { el, id } of marks) el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${id}`.trim());
+    return issues;
   };
   const optedOut = (el: Element, rule: string) => {
     for (let n: Element | null = el; n; n = n.parentElement) {
@@ -153,11 +160,17 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   // The part of a box that is drawn: its rect cut by each ancestor that clips it (overflow other than visible, or paint
   // containment) to that ancestor's padding box, following containing blocks, so an absolutely positioned box escapes
   // ancestors below its positioned one and a fixed box escapes them all. null when nothing of it is drawn.
+  const boxes = new WeakMap<Element, DOMRect>();
+  const rectOf = (el: Element) => {
+    let box = boxes.get(el);
+    if (!box) { box = el.getBoundingClientRect(); boxes.set(el, box); }
+    return box;
+  };
   const drawnBoxes = new WeakMap<Element, DOMRect | null>();
   const drawnRect = (el: Element): DOMRect | null => {
     const saved = drawnBoxes.get(el);
     if (saved !== undefined) return saved;
-    const box = el.getBoundingClientRect();
+    const box = rectOf(el);
     let [left, top, right, bottom] = [box.left, box.top, box.right, box.bottom];
     const own = getComputedStyle(el).position;
     let escaping = own === "absolute";
@@ -168,7 +181,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         // Overflow doesn't apply to inline boxes or display: contents, and body's goes to the viewport when html's is visible.
         const clips = !/^(inline|contents)$/.test(s.display) && !(n === document.body && getComputedStyle(document.documentElement).overflow === "visible");
         if (clips && (!escaping || positioned)) {
-          const c = n.getBoundingClientRect();
+          const c = rectOf(n);
           const [x, y] = [c.left + n.clientLeft, c.top + n.clientTop];
           const paint = /paint|strict|content/.test(s.contain);
           if (paint || s.overflowX !== "visible") [left, right] = [Math.max(left, x), Math.min(right, x + n.clientWidth)];
@@ -190,7 +203,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
       if (el.closest("[hidden], template, .visually-hidden, .sr-only")) return false;
       // A closed details draws only its summary, though its other children keep the boxes they would have.
       if (el.closest("details:not([open]) > :not(summary)")) return false;
-      const r = el.getBoundingClientRect();
+      const r = rectOf(el);
       if (r.width < 2 || r.height < 2) return false;
       for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
         const s = getComputedStyle(n);
@@ -370,7 +383,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
 
   // giant-picture: a picture that leads a content item and outweighs its words. A page's own banner (in a header, or
   // above an h1) is a hero, not an item, and is left alone.
-  for (const pic of visible.filter((el) => el.matches("img, video, canvas, svg, [role=img]") || (getComputedStyle(el).backgroundImage.includes("url(") && !el.textContent!.trim()))) {
+  for (const pic of stackingOnly ? [] : visible.filter((el) => el.matches("img, video, canvas, svg, [role=img]") || (getComputedStyle(el).backgroundImage.includes("url(") && !el.textContent!.trim()))) {
     // A picture out of the flow is a layer drawn under or over its item (a backdrop, a map's lines), not one leading it.
     if (pic.closest("header, [role=banner], button, a[href] > *:only-child") || pic.parentElement?.closest("svg") || /absolute|fixed/.test(getComputedStyle(pic).position) || optedOut(pic, "giant-picture")) continue;
     const p = pic.getBoundingClientRect();
@@ -441,11 +454,11 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         || (box.height >= i.height * share && !region.querySelector("p, article, section")));
     });
   };
-  const blocks = visible.filter((el) => {
+  const blocks = stackingOnly ? [] : visible.filter((el) => {
     const r = drawnRect(el)!;
     return r.width >= 48 && r.height >= 48 && filled(el) && !windowLayer(el) && !decoration(el);
   });
-  for (const heading of headings) {
+  for (const heading of stackingOnly ? [] : headings) {
     if (optedOut(heading, "cramped-heading")) continue;
     const parent = heading.parentElement!;
     const ps = getComputedStyle(parent);
@@ -488,7 +501,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     }
     return popup && positioned;
   };
-  const framed = visible.filter((el) => frameOf(el) !== null);
+  const framed = stackingOnly ? [] : visible.filter((el) => frameOf(el) !== null);
   const reported = new Set<Element>();
   for (const outer of framed) {
     if (optedOut(outer, "nested-frame")) continue;
@@ -567,7 +580,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   const corners = ["borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius"] as const;
   const radiusOf = (style: CSSStyleDeclaration, rect: DOMRect, corner: typeof corners[number]) =>
     Math.min(px(style[corner]), rect.width / 2, rect.height / 2);
-  for (const outer of legacyCorners ? visible : []) {
+  for (const outer of legacyCorners && !stackingOnly ? visible : []) {
     const os = getComputedStyle(outer);
     const o = outer.getBoundingClientRect();
     const radii = corners.map((corner) => radiusOf(os, o, corner));
@@ -644,7 +657,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   };
   // A hairline under 2px is too thin for `visible`, which wants a box a person can see whole, so it is found on its own.
   const thin = all.filter((el) => {
-    const r = el.getBoundingClientRect();
+    const r = rectOf(el);
     return Math.min(r.width, r.height) > 0 && Math.min(r.width, r.height) < 2 && Math.max(r.width, r.height) >= 16 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && drawnRect(el) !== null;
   });
   for (const el of [...visible, ...thin]) {
@@ -1044,6 +1057,8 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     }
   }
 
+  if (stackingOnly) return finish();
+
   // count-badge: a count on a small filled pill laid over something (a bell, an avatar, a tab): clipped by a box around
   // it, off-centre on its numerals as the eye reads them (their ink, not their line box), or set at another offset from
   // its icon than the page's other count badges on icons of that size.
@@ -1357,7 +1372,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     if (radius < squirclePx || radius >= half - 0.5 || s.clipPath !== "none" || optedOut(el, "squircle-missing") || !filled(el)) continue;
     issues.push({ ref: ref(el), rule: "squircle-missing", element: `${describe(el)}${quoted(el)}`, detail: `${Math.round(radius)}px plain circular radius on a ${Math.round(box.width)}x${Math.round(box.height)} surface, in an engine without corner-shape: add squircleCorners() to your build's PostCSS plugins, or clip the surface to a squircle with clip-path` });
   }
-  return issues;
+  return finish();
 }
 
 // baked-corner, first half: the pictures and videos worth reading, with how round their drawn corners are (their own

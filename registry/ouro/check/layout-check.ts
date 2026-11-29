@@ -262,9 +262,10 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
   });
   const rects = new Map(surfaces.map((el) => [el, el.getBoundingClientRect()]));
   const innerBoxes = new WeakMap<Element, { left: number; top: number; right: number; bottom: number }>();
-  const innerBox = (el: Element, box = el.getBoundingClientRect()) => {
+  const innerBox = (el: Element, box?: DOMRect) => {
     const cached = innerBoxes.get(el);
     if (cached) return cached;
+    box ??= el.getBoundingClientRect();
     const style = getComputedStyle(el);
     const left = parseFloat(style.borderLeftWidth);
     const right = parseFloat(style.borderRightWidth);
