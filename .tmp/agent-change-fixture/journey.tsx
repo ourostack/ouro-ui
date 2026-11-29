@@ -34,34 +34,6 @@ export function Journey() {
   const setting = useRef<HTMLDivElement>(null);
   const showFrame = useRef(0);
 
-  useLayoutEffect(() => {
-    if (change === null) return;
-    const target = setting.current!;
-    const viewport = target.closest<HTMLElement>("[data-scroll-viewport]")!;
-    const scroller = viewport.parentElement!;
-    const previous = target.previousElementSibling as HTMLElement | null;
-    const original = scroller.style.maxHeight;
-    const fitRows = () => {
-      scroller.style.maxHeight = original;
-      const available = scroller.clientHeight;
-      const targetHeight = target.getBoundingClientRect().height;
-      const previousHeight = previous?.getBoundingClientRect().height ?? 0;
-      const gap = Number.parseFloat(getComputedStyle(target.parentElement!).rowGap);
-      const withPrevious = targetHeight + previousHeight + gap + 16;
-      scroller.style.maxHeight = `${Math.min(available, withPrevious <= available ? withPrevious : targetHeight + 16)}px`;
-    };
-    fitRows();
-    const observer = new ResizeObserver(fitRows);
-    observer.observe(target);
-    if (previous !== null) observer.observe(previous);
-    window.addEventListener("resize", fitRows);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", fitRows);
-      scroller.style.maxHeight = original;
-    };
-  }, [change]);
-
   // Removing the receipt can clamp a snap between rows; fit the target with its preceding rows.
   const keepRowsWhole = useCallback(() => {
     const target = setting.current;
@@ -74,6 +46,49 @@ export function Journey() {
     const top = scroller.getBoundingClientRect().top + scroller.clientTop;
     scroller.scrollTo({ top: scroller.scrollTop + first.getBoundingClientRect().top - top, behavior: "instant" });
   }, []);
+
+  useLayoutEffect(() => {
+    if (change === null) return;
+    const target = setting.current!;
+    const viewport = target.closest<HTMLElement>("[data-scroll-viewport]")!;
+    const scroller = viewport.parentElement!;
+    const previous = target.previousElementSibling as HTMLElement | null;
+    const original = scroller.style.maxHeight;
+    let frame = 0;
+    let observed = false;
+    const reposition = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(keepRowsWhole);
+    };
+    const fitRows = () => {
+      scroller.style.maxHeight = original;
+      const available = scroller.clientHeight;
+      const targetHeight = target.getBoundingClientRect().height;
+      const previousHeight = previous?.getBoundingClientRect().height ?? 0;
+      const gap = Number.parseFloat(getComputedStyle(target.parentElement!).rowGap);
+      const withPrevious = targetHeight + previousHeight + gap + 16;
+      scroller.style.maxHeight = `${Math.min(available, withPrevious <= available ? withPrevious : targetHeight + 16)}px`;
+    };
+    fitRows();
+    const observer = new ResizeObserver(() => {
+      fitRows();
+      if (observed) reposition();
+      observed = true;
+    });
+    observer.observe(target);
+    if (previous !== null) observer.observe(previous);
+    const resize = () => {
+      fitRows();
+      reposition();
+    };
+    window.addEventListener("resize", resize);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", resize);
+      cancelAnimationFrame(frame);
+      scroller.style.maxHeight = original;
+    };
+  }, [change, keepRowsWhole]);
 
   const settleRows = () => {
     cancelAnimationFrame(showFrame.current);
