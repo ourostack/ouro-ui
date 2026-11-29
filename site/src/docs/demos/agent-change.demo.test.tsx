@@ -235,6 +235,38 @@ it("keeps the request, pane controls, and changed row visible in a short viewpor
   await expect.element(message).toHaveFocus();
 });
 
+it("keeps a wrapped receipt and its neighboring settings whole on a narrow phone", async () => {
+  size = { width: innerWidth, height: innerHeight };
+  await page.viewport(320, 568);
+  host = document.createElement("div");
+  host.style.width = "230px";
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<AgentChangeDemo />));
+  await sendRequest();
+
+  const setting = page.getByRole("switch", { name: "Task alerts" });
+  await expect.element(setting).toBeChecked();
+  const scroller = host.querySelector<HTMLElement>('[aria-label="Settings options"]')!;
+  const clearEdges = () => {
+    const viewport = scroller.getBoundingClientRect();
+    const top = viewport.top + scroller.clientTop;
+    const bottom = top + scroller.clientHeight;
+    const receipt = scroller.querySelector('[data-ouro-part="dismiss"]')?.closest(".sticky")?.getBoundingClientRect();
+    const clipped = [...scroller.querySelectorAll<HTMLElement>('[data-ouro="switch"]')].flatMap((row) => {
+      const bounds = row.getBoundingClientRect();
+      const visible = Math.min(bounds.bottom, bottom) - Math.max(bounds.top, top);
+      return visible <= 1 || (bounds.top >= top + 4 && bounds.bottom <= bottom - 4) ? [] : [row.textContent?.trim()];
+    });
+    return { receiptVisible: !receipt || (receipt.top >= top && receipt.bottom <= bottom), clipped };
+  };
+  expect(scroller.querySelector('[data-ouro-part="dismiss"]')).not.toBeNull();
+  await expect.poll(clearEdges).toEqual({ receiptVisible: true, clipped: [] });
+  await userEvent.click(page.getByRole("button", { name: "Undo" }));
+  await expect.element(setting).not.toBeChecked();
+  await expect.poll(clearEdges).toEqual({ receiptVisible: true, clipped: [] });
+});
+
 it("keeps the pane open when a person changes the shown setting", async () => {
   size = { width: innerWidth, height: innerHeight };
   await page.viewport(1280, 800);

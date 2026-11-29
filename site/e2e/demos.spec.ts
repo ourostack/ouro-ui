@@ -15,7 +15,7 @@ test.describe("on a phone", () => {
   });
 });
 
-for (const [width, height, touch] of [[390, 500, true], [390, 844, true], [1280, 800, false]] as const) {
+for (const [width, height, touch] of [[320, 568, true], [390, 500, true], [390, 844, true], [1280, 800, false]] as const) {
   test.describe(`at ${width}x${height}`, () => {
     test.use({ hasTouch: touch, viewport: { width, height } });
 
@@ -50,6 +50,11 @@ for (const [width, height, touch] of [[390, 500, true], [390, 844, true], [1280,
           });
         });
         await expect.poll(clippedRows).toEqual([]);
+        await expect.poll(() => scroller.evaluate((element) => {
+          const viewport = element.getBoundingClientRect();
+          const receipt = element.querySelector('[data-ouro-part="dismiss"]')?.closest(".sticky")?.getBoundingClientRect();
+          return Boolean(receipt && receipt.top >= viewport.top && receipt.bottom <= viewport.bottom);
+        })).toBe(true);
         const receiptAction = demo.getByRole("button", { name: action });
         if (touch) await receiptAction.tap();
         else await receiptAction.click();
