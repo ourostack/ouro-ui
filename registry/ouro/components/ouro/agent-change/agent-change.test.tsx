@@ -1060,7 +1060,7 @@ describe("AgentChange", () => {
     await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
   });
 
-  it("replays after two consecutive stable geometry readings", async () => {
+  it("starts the arrival after two consecutive stable geometry readings", async () => {
     const view = await render(<Pane change={receipt} />);
     const callbacks: FrameRequestCallback[] = [];
     vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
@@ -1069,6 +1069,7 @@ describe("AgentChange", () => {
     });
     vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
     const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
     const nextFrame = async () => {
       const callback = callbacks.shift();
       if (!callback) throw new Error("the next geometry frame was not scheduled");
@@ -1078,8 +1079,10 @@ describe("AgentChange", () => {
     await nextFrame();
     await nextFrame();
     expect(control.getAttribute("aria-checked")).toBe("false");
+    expect(highlight.hasAttribute("data-highlighted")).toBe(false);
     await nextFrame();
-    expect(control.getAttribute("aria-checked")).toBe("true");
+    expect(highlight.hasAttribute("data-highlighted")).toBe(true);
+    expect(control.getAttribute("aria-checked")).toBe("false");
   });
 
   it("follows later person edits rather than restoring the old value while visibility is pending", async () => {
@@ -1281,7 +1284,7 @@ describe("AgentChange", () => {
   it.each([
     ["changed", receipt],
     ["proposed", proposal],
-  ] as const)("keeps a %s setting's description readable beside its locator", async (_kind, change) => {
+  ] as const)("keeps a %s setting's description readable over its row highlight", async (_kind, change) => {
     const wasDark = document.documentElement.classList.contains("dark");
     try {
       for (const dark of [false, true]) {
@@ -1296,8 +1299,14 @@ describe("AgentChange", () => {
           </div>,
         );
         const description = view.host.querySelector<HTMLElement>('[data-slot="field-description"]')!;
-        const locator = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
-        expect(locator.getBoundingClientRect().right).toBeLessThanOrEqual(description.getBoundingClientRect().left);
+        const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+        highlight.style.transition = "none";
+        highlight.setAttribute("data-highlighted", "");
+        const wash = highlight.getBoundingClientRect();
+        const text = description.getBoundingClientRect();
+        expect(wash.left).toBeLessThanOrEqual(text.left);
+        expect(wash.right).toBeGreaterThanOrEqual(text.right);
+        expect(getComputedStyle(highlight).pointerEvents).toBe("none");
         expect(await measureTextContrast(description, 4.5), dark ? "dark" : "light").toEqual({ pass: true });
         await view.rerender(null);
       }
@@ -1306,7 +1315,7 @@ describe("AgentChange", () => {
     }
   });
 
-  it("places the locator outside the text in right-to-left layouts", async () => {
+  it("washes the full row without intercepting controls in right-to-left layouts", async () => {
     const view = await render(
       <div dir="rtl">
         <AgentChange change={proposal} onDismiss={() => {}}>
@@ -1317,8 +1326,12 @@ describe("AgentChange", () => {
       </div>,
     );
     const description = view.host.querySelector<HTMLElement>('[data-slot="field-description"]')!;
-    const locator = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
-    expect(locator.getBoundingClientRect().left).toBeGreaterThanOrEqual(description.getBoundingClientRect().right);
+    const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+    const wash = highlight.getBoundingClientRect();
+    const text = description.getBoundingClientRect();
+    expect(wash.left).toBeLessThanOrEqual(text.left);
+    expect(wash.right).toBeGreaterThanOrEqual(text.right);
+    expect(getComputedStyle(highlight).pointerEvents).toBe("none");
   });
 
   it("continues to the next proposed setting while the first remains highlighted", async () => {
