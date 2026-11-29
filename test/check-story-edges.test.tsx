@@ -19,6 +19,28 @@ afterEach(async () => {
 });
 
 describe("stories pass Ouro check's rules", () => {
+  it("does not focus controls at rest again in a separate state sweep", async () => {
+    if (server.browser !== "chromium") return;
+    let unmarkedFocus = 0;
+    const Story = () => (
+      <button onFocus={(event) => {
+        if (!event.currentTarget.getAttribute("data-ouro-check-ref")?.split(/\s+/).some((ref) => /^v\d+$/.test(ref))) unmarkedFocus++;
+      }}>
+        Inspect
+      </button>
+    );
+    await sweepStoryCheck({
+      id: "Fixture/SeparateStates",
+      Story,
+      sizes: [[390, 844]],
+      schemes: ["light"],
+      known: [],
+      restore: [390, 844],
+      mode: "states",
+    });
+    expect(unmarkedFocus).toBe(0);
+  }, storyScanTimeout);
+
   it("keeps rest and state sweeps separate without waiving a hover finding", async () => {
     await page.viewport(390, 844);
     setScheme("light");
