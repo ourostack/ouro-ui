@@ -1046,10 +1046,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         await page.evaluate(rememberState);
         const request = visibleOnly ? { ref: control.ref, visibleOnly: true as const } : control.ref;
         if (state !== "focus") {
-          const point = await page.evaluate(statePoint, request);
+          let point = await page.evaluate(statePoint, request);
           const relative = await page.evaluate(stateScrolled, { includeBaseline: true });
           const scrolled = relative && await page.evaluate(stateScrolled, false);
-          if (scrolled) await frame();
+          if (scrolled) {
+            await frame();
+            point = await page.evaluate(statePoint, { ref: control.ref, visibleOnly: true });
+          }
           const changes = scrolled || (relative && !point) ? await page.evaluate(stateChanges, { relative: true, fast: await shadow.safe() }) : undefined;
           if (changes?.revealed && !changes.targetsUnchanged) changes.targets = await page.evaluate(markStateTargets);
           if (scrolled && point) await page.evaluate(stateChanges, { capture: true, fast: true });

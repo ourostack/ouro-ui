@@ -112,10 +112,13 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         rememberState();
         const request = visibleOnly ? { ref: control.ref, visibleOnly: true as const } : control.ref;
         if (state !== "focus") {
-          const point = statePoint(request);
+          let point = statePoint(request);
           const relative = stateScrolled({ includeBaseline: true });
           const scrolled = relative && stateScrolled();
-          if (scrolled) await act(nextFrame);
+          if (scrolled) {
+            await act(nextFrame);
+            point = statePoint({ ref: control.ref, visibleOnly: true });
+          }
           const changes = scrolled || (relative && !point) ? stateChanges({ relative: true }) : undefined;
           if (changes?.revealed && !changes.targetsUnchanged) changes.targets = markStateTargets();
           if (scrolled && point) stateChanges({ capture: true, fast: true });
