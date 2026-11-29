@@ -757,10 +757,13 @@ it.each([
   ["light", "fill", true], ["dark", "fill", true],
   ["light", "shadow", true], ["dark", "shadow", true],
   ["light", "child", true], ["dark", "child", true],
+  ["light", "descendant", false], ["dark", "descendant", false],
+  ["light", "descendant-fill", true], ["dark", "descendant-fill", true],
+  ["light", "descendant-shadow", true], ["dark", "descendant-shadow", true],
 ] as const)("separates a fallback glass shadow from square paint: %s, %s", async (theme, paint, broken) => {
   const background = theme === "light" ? "#fff" : "#1f1f1f";
   const fill = theme === "light" ? "rgb(255 255 255 / .9)" : "rgb(37 37 37 / .9)";
-  render(`<style>
+  const root = render(`<style>
     .glass-stage { width:186px; padding:32px; background:${background}; }
     .glass-surface { position:relative; isolation:isolate; width:186px; height:60px;
       border-top-left-radius:11.946px; corner-shape:round; --sq-tl:22px;
@@ -770,15 +773,24 @@ it.each([
       clip-path:path("M 0 22 C 0 13.486 -.2024 7.2028 3.5002 3.5002 C 7.2028 -.2024 13.486 0 22 0 H 186 V 60 H 0 Z"); }
     .glass-surface.fill::before { clip-path:none; border-radius:0; background:#c31; }
     .glass-surface.shadow { border-radius:0; box-shadow:0 0 2px #c31, 0 4px 8px #c31; }
-    .glass-surface.child > div { position:absolute; inset:0; background:#c31; }
-  </style><div class="glass-stage"><div class="glass-surface ${paint}">${paint === "child" ? "<div></div>" : ""}</div></div>`);
+    .glass-surface:is(.descendant, .descendant-fill, .descendant-shadow) { box-shadow:none; }
+    .glass-surface > .shadow { position:absolute; inset:0; border-radius:inherit; corner-shape:round;
+      box-shadow:0 0 2px #0000001f, 0 4px 8px #00000024; }
+    .glass-surface.descendant-shadow > .shadow { border-radius:0; box-shadow:0 0 2px #c31, 0 4px 8px #c31; }
+    .glass-surface:is(.child, .descendant-fill) > div { position:absolute; inset:0; background:#c31; }
+  </style><div class="glass-stage"><div class="glass-surface ${paint}">${paint.startsWith("descendant") ? '<i class="shadow"></i>' : ""}${paint === "child" || paint === "descendant-fill" ? "<div></div>" : ""}</div></div>`);
+  const nodes = [root, ...root.querySelectorAll("*")];
+  const styles = nodes.map((node) => node.getAttribute("style"));
   expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(broken ? [`div.glass-surface.${paint}`] : []);
+  expect(nodes.map((node) => node.getAttribute("style"))).toEqual(styles);
 }, paintTimeout);
 
 it.each([
-  ["a same-size shadow", false],
-  ["a smaller shadow", true],
-] as const)("finds a square child beside %s", async (_description, smaller) => {
+  ["a same-size shadow", false, false],
+  ["a smaller shadow", true, false],
+  ["a same-size descendant shadow", false, true],
+  ["a smaller descendant shadow", true, true],
+] as const)("finds a square child beside %s", async (_description, smaller, descendant) => {
   const root = render(`<div style="position:relative;width:160px;height:120px">
     <div class="surface" style="position:absolute;inset:0;background:#fff;border-radius:15.204px;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px">
       <div style="position:absolute;left:0;top:0;width:12px;height:12px;background:#c65"></div>
@@ -786,6 +798,7 @@ it.each([
     <div class="ring" style="position:absolute;inset:0;border-radius:15.204px;corner-shape:round;box-shadow:0 2px 6px #0005"></div>
   </div>`);
   const ring = root.querySelector<HTMLElement>(".ring")!;
+  if (descendant) root.querySelector(".surface")!.append(ring);
   if (smaller) {
     ring.style.right = "auto";
     ring.style.bottom = "auto";

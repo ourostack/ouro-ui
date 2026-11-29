@@ -754,10 +754,15 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             }
             return blockedHit || document.elementsFromPoint(px, py).some((node) => active.some((layer) => layer.el.contains(node)));
           };
-          const effectLayers = active.filter((layer) => {
-            const computed = getComputedStyle(layer.el);
+          const effectLayers = sources.filter(hasInlineStyle).filter((source) => {
+            const computed = getComputedStyle(source);
             return computed.boxShadow !== "none" || computed.outlineStyle !== "none";
-          });
+          }).map((el) => ({
+            el,
+            originalStyle: el.getAttribute("style"),
+            normalizedStyle: el.style.cssText,
+            saved: new Map(["box-shadow", "outline", "transition"].map((property) => [property, save(el, property)])),
+          }));
           const rectangles = style.display === "inline" ? [...el.getClientRects()].filter((rect) => rect.width >= 2 && rect.height >= 2) : [];
           const fragmented = rectangles.length > 1;
           const horizontal = style.writingMode.startsWith("horizontal");
@@ -1060,6 +1065,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 // Repaint the restored surface before removing effects; Chromium can otherwise capture the previous mask.
                 await captureFrame();
                 for (const layer of effectLayers) {
+                  layer.el.style.setProperty("transition", "none", "important");
                   layer.el.style.setProperty("box-shadow", "none", "important");
                   layer.el.style.setProperty("outline", "none", "important");
                 }
@@ -1069,6 +1075,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 for (const layer of effectLayers) {
                   restore(layer.el, "box-shadow", layer.saved.get("box-shadow")!);
                   restore(layer.el, "outline", layer.saved.get("outline")!);
+                  restore(layer.el, "transition", layer.saved.get("transition")!);
+                  restoreStyle(layer.el, layer.originalStyle, layer.normalizedStyle);
                 }
               }
               differs = await compare(null, [], null, null, withoutEffects, roundedEffects);
