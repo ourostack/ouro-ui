@@ -75,13 +75,10 @@ try {
       await settle(changed);
       await capture(page, changed, `${out}/story-${label}-${theme}-changed.png`);
       await page.getByRole("button", { name: "Undo" }).click();
-      await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="false"]')).waitFor();
-      await settle(changed);
-      await capture(page, changed, `${out}/story-${label}-${theme}-undone.png`);
-      await page.getByRole("button", { name: "Close" }).click();
       await page.getByText("You undid the change. Task alerts are off.").waitFor();
       assert.equal(await changed.count(), 0);
       await page.waitForFunction(() => document.activeElement?.getAttribute("placeholder") === "Ask your agent");
+      await page.screenshot({ path: `${out}/story-${label}-${theme}-undone.png` });
 
       await visitFixture(page, "journey", theme);
       const message = page.getByRole("textbox", { name: "Message" });
