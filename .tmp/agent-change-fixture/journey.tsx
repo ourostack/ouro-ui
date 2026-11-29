@@ -78,7 +78,7 @@ export function Journey() {
               setReported(true);
               requestAnimationFrame(() => message.current?.focus());
             }}>
-              <div data-testid="settings-scroll" className="max-h-44 overflow-y-auto rounded-ouro-lg bg-muted pb-2 [&_[data-slot=field-description]]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] md:max-h-none md:bg-transparent md:pb-3" style={{ paddingInline: "0.75rem", paddingBlockStart: "0.5rem", scrollPaddingBlockStart: "0.5rem", scrollPaddingBlockEnd: "0.5rem", scrollSnapType: "y mandatory", scrollbarGutter: "stable" }}>
+              <div data-testid="settings-scroll" className="max-h-64 overflow-y-auto rounded-ouro-lg bg-muted pb-2 [&_[data-slot=field-description]]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] md:max-h-none md:bg-transparent md:pb-3" style={{ paddingInline: "0.75rem", paddingBlockStart: "0.5rem", scrollPaddingBlockStart: "0.5rem", scrollPaddingBlockEnd: "0.5rem", scrollSnapType: "y mandatory", scrollbarGutter: "stable" }}>
                 <div className="grid md:gap-4">
                   <div className="grid min-h-20 content-center border-b border-border/60 md:min-h-0 md:pb-3" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Suggestions" description="Suggest next steps." defaultChecked /></div>
                   <div className="grid min-h-20 content-center border-b border-border/60 md:min-h-0 md:pb-3" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Saved context" description="Remember useful details." defaultChecked /></div>
