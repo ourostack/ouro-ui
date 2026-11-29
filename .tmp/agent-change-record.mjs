@@ -14,6 +14,7 @@ try {
   const page = await context.newPage();
   video = page.video();
   await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
+  await page.evaluate(() => document.fonts.ready);
   await page.getByRole("textbox", { name: "Message" }).focus();
   await page.evaluate(() => {
     window.__agentChangeTrace = [];

@@ -25,6 +25,21 @@ async function settle(element) {
   });
 }
 
+async function visitFixture(page, story, theme) {
+  await page.goto(`http://127.0.0.1:46175/?story=${story}`, { waitUntil: "networkidle" });
+  await page.evaluate(async (dark) => {
+    document.documentElement.classList.toggle("dark", dark);
+    await document.fonts.ready;
+  }, theme === "dark");
+}
+
+async function headingTypography(story) {
+  return story.getByRole("heading", { name: "Agent settings" }).evaluate((heading) => {
+    const style = getComputedStyle(heading);
+    return { family: style.fontFamily, weight: style.fontWeight, size: style.fontSize, lineHeight: style.lineHeight, fontStatus: document.fonts.status };
+  });
+}
+
 try {
   for (const [label, width, height] of [["phone", 390, 844], ["desktop", 1280, 800]]) {
     for (const theme of ["light", "dark"]) {
@@ -42,34 +57,40 @@ try {
       await demo.getByRole("switch", { name: "Task alerts" }).scrollIntoViewIfNeeded();
       await demo.getByText("Turned on task alerts").waitFor();
       await demo.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
+      await settle(demo);
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-changed.png` });
       await page.screenshot({ path: `${out}/docs-${label}-${theme}-changed-viewport.png` });
       await demo.getByRole("button", { name: "Dismiss" }).click();
       await demo.getByText("Task alerts are on.").waitFor();
+      await settle(demo);
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-dismissed.png` });
 
-      await page.goto("http://127.0.0.1:46175/?story=proposed", { waitUntil: "networkidle" });
-      await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
+      await visitFixture(page, "proposed", theme);
       const proposal = page.locator('[data-ouro="agent-change"]');
       await proposal.getByText("Only you can allow your agent to send messages.").waitFor();
       const story = page.getByRole("region", { name: "Agent settings" });
       await story.scrollIntoViewIfNeeded();
+      await settle(story);
+      const proposedHeading = await headingTypography(story);
+      assert.equal(proposedHeading.fontStatus, "loaded");
       await capture(page, story, `${out}/proposal-${label}-${theme}.png`);
       await page.getByRole("button", { name: "Dismiss" }).click();
       await page.getByText("I won't send messages for you.").waitFor();
-      await capture(page, page.getByRole("heading", { name: "Conversation" }).locator("xpath=.."), `${out}/proposal-${label}-${theme}-declined.png`);
-      await page.goto("http://127.0.0.1:46175/?story=proposed", { waitUntil: "networkidle" });
-      await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
+      const conversation = page.getByRole("heading", { name: "Conversation" }).locator("xpath=..");
+      await settle(conversation);
+      await capture(page, conversation, `${out}/proposal-${label}-${theme}-declined.png`);
+      await visitFixture(page, "proposed", theme);
       await page.getByRole("switch", { name: "Send messages for me" }).click();
       await proposal.getByText("Turned on by you").waitFor();
       await settle(story);
+      assert.deepEqual(await headingTypography(story), proposedHeading);
       await capture(page, story, `${out}/accepted-${label}-${theme}.png`);
       await page.getByRole("button", { name: "Dismiss" }).click();
       await page.getByText("I can send messages to people you choose without asking each time.").waitFor();
-      await capture(page, page.getByRole("heading", { name: "Conversation" }).locator("xpath=.."), `${out}/accepted-${label}-${theme}-dismissed.png`);
+      await settle(conversation);
+      await capture(page, conversation, `${out}/accepted-${label}-${theme}-dismissed.png`);
 
-      await page.goto("http://127.0.0.1:46175/?story=changed", { waitUntil: "networkidle" });
-      await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
+      await visitFixture(page, "changed", theme);
       await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
       const changed = page.getByRole("region", { name: "Agent settings" });
       await changed.scrollIntoViewIfNeeded();
@@ -80,10 +101,10 @@ try {
       await page.getByText("Task alerts are off.").waitFor();
       assert.equal(await changed.count(), 0);
       await page.waitForFunction(() => document.activeElement?.getAttribute("placeholder") === "Ask your agent");
-      await capture(page, page.getByRole("heading", { name: "Conversation" }).locator("xpath=.."), `${out}/story-${label}-${theme}-undone.png`);
+      await settle(conversation);
+      await capture(page, conversation, `${out}/story-${label}-${theme}-undone.png`);
 
-      await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
-      await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
+      await visitFixture(page, "journey", theme);
       const message = page.getByRole("textbox", { name: "Message" });
       await message.focus();
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-before.png` });
@@ -96,6 +117,7 @@ try {
       const dismiss = pane.getByRole("button", { name: "Dismiss" });
       await setting.and(page.locator('[aria-checked="true"]')).waitFor();
       await pane.getByText("Turned on task alerts").waitFor();
+      await settle(pane);
       const measured = await page.evaluate(() => {
         const pane = document.querySelector('[aria-label="Agent settings"]');
         const conversation = document.querySelector('[data-testid="conversation"]');
@@ -143,13 +165,14 @@ try {
       await dismiss.click();
       await page.getByText("Task alerts are on.").waitFor();
       await page.waitForFunction(() => document.activeElement?.getAttribute("placeholder") === "Ask your agent");
+      await settle(page.getByTestId("conversation"));
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-returned.png` });
       await page.evaluate(() => window.agentChangeProof.reopen());
       await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
       assert.equal(await page.locator('[data-ouro-part="dismiss"]').count(), 0);
+      await settle(pane);
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-reopened.png` });
-      await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
-      await page.evaluate((dark) => document.documentElement.classList.toggle("dark", dark), theme === "dark");
+      await visitFixture(page, "journey", theme);
       await message.focus();
       await page.evaluate(() => window.agentChangeProof.fail());
       await page.getByText("I couldn't turn on task alerts because the service didn't respond.").waitFor();
@@ -157,12 +180,13 @@ try {
       const retry = page.getByRole("button", { name: "Retry" });
       await retry.waitFor();
       assert.equal(await page.locator('[data-ouro="agent-change"]').count(), 0);
+      await settle(page.getByTestId("conversation"));
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-failed.png` });
       await retry.click();
       await setting.and(page.locator('[aria-checked="true"]')).waitFor();
       await pane.getByText("Turned on task alerts").waitFor();
       await page.waitForFunction(() => document.activeElement?.getAttribute("placeholder") === "Ask your agent");
-      await page.goto("http://127.0.0.1:46175/?story=changed", { waitUntil: "networkidle" });
+      await visitFixture(page, "changed", theme);
       await page.evaluate(() => { document.documentElement.dir = "rtl"; });
       const direction = await page.getByRole("switch", { name: "Task alerts" }).evaluate((control) => {
         const label = document.getElementById(control.getAttribute("aria-labelledby") ?? "");
