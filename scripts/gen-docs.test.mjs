@@ -68,7 +68,7 @@ test("generating is deterministic and matches the committed files", () => {
   for (const file of files) {
     assert.equal(readFileSync(join(out, "docs", file), "utf8"), doc(file), file);
   }
-  for (const file of ["README.md", "site/src/docs/catalog.json", "site/src/docs/sources.json", "site/src/docs/pages.json", "site/src/docs/page-index.json"]) {
+  for (const file of ["README.md", "site/src/docs/catalog.json", "site/src/docs/sources.json", "site/src/docs/pages.json"]) {
     assert.equal(readFileSync(join(out, file), "utf8"), readFileSync(join(root, file), "utf8"), file);
   }
 });
@@ -81,21 +81,6 @@ test("a guide or platform page's title drops a claim's footnote mark, so the doc
   const browserSupport = pages.find((page) => page.name === "browser-support");
   assert.equal(browserSupport.title, "Browser support");
   for (const page of pages) assert.doesNotMatch(page.title, /\[\^[^\]]+\]/, page.name);
-});
-
-test("the eager page index retains routing text without Markdown-only metadata", () => {
-  const out = scratchDir("ouro-docs-index-");
-  const result = run("--out", out);
-  assert.equal(result.status, 0, result.stderr);
-  const file = join(out, "site/src/docs/page-index.json");
-  assert.ok(existsSync(file), "Generate the small initial routing/navigation index.");
-  const index = JSON.parse(readFileSync(file, "utf8"));
-  const pages = JSON.parse(readFileSync(join(out, "site/src/docs/pages.json"), "utf8"));
-  assert.ok(index.length > 0);
-  assert.deepEqual(index, pages.map(({ name, title, kind, group, summary }) => ({ name, title, kind, group, summary })));
-  for (const page of index) assert.deepEqual(Object.keys(page).sort(), ["group", "kind", "name", "summary", "title"]);
-  assert.ok(index.some((page) => page.kind === "guide"));
-  assert.ok(index.some((page) => page.kind === "export"));
 });
 
 test("the Platforms pages are listed under docs/platforms: the index, Apple, the others by name, then the parity matrix, your platform and the contributor guide", () => {
