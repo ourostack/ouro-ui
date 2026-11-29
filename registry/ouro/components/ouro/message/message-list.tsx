@@ -3562,7 +3562,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
               in the bar (Tab, the arrows) reaches the list's keyboard handling as a key in its message would. */}
           {/* The layer portals into the scroller, which server HTML can't hold: it joins once hydration is done. */}
           {Layer && !hydrating && <Layer scroller={scrollerRef} layer={layer} />}
-          {Slide && !hydrating && <Slide handleRef={slideRef} scroller={scrollerRef} content={contentRef} reduced={() => reducesMotion(motionRef.current)} />}
+          {/* The slide draws nothing until a press, so it can hydrate with the list: server HTML has nothing of it either. */}
+          {Slide && <Slide handleRef={slideRef} scroller={scrollerRef} content={contentRef} reduced={() => reducesMotion(motionRef.current)} />}
           <span ref={floorRef} aria-hidden="true" data-ouro-message-list-floor="" className="pointer-events-none absolute start-0 top-0 hidden size-px" />
           <span ref={endMarkRef} aria-hidden="true" data-ouro-message-list-end-mark="" data-slot="message-list-end-mark" className="pointer-events-none absolute start-0 top-0 hidden size-px [overflow-anchor:none]" />
         </div>
