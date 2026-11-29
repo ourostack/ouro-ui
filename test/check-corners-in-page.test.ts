@@ -156,6 +156,58 @@ it("judges a one-sided border only at its adjacent corners", () => {
   }
 });
 
+it.each(["success", "context", "draw", "read"] as const)("releases decoded PNG resources after %s", async (stage) => {
+  render('<div style="width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"></div>');
+  const canvases = new Set<HTMLCanvasElement>();
+  const images = new Set<ImageBitmap>();
+  const pending: Promise<ImageBitmap>[] = [];
+  const failure = new Error(`PNG ${stage} failed`);
+  const decode = window.createImageBitmap;
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  const drawImage = CanvasRenderingContext2D.prototype.drawImage;
+  const getImageData = CanvasRenderingContext2D.prototype.getImageData;
+  const decoding = vi.spyOn(window, "createImageBitmap").mockImplementation((...args) => {
+    const result = decode.apply(window, args).then((image) => {
+      images.add(image);
+      return image;
+    });
+    pending.push(result);
+    return result;
+  });
+  const contexts = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement, ...args) {
+    if (args[0] === "2d" && images.size > 0 && this.width > 1 && this.height > 1) {
+      canvases.add(this);
+      if (stage === "context") return null;
+    }
+    return getContext.apply(this, args);
+  });
+  const drawing = vi.spyOn(CanvasRenderingContext2D.prototype, "drawImage").mockImplementation(function (this: CanvasRenderingContext2D, ...args) {
+    if (stage === "draw" && args[0] instanceof ImageBitmap) throw failure;
+    return drawImage.apply(this, args);
+  });
+  const reading = vi.spyOn(CanvasRenderingContext2D.prototype, "getImageData").mockImplementation(function (this: CanvasRenderingContext2D, ...args) {
+    if (stage === "read" && canvases.has(this.canvas)) throw failure;
+    return getImageData.apply(this, args);
+  });
+  try {
+    if (stage === "success") expect(await findSquirclePaint()).toEqual([]);
+    else await expect(findSquirclePaint()).rejects.toThrow(stage === "context"
+      ? "squircle-paint needs a 2D context to decode its PNG captures"
+      : failure);
+    await Promise.all(pending);
+    expect(images.size).toBeGreaterThanOrEqual(3);
+    expect(canvases.size).toBe(images.size);
+    for (const canvas of canvases) expect(canvas.width * canvas.height).toBe(0);
+    for (const image of images) expect(image.width * image.height).toBe(0);
+  } finally {
+    await Promise.allSettled(pending);
+    reading.mockRestore();
+    drawing.mockRestore();
+    contexts.mockRestore();
+    decoding.mockRestore();
+  }
+}, paintTimeout);
+
 it("compares painted corners against the actual browser pixels", async () => {
   delete state.__ouroCheckRef;
   render('<div id="surface" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"><div style="position:absolute;inset:0;background:#f40"></div></div>');
