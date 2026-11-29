@@ -25,6 +25,6 @@ async function sideBySide(name, left, right, labels, dark = false) {
     .toFile(`${output}/${name}.png`);
 }
 
-await sideBySide("compare-phone-apple", `${output}/docs-phone-light-changed.png`, ".tmp/agent-change-proof/reference-apple-settings.png", ["Ouro UI", "Apple Settings reference"]);
-await sideBySide("compare-desktop-raycast", `${output}/docs-desktop-dark-changed.png`, ".tmp/agent-change-proof/reference-raycast-settings.png", ["Ouro UI", "Raycast settings reference"], true);
+await sideBySide("compare-phone-apple", `${output}/docs-phone-light-pane.png`, ".tmp/agent-change-proof/reference-apple-settings.png", ["Ouro UI settings pane", "Apple Settings reference"]);
+await sideBySide("compare-desktop-raycast", `${output}/docs-desktop-dark-pane.png`, ".tmp/agent-change-proof/reference-raycast-settings.png", ["Ouro UI settings pane", "Raycast settings reference"], true);
 await sideBySide("compare-last-journey", ".tmp/agent-change-proof-46247102714/journey-phone-light-open.png", `${output}/journey-phone-light-open.png`, ["Previous capture", "Current capture"]);

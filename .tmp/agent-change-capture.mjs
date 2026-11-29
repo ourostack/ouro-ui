@@ -63,6 +63,7 @@ try {
       await settle(demo);
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-changed.png` });
       await page.screenshot({ path: `${out}/docs-${label}-${theme}-changed-viewport.png` });
+      await demo.getByRole("region", { name: "Agent settings" }).screenshot({ path: `${out}/docs-${label}-${theme}-pane.png` });
       await demo.getByRole("button", { name: "Dismiss" }).click();
       await demo.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
       assert.equal(await demo.getByRole("button", { name: "Dismiss" }).count(), 0);
