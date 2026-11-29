@@ -31,6 +31,7 @@ interface StateChanges {
   targetsUnchanged?: boolean;
   focusOutlineOnly?: boolean;
   focusStackOnly?: boolean;
+  hoverChanged?: boolean;
   awaitingExit?: boolean;
   reach: boolean;
   added: boolean;
@@ -173,7 +174,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       signal?.throwIfAborted();
       const sameReveal = state === "hover" && inspected?.equivalent && !revealed && !changes?.revealed;
       const paintedHover = visited && state === "hover" && Boolean(inspected &&
-        (inspected.layout || inspected.paint || inspected.ring || inspected.stylesheets));
+        (inspected.hoverChanged ?? (inspected.layout || inspected.paint || inspected.ring || inspected.stylesheets)));
       // Scrolling may reveal a whole virtual list, so its targets need their own shares.
       const shareScroll = Boolean(partition && partition.count > 1 && owner === undefined && state === "focus" && (scrolled ?? relative));
       const discover = judge || shareScroll || shareHover;
@@ -209,7 +210,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
             splitHover,
           );
         }
-        if (visited && state === "hover" && descend) {
+        if (visited && state === "hover" && descend && (changed || paintedHover)) {
           const existingControls = current.filter((candidate) => {
             const origin = origins?.get(candidate.ref);
             return candidate.focus && (!discovered || visible.get(candidate.ref)?.focus) && (

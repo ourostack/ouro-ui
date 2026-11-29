@@ -1085,7 +1085,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           await frame();
           changes = await page.evaluate(stateChanges, request);
         }
-        if (scrolled) changes.layout = true;
+        if (scrolled) {
+          if (state === "hover") changes.hoverChanged = changes.layout || changes.paint || changes.ring || changes.stylesheets;
+          changes.layout = true;
+        }
         if (judge === false) return changes;
         const current: PageIssue[] = await page.evaluate(findHiddenAnimations);
         if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));

@@ -150,7 +150,10 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           await act(nextFrame);
           changes = stateChanges(request);
         }
-        if (scrolled) changes.layout = true;
+        if (scrolled) {
+          if (state === "hover") changes.hoverChanged = changes.layout || changes.paint || changes.ring || changes.stylesheets;
+          changes.layout = true;
+        }
         const withTargets = () => {
           if ((discoverBefore || changes.revealed) && !changes.targetsUnchanged) changes.targets = markStateTargets();
           return changes;
