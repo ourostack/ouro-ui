@@ -120,7 +120,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>, owner?: number, origins?: Map<string, StateTarget>, before: readonly StateTarget[] = [], replayed = false, visibleOnly = false, refreshAfter = false): Promise<{ revealed: boolean; rebase?: boolean; targets?: StateTarget[] }> => {
     signal?.throwIfAborted();
     const outcome: { revealed: boolean; rebase?: boolean; targets?: StateTarget[] } = { revealed: false };
-    if (ancestors.has(target.ref)) return outcome;
+    if (ancestors.has(target.ref) && !(state === "focus" && parentHover?.ref === target.ref)) return outcome;
     if (ancestors.size >= 32) throw new Error(`Ouro check: state traversal exceeded 32 nested reveals at ${target.element}; make the reveal stable while it is inspected`);
     const path = new Set([...ancestors, target.ref]);
     let keepScroll = false;
@@ -229,8 +229,9 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
           const existingControls = current.filter((candidate) => {
             const origin = origins?.get(candidate.ref);
             return candidate.focus && (!discovered || visible.get(candidate.ref)?.focus) && (
+              candidate.ref === target.ref ||
               candidate.ancestors?.includes(target.ref) ||
-              (origin && origin.ref !== target.ref && !target.ancestors?.includes(origin.ref))
+              (target.row && origin && origin.ref !== target.ref && !target.ancestors?.includes(origin.ref))
             );
           });
           if (existingControls.length) {
