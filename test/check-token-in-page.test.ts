@@ -97,6 +97,93 @@ describe("findOffThemeIssues: off-theme", () => {
     expect(mine()).toEqual([]);
   });
 
+  it("finds fixed nesting, picture, glass and lift values while accepting their theme-derived replacements", () => {
+    render(`<style>
+      .nest-old { border-radius: 16px; }
+      .nest-new { --t-frame: var(--radius-ouro-lg); --radius-ouro-lg: 13px; border-radius: max(0px, calc(var(--t-frame) - var(--spacing) * 1.5)); }
+      .picture-old { border-radius: calc(32px * 0.44); }
+      .picture-new { border-radius: var(--ouro-picture-radius); }
+      .band-old { background-color: rgb(255 255 255 / 0.66); }
+      .band-old-dark { background-color: rgb(40 40 42 / 0.66); }
+      .band-new { background-color: var(--ouro-floating-surface); }
+      .lift-old { box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.12), 0 8px 24px rgb(0 0 0 / 0.2); }
+      .lift-new { box-shadow: var(--shadow-lg); }
+    </style>
+    <div class="nest-old">Old nest</div><div class="nest-new">New nest</div>
+    <div class="picture-old">Old picture</div><div class="picture-new">New picture</div>
+    <div class="band-old">Old band</div><div class="band-old-dark">Old dark band</div><div class="ouro-floating-surface band-new">New band</div>
+    <div class="lift-old">Old lift</div><div class="lift-new">New lift</div>`);
+    expect(mine().map(([, element]) => element)).toEqual([
+      'div.nest-old "Old nest"',
+      'div.picture-old "Old picture"',
+      'div.band-old "Old band"',
+      'div.band-old-dark "Old dark band"',
+      'div.lift-old "Old lift"',
+    ]);
+    expect(getComputedStyle(host.querySelector(".nest-new")!).borderTopLeftRadius).toBe("7px");
+    expect(getComputedStyle(host.querySelector(".picture-new")!).borderTopLeftRadius).toBe("44%");
+    expect(getComputedStyle(host.querySelector(".band-new")!).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(host.querySelector(".lift-new")!).boxShadow).not.toBe("none");
+  });
+
+  it("finds fixed lengths mixed into radius formulas, even through aliases, without judging token fallbacks", () => {
+    render(`<style>
+      .radius-scope { --t-inner: calc(var(--radius) - 6px); --t-outer: var(--t-inner); }
+      .radius-mixed { border-radius: calc(var(--radius) - 6px); }
+      .radius-alias { border-radius: var(--t-outer); }
+      .radius-formula { border-radius: max(0px, calc(var(--radius) - var(--spacing) * 1.5)); }
+      .radius-ouro { --radius-ouro-3xl: 13px; --t-our-frame: var(--radius-ouro-3xl); border-radius: calc(var(--t-our-frame) - var(--spacing) * 1.5); }
+      .radius-fallback { border-radius: calc(var(--t-missing, var(--radius-md, 8px)) - var(--spacing) * 1.5); }
+      .radius-pill { border-radius: calc(infinity * 1px); }
+    </style><div class="radius-scope">
+      <div class="radius-mixed">Mixed</div><div class="radius-alias">Alias</div><div class="radius-formula">Formula</div>
+      <div class="radius-ouro">Ouro step</div><div class="radius-fallback">Fallback</div><div class="radius-pill">Pill</div>
+    </div>`);
+    expect(mine().map(([, element, detail]) => [element, detail])).toEqual([
+      ['div.radius-mixed "Mixed"', expect.stringMatching(/^\.radius-mixed sets border-radius: calc\(.+\), a fixed radius; use .+ \(rounded-\w+\)$/)],
+      ['div.radius-alias "Alias"', expect.stringMatching(/^\.radius-alias sets border-radius: var\(--t-outer\), a fixed radius; use .+ \(rounded-\w+\)$/)],
+    ]);
+  });
+
+  it("judges radius aliases only where their definitions apply", () => {
+    render(`<style>
+      .other { --t-frame: calc(var(--radius) - 6px); }
+      .safe { --t-frame: calc(var(--radius) - var(--spacing) * 2); border-radius: var(--t-frame); }
+      .unsafe { --t-frame: calc(var(--radius) - 6px); border-radius: var(--t-frame); }
+    </style><div class="safe">Safe</div><div class="unsafe">Unsafe</div>`);
+    expect(mine().map(([, element]) => element)).toEqual(['div.unsafe "Unsafe"']);
+  });
+
+  it("finds fixed aliases defined in interaction states without losing their scope", () => {
+    render(`<style>
+      .hover-scope > :hover { --t-hover-frame: calc(var(--radius) - 6px); }
+      .hover-radius { border-radius: var(--t-hover-frame); }
+      :hover { --t-any-hover-frame: 13px; }
+      .any-hover-radius { border-radius: var(--t-any-hover-frame); }
+      .hover-negated:not(:hover) { --t-negated-frame: 13px; }
+      .negated-radius { border-radius: var(--t-negated-frame); }
+    </style>
+    <div class="hover-scope"><div class="hover-radius">Scoped hover</div></div>
+    <div class="hover-radius">Outside scope</div>
+    <div class="any-hover-radius">Any hover</div>
+    <div class="hover-negated"><div class="negated-radius">Negated hover</div></div>
+    <div class="negated-radius">Outside negated scope</div>`);
+    expect(mine().map(([, element]) => element)).toEqual([
+      'div.hover-radius "Scoped hover"',
+      'div.any-hover-radius "Any hover"',
+      'div.negated-radius "Negated hover"',
+    ]);
+  });
+
+  it("uses the element's computed corner when a mixed percentage radius cannot be measured by the probe", () => {
+    root.style.setProperty("--radius-lg", "20px");
+    render(`<style>.radius-percentage { border-radius: calc(50% + 3px); }</style>
+      <div class="radius-percentage" style="border-radius: 20px">Mixed percentage</div>`);
+    expect(mine().map(([, , detail]) => detail)).toEqual([
+      expect.stringMatching(/^\.radius-percentage sets border-radius: calc\(.+\), a fixed radius; use var\(--radius-lg\) \(rounded-lg\)$/),
+    ]);
+  });
+
   it("leaves an Ouro component's own utilities, Tailwind's theme and base layers and a drawing's colours alone, and judges an app's utility outside a component", () => {
     render(`<style>
       @layer utilities { .t-u { color: #123456; } }
