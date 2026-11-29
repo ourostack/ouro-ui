@@ -1022,7 +1022,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             if (differs && effectLayers.length) {
               const computed = getComputedStyle(el);
               const length = (value: string, dimension: number) => value.endsWith("%") ? parseFloat(value) * dimension / 100 : parseFloat(value) || 0;
-              roundedEffects = initial.corners.map((corner, index) => effectLayers.every((layer) => {
+              const roundedLayers = effectLayers.filter((layer) => initial.corners.every((corner, index) => {
+                if (!corner.squircle) return true;
                 if (layer.el === el) {
                   if (corner.native) return true;
                   const raw = computed.getPropertyValue(`--sq-${names[index]!.key}`).trim();
@@ -1040,6 +1041,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 return length(x!, width) * rect.width / width + 0.5 >= corner.x * scaleX * 0.543 &&
                   length(y!, height) * rect.height / height + 0.5 >= corner.y * scaleY * 0.543;
               }));
+              roundedEffects = initial.corners.map((corner) => corner.squircle && roundedLayers.length > 0);
               const original = el.getAttribute("style");
               const normalized = el.style.cssText;
               const pointer = save(el, "pointer-events");
@@ -1061,25 +1063,28 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 restore(el, "pointer-events", pointer);
                 restoreStyle(el, original, normalized);
               }
-              try {
-                // Repaint the restored surface before removing effects; Chromium can otherwise capture the previous mask.
-                await captureFrame();
-                for (const layer of effectLayers) {
-                  layer.el.style.setProperty("transition", "none", "important");
-                  layer.el.style.setProperty("box-shadow", "none", "important");
-                  layer.el.style.setProperty("outline", "none", "important");
+              // Keep unrelated child effects visible so their leaking paint is still checked.
+              if (roundedLayers.length) {
+                try {
+                  // Repaint the restored surface before removing effects; Chromium can otherwise capture the previous mask.
+                  await captureFrame();
+                  for (const layer of roundedLayers) {
+                    layer.el.style.setProperty("transition", "none", "important");
+                    layer.el.style.setProperty("box-shadow", "none", "important");
+                    layer.el.style.setProperty("outline", "none", "important");
+                  }
+                  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                  withoutEffects = await captureFrame();
+                } finally {
+                  for (const layer of roundedLayers) {
+                    restore(layer.el, "box-shadow", layer.saved.get("box-shadow")!);
+                    restore(layer.el, "outline", layer.saved.get("outline")!);
+                    restore(layer.el, "transition", layer.saved.get("transition")!);
+                    restoreStyle(layer.el, layer.originalStyle, layer.normalizedStyle);
+                  }
                 }
-                await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-                withoutEffects = await captureFrame();
-              } finally {
-                for (const layer of effectLayers) {
-                  restore(layer.el, "box-shadow", layer.saved.get("box-shadow")!);
-                  restore(layer.el, "outline", layer.saved.get("outline")!);
-                  restore(layer.el, "transition", layer.saved.get("transition")!);
-                  restoreStyle(layer.el, layer.originalStyle, layer.normalizedStyle);
-                }
+                differs = await compare(null, [], null, null, withoutEffects, roundedEffects);
               }
-              differs = await compare(null, [], null, null, withoutEffects, roundedEffects);
             }
             let withoutNativePaint: string | null = null;
             if (differs && withoutEffects && initial.native) {

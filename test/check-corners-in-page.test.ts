@@ -760,6 +760,8 @@ it.each([
   ["light", "descendant", false], ["dark", "descendant", false],
   ["light", "descendant-fill", true], ["dark", "descendant-fill", true],
   ["light", "descendant-shadow", true], ["dark", "descendant-shadow", true],
+  ["light", "interior", false], ["dark", "interior", false],
+  ["light", "interior-fill", true], ["dark", "interior-fill", true],
 ] as const)("separates a fallback glass shadow from square paint: %s, %s", async (theme, paint, broken) => {
   const background = theme === "light" ? "#fff" : "#1f1f1f";
   const fill = theme === "light" ? "rgb(255 255 255 / .9)" : "rgb(37 37 37 / .9)";
@@ -777,8 +779,10 @@ it.each([
     .glass-surface > .shadow { position:absolute; inset:0; border-radius:inherit; corner-shape:round;
       box-shadow:0 0 2px #0000001f, 0 4px 8px #00000024; }
     .glass-surface.descendant-shadow > .shadow { border-radius:0; box-shadow:0 0 2px #c31, 0 4px 8px #c31; }
-    .glass-surface:is(.child, .descendant-fill) > div { position:absolute; inset:0; background:#c31; }
-  </style><div class="glass-stage"><div class="glass-surface ${paint}">${paint.startsWith("descendant") ? '<i class="shadow"></i>' : ""}${paint === "child" || paint === "descendant-fill" ? "<div></div>" : ""}</div></div>`);
+    .glass-surface > .interior { position:absolute; left:64px; top:20px; width:24px; height:24px;
+      border-radius:4px; background:#888; box-shadow:0 1px 2px #0005; }
+    .glass-surface:is(.child, .descendant-fill, .interior-fill) > div { position:absolute; inset:0; background:#c31; }
+  </style><div class="glass-stage"><div class="glass-surface ${paint}">${paint.startsWith("descendant") ? '<i class="shadow"></i>' : ""}${paint.startsWith("interior") ? '<i class="interior"></i>' : ""}${paint === "child" || paint.endsWith("-fill") ? "<div></div>" : ""}</div></div>`);
   const nodes = [root, ...root.querySelectorAll("*")];
   const styles = nodes.map((node) => node.getAttribute("style"));
   expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(broken ? [`div.glass-surface.${paint}`] : []);
