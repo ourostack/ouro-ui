@@ -22,7 +22,7 @@ interface Node {
 
 const CLIP = "(clip-path: shape(from 0 0, close))";
 const MISSING = `(not (corner-shape: squircle)) and ${CLIP}`;
-const ENCLOSING_CIRCLE = 0.575;
+const ENCLOSING_CIRCLE = 0.6;
 const KEYS = ["tl", "tr", "br", "bl"] as const;
 const LONGHANDS: Record<string, number> = {
   "border-top-left-radius": 0, "border-start-start-radius": 0,
@@ -109,7 +109,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         params: "squircle-corners",
         nodes: [
           { name: "supports", params: "(corner-shape: squircle)", nodes: lists.map((selector) => ({ selector, nodes: [{ prop: "corner-shape", value: "squircle" }] })) },
-          { name: "supports", params: MISSING, nodes: lists.map((selector) => ({ selector, nodes: [{ prop: "--sq-clip", value: clipPath() }] })) },
+          { name: "supports", params: MISSING, nodes: lists.map((selector) => ({ selector, nodes: [{ prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" }] })) },
         ],
       };
       root.append(layer);

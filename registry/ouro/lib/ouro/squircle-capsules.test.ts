@@ -170,7 +170,7 @@ describe("capsule measure", () => {
     document.body.append(cap, round);
     const stop = installSquircleCapsules(document);
     await expect.poll(() => cap.style.getPropertyValue("--sq-half")).toBe("15px");
-    expect(cap.style.getPropertyValue("--sq-capsule-radius")).toBe(`${15 * 0.575}px`);
+    expect(cap.style.getPropertyValue("--sq-capsule-radius")).toBe(`${15 * 0.6}px`);
     expect(round.style.getPropertyValue("--sq-half")).toBe("");
     await expect.poll(() => nested.style.getPropertyValue("--sq-half")).toBe("10px");
     expect(plain.style.getPropertyValue("--sq-half")).toBe("");

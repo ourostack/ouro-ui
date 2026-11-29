@@ -1045,7 +1045,7 @@ it("compares the visible curves through an unpainted clipping layer", () => {
   const clip = root.querySelector<HTMLElement>("#clip")!;
   const tile = root.querySelector<HTMLElement>("#tile")!;
   const shape = (element: HTMLElement, radius: number, round = false) => {
-    element.style.borderRadius = `${radius * (round ? 1 : .543)}px`;
+    element.style.borderRadius = `${radius * (round ? 1 : .6)}px`;
     element.style.clipPath = round ? "none" : "inset(0)";
     element.style.setProperty("corner-shape", "round");
     for (const corner of ["tl", "tr", "br", "bl"]) element.style.setProperty(`--sq-${corner}`, round ? "0px" : `${radius}px`);
