@@ -2829,7 +2829,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       guard.snapshot = null;
       // WebKit can move a reader's scroll position when a band swaps rows for space, without a list or app write.
       if (before !== null && before.reader === before.top && guard.top === before.reader && ownTop.current === before.own && scroller.scrollTop !== before.top && getComputedStyle(scroller).overflowAnchor !== "auto") {
-        const clamped = scroller.scrollTop < before.top && scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 1;
+        const movedUp = Math.sign(scroller.scrollTop - before.top) === -1;
+        const clamped = movedUp && scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 1;
         if (!clamped) {
           scroller.scrollTop = before.top;
           ownTop.current = scroller.scrollTop;

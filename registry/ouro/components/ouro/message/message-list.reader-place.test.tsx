@@ -35,19 +35,24 @@ async function open(count = 300) {
   roots.push(root);
   const findScroller = () => host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
   let target: number | null = null;
-  let clamp = false;
+  let endMove: "clamp" | "advance" | null = null;
   let shifted = false;
+  let shiftedTop = 0;
+  let shiftedEnd = 0;
   const ref = (node: HTMLElement | null) => {
-    if ((clamp ? node !== null : node === null) && target !== null && !shifted) {
+    if ((endMove !== null ? node !== null : node === null) && target !== null && !shifted) {
       shifted = true;
       const scroller = findScroller();
-      if (clamp) {
+      if (endMove !== null) {
+        const end = target + (endMove === "clamp" ? -500 : 500);
         scroller.style.flex = "none";
-        scroller.style.height = `${scroller.scrollHeight - target + 500}px`;
-        scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight;
+        scroller.style.height = `${scroller.scrollHeight - end}px`;
+        scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - (endMove === "clamp" ? 1 : 0);
       } else {
         scroller.scrollTop = target - 500;
       }
+      shiftedTop = scroller.scrollTop;
+      shiftedEnd = scroller.scrollHeight - scroller.clientHeight;
     }
   };
   const list = (conversation: string) => (
@@ -75,15 +80,16 @@ async function open(count = 300) {
         scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
       });
     },
-    moveDuringBandChange(top: number, atEnd = false, anotherInput = false) {
+    moveDuringBandChange(top: number, atEnd: "clamp" | "advance" | null = null, anotherInput = false) {
       target = top;
-      clamp = atEnd;
+      endMove = atEnd;
       shifted = false;
       flushSync(() => {
         scroller.dispatchEvent(new Event("scroll"));
         if (anotherInput) scroller.dispatchEvent(new WheelEvent("wheel"));
       });
       expect(shifted).toBe(true);
+      return { top: shiftedTop, end: shiftedEnd };
     },
     switchConversation(top: number) {
       target = top;
@@ -115,7 +121,7 @@ it("keeps the pending reader position when another input arrives before the band
   await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
   scroller.scrollTop -= 4000;
   const chosen = scroller.scrollTop;
-  moveDuringBandChange(chosen, false, true);
+  moveDuringBandChange(chosen, null, true);
   expect(scroller.scrollTop).toBe(chosen);
   document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 });
@@ -184,10 +190,23 @@ it("accepts a browser clamp at the end when the scroll range shrinks during a ba
   scroller.scrollTop -= 4000;
   const chosen = scroller.scrollTop;
   const writes = vi.spyOn(scroller, "scrollTop", "set");
-  moveDuringBandChange(chosen, true);
+  const moved = moveDuringBandChange(chosen, "clamp");
+  expect(moved.top).toBe(moved.end - 1);
   expect(scroller.scrollTop).toBeLessThan(chosen);
   expect(scroller.scrollTop).toBeGreaterThanOrEqual(scroller.scrollHeight - scroller.clientHeight - 1);
   expect(writes).not.toHaveBeenCalledWith(chosen);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+});
+
+it("restores a reader's place when layout moves it toward the end instead of clamping it", async () => {
+  const { scroller, moveDuringBandChange } = await open();
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop -= 4000;
+  const chosen = scroller.scrollTop;
+  const moved = moveDuringBandChange(chosen, "advance");
+  expect(moved.top).toBe(moved.end);
+  expect(moved.top).toBeGreaterThan(chosen);
+  expect(scroller.scrollTop).toBe(chosen);
   document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 });
 
