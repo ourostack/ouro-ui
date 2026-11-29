@@ -616,6 +616,8 @@ describe("AgentChange", () => {
       await act(() => observers[0]!.reveal());
       await expect.poll(() => arrival).toBeDefined();
       expect(control.getAttribute("aria-checked")).toBe("false");
+      const fast = parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast"));
+      expect(arrival!.effect!.getComputedTiming().endTime).toBeLessThanOrEqual(fast * 2);
       arrival!.finish();
       await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
     } finally {
