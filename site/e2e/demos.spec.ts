@@ -56,6 +56,9 @@ for (const [width, height, touch] of [[320, 568, true], [390, 500, true], [390, 
           return Boolean(receipt && receipt.top >= viewport.top && receipt.bottom <= viewport.bottom);
         })).toBe(true);
         const receiptAction = demo.getByRole("button", { name: action });
+        await expect(message).toBeInViewport({ ratio: 1 });
+        await expect(setting).toBeInViewport({ ratio: 1 });
+        await expect(receiptAction).toBeInViewport({ ratio: 1 });
         if (touch) await receiptAction.tap();
         else await receiptAction.click();
         if (action === "Dismiss") {
