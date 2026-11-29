@@ -1230,6 +1230,23 @@ describe("findDesignIssues: pane-edge", () => {
     expect(of("pane-edge").map((issue) => issue.element)).toEqual(["div#small-field-side and div#small-field-main"]);
   });
 
+  it("does not mistake a highlighted link near a pane edge for a notch", () => {
+    render(`
+      <div style="display:flex;width:360px;height:180px">
+        <div id="linked-pane" style="position:relative;width:170px;background:#333">
+          <a href="/page" style="position:absolute;right:8px;top:50px;width:140px;height:48px;background:#111">Page</a>
+        </div><div style="width:190px;background:#111"></div>
+      </div>
+      <div style="display:flex;width:360px;height:180px;margin-top:12px">
+        <div id="notched-pane" style="position:relative;width:170px;background:#333">
+          <div style="position:absolute;right:0;top:50px;width:12px;height:48px;background:#111">
+            <a href="/page" style="display:block;width:4px;height:4px">Page</a>
+          </div>
+        </div><div id="notched-main" style="width:190px;background:#111"></div>
+      </div>`);
+    expect(of("pane-edge").map((issue) => issue.element)).toEqual(["div#notched-pane and div#notched-main"]);
+  });
+
   it("compares the surfaces actually painted through translucent panes", () => {
     render(`
       <div style="display:flex;width:360px;height:200px;background:#fff">

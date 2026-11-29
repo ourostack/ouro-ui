@@ -1005,7 +1005,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
               const innerHit = across ? document.elementFromPoint(along, deep) : document.elementFromPoint(deep, along);
               if (!edgeHit || !innerHit || !pane.contains(edgeHit) || !pane.contains(innerHit)
                 || optedOut(edgeHit, "pane-edge") || optedOut(innerHit, "pane-edge")) return false;
-              const control = innerHit.closest("button, input, select, textarea, [role=button], [role=textbox], [contenteditable=true]");
+              const control = innerHit.closest("a[href], button, input, select, textarea, [role=button], [role=link], [role=textbox], [contenteditable=true]");
               if (control && pane.contains(control)) return false;
               for (let frame: Element | null = innerHit; frame && frame !== pane; frame = frame.parentElement) {
                 if (!frame.querySelector("h1, h2, h3, h4, h5, h6, [role=heading]")
