@@ -172,6 +172,7 @@ try {
       assert.deepEqual(clippedAfterReopen, [], `Reopened ${label} ${theme}: ${clippedAfterReopen.join(", ")}`);
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-reopened.png` });
       await visitFixture(page, "journey", theme);
+      await page.evaluate(() => window.scrollTo(0, 0));
       await message.focus();
       await page.evaluate(() => window.agentChangeProof.fail());
       await page.getByText("I couldn't confirm whether task alerts were turned on because the service didn't respond.").waitFor();
