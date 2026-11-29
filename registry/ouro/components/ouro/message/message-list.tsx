@@ -445,7 +445,7 @@ function dividerBefore(all: readonly ReactNode[], index: number, gap: number): J
       : date.toLocaleDateString(undefined, format);
   return (
     <time dateTime={date.toISOString()} data-slot="message-list-divider" className="-mb-4 block py-2 text-center text-xs text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
-      <span data-slot="message-list-divider-day" className="font-semibold">
+      <span className="font-semibold">
         {day[0]!.toLocaleUpperCase() + day.slice(1)}
       </span>{" "}
       {date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}

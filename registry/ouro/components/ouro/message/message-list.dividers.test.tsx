@@ -71,7 +71,7 @@ describe("MessageList time dividers", () => {
     const divider = host.querySelector<HTMLElement>(DIVIDER)!;
     expect(divider.textContent).toBe(`Today ${time(first)}`);
     // Its day stands out from its time, both in the theme's muted colour, centred across the list.
-    expect(Number(getComputedStyle(divider.querySelector('[data-slot="message-list-divider-day"]')!).fontWeight)).toBeGreaterThan(Number(getComputedStyle(divider).fontWeight));
+    expect(Number(getComputedStyle(divider.querySelector("span")!).fontWeight)).toBeGreaterThan(Number(getComputedStyle(divider).fontWeight));
     expect(getComputedStyle(divider).textAlign).toBe("center");
     const box = divider.getBoundingClientRect();
     const list = host.querySelector("[data-ouro-message-list-scroller]")!.getBoundingClientRect();
