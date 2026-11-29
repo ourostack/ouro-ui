@@ -926,6 +926,19 @@ function statePoint(ref: string): { x: number; y: number } | null {
   };
   const point = visiblePoint();
   if (point) return point;
+  const box = el.getBoundingClientRect();
+  let canMoveX = false;
+  let canMoveY = false;
+  for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (style.position === "fixed") break;
+    if (node === el) continue;
+    const clip = node.getBoundingClientRect();
+    if ((!canMoveX && /hidden|clip/.test(style.overflowX) && (box.right <= clip.left || box.left >= clip.right)) ||
+      (!canMoveY && /hidden|clip/.test(style.overflowY) && (box.bottom <= clip.top || box.top >= clip.bottom))) return null;
+    canMoveX ||= /auto|scroll/.test(style.overflowX) && node.scrollWidth > node.clientWidth;
+    canMoveY ||= /auto|scroll/.test(style.overflowY) && node.scrollHeight > node.clientHeight;
+  }
   el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   return visiblePoint();
 }

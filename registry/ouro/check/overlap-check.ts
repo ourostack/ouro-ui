@@ -161,32 +161,115 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       bottom: Math.max(...boxes.map((box) => box.bottom)),
     };
   };
-  const svgHoles = new Map<SVGSVGElement, { box: DOMRect; inverse: DOMMatrix; stroke: number; nonScaling: boolean }[] | null>();
+  type SvgHole =
+    | { box: DOMRect; inverse: DOMMatrix; stroke: number; nonScaling: boolean }
+    | { bounds: Item["rect"] }
+    | { points: DOMPoint[]; radius: number };
+  const svgHoles = new Map<SVGSVGElement, SvgHole[] | null>();
   const insideSvgHole = (item: Item, box: Item["rect"], gap: number) => {
     if (!(item.el instanceof SVGSVGElement)) return false;
     const svg = item.el;
     if (!svgHoles.has(svg)) {
-      const holes: { box: DOMRect; inverse: DOMMatrix; stroke: number; nonScaling: boolean }[] = [];
+      const holes: SvgHole[] = [];
       let safe = getComputedStyle(svg).filter === "none";
+      for (let node = svg.parentElement; node && node !== document.body; node = node.parentElement) {
+        if (getComputedStyle(node).filter !== "none") safe = false;
+      }
       for (const shape of svg.querySelectorAll("path, rect, circle, ellipse, line, polyline, polygon, text, image, use, foreignObject")) {
         if (!(shape instanceof SVGGraphicsElement) || shape.closest("defs, clipPath, mask, marker, symbol, pattern") || !visible(shape)) continue;
         const style = getComputedStyle(shape);
         const fill = style.fill !== "none" && Number(style.fillOpacity) > 0.05;
         const stroke = style.stroke !== "none" && Number(style.strokeOpacity) > 0.05 ? parseFloat(style.strokeWidth) : 0;
         if (!fill && !stroke) continue;
-        if (fill || !shape.matches("circle, ellipse")) { safe = false; break; }
+        if (fill || !Number.isFinite(stroke) || [style.markerStart, style.markerMid, style.markerEnd].some((marker) => marker !== "none")) { safe = false; break; }
         for (let node: Element | null = shape; node && node !== svg; node = node.parentElement) {
           if (getComputedStyle(node).filter !== "none") safe = false;
         }
         const matrix = shape.getScreenCTM();
         if (!matrix) { safe = false; break; }
-        holes.push({ box: shape.getBBox(), inverse: matrix.inverse(), stroke, nonScaling: style.vectorEffect === "non-scaling-stroke" });
+        const nonScaling = style.vectorEffect === "non-scaling-stroke";
+        if (shape.matches("circle, ellipse")) {
+          holes.push({ box: shape.getBBox(), inverse: matrix.inverse(), stroke, nonScaling });
+        } else if (shape instanceof SVGPathElement) {
+          const computed = style.getPropertyValue("d").trim();
+          const cssPath = /^path\(\s*(["'])(.*?)\1\s*\)$/.exec(computed);
+          const data = cssPath?.[2] ?? (computed ? "" : shape.getAttribute("d") ?? "");
+          const moves = data.match(/[Mm]/g) ?? [];
+          const parts = moves.length === 1 ? [{ path: shape, data }] : (
+            moves.length > 1 && !data.includes("m") && /^\s*M/.test(data)
+              ? data.trim().split(/(?=M)/).map((part) => {
+                const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                path.setAttribute("d", part);
+                return { path, data: part };
+              })
+              : []
+          );
+          if (!parts.length) { safe = false; break; }
+          const squared = matrix.a ** 2 + matrix.b ** 2 + matrix.c ** 2 + matrix.d ** 2;
+          const determinant = matrix.a * matrix.d - matrix.b * matrix.c;
+          const scale = Math.sqrt((squared + Math.sqrt(Math.max(0, squared ** 2 - 4 * determinant ** 2))) / 2);
+          const miter = style.strokeLinejoin === "miter" ? parseFloat(style.strokeMiterlimit) : 1;
+          if (!Number.isFinite(miter)) { safe = false; break; }
+          let samples = 0;
+          const number = "[-+]?(?:\\d*\\.\\d+|\\d+\\.?)(?:[eE][-+]?\\d+)?";
+          const separator = "(?:\\s*,\\s*|\\s+)";
+          const line = new RegExp(`^\\s*[Mm]\\s*${number}${separator}${number}\\s*(?:[HhVv]\\s*${number}|[Ll]\\s*${number}${separator}${number})\\s*$`);
+          for (const part of parts) {
+            const length = part.path.getTotalLength();
+            if (line.test(part.data) && Number.isFinite(length) && length > 0) {
+              const from = part.path.getPointAtLength(0);
+              const to = part.path.getPointAtLength(length);
+              const start = from.matrixTransform(matrix);
+              const end = to.matrixTransform(matrix);
+              const dx = nonScaling ? end.x - start.x : to.x - from.x;
+              const dy = nonScaling ? end.y - start.y : to.y - from.y;
+              const distance = Math.hypot(dx, dy);
+              if (!Number.isFinite(distance) || distance === 0) { safe = false; break; }
+              const half = stroke / 2;
+              const tangent = new DOMPoint(dx * half / distance, dy * half / distance);
+              const normal = new DOMPoint(-tangent.y, tangent.x);
+              const xNormal = nonScaling ? normal.x : matrix.a * normal.x + matrix.c * normal.y;
+              const yNormal = nonScaling ? normal.y : matrix.b * normal.x + matrix.d * normal.y;
+              const xTangent = nonScaling ? tangent.x : matrix.a * tangent.x + matrix.c * tangent.y;
+              const yTangent = nonScaling ? tangent.y : matrix.b * tangent.x + matrix.d * tangent.y;
+              const xRadius = style.strokeLinecap === "round" ? half * (nonScaling ? 1 : Math.hypot(matrix.a, matrix.c))
+                : Math.abs(xNormal) + (style.strokeLinecap === "square" ? Math.abs(xTangent) : 0);
+              const yRadius = style.strokeLinecap === "round" ? half * (nonScaling ? 1 : Math.hypot(matrix.b, matrix.d))
+                : Math.abs(yNormal) + (style.strokeLinecap === "square" ? Math.abs(yTangent) : 0);
+              if (![xRadius, yRadius].every(Number.isFinite)) { safe = false; break; }
+              holes.push({ bounds: {
+                left: Math.min(start.x, end.x) - xRadius, right: Math.max(start.x, end.x) + xRadius,
+                top: Math.min(start.y, end.y) - yRadius, bottom: Math.max(start.y, end.y) + yRadius,
+              } });
+              continue;
+            }
+            const count = Math.ceil(length * scale / 2);
+            samples += count;
+            if (!Number.isFinite(count) || count < 1 || samples > 4096) { safe = false; break; }
+            // Every point is within half a sample's arc length; include that and the furthest stroke join.
+            const radius = stroke * Math.max(1, miter, style.strokeLinecap === "square" ? Math.SQRT2 : 1) * (nonScaling ? 1 : scale) / 2 + length * scale / count / 2;
+            const points = Array.from({ length: count + 1 }, (_, index) => part.path.getPointAtLength(length * index / count).matrixTransform(matrix));
+            holes.push({ points, radius });
+          }
+        } else {
+          safe = false;
+          break;
+        }
       }
       svgHoles.set(svg, safe && holes.length ? holes : null);
     }
     const holes = svgHoles.get(svg);
     if (!holes) return false;
-    return holes.every(({ box: ellipse, inverse, stroke, nonScaling }) => {
+    return holes.every((hole) => {
+      if ("bounds" in hole) {
+        return hole.bounds.right + gap <= box.left || hole.bounds.left - gap >= box.right ||
+          hole.bounds.bottom + gap <= box.top || hole.bounds.top - gap >= box.bottom;
+      }
+      if ("points" in hole) {
+        const radius = hole.radius + gap;
+        return hole.points.every(({ x, y }) => x + radius < box.left || x - radius > box.right || y + radius < box.top || y - radius > box.bottom);
+      }
+      const { box: ellipse, inverse, stroke, nonScaling } = hole;
       const rx = ellipse.width / 2;
       const ry = ellipse.height / 2;
       if (!(rx > 0 && ry > 0)) return false;
@@ -893,7 +976,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
                 floatingOverScroll(item.el, owner, true) || floatingOverScroll(owner, item.el, true)) continue;
               if (owner.parentElement === active.parentElement && active.contains(item.el) &&
                 (active.compareDocumentPosition(owner) & Node.DOCUMENT_POSITION_FOLLOWING) && !behind(owner, item.el)) continue;
-              if (item.kind === "image" && insideSvgHole(item, outer, 0)) continue;
+              if (item.kind === "image" && bands.every((band) => insideSvgHole(item, band, 0))) continue;
               if (item.effect === "shadow" && owner.contains(item.el) && !behind(owner, item.el)) {
                 const box = item.el.getBoundingClientRect();
                 if (box.left >= ownerBox.left - 0.5 && box.right <= ownerBox.right + 0.5 && box.top >= ownerBox.top - 0.5 && box.bottom <= ownerBox.bottom + 0.5) continue;

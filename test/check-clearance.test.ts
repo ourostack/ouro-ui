@@ -120,6 +120,27 @@ describe("Ouro check clearance", () => {
     expect(scroll.scrollTop).toBe(0);
   });
 
+  it("does not scroll a clipping box to hover a line the person cannot reach", () => {
+    const page = render(`
+      <div id="hidden-clip" style="display:flex;flex-wrap:wrap;width:32px;height:20px;overflow:hidden;font:12px/20px monospace">
+        <span style="width:0;height:20px"></span>
+        <span id="hidden-row" style="white-space:nowrap">10:45 am</span>
+      </div>
+      <div style="width:160px;height:60px;overflow:hidden">
+        <div id="nested-scroll" style="width:160px;height:60px;overflow:auto">
+          <div style="height:100px"></div>
+          <div id="reachable-row" style="height:30px">Reachable</div>
+        </div>
+      </div>`);
+    const targets = markStateTargets();
+    const hidden = targets.find(({ element }) => element.startsWith("span#hidden-row"))!;
+    const reachable = targets.find(({ element }) => element.startsWith("div#reachable-row"))!;
+    expect(statePoint(hidden.ref)).toBeNull();
+    expect(page.querySelector<HTMLElement>("#hidden-clip")!.scrollTop).toBe(0);
+    expect(statePoint(reachable.ref)).not.toBeNull();
+    expect(page.querySelector<HTMLElement>("#nested-scroll")!.scrollTop).toBeGreaterThan(0);
+  });
+
   it("moves between hover targets with trusted events and no press or release", async () => {
     const page = render(`
       <div id="pointer-first" style="display:inline-block;width:60px;height:40px"></div>
@@ -1189,6 +1210,40 @@ i</span>
     page.querySelector("circle")!.setAttribute("fill", "black");
     expect(clearance()).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/(?=.*clock-label)(?=.*clock-ring)/) }),
+    ]));
+  });
+
+  it("keeps a hollow SVG path clear of a focus ring but catches a path crossing it", () => {
+    const page = render(`
+      <div style="position:relative;width:160px;height:160px">
+        <button id="path-action" style="position:absolute;left:60px;top:98px;width:40px;height:20px;outline:2px solid blue;outline-offset:2px"></button>
+        <svg id="path-frame" style="position:absolute;inset:0;pointer-events:none" width="160" height="160" viewBox="0 0 160 160">
+          <path d="M1 1H159V159H1Z" fill="none" stroke="black" stroke-width="2"></path>
+        </svg>
+      </div>`);
+    page.querySelector<HTMLButtonElement>("#path-action")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(clearance().filter(({ element }) => /path-frame.*path-action/.test(element))).toEqual([]);
+    page.querySelector("path")!.setAttribute("d", "M1 1H159M159 1V159M159 159H1M1 159V1");
+    expect(clearance().filter(({ element }) => /path-frame.*path-action/.test(element))).toEqual([]);
+    page.querySelector("path")!.setAttribute("d", "M1 1H159V110H1V159H159");
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/path-frame.*path-action/), detail: expect.stringMatching(/focus ring/) }),
+    ]));
+  });
+
+  it("measures separated SVG frame strokes against the focus ring rather than their bounding box", () => {
+    const page = render(`
+      <div style="position:relative;margin:20px;width:160px;height:80px">
+        <button id="frame-action" style="position:absolute;left:0;top:0;width:40px;height:20px;outline:2px solid blue"></button>
+        <svg id="frame-outline" style="position:absolute;inset:0;overflow:visible;pointer-events:none" width="160" height="80">
+          <path d="M0 .5H38M45 .5H160M0 79.5H160M.5 0V15M.5 25V80M159.5 0V80" fill="none" stroke="black"></path>
+        </svg>
+      </div>`);
+    page.querySelector<HTMLButtonElement>("#frame-action")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(clearance().filter(({ element }) => /frame-outline.*frame-action/.test(element))).toEqual([]);
+    page.querySelector("path")!.setAttribute("d", "M0 -.5H38M45 .5H160M0 79.5H160M.5 0V15M.5 25V80M159.5 0V80");
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/frame-outline.*frame-action/), detail: expect.stringMatching(/focus ring/) }),
     ]));
   });
 
