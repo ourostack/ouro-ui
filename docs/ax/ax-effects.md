@@ -12,6 +12,28 @@ It installs `lib/ouro/ax/effects.ts`. Its tests are `ax-effects-tests`. Every it
 
 ## Exports
 
+### `AGENT_KINDS`
+
+What kind of agent acts: `as-person` works as the person, so others see the person's name (with a label at most); `own-identity` is a colleague with its own account, so others see it as itself. A tool declares each agent's kind with `defineCli({ agents })`, and a receipt says which one acted.
+
+```ts
+const AGENT_KINDS: readonly ["as-person", "own-identity"]
+```
+
+### `AgentKind`
+
+```ts
+type AgentKind = (typeof AGENT_KINDS)[number];
+```
+
+### `agentKindWords`
+
+A kind in words a person reads: "works as the person" or "has its own identity".
+
+```ts
+function agentKindWords(kind: "as-person" | "own-identity"): string
+```
+
 ### `Audience`
 
 Who can see an effect, in words a person reads: `{ only: true, who: "only you" }` or the people of a conversation.
