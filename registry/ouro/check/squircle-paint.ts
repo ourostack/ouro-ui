@@ -318,6 +318,16 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
           }
           if (outsideCorner && !attributable(px, py)) continue;
           if (delta >= 64 || (x > startX && row[x - 1]) || previous[x]) {
+            const sample = (image: typeof a | null) => image ? [...image.data.slice(index, index + 4)] : null;
+            const debug = window as unknown as { __cornerDiagnosticFindings?: unknown[] };
+            (debug.__cornerDiagnosticFindings ??= []).push({
+              point: { x: px, y: py, relativeX: px - rect.left, relativeY: py - rect.top }, rect: rect.toJSON(), clip,
+              native, fragmented, ownReference, outsideCorner, delta, behind, edgeX, edgeY,
+              corner: { index: cornerIndex, ...corner }, sample: {
+                actual: sample(a), masked: sample(b), hidden: sample(c), own: sample(own), stable: sample(stable),
+                withoutEffects: sample(noEffects), withoutBadges: sample(noBadges), withoutStrokes: sample(noStrokes), withoutLines: sample(noLines),
+              },
+            });
             return { corner: cornerIndex, x: Math.round(px - rect.left), y: Math.round(py - rect.top) };
           }
           row[x] = 1;

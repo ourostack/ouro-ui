@@ -96,7 +96,8 @@ try {
     after = { error: String(error) };
     process.exitCode = 1;
   }
-  console.log(JSON.stringify({ route, selector, found, geometry, before, after }, null, 2));
+  const findings = await page.evaluate(() => (window as unknown as { __cornerDiagnosticFindings?: unknown[] }).__cornerDiagnosticFindings);
+  console.log(JSON.stringify({ route, selector, found, geometry, before, after, findings }, null, 2));
 } finally {
   await context.close();
   await browser.close();
