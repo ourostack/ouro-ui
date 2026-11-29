@@ -1,0 +1,11 @@
+{
+  "order": 2820,
+  "components": ["queue-dock"],
+  "controls": {
+    "queue-dock": [
+      {"part": "edit", "role": "button", "portal": false},
+      {"part": "send-now", "role": "button", "portal": false},
+      {"part": "remove", "role": "button", "portal": false}
+    ]
+  }
+}

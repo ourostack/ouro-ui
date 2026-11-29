@@ -512,6 +512,7 @@ Components:
 `link`,
 `live-captions`,
 `local-date`,
+`markdown`,
 `media-tile`,
 `menu`,
 `message`,
@@ -533,6 +534,7 @@ Components:
 `porthole`,
 `preview-bar`,
 `progress`,
+`queue-dock`,
 `radio-group`,
 `reaction-bar`,
 `read-receipt`,
@@ -578,6 +580,7 @@ Components:
 `timer`,
 `timer-tray`,
 `toaster`,
+`todo-list`,
 `toggle`,
 `toggle-group`,
 `tool-call`,
@@ -669,6 +672,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-ouro-provider`,
 `lib-page-direction`,
 `lib-page-scroll-hold`,
+`lib-parse-markdown`,
 `lib-people-cache`,
 `lib-platform`,
 `lib-portal-container`,
@@ -949,10 +953,12 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **Emoji** — One emoji from an image catalogue, drawn as an `<img>` the size of the text around it, named by its `alt` (the emoji's name). [Docs](docs/Emoji.md)
 - **EmojiPicker** — An emoji picker for reactions and for putting emoji into text. [Docs](docs/EmojiPicker.md)
 - **EmojiText** — A message's text with its emoji drawn from an image catalogue: each token (`:party:`, an emoji's first shortcode or else its id, as `EmojiPicker` and `Autocomplete` put into a `Composer`) and each emoji's `text` the catalogue lists becomes the emoji's image, which screen readers hear by name. [Docs](docs/EmojiText.md)
+- **Markdown** — An agent's reply, written in Markdown, drawn with Ouro's own parts: headings, paragraphs, lists, quotes, tables and rules, with bold, italic, strikethrough, inline code and links; fenced code is a CodeBlock with Copy. [Docs](docs/Markdown.md)
 - **Message** — One message in a chat: who wrote it, their avatar and what they wrote, with any attachments under it. [Docs](docs/Message.md)
 - **MessageList** — A conversation: `Message`s in a scrolling, labeled region that opens at the newest one. [Docs](docs/MessageList.md)
 - **PermissionPrompt** — An agent asking the person's permission before it acts: what it wants to do, exactly what it would run, why, and how risky it is, with Allow once and Deny. [Docs](docs/PermissionPrompt.md)
 - **PlanApproval** — An agent's plan, waiting for the person before the agent starts on it: Approve, or Request changes, which opens a field to say what should change. [Docs](docs/PlanApproval.md)
+- **QueueDock** — The messages a person typed while their agent was busy, waiting above the Composer to go next, in order. [Docs](docs/QueueDock.md)
 - **ReactionBar** — A message's reactions: each one's emoji and how many chose it, with the person's own pressed and tinted, and quick reactions to add with a single press. [Docs](docs/ReactionBar.md)
 - **readFailure** — Whether a failed read's HTTP status is the service's (`"failed"`: no answer, signed out, throttled, timed out or failing, so every read waits) or this person's (`"missing"`: the service refused them alone, so they are kept as missing and no one waits). [Docs](docs/readFailure.md)
 - **ReadReceipt** — Who has seen a message, as small faces under it: the first three readers, overlapping, then "+N" for the rest. [Docs](docs/ReadReceipt.md)
@@ -961,6 +967,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **ThinkingBlock** — An agent's reasoning before its reply: open while it streams in, then closed to one quiet line, "Thought for 12 seconds", that the person can open again. [Docs](docs/ThinkingBlock.md)
 - **ThreadRail** — A thread beside its conversation: a labelled landmark with a header and a close button. [Docs](docs/ThreadRail.md)
 - **ThreadSummary** — The line under a post that leads to its thread: who replied, "N replies" (a button that opens the thread) and when the last reply came. [Docs](docs/ThreadSummary.md)
+- **TodoList** — An agent's plan, step by step: each step with whether it is to do, under way or done, under one line that counts them, "Plan · 2 of 5". [Docs](docs/TodoList.md)
 - **ToolCall** — One call an agent made to a tool, as a row in its conversation: a status icon, what it did, a summary of the arguments and how long it took. [Docs](docs/ToolCall.md)
 - **ToolCallGroup** — Several tool calls an agent made in a row, under one line: "Ran 3 tools", with how many failed. [Docs](docs/ToolCallGroup.md)
 - **TypingIndicator** — The line under a chat that says who is writing: their faces, pulsing dots and "Ned Land is writing…". [Docs](docs/TypingIndicator.md)

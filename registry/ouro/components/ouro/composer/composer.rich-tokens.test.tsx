@@ -19,7 +19,7 @@ async function render(node: ReactNode) {
   const root = createRoot(host);
   roots.push(root);
   await act(async () => root.render(node));
-  const find = () => host.querySelector<HTMLElement>("[data-ouro-composer-editor]");
+  const find = () => host.querySelector<HTMLElement>("[data-ouro-composer-editor][data-lexical-editor]");
   await expect.poll(find).not.toBeNull();
   return { host, get editor() { return find()!; } };
 }
