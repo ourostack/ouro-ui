@@ -961,29 +961,32 @@ test("squircle-paint accepts native antialiasing on a wrapped inline surface", a
 
 test("squircle-paint finds a native squircle's square border image", async () => {
   const browser = await chromium.launch({ headless: true });
-  const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2 });
-  await bindCapture(tab);
   try {
-    await tab.setContent(`<style>
-      body { margin: 0; background: white; }
-      .surface { position: absolute; left: 80px; top: 80px; width: 160px; height: 120px;
-        border: 8px solid transparent; border-image: linear-gradient(red, red) 8;
-        border-radius: 28px; corner-shape: squircle; }
-    </style><div class="surface"></div>`);
-    for (const [radius, overflow] of [[28, "visible"], [18, "hidden"]] as const) {
-      await tab.locator(".surface").evaluate((element, [r, value]) => {
-        element.style.borderRadius = `${r}px`;
-        element.style.overflow = value;
-      }, [radius, overflow] as const);
-      const findings = await tab.evaluate(findSquirclePaint);
-      assert.equal(findings.length, 1, `${radius}px: ${overflow}`);
-      assert.match(findings[0]!.element, /div\.surface/);
+    for (const density of [1, 2]) {
+      const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: density });
+      await bindCapture(tab);
+      await tab.setContent(`<style>
+        body { margin: 0; background: white; }
+        .surface { position: absolute; left: 80px; top: 80px; width: 160px; height: 120px;
+          border: 8px solid transparent; border-image: linear-gradient(red, red) 8;
+          border-radius: 28px; corner-shape: squircle; }
+      </style><div class="surface"></div>`);
+      for (const [radius, overflow] of [[28, "visible"], [18, "hidden"]] as const) {
+        await tab.locator(".surface").evaluate((element, [r, value]) => {
+          element.style.borderRadius = `${r}px`;
+          element.style.overflow = value;
+        }, [radius, overflow] as const);
+        const findings = await tab.evaluate(findSquirclePaint);
+        assert.equal(findings.length, 1, `${density}x: ${radius}px: ${overflow}`);
+        assert.match(findings[0]!.element, /div\.surface/);
+      }
+      await tab.locator(".surface").evaluate((element) => {
+        element.style.borderImage = "none";
+        element.style.borderColor = "red";
+      });
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), []);
+      await tab.close();
     }
-    await tab.locator(".surface").evaluate((element) => {
-      element.style.borderImage = "none";
-      element.style.borderColor = "red";
-    });
-    assert.deepEqual(await tab.evaluate(findSquirclePaint), []);
   } finally {
     await browser.close();
   }
@@ -1018,25 +1021,30 @@ test("squircle-paint separates distant fractional inline fragments and still fin
 
 test("squircle-paint leaves a wrapped link beside wrapped code alone", async () => {
   const browser = await chromium.launch({ headless: true });
-  const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2 });
-  await bindCapture(tab);
   try {
-    await tab.setContent(`<style>
-      body { margin: 0; background: #f8f8fc; }
-      .line { position: absolute; left: 16px; top: 80.40625px; width: 358px; font: 16px/24px sans-serif; }
-      .prefix { display: inline-block; width: 129px; }
-      code { font: 14px/21px monospace; background: #f5f5f7; border-radius: 4.806px; corner-shape: squircle; padding: .1em .3em; }
-      a { color: #7b69d0; }
-    </style><p class="line"><span class="prefix"></span><code>alpha/bravo/charlie/delta echo</code> text words and a <a href="#">violet link wraps after the first portion of this line</a> more words</p>`);
-    const rects = await tab.locator("code").evaluate((el) => [...el.getClientRects()]);
-    assert.equal(rects.length, 2);
-    assert.equal(await tab.locator("a").evaluate((el) => el.getClientRects().length), 2);
-    assert.deepEqual(await tab.evaluate(findSquirclePaint), []);
-    await tab.locator("code").evaluate((el) => {
-      const rect = el.getClientRects()[0]!;
-      el.insertAdjacentHTML("beforeend", `<span style="position:fixed;left:${rect.left}px;top:${rect.top}px;width:5px;height:5px;background:#c43"></span>`);
-    });
-    assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /code/);
+    for (const density of [1, 2]) {
+      const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: density });
+      await bindCapture(tab);
+      await tab.setContent(`<style>
+        body { margin: 0; background: #f8f8fc; }
+        .line { position: absolute; left: 16px; top: 80.40625px; width: 358px; font: 16px/24px sans-serif; }
+        .prefix { display: inline-block; width: 129px; }
+        code { font: 14px/21px monospace; background: #f5f5f7; border-radius: 4.806px; corner-shape: squircle; padding: .1em .3em; }
+        a { color: #7b69d0; }
+      </style><p class="line"><span class="prefix"></span><code>alpha/bravo/charlie/delta echo</code> text words and a <a href="#">violet link wraps after the first portion of this line</a> more words</p>`);
+      const rects = await tab.locator("code").evaluate((el) => [...el.getClientRects()]);
+      assert.equal(rects.length, 2);
+      assert.equal(await tab.locator("a").evaluate((el) => el.getClientRects().length), 2);
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), []);
+      await tab.locator("code").evaluate((el) => {
+        const rect = el.getClientRects()[0]!;
+        el.insertAdjacentHTML("beforeend", `<span style="position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;background:#c43;border-radius:4.806px;corner-shape:squircle"></span>`);
+      });
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${density}x: a matching rounded fill`);
+      await tab.locator("code > span").evaluate((el) => { el.style.borderRadius = "0"; });
+      assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /code/, `${density}x`);
+      await tab.close();
+    }
   } finally {
     await browser.close();
   }
