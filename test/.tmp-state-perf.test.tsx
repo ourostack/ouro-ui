@@ -24,9 +24,9 @@ it("inventories the initial message targets", async () => {
   }).toEqual({});
 });
 
-it.each([0, 5, 12, 22])("measures message state partition %i of 27", async (index) => {
+it.each([0, 9, 12, 18, 27, 36, 39, 45, 54, 63, 66, 72])("measures message state partition %i of 81", async (index) => {
   await page.viewport(390, 844);
   const entry = stories.find(({ id }) => id === "MessageList/Actions")!;
-  const findings = await checkStory(entry.Story, "padded", undefined, "states", { index, count: 27 });
+  const findings = await checkStory(entry.Story, "padded", undefined, "states", { index, count: 81 });
   expect(findings).toEqual([]);
 }, storyScanTimeout);
