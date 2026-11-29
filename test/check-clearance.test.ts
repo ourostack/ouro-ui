@@ -109,6 +109,19 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("measures opaque black and red text, whose blue channel is zero", () => {
+    render(`
+      <div style="width:32px;overflow:hidden"><span id="black-ink" style="display:block;width:100px;white-space:nowrap;color:rgb(0, 0, 0)">10:45 am</span></div>
+      <div style="width:32px;overflow:hidden"><span id="red-ink" style="display:block;width:100px;white-space:nowrap;color:rgb(255, 0, 0)">10:45 am</span></div>
+      <div style="width:32px;overflow:hidden"><span id="clear-ink" style="display:block;width:100px;white-space:nowrap;color:rgba(0, 0, 0, 0)">10:45 am</span></div>`);
+    const issues = clearance();
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/black-ink/), detail: expect.stringMatching(/clipped/) }),
+      expect.objectContaining({ element: expect.stringMatching(/red-ink/), detail: expect.stringMatching(/clipped/) }),
+    ]));
+    expect(issues.filter(({ element }) => /clear-ink/.test(element))).toEqual([]);
+  });
+
   it("reuses a reasoned clipped-text allowance without hiding ink that escapes its own box", () => {
     render(`
       <div data-ouro-allow="clipped-text" data-ouro-allow-why="A collapsed window hides older lines">
@@ -1247,6 +1260,7 @@ describe("Ouro check clearance", () => {
     ["another box over the control", '<div style="position:absolute;left:40px;top:0;width:40px;height:40px;background:gray"></div>', false],
     ["a shadow reaching the control", '<div style="position:absolute;left:100px;top:0;width:20px;height:40px;box-shadow:-30px 0 0 gray"></div>', false],
     ["a pseudo-element reaching the control", '<style>#stack-other::before { content:"";position:absolute;left:-70px;top:0;width:40px;height:40px;background:gray }</style><div id="stack-other" style="position:absolute;left:100px;top:0;width:20px;height:40px"></div>', false],
+    ["an opaque black pseudo-element reaching the control", '<style>#stack-other::before { content:"";position:absolute;left:-70px;top:0;width:40px;height:40px;background:rgb(0,0,0) }</style><div id="stack-other" style="position:absolute;left:100px;top:0;width:20px;height:40px"></div>', false],
     ["a change to another paint property", '<style>#stack-focus:focus-visible { color:red }</style>', false],
   ])("recognizes a focus-only stacking change for %s", (_name, other, isolated) => {
     render(`

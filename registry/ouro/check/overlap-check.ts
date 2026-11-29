@@ -224,7 +224,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       // A glyph box is taller than its line when the line height is tight; only the line itself counts.
       const style = getComputedStyle(parent);
       const fill = style.getPropertyValue("-webkit-text-fill-color") || style.color;
-      const transparent = fill === "transparent" || /(?:,\s*|\/\s*)0(?:\.0+)?\s*\)$/.test(fill);
+      const transparent = fill === "transparent" || /\/\s*0(?:\.0+)?\s*\)$/.test(fill) ||
+        /^rgba\([^,]*,[^,]*,[^,]*,\s*0(?:\.0+)?\s*\)$/.test(fill);
       if (clearance && transparent && style.textShadow === "none" && style.textDecorationLine === "none" &&
         parseFloat(style.getPropertyValue("-webkit-text-stroke-width")) === 0) continue;
       const line = parseFloat(style.lineHeight);

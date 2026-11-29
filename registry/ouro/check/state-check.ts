@@ -530,7 +530,8 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
         const part = getComputedStyle(el, pseudo);
         if (part.content === "none" || part.content === "normal" || part.display === "none" || part.visibility === "hidden" || Number(part.opacity) <= 0.05) continue;
         const empty = /^(['"])\1$/.test(part.content);
-        const transparent = (color: string) => color === "transparent" || /(?:,|\/)\s*0(?:\.0+)?\)$/.test(color);
+        const transparent = (color: string) => color === "transparent" || /\/\s*0(?:\.0+)?\s*\)$/.test(color) ||
+          /^rgba\([^,]*,[^,]*,[^,]*,\s*0(?:\.0+)?\s*\)$/.test(color);
         const border = [part.borderTopWidth, part.borderRightWidth, part.borderBottomWidth, part.borderLeftWidth].some((width) => parseFloat(width) > 0);
         if (empty && transparent(part.backgroundColor) && part.backgroundImage === "none" && !border && part.boxShadow === "none") continue;
         if (!empty) return null;
