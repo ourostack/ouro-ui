@@ -48,6 +48,13 @@ describe("Composer rich blocks", () => {
     await expect.poll(() => seen.at(-1)).toBe(markdown.replace("code\n```", "code!\n```"));
   });
 
+  it("draws a list's bullets and numbers, which a CSS reset takes away", async () => {
+    const editor = await render(rich({ defaultValue: "- one\n\n1. first" }));
+    expect(getComputedStyle(editor.querySelector("ul")!).listStyleType).toBe("disc");
+    expect(getComputedStyle(editor.querySelector("ol")!).listStyleType).toBe("decimal");
+    expect(parseFloat(getComputedStyle(editor.querySelector("ul")!).paddingInlineStart)).toBeGreaterThan(0);
+  });
+
   it("starts the next item on Shift+Enter in a list, and leaves the list on Shift+Enter in an empty item", async () => {
     const seen: string[] = [];
     const editor = await render(rich({ defaultValue: "- one", onValueChange: (value) => void seen.push(value) }));
