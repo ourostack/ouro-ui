@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { AgentChange, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change";
 import { AgentChangeTarget } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
-import { completeScrollTarget, type ScrollQueue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
+import { completeScrollTarget, sameSettingValue, scrollTarget, type ScrollQueue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Slider } from "@/registry/ouro/components/ouro/slider/slider";
 import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
@@ -512,6 +512,34 @@ describe("AgentChange", () => {
     await act(() => observers[1]!.reveal());
     await expect.poll(() => view.host.querySelector('[data-testid="two"]')!.textContent).toBe("loud");
     expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalledTimes(2);
+  });
+
+  it("compares whole arrays without equating them to other values", () => {
+    expect(sameSettingValue(["one", "two"], ["one", "two"])).toBe(true);
+    expect(sameSettingValue(["one", "two"], ["one", "three"])).toBe(false);
+    expect(sameSettingValue(["one"], ["one", "two"])).toBe(false);
+    expect(sameSettingValue(["a"], "a")).toBe(false);
+    expect(sameSettingValue("a", ["a"])).toBe(false);
+  });
+
+  it("stops at the document when the receipt is detached", () => {
+    const target = document.createElement("div");
+    const contains = vi.spyOn(document.documentElement, "contains").mockImplementation(() => {
+      if (contains.mock.calls.length > 2) throw new Error("The document was searched repeatedly");
+      return false;
+    });
+    const queue: ScrollQueue = {
+      token: Symbol("receipt"),
+      receipt: document.createElement("div"),
+      pending: new Map(),
+      scrolled: new Set(),
+      completed: new Set(),
+      current: target,
+      reduced: false,
+      finish: vi.fn(),
+    };
+    expect(() => scrollTarget(queue, target)).not.toThrow();
+    expect(contains).toHaveBeenCalledTimes(2);
   });
 
   it("ignores completion for an older receipt or a different queued setting", () => {
