@@ -123,6 +123,26 @@ it("reviews a dismissed change again without changing the setting or losing focu
   expect(host.textContent).not.toContain("Review change");
 });
 
+it("forgets the review when a person changes the setting", async () => {
+  size = { width: innerWidth, height: innerHeight };
+  await page.viewport(390, 844);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<AgentChangeDemo />));
+
+  await sendRequest();
+  await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
+  await userEvent.click(page.getByRole("button", { name: "Dismiss settings", exact: true }));
+  await expect.element(page.getByRole("button", { name: "Review change" })).toBeVisible();
+  await sendRequest("Show task alerts");
+  const setting = page.getByRole("switch", { name: "Task alerts" });
+  await userEvent.click(setting);
+  await expect.element(setting).not.toBeChecked();
+  await userEvent.click(page.getByRole("button", { name: "Close" }));
+  expect(host.textContent).not.toContain("Review change");
+});
+
 it("shows a dismissed setting again without changing it", async () => {
   size = { width: innerWidth, height: innerHeight };
   await page.viewport(390, 500);
@@ -344,6 +364,34 @@ it("keeps the request, pane controls, and changed row visible in a short viewpor
     expect(bounds.bottom).toBeLessThanOrEqual(innerHeight);
   }
   await expect.element(message).toHaveFocus();
+});
+
+it("keeps the receipt and changed row whole as the viewport is resized", async () => {
+  size = { width: innerWidth, height: innerHeight };
+  await page.viewport(390, 844);
+  host = document.createElement("div");
+  host.style.width = "300px";
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<AgentChangeDemo />));
+  const message = await sendRequest();
+  const setting = page.getByRole("switch", { name: "Task alerts" });
+  await expect.element(setting).toBeChecked();
+
+  for (const height of [500, 844]) {
+    await page.viewport(390, height);
+    await expect.poll(() => {
+      const scroller = host!.querySelector<HTMLElement>('[aria-label="Settings options"]')!;
+      const viewport = scroller.getBoundingClientRect();
+      const receipt = scroller.querySelector('[data-ouro-part="dismiss"]')!.closest(".sticky")!.getBoundingClientRect();
+      const row = setting.element().closest('[data-ouro="switch"]')!.getBoundingClientRect();
+      return {
+        receipt: receipt.top >= viewport.top && receipt.bottom <= viewport.bottom,
+        row: row.top >= receipt.bottom + 4 && row.bottom <= viewport.bottom - 4,
+      };
+    }).toEqual({ receipt: true, row: true });
+    await expect.element(message).toHaveFocus();
+  }
 });
 
 it.each([
