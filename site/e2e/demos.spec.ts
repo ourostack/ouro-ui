@@ -59,9 +59,7 @@ for (const [width, height, touch] of [[390, 500, true], [390, 844, true], [1280,
       });
     }
 
-    test.describe("AgentChange keyboard on a phone", () => {
-      test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
-
+    test.describe("AgentChange keyboard", () => {
       test("the AgentChange demo keeps the changed setting visible when keyboard focus reaches Dismiss", async ({ page }) => {
         await page.goto("docs/agent-change/");
         const demo = page.locator("[data-site-demo]");
