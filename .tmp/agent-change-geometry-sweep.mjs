@@ -4,8 +4,8 @@ import { pressTab } from "../registry/ouro/e2e/ouro/story.ts";
 
 const results = [];
 const variants = [
-  { maxHeight: 144, activePadding: 24, idlePadding: 4 },
-  { maxHeight: 176, activePadding: 24, idlePadding: 4 },
+  { name: "standard", activeHeight: 144, idleHeight: 144, activePadding: 24, idlePadding: 4 },
+  { name: "narrow", activeHeight: 168, idleHeight: 176, activePadding: 24, idlePadding: 0 },
 ];
 await mkdir(".tmp/agent-change-geometry-captures", { recursive: true });
 
@@ -52,17 +52,17 @@ async function geometry(scroller) {
 for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]) {
   const browser = await browserType.launch({ headless: true });
   try {
-    for (const [width, height] of [[320, 500], [320, 568], [330, 568], [340, 568], [350, 568], [360, 640], [375, 667], [390, 844]]) {
+    for (const [width, height] of [[320, 500], [320, 568], [330, 568], [340, 568], [345, 568], [348, 568], [350, 568], [375, 667], [390, 844], [1280, 800]]) {
       const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 640, ignoreHTTPSErrors: true });
       try {
-        for (const { maxHeight, activePadding, idlePadding } of variants) {
+        for (const { name, activeHeight, idleHeight, activePadding, idlePadding } of variants) {
             const page = await context.newPage();
             page.setDefaultTimeout(5000);
             try {
             await page.goto("https://127.0.0.1:46174/docs/agent-change/", { waitUntil: "networkidle" });
             await page.addStyleTag({ content: `
-              [aria-label="Settings options"] { max-height: ${maxHeight}px !important; padding-bottom: ${idlePadding}px !important; }
-              [aria-label="Settings options"]:has([data-ouro-part="dismiss"]) { padding-bottom: ${activePadding}px !important; }
+              [aria-label="Settings options"] { max-height: ${idleHeight}px !important; padding-bottom: ${idlePadding}px !important; }
+              [aria-label="Settings options"]:has([data-ouro-part="dismiss"]) { max-height: ${activeHeight}px !important; padding-bottom: ${activePadding}px !important; }
             ` });
             const demo = page.locator("[data-site-demo]");
             const message = demo.getByRole("textbox", { name: "Message" });
@@ -78,7 +78,7 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
             const scroller = demo.getByRole("region", { name: "Settings options" });
             const after = await geometry(scroller);
             if (engine === "chromium" && height === 568 && [320, 340, 350].includes(width)) {
-              await demo.getByRole("region", { name: "Agent settings" }).screenshot({ path: `.tmp/agent-change-geometry-captures/${width}-${maxHeight}-active.png` });
+              await demo.getByRole("region", { name: "Agent settings" }).screenshot({ path: `.tmp/agent-change-geometry-captures/${width}-${name}-active.png` });
             }
             const dismiss = demo.getByRole("button", { name: "Dismiss" });
             for (let count = 0; count < 12 && !(await dismiss.evaluate((element) => document.activeElement === element)); count++) {
@@ -90,19 +90,19 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
             await setting.and(page.locator('[aria-checked="false"]')).waitFor();
             const undo = await geometry(scroller);
             if (engine === "chromium" && height === 568 && [320, 340, 350].includes(width)) {
-              await demo.getByRole("region", { name: "Agent settings" }).screenshot({ path: `.tmp/agent-change-geometry-captures/${width}-${maxHeight}-undo.png` });
+              await demo.getByRole("region", { name: "Agent settings" }).screenshot({ path: `.tmp/agent-change-geometry-captures/${width}-${name}-undo.png` });
             }
             const settingFocused = await setting.evaluate((element) => document.activeElement === element);
             const clear = (state) => state.targetVisible
               && (!state.receipt || (state.receipt.top >= 0 && state.receipt.bottom <= state.height))
               && state.rows.every((row) => !row.clipped && !row.covered);
             results.push({
-              engine, width, height, maxHeight, activePadding, idlePadding,
+              engine, width, height, name, activeHeight, idleHeight, activePadding, idlePadding,
               pass: clear(after) && clear(keyboard) && clear(undo) && dismissFocused && settingFocused,
               after, keyboard, undo, dismissFocused, settingFocused,
             });
             } catch (error) {
-              results.push({ engine, width, height, maxHeight, activePadding, idlePadding, pass: false, error: String(error) });
+              results.push({ engine, width, height, name, activeHeight, idleHeight, activePadding, idlePadding, pass: false, error: String(error) });
             } finally {
               await page.close();
             }
@@ -117,7 +117,7 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
 }
 
 const candidates = variants.map((candidate) => {
-  const variant = results.filter((result) => result.maxHeight === candidate.maxHeight && result.activePadding === candidate.activePadding && result.idlePadding === candidate.idlePadding);
+  const variant = results.filter((result) => result.name === candidate.name);
   return { ...candidate, passed: variant.filter((result) => result.pass).length, total: variant.length };
 });
 await writeFile(".tmp/agent-change-geometry-variants.json", `${JSON.stringify({ candidates, results }, null, 2)}\n`);
