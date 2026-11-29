@@ -3,16 +3,9 @@ import { chromium, webkit } from "playwright";
 const scroll = ':is([aria-label="Settings options"], [data-testid="settings-scroll"])';
 const variants = [
   ["current", ""],
-  ["no-snap", `${scroll} { scroll-snap-type: none !important; }`],
-  ["top-0", `${scroll} { scroll-padding-block-start: 0px !important; }`],
-  ["top-8", `${scroll} { scroll-padding-block-start: 8px !important; }`],
-  ["top-40", `${scroll} { scroll-padding-block-start: 40px !important; }`],
-  ["top-56", `${scroll} { scroll-padding-block-start: 56px !important; }`],
-  ["parent-start", `${scroll} [data-ouro="agent-change"] { scroll-snap-align: start !important; }`],
-  ["parent-none", `${scroll} [data-ouro="agent-change"] { scroll-snap-align: none !important; }`],
-  ["dismissed-top-8", `${scroll}:not(:has([data-ouro-part="highlight"])) { scroll-padding-block-start: 8px !important; }`],
-  ["dismissed-top-40", `${scroll}:not(:has([data-ouro-part="highlight"])) { scroll-padding-block-start: 40px !important; }`],
-  ["dismissed-top-56", `${scroll}:not(:has([data-ouro-part="highlight"])) { scroll-padding-block-start: 56px !important; }`],
+  ...[20, 24, 26, 28, 30, 32, 36].map((padding) =>
+    [`padding-${padding}`, `${scroll} { padding-bottom: ${padding}px !important; }`]),
+  ["active-32-dismissed-24", `${scroll} { padding-bottom: 24px !important; } ${scroll}:has([data-ouro-part="dismiss"]) { padding-bottom: 32px !important; }`],
 ];
 
 async function settle(page, scroller) {
@@ -60,11 +53,17 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
   const browser = await browserType.launch({ headless: true });
   try {
     for (const example of ["site", "fixture"]) {
-      for (const [name, css] of variants) {
-        const page = await browser.newPage({ viewport: { width: 390, height: 844 }, ignoreHTTPSErrors: true });
+      for (const height of [500, 844]) {
+       for (const [name, css] of example === "site" ? variants.slice(0, 1) : variants) {
+        const page = await browser.newPage({ viewport: { width: 390, height }, ignoreHTTPSErrors: true });
         await page.goto(example === "site" ? "https://127.0.0.1:46174/docs/agent-change/" : "http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
         if (css) await page.addStyleTag({ content: css });
-        await page.getByRole("button", { name: "Replay change" }).click();
+        if (example === "fixture") {
+          await page.getByRole("button", { name: "Replay change" }).focus();
+          await page.evaluate(() => window.agentChangeProof.turnOnAlerts());
+        } else {
+          await page.getByRole("button", { name: "Replay change" }).click();
+        }
         const scroller = page.locator(scroll);
         const setting = page.getByRole("switch", { name: "Task alerts" });
         await setting.and(page.locator('[aria-checked="true"]')).waitFor();
@@ -78,8 +77,9 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
         await page.getByRole("button", { name: "Dismiss" }).waitFor({ state: "detached" });
         await settle(page, scroller);
         const dismissed = await geometry(scroller);
-        console.log(JSON.stringify({ engine, example, variant: name, active, dismissed }));
+        console.log(JSON.stringify({ engine, example, height, variant: name, active, dismissed }));
         await page.close();
+       }
       }
     }
   } finally {
