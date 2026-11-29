@@ -262,7 +262,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
           // A pixel that intersects the curve can contain its legitimate antialiasing.
           const insideX = dx - clip.width / a.width / 2 / (corner.x * rect.width / width);
           const insideY = dy - clip.height / a.height / 2 / (corner.y * rect.height / height);
-          if (insideX <= 0 || insideY <= 0 || insideX ** 4 + insideY ** 4 <= 1) continue;
+          const straddlesCurve = insideX <= 0 || insideY <= 0 || insideX ** 4 + insideY ** 4 <= 1;
+          if (straddlesCurve && (!fragmented || !native)) continue;
           const outsideX = px < rect.left || px >= rect.right;
           const outsideY = py < rect.top || py >= rect.bottom;
           const outsideCorner = outsideX || outsideY;
@@ -294,6 +295,15 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
           const delta = difference(a.data, reference, index);
           const behind = difference(b.data, c.data, index);
           if (delta < 2 || (!fragmented && !outsideCorner && behind > 4)) continue;
+          if (straddlesCurve) {
+            // A tiny inline corner may have no whole outside pixel; a flat inward neighbor distinguishes fill from antialiasing.
+            const nx = x + (left ? 1 : -1);
+            const ny = y + (top ? 1 : -1);
+            if (nx < 0 || nx >= a.width || ny < 0 || ny >= a.height) continue;
+            const neighbor = (ny * a.width + nx) * 4;
+            const variation = Math.max(...[0, 1, 2, 3].map((channel) => Math.abs(a.data[index + channel]! - a.data[neighbor + channel]!)));
+            if (variation > Math.max(1, delta / 4)) continue;
+          }
           if ((outsideCorner || clippedEffects[cornerIndex]) && noEffects && roundedEffects[cornerIndex] && difference(a.data, noEffects.data, index) >= 2 && difference(noEffects.data, c.data, index) < 2) continue;
           if (outsideCorner && difference(a.data, c.data, index) < 2) continue;
           if (!fragmented && outsideCorner && difference(a.data, b.data, index) < 2) continue;
@@ -518,7 +528,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     });
     const separateLayers = siblings.length > 0 || outlines.length > 0;
     const nativeClip = initial.native && (style.overflowX !== "visible" || style.overflowY !== "visible") && !escapesOverflow();
-    const clipped = (style.clipPath !== "none" || nativeClip) && !separateLayers;
+    // Overflow clips contents, not the surface's border image.
+    const clipped = (style.clipPath !== "none" || (nativeClip && !ownBorderImage)) && !separateLayers;
     const clippedContents = nativeClip && !separateLayers && !ownEffects && !ownBorderImage;
     const independent = surfaceLayers.filter((other): other is HTMLElement => {
       if (!(other instanceof HTMLElement)) return false;

@@ -155,6 +155,55 @@ it("finds inset descendant paint outside a transparent squircle", async () => {
   }
 }, paintTimeout);
 
+it("distinguishes a small clipped fill from paint that escapes the clip", async () => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const root = render(`<div style="position:relative;width:178px;height:120px">
+    <div id="surface" style="position:relative;width:178px;height:120px;border-radius:18px;corner-shape:squircle;overflow:hidden;background:#def">
+      <div id="fill" style="position:absolute;inset:1px;background:#c43"></div>
+    </div>
+  </div>`);
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const fill = root.querySelector<HTMLElement>("#fill")!;
+  expect(await findSquirclePaint()).toEqual([]);
+  surface.style.overflow = "visible";
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
+  surface.style.overflow = "hidden";
+  surface.style.position = "static";
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
+  const bounds = surface.getBoundingClientRect();
+  fill.style.cssText = `position:fixed;left:${bounds.left + 1}px;top:${bounds.top + 1}px;width:176px;height:118px;background:#c43`;
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
+  fill.remove();
+  expect(await findSquirclePaint()).toEqual([]);
+  surface.insertAdjacentHTML("afterend", '<div style="position:absolute;inset:1px;background:#c43"></div>');
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
+}, paintTimeout);
+
+it("checks a square border image even when a native surface clips its contents", async () => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const root = render('<div id="surface" style="width:160px;height:120px;box-sizing:border-box;overflow:hidden;border:8px solid transparent;border-image:linear-gradient(red, red) 8;border-radius:18px;corner-shape:squircle"></div>');
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
+  surface.style.borderImage = "none";
+  surface.style.borderColor = "red";
+  expect(await findSquirclePaint()).toEqual([]);
+}, paintTimeout);
+
+it("keeps a scaled fill inside its native clip", async () => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const root = render(`<div id="surface" style="position:relative;width:120px;height:80px;display:flex;align-items:center;justify-content:center;overflow:hidden;border-radius:25.2px;corner-shape:squircle;background:rgba(245,245,247,.5)">
+    <div style="position:relative;width:360px;height:240px;flex:none;scale:.3333">
+      <div style="position:absolute;left:15px;bottom:0;width:90px;height:4.5px;background:#f1f1f5"></div>
+    </div>
+  </div>`);
+  root.style.top = "80.5px";
+  root.style.background = "#f8f8fc";
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  expect(await findSquirclePaint()).toEqual([]);
+  surface.style.overflow = "visible";
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
+}, paintTimeout);
+
 it("keeps an independently zoomed sibling out of a surface's paint", async () => {
   const root = render(`<div style="position:relative;width:160px;height:120px">
     <div class="surface" style="position:absolute;inset:0;background:#eef4fa;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"></div>
@@ -207,6 +256,36 @@ it("reports a corner that cannot be captured consistently", async () => {
     }
   };
   await expect(findSquirclePaint()).rejects.toThrow("squircle-paint could not capture a stable corner on div#surface");
+}, paintTimeout);
+
+it.each([
+  ["the surface's own antialiasing", true],
+  ["a genuinely changing corner", false],
+] as const)("compares a restored frame against %s", async (_description, ownPaint) => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const root = render('<div id="surface" style="position:relative;width:160px;height:120px;background:#030303;border-radius:28px;corner-shape:squircle"></div>');
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  root.style.background = "#000";
+  let frames = 0;
+  state.__ouroPaintCapture = async (clip) => {
+    const solo = surface.hasAttribute("data-ouro-paint-solo");
+    const masked = Boolean(surface.style.clipPath) || surface.style.opacity === "0";
+    const pair = solo || (!masked && ++frames % 2 === 0);
+    const canvas = document.createElement("canvas");
+    canvas.width = clip.width;
+    canvas.height = clip.height;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "#000";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    if (!masked && (!solo || ownPaint)) {
+      const bounds = surface.getBoundingClientRect();
+      context.fillStyle = "#030303";
+      context.fillRect(bounds.left + 1 - clip.x, bounds.top + 1 - clip.y, pair ? 2 : 1, 1);
+    }
+    return canvas.toDataURL("image/png");
+  };
+  if (ownPaint) expect(await findSquirclePaint()).toEqual([]);
+  else await expect(findSquirclePaint()).rejects.toThrow("squircle-paint could not capture a stable corner");
 }, paintTimeout);
 
 it.each([
@@ -433,6 +512,25 @@ it.each([
   const issues = await findSquirclePaint();
   if (overlaps) expect(issues.map((issue) => issue.element)).toContain("code");
   else expect(issues).toEqual([]);
+}, paintTimeout);
+
+it("leaves a wrapped link beside wrapped code alone, but finds paint in a code corner", async () => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const root = render(`<style>
+    .line { width:358px; font:16px/24px sans-serif; }
+    .prefix { display:inline-block; width:129px; }
+    code { font:14px/21px monospace; background:#f5f5f7; border-radius:4.806px; corner-shape:squircle; padding:.1em .3em; }
+    a { color:#7b69d0; }
+  </style><p class="line"><span class="prefix"></span><code>alpha/bravo/charlie/delta echo</code> text words and a <a href="#">violet link wraps after the first portion of this line</a> more words</p>`);
+  const code = root.querySelector<HTMLElement>("code")!;
+  expect(code.getClientRects().length).toBe(2);
+  expect(root.querySelector("a")!.getClientRects().length).toBe(2);
+  expect(await findSquirclePaint()).toEqual([]);
+  const rect = code.getClientRects()[0]!;
+  code.insertAdjacentHTML("beforeend", `<span style="position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;background:#c43;border-radius:4.806px;corner-shape:squircle"></span>`);
+  expect(await findSquirclePaint()).toEqual([]);
+  code.querySelector<HTMLElement>("span")!.style.borderRadius = "0";
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("code");
 }, paintTimeout);
 
 function renderDivider() {
