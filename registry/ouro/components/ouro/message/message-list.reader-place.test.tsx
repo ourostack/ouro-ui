@@ -27,7 +27,7 @@ async function settle(scroller: HTMLElement) {
   }).toBe(true);
 }
 
-async function open(count = 300) {
+async function open(count = 300, timed = false) {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
@@ -58,7 +58,7 @@ async function open(count = 300) {
   const list = (conversation: string) => (
     <MessageList label="Conversation" conversation={conversation} estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
       {Array.from({ length: count }, (_, id) => (
-        <Message key={`${conversation}-${id}`} id={`m${id}`} ref={ref} role="assistant" name="Ouro" style={{ height: 40, boxSizing: "border-box" }}>
+        <Message key={`${conversation}-${id}`} id={`m${id}`} ref={ref} role="assistant" name="Ouro" dateTime={timed ? new Date(Date.UTC(2026, 0, 1, id)).toISOString() : undefined} style={{ height: 40, boxSizing: "border-box" }}>
           {`Message ${id}`}
         </Message>
       ))}
@@ -113,6 +113,22 @@ it("keeps the reader's scroll position when layout moves it during a band change
   expect(scroller.scrollTop).toBe(chosen);
   await settle(scroller);
   expect(Math.abs(scroller.scrollTop - chosen)).toBeLessThanOrEqual(1);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+});
+
+it("keeps the reader's place across a band change with time dividers", async () => {
+  const { scroller, moveDuringBandChange } = await open(300, true);
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop -= 4000;
+  const chosen = scroller.scrollTop;
+  moveDuringBandChange(chosen);
+  expect(scroller.scrollTop).toBe(chosen);
+  const view = scroller.getBoundingClientRect();
+  const dividers = [...scroller.querySelectorAll<HTMLElement>("[data-slot=message-list-divider]")];
+  expect(dividers.some((divider) => {
+    const box = divider.getBoundingClientRect();
+    return box.bottom > view.top && box.top < view.bottom;
+  })).toBe(true);
   document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 });
 
