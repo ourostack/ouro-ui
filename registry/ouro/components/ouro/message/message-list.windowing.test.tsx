@@ -1222,15 +1222,15 @@ describe("MessageList windowing", () => {
   });
 
   /**
-   * Turns the wheel up from the end of a conversation whose newest fifth of rows are tall and whose older ones are short, 300px a
+   * Turns the wheel up from the end of a conversation whose 60 newest rows are tall and whose 240 older ones are short, 300px a
    * step, as a slowed page hands a wheel's scroll over, with the wheel never resting: the rows above come in far shorter than the
    * estimate the tall ones set, and what that moves is carried, never paid, until the reader nears the top. The step that brings
    * them within reach of it lands 100px short of what is carried, whatever the rows' heights and the runner's timing: past what the
-   * scroll position can take when the list pays it. When watching rows, returns how far the reader's row moved, beyond their own
-   * scroll, in the worst step, and what was carried as that step began.
+   * scroll position can take when the list pays it. Returns how far the reader's row moved, beyond their own scroll, in the worst
+   * step, and what was carried as that step began.
    */
-  async function wheelToTheTop({ height = 400, watchRows = true, count = 300 } = {}) {
-    const items = conversation(count).map((item) => ({ ...item, tall: item.id >= count * 0.8 ? 160 : 20 }));
+  async function wheelToTheTop({ height = 400 } = {}) {
+    const items = conversation(300).map((item) => ({ ...item, tall: item.id >= 240 ? 160 : 20 }));
     const style = { height, width: 360 };
     const { scroller, root, rerender } = await render(<Chat items={items} springy={false} style={style} />);
     const clock = { now: 1_000_000 };
@@ -1245,10 +1245,10 @@ describe("MessageList windowing", () => {
     const carried = () => Number(/(-?[\d.]+)px$/.exec(content.style.translate)?.[1] ?? 0);
     let worst = 0;
     let past = 0;
-    // At most 150 steps reach the top, even in the full history; a list that never lets the reader get there fails here.
+    // About 90 steps reach the top; a list that never lets the reader get there fails here, not at the test's timeout.
     for (let step = 0; step < 150 && scroller.scrollTop > 0; step++) {
-      const row = watchRows ? middle() : null;
-      const before = row?.getBoundingClientRect().top ?? 0;
+      const row = middle();
+      const before = row.getBoundingClientRect().top;
       const top = scroller.scrollTop;
       // The list pays what it carries once the reader is within a quarter of the view of it, past the top.
       const within = top - 300 < carried() + scroller.clientHeight / 4;
@@ -1257,7 +1257,7 @@ describe("MessageList windowing", () => {
       scroller.scrollTop = within ? Math.max(0, Math.min(top - 300, carried() - 100)) : top - 300;
       const reader = top - scroller.scrollTop;
       await frame();
-      if (row !== null) worst = Math.max(worst, Math.abs(row.getBoundingClientRect().top - (before + reader)));
+      worst = Math.max(worst, Math.abs(row.getBoundingClientRect().top - (before + reader)));
     }
     expect(scroller.scrollTop).toBe(0);
     return { scroller, content, clock, worst, past, items, root, style, rerender };
@@ -1265,7 +1265,7 @@ describe("MessageList windowing", () => {
 
   it("holds the reader's place for a message deleted above them in the frame the space above the first message goes, before the list's own scroll is reported", async () => {
     // A short view, so the space is more than half of it.
-    const { scroller, content, clock, items, root, style } = await wheelToTheTop({ height: 120, watchRows: false, count: 100 });
+    const { scroller, content, clock, items, root, style } = await wheelToTheTop({ height: 120 });
     await frame();
     const space = content.offsetTop;
     expect(space).toBeGreaterThan(60);
@@ -1475,7 +1475,7 @@ describe("MessageList windowing", () => {
   });
 
   it("lets the space above the first message and the held scroll range go once a wheel that stopped at the top rests, with no further turn of the wheel", async () => {
-    const { scroller, content, clock } = await wheelToTheTop({ watchRows: false, count: 100 });
+    const { scroller, content, clock } = await wheelToTheTop();
     await frame();
     expect(content.offsetTop).toBeGreaterThan(1);
     const floor = scroller.querySelector<HTMLElement>("[data-ouro-message-list-floor]")!;
@@ -1974,6 +1974,29 @@ describe("MessageList windowing", () => {
     expect(Math.max(...added)).toBeLessThanOrEqual(OLDER_CHUNK);
     expect(nearestFirst).toBe(true);
     expect(moved).toBeLessThanOrEqual(1);
+  });
+
+  it("does not read the older-row clock while opening a conversation", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const now = performance.now.bind(performance);
+    const reads: string[] = [];
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => {
+      const stack = new Error().stack;
+      if (stack === undefined) throw new Error("The browser must expose a stack to check MessageList's own clock reads");
+      const callers = stack.split("\n").slice(0, 4);
+      if (callers.some((line) => /\/message-list\.tsx[?:#]/.test(line))) reads.push(callers.join("\n"));
+      return now();
+    });
+    try {
+      flushSync(() => root.render(<ShortRows ids={span(0, 200)} />));
+      expect(reads).toEqual([]);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("yields a frame and a task before each chunk of older rows enters a drawn window", async () => {
