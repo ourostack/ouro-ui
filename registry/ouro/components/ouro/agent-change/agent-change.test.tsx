@@ -609,6 +609,126 @@ describe("AgentChange", () => {
     expect(target.style.getPropertyPriority("scroll-margin-block-end")).toBe("important");
   });
 
+  it.each([
+    { axis: "y", top: 90, height: 40, block: "center" },
+    { axis: "block", top: 90, height: 40, block: "center" },
+    { axis: "both", top: 90, height: 40, block: "center" },
+    { axis: "x", top: 90, height: 40, block: "nearest" },
+    { axis: "none", top: 90, height: 40, block: "nearest" },
+    { axis: "y", top: 120, height: 40, block: "center" },
+    { axis: "y", top: 140, height: 40, block: "nearest" },
+    { axis: "y", top: 270, height: 40, block: "nearest" },
+    { axis: "y", top: 271, height: 40, block: "center" },
+    { axis: "y", top: 90, height: 160, block: "center" },
+    { axis: "y", top: 90, height: 201, block: "nearest" },
+    { axis: "y", top: 120, height: 170, block: "nearest" },
+  ] as const)("scrolls a $axis snapping row at $top with height $height using $block", ({ axis, top, height, block }) => {
+    const scroller = document.createElement("div");
+    const line = document.createElement("div");
+    const target = document.createElement("div");
+    const highlight = document.createElement("div");
+    const spacer = document.createElement("div");
+    scroller.style.cssText = `height: 200px; overflow-y: auto; border-top: 10px solid; scroll-snap-type: ${axis === "none" ? axis : `${axis} mandatory`}`;
+    line.style.height = "40px";
+    target.style.height = `${height}px`;
+    highlight.dataset.ouroPart = "highlight";
+    spacer.style.height = "500px";
+    target.append(highlight);
+    scroller.append(line, spacer, target);
+    document.body.append(scroller);
+    hosts.push(scroller);
+    vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 200, 210));
+    vi.spyOn(line, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 200, 40));
+    vi.spyOn(target, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 200, height));
+    let marginEnd = 0;
+    vi.mocked(Element.prototype.scrollIntoView).mockImplementation(() => {
+      marginEnd = parseFloat(getComputedStyle(target).scrollMarginBlockEnd);
+    });
+    const state: ScrollQueue = {
+      token: Symbol("receipt"),
+      receipt: line,
+      pending: new Map(),
+      completed: new Set(),
+      padding: new Map(),
+      current: target,
+      reduced: false,
+      finish: vi.fn(),
+    };
+    scrollTarget(state, target);
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.lastCall?.[0]).toMatchObject({ block });
+    expect(marginEnd).toBeGreaterThanOrEqual(8);
+  });
+
+  it.each([
+    { top: 105, height: 40, block: "center" },
+    { top: 110, height: 40, block: "nearest" },
+    { top: 150, height: 40, block: "nearest" },
+    { top: 90, height: 180, block: "center" },
+  ] as const)("uses the inner scrollport's bounds for a nested row at $top with height $height", ({ top, height, block }) => {
+    const outer = document.createElement("div");
+    const line = document.createElement("div");
+    const inner = document.createElement("div");
+    const target = document.createElement("div");
+    const highlight = document.createElement("div");
+    const spacer = document.createElement("div");
+    outer.style.cssText = "height: 400px; overflow-y: auto";
+    line.style.height = "40px";
+    inner.style.cssText = "height: 200px; overflow-y: auto; border-top: 10px solid; scroll-snap-type: y mandatory";
+    target.style.height = `${height}px`;
+    highlight.dataset.ouroPart = "highlight";
+    spacer.style.height = "500px";
+    target.append(highlight);
+    inner.append(spacer, target);
+    outer.append(line, inner, spacer.cloneNode());
+    document.body.append(outer);
+    hosts.push(outer);
+    vi.spyOn(inner, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 200, 210));
+    vi.spyOn(line, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 160, 200, 40));
+    vi.spyOn(target, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 200, height));
+    const state: ScrollQueue = {
+      token: Symbol("receipt"),
+      receipt: line,
+      pending: new Map(),
+      completed: new Set(),
+      padding: new Map(),
+      current: target,
+      reduced: false,
+      finish: vi.fn(),
+    };
+    scrollTarget(state, target);
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.lastCall?.[0]).toMatchObject({ block });
+  });
+
+  it("uses the viewport edge when the document itself is the snapping scrollport", () => {
+    const root = document.documentElement;
+    const previous = root.style.scrollSnapType;
+    const target = document.createElement("div");
+    const highlight = document.createElement("div");
+    highlight.dataset.ouroPart = "highlight";
+    target.append(highlight);
+    document.body.append(target);
+    hosts.push(target);
+    root.style.scrollSnapType = "y mandatory";
+    vi.spyOn(root, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -200, 390, 844));
+    vi.spyOn(target, "getBoundingClientRect").mockReturnValue(new DOMRect(0, -10, 100, 20));
+    const state: ScrollQueue = {
+      token: Symbol("receipt"),
+      receipt: document.createElement("div"),
+      pending: new Map(),
+      completed: new Set(),
+      padding: new Map(),
+      current: target,
+      reduced: false,
+      finish: vi.fn(),
+    };
+    try {
+      scrollTarget(state, target);
+      expect(vi.mocked(Element.prototype.scrollIntoView).mock.lastCall?.[0]).toMatchObject({ block: "center" });
+    } finally {
+      root.style.scrollSnapType = previous;
+    }
+  });
+
   it("preserves app padding edits across successive and repeated receipt cleanup", () => {
     const outer = document.createElement("div");
     const line = document.createElement("div");
@@ -685,14 +805,17 @@ describe("AgentChange", () => {
     expect(outer.style.getPropertyPriority("scroll-padding-block-start")).toBe("important");
   });
 
-  it("leaves a later padding edit alone when the outer scrollport does not snap", () => {
+  it.each([
+    { snap: "none", lineHeight: 40 },
+    { snap: "y mandatory", lineHeight: 0 },
+  ])("leaves a later padding edit alone with $snap snapping and a $lineHeight px receipt", ({ snap, lineHeight }) => {
     const outer = document.createElement("div");
     const line = document.createElement("div");
     const inner = document.createElement("div");
     const target = document.createElement("div");
     const spacer = document.createElement("div");
-    outer.style.cssText = "height: 220px; overflow-y: auto; scroll-padding-block-start: 11px";
-    line.style.height = "40px";
+    outer.style.cssText = `height: 220px; overflow-y: auto; scroll-padding-block-start: 11px; scroll-snap-type: ${snap}`;
+    line.style.height = `${lineHeight}px`;
     inner.style.cssText = "height: 100px; overflow-y: auto";
     target.style.height = "40px";
     spacer.style.height = "400px";
@@ -718,6 +841,31 @@ describe("AgentChange", () => {
     outer.style.scrollPaddingBlockStart = duringScroll;
     restoreScrollPadding(state);
     expect(outer.style.scrollPaddingBlockStart).toBe(duringScroll);
+  });
+
+  it.each(["strict setup", "replacement without targets"] as const)("keeps scroll padding owned through %s", async (scenario) => {
+    const pane = (change: AgentChangeReceipt | null) => {
+      const content = (
+        <div data-testid="outer" style={{ height: 220, overflowY: "auto", scrollSnapType: "y mandatory", scrollPaddingBlockStart: "11px" }}>
+          <AgentChange change={change} onDismiss={() => {}}>
+            <div style={{ height: 100, overflowY: "auto" }}>
+              <AgentChangeTarget name="agent-chat" before={false} after={true}>
+                {(value) => <div style={{ height: 40 }}>{String(value)}</div>}
+              </AgentChangeTarget>
+              <div style={{ height: 400 }} />
+            </div>
+            <div style={{ height: 400 }} />
+          </AgentChange>
+        </div>
+      );
+      return scenario === "strict setup" ? <StrictMode>{content}</StrictMode> : content;
+    };
+    const view = await render(pane(receipt));
+    const outer = view.host.querySelector<HTMLElement>('[data-testid="outer"]')!;
+    expect(outer.style.scrollPaddingBlockStart).not.toBe("11px");
+    const replacement = scenario === "strict setup" ? null : { ...receipt, id: "no-targets", targets: [] };
+    await view.rerender(pane(replacement));
+    await expect.poll(() => outer.style.scrollPaddingBlockStart).toBe("11px");
   });
 
   it("ignores completion for an older receipt or a different queued setting", () => {

@@ -250,7 +250,7 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
       highlight.style.scrollMarginBlockEnd = target.style.scrollMarginBlockEnd;
     }
     if (nested) {
-      const holdPadding = fits && receiptSpace > 0 && snapsVertically(receiptScroller);
+      const holdPadding = receiptSpace > 0 && snapsVertically(receiptScroller);
       receiptScroller.style.scrollPaddingBlockStart = `max(${padding === "auto" ? "0px" : padding}, ${receiptSpace}px)`;
       if (holdPadding) {
         const lease = paddingLeases.get(receiptScroller) ?? {
