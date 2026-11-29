@@ -106,6 +106,7 @@ export function designPages(changedFiles, root = repoRoot) {
   let voyageFiles;
   let shared;
   let demos;
+  let stems;
   try {
     for (const path of changedFiles) {
       if (!relevance("screens", [path]).run) {
@@ -133,8 +134,13 @@ export function designPages(changedFiles, root = repoRoot) {
         const manifest = JSON.parse(readFileSync(join(root, "registry/ouro/components/ouro", folder, "component.json"), "utf8"));
         readers.push(...manifest.components);
       }
-      const known = [...new Set(readers)].filter((stem) => existsSync(join(root, "docs", `${stem}.md`)));
-      if (known.length !== new Set(readers).size) return everything(`${path}: read by ${[...new Set(readers)].sort().join(", ")}, one of which has no docs/<name>.md, so its page cannot be named`);
+      // A page is /docs/<name>/ for a docs/<name>.md and for each registry component, whose docs file is named by its export.
+      stems ??= new Set(readdirSync(join(root, "registry/ouro/components/ouro")).flatMap((name) => {
+        const file = join(root, "registry/ouro/components/ouro", name, "component.json");
+        return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")).components : [];
+      }));
+      const known = [...new Set(readers)].filter((stem) => existsSync(join(root, "docs", `${stem}.md`)) || stems.has(stem));
+      if (known.length !== new Set(readers).size) return everything(`${path}: read by ${[...new Set(readers)].sort().join(", ")}, one of which has no docs page, so its page cannot be named`);
       for (const stem of known) pages.add(stem);
       reasons.push(`${path}: read only by ${[...new Set(readers)].sort().join(", ")}`);
     }
