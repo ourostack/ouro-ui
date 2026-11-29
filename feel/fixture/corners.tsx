@@ -62,7 +62,7 @@ export interface Corner {
   radius: number;
 }
 
-/** A short path that names an element within the page: tag, data-ouro name, part, and its place among its siblings. */
+/** A path that names one element in the page: each ancestor's tag, data-ouro name, part and place among its siblings. */
 function describe(element: Element): string {
   const parts: string[] = [];
   for (let node: Element | null = element; node && node !== host && node !== document.body; node = node.parentElement) {
@@ -70,7 +70,6 @@ function describe(element: Element): string {
     const part = node.getAttribute("data-ouro-part");
     const index = node.parentElement ? [...node.parentElement.children].indexOf(node) : 0;
     parts.unshift(`${node.tagName.toLowerCase()}${ouro ? `[${ouro}${part ? `:${part}` : ""}]` : ""}:${index}`);
-    if (ouro && !part) break;
   }
   return parts.join(">");
 }
