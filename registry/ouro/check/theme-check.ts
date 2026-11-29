@@ -135,11 +135,21 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
     for (let n = el.parentElement; n; n = n.parentElement) out.push(n);
     return out;
   };
-  const looks = (el: Element) => {
-    const inside = [...el.querySelectorAll("*")].slice(0, 12);
+  function* lookElements(el: Element) {
+    yield el;
+    yield* around(el);
     // A ring drawn on an overlay beside the control, which paints over it.
     const beside = [...el.parentElement!.children].filter((n) => n !== el).slice(0, 12);
-    return [el, ...around(el), ...beside, ...inside].flatMap(lookAll).join("\n");
+    yield* beside;
+    yield* [...el.querySelectorAll("*")].slice(0, 12);
+  }
+  const looks = (el: Element) => [...lookElements(el)].flatMap(lookAll).join("\n");
+  const sameLooks = (el: Element, before: string[]) => {
+    let index = 0;
+    for (const element of lookElements(el)) {
+      for (const value of lookAll(element)) if (value !== before[index++]) return false;
+    }
+    return index === before.length;
   };
   const settle = (el: Element) => {
     for (const n of [el, ...around(el)]) {
@@ -156,7 +166,7 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
   if (focusRef) {
     const el = document.querySelector<HTMLElement | SVGElement>(`[data-ouro-check-ref~="${focusRef}"]`);
     if (!el) return issues;
-    const saved = window as unknown as { __ouroCheckFocusLooks?: WeakMap<Element, string>; __ouroCheckFocusRings?: FocusRingBaseline };
+    const saved = window as unknown as { __ouroCheckFocusLooks?: WeakMap<Element, string[]>; __ouroCheckFocusRings?: FocusRingBaseline };
     saved.__ouroCheckFocusLooks ??= new WeakMap();
     if (captureFocus) {
       const active = document.activeElement;
@@ -177,7 +187,7 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
         if (document.activeElement === focused) focused.blur();
       }
       settle(el);
-      saved.__ouroCheckFocusLooks.set(el, looks(el));
+      saved.__ouroCheckFocusLooks.set(el, [...lookElements(el)].flatMap(lookAll));
       const box = el.getBoundingClientRect();
       const beside = [...el.parentElement!.children].filter((sibling) => {
         if (sibling === el) return false;
@@ -197,7 +207,7 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
       if (!el.matches(focusable) || optedOut(el, "focus-ring")) return issues;
       if (before === undefined) throw new Error("Ouro check: capture the control's unfocused appearance before judging its focus");
       const active = document.activeElement;
-      if (active && el.contains(active) && active.matches(":focus-visible") && drawn(el) && before === looks(el)) {
+      if (active && el.contains(active) && active.matches(":focus-visible") && drawn(el) && sameLooks(el, before)) {
         issues.push({ ref: ref(el), rule: "focus-ring", element: describe(el), detail: "nothing a person can see changes when it gets keyboard focus" });
       }
     }
