@@ -120,6 +120,20 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("keeps a slider's indicator joined to its thumb without hiding unrelated overlapping paint", () => {
+    render(`
+      <div data-ouro-slider-control style="position:relative;width:200px;height:40px">
+        <div id="slider-indicator" data-ouro-slider-indicator style="position:absolute;top:17px;width:120px;height:6px;background:gray"></div>
+        <div id="slider-thumb" data-ouro-slider-thumb style="position:absolute;left:100px;top:10px;width:20px;height:20px;background:black"></div>
+        <div id="slider-stray" style="position:absolute;left:20px;top:14px;width:20px;height:12px;background:black"></div>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter(({ element }) => /slider-indicator.*slider-thumb/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/slider-indicator.*slider-stray/) }),
+    ]));
+  });
+
   it("ignores an inert action entirely outside a clipping container, but reports a visible box with cut text", () => {
     render(`
       <div style="position:relative;width:120px;height:40px;overflow:clip">
@@ -418,6 +432,35 @@ describe("Ouro check clearance", () => {
     expect(issues.filter((issue) => /(?=.*inset-icon)(?=.*inset-label)/.test(issue.element))).toEqual([]);
     expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/(?=.*full-icon)(?=.*full-label)/) }),
+    ]));
+  });
+
+  it("keeps text and a focus ring inside an SVG's empty ring while detecting paint across the stroke", () => {
+    const page = render(`
+      <div style="position:relative;width:160px;height:160px">
+        <svg id="clock-ring" style="position:absolute;inset:0" width="160" height="160" viewBox="0 0 160 160">
+          <circle cx="80" cy="80" r="70" fill="none" stroke="black" stroke-width="4"></circle>
+        </svg>
+        <span id="clock-label" style="position:absolute;left:55px;top:65px">10:00</span>
+        <span id="ring-crossing" style="position:absolute;left:146px;top:72px">X</span>
+        <button id="clock-action" style="position:absolute;left:60px;top:98px;width:40px;height:20px;outline:2px solid blue;outline-offset:2px"></button>
+      </div>`);
+    page.querySelector<HTMLButtonElement>("#clock-action")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const issues = clearance();
+    expect(issues.filter(({ element }) => /clock-ring/.test(element) && /clock-label|clock-action/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/(?=.*ring-crossing)(?=.*clock-ring)/) }),
+    ]));
+    const action = page.querySelector<HTMLButtonElement>("#clock-action")!;
+    action.style.left = "128px";
+    action.style.top = "70px";
+    action.style.width = "20px";
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/clock-ring.*clock-action/), detail: expect.stringMatching(/focus ring/) }),
+    ]));
+    page.querySelector("circle")!.setAttribute("fill", "black");
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/(?=.*clock-label)(?=.*clock-ring)/) }),
     ]));
   });
 

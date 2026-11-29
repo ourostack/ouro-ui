@@ -141,6 +141,46 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       bottom: Math.max(...boxes.map((box) => box.bottom)),
     };
   };
+  const svgHoles = new Map<SVGSVGElement, { box: DOMRect; inverse: DOMMatrix; stroke: number; nonScaling: boolean }[] | null>();
+  const insideSvgHole = (item: Item, box: Item["rect"], gap: number) => {
+    if (!(item.el instanceof SVGSVGElement)) return false;
+    const svg = item.el;
+    if (!svgHoles.has(svg)) {
+      const holes: { box: DOMRect; inverse: DOMMatrix; stroke: number; nonScaling: boolean }[] = [];
+      let safe = getComputedStyle(svg).filter === "none";
+      for (const shape of svg.querySelectorAll("path, rect, circle, ellipse, line, polyline, polygon, text, image, use, foreignObject")) {
+        if (!(shape instanceof SVGGraphicsElement) || shape.closest("defs, clipPath, mask, marker, symbol, pattern") || !visible(shape)) continue;
+        const style = getComputedStyle(shape);
+        const fill = style.fill !== "none" && Number(style.fillOpacity) > 0.05;
+        const stroke = style.stroke !== "none" && Number(style.strokeOpacity) > 0.05 ? parseFloat(style.strokeWidth) : 0;
+        if (!fill && !stroke) continue;
+        if (fill || !shape.matches("circle, ellipse")) { safe = false; break; }
+        for (let node: Element | null = shape; node && node !== svg; node = node.parentElement) {
+          if (getComputedStyle(node).filter !== "none") safe = false;
+        }
+        const matrix = shape.getScreenCTM();
+        if (!matrix) { safe = false; break; }
+        holes.push({ box: shape.getBBox(), inverse: matrix.inverse(), stroke, nonScaling: style.vectorEffect === "non-scaling-stroke" });
+      }
+      svgHoles.set(svg, safe && holes.length ? holes : null);
+    }
+    const holes = svgHoles.get(svg);
+    if (!holes) return false;
+    return holes.every(({ box: ellipse, inverse, stroke, nonScaling }) => {
+      const rx = ellipse.width / 2;
+      const ry = ellipse.height / 2;
+      if (!(rx > 0 && ry > 0)) return false;
+      const screenRadius = Math.hypot(inverse.a / rx, inverse.c / rx, inverse.b / ry, inverse.d / ry);
+      const strokeRadius = nonScaling ? stroke * screenRadius / 2 : stroke * Math.hypot(1 / rx, 1 / ry) / 2;
+      return [
+        new DOMPoint(box.left, box.top), new DOMPoint(box.right, box.top),
+        new DOMPoint(box.left, box.bottom), new DOMPoint(box.right, box.bottom),
+      ].every((point) => {
+        const local = point.matrixTransform(inverse);
+        return Math.hypot((local.x - ellipse.x - rx) / rx, (local.y - ellipse.y - ry) / ry) + strokeRadius + gap * screenRadius < 1;
+      });
+    });
+  };
   const collect = (near?: Item["rect"]) => {
     const intersects = (box: Item["rect"]) => !near ||
       (box.left < near.right && box.right > near.left && box.top < near.bottom && box.bottom > near.top);
@@ -282,6 +322,11 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     return items;
   };
   const related = (a: Element, b: Element) => a === b || a.contains(b) || b.contains(a);
+  const sliderParts = (indicator: Element, thumb: Element) => {
+    const control = indicator.closest("[data-ouro-slider-control]");
+    return indicator.hasAttribute("data-ouro-slider-indicator") && thumb.hasAttribute("data-ouro-slider-thumb") &&
+      control !== null && control === thumb.closest("[data-ouro-slider-control]");
+  };
   const stacks = new Map<Element, { element: Element; level: number }[]>();
   const stackOf = (element: Element) => {
     const cached = stacks.get(element);
@@ -457,6 +502,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           if (a.rect.right + minimum <= b.rect.left || b.rect.right + minimum <= a.rect.left || a.rect.bottom + minimum <= b.rect.top || b.rect.bottom + minimum <= a.rect.top) continue;
           if (related(a.el, b.el) || sameProse(a, b) || a.cover !== b.cover ||
             floatingOverScroll(a.el, b.el) || floatingOverScroll(b.el, a.el)) continue;
+          if (a.kind === "surface" && b.kind === "surface" &&
+            (sliderParts(a.el, b.el) || sliderParts(b.el, a.el))) continue;
           let joined = false;
           for (let group = a.el.closest(groups); group; group = group.parentElement?.closest(groups) ?? null) {
             if (!group.contains(b.el)) continue;
@@ -474,6 +521,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             (b.kind === "surface" && a.kind !== "surface" && behind(b.el, a.el))) continue;
           const image = a.kind === "image" ? a : b.kind === "image" ? b : null;
           const other = image === a ? b : a;
+          if ((a.kind === "image" && insideSvgHole(a, b.rect, minimum)) ||
+            (b.kind === "image" && insideSvgHole(b, a.rect, minimum))) continue;
           if (image && other.kind !== "image" && backed(other, image)) continue;
           if (a.kind === "image" && b.kind === "image") {
             const presence = a.el.closest("[data-ouro-avatar-presence]") ?? b.el.closest("[data-ouro-avatar-presence]");
@@ -517,6 +566,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
               if (item.rect.right <= item.rect.left || item.rect.bottom <= item.rect.top) continue;
               if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) || item.cover !== ownerCover) continue;
               if (behind(item.el, owner) || floatingOverScroll(item.el, owner) || floatingOverScroll(owner, item.el)) continue;
+              if (item.kind === "image" && insideSvgHole(item, outer, 0)) continue;
               if (item.effect === "shadow" && owner.contains(item.el) && !behind(owner, item.el)) {
                 const box = item.el.getBoundingClientRect();
                 if (box.left >= ownerBox.left - 0.5 && box.right <= ownerBox.right + 0.5 && box.top >= ownerBox.top - 0.5 && box.bottom <= ownerBox.bottom + 0.5) continue;
