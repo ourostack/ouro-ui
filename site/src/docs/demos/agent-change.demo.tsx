@@ -55,7 +55,7 @@ export default function AgentChangeDemo(): JSX.Element {
             <Heading level={2}>Agent settings</Heading>
             <Button variant="plain" size="sm" onClick={close}>Close</Button>
           </div>
-          <div role="region" aria-label="Settings options" className="max-h-[min(16rem,calc(100dvh-20rem))] min-h-32 snap-y snap-mandatory overflow-y-auto pb-16">
+          <div role="region" aria-label="Settings options" className="max-h-[min(16rem,calc(100dvh-20rem))] min-h-32 snap-y snap-mandatory overflow-y-auto border-y border-border pt-2 pb-16">
             <div className="grid gap-2">
               <div className="snap-start px-3 py-2">
                 <Switch className={settingLayout} label="Activity" description="Show recent activity." defaultChecked />
