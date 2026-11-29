@@ -708,7 +708,7 @@ const STRETCH = 0.25;
 const ARMED = 250;
 /**
  * Quiet time, in ms, after which the list ends a scroll it took for the reader's, in case the browser sent no `scrollend`.
- * @claim "Quiet time" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > rests after a scroll made in code within 250ms of the reader's input, where WebKit sends no scrollend after it)
+ * @claim "Quiet time, in ms, after which the list ends a scroll" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > rests after a scroll made in code within 250ms of the reader's input, where WebKit sends no scrollend after it)
  */
 const SCROLL_QUIET = 1000;
 /** How long, in ms, after a wheel turn the list leaves the reader's place unwritten, and past the frame it turned in: a scroll position set meanwhile stops the wheel's own scroll. */
