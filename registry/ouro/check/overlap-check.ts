@@ -690,7 +690,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     const box = first.getBoundingClientRect();
     return a.rect.left >= box.left && a.rect.right <= box.right && a.rect.top >= box.top && a.rect.bottom <= box.bottom;
   };
-  const separateCovers = (a: Item, b: Item) => {
+  const separateCovers = (a: Item, b: Item, partialOverlap = true) => {
     if (a.cover === b.cover) return false;
     const covers = (item: Item, other: Item) => {
       const cover = item.cover;
@@ -699,7 +699,10 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       if (!sticky) return true;
       if (sticky.contains(other.el)) return false;
       const box = cover.getBoundingClientRect();
-      return other.rect.left >= box.left && other.rect.right <= box.right && other.rect.top >= box.top && other.rect.bottom <= box.bottom;
+      const contains = (rect: Item["rect"]) => rect.left >= box.left && rect.right <= box.right && rect.top >= box.top && rect.bottom <= box.bottom;
+      const overlaps = item.rect.left < other.rect.right && other.rect.left < item.rect.right &&
+        item.rect.top < other.rect.bottom && other.rect.top < item.rect.bottom;
+      return contains(other.rect) || (partialOverlap && contains(item.rect) && overlaps);
     };
     return covers(a, b) || covers(b, a);
   };
@@ -1016,7 +1019,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
               }));
               if (!crossing) continue;
               if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) ||
-                separateCovers(item, { kind: "surface", el: owner, block: owner, section: sectionOf(owner), rect: ownerBox, raw: ownerBox, cover: ownerCover })) continue;
+                separateCovers(item, { kind: "surface", el: owner, block: owner, section: sectionOf(owner), rect: ownerBox, raw: ownerBox, cover: ownerCover }, false)) continue;
               if (behind(item.el, owner) || (pseudoLevel !== undefined && behindPseudo(item.el, owner, pseudoLevel)) ||
                 ((item.kind === "surface" || item.kind === "image" || item.effect === "shadow") && behindPositioned(item.el, owner)) ||
                 (item.kind === "surface" && floatingSibling(owner, item.el)) ||
