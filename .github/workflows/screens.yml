@@ -304,6 +304,7 @@ jobs:
           cache: ""
       - run: git show "$(git merge-base origin/main HEAD):.github/workflows/screens.yml" > .github/workflows/screens.yml
       - run: pnpm i --frozen-lockfile
+      - run: node --test scripts/mutation.test.mjs
       - run: pnpm run docs --check
       - run: pnpm registry --check
       - run: pnpm typecheck
