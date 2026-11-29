@@ -4,7 +4,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, HTMLAttributes, JSX, Ref, RefCallback } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { correctAnimationClock, joinWave, stillMs } from "@/registry/ouro/components/ouro/skeleton/skeleton-styles";
+import { correctAnimationClock, joinWave, scheduleAnimationCorrection } from "@/registry/ouro/components/ouro/skeleton/skeleton-styles";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
@@ -219,8 +219,6 @@ function useBreathes(shimmer: boolean): { breathes: boolean; style: CSSPropertie
     const start = startRef.current;
     const staleDelayMs = Number.parseFloat(claim.delay);
     let cancelled = false;
-    let idle: number | undefined;
-    let timer: number | undefined;
     const correct = () => {
       // Stryker disable next-line ConditionalExpression: cleanup cancels every scheduled callback before it runs.
       /* istanbul ignore next @preserve -- cleanup cancels every scheduled callback before it runs; the guard
@@ -254,20 +252,11 @@ function useBreathes(shimmer: boolean): { breathes: boolean; style: CSSPropertie
         }
       }
     };
-    const frame = requestAnimationFrame(() => {
-      const remaining = stillMs - (performance.now() - start);
-      // An imminent or visible breath must join before paint. During the initial still interval,
-      // styles can settle in the paint first instead of getAnimations forcing them in this frame.
-      if (remaining <= 50) correct();
-      else if (typeof requestIdleCallback === "function") idle = requestIdleCallback(correct, { timeout: remaining - 50 });
-      else timer = window.setTimeout(correct, 0);
-    });
+    const cancelDiscovery = scheduleAnimationCorrection(start, correct);
     return () => {
       // Stryker disable next-line BooleanLiteral: only read by the cancelled check above, itself disabled as unreachable.
       cancelled = true;
-      cancelAnimationFrame(frame);
-      if (idle !== undefined) cancelIdleCallback(idle);
-      if (timer !== undefined) clearTimeout(timer);
+      cancelDiscovery();
     };
   }, [shimmer, claim.delay]);
   return {

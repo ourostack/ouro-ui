@@ -1,6 +1,22 @@
 export const stillMs = 1000;
 export const breathMs = 2400;
 
+export function scheduleAnimationCorrection(start: number, correct: () => void): () => void {
+  let idle: number | undefined;
+  let timer: number | undefined;
+  const frame = requestAnimationFrame(() => {
+    const remaining = stillMs - (performance.now() - start);
+    if (remaining <= 50) correct();
+    else if (typeof requestIdleCallback === "function") idle = requestIdleCallback(correct, { timeout: remaining - 50 });
+    else timer = window.setTimeout(correct, 0);
+  });
+  return () => {
+    cancelAnimationFrame(frame);
+    if (idle !== undefined) cancelIdleCallback(idle);
+    if (timer !== undefined) clearTimeout(timer);
+  };
+}
+
 /**
  * Where a placeholder that mounts at `now` joins the shared wave: a new wave starts after a
  * gap of over `stillMs` with nothing breathing, and the delay puts the placeholder in step

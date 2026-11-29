@@ -6,7 +6,7 @@ import { commands } from "vitest/browser";
 import { Avatar } from "@/registry/ouro/components/ouro/avatar/avatar";
 import { Card } from "@/registry/ouro/components/ouro/card/card";
 import { Item } from "@/registry/ouro/components/ouro/item/item";
-import { breathMs, correctAnimationClock, joinWave, stillMs } from "@/registry/ouro/components/ouro/skeleton/skeleton-styles";
+import { breathMs, correctAnimationClock, joinWave, scheduleAnimationCorrection, stillMs } from "@/registry/ouro/components/ouro/skeleton/skeleton-styles";
 import { Skeleton, type SkeletonProps } from "@/registry/ouro/components/ouro/skeleton/skeleton";
 import { Text } from "@/registry/ouro/components/ouro/text/text";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -61,6 +61,108 @@ afterEach(async () => {
 });
 
 const warnings = () => warn.mock.calls.map((call: unknown[]) => String(call[0]));
+
+function correctionScheduler(useIdle = true) {
+  let now = 4000;
+  const frames = new Map<number, FrameRequestCallback>();
+  const idle = new Map<number, { callback: IdleRequestCallback; due: number }>();
+  const timers = new Map<number, TimerHandler>();
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => now);
+  const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    frames.set(0, callback);
+    return 0;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => { frames.delete(id); });
+  vi.stubGlobal("requestIdleCallback", useIdle ? (callback: IdleRequestCallback, options?: IdleRequestOptions) => {
+    idle.set(0, { callback, due: now + (options?.timeout ?? Infinity) });
+    return 0;
+  } : undefined);
+  const cancelIdle = vi.fn((id: number) => { idle.delete(id); });
+  vi.stubGlobal("cancelIdleCallback", cancelIdle);
+  const timer = window.setTimeout;
+  vi.stubGlobal("setTimeout", (callback: TimerHandler) => { timers.set(0, callback); return 0; });
+  const clearTimer = vi.spyOn(window, "clearTimeout").mockImplementation((id) => { if (typeof id === "number") timers.delete(id); });
+  return {
+    cancelIdle,
+    clearTimer,
+    advance: (at: number) => { now = at; },
+    paint: () => { frames.get(0)?.(now); frames.clear(); },
+    deadlines: () => {
+      for (const [id, job] of idle) {
+        if (job.due <= now) {
+          idle.delete(id);
+          job.callback({ didTimeout: true, timeRemaining: () => 0 });
+        }
+      }
+    },
+    timers: () => {
+      for (const [id, callback] of timers) {
+        timers.delete(id);
+        if (typeof callback === "function") callback();
+      }
+    },
+    restore: () => {
+      vi.unstubAllGlobals();
+      window.setTimeout = timer;
+      raf.mockRestore();
+      clock.mockRestore();
+      clearTimer.mockRestore();
+    },
+  };
+}
+
+describe("Skeleton correction scheduling", () => {
+  it("leaves discovery until after paint and meets the pre-breath deadline when idle stays busy", () => {
+    const scheduler = correctionScheduler();
+    try {
+      const discover = vi.fn();
+      scheduleAnimationCorrection(4000, discover);
+      scheduler.advance(4200);
+      scheduler.paint();
+      expect(discover).not.toHaveBeenCalled();
+      scheduler.advance(4949);
+      scheduler.deadlines();
+      expect(discover).not.toHaveBeenCalled();
+      scheduler.advance(4950);
+      scheduler.deadlines();
+      expect(discover).toHaveBeenCalledOnce();
+    } finally {
+      scheduler.restore();
+    }
+  });
+
+  it("corrects before paint at the last safe boundary", () => {
+    const scheduler = correctionScheduler();
+    try {
+      const discover = vi.fn();
+      scheduleAnimationCorrection(4000, discover);
+      scheduler.advance(4950);
+      scheduler.paint();
+      expect(discover).toHaveBeenCalledOnce();
+    } finally {
+      scheduler.restore();
+    }
+  });
+
+  it.each([[false, true], [true, true], [false, false], [true, false]])("cancels only its pending discovery with handle zero (after paint: %s, idle: %s)", (afterPaint, useIdle) => {
+    const scheduler = correctionScheduler(useIdle);
+    try {
+      const discover = vi.fn();
+      const cancel = scheduleAnimationCorrection(4000, discover);
+      if (afterPaint) scheduler.paint();
+      cancel();
+      scheduler.paint();
+      scheduler.advance(5000);
+      scheduler.deadlines();
+      scheduler.timers();
+      expect(discover).not.toHaveBeenCalled();
+      expect(scheduler.cancelIdle.mock.calls).toEqual(afterPaint && useIdle ? [[0]] : []);
+      expect(scheduler.clearTimer.mock.calls).toEqual(afterPaint && !useIdle ? [[0]] : []);
+    } finally {
+      scheduler.restore();
+    }
+  });
+});
 
 describe("Skeleton", () => {
   it("defers still-wave discovery past paint, keeps only live rows, and corrects imminent breaths before paint", async () => {
