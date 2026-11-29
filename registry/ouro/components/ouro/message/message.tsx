@@ -1211,7 +1211,7 @@ export function Message(props: MessageProps): JSX.Element {
               // The bar beside the bubble is absolutely positioned level with its top, so a bubble shorter than the bar
               // would let it overflow into the gap below: reserve its button's height, padding and forced-colour border.
               !post && room && beside !== undefined &&
-                "min-h-ouro-message-actions sm:[--ouro-message-action-h:calc(var(--spacing)*8)] forced-colors:[--ouro-message-action-border:2px]",
+                "ouro-act sm:[--ouro-message-action-h:calc(var(--spacing)*8)] forced-colors:[--ouro-message-action-border:2px]",
             )}
           >
             {contentBox}

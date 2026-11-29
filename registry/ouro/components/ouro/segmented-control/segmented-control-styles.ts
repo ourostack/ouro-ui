@@ -58,7 +58,7 @@ const groupClass =
  */
 const thumbClass =
   // The self variant comes after rounded-ouro-control, so its inset radius wins.
-  "pointer-events-none absolute inset-y-0.5 -z-1 rounded-ouro-control [&]:ouro-inset-indicator before:ouro-inset-shadow " +
+  "pointer-events-none absolute inset-y-0.5 -z-1 rounded-ouro-control ouro-thumb! before:ouro-shade " +
   "[position-anchor:--ouro-segment] start-[anchor(start)] end-[anchor(end)] " +
   "bg-background dark:bg-[color-mix(in_oklab,var(--foreground)_16%,var(--muted))] " +
   // Comes after dark:, so under forced colours the fill is Highlight in either theme: the dark fill
