@@ -205,7 +205,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     image.close();
     return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
   };
-  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null) => {
+  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null) => {
     const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noLines] = await Promise.all([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutLines ? pixels(withoutLines) : null]);
     if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height)) || (noLines && (a.width !== noLines.width || a.height !== noLines.height))) {
       throw new Error("squircle-paint screenshots changed size during measurement");
@@ -266,6 +266,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
           const outsideX = px < rect.left || px >= rect.right;
           const outsideY = py < rect.top || py >= rect.bottom;
           const outsideCorner = outsideX || outsideY;
+          // The browser's native clip can antialias differently from the analytic mask.
+          if (clippedContents && !outsideCorner) continue;
           const detached = px < rect.left - clip.width / a.width / 2 || px >= rect.right + clip.width / a.width / 2 ||
             py < rect.top - clip.height / a.height / 2 || py >= rect.bottom + clip.height / a.height / 2;
           if (detached && noLines && difference(a.data, noLines.data, index) >= 2 && difference(noLines.data, c.data, index) < 2) continue;
@@ -514,9 +516,10 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       }
       return true;
     });
-    const clipped = (style.clipPath !== "none" ||
-      (initial.native && (style.overflowX !== "visible" || style.overflowY !== "visible") && !escapesOverflow())) &&
-      !siblings.some((sibling) => hasPaint(sibling)) && outlines.length === 0;
+    const separateLayers = siblings.length > 0 || outlines.length > 0;
+    const nativeClip = initial.native && (style.overflowX !== "visible" || style.overflowY !== "visible") && !escapesOverflow();
+    const clipped = (style.clipPath !== "none" || nativeClip) && !separateLayers;
+    const clippedContents = nativeClip && !separateLayers && !ownEffects && !ownBorderImage;
     const independent = surfaceLayers.filter((other): other is HTMLElement => {
       if (!(other instanceof HTMLElement)) return false;
       if (siblings.includes(other)) return false;
@@ -852,7 +855,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               try {
                 for (const fragment of fragments) {
                   const otherFragments = fragments.filter((other) => other !== fragment).map((other) => other.rect);
-                  const result = await differences(current, masked, hidden, solo, withoutBadges, badges, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, roundedEffects, clippedEffects, withoutLines);
+                  const result = await differences(current, masked, hidden, solo, withoutBadges, badges, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, clippedContents, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, roundedEffects, clippedEffects, withoutLines);
                   if (result) return { ...result, x: Math.round(result.x + fragment.rect.left - r.left), y: Math.round(result.y + fragment.rect.top - r.top) };
                 }
                 return null;

@@ -599,6 +599,31 @@ test("squircle-paint passes a clipped surface at fractional layout coordinates",
   }
 });
 
+test("squircle-paint keeps a scaled fill clipped at a fractional corner", async () => {
+  const browser = await chromium.launch({ headless: true });
+  const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2 });
+  await bindCapture(tab);
+  try {
+    await tab.setContent(`<style>
+      body { margin: 0; background: #f8f8fc; }
+      #surface { position: absolute; left: 16px; top: 80.5px; width: 120px; height: 80px; display: flex;
+        align-items: center; justify-content: center; overflow: hidden; border-radius: 25.2px;
+        corner-shape: squircle; background: rgba(245, 245, 247, .5); }
+      #scaled { position: relative; width: 360px; height: 240px; flex: none; scale: .3333; }
+      #fill { position: absolute; left: 15px; bottom: 0; width: 90px; height: 3px; background: #f1f1f5; }
+    </style><div id="surface"><div id="scaled"><div id="fill"></div></div></div>`);
+    for (const height of ["3px", "4.5px"]) {
+      await tab.locator("#fill").evaluate((fill, value) => { fill.style.height = value; }, height);
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), [], height);
+      await tab.locator("#surface").evaluate((surface) => { surface.style.overflow = "visible"; });
+      assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /#surface/, height);
+      await tab.locator("#surface").evaluate((surface) => { surface.style.overflow = "hidden"; });
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("squircle-paint separates low-contrast antialiasing from square fill at each density", async () => {
   const browser = await chromium.launch({ headless: true });
   try {
