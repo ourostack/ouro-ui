@@ -501,6 +501,14 @@
   overflow-clip-margin: calc(var(--spacing) * 0.5);
 }
 
+[data-ouro-segment-thumb]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--shadow-sm);
+}
+
 @utility ouro-tbr {
   --ouro-sq-r: min(max(0px, calc(var(--radius) * var(--ouro-radius-scale, 1) * 1.4 - var(--ouro-tb-i, var(--spacing)))), var(--ouro-control-cap));
 }
