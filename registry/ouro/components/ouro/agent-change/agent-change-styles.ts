@@ -36,16 +36,23 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
   // When both cannot fit, let the line scroll away rather than cover the setting's change.
   if (sharesScroller && !fits) queue.receipt.style.position = "static";
   else queue.receipt.style.removeProperty("position");
-  const reserve = scroller === receiptScroller ? target : receiptScroller;
-  const property = reserve === target ? "scrollMarginBlockStart" : "scrollPaddingBlockStart";
-  const previous = reserve.style[property];
-  const computed = getComputedStyle(reserve)[property];
-  const existing = computed === "auto" ? "0px" : computed;
-  reserve.style[property] = `max(${existing}, ${fits ? receiptHeight : 0}px)`;
+  const nested = scroller !== receiptScroller;
+  const previousStart = target.style.scrollMarginBlockStart;
+  const previousEnd = target.style.scrollMarginBlockEnd;
+  const previousPadding = receiptScroller.style.scrollPaddingBlockStart;
+  const { scrollMarginBlockStart, scrollMarginBlockEnd } = getComputedStyle(target);
+  const padding = getComputedStyle(receiptScroller).scrollPaddingBlockStart;
+  const receiptSpace = fits ? receiptHeight : 0;
+  // The highlight's 8px outline extends beyond the target's box.
+  target.style.scrollMarginBlockStart = `max(${scrollMarginBlockStart}, ${(nested ? 0 : receiptSpace) + 8}px)`;
+  target.style.scrollMarginBlockEnd = `max(${scrollMarginBlockEnd}, 8px)`;
+  if (nested) receiptScroller.style.scrollPaddingBlockStart = `max(${padding === "auto" ? "0px" : padding}, ${receiptSpace}px)`;
   try {
     target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: queue.reduced ? "instant" : "smooth" });
   } finally {
-    reserve.style[property] = previous;
+    target.style.scrollMarginBlockStart = previousStart;
+    target.style.scrollMarginBlockEnd = previousEnd;
+    if (nested) receiptScroller.style.scrollPaddingBlockStart = previousPadding;
   }
 }
 

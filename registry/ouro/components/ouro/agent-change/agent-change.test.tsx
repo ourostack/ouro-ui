@@ -985,14 +985,19 @@ describe("AgentChange", () => {
     const view = await render(pane(null));
     const target = view.host.querySelector<HTMLElement>('[data-testid="setting"]')!.parentElement!.parentElement!;
     target.style.scrollMarginBlockStart = "12px";
+    target.style.scrollMarginBlockEnd = "20px";
     let marginDuringScroll = "";
+    let endDuringScroll = "";
     vi.mocked(Element.prototype.scrollIntoView).mockImplementation(function (this: Element) {
       if (!(this instanceof HTMLElement)) throw new Error("the scroll target is not an HTML element");
       marginDuringScroll = this.style.scrollMarginBlockStart;
+      endDuringScroll = this.style.scrollMarginBlockEnd;
     });
     await view.rerender(pane(receipt));
     expect(marginDuringScroll).not.toBe("12px");
+    expect(endDuringScroll).not.toBe("20px");
     expect(target.style.scrollMarginBlockStart).toBe("12px");
+    expect(target.style.scrollMarginBlockEnd).toBe("20px");
   });
 
   it("uses the page viewport rather than treating body as a nested scrollport", async () => {
