@@ -50,15 +50,15 @@ export interface QueueDockProps {
   ref?: Ref<HTMLElement> | undefined;
 
   /** Not a prop. The queued messages are `items`: `<QueueDock items={[{ id, text }]}>`. */
-  messages?: { "Use <QueueDock items={[{ id, text }]}>": never };
+  messages?: { 'Use <QueueDock items={[{ id, text }]}>': never };
   /** Not a prop. The queued messages are `items`: `<QueueDock items={[{ id, text }]}>`. */
-  queue?: { "Use <QueueDock items={[{ id, text }]}>": never };
+  queue?: { 'Use <QueueDock items={[{ id, text }]}>': never };
   /** Not a prop. Ouro UI uses `onRemove`: `<QueueDock onRemove={(id) => unqueue(id)}>`. */
-  onDelete?: { "Use <QueueDock onRemove={(id) => unqueue(id)}>": never };
+  onDelete?: { 'Use <QueueDock onRemove={(id) => unqueue(id)}>': never };
   /** Not a prop. Ouro UI uses `onRemove`: `<QueueDock onRemove={(id) => unqueue(id)}>`. */
-  onCancel?: { "Use <QueueDock onRemove={(id) => unqueue(id)}>": never };
+  onCancel?: { 'Use <QueueDock onRemove={(id) => unqueue(id)}>': never };
   /** Not a prop. Sending one at once is `onSendNow`: `<QueueDock onSendNow={(id) => sendNow(id)}>`. */
-  onSteer?: { "Use <QueueDock onSendNow={(id) => sendNow(id)}>": never };
+  onSteer?: { 'Use <QueueDock onSendNow={(id) => sendNow(id)}>': never };
 }
 
 /**
