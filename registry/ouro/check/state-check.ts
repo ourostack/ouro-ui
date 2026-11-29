@@ -73,6 +73,8 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     partition.index < 0 || partition.count < 1 || partition.index >= partition.count)) {
     throw new Error("Ouro check: invalid state partition");
   }
+  await driver.park();
+  await driver.settle();
   const initial = await driver.targets();
   signal?.throwIfAborted();
   const shareRoots = Boolean(partition && partition.count > 1 && initial.length <= partition.count);
@@ -267,6 +269,10 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     }
     signal?.throwIfAborted();
     if (focusOnly) return;
+    if (!parentHover) {
+      await driver.park();
+      await driver.settle();
+    }
     const hoverBefore = focusTargets.length ? afterFocus ?? await driver.targets() : before;
     let visible = new Map(hoverBefore.map((candidate) => [candidate.ref, candidate]));
     const origins = new Map<string, StateTarget>();
@@ -274,6 +280,10 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     try {
       signal?.throwIfAborted();
       for (const [index, target] of hoverTargets.entries()) {
+        if (index && !parentHover) {
+          await driver.park();
+          await driver.settle();
+        }
         const more = index < hoverTargets.length - 1;
         const result = await visit(target, "hover", parentHover, context, route, ancestors, visible, visitOwner, origins, hoverBefore, false, visibleOnly, more);
         if (result.revealed && more) {
