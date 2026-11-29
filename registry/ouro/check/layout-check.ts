@@ -395,14 +395,16 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
       if (style.position !== "sticky") continue;
       for (let port = node.parentElement; port; port = port.parentElement) {
         const overflow = axis === "y" ? getComputedStyle(port).overflowY : getComputedStyle(port).overflowX;
-        if (!/^(auto|scroll|hidden|overlay)$/.test(overflow)) continue;
-        if (scrolls(port, axis)) {
+        const page = port === document.scrollingElement;
+        if (!page && !/^(auto|scroll|hidden|overlay)$/.test(overflow)) continue;
+        const scrollable = page ? (axis === "y" ? port.scrollHeight > port.clientHeight : port.scrollWidth > port.clientWidth) : scrolls(port, axis);
+        if (scrollable) {
           if (!port.contains(content) || (axis === "y" ? port.scrollTop : Math.abs(port.scrollLeft)) <= touchPx) return false;
           for (let part: Element | null = content; part && part !== port; part = part.parentElement) {
             if (/^(fixed|sticky)$/.test(getComputedStyle(part).position)) return false;
           }
           const box = node.getBoundingClientRect();
-          const edge = innerBox(port);
+          const edge = page ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight } : innerBox(port);
           const start = parseFloat(axis === "y" ? style.top : style.left);
           const end = parseFloat(axis === "y" ? style.bottom : style.right);
           return (Number.isFinite(start) && Math.abs((axis === "y" ? box.top - edge.top : box.left - edge.left) - start) <= touchPx) ||
@@ -412,6 +414,22 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
       }
     }
     return false;
+  };
+  const fixedOverPage = (floating: Element, content: Element, axis: "x" | "y") => {
+    const page = document.scrollingElement;
+    if (!page || (axis === "y" ? page.scrollHeight <= page.clientHeight : page.scrollWidth <= page.clientWidth)) return false;
+    let fixed: Element | null = floating;
+    while (fixed && getComputedStyle(fixed).position !== "fixed") fixed = fixed.parentElement;
+    if (!fixed || fixed.contains(content)) return false;
+    for (let node: Element | null = content; node && node !== document.body; node = node.parentElement) {
+      if (/^(fixed|sticky)$/.test(getComputedStyle(node).position)) return false;
+    }
+    for (let node = fixed.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.transform !== "none" || style.perspective !== "none" || style.filter !== "none" || style.backdropFilter !== "none" ||
+        /layout|paint|strict|content/.test(style.contain) || /transform|perspective|filter/.test(style.willChange) || style.contentVisibility === "auto") return false;
+    }
+    return true;
   };
   // A pair where one sits over a scroll area the other scrolls in (a "Jump to latest" button, a header pill over a
   // picture that scrolls under it): their gap depends on scroll position, not a design gap, like a surface's own
@@ -435,6 +453,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     };
     return (aScrolls && !bScrolls && floats(b, container)) || (bScrolls && !aScrolls && floats(a, container)) ||
       pinnedSticky(a, b, container, axis) || pinnedSticky(b, a, container, axis) ||
+      fixedOverPage(a, b, axis) || fixedOverPage(b, a, axis) ||
       overOtherAxis(a, b) || overOtherAxis(b, a);
   };
   const apart = (a: Element, b: Element) => {

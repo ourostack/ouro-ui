@@ -72,6 +72,30 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("still judges a sticky header's natural gap before it pins to the page", () => {
+    render(`
+      <div id="natural-header" style="position:sticky;top:0;width:180px;height:30px;background:black"></div>
+      <div id="natural-content" style="width:180px;height:30px;margin-top:1px;background:gray"></div>
+      <div style="height:1200px"></div>`);
+    expect(findLayoutIssues({ clearance: true })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: "near-miss", element: expect.stringMatching(/natural-header.*natural-content/) }),
+      expect.objectContaining({ rule: "clearance", element: expect.stringMatching(/natural-header.*natural-content/) }),
+    ]));
+  });
+
+  it("still judges a fixed surface captured by a transformed scrolling ancestor", () => {
+    render(`
+      <div style="position:relative;transform:translateZ(0);padding-top:31px">
+        <div id="captured-header" style="position:fixed;top:0;width:180px;height:30px;background:black"></div>
+        <div id="captured-content" style="width:180px;height:30px;background:gray"></div>
+        <div style="height:1200px"></div>
+      </div>`);
+    expect(findLayoutIssues({ clearance: true })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: "near-miss", element: expect.stringMatching(/captured-header.*captured-content/) }),
+      expect.objectContaining({ rule: "clearance", element: expect.stringMatching(/captured-header.*captured-content/) }),
+    ]));
+  });
+
   it("discovers a dense page's hover targets without interleaving marker writes and layout reads", () => {
     render(Array.from({ length: 40 }, (_, index) => `<div style="height:24px"><span>Row ${index}</span></div>`).join(""));
     const observer = new MutationObserver(() => {});
