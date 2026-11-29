@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { findSquirclePaint, type PaintClip } from "@/registry/ouro/check/squircle-paint";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 import { cleanupPage, describeViolations, loadPageCode, pageScanTimeout, renderPage, scan, setScheme, settle } from "../../test/render";
 import { headTags, redirectPage, showsMono } from "../head";
 import { redirects, routeFor } from "../routes";
@@ -208,6 +209,27 @@ describe("the header and the theme section", () => {
       await expect.element(presets.getByRole("button", { name: preset.label, exact: true })).toHaveAttribute("aria-pressed", "true");
       expect(presets.getByRole("button", { pressed: true }).elements()).toHaveLength(1);
     }
+  });
+
+  it("keeps the clipped preset buttons keyboard operable and large enough to touch", async () => {
+    await page.viewport(390, 844);
+    await renderPage("/");
+    const buttons = [...document.querySelectorAll<HTMLButtonElement>(".site-specimens > [data-site-preset]")];
+    expect(buttons.length).toBeGreaterThan(1);
+    for (const button of buttons) {
+      const bounds = button.getBoundingClientRect();
+      expect(bounds.width).toBeGreaterThanOrEqual(44);
+      expect(bounds.height).toBeGreaterThanOrEqual(44);
+    }
+    buttons[0]!.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(buttons[1]);
+    const focused = getComputedStyle(buttons[1]!);
+    expect(focused.outlineStyle).toBe("solid");
+    expect(parseFloat(focused.outlineWidth)).toBeGreaterThan(0);
+    expect(parseFloat(focused.outlineOffset)).toBeGreaterThan(0);
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => root.getAttribute("data-theme")).toBe(buttons[1]!.dataset.sitePreset);
   });
 
   it("keeps a preset specimen and its shadow inside the button's corners", async () => {
