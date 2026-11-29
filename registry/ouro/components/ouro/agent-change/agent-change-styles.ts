@@ -44,7 +44,7 @@ export function sameSettingValue(first: unknown, second: unknown): boolean {
     && first.every((value, index) => Object.is(value, second[index]));
 }
 
-export function fillsVisibleArea(target: HTMLElement, entry: IntersectionObserverEntry): boolean {
+export function fillsVisibleArea(target: HTMLElement, entry: IntersectionObserverEntry, receipt?: HTMLElement | null): boolean {
   if (!entry.isIntersecting) return false;
   const root = entry.rootBounds;
   let left = root?.left ?? 0;
@@ -77,6 +77,11 @@ export function fillsVisibleArea(target: HTMLElement, entry: IntersectionObserve
   const bounds = entry.boundingClientRect;
   const visible = entry.intersectionRect;
   const measured = target.getBoundingClientRect();
+  if (receipt !== undefined && receipt !== null) {
+    const cover = receipt.getBoundingClientRect();
+    if (measured.left < cover.right - 0.5 && measured.right > cover.left + 0.5
+      && measured.top < cover.bottom - 0.5 && measured.bottom > cover.top + 0.5) return false;
+  }
   const actualWidth = Math.max(0, Math.min(measured.right, right) - Math.max(measured.left, left));
   const actualHeight = Math.max(0, Math.min(measured.bottom, bottom) - Math.max(measured.top, top));
   const style = getComputedStyle(target);
@@ -145,10 +150,13 @@ function requestScroll(queue: ScrollQueue, target: HTMLElement, start: (hidden: 
     if (previous.active) beginScroll(previous);
     return;
   }
-  if (previous) releaseScroll(queue);
+  releaseScroll(queue);
   const parent = outerScrollParent(target);
-  const lock = parent === null ? null : scrollLocks.get(parent) ?? { current: null, waiting: [] };
-  if (parent !== null && lock !== null) scrollLocks.set(parent, lock);
+  let lock: ScrollLock | null = null;
+  if (parent !== null) {
+    lock = scrollLocks.get(parent) ?? { current: null, waiting: [] };
+    scrollLocks.set(parent, lock);
+  }
   const request: ScrollRequest = { queue, target, start, lock, active: lock === null, scrolled: false, reduced: queue.reduced };
   scrollRequests.set(queue, request);
   if (lock === null) {
@@ -172,10 +180,7 @@ export function releaseScroll(queue: ScrollQueue, target?: HTMLElement): void {
   const lock = request.lock;
   if (lock === null) return;
   if (lock.current === request) lock.current = null;
-  else {
-    const index = lock.waiting.indexOf(request);
-    if (index !== -1) lock.waiting.splice(index, 1);
-  }
+  else lock.waiting = lock.waiting.filter((waiting) => waiting !== request);
   startWaitingScroll(lock);
 }
 
@@ -220,15 +225,16 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
   const { scrollMarginBlockStart, scrollMarginBlockEnd } = getComputedStyle(target);
   const padding = getComputedStyle(receiptScroller).scrollPaddingBlockStart;
   const receiptSpace = fits ? receiptHeight : 0;
+  const holdPadding = receiptSpace > 0 && snapsVertically(receiptScroller);
   // Request breathing room around the highlighted row where the scrollport allows it.
-  target.style.setProperty("scroll-margin-block-start", `max(${scrollMarginBlockStart}, ${(nested ? 0 : receiptSpace) + 8}px)`, previousStartPriority);
+  target.style.setProperty("scroll-margin-block-start", `max(${scrollMarginBlockStart}, ${(nested || holdPadding ? 0 : receiptSpace) + 8}px)`, previousStartPriority);
   target.style.setProperty("scroll-margin-block-end", `max(${scrollMarginBlockEnd}, 8px)`, previousEndPriority);
   let centerSnap = false;
   if (snapsVertically(scroller)) {
     const top = scroller === document.documentElement ? 0 : scroller.getBoundingClientRect().top + scroller.clientTop;
     const bottom = top + scroller.clientHeight;
     const clearTop = sharesScroller && !nested && fits ? Math.max(top, queue.receipt.getBoundingClientRect().bottom) : top;
-    centerSnap = bounds.height + (nested ? 0 : receiptSpace) <= scroller.clientHeight && (bounds.top < clearTop || bounds.bottom > bottom);
+    centerSnap = bounds.height <= scroller.clientHeight && (bounds.top < clearTop || bounds.bottom > bottom);
   }
   const scroll = () => target.scrollIntoView({ block: centerSnap ? "center" : "nearest", inline: "nearest", behavior: queue.reduced ? "instant" : "smooth" });
   try {
@@ -249,8 +255,7 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
       highlight.style.scrollMarginBlockStart = target.style.scrollMarginBlockStart;
       highlight.style.scrollMarginBlockEnd = target.style.scrollMarginBlockEnd;
     }
-    if (nested) {
-      const holdPadding = receiptSpace > 0 && snapsVertically(receiptScroller);
+    if (nested || holdPadding) {
       receiptScroller.style.scrollPaddingBlockStart = `max(${padding === "auto" ? "0px" : padding}, ${receiptSpace}px)`;
       if (holdPadding) {
         const lease = paddingLeases.get(receiptScroller) ?? {

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { AgentChange, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change";
 import { AgentChangeTarget } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
-import { completeScrollTarget, restoreScrollPadding, sameSettingValue, scrollTarget, type ScrollQueue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
+import { completeScrollTarget, fillsVisibleArea, releaseScroll, restoreScrollPadding, sameSettingValue, scrollNext, scrollTarget, type ScrollQueue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Slider } from "@/registry/ouro/components/ouro/slider/slider";
 import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
@@ -119,6 +119,64 @@ function Pane({ change, after = true, onDismiss = () => {}, onUndo }: {
   );
 }
 
+function makeScrollQueue(target: HTMLElement, start: (hidden: boolean) => void): ScrollQueue {
+  const receipt = document.createElement("div");
+  target.before(receipt);
+  return {
+    token: Symbol(),
+    receipt,
+    pending: new Map([[target, start]]),
+    completed: new Set(),
+    padding: new Map(),
+    current: null,
+    reduced: false,
+    finish: () => {},
+  };
+}
+
+function scrollFixture(overflow: string, width: number, height: number) {
+  const scroller = document.createElement("div");
+  Object.assign(scroller.style, {
+    position: "fixed",
+    left: "0",
+    top: "0",
+    width: "100px",
+    height: "100px",
+    overflow,
+  });
+  const content = document.createElement("div");
+  Object.assign(content.style, { width: `${width}px`, height: `${height}px` });
+  const targets = Array.from({ length: 3 }, () => {
+    const target = document.createElement("div");
+    Object.assign(target.style, { width: "20px", height: "20px" });
+    content.append(target);
+    return target;
+  });
+  scroller.append(content);
+  document.body.append(scroller);
+  hosts.push(scroller);
+  return { scroller, targets };
+}
+
+function visibilityEntry(target: HTMLElement, clips: HTMLElement[], root = new DOMRectReadOnly(0, 0, 500, 500)): IntersectionObserverEntry {
+  const bounds = target.getBoundingClientRect();
+  const rects = [root, ...clips.map((clip) => clip.getBoundingClientRect())];
+  const left = Math.max(bounds.left, ...rects.map((rect) => rect.left));
+  const top = Math.max(bounds.top, ...rects.map((rect) => rect.top));
+  const right = Math.min(bounds.right, ...rects.map((rect) => rect.right));
+  const bottom = Math.min(bounds.bottom, ...rects.map((rect) => rect.bottom));
+  const intersection = new DOMRectReadOnly(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
+  return {
+    time: performance.now(),
+    target,
+    rootBounds: root,
+    boundingClientRect: bounds,
+    intersectionRect: intersection,
+    intersectionRatio: bounds.width * bounds.height === 0 ? 0 : (intersection.width * intersection.height) / (bounds.width * bounds.height),
+    isIntersecting: true,
+  };
+}
+
 beforeEach(() => {
   observers.length = 0;
   vi.stubGlobal("IntersectionObserver", ControlledIntersectionObserver);
@@ -163,6 +221,31 @@ describe("AgentChange", () => {
     expect(contains.mock.contexts).not.toContain(target);
     expect(view.host.querySelector('[data-ouro-part="highlight"]')).toBeNull();
     expect(view.host.querySelector('[aria-hidden="true"]')).toBeNull();
+  });
+
+  it("schedules no receipt cleanup when an unchanged pane is removed", async () => {
+    const view = await render(<Pane change={null} />);
+    const nativeQueueMicrotask = window.queueMicrotask.bind(window);
+    const componentTasks: string[] = [];
+    vi.spyOn(window, "queueMicrotask").mockImplementation((callback) => {
+      const stack = new Error().stack ?? "";
+      if (stack.includes("/agent-change.tsx:")) componentTasks.push(stack);
+      nativeQueueMicrotask(callback);
+    });
+    await view.rerender(null);
+    expect(componentTasks).toEqual([]);
+  });
+
+  it("does not replay or rerender a named target omitted from the receipt", async () => {
+    const renderSetting = vi.fn((value: boolean) => <span>{String(value)}</span>);
+    await render(
+      <AgentChange change={{ ...receipt, targets: ["another"] }} onDismiss={() => {}}>
+        <AgentChangeTarget name="agent-chat" before={false} after={true}>{renderSetting}</AgentChangeTarget>
+      </AgentChange>,
+    );
+    expect(renderSetting).toHaveBeenCalledOnce();
+    expect(renderSetting).toHaveBeenCalledWith(true);
+    expect(observers).toHaveLength(0);
   });
 
   it("scrolls to the changed setting, shows before until visible, and announces once without moving focus", async () => {
@@ -1203,6 +1286,162 @@ describe("AgentChange", () => {
     await expect.poll(() => view.host.querySelector('[data-testid="second"]')!.textContent).toBe("true");
   });
 
+  it("unblocks a waiting receipt when the active target is removed but its receipt remains", async () => {
+    const pane = (firstTarget: boolean) => (
+      <div style={{ height: 120, overflowY: "auto" }}>
+        <AgentChange change={{ ...receipt, id: "first", targets: ["first"] }} onDismiss={() => {}}>
+          <div style={{ height: 300 }} />
+          {firstTarget && <AgentChangeTarget name="first" before={false} after={true}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>}
+        </AgentChange>
+        <AgentChange change={{ ...receipt, id: "second", targets: ["second"] }} onDismiss={() => {}}>
+          <div style={{ height: 300 }} />
+          <AgentChangeTarget name="second" before={false} after={true}>{(value) => <span data-testid="second">{String(value)}</span>}</AgentChangeTarget>
+        </AgentChange>
+      </div>
+    );
+    const view = await render(pane(true));
+    expect(observers[1]!.target).toBeUndefined();
+    await view.rerender(pane(false));
+    await expect.poll(() => observers[1]!.target).toBeDefined();
+    await act(() => observers[1]!.reveal());
+    await expect.poll(() => view.host.querySelector('[data-testid="second"]')!.textContent).toBe("true");
+  });
+
+  it.each([
+    { overflow: "auto", width: 80, height: 300, shared: true },
+    { overflow: "auto", width: 300, height: 80, shared: true },
+    { overflow: "visible", width: 80, height: 300, shared: false },
+    { overflow: "visible", width: 300, height: 80, shared: false },
+    { overflow: "auto", width: 80, height: 80, shared: false },
+  ])("shares a scroll lock only for a scrollable $overflow ancestor ($width by $height)", ({ overflow, width, height, shared }) => {
+    vi.spyOn(document, "scrollingElement", "get").mockReturnValue(null);
+    const { targets } = scrollFixture(overflow, width, height);
+    const first = vi.fn();
+    const second = vi.fn();
+    const firstQueue = makeScrollQueue(targets[0]!, first);
+    const secondQueue = makeScrollQueue(targets[1]!, second);
+    try {
+      scrollNext(firstQueue);
+      scrollNext(secondQueue);
+      expect(first).toHaveBeenCalledOnce();
+      expect(second).toHaveBeenCalledTimes(shared ? 0 : 1);
+      releaseScroll(firstQueue);
+      expect(second).toHaveBeenCalledOnce();
+    } finally {
+      releaseScroll(firstQueue);
+      releaseScroll(secondQueue);
+    }
+  });
+
+  it.each(["vertical", "horizontal"])("shares the document's %s scroll lock across otherwise independent panes", (axis) => {
+    const documentScroller = document.createElement("div");
+    Object.defineProperties(documentScroller, {
+      clientWidth: { value: 100 },
+      clientHeight: { value: 100 },
+      scrollWidth: { value: axis === "horizontal" ? 300 : 100 },
+      scrollHeight: { value: axis === "vertical" ? 300 : 100 },
+    });
+    vi.spyOn(document, "scrollingElement", "get").mockReturnValue(documentScroller);
+    const { targets } = scrollFixture("visible", 80, 80);
+    const first = vi.fn();
+    const second = vi.fn();
+    const firstQueue = makeScrollQueue(targets[0]!, first);
+    const secondQueue = makeScrollQueue(targets[1]!, second);
+    try {
+      scrollNext(firstQueue);
+      scrollNext(secondQueue);
+      expect(first).toHaveBeenCalledOnce();
+      expect(second).not.toHaveBeenCalled();
+      releaseScroll(firstQueue);
+      expect(second).toHaveBeenCalledOnce();
+    } finally {
+      releaseScroll(firstQueue);
+      releaseScroll(secondQueue);
+    }
+  });
+
+  it("cancels waiting scrolls without unlocking another target or restarting an old request", () => {
+    vi.spyOn(document, "scrollingElement", "get").mockReturnValue(null);
+    const { targets } = scrollFixture("auto", 80, 300);
+    const starts = [vi.fn(), vi.fn(), vi.fn()];
+    const first = makeScrollQueue(targets[0]!, starts[0]!);
+    const second = makeScrollQueue(targets[1]!, starts[1]!);
+    const third = makeScrollQueue(targets[2]!, starts[2]!);
+    const queues = [first, second, third];
+    try {
+      queues.forEach(scrollNext);
+      expect(starts.map((start) => start.mock.calls.length)).toEqual([1, 0, 0]);
+      scrollNext(second);
+      releaseScroll(first, targets[2]);
+      expect(starts.map((start) => start.mock.calls.length)).toEqual([1, 0, 0]);
+      releaseScroll(second, targets[1]);
+      releaseScroll(first, targets[0]);
+      expect(starts.map((start) => start.mock.calls.length)).toEqual([1, 0, 1]);
+      scrollNext(first);
+      expect(starts[0]).toHaveBeenCalledOnce();
+      releaseScroll(third);
+      expect(starts[0]).toHaveBeenCalledTimes(2);
+      releaseScroll(third);
+    } finally {
+      queues.forEach((queue) => releaseScroll(queue));
+    }
+  });
+
+  it("updates an active scroll without rescrolling, except when reduced motion takes effect", () => {
+    vi.spyOn(document, "scrollingElement", "get").mockReturnValue(null);
+    const { targets } = scrollFixture("auto", 80, 300);
+    const start = vi.fn();
+    const queue = makeScrollQueue(targets[0]!, start);
+    try {
+      scrollNext(queue);
+      scrollNext(queue);
+      expect(start).toHaveBeenCalledTimes(2);
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalledOnce();
+      queue.reduced = true;
+      scrollNext(queue);
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(Element.prototype.scrollIntoView).mock.calls.at(-1)?.[0]).toMatchObject({ behavior: "instant" });
+      queue.reduced = false;
+      scrollNext(queue);
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(2);
+    } finally {
+      releaseScroll(queue);
+    }
+  });
+
+  it("releases an old target before starting another in the same queue", () => {
+    vi.spyOn(document, "scrollingElement", "get").mockReturnValue(null);
+    const { targets } = scrollFixture("auto", 80, 300);
+    const first = vi.fn();
+    const second = vi.fn();
+    const queue = makeScrollQueue(targets[0]!, first);
+    try {
+      scrollNext(queue);
+      queue.pending.delete(targets[0]!);
+      queue.pending.set(targets[1]!, second);
+      scrollNext(queue);
+      expect(second).toHaveBeenCalledOnce();
+      expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1)).toBe(targets[1]);
+    } finally {
+      releaseScroll(queue);
+    }
+  });
+
+  it("allows an independent scroll to retry after its start callback throws", () => {
+    vi.spyOn(document, "scrollingElement", "get").mockReturnValue(null);
+    const { targets } = scrollFixture("visible", 80, 80);
+    const start = vi.fn().mockImplementationOnce(() => { throw new Error("start failed"); });
+    const queue = makeScrollQueue(targets[0]!, start);
+    try {
+      expect(() => scrollNext(queue)).toThrow("start failed");
+      scrollNext(queue);
+      expect(start).toHaveBeenCalledTimes(2);
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(2);
+    } finally {
+      releaseScroll(queue);
+    }
+  });
+
   it("keeps the receipt and target visible together when scrolling a pane", async () => {
     vi.unstubAllGlobals();
     vi.mocked(Element.prototype.scrollIntoView).mockRestore();
@@ -1434,10 +1673,19 @@ describe("AgentChange", () => {
   it("does not recenter a snapping setting that is already visible", async () => {
     vi.unstubAllGlobals();
     vi.mocked(Element.prototype.scrollIntoView).mockRestore();
+    const scrollIntoView = Element.prototype.scrollIntoView;
+    const calls: { scrollTop: number; targetTop: number; receiptBottom: number; options: ScrollIntoViewOptions | boolean | undefined }[] = [];
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element, options) {
+      const scroller = this.closest<HTMLElement>('[data-testid="scroller"]')!;
+      const line = scroller.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!.closest<HTMLElement>(".sticky")!;
+      calls.push({ scrollTop: scroller.scrollTop, targetTop: this.getBoundingClientRect().top, receiptBottom: line.getBoundingClientRect().bottom, options });
+      scrollIntoView.call(this, options);
+    });
     const pane = (change: AgentChangeReceipt | null) => (
       <div data-testid="scroller" style={{ height: 240, overflowY: "auto", scrollSnapType: "y mandatory" }}>
+        <div style={{ height: 1, scrollSnapAlign: "start" }} />
         <AgentChange change={change} onDismiss={() => {}}>
-          <div style={{ height: 30, scrollSnapAlign: "start" }} />
+          <div style={{ height: 30 }} />
           <AgentChangeTarget name="agent-chat" before={false} after={true}>
             {(value) => <div data-testid="setting" style={{ height: 40 }}>{String(value)}</div>}
           </AgentChangeTarget>
@@ -1450,8 +1698,43 @@ describe("AgentChange", () => {
     const initial = scroller.scrollTop;
     await view.rerender(pane(receipt));
     await expect.poll(() => view.host.querySelector('[data-testid="setting"]')!.textContent).toBe("true");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.targetTop).toBeGreaterThanOrEqual(calls[0]!.receiptBottom);
+    expect(calls[0]!.options).toMatchObject({ block: "nearest" });
     expect(Math.abs(scroller.scrollTop - initial)).toBeLessThanOrEqual(1);
     expect(getComputedStyle(scroller).scrollSnapType).toContain("mandatory");
+  });
+
+  it("keeps a setting unobscured when the new receipt moves a browser's snap point", async () => {
+    vi.unstubAllGlobals();
+    vi.mocked(Element.prototype.scrollIntoView).mockRestore();
+    const pane = (change: AgentChangeReceipt | null) => (
+      <div data-testid="scroller" style={{ height: 240, overflowY: "auto", scrollSnapType: "y mandatory" }}>
+        <AgentChange change={change} onDismiss={() => {}}>
+          <div style={{ height: 30, scrollSnapAlign: "start" }} />
+          <AgentChangeTarget name="agent-chat" before={false} after={true}>
+            {(value) => <div data-testid="setting" style={{ height: 40 }}>{String(value)}</div>}
+          </AgentChangeTarget>
+          <div style={{ height: 500, scrollSnapAlign: "start" }} />
+        </AgentChange>
+      </div>
+    );
+    const view = await render(pane(null));
+    const setting = view.host.querySelector<HTMLElement>('[data-testid="setting"]')!;
+    const line = () => view.host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!.closest<HTMLElement>(".sticky")!;
+    let gapAtChange: number | undefined;
+    const watch = new MutationObserver(() => {
+      if (setting.textContent === "true") gapAtChange = setting.getBoundingClientRect().top - line().getBoundingClientRect().bottom;
+    });
+    watch.observe(setting, { childList: true, characterData: true, subtree: true });
+    try {
+      await view.rerender(pane(receipt));
+      await expect.poll(() => setting.textContent).toBe("true");
+      await expect.poll(() => setting.getBoundingClientRect().top - line().getBoundingClientRect().bottom).toBeGreaterThanOrEqual(0);
+      expect(gapAtChange).toBeGreaterThanOrEqual(0);
+    } finally {
+      watch.disconnect();
+    }
   });
 
   it("keeps a nested target below the receipt when an outer scrollport moves upward", async () => {
@@ -1582,6 +1865,35 @@ describe("AgentChange", () => {
     await view.rerender(pane(null, null));
     await expect.poll(() => outer.style.scrollPaddingBlockStart).toBe(finalPadding);
     expect(outer.style.getPropertyPriority("scroll-padding-block-start")).toBe(finalPriority);
+  });
+
+  it.each([
+    { initial: "", priority: "", edit: "none" },
+    { initial: "11px", priority: "important", edit: "none" },
+    { initial: "11px", priority: "", edit: "value" },
+    { initial: "11px", priority: "", edit: "priority" },
+  ])("restores a snapping pane's own padding with $priority priority and later edit $edit", async ({ initial, priority, edit }) => {
+    const pane = (change: AgentChangeReceipt | null) => (
+      <div data-testid="scroller" style={{ height: 220, overflowY: "auto", scrollSnapType: "y mandatory" }}>
+        <AgentChange change={change} onDismiss={() => {}}>
+          <div style={{ height: 300, scrollSnapAlign: "start" }} />
+          <AgentChangeTarget name="agent-chat" before={false} after={true}>
+            {(value) => <span>{String(value)}</span>}
+          </AgentChangeTarget>
+          <div style={{ height: 300, scrollSnapAlign: "start" }} />
+        </AgentChange>
+      </div>
+    );
+    const view = await render(pane(null));
+    const scroller = view.host.querySelector<HTMLElement>('[data-testid="scroller"]')!;
+    scroller.style.setProperty("scroll-padding-block-start", initial, priority);
+    await view.rerender(pane(receipt));
+    expect(scroller.style.scrollPaddingBlockStart).not.toBe(initial);
+    const expected = edit === "value" ? "73px" : edit === "priority" ? scroller.style.scrollPaddingBlockStart : initial;
+    if (edit !== "none") scroller.style.setProperty("scroll-padding-block-start", expected, "important");
+    await view.rerender(pane(null));
+    await expect.poll(() => scroller.style.scrollPaddingBlockStart).toBe(expected);
+    expect(scroller.style.getPropertyPriority("scroll-padding-block-start")).toBe(edit === "none" ? priority : "important");
   });
 
   it("preserves a scrollport's padding when an inner overflow container cannot scroll", async () => {
@@ -1893,6 +2205,242 @@ describe("AgentChange", () => {
     expect(frames.size).toBe(0);
   });
 
+  it("recognizes a large target that fills the intersection of scaled clipping ancestors", () => {
+    const outer = document.createElement("div");
+    Object.assign(outer.style, {
+      position: "fixed", left: "100px", top: "100px", width: "100px", height: "100px",
+      overflow: "hidden", transform: "scale(2)", transformOrigin: "top left",
+    });
+    const inner = document.createElement("div");
+    Object.assign(inner.style, {
+      position: "absolute", left: "50px", top: "50px", width: "100px", height: "100px", overflow: "hidden",
+    });
+    const target = document.createElement("div");
+    Object.assign(target.style, {
+      position: "absolute", left: "-25px", top: "-25px", width: "100px", height: "100px",
+    });
+    inner.append(target);
+    outer.append(inner);
+    document.body.append(outer);
+    hosts.push(outer);
+    const entry = visibilityEntry(target, [outer, inner]);
+    expect(entry.intersectionRect.width).toBe(100);
+    expect(entry.intersectionRect.height).toBe(100);
+    expect(fillsVisibleArea(target, entry)).toBe(true);
+  });
+
+  it("does not treat a non-intersecting target as visible", () => {
+    const { targets } = scrollFixture("visible", 80, 80);
+    const target = targets[0]!;
+    const entry = visibilityEntry(target, []);
+    expect(fillsVisibleArea(target, { ...entry, isIntersecting: false })).toBe(false);
+  });
+
+  it("uses the observer's viewport rather than clipping again to the document element", () => {
+    const root = document.documentElement;
+    const originalStyle = root.getAttribute("style");
+    const target = document.createElement("div");
+    Object.assign(target.style, { position: "fixed", left: "100px", top: "100px", width: "100px", height: "40px" });
+    document.body.append(target);
+    hosts.push(target);
+    try {
+      root.style.overflow = "hidden";
+      vi.spyOn(root, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 20, 20));
+      vi.spyOn(root, "clientWidth", "get").mockReturnValue(20);
+      vi.spyOn(root, "clientHeight", "get").mockReturnValue(20);
+      vi.spyOn(root, "offsetWidth", "get").mockReturnValue(20);
+      vi.spyOn(root, "offsetHeight", "get").mockReturnValue(20);
+      expect(fillsVisibleArea(target, visibilityEntry(target, []))).toBe(true);
+    } finally {
+      if (originalStyle === null) root.removeAttribute("style");
+      else root.setAttribute("style", originalStyle);
+    }
+  });
+
+  it.each([
+    { overflowX: "clip", overflowY: "visible", contain: "none", axis: "x" },
+    { overflowX: "visible", overflowY: "clip", contain: "none", axis: "y" },
+    { overflowX: "visible", overflowY: "visible", contain: "paint", axis: "both" },
+  ])("recognizes a target filling the $axis clip from overflow or containment", ({ overflowX, overflowY, contain, axis }) => {
+    const clip = document.createElement("div");
+    Object.assign(clip.style, {
+      position: "fixed", left: "100px", top: "100px", width: "100px", height: "100px", overflowX, overflowY, contain,
+    });
+    const target = document.createElement("div");
+    Object.assign(target.style, {
+      position: "absolute",
+      left: axis === "y" ? "0" : "-25px",
+      top: axis === "x" ? "0" : "-25px",
+      width: axis === "y" ? "100px" : "150px",
+      height: axis === "x" ? "100px" : "150px",
+    });
+    clip.append(target);
+    document.body.append(clip);
+    hosts.push(clip);
+    expect(fillsVisibleArea(target, visibilityEntry(target, [clip]))).toBe(true);
+  });
+
+  it.each([
+    { axis: "x", offset: -70 },
+    { axis: "x", offset: -57.5 },
+    { axis: "y", offset: -70 },
+    { axis: "y", offset: -57.5 },
+  ])("accounts for the scaled border when a target partly fills the $axis clip at $offset", ({ axis, offset }) => {
+    const clip = document.createElement("div");
+    Object.assign(clip.style, {
+      position: "fixed", left: "100px", top: "100px", width: "100px", height: "100px",
+      boxSizing: "content-box", border: "10px solid", overflow: "hidden", transform: "scale(2)", transformOrigin: "top left",
+    });
+    const target = document.createElement("div");
+    Object.assign(target.style, {
+      position: "absolute",
+      left: `${axis === "x" ? offset : 0}px`,
+      top: `${axis === "y" ? offset : 0}px`,
+      width: `${axis === "x" ? 150 : 100}px`,
+      height: `${axis === "y" ? 150 : 100}px`,
+    });
+    clip.append(target);
+    document.body.append(clip);
+    hosts.push(clip);
+    const entry = visibilityEntry(target, []);
+    expect(fillsVisibleArea(target, entry)).toBe(false);
+  });
+
+  it.each([
+    { axis: "x", offset: -75 },
+    { axis: "x", offset: 25 },
+    { axis: "y", offset: -75 },
+    { axis: "y", offset: 25 },
+  ])("waits while a large target only partly fills a scaled $axis clip at $offset", ({ axis, offset }) => {
+    const clip = document.createElement("div");
+    Object.assign(clip.style, {
+      position: "fixed", left: "100px", top: "100px", width: "100px", height: "100px",
+      overflow: "hidden", transform: "scale(2)", transformOrigin: "top left",
+    });
+    const target = document.createElement("div");
+    Object.assign(target.style, {
+      position: "absolute",
+      left: `${axis === "x" ? offset : 0}px`,
+      top: `${axis === "y" ? offset : 0}px`,
+      width: `${axis === "x" ? 150 : 100}px`,
+      height: `${axis === "y" ? 150 : 100}px`,
+    });
+    clip.append(target);
+    document.body.append(clip);
+    hosts.push(clip);
+    const entry = visibilityEntry(target, [clip]);
+    expect(axis === "x" ? entry.intersectionRect.width : entry.intersectionRect.height).toBe(150);
+    expect(fillsVisibleArea(target, entry)).toBe(false);
+  });
+
+  it.each([
+    { start: 0, end: 0, visible: false },
+    { start: 12, end: 0, visible: true },
+    { start: 0, end: 12, visible: true },
+    { start: 9, end: 0, visible: true },
+  ])("honors start $start and end $end scroll margins on an oversized setting", ({ start, end, visible }) => {
+    const clip = document.createElement("div");
+    Object.assign(clip.style, {
+      position: "fixed", left: "100px", top: "100px", width: "100px", height: "100px", overflow: "hidden",
+    });
+    const target = document.createElement("div");
+    Object.assign(target.style, {
+      position: "absolute", left: "0", top: "-60px", width: "100px", height: "150px",
+      scrollMarginBlockStart: `${start}px`, scrollMarginBlockEnd: `${end}px`,
+    });
+    clip.append(target);
+    document.body.append(clip);
+    hosts.push(clip);
+    expect(visibilityEntry(target, [clip]).intersectionRect.height).toBe(90);
+    expect(fillsVisibleArea(target, visibilityEntry(target, [clip]))).toBe(visible);
+  });
+
+  it.each(["width", "height"])("uses the observer's intersection when a setting exactly fits the clip's %s", (axis) => {
+    const clip = document.createElement("div");
+    Object.assign(clip.style, {
+      position: "fixed", left: "100px", top: "100px", width: "100px", height: "100px", overflow: "hidden",
+    });
+    const target = document.createElement("div");
+    Object.assign(target.style, { width: "100px", height: "100px" });
+    clip.append(target);
+    document.body.append(clip);
+    hosts.push(clip);
+    const entry = visibilityEntry(target, [clip]);
+    const { left, top } = entry.intersectionRect;
+    const partial = { ...entry, intersectionRect: new DOMRectReadOnly(left, top, axis === "width" ? 90 : 100, axis === "height" ? 90 : 100) };
+    expect(fillsVisibleArea(target, partial)).toBe(false);
+  });
+
+  it.each(["width", "height"])("accepts half-pixel observer rounding for a setting that fits in %s", (axis) => {
+    const target = document.createElement("div");
+    Object.assign(target.style, { position: "fixed", left: "100px", top: "100px", width: "100px", height: "40px" });
+    document.body.append(target);
+    hosts.push(target);
+    const entry = visibilityEntry(target, []);
+    const { left, top } = entry.intersectionRect;
+    const partial = { ...entry, intersectionRect: new DOMRectReadOnly(left, top, axis === "width" ? 99.5 : 100, axis === "height" ? 39.5 : 40) };
+    expect(fillsVisibleArea(target, partial)).toBe(true);
+  });
+
+  it("accepts one pixel of rounding for a setting wider than its clipping ancestor", () => {
+    const clip = document.createElement("div");
+    Object.assign(clip.style, {
+      position: "fixed", left: "100px", top: "100px", width: "100px", height: "40px", overflow: "hidden",
+    });
+    const target = document.createElement("div");
+    Object.assign(target.style, { position: "absolute", left: "-50.75px", width: "150px", height: "40px" });
+    clip.append(target);
+    document.body.append(clip);
+    hosts.push(clip);
+    const entry = visibilityEntry(target, [clip]);
+    expect(entry.intersectionRect.width).toBe(99.25);
+    expect(fillsVisibleArea(target, entry)).toBe(true);
+  });
+
+  it("does not treat a horizontally clipped ancestor as a vertical clip", () => {
+    const clip = document.createElement("div");
+    Object.assign(clip.style, {
+      position: "fixed", left: "100px", top: "100px", width: "100px", height: "60px",
+      overflowX: "clip", overflowY: "visible",
+    });
+    const target = document.createElement("div");
+    Object.assign(target.style, {
+      position: "absolute", left: "0", top: "20px", width: "100px", height: "160px",
+    });
+    clip.append(target);
+    document.body.append(clip);
+    hosts.push(clip);
+    expect(getComputedStyle(clip).overflowY).toBe("visible");
+    expect(fillsVisibleArea(target, visibilityEntry(target, []))).toBe(true);
+  });
+
+  it.each([
+    { left: 0, top: 60, width: 200, height: 42, visible: false },
+    { left: 0, top: 60, width: 200, height: 40, visible: true },
+    { left: 0, top: 60, width: 100, height: 42, visible: true },
+    { left: 200, top: 60, width: 100, height: 42, visible: true },
+    { left: 0, top: 140, width: 200, height: 40, visible: true },
+    { left: 0, top: 60, width: 200, height: 40.25, visible: true },
+    { left: 0, top: 60, width: 200, height: 40.75, visible: false },
+  ])("requires the receipt at $left,$top ($width by $height) to leave the target visible: $visible", ({ left, top, width, height, visible }) => {
+    const target = document.createElement("div");
+    Object.assign(target.style, { position: "fixed", left: "100px", top: "100px", width: "100px", height: "40px" });
+    const line = document.createElement("div");
+    Object.assign(line.style, { position: "fixed", left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+    document.body.append(target, line);
+    hosts.push(target, line);
+    expect(fillsVisibleArea(target, visibilityEntry(target, []), line)).toBe(visible);
+  });
+
+  it.each([
+    { width: 0, height: 500 },
+    { width: 500, height: 0 },
+  ])("does not reveal a target through a zero-sized $width by $height root", ({ width, height }) => {
+    const { targets } = scrollFixture("visible", 80, 80);
+    const target = targets[0]!;
+    expect(fillsVisibleArea(target, visibilityEntry(target, [], new DOMRectReadOnly(0, 0, width, height)))).toBe(false);
+  });
+
   it("ignores other intersections and waits again if the setting leaves view while scrolling", async () => {
     const view = await render(<Pane change={receipt} />);
     const observer = observers[0]!;
@@ -1918,6 +2466,42 @@ describe("AgentChange", () => {
     expect(highlight.hasAttribute("data-highlighted")).toBe(false);
     await act(() => observer.reveal());
     await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("cancels geometry reads when the target leaves view before the next frame", async () => {
+    const view = await render(<Pane change={receipt} />);
+    const observer = observers[0]!;
+    const reads = vi.spyOn(observer.target!, "getBoundingClientRect");
+    await act(async () => {
+      observer.reveal();
+      observer.notify(false);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    });
+    expect(reads).not.toHaveBeenCalled();
+    expect(view.host.querySelector('[role="switch"]')!.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it.each(["resize", "nested scroll"])("waits until a sticky receipt no longer covers the setting after %s", async (event) => {
+    const view = await render(<div data-testid="scroller"><Pane change={receipt} /></div>);
+    const observer = observers[0]!;
+    const target = observer.target!;
+    const line = view.host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!.closest<HTMLElement>(".sticky")!;
+    const receiptBounds = line.getBoundingClientRect();
+    let top = receiptBounds.bottom - 2;
+    vi.spyOn(target, "getBoundingClientRect").mockImplementation(() => new DOMRect(receiptBounds.left + 10, top, 100, 40));
+    const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+    await act(async () => {
+      observer.reveal();
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))));
+    });
+    expect(highlight.hasAttribute("data-highlighted")).toBe(false);
+    expect(view.host.querySelector('[role="switch"]')!.getAttribute("aria-checked")).toBe("false");
+    top = receiptBounds.bottom + 2;
+    await act(() => {
+      if (event === "resize") window.dispatchEvent(new Event("resize"));
+      else view.host.querySelector('[data-testid="scroller"]')!.dispatchEvent(new Event("scroll"));
+    });
+    await expect.poll(() => view.host.querySelector('[role="switch"]')!.getAttribute("aria-checked")).toBe("true");
   });
 
   it("uses the last visibility entry when one delivery contains both an entry and an exit", async () => {
@@ -1947,6 +2531,25 @@ describe("AgentChange", () => {
       await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     });
     expect(reads).not.toHaveBeenCalled();
+  });
+
+  it.each(["arrival", "dismissal"])("removes the scroll and resize listeners on %s", async (event) => {
+    const addScroll = vi.spyOn(document, "addEventListener");
+    const removeScroll = vi.spyOn(document, "removeEventListener");
+    const addResize = vi.spyOn(window, "addEventListener");
+    const removeResize = vi.spyOn(window, "removeEventListener");
+    const view = await render(<Pane change={receipt} />);
+    const resize = addResize.mock.calls.find(([type]) => type === "resize")?.[1];
+    expect(resize).toBeDefined();
+    expect(addScroll.mock.calls.some(([type, listener, options]) => type === "scroll" && listener === resize && options === true)).toBe(true);
+    if (event === "arrival") {
+      await act(() => observers[0]!.reveal());
+      await expect.poll(() => observers[0]!.disconnected).toBe(true);
+    } else {
+      await view.rerender(<Pane change={null} />);
+    }
+    expect(removeScroll).toHaveBeenCalledWith("scroll", resize, true);
+    expect(removeResize).toHaveBeenCalledWith("resize", resize);
   });
 
   it("schedules only one geometry frame for duplicate visibility events", async () => {
@@ -2087,6 +2690,52 @@ describe("AgentChange", () => {
         <AgentChange change={receipt} onDismiss={() => {}}>
           <AgentChangeTarget name="agent-chat" before={before} after={enabled}>
             {(value) => <input type="checkbox" aria-label="Agent chat" checked={value} onChange={(event) => setEnabled(event.currentTarget.checked)} />}
+          </AgentChangeTarget>
+          <output>{String(enabled)}</output>
+        </AgentChange>
+      );
+    }
+    const view = await render(<Setting />);
+    const control = view.host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(() => control.click());
+    expect(view.host.querySelector("output")!.textContent).toBe(String(expected));
+    expect(control.checked).toBe(expected);
+  });
+
+  it.each([
+    { before: false, after: true, expected: false },
+    { before: true, after: false, expected: true },
+  ])("uses the current value in a native checkbox's click closure from $before to $after", async ({ before, after, expected }) => {
+    function Setting() {
+      const [enabled, setEnabled] = useState(after);
+      return (
+        <AgentChange change={receipt} onDismiss={() => {}}>
+          <AgentChangeTarget name="agent-chat" before={before} after={enabled}>
+            {(value) => <input type="checkbox" aria-label="Agent chat" checked={value} onChange={() => {}} onClick={() => setEnabled(!value)} />}
+          </AgentChangeTarget>
+          <output>{String(enabled)}</output>
+        </AgentChange>
+      );
+    }
+    const view = await render(<Setting />);
+    const control = view.host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(() => control.click());
+    expect(view.host.querySelector("output")!.textContent).toBe(String(expected));
+    expect(control.checked).toBe(expected);
+  });
+
+  it.each([
+    { before: false, after: true, expected: false },
+    { before: true, after: false, expected: true },
+    { before: false, after: false, expected: true },
+    { before: true, after: true, expected: false },
+  ])("uses the current native checkbox value in an onClick handler from $before to $after", async ({ before, after, expected }) => {
+    function Setting() {
+      const [enabled, setEnabled] = useState(after);
+      return (
+        <AgentChange change={receipt} onDismiss={() => {}}>
+          <AgentChangeTarget name="agent-chat" before={before} after={enabled}>
+            {(value) => <input type="checkbox" aria-label="Agent chat" checked={value} onChange={() => {}} onClick={(event) => setEnabled(event.currentTarget.checked)} />}
           </AgentChangeTarget>
           <output>{String(enabled)}</output>
         </AgentChange>
