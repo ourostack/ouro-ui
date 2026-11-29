@@ -1440,7 +1440,9 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                         )}
                         style={{ top: minutesTall(cursor.minutes), height: minutesTall(slotMinutes) }}
                       >
-                        {formats.time.format(formats.clock.instant(day, cursor.minutes))}
+                        <span data-slot="time-grid-slot-text" className="relative z-10 rounded-ouro-sm bg-background px-0.5">
+                          {formats.time.format(formats.clock.instant(day, cursor.minutes))}
+                        </span>
                       </span>
                     ) : null}
                     {drag?.day === index && drag.to !== drag.from ? (
@@ -1464,7 +1466,9 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
                         )}
                         style={{ top: minutesTall(hover.minutes), height: minutesTall(slotMinutes) }}
                       >
-                        {formats.time.format(formats.clock.instant(day, hover.minutes))}
+                        <span data-slot="time-grid-slot-text" className="relative z-10 rounded-ouro-sm bg-background px-0.5">
+                          {formats.time.format(formats.clock.instant(day, hover.minutes))}
+                        </span>
                       </span>
                     ) : null}
                   </div>
