@@ -1918,6 +1918,43 @@ i</span>
     }
   });
 
+  it("rechecks a nested hover selector without rereading unrelated styles", async () => {
+    const page = render(`
+      <style>
+        #nested-host, #other-host {
+          & #nested-control {
+            &:hover + #nested-dependent { color:red }
+          }
+        }
+      </style>
+      <div id="nested-host">
+        <button id="nested-control" style="width:80px;height:40px">Action</button>
+        <div id="nested-dependent">Dependent</div>
+      </div>
+      <div id="nested-unrelated">Unrelated</div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#nested-control"))!;
+    const unrelated = page.querySelector("#nested-unrelated")!;
+    const computed = window.getComputedStyle;
+    let unrelatedReads = 0;
+    await commands.prepareStoryPointer();
+    await commands.parkStoryPointer();
+    rememberState();
+    try {
+      stateChanges({ capture: true, fast: true });
+      window.getComputedStyle = function (element, pseudo) {
+        if (element === unrelated) unrelatedReads++;
+        return computed.call(window, element, pseudo);
+      };
+      await commands.moveStoryPointer(statePoint(target.ref)!);
+      expect(stateChanges({ finish: target.ref, fast: true }).paint).toBe(true);
+      expect(unrelatedReads).toBe(0);
+    } finally {
+      window.getComputedStyle = computed;
+      await commands.parkStoryPointer();
+      restoreState();
+    }
+  });
+
   it("rechecks focus-dependent paint without rereading unrelated styles", () => {
     const page = render(`
       <style>#fast-focus:focus-visible + #focus-dependent { color:red }</style>
