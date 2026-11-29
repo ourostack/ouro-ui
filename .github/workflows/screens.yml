@@ -26,6 +26,10 @@ on:
         description: Run the new scroll and hidden-target cases only
         type: boolean
         default: false
+      focus_pattern:
+        description: Test-name pattern for focused browser checks
+        type: string
+        default: "does not scroll a skipped setting|keeps the changed row clear|keeps a larger app scroll padding|keeps a snapping highlight|does not recenter a snapping setting|explains a missing snap highlight"
       capture_only:
         description: Diagnose the captures before running the complete screen floor
         type: boolean
@@ -219,7 +223,9 @@ jobs:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
-      - run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx --testNamePattern 'does not scroll a skipped setting|keeps the changed row clear|keeps a larger app scroll padding|keeps a snapping highlight|does not recenter a snapping setting|explains a missing snap highlight'
+      - env:
+          FOCUS_PATTERN: ${{ inputs.focus_pattern }}
+        run: pnpm exec vitest run --project ouro-chromium --project ouro-webkit registry/ouro/components/ouro/agent-change/agent-change.test.tsx --testNamePattern "$FOCUS_PATTERN"
   mutation-preflight:
     if: ${{ inputs.mutation && !inputs.live && !inputs.mobile_pr }}
     runs-on: ubuntu-24.04
