@@ -1123,6 +1123,36 @@ describe("AgentChange", () => {
     }
   });
 
+  it.each(["none", "y mandatory"] as const)("keeps a nested setting below the receipt when the outer pane snaps and the inner snap is %s", async (innerSnap) => {
+    vi.unstubAllGlobals();
+    vi.mocked(Element.prototype.scrollIntoView).mockRestore();
+    const pane = (change: AgentChangeReceipt | null) => (
+      <div data-testid="outer" style={{ height: 220, overflowY: "auto", scrollSnapType: "y mandatory" }}>
+        <AgentChange change={change} onDismiss={() => {}}>
+          <div style={{ height: 400, scrollSnapAlign: "start" }} />
+          <div data-testid="inner" style={{ height: 140, overflowY: "auto", scrollSnapAlign: "start", scrollSnapType: innerSnap }}>
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => <div data-testid="setting" style={{ height: 50 }}>{String(value)}</div>}
+            </AgentChangeTarget>
+            <div style={{ height: 400, scrollSnapAlign: "start" }} />
+          </div>
+          <div style={{ height: 600, scrollSnapAlign: "start" }} />
+        </AgentChange>
+      </div>
+    );
+    const view = await render(pane(null));
+    const outer = view.host.querySelector<HTMLElement>('[data-testid="outer"]')!;
+    outer.scrollTop = outer.scrollHeight;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await view.rerender(pane(receipt));
+    const setting = view.host.querySelector<HTMLElement>('[data-testid="setting"]')!;
+    await expect.poll(() => setting.textContent).toBe("true");
+    const line = view.host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!.closest<HTMLElement>(".sticky")!;
+    expect(setting.getBoundingClientRect().top).toBeGreaterThanOrEqual(line.getBoundingClientRect().bottom);
+    expect(setting.getBoundingClientRect().bottom).toBeLessThanOrEqual(outer.getBoundingClientRect().bottom);
+    expect(getComputedStyle(outer).scrollSnapType).toContain("mandatory");
+  });
+
   it("preserves a scrollport's padding when an inner overflow container cannot scroll", async () => {
     const pane = (change: AgentChangeReceipt | null) => (
       <div data-testid="outer" style={{ height: 220, overflowY: "auto" }}>
