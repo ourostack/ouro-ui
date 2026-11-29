@@ -8,6 +8,7 @@ import { Switch, type SwitchProps } from "@/registry/ouro/components/ouro/switch
 import { Form, type FormErrors } from "@/registry/ouro/components/ouro/form/form";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { audit, describeFindings } from "@/registry/ouro/lib/ouro/testing/axe";
+import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 
 const roots: Root[] = [];
 let mounted: Element[] = [];
@@ -628,6 +629,36 @@ describe("Switch look and motion", () => {
     }
     expect(fills.light).toBeDefined();
     expect(fills.dark).toBeDefined();
+  });
+
+  it("keeps the off switch visible when Canvas and button colours use different pairs", async () => {
+    await commands.emulateMedia({ forcedColors: "active" });
+    const palette: Record<string, string> = {
+      canvas: "rgb(255, 255, 255)",
+      canvastext: "rgb(0, 0, 0)",
+      buttonface: "rgb(0, 0, 0)",
+      buttontext: "rgb(255, 255, 255)",
+    };
+    const css = pageCss();
+    const simulated = css.replace(/:\s*(CanvasText|Canvas|ButtonText|ButtonFace)(?=\s*[;}])/gi, (_match, name: string) => `: ${palette[name.toLowerCase()]}`);
+    expect(simulated).not.toBe(css);
+    const sheet = document.createElement("style");
+    sheet.textContent = simulated;
+    document.head.append(sheet);
+    try {
+      for (const dark of [false, true]) {
+        document.documentElement.classList.toggle("dark", dark);
+        const { host, track, thumb } = await render(<Switch label="Off" />);
+        host.style.forcedColorAdjust = "none";
+        const fill = rgb(getComputedStyle(track).backgroundColor);
+        expect(contrast(fill, rgb(getComputedStyle(track).borderTopColor))).toBeGreaterThanOrEqual(3);
+        expect(contrast(fill, rgb(getComputedStyle(thumb).backgroundColor))).toBeGreaterThanOrEqual(3);
+      }
+    } finally {
+      sheet.remove();
+      document.documentElement.classList.remove("dark");
+      await commands.emulateMedia({ forcedColors: "none" });
+    }
   });
 });
 

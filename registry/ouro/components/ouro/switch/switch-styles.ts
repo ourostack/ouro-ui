@@ -26,7 +26,7 @@ const trackClass =
   "[--ouro-switch-thumb:var(--ouro-size-5)] sm:pointer-fine:[--ouro-switch-thumb:var(--ouro-size-4)] " +
   "[--corner-shape:round] [corner-shape:round] rounded-full border border-solid border-muted-foreground bg-muted data-checked:border-primary data-checked:bg-primary " +
   // WebKit can retain the dark muted fill under forced colors, so set both system pairs explicitly.
-  "forced-colors:border-[ButtonText] forced-colors:bg-[Canvas] forced-colors:data-checked:border-[Highlight] forced-colors:data-checked:bg-[Highlight] " +
+  "forced-colors:border-[CanvasText] forced-colors:bg-[Canvas] forced-colors:data-checked:border-[Highlight] forced-colors:data-checked:bg-[Highlight] " +
   // More contrast trades the padding for a 2px hairline, so the thumb keeps its place.
   "contrast-more:border-2 contrast-more:p-0 " +
   "cursor-default select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
@@ -53,8 +53,8 @@ const thumbClass =
   // Lifting its black choice to grey still keeps 3:1; older browsers keep the theme foregrounds.
   "dark:ring-1 dark:ring-foreground/30 dark:[background-color:contrast-color(var(--muted))] " +
   "dark:data-checked:[background-color:color-mix(in_srgb,contrast-color(color-mix(in_srgb-linear,var(--primary)_60%,black)),white_25%)] " +
-  "forced-colors:bg-[ButtonText] forced-colors:data-checked:bg-[HighlightText] forced-colors:bg-none " +
-  "forced-colors:dark:[background-color:ButtonText] forced-colors:dark:data-checked:[background-color:HighlightText] " +
+  "forced-colors:bg-[CanvasText] forced-colors:data-checked:bg-[HighlightText] forced-colors:bg-none " +
+  "forced-colors:dark:[background-color:CanvasText] forced-colors:dark:data-checked:[background-color:HighlightText] " +
   // Translate and origin have no logical form, so a right-to-left page reverses them: the thumb
   // starts at the inline start and slides toward the inline end either way.
   "translate-x-0 data-checked:translate-x-ouro-4 rtl:data-checked:-translate-x-ouro-4 " +
