@@ -2759,12 +2759,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // The keyboard's marks for the messages that come into the page go in first: a mark is a write, and a read of the layout
     // after the write flushes the styles again. The counts they place by were taken above.
     keyboardMark.current?.();
-    if (track.guardEnabled && last !== null) {
-      const guard = reader.current.guard;
-      const before = guard?.snapshot ?? null;
-      if (guard !== undefined) guard.snapshot = null;
+    if (track.guardEnabled) {
+      // Input initialized the guard; BeforeBand only snapshots a changed band.
+      const guard = reader.current.guard!;
+      const before = guard.snapshot;
+      guard.snapshot = null;
       // WebKit can move a reader's scroll position when a band swaps rows for space, without a list or app write.
-      if (before !== null && before.reader === before.top && guard?.top === before.reader && ownTop.current === before.own && last.band !== now.band && scroller.scrollTop !== before.top && getComputedStyle(scroller).overflowAnchor !== "auto") {
+      if (before !== null && before.reader === before.top && guard.top === before.reader && ownTop.current === before.own && scroller.scrollTop !== before.top && getComputedStyle(scroller).overflowAnchor !== "auto") {
         const clamped = scroller.scrollTop < before.top && scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 1;
         if (!clamped) {
           scroller.scrollTop = before.top;
