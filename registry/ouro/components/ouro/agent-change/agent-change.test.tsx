@@ -127,7 +127,8 @@ describe("AgentChange", () => {
     const resize = vi.spyOn(window, "ResizeObserver");
     const mutation = vi.spyOn(window, "MutationObserver");
     const frame = vi.spyOn(window, "requestAnimationFrame");
-    const renderSetting = vi.fn((value: boolean) => <span>{String(value)}</span>);
+    const contains = vi.spyOn(Element.prototype, "contains");
+    const renderSetting = vi.fn((value: boolean) => <span data-testid="setting">{String(value)}</span>);
     const dismiss = vi.fn();
     const view = await render(
       <AgentChange change={null} onDismiss={dismiss}>
@@ -145,6 +146,8 @@ describe("AgentChange", () => {
     expect(dismiss).not.toHaveBeenCalled();
     expect(renderSetting).toHaveBeenCalledTimes(1);
     expect(view.host.textContent).toBe("true");
+    const target = view.host.querySelector('[data-testid="setting"]')!.parentElement!.parentElement!;
+    expect(contains.mock.contexts).not.toContain(target);
     expect(view.host.querySelector('[data-ouro-part="highlight"]')).toBeNull();
     expect(view.host.querySelector('[aria-hidden="true"]')).toBeNull();
   });
@@ -1304,6 +1307,17 @@ describe("AgentChange", () => {
     control.focus();
     await view.rerender(pane(receipt));
     expect(document.activeElement).toBe(control);
+    expect(control.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("keeps the current value when a focused replay is dismissed", async () => {
+    const view = await render(<Pane change={receipt} />);
+    const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
+    await act(() => control.focus());
+    expect(document.activeElement).toBe(control);
+    await view.rerender(<Pane change={null} />);
     expect(control.getAttribute("aria-checked")).toBe("true");
   });
 

@@ -205,11 +205,11 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
   }, [editedToken, invalidate]);
 
   useEffect(() => {
-    if (activeToken !== null && target.current?.contains(document.activeElement)) setEngaged(activeToken);
+    if (activeToken !== null && target.current!.contains(document.activeElement)) setEngaged(activeToken);
   }, [activeToken]);
 
   const engage = () => {
-    if (activeToken !== null) setEngaged(activeToken);
+    setEngaged(activeToken);
   };
   const value = activeToken !== null && !edited && !reduced && revealed !== activeToken && engaged !== activeToken ? before : after;
   return (
