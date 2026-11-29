@@ -606,6 +606,49 @@ describe("SnapPiP", () => {
     mounted.stop();
   });
 
+  it("rests only in the corners the app allows: a throw lands on the nearest of them, the keys stay among them, and one corner alone is supported", async () => {
+    const onCornerChange = vi.fn();
+    const element = await render(self({ corners: ["bottom-left", "bottom-right"], onCornerChange }));
+    await freeze();
+    // The flick that reaches the top-left corner in another test lands on the bottom-left one here.
+    await throwBy(-60, -40);
+    frames!.step(2000);
+    expect(onCornerChange.mock.calls).toEqual([["bottom-left"]]);
+    expect(element.getAttribute("data-corner")).toBe("bottom-left");
+    await tabTo();
+    await userEvent.keyboard("{Alt>}{ArrowUp}{/Alt}");
+    expect(element.getAttribute("data-corner")).toBe("bottom-left");
+    expect(onCornerChange).toHaveBeenCalledTimes(1);
+    await userEvent.keyboard("{Alt>}{ArrowRight}{/Alt}");
+    expect(element.getAttribute("data-corner")).toBe("bottom-right");
+  });
+
+  it("starts in the default corner only when the app allows it, and drops a corner name it does not know", async () => {
+    const barred = await render(self({ corners: ["bottom-left", "bottom-right"], defaultCorner: "top-left" }));
+    expect(barred.getAttribute("data-corner")).toBe("bottom-right");
+    await act(async () => root!.unmount());
+    root = undefined;
+    const allowed = await render(self({ corners: ["bottom-left", "bottom-right"], defaultCorner: "bottom-left" }));
+    expect(allowed.getAttribute("data-corner")).toBe("bottom-left");
+    await act(async () => root!.unmount());
+    root = undefined;
+    const unknown = await render(self({ corners: ["middle" as never, "top-left"] }));
+    expect(unknown.getAttribute("data-corner")).toBe("top-left");
+    await act(async () => root!.unmount());
+    root = undefined;
+    const none = await render(self({ corners: ["middle" as never] }));
+    expect(none.getAttribute("data-corner")).toBe("bottom-right");
+  });
+
+  it("holds a single allowed corner with no controlled-corner message", async () => {
+    const element = await render(self({ corners: ["top-right"], corner: "top-right" }));
+    expect(element.getAttribute("data-corner")).toBe("top-right");
+    expect(warn).not.toHaveBeenCalled();
+    await tabTo();
+    await userEvent.keyboard("{Alt>}{ArrowLeft}{/Alt}");
+    expect(element.getAttribute("data-corner")).toBe("top-right");
+  });
+
   it("goes to the corner a flick points at, across the stage, with a little overshoot", async () => {
     const onCornerChange = vi.fn();
     const element = await render(self({ onCornerChange }));
