@@ -972,8 +972,9 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           if ((decorativePicture(a) && !inFront(a.el, b.el) && backed(b, a, true)) ||
             (decorativePicture(b) && !inFront(b.el, a.el) && backed(a, b, true))) continue;
           if (clippedAvatarPresence(a, b) || clippedAvatarPresence(b, a)) continue;
-          const detail = x > 0 && h > 0
-            ? `paint overlaps by ${Math.round(Math.min(x, h) * 10) / 10}px; move the elements apart and leave at least ${Math.round(minimum * 10) / 10}px`
+          const overlap = Math.round(Math.min(x, h) * 10) / 10;
+          const detail = x > 0 && h > 0 && overlap > 0
+            ? `paint overlaps by ${overlap}px; move the elements apart and leave at least ${Math.round(minimum * 10) / 10}px`
             : `${Math.round(gap * 10) / 10}px apart; leave at least ${Math.round(minimum * 10) / 10}px, the theme's smallest spacing step`;
           addClearance(a.el, b.el, "pair", detail);
       }

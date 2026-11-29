@@ -196,7 +196,18 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           if (changes.added || changes.attributes || changes.stylesheets) current.push(...timed("tokensMs", () => findOffThemeIssues({ maxIssues: 100000 })));
           if (state === "focus") current.push(...findThemeIssues({ focusRef: control.ref }));
           const label = `${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
-          states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({ ...issue, state: label, detail: `on ${label}: ${issue.detail}` })));
+          states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => {
+            const panel = issue.rule === "panel-off-screen" ? document.querySelector(`[data-ouro-check-ref~="${issue.ref}"]`) : null;
+            const chain = [];
+            for (let node = panel; node && node !== document.body; node = node.parentElement) {
+              const style = getComputedStyle(node);
+              const box = node.getBoundingClientRect();
+              chain.push({ tag: node.tagName, attrs: [...node.attributes].map(({ name, value }) => [name, value]), top: box.top, bottom: box.bottom,
+                position: style.position, transform: style.transform, translate: style.translate, visibility: style.visibility, opacity: style.opacity,
+                animations: node.getAnimations().map((animation) => ({ state: animation.playState, timing: animation.effect?.getTiming() })) });
+            }
+            return { ...issue, state: label, detail: `on ${label}: ${issue.detail}${panel ? ` ${JSON.stringify({ chain, active: document.activeElement?.outerHTML.slice(0, 400), scrollY })}` : ""}` };
+          }));
           return withTargets();
         } finally {
           releaseStateFindings(current.map((issue) => issue.ref));

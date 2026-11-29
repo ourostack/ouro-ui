@@ -890,9 +890,20 @@ i</span>
       </div>`);
     const issues = clearance();
     expect(issues.filter((issue) => /word-start.*word-end/.test(issue.element))).toEqual([]);
-    expect(issues, JSON.stringify(issues)).toEqual(expect.arrayContaining([
+    expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/flex-first.*flex-second/), detail: expect.stringMatching(/0px apart/) }),
       expect.objectContaining({ element: expect.stringMatching(/positioned-first.*positioned-second/), detail: expect.stringMatching(/overlaps/) }),
+    ]));
+  });
+
+  it("reports subpixel contact as a zero gap rather than a zero overlap", () => {
+    render(`
+      <div style="position:relative;height:32px">
+        <div id="near-contact-first" style="position:absolute;left:0;width:40px;height:24px;background:gray"></div>
+        <div id="near-contact-second" style="position:absolute;left:39.99px;width:40px;height:24px;background:gray"></div>
+      </div>`);
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/near-contact-first.*near-contact-second/), detail: expect.stringMatching(/0px apart/) }),
     ]));
   });
 
