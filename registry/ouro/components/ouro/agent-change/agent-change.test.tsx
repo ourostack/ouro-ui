@@ -568,6 +568,8 @@ describe("AgentChange", () => {
       finish: vi.fn(),
     };
     expect(() => scrollTarget(queue, target)).toThrow("[ouro-ui] AgentChange: the changed setting has no highlight. Fix: do not remove AgentChange's highlight from the DOM.");
+    target.append(document.createElement("div"));
+    expect(() => scrollTarget(queue, target)).toThrow("[ouro-ui] AgentChange: the changed setting has no highlight. Fix: do not remove AgentChange's highlight from the DOM.");
     expect(target.style.scrollMarginBlockStart).toBe("12px");
     expect(target.style.scrollMarginBlockEnd).toBe("20px");
   });
