@@ -489,6 +489,23 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     return slot.hasAttribute("data-ouro-time-grid-slot") && line.matches('[data-slot="time-grid-line"], [data-ouro-time-grid-now]') &&
       grid !== null && grid === line.closest('[data-ouro="time-grid"]');
   };
+  const adjoiningNowLines = (a: Element, b: Element) => {
+    const first = a.closest("[data-ouro-time-grid-now]");
+    const second = b.closest("[data-ouro-time-grid-now]");
+    const grid = first?.closest('[data-ouro="time-grid"]');
+    return Boolean(first && second && first !== second && grid && grid === second.closest('[data-ouro="time-grid"]'));
+  };
+  const stackedAvatars = (a: Item, b: Item) => {
+    if (a.kind === "text" || b.kind === "text") return false;
+    const first = a.el.closest('[data-ouro="avatar"]');
+    const second = b.el.closest('[data-ouro="avatar"]');
+    if (!first || !second || first === second || !first.parentElement || first.parentElement !== second.parentElement ||
+      !/flex/.test(getComputedStyle(first.parentElement).display)) return false;
+    return [first, second].some((avatar) => {
+      const style = getComputedStyle(avatar);
+      return [style.marginLeft, style.marginRight, style.marginTop, style.marginBottom].some((value) => parseFloat(value) < 0);
+    });
+  };
   const stacks = new Map<Element, { element: Element; level: number }[]>();
   const stackOf = (element: Element) => {
     const cached = stacks.get(element);
@@ -789,10 +806,10 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       const groups = '[role=tablist], [data-ouro="toggle-group"], [data-ouro="button-group"], [data-ouro="segmented-control"], [data-ouro="tabs"], [data-ouro="pagination"], [data-ouro="otp-field"], [data-ouro="avatar-group"], [data-ouro="avatar"][data-shape="group"]';
       if (!focusOnly) for (const [a, b] of nearbyPairs(items, minimum)) {
           if (a.kind === "effect" || b.kind === "effect") continue;
-          if (related(a.el, b.el) || sameProse(a, b) || separateCovers(a, b) ||
+          if (related(a.el, b.el) || sameProse(a, b) || separateCovers(a, b) || stackedAvatars(a, b) ||
             floatingOverScroll(a.el, b.el) || floatingOverScroll(b.el, a.el)) continue;
           if (a.kind === "surface" && b.kind === "surface" &&
-            (sliderParts(a.el, b.el) || sliderParts(b.el, a.el) || timeGridOverlay(a.el, b.el) || timeGridOverlay(b.el, a.el))) continue;
+            (sliderParts(a.el, b.el) || sliderParts(b.el, a.el) || timeGridOverlay(a.el, b.el) || timeGridOverlay(b.el, a.el) || adjoiningNowLines(a.el, b.el))) continue;
           let joined = false;
           for (let group = a.el.closest(groups); group; group = group.parentElement?.closest(groups) ?? null) {
             if (!group.contains(b.el)) continue;
@@ -861,7 +878,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
               if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) ||
                 separateCovers(item, { kind: "surface", el: owner, block: owner, section: sectionOf(owner), rect: ownerBox, raw: ownerBox, cover: ownerCover })) continue;
               if (behind(item.el, owner) || (pseudoLevel !== undefined && behindPseudo(item.el, owner, pseudoLevel)) ||
-                ((item.kind === "surface" || item.effect === "shadow") && behindPositioned(item.el, owner)) ||
+                ((item.kind === "surface" || item.kind === "image" || item.effect === "shadow") && behindPositioned(item.el, owner)) ||
                 (item.kind === "surface" && floatingSibling(owner, item.el)) ||
                 floatingOverScroll(item.el, owner, true) || floatingOverScroll(owner, item.el, true)) continue;
               if (owner.parentElement === active.parentElement && active.contains(item.el) &&

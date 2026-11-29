@@ -979,6 +979,39 @@ i</span>
     expect(issues.filter((issue) => /group-first.*group-second/.test(issue.element))).toEqual([]);
   });
 
+  it("recognizes deliberately stacked sibling avatars without hiding other picture overlaps", () => {
+    render(`
+      <div style="display:flex">
+        <span data-ouro="avatar" style="position:relative;display:block;width:24px;height:24px"><img id="stack-first" alt="" style="width:24px;height:24px"></span>
+        <span data-ouro="avatar" style="position:relative;display:block;width:24px;height:24px;margin-left:-6px"><img id="stack-second" alt="" style="width:24px;height:24px"></span>
+      </div>
+      <div style="position:relative;width:60px;height:30px">
+        <img id="other-first" alt="" style="position:absolute;left:0;width:24px;height:24px">
+        <img id="other-second" alt="" style="position:absolute;left:18px;width:24px;height:24px">
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter((issue) => /stack-first.*stack-second/.test(issue.element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/other-first.*other-second/), detail: expect.stringMatching(/overlaps/) }),
+    ]));
+  });
+
+  it("recognizes a now-line dot crossing its adjoining day without hiding an event", () => {
+    render(`
+      <div data-ouro="time-grid" style="position:relative;width:100px;height:40px">
+        <div id="prior-now" data-ouro-time-grid-now="" style="position:absolute;left:0;top:20px;width:50px;border-top:1px solid red"></div>
+        <div data-ouro-time-grid-now="today" style="position:absolute;left:50px;top:20px;width:50px;border-top:2px solid red">
+          <span id="now-dot" style="position:absolute;left:-4px;top:-5px;width:10px;height:10px;background:red"></span>
+        </div>
+        <div id="real-event" style="position:absolute;left:43px;top:14px;width:5px;height:10px;background:blue"></div>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter((issue) => /prior-now.*now-dot/.test(issue.element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/(?=.*real-event)(?=.*now-dot)/), detail: expect.stringMatching(/overlaps/) }),
+    ]));
+  });
+
   it("measures an SVG's painted shape rather than its transparent viewport", () => {
     render(`
       <div style="display:flex;align-items:center">
@@ -1186,6 +1219,25 @@ i</span>
     card.style.zIndex = "2";
     expect(crossing()).toHaveLength(1);
     page.querySelector<HTMLButtonElement>("#shadow-ring")!.blur();
+  });
+
+  it("distinguishes a normal-flow picture behind a focus ring from one raised over it", () => {
+    const page = render(`
+      <style>#picture-ring:focus-visible { outline:2px solid blue; outline-offset:2px }</style>
+      <div style="position:relative;width:160px;height:60px">
+        <svg id="ring-picture" width="65" height="40"><rect width="65" height="40"></rect></svg>
+        <button id="picture-ring" style="position:absolute;left:60px;top:0;width:80px;height:40px">Action</button>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#picture-ring"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(focusState(target.ref)).toBe(true);
+    const crossing = () => clearance().filter((issue) => /ring-picture.*picture-ring/.test(issue.element) && /focus ring/.test(issue.detail));
+    expect(crossing()).toEqual([]);
+    const picture = page.querySelector<SVGElement>("#ring-picture")!;
+    picture.style.position = "relative";
+    picture.style.zIndex = "2";
+    expect(crossing()).toHaveLength(1);
+    page.querySelector<HTMLButtonElement>("#picture-ring")!.blur();
   });
 
   it("distinguishes normal-flow paint behind a positioned focus ring from a later overlay", () => {
