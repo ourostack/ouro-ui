@@ -2412,32 +2412,67 @@ describe("MessageList windowing", () => {
     let commits = 0;
     const list = (from: number, count: number) => (
       <Profiler id="list" onRender={() => void commits++}>
-        <ShortRows ids={span(from, count)} />
+        <MessageList label="Conversation" springy={false} style={{ height: 400, width: 360 }}>
+          {span(from, count).map((id) => (
+            <article key={id} id={`m${id}`} data-ouro-message-list-item="" data-role="assistant" style={{ height: 12 }}>
+              <span data-ouro-message-author="">Ouro</span>
+              <span data-ouro-message-content="">{`Message ${id}`}</span>
+            </article>
+          ))}
+        </MessageList>
       </Profiler>
     );
-    const { root, scroller } = await render(list(0, 200));
-    await scrollTo(scroller, 0);
-    const older = () => ids(scroller).filter((id) => id < 0).length;
-    const frames = holdFrames();
-    await landInATask(() => flushSync(() => root.render(list(-200, 400))), () => {});
-    await act(async () => {});
-    // Isolate observer updates from the browser's scroll event after the list keeps its place.
-    const stopScroll = (event: Event) => event.stopImmediatePropagation();
-    scroller.addEventListener("scroll", stopScroll, true);
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const Resize = window.ResizeObserver;
+    let holdResize = false;
+    window.ResizeObserver = class extends Resize {
+      constructor(callback: ResizeObserverCallback) {
+        super((entries, observer) => {
+          if (!holdResize) callback(entries, observer);
+        });
+      }
+    };
     try {
-      const before = older();
-      commits = 0;
-      await act(async () => {
-        frames.step();
-        vi.runOnlyPendingTimers();
+      const { root, scroller } = await render(list(0, 200));
+      await scrollTo(scroller, 0);
+      const older = () => [...scroller.querySelectorAll<HTMLElement>("[data-ouro-message-list-item]")].filter((message) => Number(message.id.slice(1)) < 0).length;
+      const frames = holdFrames();
+      await landInATask(() => flushSync(() => root.render(list(-200, 400))), () => {});
+      await act(async () => {});
+      // Isolate the child-list observers from the scroll and resize notifications the chunk also triggers.
+      const stopScroll = (event: Event) => event.stopImmediatePropagation();
+      scroller.addEventListener("scroll", stopScroll, true);
+      holdResize = true;
+      const tasks: Array<() => void> = [];
+      const timeout = globalThis.setTimeout.bind(globalThis);
+      const handles: Array<ReturnType<typeof setTimeout>> = [];
+      const scheduled = vi.spyOn(window, "setTimeout").mockImplementation((handler, delay) => {
+        if (delay === undefined) {
+          tasks.push(() => handler());
+          const handle = timeout(() => {}, 60_000);
+          handles.push(handle);
+          return handle;
+        }
+        return timeout(handler, delay);
       });
-      expect(older()).toBeGreaterThan(before);
-      expect(commits).toBe(1);
+      try {
+        const before = older();
+        commits = 0;
+        await act(async () => {
+          frames.step();
+          expect(tasks).toHaveLength(1);
+          tasks.shift()!();
+        });
+        expect(older()).toBeGreaterThan(before);
+        expect(commits).toBe(1);
+      } finally {
+        scheduled.mockRestore();
+        handles.forEach((handle) => clearTimeout(handle));
+        holdResize = false;
+        scroller.removeEventListener("scroll", stopScroll, true);
+        frames.release();
+      }
     } finally {
-      vi.useRealTimers();
-      frames.release();
-      scroller.removeEventListener("scroll", stopScroll, true);
+      window.ResizeObserver = Resize;
     }
   });
 
