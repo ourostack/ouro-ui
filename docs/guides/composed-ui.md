@@ -42,7 +42,7 @@ An `ActionButton` names one of your actions and the input the agent prepared. It
 
 A press says the person made it (`by: "person"`).[^by-person] An agent never presses a button through the screen: it calls the action through its own door, its MCP tool or CLI command, and a person-only action answers it with a typed refusal.[^agent-press]
 
-For a change to the app's own interface, the agent calls a write action and the app shows that exact change in place with Dismiss; see [Let the agent do it, and show its work](design-craft.md#judge-a-screen). For a setting whose enable action is person-only, the agent proposes it instead; turning it off can be a write action.[^agent-change]
+For a change to the app's own interface, the agent calls a write action and the app shows that exact change in place with Dismiss; see [Let the agent do it, and show its work](design-craft.md#judge-a-screen).[^agent-change]
 
 ## What a field does
 
