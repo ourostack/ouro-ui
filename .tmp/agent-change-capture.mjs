@@ -159,6 +159,20 @@ try {
       await pane.getByRole("button", { name: "Close" }).waitFor();
       await setting.scrollIntoViewIfNeeded();
       await settle(pane);
+      const clippedAfterReopen = await pane.evaluate((root) => {
+        const scroller = root.querySelector('[data-testid="settings-scroll"]');
+        if (!scroller) throw new Error("The reopened settings scrollport is missing");
+        const viewport = scroller.getBoundingClientRect();
+        return [...root.querySelectorAll('[data-ouro="switch"]')].flatMap((row) => {
+          const bounds = row.getBoundingClientRect();
+          const visible = Math.min(bounds.bottom, viewport.bottom) - Math.max(bounds.top, viewport.top);
+          if (visible <= 1 || (bounds.top >= viewport.top - 1 && bounds.bottom <= viewport.bottom + 1)) return [];
+          const control = row.querySelector('[role="switch"]');
+          const label = control && document.getElementById(control.getAttribute("aria-labelledby") ?? "");
+          return [label?.textContent ?? "unnamed"];
+        });
+      });
+      assert.deepEqual(clippedAfterReopen, [], `Reopened ${label} ${theme}: ${clippedAfterReopen.join(", ")}`);
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-reopened.png` });
       await visitFixture(page, "journey", theme);
       await message.focus();

@@ -79,7 +79,7 @@ export function Journey() {
               requestAnimationFrame(() => message.current?.focus());
             }}>
               <div data-testid="settings-scroll" className="max-h-24 overflow-y-auto rounded-ouro-lg bg-muted pb-16 [&_[data-slot=field-description]]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] md:max-h-none md:bg-transparent md:pb-3" style={{ paddingInline: "0.75rem", paddingBlockStart: "0.75rem", scrollPaddingBlockStart: "0.75rem", scrollPaddingBlockEnd: "1.5rem", scrollSnapType: "y mandatory", scrollbarWidth: "thin", scrollbarColor: "var(--muted-foreground) transparent", scrollbarGutter: "stable" }}>
-                <div className="grid gap-5 md:gap-4">
+                <div className="grid gap-7 md:gap-4">
                   <div className="border-b border-border/60 pb-3" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Suggestions" description="Suggest next steps as you work." defaultChecked /></div>
                   <div className="border-b border-border/60 pb-3" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Saved context" description="Remember useful details between tasks." defaultChecked /></div>
                   <div className="border-b border-border/60 pb-3" style={{ scrollSnapAlign: "start" }}>
