@@ -31,5 +31,6 @@ const raycastSettings = await sharp(".tmp/agent-change-proof/reference-raycast-s
   .png()
   .toBuffer();
 await sideBySide("compare-desktop-raycast", `${output}/docs-desktop-dark-pane.png`, raycastSettings, ["Ouro UI settings pane", "Raycast controls (cropped)"], true);
-await sideBySide("compare-last-journey", ".tmp/agent-change-capture-46283699213/journey-phone-light-open.png", `${output}/journey-phone-light-open.png`, ["Previous capture", "Current capture"]);
-await sideBySide("compare-last-docs", ".tmp/agent-change-capture-46283699213/docs-phone-light-pane.png", `${output}/docs-phone-light-pane.png`, ["Previous docs pane", "Current docs pane"]);
+await sideBySide("compare-last-journey", ".tmp/agent-change-capture-46305010577/journey-phone-light-open.png", `${output}/journey-phone-light-open.png`, ["Previous capture", "Current capture"]);
+await sideBySide("compare-last-docs", ".tmp/agent-change-capture-46305010577/docs-phone-light-pane.png", `${output}/docs-phone-light-pane.png`, ["Previous docs pane", "Current docs pane"]);
+await sideBySide("compare-last-docs-dark", ".tmp/agent-change-capture-46305010577/docs-phone-dark-pane.png", `${output}/docs-phone-dark-pane.png`, ["Previous docs pane", "Current docs pane"], true);
