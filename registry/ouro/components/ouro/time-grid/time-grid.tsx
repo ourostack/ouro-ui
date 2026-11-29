@@ -976,9 +976,6 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const minutes = Math.floor((((event.clientY - box.top) / box.height) * dayLength) / slotMinutes) * slotMinutes;
     return between(0, minutes, dayLength - slotMinutes);
   };
-  // The preview spans one slot across its day's column, so it is left off where one of the person's own timed
-  // events covers that slot: the card (opaque, above the slots) would hide its text. Background events sit in
-  // the lane the preview starts after, so they never cover it.
   // The person's own events that overlap a background event in time, with the rest of their stack of overlapping events
   // so they share one layout, by day. Only these make room for the lane.
   const clearOfLane = useMemo(
@@ -993,6 +990,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       }),
     [timed, behind],
   );
+  // An opaque timed event hides a slot below it: omit the hover preview there and show the focused slot's time in the header.
+  // Background events sit in the lane the preview starts after, so they do not cover it.
   const coveredAt = (column: number, from: number) => timed[column]!.some((placed) => placed.top < from + slotMinutes && placed.bottom > from);
   const coveredCursor = Boolean(cursor && cursor.day >= 0 && coveredAt(cursor.day, cursor.minutes));
 

@@ -3883,6 +3883,26 @@ i</span>
     }
   });
 
+  it("compares the page when a paused animation moves to another pseudo-element", async () => {
+    const page = render(`<style>
+      #retargeted-pseudo::before, #retargeted-pseudo::after { content:"";display:block;width:40px;height:40px;background:white }
+    </style><div id="retargeted-pseudo"></div>`);
+    const effect = new KeyframeEffect(page.querySelector("#retargeted-pseudo")!, [{ opacity: 0.2 }, { opacity: 0.2 }], 100_000);
+    effect.pseudoElement = "::before";
+    const animation = new Animation(effect, document.timeline);
+    animation.play();
+    animation.pause();
+    animation.currentTime = 500;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    try {
+      stateChanges({ capture: true, fast: true });
+      effect.pseudoElement = "::after";
+      expect(stateChanges({ fast: true }).paint).toBe(true);
+    } finally {
+      animation.cancel();
+    }
+  });
+
   it("compares the whole page while a clock-driven animation is running", () => {
     const page = render('<div id="running-paint" style="width:40px;height:40px"></div>');
     const animation = page.querySelector("#running-paint")!.animate([{ opacity: 0 }, { opacity: 1 }], 100_000);

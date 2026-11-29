@@ -570,6 +570,24 @@ describe("findLayoutIssues: near-miss", () => {
     expect(pair("clearance")).toHaveLength(1);
   });
 
+  it("still measures a sticky header anchored to a non-scrolling inner clip", () => {
+    render(`
+      <div id="outer-port" style="position:fixed;left:10px;top:10px;width:160px;height:80px;overflow:auto">
+        <div style="height:40px"></div>
+        <div style="height:30px;overflow:hidden">
+          <div id="inner-header" style="position:sticky;top:0;width:60px;height:30px;background:#abc"></div>
+        </div>
+        <div id="outer-row" style="margin-top:1px;width:60px;height:30px;background:#cde"></div>
+        <div style="height:200px"></div>
+      </div>`);
+    host.querySelector<HTMLElement>("#outer-port")!.scrollTop = 40;
+    for (const rule of ["near-miss", "clearance"]) {
+      const pair = findLayoutIssues({ clearance: true }).filter((issue) =>
+        issue.rule === rule && issue.element.includes("#inner-header") && issue.element.includes("#outer-row"));
+      expect(pair).toHaveLength(1);
+    }
+  });
+
   it("finds content that scrolls a few pixels short of a bar that sits in the page after the scroller, since that bar does not float", () => {
     render(`
       <div id="pane" style="position:fixed;left:10px;top:10px;width:200px">
