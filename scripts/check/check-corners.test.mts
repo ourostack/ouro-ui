@@ -880,7 +880,10 @@ test("squircle-paint separates an ancestor's detached underline from a wrapped s
       const original = await outer.getAttribute("style");
       assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()}: a detached ancestor underline is not square fill`);
       assert.equal(await outer.getAttribute("style"), original, `${engine.name()}: restores the ancestor's important inline decoration`);
-      await outer.evaluate((element: HTMLElement) => { element.style.textUnderlineOffset = "0px"; });
+      await outer.evaluate((element: HTMLElement) => {
+        element.style.setProperty("text-decoration", "underline solid #b44939 12px", "important");
+        element.style.textUnderlineOffset = "0px";
+      });
       await tab.locator(".mark").evaluate((mark: HTMLElement) => {
         mark.style.clipPath = "none";
         mark.style.borderRadius = "4.344px";

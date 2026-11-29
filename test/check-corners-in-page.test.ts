@@ -1639,6 +1639,55 @@ it("keeps a native shadow separate from a descendant's external paint", async ()
   expect(surface.getAttribute("data-ouro-paint-solo")).toBe("original");
 }, paintTimeout);
 
+it("separates matching native paint from a shadow without hiding inherited square paint", async () => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const root = render(`<style>
+    #native-fill.leaking::before { content:""; position:absolute; inset:0; background:inherit; }
+  </style><div id="native-surface" style="position:absolute;left:20px;top:359.546875px;width:72.921875px;height:44px;border-radius:14.4px;corner-shape:squircle;box-shadow:0 0 0 2px #f8f8fc,0 0 0 4px #1d1d1f">
+    <div id="native-fill" style="position:absolute;inset:0;box-sizing:border-box;border:1px solid #e3e3e8;border-radius:inherit;corner-shape:inherit;background-color:#fffaf3 !important"></div>
+  </div>`);
+  root.style.cssText = "position:fixed;left:0;top:40px;width:390px;height:500px;background:#f8f8fc";
+  const surface = root.querySelector<HTMLElement>("#native-surface")!;
+  const fill = root.querySelector<HTMLElement>("#native-fill")!;
+  const original = fill.getAttribute("style");
+  const capture = state.__ouroPaintCapture!;
+  let isolated = 0;
+  state.__ouroPaintCapture = async (clip) => {
+    const hiddenFill = fill.style.getPropertyValue("background-color") === "transparent";
+    if (hiddenFill) isolated++;
+    const canvas = document.createElement("canvas");
+    canvas.width = clip.width;
+    canvas.height = clip.height;
+    const pen = canvas.getContext("2d")!;
+    pen.fillStyle = "#000";
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    if (!surface.hasAttribute("data-ouro-paint-solo") && !surface.style.clipPath &&
+      surface.style.opacity !== "0" && (!hiddenFill || fill.firstElementChild)) {
+      const rect = surface.getBoundingClientRect();
+      pen.fillStyle = "#f00";
+      pen.fillRect(Math.floor(rect.left + 1 - clip.x), Math.floor(rect.top + 1 - clip.y), 2, 2);
+    }
+    return canvas.toDataURL();
+  };
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(isolated).toBeGreaterThan(0);
+    expect(fill.getAttribute("style")).toBe(original);
+    fill.insertAdjacentHTML("beforeend", '<span style="position:absolute;inset:0;background:#f8f8fc"></span>');
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#native-surface");
+    fill.firstElementChild!.setAttribute("style", "position:absolute;inset:0;background:inherit");
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#native-surface");
+    fill.firstElementChild!.remove();
+    fill.classList.add("leaking");
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#native-surface");
+    fill.classList.remove("leaking");
+    fill.style.borderRadius = "0";
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#native-surface");
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
 function renderImportantShadowChild() {
   const surface = renderNativeShadow();
   surface.innerHTML = '<div style="position:absolute;left:-12px;top:-12px;width:8px;height:8px;background:#f40;opacity:1 !important;transition:opacity 1s !important"></div><span style="transition:opacity 1s !important"></span>';
