@@ -1,0 +1,97 @@
+export { visibleAnimation };
+
+interface AnimationVisibility {
+  elements: Set<SVGSVGElement>;
+  resize: ResizeObserver;
+  update: () => void;
+  prune: () => void;
+  stop: () => void;
+}
+
+const documents = new WeakMap<Document, AnimationVisibility>();
+
+/**
+ * Keeps an active loading icon still while its box is hidden. Inactive icons take no ref.
+ * CSS handles explicit hidden subtrees; computed ancestor opacity and zero-size boxes need a
+ * shared observer. There is no timer or frame loop at rest.
+ * @claim "Inactive icons take no ref." registry/ouro/components/ouro/sync-status/sync-status.tsx verify:fileLine(registry/ouro/components/ouro/sync-status/sync-status.tsx, /ref=\{animated && state === "saving" \? visibleAnimation : undefined\}/)
+ * @claim "CSS handles explicit hidden subtrees; computed ancestor opacity and zero-size boxes need a shared observer." registry/ouro/components/ouro/spinner/spinner.test.tsx verify:testExists(registry/ouro/components/ouro/spinner/spinner.test.tsx::Spinner > pauses its loading animation while hidden and resumes when shown)
+ * @claim "There is no timer or frame loop at rest." registry/ouro/lib/ouro/visible-animation.test.ts verify:testExists(registry/ouro/lib/ouro/visible-animation.test.ts::visibleAnimation > pauses after a fade out and resumes during a fade in, without a loop at rest)
+ * @internal
+ */
+function visibleAnimation(element: SVGSVGElement): () => void {
+  const document = element.ownerDocument;
+  const window = document.defaultView!;
+  let controller = documents.get(document);
+  if (!controller) {
+    const elements = new Set<SVGSVGElement>();
+    const update = () => {
+      const readings = [...elements].map((icon) => {
+        const box = icon.getBoundingClientRect();
+        return [icon, !icon.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || box.width === 0 || box.height === 0 || icon.closest("[hidden], [inert]") !== null] as const;
+      });
+      for (const [icon, paused] of readings) {
+        if (icon.hasAttribute("data-ouro-animation-paused") !== paused) icon.toggleAttribute("data-ouro-animation-paused", paused);
+      }
+    };
+    const mutations = new MutationObserver((records) => {
+      if (records.some(({ attributeName }) => attributeName !== "data-ouro-animation-paused")) update();
+    });
+    mutations.observe(document.documentElement, { attributes: true, childList: true, characterData: true, subtree: true });
+    const resize = new ResizeObserver(update);
+    // During a fade the mutation sees its starting opacity, not the value on later frames.
+    const transitions = new Set<Element>();
+    let frame = 0;
+    const prune = () => {
+      for (const target of transitions) if (![...elements].some((icon) => target.contains(icon))) transitions.delete(target);
+      if (!transitions.size) {
+        window.cancelAnimationFrame(frame);
+        frame = 0;
+      }
+    };
+    const tick = () => {
+      update();
+      frame = transitions.size ? window.requestAnimationFrame(tick) : 0;
+    };
+    const transition = (event: Event) => {
+      const change = event as TransitionEvent;
+      const target = change.target;
+      if (!["opacity", "visibility"].includes(change.propertyName) || !(target instanceof Element)) return;
+      if (change.type === "transitionrun") {
+        if (![...elements].some((icon) => target.contains(icon))) return;
+        transitions.add(target);
+        if (!frame) frame = window.requestAnimationFrame(tick);
+      } else {
+        transitions.delete(target);
+        update();
+      }
+    };
+    const events = ["toggle", "focusin", "focusout", "pointerover", "pointerout", "input", "change", "animationend", "animationcancel"];
+    for (const event of events) document.addEventListener(event, update, true);
+    for (const event of ["transitionrun", "transitionend", "transitioncancel"]) document.addEventListener(event, transition, true);
+    window.addEventListener("resize", update);
+    controller = {
+      elements, resize, update, prune,
+      stop: () => {
+        mutations.disconnect();
+        resize.disconnect();
+        window.cancelAnimationFrame(frame);
+        for (const event of events) document.removeEventListener(event, update, true);
+        for (const event of ["transitionrun", "transitionend", "transitioncancel"]) document.removeEventListener(event, transition, true);
+        window.removeEventListener("resize", update);
+        documents.delete(document);
+      },
+    };
+    documents.set(document, controller);
+  }
+  controller.elements.add(element);
+  controller.resize.observe(element);
+  controller.update();
+  return () => {
+    controller.elements.delete(element);
+    controller.prune();
+    controller.resize.unobserve(element);
+    element.removeAttribute("data-ouro-animation-paused");
+    if (!controller.elements.size) controller.stop();
+  };
+}

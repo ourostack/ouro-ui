@@ -1,0 +1,176 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
+
+let host: HTMLElement;
+const cleanups: (() => void)[] = [];
+const frames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+afterEach(() => {
+  for (const stop of cleanups.splice(0)) stop();
+  host?.remove();
+  vi.restoreAllMocks();
+});
+
+function render(html: string): SVGSVGElement[] {
+  host = document.createElement("div");
+  host.innerHTML = html;
+  document.body.append(host);
+  const icons = [...host.querySelectorAll("svg")];
+  for (const icon of icons) {
+    icon.style.cssText = "width:20px;height:20px;animation:ouro-spin .8s linear infinite";
+    cleanups.push(visibleAnimation(icon));
+  }
+  return icons;
+}
+
+const running = (icon: Element) => icon.getAnimations().some((animation) => animation.playState === "running");
+
+describe("visibleAnimation", () => {
+  it("keeps closed details still, except their shown summary, and resumes on open", async () => {
+    const [summary, content, direct] = render("<details><summary><svg></svg>More</summary><div><svg></svg></div><svg></svg></details>");
+    await frames();
+    expect([summary!, content!, direct!].map(running)).toEqual([true, false, false]);
+    host.querySelector("details")!.open = true;
+    await frames();
+    expect([summary!, content!, direct!].map(running)).toEqual([true, true, true]);
+    host.querySelector("details")!.open = false;
+    await frames();
+    expect([summary!, content!, direct!].map(running)).toEqual([true, false, false]);
+  });
+
+  it("reads ancestor classes and data states, not just inline styles", async () => {
+    const [icon] = render('<style>.not-shown, [data-closed="true"] {opacity:0}</style><div class="not-shown"><svg></svg></div>');
+    expect(running(icon!)).toBe(false);
+    const ancestor = icon!.parentElement!;
+    ancestor.className = "";
+    await frames();
+    expect(running(icon!)).toBe(true);
+    ancestor.setAttribute("data-closed", "true");
+    await frames();
+    expect(running(icon!)).toBe(false);
+    ancestor.removeAttribute("data-closed");
+    await frames();
+    expect(running(icon!)).toBe(true);
+  });
+
+  it("pauses a pulse for an empty axis or an inert ancestor and resumes it on reveal", async () => {
+    const [icon] = render("<div><svg></svg></div>");
+    icon!.style.animation = "ouro-pulse 1.6s ease-in-out infinite";
+    await frames();
+    for (const axis of ["width", "height"] as const) {
+      icon!.style[axis] = "0px";
+      await frames();
+      expect(running(icon!)).toBe(false);
+      icon!.style[axis] = "20px";
+      await frames();
+      expect(running(icon!)).toBe(true);
+    }
+    icon!.parentElement!.inert = true;
+    await frames();
+    expect(running(icon!)).toBe(false);
+    icon!.parentElement!.inert = false;
+    await frames();
+    expect(running(icon!)).toBe(true);
+  });
+
+  it("tracks visibility controlled by siblings and replacement stylesheets", async () => {
+    const [icon] = render('<style>.closed + .panel {opacity:0}</style><div class="closed"></div><div class="panel"><svg></svg></div>');
+    const sibling = host.querySelector<HTMLElement>(".closed")!;
+    expect(running(icon!)).toBe(false);
+    sibling.className = "";
+    await frames();
+    expect(running(icon!)).toBe(true);
+    host.querySelector("style")!.textContent = ".panel {opacity:0}";
+    await frames();
+    expect(running(icon!)).toBe(false);
+    host.querySelector("style")!.textContent = ".panel {opacity:1}";
+    await frames();
+    expect(running(icon!)).toBe(true);
+  });
+
+  it("tracks checkedness changed by native input without another focus or pointer event", async () => {
+    const [icon] = render('<style>.panel:has(input:checked) {opacity:0}</style><div class="panel"><input type="checkbox"><svg></svg></div>');
+    const input = host.querySelector("input")!;
+    input.focus();
+    input.click();
+    await frames();
+    expect(running(icon!)).toBe(false);
+    input.click();
+    await frames();
+    expect(running(icon!)).toBe(true);
+  });
+
+  it("pauses after a fade out and resumes during a fade in, without a loop at rest", async () => {
+    const [icon] = render('<div style="transition:opacity 160ms linear"><svg></svg></div>');
+    const ancestor = icon!.parentElement!;
+    await frames();
+    ancestor.style.opacity = "0";
+    await expect.poll(() => running(icon!)).toBe(false);
+    expect(getComputedStyle(ancestor).opacity).toBe("0");
+    ancestor.style.opacity = "1";
+    await expect.poll(() => running(icon!)).toBe(true);
+    await expect.poll(() => ancestor.getAnimations().length).toBe(0);
+    const read = vi.spyOn(icon!, "getBoundingClientRect");
+    await frames();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("shares observers and disconnects them when the last active icon leaves", async () => {
+    const mutations = vi.spyOn(MutationObserver.prototype, "disconnect");
+    const resize = vi.spyOn(ResizeObserver.prototype, "disconnect");
+    const [first, second] = render("<svg></svg><svg></svg>");
+    const reads = vi.spyOn(second!, "getBoundingClientRect");
+    cleanups.shift()!();
+    expect(mutations).not.toHaveBeenCalled();
+    expect(resize).not.toHaveBeenCalled();
+    host.style.opacity = "0";
+    await frames();
+    expect(running(second!)).toBe(false);
+    expect(first!.hasAttribute("data-ouro-animation-paused")).toBe(false);
+    cleanups.shift()!();
+    expect(mutations).toHaveBeenCalledOnce();
+    expect(resize).toHaveBeenCalledOnce();
+    reads.mockClear();
+    host.style.opacity = "1";
+    await frames();
+    expect(reads).not.toHaveBeenCalled();
+  });
+
+  it("stops sampling a removed fading subtree while another icon stays mounted", async () => {
+    const [first, second] = render('<div style="transition:opacity 1s linear"><svg></svg></div><svg></svg>');
+    const ancestor = first!.parentElement!;
+    await frames();
+    const started = new Promise<void>((done) => ancestor.addEventListener("transitionrun", () => done(), { once: true }));
+    ancestor.style.opacity = "0";
+    await started;
+    cleanups.shift()!();
+    ancestor.remove();
+    await frames();
+    const read = vi.spyOn(second!, "getBoundingClientRect");
+    await frames();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("keeps sampling the remaining fade when a different fading icon leaves", async () => {
+    const [first, second] = render('<div style="transition:opacity 160ms linear"><svg></svg></div><div style="transition:opacity 160ms linear"><svg></svg></div>');
+    await frames();
+    const started = [first!, second!].map((icon) => new Promise<void>((done) => icon.parentElement!.addEventListener("transitionrun", () => done(), { once: true })));
+    first!.parentElement!.style.opacity = "0";
+    second!.parentElement!.style.opacity = "0";
+    await Promise.all(started);
+    cleanups.shift()!();
+    first!.parentElement!.remove();
+    await expect.poll(() => running(second!)).toBe(false);
+  });
+
+  it("ignores transitions unrelated to an icon's visibility", async () => {
+    const [icon] = render('<div class="other" style="width:20px;height:20px;transition:opacity 160ms,width 160ms"></div><svg></svg>');
+    await frames();
+    const other = host.querySelector<HTMLElement>(".other")!;
+    other.style.opacity = "0";
+    other.style.width = "40px";
+    expect(other.getAnimations()).toHaveLength(2);
+    await expect.poll(() => other.getAnimations().length).toBe(0);
+    document.dispatchEvent(new TransitionEvent("transitionrun", { propertyName: "opacity" }));
+    expect(running(icon!)).toBe(true);
+  });
+});

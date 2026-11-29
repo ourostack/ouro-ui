@@ -15,6 +15,17 @@ import { axe, browser, dir, fixtures, page, quiet, site, spots, steady, two } fr
 // Part of Ouro check's Node side tests; scripts/check.test.mjs runs every file here under Node's coverage.
 
 describe("Ouro check", () => {
+  test("finds hidden animations in reduced and normal motion without repeating a target", async () => {
+    const result = await check({ targets: [fixtures], pages: "hidden-animation-*.html", out: dir("hidden-animation"), sizes: two, themes: ["light"], chromium, log: quiet });
+    const hidden = result.findings.filter(({ rule }) => rule === "hidden-animation");
+    assert.deepEqual(hidden.map(({ page, width, element }) => [page, width, element]), [
+      ["/hidden-animation-fail.html", 390, "div#hidden > div:nth-child(1)"],
+      ["/hidden-animation-fail.html", 1440, "div#hidden > div:nth-child(1)"],
+      ["/hidden-animation-fail.html", 1440, "div#hidden > div:nth-child(2)"],
+    ]);
+    assert.equal(new Set(hidden.map(({ page, width, theme, element }) => JSON.stringify([page, width, theme, element]))).size, hidden.length);
+    assert.deepEqual(result.findings.filter(({ page }) => page === "/hidden-animation-pass.html"), []);
+  });
   test("judges a carousel's clipped edge by its surface, not by its role", async () => {
     const carousel = (surface: string) => page(
       `<div style="width:200px;overflow:hidden"><div role="region" aria-roledescription="carousel" aria-label="Featured" tabindex="0" style="display:flex;gap:12px;width:200px;overflow-x:auto;background:${surface}">` +
@@ -79,14 +90,14 @@ describe("Ouro check", () => {
     assert.match(swap.taker.first, /^<(button|a)\b/);
     assert.match(swap.taker.rest, /^<(button|a)\b/);
     assert.ok(swap.gone.rest === null || /^<(button|a)\b/.test(swap.gone.rest));
-    assert.equal(result.shots.length, 147 * 2);
+    assert.equal(result.shots.length, 149 * 2);
     const report = JSON.parse(readFileSync(join(out, "report.json"), "utf8")) as Report;
-    assert.equal(report.pages.length, 147);
+    assert.equal(report.pages.length, 149);
     // report.json says what it scanned, so a run that reached nothing reads differently from one with no findings
     // (#3864): every page, size and theme the sweep swept, with the elements and rules each visit read.
-    assert.deepEqual(report.scanned, { pages: 147, sizes: 2, themes: 1, visits: 147 * 2, ready: 147 * 2, elements: report.shots.reduce((sum, s) => sum + s.elements, 0), rules: report.shots.reduce((sum, s) => sum + s.rules, 0) });
+    assert.deepEqual(report.scanned, { pages: 149, sizes: 2, themes: 1, visits: 149 * 2, ready: 149 * 2, elements: report.shots.reduce((sum, s) => sum + s.elements, 0), rules: report.shots.reduce((sum, s) => sum + s.rules, 0) });
     assert.ok(report.scanned!.elements > 0 && report.scanned!.rules > 0);
-    assert.match(readFileSync(join(out, "summary.md"), "utf8"), /^### Ouro check: 147 pages at 2 sizes, light, density 2 \(1 above 3072px wide\)$/m);
+    assert.match(readFileSync(join(out, "summary.md"), "utf8"), /^### Ouro check: 149 pages at 2 sizes, light, density 2 \(1 above 3072px wide\)$/m);
     for (const ref of report.pages) assert.ok(existsSync(join(out, "sheets", `${ref.name}.png`)), ref.name);
     for (const f of result.findings.filter((f) => f.closeUp)) {
       assert.ok(existsSync(join(out, f.closeUp!)) && existsSync(join(out, f.closeUp!.replace(/\.png$/, "-raw.png"))), f.closeUp);

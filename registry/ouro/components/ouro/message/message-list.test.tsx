@@ -8,9 +8,14 @@ import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { expectHiddenSpinner } from "@/registry/ouro/lib/ouro/testing/hidden-spinner";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
+it("MessageList pauses its older-rows loading animation while hidden and resumes when shown", async () => {
+  const { list } = await render(<div style={{ opacity: 0 }}><Chat items={history(2)} loadingOlder /></div>);
+  await expectHiddenSpinner(list.querySelector("[data-ouro-spinner]")!, list.parentElement!);
+});
 let mounted: Element[] = [];
 
 async function render(node: ReactNode) {

@@ -1,0 +1,7 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hidden animation: fails</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;margin:0;padding:16px}main{max-width:36rem;margin:0 auto}@keyframes turn{to{transform:rotate(360deg)}}.spinner{width:20px;height:20px;animation:turn 1s linear infinite}@media(prefers-reduced-motion:reduce){.normal-only{animation:none}}</style>
+<main><h1>Hidden animation</h1><p>Invisible loading icons still have running animations.</p><div id="hidden" style="opacity:0"><div class="spinner"></div><div class="spinner normal-only"></div></div></main>
