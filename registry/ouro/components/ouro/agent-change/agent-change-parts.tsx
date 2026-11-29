@@ -106,7 +106,10 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
       setSnapshot({ ...snapshot, edited: true });
     }
   }
-  const edited = snapshot?.token === activeToken && snapshot.edited;
+  const editedToken = snapshot !== null && snapshot.token === activeToken && snapshot.edited
+    ? snapshot.token
+    : null;
+  const edited = editedToken !== null;
 
   useEffect(() => {
     if (activeToken === null) return;
@@ -179,8 +182,8 @@ export function AgentChangeTarget<Value>({ name, before, after, children, classN
   }, [activeToken, completeTarget, reduced, registerTarget]);
 
   useEffect(() => {
-    if (activeToken !== null && edited) invalidate(activeToken);
-  }, [activeToken, edited, invalidate]);
+    if (editedToken !== null) invalidate(editedToken);
+  }, [editedToken, invalidate]);
 
   const value = activeToken !== null && !edited && !reduced && revealed !== activeToken ? before : after;
   return (
