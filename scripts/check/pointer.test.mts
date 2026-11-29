@@ -45,15 +45,68 @@ test("the pointer reaches hover without sending a press, and tracks shadow roots
 test("the shadow guard notices a detached host whose closed root is connected during a walk", async () => {
   const browser = await chromium.launch();
   try {
+    for (const nested of [false, true]) {
+      const page = await browser.newPage();
+      await page.setContent("<!doctype html><main></main>");
+      const guard = await watchShadowRoots(page);
+      try {
+        assert.equal(await guard.safe(), true);
+        await page.evaluate(() => {
+          const temporary = document.createElement("div");
+          document.body.append(temporary);
+          temporary.remove();
+        });
+        assert.equal(await guard.safe(), true);
+        await page.evaluate((wrap) => {
+          const host = document.createElement("div");
+          host.attachShadow({ mode: "closed" }).innerHTML = "<span>Inside</span>";
+          const subtree = wrap ? document.createElement("section") : host;
+          if (wrap) subtree.append(host);
+          document.querySelector("main")!.append(subtree);
+        }, nested);
+        assert.equal(await guard.safe(), false, `nested: ${nested}`);
+      } finally {
+        await guard.close();
+        await page.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test("the shadow guard ignores browser-owned roots but not an author's closed root", async () => {
+  const browser = await chromium.launch();
+  try {
     const page = await browser.newPage();
-    await page.setContent("<!doctype html><main></main>");
+    await page.setContent("<!doctype html><details><summary>Details</summary>Text</details><input type=search>");
+    const session = await page.context().newCDPSession(page);
+    try {
+      await session.send("DOM.enable");
+      const { root } = await session.send("DOM.getDocument", { depth: -1, pierce: true });
+      const nodes = [root];
+      let browserRoot = false;
+      for (const node of nodes) {
+        if (node.children) nodes.push(...node.children);
+        if (node.shadowRoots?.some((shadow) => shadow.shadowRootType === "user-agent")) browserRoot = true;
+      }
+      assert.equal(browserRoot, true);
+    } finally {
+      await session.detach();
+    }
     const guard = await watchShadowRoots(page);
     try {
       assert.equal(await guard.safe(), true);
       await page.evaluate(() => {
+        const details = document.createElement("details");
+        details.innerHTML = "<summary>More</summary>Text";
+        document.body.append(details);
+      });
+      assert.equal(await guard.safe(), true);
+      await page.evaluate(() => {
         const host = document.createElement("div");
-        host.attachShadow({ mode: "closed" }).innerHTML = "<span>Inside</span>";
-        document.querySelector("main")!.append(host);
+        document.body.append(host);
+        host.attachShadow({ mode: "closed" });
       });
       assert.equal(await guard.safe(), false);
     } finally {
