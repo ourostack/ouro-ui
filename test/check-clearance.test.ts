@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { userEvent } from "vitest/browser";
+import { commands, userEvent } from "vitest/browser";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
 import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates } from "@/registry/ouro/check/state-check";
@@ -26,6 +26,24 @@ afterEach(() => {
 });
 
 const clearance = () => findOverlaps({ clearance: true, currentOnly: true }).filter((issue) => issue.rule === "clearance");
+
+async function changesOnHover(ref: string) {
+  await commands.prepareStoryPointer();
+  await commands.parkStoryPointer();
+  rememberState();
+  stateChanges(true);
+  rememberState();
+  try {
+    const point = statePoint(ref);
+    if (!point) throw new Error("The hover target has no reachable point");
+    await commands.moveStoryPointer(point);
+    return stateChanges({ finish: ref });
+  } finally {
+    await commands.parkStoryPointer();
+    restoreState();
+    restoreState();
+  }
+}
 
 describe("Ouro check clearance", () => {
   it("finds text that paints beyond its own 32px gutter and into a neighboring surface", () => {
@@ -358,6 +376,99 @@ describe("Ouro check clearance", () => {
     expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/tip-first.*tip-second/) }),
     ]));
+  });
+
+  it("visits rows, images and controls without treating an Avatar's decorative slices as rows", () => {
+    render(`
+      <div id="photo-row" style="display:flex">
+        <span id="photo" role="img" aria-label="Group" style="display:inline-flex;width:80px;height:40px">
+          <span id="photo-slice" style="display:block;width:40px;height:40px"></span>
+        </span>
+        <span data-ouro="avatar" role="img" aria-label="Avatar" style="display:inline-flex;width:120px;height:40px">
+          <span id="avatar-slice" style="display:block;width:40px;height:40px"></span>
+          <div id="nested-row" role="row" style="width:40px;height:40px"></div>
+          <button id="photo-control">Action</button>
+        </span>
+      </div>`);
+    const targets = markStateTargets();
+    expect(targets.some(({ element, row }) => row && element.includes("#photo-row"))).toBe(true);
+    expect(targets.some(({ element, row }) => row && element.includes("span#photo "))).toBe(true);
+    expect(targets.some(({ element, focus }) => focus && element.includes("#photo-control"))).toBe(true);
+    expect(targets.some(({ element, row }) => row && element.includes("#photo-slice"))).toBe(true);
+    expect(targets.filter(({ element, row }) => row && element.includes("#avatar-slice"))).toEqual([]);
+    expect(targets.some(({ element, row }) => row && element.includes("#nested-row"))).toBe(true);
+  });
+
+  it("rechecks a hover handler that changes a form value without changing the DOM", async () => {
+    const page = render('<div id="value-row" style="width:160px;height:40px">Row</div><input value="before">');
+    const row = page.querySelector<HTMLElement>("#value-row")!;
+    const input = page.querySelector<HTMLInputElement>("input")!;
+    row.addEventListener("mouseenter", () => { input.value = "after"; });
+    const target = markStateTargets().find(({ element }) => element.includes("#value-row"))!;
+    expect((await changesOnHover(target.ref)).layout).toBe(true);
+  });
+
+  it("checks a validity change made by a hover handler without changing the form value", async () => {
+    const page = render(`
+      <style>#validity-input:invalid { transform:translateX(10px) }</style>
+      <div id="validity-row" style="width:160px;height:40px">Row</div><input id="validity-input" value="before">`);
+    const input = page.querySelector<HTMLInputElement>("#validity-input")!;
+    page.querySelector("#validity-row")!.addEventListener("mouseenter", () => input.setCustomValidity("Invalid"));
+    const target = markStateTargets().find(({ element }) => element.includes("#validity-row"))!;
+    expect((await changesOnHover(target.ref)).layout).toBe(true);
+  });
+
+  it("checks a light-DOM child's paint changed by a closed shadow root on hover", async () => {
+    const page = render('<div id="shadow-row" style="width:160px;height:40px"><span style="display:inline-block;transform:translateX(var(--offset,0px))">Text</span></div>');
+    page.querySelector("#shadow-row")!.attachShadow({ mode: "closed" }).innerHTML = "<style>:host(:hover){--offset:10px}</style><slot></slot>";
+    const target = markStateTargets().find(({ element }) => element.includes("#shadow-row"))!;
+    expect((await changesOnHover(target.ref)).layout).toBe(true);
+  });
+
+  it("rechecks paint when hover cancels a finished animation", async () => {
+    const page = render('<div id="animation-row" style="width:160px;height:40px">Row</div>');
+    const row = page.querySelector<HTMLElement>("#animation-row")!;
+    const animation = row.animate([{ transform: "translateX(10px)" }, { transform: "translateX(10px)" }], { duration: 1, fill: "forwards" });
+    await animation.finished;
+    row.addEventListener("mouseenter", () => animation.cancel());
+    const target = markStateTargets().find(({ element }) => element.includes("#animation-row"))!;
+    expect((await changesOnHover(target.ref)).layout).toBe(true);
+  });
+
+  it("keeps comparing with rest after an earlier hover leaves a change behind", async () => {
+    const page = render(`
+      <div id="first-row" style="width:160px;height:40px">First</div>
+      <div id="next-row" style="width:160px;height:40px">Next</div>
+      <input value="before">`);
+    const first = page.querySelector<HTMLElement>("#first-row")!;
+    const input = page.querySelector<HTMLInputElement>("input")!;
+    first.addEventListener("mouseenter", () => { input.value = "after"; });
+    const targets = markStateTargets();
+    const firstRef = targets.find(({ element }) => element.includes("#first-row"))!.ref;
+    const nextRef = targets.find(({ element }) => element.includes("#next-row"))!.ref;
+    await commands.prepareStoryPointer();
+    await commands.parkStoryPointer();
+    rememberState();
+    stateChanges(true);
+    try {
+      rememberState();
+      try {
+        await commands.moveStoryPointer(statePoint(firstRef)!);
+        expect(stateChanges({ finish: firstRef }).layout).toBe(true);
+      } finally {
+        restoreState();
+      }
+      rememberState();
+      try {
+        await commands.moveStoryPointer(statePoint(nextRef)!);
+        expect(stateChanges({ finish: nextRef }).layout).toBe(true);
+      } finally {
+        restoreState();
+      }
+    } finally {
+      await commands.parkStoryPointer();
+      restoreState();
+    }
   });
 
   it.each([

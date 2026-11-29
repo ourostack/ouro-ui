@@ -229,8 +229,8 @@ function markStateTargets(): StateTarget[] {
     if (box.width <= 1 || box.height <= 1) continue;
     const focus = el.matches(controls) && !(el as HTMLButtonElement).disabled && !el.closest("fieldset[disabled]");
     const semanticRow = el.matches('article, li, tr, [role=row], [role=listitem]');
-    const style = getComputedStyle(el);
-    const row = semanticRow || (el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") && /^(block|inline-block|flex|inline-flex|grid|inline-grid|flow-root|table-row|list-item)$/.test(style.display) && !el.closest('[role=tooltip], [role=toolbar], [data-ouro^="tooltip"]') && !el.parentElement?.closest(controls));
+    const row = semanticRow || (!el.parentElement?.closest('[data-ouro="avatar"]') &&
+      el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") && /^(block|inline-block|flex|inline-flex|grid|inline-grid|flow-root|table-row|list-item)$/.test(getComputedStyle(el).display) && !el.closest('[role=tooltip], [role=toolbar], [data-ouro^="tooltip"]') && !el.parentElement?.closest(controls));
     if (!focus && !row) continue;
     let ref = counter.__ouroCheckTargets.get(el);
     if (!ref) {
