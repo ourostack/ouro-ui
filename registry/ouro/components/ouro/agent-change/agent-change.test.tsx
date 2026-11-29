@@ -227,6 +227,24 @@ describe("AgentChange", () => {
     await expect.element(page.getByRole("button", { name: action })).toHaveFocus();
   });
 
+  it("does not scroll a receipt after keyboard focus has left it", async () => {
+    const view = await render(<Pane change={receipt} />);
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const dismiss = view.host.querySelector<HTMLButtonElement>('[data-ouro-part="dismiss"]')!;
+    const elsewhere = document.createElement("button");
+    view.host.append(elsewhere);
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    await act(() => {
+      dismiss.focus();
+      elsewhere.focus();
+    });
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(scroll).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
   it("hands focus to a changed Select after its receipt is dismissed", async () => {
     function Settings() {
       const [change, setChange] = useState<AgentChangeReceipt | null>({ ...receipt, targets: ["notifications"] });

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref, type RefObject } from "react";
 import { AgentChangeScope, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
-import { completeScrollTarget, releaseScroll, restoreScrollPadding, scrollNext, type ScrollQueue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
+import { completeScrollTarget, releaseScroll, restoreScrollPadding, scrollNext, scrollTarget, type ScrollQueue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
@@ -101,6 +101,24 @@ function handOffReceipt(element: HTMLDivElement, queue: RefObject<ScrollQueue | 
   handOffFocus(element);
 }
 
+function keepReceiptTargetVisible(element: HTMLDivElement, queue: RefObject<ScrollQueue | null>, token: symbol): void {
+  const focused = element.ownerDocument.activeElement;
+  const state = queue.current;
+  if (!(focused instanceof HTMLElement) || !focused.matches(":focus-visible") || state?.token !== token) return;
+  requestAnimationFrame(() => {
+    if (queue.current !== state || !element.isConnected || element.ownerDocument.activeElement !== focused || !element.contains(focused)) return;
+    const targets = [
+      ...(state.current === null ? [] : [state.current]),
+      ...[...state.completed].reverse(),
+      ...state.pending.keys(),
+    ];
+    const target = targets.find((candidate) =>
+      candidate.isConnected && candidate.getClientRects().length > 0 && getComputedStyle(candidate).visibility !== "hidden",
+    );
+    if (target !== undefined) scrollTarget(state, target);
+  });
+}
+
 function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, undoLabel, showingLabel, message, onClose, receiptRef, queue }: ReceiptLineProps): JSX.Element {
   const handoff = useCallback((element: HTMLDivElement) => () => handOffReceipt(element, queue, token), [queue, token]);
   const ref = useMergedRef(receiptRef, handoff);
@@ -124,7 +142,7 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
     return announce(announcement, { independent: true, onWrite: () => { announced.current = token; } });
   }, [announcement, token]);
   return (
-    <div ref={ref} className="sticky top-0 z-10 flex min-h-ouro-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-background text-sm text-foreground">
+    <div ref={ref} onFocusCapture={(event) => keepReceiptTargetVisible(event.currentTarget, queue, token)} className="sticky top-0 z-10 flex min-h-ouro-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-background text-sm text-foreground">
       <span className="min-w-0 [overflow-wrap:anywhere]">
         {text} <span className="text-muted-foreground">·{"\u00a0"}{change.by}</span>
       </span>
