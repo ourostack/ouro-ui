@@ -154,6 +154,22 @@ describe("findOffThemeIssues: off-theme", () => {
     expect(mine().map(([, element]) => element)).toEqual(['div.unsafe "Unsafe"']);
   });
 
+  it("judges colour aliases only on the element that defines or inherits them", () => {
+    render(`<style>
+      .colour-scope { --t-fill: #abcdef; }
+      .colour-outside { background: var(--t-fill, var(--card)); }
+      .colour-inside { background: var(--t-fill, var(--card)); }
+      .colour-self { --t-fill: #abcdef; background: var(--t-fill, var(--card)); }
+    </style>
+    <div class="colour-outside">Theme fallback</div>
+    <div class="colour-scope"><div class="colour-inside">Inherited fixed colour</div></div>
+    <div class="colour-self">Own fixed colour</div>`);
+    expect(mine().map(([, element]) => element)).toEqual([
+      'div.colour-inside "Inherited fixed colour"',
+      'div.colour-self "Own fixed colour"',
+    ]);
+  });
+
   it("finds fixed aliases defined in interaction states without losing their scope", () => {
     render(`<style>
       .hover-scope > :hover { --t-hover-frame: calc(var(--radius) - 6px); }
