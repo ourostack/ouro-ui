@@ -1310,6 +1310,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const [Layer, setLayer] = useState<typeof MessageBarLayer | undefined>(() => loadedLayer);
   const [layer] = useState(() => createRowLayer<MessageBarData>(() => void loadLayer().then((Loaded) => setLayer(() => Loaded))));
   // The slide to see times needs no pointer over a message first; a list drawn before its chunk arrived picks it up when it does.
+  // Stryker disable next-line ArrowFunction: starting without the loaded slide only defers it a render; the effect below sets it before a press can come.
   const [Slide, setSlide] = useState(() => LoadedSlide);
   useEffect(() => {
     if (!Slide) void loadLayer().then(() => setSlide(() => LoadedSlide));
