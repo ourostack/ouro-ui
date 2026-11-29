@@ -36,7 +36,7 @@ try {
       const conversation = document.querySelector('[data-testid="conversation"]');
       const pane = document.querySelector('[aria-label="Agent settings"]');
       const heading = pane?.querySelector("h2");
-      const close = [...pane?.querySelectorAll("button") ?? []].find((button) => button.textContent?.trim() === "Close");
+      const close = [...pane?.querySelectorAll("button") ?? []].find((button) => button.textContent?.trim() === "Close pane");
       const scroller = pane?.querySelector('[data-testid="settings-scroll"]');
       const setting = [...document.querySelectorAll('[role="switch"]')].find((item) => {
         const label = document.getElementById(item.getAttribute("aria-labelledby") ?? "");
@@ -75,7 +75,7 @@ try {
     assert.ok(result.target.top >= result.receipt.bottom && result.target.bottom <= result.height, JSON.stringify(result));
     assert.ok(result.conversationVisible && result.headingVisible && result.closeVisible && result.focusStayed && result.overflow <= 1, JSON.stringify(result));
     assert.deepEqual(result.clippedRows, [], JSON.stringify(result));
-    await pane.getByRole("button", { name: "Dismiss message" }).click();
+    await pane.getByRole("button", { name: "Dismiss" }).click();
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
     const scroller = page.getByTestId("settings-scroll");
     await scroller.evaluate(async (element) => {

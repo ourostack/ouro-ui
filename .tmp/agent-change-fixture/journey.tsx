@@ -77,6 +77,7 @@ export function Journey() {
         setOpen(false);
         setChange(null);
         setFailure(true);
+        setMessage("");
         setSent("Turn task alerts on");
         setReply(null);
       },
@@ -104,6 +105,7 @@ export function Journey() {
           ref={composer}
           label="Message"
           name="message"
+          placeholder="Write a request"
           value={message}
           aria-invalid={error !== null || undefined}
           description={error ? <span role="status">{error}</span> : "Example: ask to turn task alerts on or off."}
@@ -121,7 +123,7 @@ export function Journey() {
               setOpen(false);
               setReply(`Task alerts are ${enabled ? "on" : "off"}.`);
               if (returnFocus) requestAnimationFrame(() => composer.current?.focus({ preventScroll: true }));
-            }}>Close</Button>
+            }}>Close pane</Button>
           </div>
           <div className="p-4">
             <div data-testid="settings-scroll" className={`max-h-[min(16rem,calc(100dvh-20rem))] min-h-32 overflow-y-auto border-y border-border ${change ? "pb-8" : "pb-6"}`} style={{ paddingInline: "0.75rem", paddingBlockStart: "0.5rem", scrollPaddingBlockStart: "0.5rem", scrollPaddingBlockEnd: "0.5rem", scrollSnapType: "y mandatory", scrollbarGutter: "stable" }}>
@@ -131,7 +133,7 @@ export function Journey() {
                 <div className="grid min-h-20 content-center px-2" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Activity" description="Show recent activity." defaultChecked /></div>
                 <div className="grid min-h-20 content-center px-2" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Quick replies" description="Suggest replies in conversations." defaultChecked /></div>
                 <div className="grid min-h-20 content-center px-2" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Sounds" description="Play a sound for alerts." defaultChecked /></div>
-                <AgentChange className="gap-1 [&>.sticky]:px-2" change={change?.receipt ?? null} showingLabel={`Turning task alerts ${enabled ? "on" : "off"}`} dismissLabel="Dismiss message" onDismiss={() => setChange(null)} style={{ scrollSnapAlign: "start" }}>
+                <AgentChange className="gap-1 [&>.sticky]:px-2" change={change?.receipt ?? null} showingLabel={`Turning task alerts ${enabled ? "on" : "off"}`} onDismiss={() => setChange(null)} style={{ scrollSnapAlign: "start" }}>
                   <AgentChangeTarget name="task-alerts" before={change?.before ?? enabled} after={enabled} className="scroll-mb-8 px-2 py-4">
                     {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify me when a task finishes." checked={value} onCheckedChange={setEnabled} />}
                   </AgentChangeTarget>

@@ -25,7 +25,7 @@ try {
     await message.press("Enter");
     await demo.getByText("Task alerts: off to on").waitFor();
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-    assert.ok(await demo.getByRole("button", { name: "Dismiss message" }).isVisible());
+    assert.ok(await demo.getByRole("button", { name: "Dismiss" }).isVisible());
     assert.equal(await message.evaluate((element) => document.activeElement === element), true);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 1, `The live page overflows by ${overflow}px`);
@@ -34,9 +34,9 @@ try {
       await Promise.all(root.getAnimations({ subtree: true }).map((animation) => animation.finished));
     });
     await demo.screenshot({ path: `${output}/${name}-changed.png` });
-    await demo.getByRole("button", { name: "Dismiss message" }).click();
+    await demo.getByRole("button", { name: "Dismiss" }).click();
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-    assert.equal(await demo.getByRole("button", { name: "Dismiss message" }).count(), 0);
+    assert.equal(await demo.getByRole("button", { name: "Dismiss" }).count(), 0);
     const control = await setting.elementHandle();
     await page.waitForFunction((element) => element === document.activeElement, control);
     await demo.screenshot({ path: `${output}/${name}-dismissed.png` });
@@ -49,7 +49,7 @@ try {
     const restoredControl = await setting.elementHandle();
     await page.waitForFunction((element) => element === document.activeElement, restoredControl);
     await demo.screenshot({ path: `${output}/${name}-undone.png` });
-    await demo.getByRole("button", { name: "Close" }).click();
+    await demo.getByRole("button", { name: "Close pane" }).click();
     await demo.getByText("Task alerts are on.").waitFor();
     const composer = await message.elementHandle();
     await page.waitForFunction((element) => element === document.activeElement, composer);

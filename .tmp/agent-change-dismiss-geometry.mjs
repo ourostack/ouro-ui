@@ -70,8 +70,8 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
         });
         await settle(page, scroller);
         const active = await geometry(scroller);
-        await page.getByRole("button", { name: "Dismiss message" }).click();
-        await page.getByRole("button", { name: "Dismiss message" }).waitFor({ state: "detached" });
+        await page.getByRole("button", { name: "Dismiss" }).click();
+        await page.getByRole("button", { name: "Dismiss" }).waitFor({ state: "detached" });
         await settle(page, scroller);
         const dismissed = await geometry(scroller);
         console.log(JSON.stringify({ engine, width, height, variant: name, active, dismissed }));

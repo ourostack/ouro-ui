@@ -67,12 +67,12 @@ try {
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-changed.png` });
       await page.screenshot({ path: `${out}/docs-${label}-${theme}-changed-viewport.png` });
       await demo.getByRole("region", { name: "Agent settings" }).screenshot({ path: `${out}/docs-${label}-${theme}-pane.png` });
-      await demo.getByRole("button", { name: "Dismiss message" }).click();
+      await demo.getByRole("button", { name: "Dismiss" }).click();
       await demo.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
-      assert.equal(await demo.getByRole("button", { name: "Dismiss message" }).count(), 0);
+      assert.equal(await demo.getByRole("button", { name: "Dismiss" }).count(), 0);
       await settle(demo);
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-dismissed.png` });
-      await demo.getByRole("button", { name: "Close" }).click();
+      await demo.getByRole("button", { name: "Close pane" }).click();
       await demo.getByText("Task alerts are on.").waitFor();
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-closed.png` });
 
@@ -97,7 +97,7 @@ try {
       await message.press("Enter");
       const pane = page.getByRole("region", { name: "Agent settings" });
       const setting = page.getByRole("switch", { name: "Task alerts" });
-      const dismiss = pane.getByRole("button", { name: "Dismiss message" });
+      const dismiss = pane.getByRole("button", { name: "Dismiss" });
       await setting.and(page.locator('[aria-checked="true"]')).waitFor();
       await pane.getByText("Task alerts: off to on").waitFor();
       await settle(pane);
@@ -186,7 +186,7 @@ try {
       });
       assert.deepEqual(clippedAfterDismiss, [], `Dismissed ${label} ${theme}: ${clippedAfterDismiss.join(", ")}`);
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-dismissed.png` });
-      await pane.getByRole("button", { name: "Close" }).click();
+      await pane.getByRole("button", { name: "Close pane" }).click();
       await page.getByText("Task alerts are on.").waitFor();
       await page.waitForFunction(() => document.activeElement?.getAttribute("name") === "message");
       await settle(page.getByTestId("conversation"));
@@ -195,7 +195,7 @@ try {
       await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
       assert.equal(await page.locator('[data-ouro-part="dismiss"]').count(), 0);
       await page.getByText("Task alerts are on.").waitFor();
-      await pane.getByRole("button", { name: "Close" }).waitFor();
+      await pane.getByRole("button", { name: "Close pane" }).waitFor();
       await setting.scrollIntoViewIfNeeded();
       await settle(pane);
       const clippedAfterReopen = await pane.evaluate((root) => {

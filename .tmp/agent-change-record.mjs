@@ -64,13 +64,13 @@ try {
   }), "The natural recording did not sample the switch's intermediate motion");
   await writeFile(`${out}/journey-motion.json`, `${JSON.stringify(trace, null, 2)}\n`);
   await page.waitForTimeout(900);
-  await pane.getByRole("button", { name: "Dismiss message" }).click();
+  await pane.getByRole("button", { name: "Dismiss" }).click();
   const changedSetting = page.getByRole("switch", { name: "Task alerts" });
   await changedSetting.and(page.locator('[aria-checked="true"]')).waitFor();
   const changedControl = await changedSetting.elementHandle();
   await page.waitForFunction((element) => document.activeElement === element, changedControl);
   await page.waitForTimeout(600);
-  await pane.getByRole("button", { name: "Close" }).click();
+  await pane.getByRole("button", { name: "Close pane" }).click();
   await page.getByText("Task alerts are on.").waitFor();
   await page.waitForFunction(() => document.activeElement?.getAttribute("name") === "message");
   await page.waitForTimeout(600);

@@ -28,9 +28,9 @@ try {
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
     assert.equal(await message.evaluate((element) => document.activeElement === element), true);
     await pressTab(page);
-    const close = pane.getByRole("button", { name: "Close" });
+    const close = pane.getByRole("button", { name: "Close pane" });
     assert.equal(await close.evaluate((element) => document.activeElement === element), true);
-    const dismiss = pane.getByRole("button", { name: "Dismiss message" });
+    const dismiss = pane.getByRole("button", { name: "Dismiss" });
     for (let count = 0; count < 10 && !(await dismiss.evaluate((element) => document.activeElement === element)); count++) {
       await pressTab(page);
     }
