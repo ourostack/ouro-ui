@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useRef, useState } from "react";
 import { AgentChange, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change";
 import { AgentChangeTarget } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
@@ -20,13 +21,16 @@ function Settings() {
   const [change, setChange] = useState<AgentChangeReceipt | null>(changed);
   const [paneOpen, setPaneOpen] = useState(true);
   const [undone, setUndone] = useState(false);
-  const pane = useRef<HTMLDivElement>(null);
+  const pane = useRef<HTMLElement>(null);
   const message = useRef<HTMLInputElement>(null);
-  const dismiss = () => {
+  const close = () => {
     const returnFocus = pane.current?.contains(document.activeElement);
-    setChange(null);
     setPaneOpen(false);
     if (returnFocus) requestAnimationFrame(() => message.current?.focus());
+  };
+  const dismiss = () => {
+    setChange(null);
+    close();
   };
   return (
     <div style={{ display: "grid", gap: 16, maxWidth: 560 }}>
@@ -39,13 +43,15 @@ function Settings() {
       )}
       <TextField ref={message} label="Message" placeholder="Ask your agent" />
       {paneOpen && (
-        <section aria-label="Agent settings" className="grid gap-4 rounded-ouro-xl border border-border bg-background p-4">
-          <Heading level={2}>Agent settings</Heading>
+        <section ref={pane} aria-label="Agent settings" className="grid gap-4 rounded-ouro-xl border border-border bg-background p-4">
+          <div className="flex items-center justify-between gap-3">
+            <Heading level={2}>Agent settings</Heading>
+            {change === null && <Button variant="plain" size="sm" onClick={close}>Close</Button>}
+          </div>
           <AgentChange
-            ref={pane}
             change={change}
             onDismiss={dismiss}
-            onUndo={() => { setEnabled(false); setUndone(true); dismiss(); }}
+            onUndo={() => { setEnabled(false); setUndone(true); setChange(null); }}
           >
             <div style={{ display: "grid", gap: 12 }}>
               <div className="border-b border-border/60 pb-3">
