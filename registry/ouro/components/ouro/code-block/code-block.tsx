@@ -278,7 +278,8 @@ export function CodeBlock(props: CodeBlockProps): JSX.Element {
           className={cn(
             "m-0 min-h-0 min-w-0 overflow-auto p-4 font-mono text-sm leading-6 outline-none",
             "[[data-ouro-message-content]_&]:p-3 [[data-ouro-message-content]_&]:text-[length:inherit] [[data-ouro-message-content]_&]:leading-relaxed [[data-ouro-message-content]_&]:rounded-ouro-lg [[data-ouro-message-content]_&]:border-t-0",
-            "[[data-ouro-message-content]_&]:[--ouro-fade-size:var(--ouro-size-2)] [[data-ouro-message-content]_&]:ouro-fade-both",
+            // gradient-ok: the mask shows code cut off at both edges, including with an older ouro-base.
+            "[[data-ouro-message-content]_&]:[mask-image:linear-gradient(to_right,transparent,#000_var(--ouro-size-2),#000_calc(100%_-_var(--ouro-size-2)),transparent)]",
             bar ? "rounded-b-[calc(var(--radius-ouro-lg)-1px)] border-0 border-t border-solid border-transparent" : "rounded-[calc(var(--radius-ouro-lg)-1px)]",
             wrap ? "whitespace-pre-wrap break-words" : "whitespace-pre",
           )}
