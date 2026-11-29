@@ -223,12 +223,16 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       // A glyph box is taller than its line when the line height is tight; only the line itself counts.
       const style = getComputedStyle(parent);
       let boxes = [...range.getClientRects()].filter(intersects);
+      let boxText: string[] | undefined = boxes.length === 1 ? [text.trim()] : undefined;
       if (clearance && style.whiteSpace === "pre-wrap" && boxes.length > 1) {
         boxes = [];
+        boxText = [];
         for (const match of text.matchAll(/\S+/gu)) {
           range.setStart(node, match.index);
           range.setEnd(node, match.index + match[0].length);
-          boxes.push(...[...range.getClientRects()].filter(intersects));
+          const wordBoxes = [...range.getClientRects()].filter(intersects);
+          boxes.push(...wordBoxes);
+          boxText.push(...wordBoxes.map(() => match[0]));
         }
       }
       if (!boxes.length || !visible(parent)) continue;
@@ -238,27 +242,71 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         parseFloat(style.getPropertyValue("-webkit-text-stroke-width")) === 0) continue;
       const line = parseFloat(style.lineHeight);
       const scale = parent instanceof HTMLElement && parent.offsetHeight > 0 ? parent.getBoundingClientRect().height / parent.offsetHeight : 1;
+      const scaleX = parent instanceof HTMLElement && parent.offsetWidth > 0 ? parent.getBoundingClientRect().width / parent.offsetWidth : 1;
       let ink: { ascent: number; top: number; bottom: number } | undefined;
+      let overhangs: { left: number; right: number }[] | undefined;
       if (canvas && !pictograph && style.writingMode === "horizontal-tb" && style.textTransform === "none" &&
         style.textDecorationLine === "none" && style.textShadow === "none" &&
         parseFloat(style.getPropertyValue("-webkit-text-stroke-width")) === 0) {
         canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
         const ascent = canvas.measureText(text.trim()).fontBoundingBoxAscent;
         canvas.font = `${style.fontStyle} ${style.fontWeight} 100px ${style.fontFamily}`;
+        canvas.direction = style.direction === "rtl" ? "rtl" : "ltr";
         const glyphs = canvas.measureText(text.trim());
         const size = parseFloat(style.fontSize) / 100;
         if ([ascent, glyphs.actualBoundingBoxAscent, glyphs.actualBoundingBoxDescent, size, scale].every(Number.isFinite)) {
           ink = { ascent, top: glyphs.actualBoundingBoxAscent * size, bottom: glyphs.actualBoundingBoxDescent * size };
         }
+        if (!boxText && boxes.every((box, index) => !boxes.slice(0, index).some((other) => Math.abs(other.top - box.top) < 0.5))) {
+          const start = text.search(/\S/);
+          const end = text.trimEnd().length;
+          const offsets = [start];
+          for (const char of text.slice(start, end)) offsets.push(offsets[offsets.length - 1]! + char.length);
+          const tops = new Map<number, number>();
+          const topAt = (index: number) => {
+            if (!tops.has(index)) {
+              range.setStart(node, offsets[index]!);
+              range.setEnd(node, offsets[index + 1]!);
+              const rect = range.getBoundingClientRect();
+              tops.set(index, rect.height > 0 ? rect.top : NaN);
+            }
+            return tops.get(index)!;
+          };
+          const boundary = (top: number) => {
+            let low = 0, high = offsets.length - 1;
+            while (low < high) {
+              const middle = Math.floor((low + high) / 2);
+              const found = topAt(middle);
+              if (!Number.isFinite(found)) return -1;
+              if (found < top) low = middle + 1;
+              else high = middle;
+            }
+            return low;
+          };
+          const fragments = boxes.map((box) => {
+            const first = boundary(box.top - 0.5);
+            const last = boundary(box.top + 0.5);
+            return first < 0 || last < 0 ? "" : text.slice(offsets[first], offsets[last]).trim();
+          });
+          if (fragments.every(Boolean)) boxText = fragments;
+        }
+        if (boxText && Number.isFinite(size) && Number.isFinite(scaleX)) {
+          overhangs = boxText.map((fragment) => {
+            const metrics = canvas.measureText(fragment);
+            const left = style.direction === "rtl" ? metrics.actualBoundingBoxLeft - metrics.width : metrics.actualBoundingBoxLeft;
+            const right = style.direction === "rtl" ? metrics.actualBoundingBoxRight : metrics.actualBoundingBoxRight - metrics.width;
+            return { left: Math.max(0, left * size * scaleX), right: Math.max(0, right * size * scaleX) };
+          });
+        }
       }
       const clip = clipOf(parent);
       const cover = coverOf(parent);
-      for (const box of boxes) {
+      for (const [index, box] of boxes.entries()) {
         if (box.width <= 1 || box.height <= 1) continue;
         const trim = Number.isFinite(line) && box.height > line ? (box.height - line) / 2 : 0;
         const baseline = ink ? box.top + ink.ascent * scale : 0;
         const raw = {
-          left: box.left, right: box.right,
+          left: box.left - (overhangs?.[index]?.left ?? 0), right: box.right + (overhangs?.[index]?.right ?? 0),
           top: ink ? baseline - ink.top * scale : box.top + trim,
           bottom: ink ? baseline + ink.bottom * scale : box.bottom - trim,
         };

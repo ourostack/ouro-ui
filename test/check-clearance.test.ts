@@ -93,15 +93,23 @@ describe("Ouro check clearance", () => {
       <div style="margin-left:20px;width:17px;overflow:hidden">
         <span id="italic-clipped" style="display:block;width:17px;font:italic 60px/1.5 serif">f</span>
       </div>
-      <span id="italic-contained" style="display:block;margin-left:20px;width:40px;padding-inline:12px;font:italic 60px/1.5 serif">f</span>`);
+      <span id="italic-rtl" dir="rtl" style="display:block;margin-left:20px;width:17px;font:italic 60px/1.5 serif">f</span>
+      <span id="italic-contained" style="display:block;margin-left:20px;width:40px;padding-inline:12px;font:italic 60px/1.5 serif">f</span>
+      <div style="position:relative;margin-left:20px;width:160px">
+        <span id="italic-lines" style="display:block;width:17px;white-space:pre-line;font:italic 60px/1.5 serif">f
+i</span>
+        <div id="second-line-neighbor" style="position:absolute;left:22px;top:90px;width:30px;height:90px;background:gray"></div>
+      </div>`);
     const issues = clearance();
     expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/italic-spill/), detail: expect.stringMatching(/outside its box/) }),
       expect.objectContaining({ element: expect.stringMatching(/italic-spill.*italic-neighbor/), detail: expect.stringMatching(/overlaps/) }),
       expect.objectContaining({ element: expect.stringMatching(/italic-wrapped/), detail: expect.stringMatching(/outside its box/) }),
       expect.objectContaining({ element: expect.stringMatching(/italic-clipped/), detail: expect.stringMatching(/clipped/) }),
+      expect.objectContaining({ element: expect.stringMatching(/italic-rtl/), detail: expect.stringMatching(/outside its box/) }),
     ]));
     expect(issues.filter(({ element }) => /italic-contained/.test(element))).toEqual([]);
+    expect(issues.filter(({ element }) => /italic-lines.*second-line-neighbor/.test(element))).toEqual([]);
   });
 
   it("finds separate inline text crossing a sibling surface in the same row", () => {
