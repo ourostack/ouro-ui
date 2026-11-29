@@ -1136,18 +1136,18 @@ describe("AgentChange", () => {
     vi.mocked(Element.prototype.scrollIntoView).mockRestore();
     const pane = (change: AgentChangeReceipt | null) => {
       const content = (
-      <div data-testid="outer" style={{ height: 220, overflowY: "auto", scrollSnapType: "y mandatory" }}>
-        <AgentChange change={change} onDismiss={() => {}}>
-          <div style={{ height: 400, scrollSnapAlign: "start" }} />
-          <div data-testid="inner" style={{ height: 140, overflowY: "auto", scrollSnapAlign: "start", scrollSnapType: innerSnap }}>
-            <AgentChangeTarget name="agent-chat" before={false} after={true}>
-              {(value) => <div data-testid="setting" style={{ height: 50 }}>{String(value)}</div>}
-            </AgentChangeTarget>
+        <div data-testid="outer" style={{ height: 220, overflowY: "auto", scrollSnapType: "y mandatory" }}>
+          <AgentChange change={change} onDismiss={() => {}}>
             <div style={{ height: 400, scrollSnapAlign: "start" }} />
-          </div>
-          <div style={{ height: 600, scrollSnapAlign: "start" }} />
-        </AgentChange>
-      </div>
+            <div data-testid="inner" style={{ height: 140, overflowY: "auto", scrollSnapAlign: "start", scrollSnapType: innerSnap }}>
+              <AgentChangeTarget name="agent-chat" before={false} after={true}>
+                {(value) => <div data-testid="setting" style={{ height: 50 }}>{String(value)}</div>}
+              </AgentChangeTarget>
+              <div style={{ height: 400, scrollSnapAlign: "start" }} />
+            </div>
+            <div style={{ height: 600, scrollSnapAlign: "start" }} />
+          </AgentChange>
+        </div>
       );
       return strict ? <StrictMode>{content}</StrictMode> : content;
     };
@@ -1170,6 +1170,40 @@ describe("AgentChange", () => {
     if (editPadding) outer.style.scrollPaddingBlockStart = "73px";
     await view.rerender(pane(null));
     await expect.poll(() => outer.style.scrollPaddingBlockStart).toBe(editPadding ? "73px" : padding);
+  });
+
+  it.each([
+    { dismissFirst: true, edit: "none" },
+    { dismissFirst: false, edit: "none" },
+    { dismissFirst: true, edit: "before second" },
+    { dismissFirst: true, edit: "after both" },
+  ] as const)("restores shared scroll padding after concurrent receipts, first $dismissFirst and edit $edit", async ({ dismissFirst, edit }) => {
+    const pane = (first: AgentChangeReceipt | null, second: AgentChangeReceipt | null) => (
+      <div data-testid="outer" style={{ height: 220, overflowY: "auto", scrollSnapType: "y mandatory" }}>
+        {[first, second].map((change, index) => (
+          <AgentChange key={index} change={change} onDismiss={() => {}}>
+            <div style={{ height: 140, overflowY: "auto", scrollSnapAlign: "start" }}>
+              <div style={{ height: 400 }} />
+              <AgentChangeTarget name="agent-chat" before={false} after={true}>
+                {(value) => <div style={{ height: 50 }}>{String(value)}</div>}
+              </AgentChangeTarget>
+            </div>
+          </AgentChange>
+        ))}
+      </div>
+    );
+    const view = await render(pane(null, null));
+    const outer = view.host.querySelector<HTMLElement>('[data-testid="outer"]')!;
+    outer.style.scrollPaddingBlockStart = "11px";
+    await view.rerender(pane(receipt, null));
+    expect(outer.style.scrollPaddingBlockStart).not.toBe("11px");
+    if (edit === "before second") outer.style.scrollPaddingBlockStart = "73px";
+    await view.rerender(pane(receipt, { ...receipt, id: "second" }));
+    if (edit === "after both") outer.style.scrollPaddingBlockStart = "73px";
+    await view.rerender(dismissFirst ? pane(null, { ...receipt, id: "second" }) : pane(receipt, null));
+    if (edit === "none") expect(outer.style.scrollPaddingBlockStart).not.toBe("11px");
+    await view.rerender(pane(null, null));
+    await expect.poll(() => outer.style.scrollPaddingBlockStart).toBe(edit === "none" ? "11px" : "73px");
   });
 
   it("preserves a scrollport's padding when an inner overflow container cannot scroll", async () => {
