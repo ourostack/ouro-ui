@@ -109,7 +109,7 @@ describe("Toolbar", () => {
       { type: "group", label: "View", items: [{ label: "Outline" }, { label: "Preview" }] },
     ]} />, 900);
     host.style.setProperty("--spacing", spacing);
-    for (const [before, focused] of [[buttons[0]!, buttons[1]!], [buttons[2]!, buttons[3]!]]) {
+    for (const [before, focused] of [[buttons[0]!, buttons[1]!], [buttons[2]!, buttons[3]!]] as const) {
       await act(async () => focused.focus({ focusVisible: true } as FocusOptions));
       const style = getComputedStyle(focused);
       const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);

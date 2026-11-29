@@ -2,6 +2,7 @@ import { type CSSProperties, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
 import { Heading } from "@/registry/ouro/components/ouro/text/heading";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -118,16 +119,24 @@ describe("Heading", () => {
   });
 
   it.each([1200, 180])("keeps a display heading's letter boxes inside its own box at %ipx", async (width) => {
-    const { host, el } = await render(<Heading level={1} size="display">Good morning, Jo</Heading>);
-    host.style.width = `${width}px`;
-    const range = document.createRange();
-    range.selectNodeContents(el);
-    const box = el.getBoundingClientRect();
-    const lines = [...range.getClientRects()];
-    if (width === 180) expect(lines.length).toBeGreaterThan(1);
-    for (const line of lines) {
-      expect(line.top).toBeGreaterThanOrEqual(box.top - 1);
-      expect(line.bottom).toBeLessThanOrEqual(box.bottom + 1);
+    const viewport = [window.innerWidth, window.innerHeight] as const;
+    try {
+      for (const screenWidth of [414, 1280]) {
+        await page.viewport(screenWidth, 896);
+        const { host, el } = await render(<Heading level={1} size="display">Good morning, Jo</Heading>);
+        host.style.width = `${width}px`;
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const box = el.getBoundingClientRect();
+        const lines = [...range.getClientRects()];
+        if (width === 180) expect(lines.length).toBeGreaterThan(1);
+        for (const line of lines) {
+          expect(line.top).toBeGreaterThanOrEqual(box.top - 1);
+          expect(line.bottom).toBeLessThanOrEqual(box.bottom + 1);
+        }
+      }
+    } finally {
+      await page.viewport(...viewport);
     }
   });
 
