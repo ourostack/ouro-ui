@@ -265,7 +265,7 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
           data-ouro-part="highlight"
           data-highlighted={arrived === activeToken || undefined}
           data-ending-style={fading === activeToken || undefined}
-          className="pointer-events-none absolute inset-0 rounded-ouro-sm bg-transparent opacity-100 outline-2 outline-solid -outline-offset-2 outline-transparent transition-[background-color,opacity] duration-(--ouro-duration-fast) delay-(--ouro-duration-fast) ease-(--ouro-ease-out) data-highlighted:bg-primary/10 data-ending-style:opacity-0 data-ending-style:duration-(--ouro-duration-slow) data-ending-style:delay-(--ouro-duration-press) motion-reduce:duration-(--ouro-duration-fast) motion-reduce:delay-0 motion-reduce:data-ending-style:duration-(--ouro-duration-fast) motion-reduce:data-ending-style:delay-0 forced-colors:outline-dashed forced-colors:outline-[CanvasText]"
+          className="pointer-events-none absolute inset-0 rounded-ouro-sm bg-transparent opacity-100 outline-2 outline-solid -outline-offset-2 outline-transparent transition-[background-color,opacity] duration-(--ouro-duration-fast) delay-(--ouro-duration-fast) ease-(--ouro-ease-out) data-highlighted:bg-primary/15 data-ending-style:opacity-0 data-ending-style:duration-(--ouro-duration-slow) data-ending-style:delay-(--ouro-duration-press) motion-reduce:duration-(--ouro-duration-fast) motion-reduce:delay-0 motion-reduce:data-ending-style:duration-(--ouro-duration-fast) motion-reduce:data-ending-style:delay-0 forced-colors:outline-dashed forced-colors:outline-[CanvasText]"
         />
       )}
       <div className="relative">{children(value)}</div>

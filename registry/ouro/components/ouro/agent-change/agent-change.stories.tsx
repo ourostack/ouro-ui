@@ -65,6 +65,7 @@ function Settings() {
           <AgentChange
             className="[&>.sticky]:px-3"
             change={change}
+            dismissLabel="Dismiss settings"
             onDismiss={(reason) => { if (reason === "dismiss") close(); else setChange(null); }}
             onUndo={() => { setEnabled(false); setChange(null); setUndone(true); }}
           >

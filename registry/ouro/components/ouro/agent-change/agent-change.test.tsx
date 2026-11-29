@@ -1275,6 +1275,11 @@ describe("AgentChange", () => {
     const detail = view.host.querySelector<HTMLElement>(".text-muted-foreground")!;
     const text = detail.parentElement!;
     text.style.flex = "none";
+    const summary = text.firstChild!;
+    const lastSummary = document.createRange();
+    const lastSummaryIndex = summary.textContent!.trimEnd().length - 1;
+    lastSummary.setStart(summary, lastSummaryIndex);
+    lastSummary.setEnd(summary, lastSummaryIndex + 1);
     const dot = document.createRange();
     dot.setStart(detail.firstChild!, 0);
     dot.setEnd(detail.firstChild!, 1);
@@ -1287,14 +1292,23 @@ describe("AgentChange", () => {
     last.setStart(by, by.textContent!.length - 1);
     last.setEnd(by, by.textContent!.length);
     const dangling: number[] = [];
+    const leading: number[] = [];
     let wraps = false;
     for (let width = 120; width <= 380; width += 2) {
       text.style.width = `${width}px`;
       if (Math.abs(dot.getBoundingClientRect().top - first.getBoundingClientRect().top) > 1) dangling.push(width);
+      if (Math.abs(dot.getBoundingClientRect().top - lastSummary.getBoundingClientRect().top) > 1) leading.push(width);
       if (last.getBoundingClientRect().top - first.getBoundingClientRect().top > 1) wraps = true;
     }
     expect(dangling).toEqual([]);
+    expect(leading).toEqual([]);
     expect(wraps).toBe(true);
+  });
+
+  it("paints the receipt on the surface its surrounding scroller declares", async () => {
+    const view = await render(<Pane change={receipt} />);
+    view.host.style.setProperty("--ouro-scroller-surface", "rgb(16, 23, 31)");
+    expect(getComputedStyle(view.host.querySelector<HTMLElement>(".sticky")!).backgroundColor).toBe("rgb(16, 23, 31)");
   });
 
   it("changes only the named targets, and keeps each before value until that target is visible", async () => {

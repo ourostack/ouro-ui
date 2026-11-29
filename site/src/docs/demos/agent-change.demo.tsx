@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type JSX } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type JSX } from "react";
 import { AgentChange, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change";
 import { AgentChangeTarget } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
@@ -13,6 +13,7 @@ const settingLayout = "grid-cols-[minmax(0,1fr)_auto] [&>[data-slot=switch]]:col
 export default function AgentChangeDemo(): JSX.Element {
   const [enabled, setEnabled] = useState(false);
   const [change, setChange] = useState<{ before: boolean; receipt: AgentChangeReceipt } | null>(null);
+  const [lastChange, setLastChange] = useState<{ before: boolean; receipt: AgentChangeReceipt } | null>(null);
   const [paneOpen, setPaneOpen] = useState(false);
   const [agentOpened, setAgentOpened] = useState(false);
   const [message, setMessage] = useState("Turn task alerts on");
@@ -26,6 +27,34 @@ export default function AgentChangeDemo(): JSX.Element {
   const composer = useRef<HTMLTextAreaElement>(null);
   const setting = useRef<HTMLDivElement>(null);
   const showFrame = useRef(0);
+
+  useLayoutEffect(() => {
+    if (change === null) return;
+    const target = setting.current!;
+    const viewport = target.closest<HTMLElement>("[data-scroll-viewport]")!;
+    const scroller = viewport.parentElement!;
+    const previous = target.previousElementSibling as HTMLElement | null;
+    const original = scroller.style.maxHeight;
+    const fitRows = () => {
+      scroller.style.maxHeight = original;
+      const available = scroller.clientHeight;
+      const targetHeight = target.getBoundingClientRect().height;
+      const previousHeight = previous?.getBoundingClientRect().height ?? 0;
+      const gap = Number.parseFloat(getComputedStyle(target.parentElement!).rowGap);
+      const withPrevious = targetHeight + previousHeight + gap + 16;
+      scroller.style.maxHeight = `${Math.min(available, withPrevious <= available ? withPrevious : targetHeight + 16)}px`;
+    };
+    fitRows();
+    const observer = new ResizeObserver(fitRows);
+    observer.observe(target);
+    if (previous !== null) observer.observe(previous);
+    window.addEventListener("resize", fitRows);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", fitRows);
+      scroller.style.maxHeight = original;
+    };
+  }, [change]);
 
   // Removing the receipt can clamp a snap between rows; fit the target with its preceding rows.
   const keepRowsWhole = useCallback(() => {
@@ -87,7 +116,7 @@ export default function AgentChangeDemo(): JSX.Element {
     if (!paneOpen) setAgentOpened(true);
     setPaneOpen(true);
     setEnabled(next);
-    setChange({
+    const nextChange = {
       before: enabled,
       receipt: {
         id: String(++serial.current),
@@ -95,7 +124,16 @@ export default function AgentChangeDemo(): JSX.Element {
         by: "Your agent",
         targets: ["task-alerts"],
       },
-    });
+    };
+    setChange(nextChange);
+    setLastChange(nextChange);
+  };
+
+  const review = () => {
+    if (lastChange === null) return;
+    if (!paneOpen) setAgentOpened(true);
+    setPaneOpen(true);
+    setChange({ ...lastChange, receipt: { ...lastChange.receipt, id: String(++serial.current) } });
   };
 
   const close = () => {
@@ -119,19 +157,19 @@ export default function AgentChangeDemo(): JSX.Element {
         placeholder="Write a request"
         value={message}
         aria-invalid={error !== null || undefined}
-        description={error ? <span role="status">{error}</span> : reply ? <><span role="status">{reply}</span>{!paneOpen && " Ask to show task alerts."}</> : sent === null ? "Ask to turn task alerts on or off, or show them." : undefined}
+        description={error ? <span role="status">{error}</span> : reply ? <><span role="status">{reply}</span>{lastChange !== null && <Button variant="plain" size="inline" className="ms-2" onClick={review}>Review change</Button>}</> : sent === null ? "Ask to turn task alerts on or off, or show them." : undefined}
         onValueChange={(text) => { setMessage(text); setError(null); }}
         onSend={send}
       />
       {paneOpen && (
-        <section ref={pane} aria-label="Agent settings" className="grid w-full max-w-md gap-4 overflow-hidden rounded-ouro-xl border border-border bg-muted px-4 pt-4 [--ouro-scroller-surface:var(--background)]">
+        <section ref={pane} aria-label="Agent settings" className="grid w-full max-w-md gap-4 overflow-hidden rounded-ouro-xl border border-border bg-muted px-4 pt-4 [--ouro-scroller-surface:var(--muted)]">
           <div className="flex items-center justify-between gap-3">
             <Heading level={2} size="md">Agent settings</Heading>
             {(!agentOpened || change === null) && <Button variant="plain" size="sm" onClick={close}>Close</Button>}
           </div>
-          <div>
-            <ScrollArea label="Settings options" className="min-h-32 max-h-[min(16rem,calc(100dvh-23rem))] [&_[data-scroll-viewport]]:snap-y [&_[data-scroll-viewport]]:snap-mandatory [&_[data-scroll-viewport]]:scroll-pt-0 [&_[data-ouro-part=highlight]]:snap-start!">
-              <div className={`grid gap-2 ${change ? "pb-[min(16rem,calc(100dvh-23rem))]" : "pb-24"}`}>
+          <div className="border-y border-border">
+            <ScrollArea label="Settings options" className="min-h-32 max-h-[min(16rem,calc(100dvh-23rem))] [&_[data-scroll-viewport]]:snap-y [&_[data-scroll-viewport]]:snap-mandatory [&_[data-scroll-viewport]]:scroll-pt-0 [&_[data-ouro-part=highlight]]:snap-end!">
+              <div className={`grid gap-2 ${change ? "pb-4" : "pb-24"}`}>
                 <div className="snap-start px-3 py-2">
                   <Switch className={settingLayout} label="Activity" description="Show recent activity." defaultChecked />
                 </div>
@@ -145,6 +183,7 @@ export default function AgentChangeDemo(): JSX.Element {
                   ref={setting}
                   className="snap-start gap-0 [&>.sticky]:px-3"
                   change={change?.receipt ?? null}
+                  dismissLabel={agentOpened ? "Dismiss settings" : "Dismiss change"}
                   onDismiss={(reason) => {
                     if (reason === "dismiss" && agentOpened) close();
                     else {
@@ -160,12 +199,13 @@ export default function AgentChangeDemo(): JSX.Element {
                       setUndone(true);
                     }
                     setChange(null);
+                    setLastChange(null);
                     setAgentOpened(false);
                     settleRows();
                   }}
                 >
-                  <AgentChangeTarget name="task-alerts" before={change?.before ?? enabled} after={enabled} className="scroll-mb-3 px-3 pt-1 pb-3">
-                    {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify when tasks finish." checked={value} onCheckedChange={(next) => { setEnabled(next); setUndone(false); setReply(null); }} />}
+                  <AgentChangeTarget name="task-alerts" before={change?.before ?? enabled} after={enabled} className="scroll-mb-3 px-3 pt-2 pb-3">
+                    {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify when tasks finish." checked={value} onCheckedChange={(next) => { setEnabled(next); setLastChange(null); setUndone(false); setReply(null); }} />}
                   </AgentChangeTarget>
                 </AgentChange>
               </div>

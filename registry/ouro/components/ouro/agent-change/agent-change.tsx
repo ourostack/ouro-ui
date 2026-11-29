@@ -32,7 +32,7 @@ export interface AgentChangeOwnProps {
   children: ReactNode;
   /** Calls the app's undo action; omitted when the change cannot be undone. */
   onUndo?: (() => void) | undefined;
-  /** The Dismiss button's text, for other languages. @default "Dismiss" */
+  /** The Dismiss button's text, for its scope or other languages. @default "Dismiss" */
   dismissLabel?: string | undefined;
   /** The Undo button's text, for other languages. @default "Undo" */
   undoLabel?: string | undefined;
@@ -168,12 +168,12 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
         if (event.target.matches(":focus-visible")) keepReceiptTargetVisible(event.currentTarget, event.target, queue, token, currentToken, focusVisit);
       }}
       onBlurCapture={() => { focusVisit.current += 1; }}
-      className="sticky top-0 z-10 flex min-h-ouro-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-background text-sm text-foreground"
+      className="sticky top-0 z-10 flex min-h-ouro-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-[var(--ouro-scroller-surface,var(--background))] text-sm text-foreground"
     >
       <span className="min-w-0 [overflow-wrap:anywhere]">
-        {text} <span className="text-muted-foreground">·{"\u00a0"}{change.by}</span>
+        {text}{"\u00a0"}<span className="text-muted-foreground">·{"\u00a0"}{change.by}</span>
       </span>
-      <span className="flex flex-wrap items-center gap-x-3">
+      <span className="flex max-w-full flex-wrap items-center gap-x-3 [flex-basis:max-content]">
         {onUndo && <Button variant="plain" size="inline" data-ouro-control="agent-change" data-ouro-part="undo" onClick={onUndo}>{undoLabel}</Button>}
         <Button variant="plain" size="inline" data-ouro-control="agent-change" data-ouro-part="dismiss" onClick={() => onDismiss("dismiss")}>{dismissLabel}</Button>
       </span>
