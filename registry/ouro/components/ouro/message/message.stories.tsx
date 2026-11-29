@@ -292,12 +292,14 @@ export const ChatTimes: Story = {
     // A pointer of its own: the real mouse (pointer 1) stays free, uncaptured, for the tests that hover and press after.
     const pointer = { bubbles: true, pointerId: 77, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1, clientY: box.top + 4 };
     const x = box.left + box.width / 2;
+    // Toward the list's start: left, or right in a right-to-left page.
+    const toward = getComputedStyle(scroller).direction === "rtl" ? 1 : -1;
     // The slide's code may still be loading: press and drag again each frame until the times show, and keep the last drag held.
-    while (!shown()) {
+    for (let tries = 0; !shown() && tries < 300; tries++) {
       scroller.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, clientX: x }));
-      for (const step of [6, 12]) scroller.dispatchEvent(new PointerEvent("pointermove", { ...pointer, clientX: x - step }));
+      for (const step of [6, 12]) scroller.dispatchEvent(new PointerEvent("pointermove", { ...pointer, clientX: x + toward * step }));
       await frame();
-      if (!shown()) scroller.dispatchEvent(new PointerEvent("pointerup", { ...pointer, buttons: 0, clientX: x - 12 }));
+      if (!shown()) scroller.dispatchEvent(new PointerEvent("pointerup", { ...pointer, buttons: 0, clientX: x + toward * 12 }));
     }
   },
 };
