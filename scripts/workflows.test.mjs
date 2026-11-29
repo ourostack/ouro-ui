@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { Buffer } from "node:buffer";
 import { createServer } from "node:net";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL, URL } from "node:url";
@@ -178,7 +178,6 @@ test("a checkout that stalls three times is followed by the commit's tarball, in
     "install-current",
     "install-github",
     "install-prep",
-    "install-shard",
     "latency-shard",
     "lighthouse",
     "mutation-plan",
@@ -208,6 +207,48 @@ test("a checkout that stalls three times is followed by the commit's tarball, in
     assert.match(steps[index + 1] ?? "", /^ {6}- (?:&checkout-tarball|\*checkout-tarball)$/m, `${job}: the tarball follows its last try`);
   }
   assert.equal(ci.match(/^ {6}- (?:&checkout-tarball|\*checkout-tarball)$/gm).length, checkoutJobs.length - withoutTarball.length);
+});
+
+test("install shards run the prepared app's tests without reading the commit by SHA", () => {
+  const work = realpathSync(scratchDir("ouro-install-shard-checkout-"));
+  const scripts = join(work, "scripts");
+  const app = join(work, "app");
+  const bin = join(work, "bin");
+  const calls = join(work, "calls");
+  mkdirSync(scripts);
+  mkdirSync(join(app, "src/components/ouro"), { recursive: true });
+  mkdirSync(join(app, "e2e/ouro"), { recursive: true });
+  mkdirSync(join(work, "registry/ouro/components/ouro/message"), { recursive: true });
+  mkdirSync(join(work, "registry/ouro/e2e/ouro"), { recursive: true });
+  mkdirSync(join(work, ".github"));
+  mkdirSync(bin);
+  for (const file of ["install-test.sh", "shard.mjs", "quarantined-files.mjs", "script-tests.mjs", "tree.mjs", "test-impact.mjs", "ci-paths.mjs", "ts71.mts"]) {
+    copyFileSync(join(root, "scripts", file), join(scripts, file));
+  }
+  symlinkSync(join(root, "node_modules"), join(work, "node_modules"), "dir");
+  writeFileSync(join(work, ".gitignore"), "");
+  writeFileSync(join(work, ".github/quarantine.json"), "[]");
+  writeFileSync(join(work, "registry.json"), JSON.stringify({ items: [{ type: "registry:ui", name: "message" }] }));
+  writeFileSync(join(work, "registry/ouro/components/ouro/message/component.json"), JSON.stringify({ components: ["message"] }));
+  writeFileSync(join(work, "registry/ouro/e2e/ouro/message.spec.ts"), "");
+  writeFileSync(join(app, "src/components/ouro/message.test.tsx"), "");
+  writeFileSync(join(app, "e2e/ouro/message.spec.ts"), "");
+  writeFileSync(join(bin, "git"), '#!/usr/bin/env bash\nprintf "git %s\\n" "$*" >> "$CALLS"\nexit 1\n', { mode: 0o755 });
+  writeFileSync(join(bin, "npx"), '#!/usr/bin/env bash\nprintf "npx %s\\n" "$*" >> "$CALLS"\n', { mode: 0o755 });
+  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, CALLS: calls, TMPDIR: work, CI: "", OURO_REUSE_APP: "1", OURO_SHARD: "1/1", OURO_SYSTEM_PACKAGES: "image" };
+  for (const key of ["OURO_BASE_ONLY", "OURO_CHECK_ONLY", "OURO_COMPONENTS", "OURO_DELTA", "OURO_PREPARE_ONLY", "OURO_QUARANTINE_FILE"]) delete env[key];
+  for (const variant of ["shadcn", "ouro"]) {
+    for (const reduced of [false, true]) {
+      writeFileSync(calls, "");
+      const options = reduced ? { ...env, OURO_COMPONENTS: "message" } : env;
+      const result = spawnSync("bash", [join(scripts, "install-test.sh"), variant, app, "absent-commit"], { env: options, encoding: "utf8" });
+      assert.equal(result.status, 0, `${variant}, reduced=${reduced}: ${result.stdout}\n${result.stderr}`);
+      const ran = readFileSync(calls, "utf8");
+      assert.doesNotMatch(ran, /^git /m);
+      assert.match(ran, reduced ? /^npx vitest run .*components\/ouro\/message\//m : /^npx vitest run .*src\/components\/ouro\/message\.test\.tsx/m);
+      assert.match(ran, /^npx playwright test .*e2e\/ouro\/message\.spec\.ts/m);
+    }
+  }
 });
 
 /**
