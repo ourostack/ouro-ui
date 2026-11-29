@@ -1,6 +1,5 @@
 import { claim } from "@/registry/ouro/lib/ouro/claims";
 import { docsItems } from "./docs/items";
-import pageIndex from "./docs/page-index.json";
 import pages from "./docs/pages.json";
 import { VOYAGE_HERO } from "./copy";
 import { latestRelease } from "./latest-release";
@@ -24,7 +23,7 @@ export interface Route {
  * (`/docs/guides/claims/` for `/docs/claims/`). The aliases are the names agents tried in the model reviews.
  */
 export const guessedAddresses: Array<{ from: string; to: string; note?: string }> = [
-  ...[...docsItems.map(({ name, title }) => ({ name, title })), ...pageIndex.filter((page) => page.kind === "export")]
+  ...[...docsItems.map(({ name, title }) => ({ name, title })), ...pages.filter((page) => page.kind === "export")]
     .filter(({ name, title }) => /^[A-Za-z][A-Za-z0-9]*$/.test(title) && title.toLowerCase() !== name.toLowerCase())
     .map(({ name, title }) => ({ from: `/docs/${title}/`, to: `/docs/${name}/` })),
   // A page from a folder of docs/ (docs/guides/claims.md) also answers at its folder's path, the address its file's path suggests.
@@ -145,7 +144,7 @@ export const routes: Route[] = [
     title: `${item.title} · Ouro HX for web`,
     description: `${item.title}: install it with npx shadcn@latest add ourostack/ouro-ui/${item.name}#${latestRelease}.`,
   })),
-  ...pageIndex.map((page) => ({
+  ...pages.map((page) => ({
     path: `/docs/${page.name}/`,
     // An export is a web component's own page; a guide or a platform page is about the whole kit (AGENTS.md, Names).
     title: `${page.title} · ${page.kind === "export" ? "Ouro HX for web" : "Ouro UI"}`,

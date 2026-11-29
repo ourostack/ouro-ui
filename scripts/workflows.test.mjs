@@ -3760,7 +3760,7 @@ test("Core pin points main's Platforms pages at core's newest release through it
   assert.match(corePin, /^on:\n {2}schedule:\n {4}- cron: "[^"]+"\n {2}push:\n {4}branches: \[main\]\n {4}paths:\n(?: {6}- \S+\n)+ {2}workflow_dispatch:$/m);
   assert.match(corePin, /^concurrency:\n {2}group: core-pin\n {2}cancel-in-progress: false$/m);
   const pin = corePin.split("\n  pin:\n")[1];
-  assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write" });
+  assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write", issues: "write" });
   assert.match(pin, /\n {6}BRANCH: docs\/point-at-core\n/);
   assert.deepEqual(
     stepScript(pin, "Point the Platforms pages at core's newest release").split("\n").filter((line) => /^(node|pnpm) /.test(line.trim())).map((line) => line.trim()),
@@ -3779,7 +3779,7 @@ test("Kit pin runs one job per sibling kit, each on its own branch and concurren
   const pin = kitPin.split("\n  pin:\n")[1];
   assert.match(pin, /^ {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}include:\n {10}- kit: apple\n {12}name: Apple\n {10}- kit: windows\n {12}name: Windows\n {10}- kit: android\n {12}name: Android\n/m);
   assert.deepEqual([...kitPin.matchAll(/^ {10}- kit: (\w+)$/gm)].map((match) => match[1]), Object.keys(KITS), "the matrix names the kits the script knows");
-  assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write" });
+  assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write", issues: "write" });
   assert.match(pin, /\n {4}concurrency:\n {6}group: kit-pin-\$\{\{ matrix\.kit \}\}\n {6}cancel-in-progress: false\n/);
   assert.match(pin, /\n {6}BRANCH: docs\/point-at-\$\{\{ matrix\.kit \}\}\n/);
   assert.match(pin, /\n {6}KIT: \$\{\{ matrix\.kit \}\}\n/);
@@ -3834,15 +3834,16 @@ test("Docs pin's pull request body asks no one for anything, since the workflow 
   assert.equal(result.output.number, "7");
 });
 
-test("Docs pin enqueues its pull request with a person's token, and without one leaves it out of the queue and says so in one issue", () => {
-  const pin = workflow("docs-pin.yml").split("\n  pin:\n")[1];
+test("Docs pin, Core pin and Kit pin enqueue its pull request with a person's token, and without one leaves it out of the queue and says so in one issue", () => {
+for (const [file, who] of [["docs-pin.yml", "Docs pin"], ["core-pin.yml", "Core pin"], ["kit-pin.yml", "Kit pin"]]) {
+  const pin = workflow(file).split("\n  pin:\n")[1];
   const script = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(script, /export GH_TOKEN="\$ARM_TOKEN"/);
   assert.match(pin, /ARM_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}/);
   const run = (armToken, openIssue) => {
     const dir = scratchDir("ouro-docs-pin-arm-");
     const gh = `gh() {\n  printf 'gh[%s] %s\\n' "$GH_TOKEN" "$*" >> "$LOG"\n  case "$*" in\n    "pr list"*) echo 7 ;;\n    "issue list"*) echo ${openIssue} ;;\n    "pr merge"*) return 0 ;;\n  esac\n}`;
-    const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), GH_TOKEN: "app", ISSUE_TOKEN: "actions", ARM_TOKEN: armToken });
+    const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", NAME: "Apple", KIT: "apple", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), GH_TOKEN: "app", ISSUE_TOKEN: "actions", ARM_TOKEN: armToken });
     return { ...result, calls: readFileSync(join(dir, "gh.log"), "utf8") };
   };
   const armed = run("person", "");
@@ -3852,11 +3853,12 @@ test("Docs pin enqueues its pull request with a person's token, and without one 
   const closed = run("", "");
   assert.equal(closed.status, 0, closed.stdout);
   assert.doesNotMatch(closed.calls, /pr merge/);
-  assert.match(closed.calls, /^gh\[actions\] issue create --title Docs pin needs a person to enqueue it/m);
+  assert.match(closed.calls, new RegExp(`^gh\\[actions\\] issue create --title ${who} needs a person to enqueue it`, "m"));
   assert.equal(closed.output.number, "7");
   const again = run("", "12");
   assert.match(again.calls, /^gh\[actions\] issue edit 12 /m);
   assert.doesNotMatch(again.calls, /issue create|pr merge/);
+}
 });
 
 test("Core pin re-renders the parity matrix on each push to main that changes its data, so Apple release holds only the pins on main and the whole page on a pull request", () => {

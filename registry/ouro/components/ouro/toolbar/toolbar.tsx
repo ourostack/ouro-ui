@@ -1,7 +1,7 @@
 "use client";
 
 import { flushSync } from "react-dom";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent, type MouseEvent, type Ref, type RefObject, type SVGProps } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref, type RefObject, type SVGProps } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
 import { Menu, type MenuEntry } from "@/registry/ouro/components/ouro/menu/menu";
@@ -112,6 +112,13 @@ export interface ToolbarProps {
    * usual. The keyboard still reaches the toolbar with Tab.
    */
   keepFocus?: boolean | undefined;
+  /**
+   * A control at the bar's end that stays in the bar when the items move into More, such as a call's Leave button:
+   * `end={<Button tone="destructive">Leave</Button>}`. It is drawn inside the same glass, keeps
+   * its own Tab stop (the arrow keys move between the items, not onto it), and the items and
+   * More share the room it leaves. The slot is a wrapper with `data-slot="toolbar-end"`.
+   */
+  end?: ReactNode | undefined;
   /** The name of the button that opens the controls that do not fit, and its tooltip. @default "More" */
   moreLabel?: string | undefined;
   /**
@@ -335,7 +342,7 @@ function keysOf(entry: ToolbarButtonEntry | ToolbarToggleEntry): readonly string
  * @claim "Toolbar is a container with nothing of its own" registry/ouro/components/ouro/toolbar/toolbar.test.tsx verify:testExists(registry/ouro/components/ouro/toolbar/toolbar.test.tsx::Toolbar > exports no agent side of its own)
  */
 export function Toolbar(props: ToolbarProps): JSX.Element {
-  const { label, items, size: sizeProp = "md", keepFocus, moreLabel = "More", disabled, floating, autoHide, autoHideArea, hidden: hiddenProp, onHiddenChange, className, ref } = props;
+  const { label, items, size: sizeProp = "md", keepFocus, moreLabel = "More", disabled, floating, end, autoHide, autoHideArea, hidden: hiddenProp, onHiddenChange, className, ref } = props;
   const size = Object.hasOwn(toolbarSizes, sizeProp) ? (sizeProp as ToolbarSize) : "md";
   const delay = Number.isFinite(autoHide) && (autoHide as number) > 0 ? (autoHide as number) : undefined;
   useToolbarChecks(props, sizeProp, size, delay);
@@ -387,6 +394,11 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
       })}
       {withMore && (disabled ? more : <Menu items={overflow.map((entry) => asMenuEntry(entry, toggles))} align="end" trigger={more} onOpenChange={setMenuOpen} />)}
       </TooltipsHidden>
+      {end !== undefined && end !== null && (
+        <div data-ouro-toolbar-end="" data-slot="toolbar-end" className="flex shrink-0 items-center">
+          {end}
+        </div>
+      )}
     </div>
   );
 }
@@ -486,6 +498,15 @@ function useToggles(): Toggles {
   };
 }
 
+/** The width in the root for entries and More: what is left after the padding and the trailing slot. */
+function roomFor(root: HTMLElement): number {
+  const style = getComputedStyle(root);
+  const end = root.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-end]");
+  // The trailing slot keeps its width and the gap before it; the entries and More share what is left.
+  const taken = end ? end.getBoundingClientRect().width + parseFloat(style.columnGap) : 0;
+  return root.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd) - taken;
+}
+
 /**
  * How many entries fit in the root now. When the focused control is about to move into the
  * menu, it sets `refocus`, so focus follows it to More once the row has updated.
@@ -494,8 +515,7 @@ function countFits(root: HTMLElement, widths: readonly number[], moreWidth: numb
   const style = getComputedStyle(root);
   // The root's own classes set its gap, so the computed value is always a length.
   const gap = parseFloat(style.columnGap);
-  const width = root.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
-  const fits = fitCount(widths, moreWidth, gap, width);
+  const fits = fitCount(widths, moreWidth, gap, roomFor(root));
   const entry = root.querySelector(":scope > [data-ouro-toolbar-entry]:focus-within");
   if (entry && Number(entry.getAttribute("data-ouro-toolbar-entry")) >= fits) refocus.current = true;
   return fits;
@@ -508,8 +528,7 @@ function countFits(root: HTMLElement, widths: readonly number[], moreWidth: numb
  */
 function rowFits(root: HTMLElement, widths: readonly number[]): boolean {
   const style = getComputedStyle(root);
-  const width = root.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
-  return fitCount(widths, 0, parseFloat(style.columnGap), width) === widths.length;
+  return fitCount(widths, 0, parseFloat(style.columnGap), roomFor(root)) === widths.length;
 }
 
 /**

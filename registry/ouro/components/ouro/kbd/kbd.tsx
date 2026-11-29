@@ -103,11 +103,11 @@ function asText(text: string): string {
 }
 
 /** One key: its visible label, and a screen-reader name when the label is a symbol. */
-function label(key: string, platform: Platform): { text: string; name: string | undefined } {
+function label(key: string, platform: Platform): { text: string; name?: string | undefined } {
   const id = keyId(key);
   // Only Windows has a Win key; on Linux and ChromeOS the app's command key is Ctrl.
-  if (id === "cmd" && platform !== "apple") return { text: platform === "windows" ? "Win" : "Ctrl", name: undefined };
-  if (!Object.hasOwn(named, id)) return { text: asText(key.length === 1 ? key.toUpperCase() : key), name: undefined };
+  if (id === "cmd" && platform !== "apple") return { text: platform === "windows" ? "Win" : "Ctrl" };
+  if (!Object.hasOwn(named, id)) return { text: asText(key.length === 1 ? key.toUpperCase() : key) };
   const [glyph, glyphName, text, textName] = named[id]!;
   return platform === "apple" ? { text: asText(glyph), name: glyphName || undefined } : { text, name: textName };
 }
