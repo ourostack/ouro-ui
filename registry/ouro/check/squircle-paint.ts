@@ -1072,7 +1072,13 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             } else {
               const restored = await captureFrame();
               if (restored !== actual) {
-                changed = (await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, restored)) !== null;
+                let restoredDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, restored);
+                if (restoredDifference && !solo) {
+                  solo = await captureSolo();
+                  differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects);
+                  restoredDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, restored);
+                }
+                changed = !differs && restoredDifference !== null;
               }
             }
             if (differs) { found = differs; break; }
