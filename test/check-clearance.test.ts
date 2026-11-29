@@ -506,6 +506,13 @@ describe("Ouro check clearance", () => {
 
   it("keeps the edges of table cells and description pairs joined without hiding separate surfaces inside them", () => {
     render(`
+      <table style="border-collapse:collapse">
+        <tr><td id="grid-a" style="border:1px solid gray">A</td><td id="grid-b" style="border:1px solid gray">B</td></tr>
+        <tr><td id="grid-c" style="border:1px solid gray">C</td><td id="grid-d" style="border:1px solid gray">D</td></tr>
+      </table>
+      <table style="border-collapse:separate;border-spacing:1px">
+        <tr><td id="separate-a" style="border:1px solid gray">A</td><td id="separate-b" style="border:1px solid gray">B</td></tr>
+      </table>
       <table style="border-collapse:collapse;width:200px">
         <tr><th id="cell-one" style="border-bottom:1px solid gray">One</th><th id="cell-two" style="border-bottom:1px solid gray">Two</th></tr>
         <tr><td colspan="2"><div style="display:flex;gap:1px">
@@ -521,8 +528,9 @@ describe("Ouro check clearance", () => {
         <div id="short-line-two" style="width:40px;height:1px;background:gray"></div>
       </div>`);
     const issues = findLayoutIssues({ clearance: true }).filter(({ rule }) => rule === "clearance");
-    expect(issues.filter(({ element }) => /cell-one.*cell-two|term.*details/.test(element))).toEqual([]);
+    expect(issues.filter(({ element }) => /cell-one.*cell-two|grid-[abcd].*grid-[abcd]|term.*details/.test(element))).toEqual([]);
     expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/separate-a.*separate-b/) }),
       expect.objectContaining({ element: expect.stringMatching(/cell-content-one.*cell-content-two/) }),
       expect.objectContaining({ element: expect.stringMatching(/short-line-one.*short-line-two/) }),
     ]));
