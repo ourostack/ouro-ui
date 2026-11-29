@@ -389,6 +389,7 @@ const eventClass =
  * @claim "a gap from the column's own line" registry/ouro/components/ouro/time-grid/time-grid-styles.ts verify:fileLine(registry/ouro/components/ouro/time-grid/time-grid-styles.ts, /start-2 end-2/)
  * @claim "doubled-line rule's line-gap threshold" registry/ouro/check/design-check.ts verify:fileLine(registry/ouro/check/design-check.ts, /lineGapPx = 6/)
  */
+// A piece at midnight can be shorter than its padding and borders; fit them without clipping its focus ring or hit area.
 const timedClass = "absolute inset-y-0 start-2 end-2 z-10 scroll-mt-(--ouro-time-grid-head) @container/event py-[min(0.125rem,max(0px,calc((var(--ouro-time-grid-piece-height)_-_2px)/2)))] forced-colors:border-y-[length:min(1px,max(0px,calc(var(--ouro-time-grid-piece-height)_-_2px)))] [padding-inline-end:calc(0.375rem+var(--ouro-time-grid-cover,0px))]";
 
 const timedBorderClass = "border-y-[length:min(1px,max(0px,calc(var(--ouro-time-grid-piece-height)_-_2px)))]";

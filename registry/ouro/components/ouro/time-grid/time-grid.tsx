@@ -1147,6 +1147,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       const width = `min(max(${(placed.span * share) / 100} * ${wholeQ}, ${overlapMinWidth}), ${wholeQ} - ${unit} * ${placed.column})`;
       // Padding and borders must still fit the button, or it would spill out of its place.
       const cover = coveredBy ? `max(0px, min(${width} - ${unit} * ${coveredBy.column - placed.column} - 0.875rem, ${width} - 2rem))` : undefined;
+      const height = eventHeight(placed.bottom - placed.top);
       return (
         <li
           key={placed.key}
@@ -1155,8 +1156,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           data-ouro-allow-why={`An event sits where its time puts it, so events that start and end together touch. ${ownLines}`}
           style={{
             top: minutesTall(placed.top),
-            height: eventHeight(placed.bottom - placed.top),
-            ...{ "--ouro-time-grid-piece-height": eventHeight(placed.bottom - placed.top) },
+            height,
+            ...{ "--ouro-time-grid-piece-height": height },
             ...(cover ? { "--ouro-time-grid-cover": cover } : {}),
             insetInlineStart: cleared ? `calc(var(--ouro-time-grid-lane) + ${free} * ${placed.column / placed.columns})` : startAt,
             width: cleared ? `calc(${free} * ${placed.span / placed.columns})` : widthAt,
@@ -1178,6 +1179,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const key = stack[0]!.key;
     const top = Math.min(...stack.map((placed) => placed.top));
     const bottom = Math.max(...stack.map((placed) => placed.bottom));
+    const height = eventHeight(bottom - top);
     const element = () => rootRef.current!.querySelector<HTMLElement>(`[data-ouro-event-key="${CSS.escape(key)}"]`)!;
     return (
       <li
@@ -1185,7 +1187,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         className="pointer-events-auto absolute end-0 start-0"
         data-ouro-allow="lone-word"
         data-ouro-allow-why={ownLines}
-        style={{ top: minutesTall(top), height: eventHeight(bottom - top), ...{ "--ouro-time-grid-piece-height": eventHeight(bottom - top) }, ...(clearOfLane ? { insetInlineStart: "var(--ouro-time-grid-lane)" } : {}) }}
+        style={{ top: minutesTall(top), height, ...{ "--ouro-time-grid-piece-height": height }, ...(clearOfLane ? { insetInlineStart: "var(--ouro-time-grid-lane)" } : {}) }}
       >
         <Menu
           side="right"
@@ -1231,6 +1233,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
     const key = folded[0]!.key;
     const top = Math.min(...folded.map((placed) => placed.top));
     const bottom = Math.max(...folded.map((placed) => placed.bottom));
+    const height = eventHeight(bottom - top);
     const element = () => rootRef.current!.querySelector<HTMLElement>(`[data-ouro-event-key="${CSS.escape(key)}"]`)!;
     return (
       <li
@@ -1239,8 +1242,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         className="pointer-events-auto absolute"
         style={{
           top: minutesTall(top),
-          height: eventHeight(bottom - top),
-          ...{ "--ouro-time-grid-piece-height": eventHeight(bottom - top) },
+          height,
+          ...{ "--ouro-time-grid-piece-height": height },
           insetInlineEnd: "calc(var(--spacing, 0.25rem) * 0.5)",
           width: `max(0px, calc(${chipWidth} - var(--spacing, 0.25rem) * 0.5))`,
         }}
