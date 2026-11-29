@@ -454,21 +454,73 @@ async function bindCapture(tab: Page) {
 }
 
 test("squircle-paint finds a square fill just inside a small transparent surface's border", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    try {
+      for (const density of [1, 2]) {
+        const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: density });
+        await bindCapture(tab);
+        await tab.setContent(`<style>
+          body { margin: 0; background: #f8f8fc; }
+          #surface { position: absolute; left: 40px; top: 40px; width: 178px; height: 120px; box-sizing: border-box;
+            padding: 0; border: 1px solid transparent; background: transparent; border-radius: 18px; corner-shape: squircle;
+            --sq-tl: 18px; --sq-tr: 18px; --sq-br: 18px; --sq-bl: 18px; }
+          #fill { position: absolute; inset: 0; background: #c43; }
+        </style><button id="surface"><span id="fill"></span></button>`);
+        for (const color of ["#c43", "#f5f5f9"]) {
+          await tab.locator("#fill").evaluate((fill, value) => { fill.style.background = value; }, color);
+          assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /#surface/, `${engine.name()} ${density}x: ${color} square fill`);
+          await tab.locator("#surface").evaluate((surface, path) => {
+            if (CSS.supports("corner-shape", "squircle")) surface.style.overflow = "hidden";
+            else surface.style.clipPath = `path("${path}")`;
+          }, contour(178, 120, 18));
+          assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()} ${density}x: ${color} clipped fill`);
+          await tab.locator("#surface").evaluate((surface) => { surface.style.overflow = "visible"; surface.style.clipPath = "none"; });
+        }
+        await tab.locator("#fill").evaluate((fill) => fill.remove());
+        assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${engine.name()} ${density}x: empty surface`);
+        await tab.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("squircle-paint detects a square sibling over a clipped small surface", async () => {
   const browser = await chromium.launch({ headless: true });
+  const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
+  await bindCapture(tab);
   try {
-    for (const density of [1, 2]) {
-      const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: density });
-      await bindCapture(tab);
+    await tab.setContent(`<style>
+      body { margin: 0; background: #f8f8fc; }
+      .stage { position: absolute; left: 40px; top: 40px; width: 178px; height: 120px; }
+      #surface { position: absolute; inset: 0; border-radius: 18px; corner-shape: squircle; overflow: hidden; background: #def; }
+      #fill { position: absolute; inset: 1px; background: #c43; }
+    </style><div class="stage"><div id="surface"></div><div id="fill"></div></div>`);
+    assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /#surface/);
+    await tab.locator("#fill").evaluate((fill) => fill.remove());
+    assert.deepEqual(await tab.evaluate(findSquirclePaint), []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("squircle-paint detects positioned descendant paint that escapes an overflow clip", async () => {
+  const browser = await chromium.launch({ headless: true });
+  const tab = await browser.newPage({ viewport: { width: 390, height: 300 } });
+  await bindCapture(tab);
+  try {
+    for (const position of ["fixed", "absolute"]) {
       await tab.setContent(`<style>
         body { margin: 0; background: #f8f8fc; }
-        #surface { position: absolute; left: 40px; top: 40px; width: 178px; height: 120px; box-sizing: border-box;
-          padding: 0; border: 1px solid transparent; background: transparent; border-radius: 18px; corner-shape: squircle; }
-        #fill { position: absolute; inset: 0; background: #c43; }
-      </style><button id="surface"><span id="fill"></span></button>`);
-      assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /#surface/, `${density}x: square fill`);
+        .stage { position: absolute; left: 40px; top: 40px; width: 178px; height: 120px; }
+        #surface { width: 178px; height: 120px; border-radius: 18px; corner-shape: squircle; overflow: hidden; background: #def; }
+        #fill { position: ${position}; ${position === "fixed" ? "left: 41px; top: 41px; width: 176px; height: 118px" : "inset: 1px"}; background: #c43; }
+      </style><div class="stage"><div id="surface"><div id="fill"></div></div></div>`);
+      assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /#surface/, position);
       await tab.locator("#fill").evaluate((fill) => fill.remove());
-      assert.deepEqual(await tab.evaluate(findSquirclePaint), [], `${density}x: empty surface`);
-      await tab.close();
+      assert.deepEqual(await tab.evaluate(findSquirclePaint), [], position);
     }
   } finally {
     await browser.close();
@@ -853,9 +905,15 @@ test("squircle-paint finds a native squircle's square border image", async () =>
         border: 8px solid transparent; border-image: linear-gradient(red, red) 8;
         border-radius: 28px; corner-shape: squircle; }
     </style><div class="surface"></div>`);
-    const findings = await tab.evaluate(findSquirclePaint);
-    assert.equal(findings.length, 1);
-    assert.match(findings[0]!.element, /div\.surface/);
+    for (const [radius, overflow] of [[28, "visible"], [18, "hidden"]] as const) {
+      await tab.locator(".surface").evaluate((element, [r, value]) => {
+        element.style.borderRadius = `${r}px`;
+        element.style.overflow = value;
+      }, [radius, overflow] as const);
+      const findings = await tab.evaluate(findSquirclePaint);
+      assert.equal(findings.length, 1, `${radius}px: ${overflow}`);
+      assert.match(findings[0]!.element, /div\.surface/);
+    }
     await tab.locator(".surface").evaluate((element) => {
       element.style.borderImage = "none";
       element.style.borderColor = "red";

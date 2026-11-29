@@ -205,7 +205,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     image.close();
     return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
   };
-  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null) => {
+  const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null) => {
     const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noLines] = await Promise.all([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutLines ? pixels(withoutLines) : null]);
     if (a.width !== b.width || a.height !== b.height || a.width !== c.width || a.height !== c.height || (own && (a.width !== own.width || a.height !== own.height)) || (noBadges && (a.width !== noBadges.width || a.height !== noBadges.height)) || (noStrokes && (a.width !== noStrokes.width || a.height !== noStrokes.height)) || (stable && (a.width !== stable.width || a.height !== stable.height)) || (noEffects && (a.width !== noEffects.width || a.height !== noEffects.height)) || (noLines && (a.width !== noLines.width || a.height !== noLines.height))) {
       throw new Error("squircle-paint screenshots changed size during measurement");
@@ -234,7 +234,6 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       const top = cornerIndex < 2;
       const cornerX = left ? rect.left + corner.x * rect.width / width : rect.right - corner.x * rect.width / width;
       const cornerY = top ? rect.top + corner.y * rect.height / height : rect.bottom - corner.y * rect.height / height;
-      // Keep at least one fully outside pixel available at small radii.
       const availableGuard = (radius: number) => Math.max(0, Math.floor(radius * (1 - 2 ** -0.25) - 1));
       const nearbyX = Math.min(guardX, availableGuard(corner.x * rect.width / width * a.width / clip.width));
       const nearbyY = Math.min(guardY, availableGuard(corner.y * rect.height / height * a.height / clip.height));
@@ -302,7 +301,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               const dy = (top ? cornerY - py : py - cornerY) / (corner.y * rect.height / height + pad.y);
               return dx ** 4 + dy ** 4 <= 1;
             })) continue;
-          if (!fragmented && !outsideCorner) {
+          if (clipped && !fragmented && !outsideCorner) {
             let edge = false;
             for (let dy = -nearbyY; dy <= nearbyY && !edge; dy++) {
               for (let dx = -nearbyX; dx <= nearbyX; dx++) {
@@ -498,6 +497,24 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
         [rect.left - bounds.left, rect.top - bounds.top, rect.right - bounds.right, rect.bottom - bounds.bottom].every((distance) => Math.abs(distance) < 0.5);
     });
     const surfaceLayers = [...el.querySelectorAll("*"), ...siblings, ...outlines].filter(visible);
+    // Overflow does not clip a positioned descendant whose containing block lies outside the surface.
+    const escapesOverflow = () => [el, ...el.querySelectorAll("*")].some((source) => {
+      const positions = [source === el ? "" : getComputedStyle(source).position];
+      for (const pseudo of ["::before", "::after"]) {
+        const computed = getComputedStyle(source, pseudo);
+        if (computed.content !== "none" && computed.content !== "normal") positions.push(computed.position);
+      }
+      if (positions.includes("fixed")) return true;
+      if (!positions.includes("absolute")) return false;
+      for (let ancestor: Element | null = source === el ? el : source.parentElement; ancestor; ancestor = ancestor.parentElement) {
+        if (getComputedStyle(ancestor).position !== "static") return false;
+        if (ancestor === el) break;
+      }
+      return true;
+    });
+    const clipped = (style.clipPath !== "none" ||
+      (initial.native && (style.overflowX !== "visible" || style.overflowY !== "visible") && !escapesOverflow())) &&
+      !siblings.some((sibling) => hasPaint(sibling)) && outlines.length === 0;
     const independent = surfaceLayers.filter((other): other is HTMLElement => {
       if (!(other instanceof HTMLElement)) return false;
       if (siblings.includes(other)) return false;
@@ -833,7 +850,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               try {
                 for (const fragment of fragments) {
                   const otherFragments = fragments.filter((other) => other !== fragment).map((other) => other.rect);
-                  const result = await differences(current, masked, hidden, solo, withoutBadges, badges, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, roundedEffects, clippedEffects, withoutLines);
+                  const result = await differences(current, masked, hidden, solo, withoutBadges, badges, withoutStrokes, strokes, clip, fragment.rect, fragment.width, fragment.height, fragment.corners, initial.native, clipped, ownBorderImage, otherFragments, fragmented, attributable, restored, withoutEffects, roundedEffects, clippedEffects, withoutLines);
                   if (result) return { ...result, x: Math.round(result.x + fragment.rect.left - r.left), y: Math.round(result.y + fragment.rect.top - r.top) };
                 }
                 return null;
