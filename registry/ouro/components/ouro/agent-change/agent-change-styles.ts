@@ -6,6 +6,7 @@ export interface ScrollQueue {
   pending: Map<HTMLElement, (hidden: boolean) => void>;
   scrolled: Set<HTMLElement>;
   completed: Set<HTMLElement>;
+  padding: Map<HTMLElement, { original: string; applied: string }>;
   current: HTMLElement | null;
   reduced: boolean;
   finish: () => void;
@@ -24,6 +25,18 @@ function scrollParent(target: HTMLElement): HTMLElement {
     if ((overflowY === "auto" || overflowY === "scroll" || overflowY === "hidden") && node.scrollHeight > node.clientHeight) return node;
   }
   return document.documentElement;
+}
+
+function snapsVertically(scroller: HTMLElement): boolean {
+  const axis = getComputedStyle(scroller).scrollSnapType.split(" ")[0];
+  return axis === "y" || axis === "block" || axis === "both";
+}
+
+export function restoreScrollPadding(queue: ScrollQueue): void {
+  for (const [scroller, { original, applied }] of queue.padding) {
+    if (scroller.style.scrollPaddingBlockStart === applied) scroller.style.scrollPaddingBlockStart = original;
+  }
+  queue.padding.clear();
 }
 
 export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
@@ -49,9 +62,8 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
   // Request breathing room around the highlighted row where the scrollport allows it.
   target.style.scrollMarginBlockStart = `max(${scrollMarginBlockStart}, ${(nested ? 0 : receiptSpace) + 8}px)`;
   target.style.scrollMarginBlockEnd = `max(${scrollMarginBlockEnd}, 8px)`;
-  const snapAxis = getComputedStyle(scroller).scrollSnapType.split(" ")[0];
   let centerSnap = false;
-  if (snapAxis === "y" || snapAxis === "block" || snapAxis === "both") {
+  if (snapsVertically(scroller)) {
     const top = scroller === document.documentElement ? 0 : scroller.getBoundingClientRect().top + scroller.clientTop;
     const bottom = top + scroller.clientHeight;
     const clearTop = sharesScroller && !nested && fits ? Math.max(top, queue.receipt.getBoundingClientRect().bottom) : top;
@@ -77,11 +89,19 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
       highlight.style.scrollMarginBlockEnd = target.style.scrollMarginBlockEnd;
     }
     if (nested) {
+      const holdPadding = fits && receiptSpace > 0 && snapsVertically(receiptScroller);
+      const previous = queue.padding.get(receiptScroller);
       receiptScroller.style.scrollPaddingBlockStart = `max(${padding === "auto" ? "0px" : padding}, ${receiptSpace}px)`;
+      if (holdPadding) {
+        queue.padding.set(receiptScroller, {
+          original: previous && previous.applied === previousPadding ? previous.original : previousPadding,
+          applied: receiptScroller.style.scrollPaddingBlockStart,
+        });
+      }
       try {
         scroll();
       } finally {
-        receiptScroller.style.scrollPaddingBlockStart = previousPadding;
+        if (!holdPadding) receiptScroller.style.scrollPaddingBlockStart = previousPadding;
       }
     } else {
       scroll();
