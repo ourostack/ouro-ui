@@ -687,6 +687,8 @@ const STRETCH = 0.25;
  * @claim "until the browser says it ended" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > keeps a scroll the reader's until the browser says it ended, however long a frame takes)
  */
 const ARMED = 250;
+/** How long a scroll the list takes for the reader's may go without a scroll or a `scrollend` before it is over: WebKit sends none after a scroll made in code. */
+const SCROLL_QUIET = 1000;
 /** How long, in ms, after a wheel turn the list leaves the reader's place unwritten, and past the frame it turned in: a scroll position set meanwhile stops the wheel's own scroll. */
 const WHEEL_REST = 80;
 /** How long after the reader's last press, key or touch, or a scroll code asked for, a scroll at rest may still be theirs, in ms. */
@@ -807,6 +809,7 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
   let armedUntil = Number.NEGATIVE_INFINITY;
   // Whether the reader's scroll is still going, from their first scroll event until `scrollend`, where the browser has it.
   let scrolling = false;
+  let quiet: ReturnType<typeof setTimeout> | undefined;
   const ends = "onscrollend" in scroller;
   // Whether a scroll since the last frame went on with a scroll of the reader's still going.
   let going = false;
@@ -946,15 +949,18 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
       going ||= scrolling;
       // Only a scroll of the reader's waits for its scrollend: WebKit sends none after the list's own.
       if (!mine) scrolling = ends;
+      clearTimeout(quiet);
+      if (scrolling) quiet = setTimeout(onScrollEnd, SCROLL_QUIET);
       arm();
       run();
     } else top = scroller.scrollTop;
   };
   // The reader's scroll ended: the messages waiting at their places rest, in the next frame.
-  const onScrollEnd = () => {
+  function onScrollEnd() {
+    clearTimeout(quiet);
     scrolling = false;
     if (moving.size > 0) ask();
-  };
+  }
   const onWheel = (event: WheelEvent) => {
     finger = event.clientY;
     arm();
@@ -1006,7 +1012,7 @@ function springs(scroller: HTMLElement, content: HTMLElement, reduced: () => boo
   scroller.addEventListener("keydown", onKey);
   scroller.addEventListener("focusin", onFocus);
   // Stryker disable next-line all: with the scroll, wheel and touchmove listeners gone, nothing reads what these change, and stop() rests every message first, so a scrollend left behind finds none moving and asks for no frame; removing them frees memory only.
-  const forget = () => (observer.disconnect(), scroller.removeEventListener("scrollend", onScrollEnd), scroller.removeEventListener("touchstart", onTouchStart), scroller.removeEventListener("keydown", onKey), scroller.removeEventListener("focusin", onFocus));
+  const forget = () => (clearTimeout(quiet), observer.disconnect(), scroller.removeEventListener("scrollend", onScrollEnd), scroller.removeEventListener("touchstart", onTouchStart), scroller.removeEventListener("keydown", onKey), scroller.removeEventListener("focusin", onFocus));
   return {
     moved(by) {
       top += by;
