@@ -2422,6 +2422,30 @@ describe("MessageList windowing", () => {
         </MessageList>
       </Profiler>
     );
+    // The move observer is first; the keyboard is the other child-list observer, and announcements watch aria-busy too.
+    const Mutation = window.MutationObserver;
+    type ObserverKind = "moves" | "keyboard" | "announcement";
+    const pending: Array<{ kind: ObserverKind; run: () => void }> = [];
+    let childObservers = 0;
+    let holdObservers = false;
+    window.MutationObserver = class extends Mutation {
+      private readonly state: { kind?: ObserverKind };
+      constructor(callback: MutationCallback) {
+        const state: { kind?: ObserverKind } = {};
+        super((records, observer) => {
+          if (holdObservers && (state.kind === "keyboard" || state.kind === "announcement")) {
+            pending.push({ kind: state.kind, run: () => callback(records, observer) });
+          } else callback(records, observer);
+        });
+        this.state = state;
+      }
+      override observe(target: Node, options?: MutationObserverInit) {
+        if (target instanceof Element && target.hasAttribute("data-ouro-message-list-content")) {
+          this.state.kind = options?.attributes ? "announcement" : ++childObservers === 1 ? "moves" : "keyboard";
+        }
+        super.observe(target, options);
+      }
+    };
     const Resize = window.ResizeObserver;
     let holdResize = false;
     window.ResizeObserver = class extends Resize {
@@ -2434,6 +2458,7 @@ describe("MessageList windowing", () => {
     try {
       const { root, scroller } = await render(list(0, 200));
       await scrollTo(scroller, 0);
+      expect(childObservers).toBe(2);
       const older = () => [...scroller.querySelectorAll<HTMLElement>("[data-ouro-message-list-item]")].filter((message) => Number(message.id.slice(1)) < 0).length;
       const frames = holdFrames();
       await landInATask(() => flushSync(() => root.render(list(-200, 400))), () => {});
@@ -2456,23 +2481,35 @@ describe("MessageList windowing", () => {
       });
       try {
         const before = older();
-        commits = 0;
-        await act(async () => {
+        const drawChunk = () => act(async () => {
           frames.step();
           expect(tasks).toHaveLength(1);
           tasks.shift()!();
         });
+        // Let the first chunk settle before isolating the next one's observer updates.
+        await drawChunk();
         expect(older()).toBeGreaterThan(before);
-        expect(commits).toBe(1);
+        const afterFirst = older();
+        holdObservers = true;
+        await drawChunk();
+        expect(older()).toBeGreaterThan(afterFirst);
+        expect(new Set(pending.map(({ kind }) => kind))).toEqual(new Set(["keyboard", "announcement"]));
+        // Band and measurement commits have finished; count only the observers' own updates.
+        const beforeObservers = commits;
+        holdObservers = false;
+        await act(async () => pending.forEach(({ run }) => run()));
+        expect(commits - beforeObservers).toBe(0);
       } finally {
         scheduled.mockRestore();
         handles.forEach((handle) => clearTimeout(handle));
         holdResize = false;
+        holdObservers = false;
         scroller.removeEventListener("scroll", stopScroll, true);
         frames.release();
       }
     } finally {
       window.ResizeObserver = Resize;
+      window.MutationObserver = Mutation;
     }
   });
 
