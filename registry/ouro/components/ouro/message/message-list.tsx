@@ -371,9 +371,7 @@ class BeforeBand extends Component<{ read: () => BandSnapshot | null; take: (sna
   override componentDidUpdate(_props: unknown, _state: unknown, snapshot?: BandSnapshot | null): void {
     this.props.take(snapshot ?? null);
   }
-  override render(): null {
-    return null;
-  }
+  override render = () => undefined;
 }
 
 /** The elements under `root` that Tab stops on, in document order. */
@@ -3398,7 +3396,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
               : null;
           }}
           take={(snapshot) => {
-            if (reader.current.guard !== undefined) reader.current.guard.snapshot = snapshot;
+            reader.current.guard!.snapshot = snapshot;
           }}
         />
       )}
