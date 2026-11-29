@@ -334,15 +334,13 @@ describe("EmojiPicker categories", () => {
     expect(focused()).toBe(cells()[27]);
     const grids = [...panel()!.querySelectorAll<HTMLElement>('[role="grid"]')];
     expect(scroller.scrollTop).toBe(grids[2]!.parentElement!.offsetTop);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(categoryButtons()[2]!.getAttribute("aria-current")).toBe("true");
+    await expect.poll(() => categoryButtons()[2]!.getAttribute("aria-current")).toBe("true");
     expect(categoryButtons().filter((button) => button.hasAttribute("aria-current"))).toHaveLength(1);
     expect(categoryButtons()[2]!.tabIndex).toBe(0);
     // The last category cannot scroll to the top, but its button still shows it as the one chosen.
     await userEvent.click(categoryButtons()[4]!);
     expect(focused()).toBe(cells()[75]);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(categoryButtons()[4]!.getAttribute("aria-current")).toBe("true");
+    await expect.poll(() => categoryButtons()[4]!.getAttribute("aria-current")).toBe("true");
     const bottom = scroller.scrollTop;
     scroller.scrollTop = 0;
     await expect.poll(() => categoryButtons()[0]!.getAttribute("aria-current")).toBe("true");
