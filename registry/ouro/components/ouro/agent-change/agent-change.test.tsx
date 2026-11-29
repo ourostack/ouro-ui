@@ -926,19 +926,21 @@ describe("AgentChange", () => {
         </AgentChange>
       </div>
     );
-    const view = await render(pane(null));
-    const outer = view.host.querySelector<HTMLElement>('[data-testid="outer"]')!;
-    outer.style.scrollPaddingBlockStart = "11px";
-    outer.scrollTop = outer.scrollHeight;
-    await view.rerender(pane(receipt));
-    const setting = view.host.querySelector<HTMLElement>('[data-testid="nested-setting"]')!;
-    const line = view.host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!.closest<HTMLElement>(".sticky")!;
-    await expect.poll(() => setting.textContent).toBe("true");
-    const viewport = outer.getBoundingClientRect();
-    const bounds = setting.getBoundingClientRect();
-    expect(bounds.top).toBeGreaterThanOrEqual(line.getBoundingClientRect().bottom);
-    expect(bounds.bottom).toBeLessThanOrEqual(viewport.bottom);
-    expect(outer.style.scrollPaddingBlockStart).toBe("11px");
+    for (const padding of ["", "11px"]) {
+      const view = await render(pane(null));
+      const outer = view.host.querySelector<HTMLElement>('[data-testid="outer"]')!;
+      outer.style.scrollPaddingBlockStart = padding;
+      outer.scrollTop = outer.scrollHeight;
+      await view.rerender(pane(receipt));
+      const setting = view.host.querySelector<HTMLElement>('[data-testid="nested-setting"]')!;
+      const line = view.host.querySelector<HTMLElement>('[data-ouro-part="dismiss"]')!.closest<HTMLElement>(".sticky")!;
+      await expect.poll(() => setting.textContent).toBe("true");
+      const viewport = outer.getBoundingClientRect();
+      const bounds = setting.getBoundingClientRect();
+      expect(bounds.top).toBeGreaterThanOrEqual(line.getBoundingClientRect().bottom);
+      expect(bounds.bottom).toBeLessThanOrEqual(viewport.bottom);
+      expect(outer.style.scrollPaddingBlockStart).toBe(padding);
+    }
   });
 
   it("preserves a scrollport's padding when an inner overflow container cannot scroll", async () => {
