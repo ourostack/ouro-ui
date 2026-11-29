@@ -36,6 +36,15 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
   let finish!: () => void;
   const done = new Promise<void>((resolve) => { finish = resolve; });
   walks.set(frame, { controller, done });
+  const timings = new Map<string, { count: number; ms: number }>();
+  const timed = async <T>(name: string, work: () => Promise<T>): Promise<T> => {
+    const start = performance.now();
+    try { return await work(); }
+    finally {
+      const previous = timings.get(name) ?? { count: 0, ms: 0 };
+      timings.set(name, { count: previous.count + 1, ms: previous.ms + performance.now() - start });
+    }
+  };
   try {
     const offset = offsets.get(frame);
     if (!offset) throw new Error("Ouro check: prepare the story pointer before walking states");
@@ -51,16 +60,16 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
       try {
         await walkStates({
           batchedTargets: true,
-          targets: () => driver.evaluate((value) => value.targets()),
+          targets: () => timed("targets", () => driver.evaluate((value) => value.targets())),
           available: (ref) => driver.evaluate((value, name) => value.available(name), ref),
-          prepare: (target, state, visibleOnly) => driver.evaluate((value, args) => value.prepare(args.target, args.state, args.visibleOnly), { target, state, visibleOnly }),
+          prepare: (target, state, visibleOnly) => timed(`prepare:${state}`, () => driver.evaluate((value, args) => value.prepare(args.target, args.state, args.visibleOnly), { target, state, visibleOnly })),
           beginFocus: () => driver.evaluate((value) => value.beginFocus()),
           endFocus: (refresh) => driver.evaluate((value, refreshTargets) => value.endFocus(refreshTargets), refresh),
           beginHover: () => driver.evaluate((value) => value.beginHover()),
           endHover: () => driver.evaluate((value) => value.endHover()),
-          rebase: () => driver.evaluate((value) => value.rebase()),
+          rebase: () => timed("rebase", () => driver.evaluate((value) => value.rebase())),
           point: (ref, visibleOnly) => driver.evaluate((value, args) => value.point(args.ref, args.visibleOnly), { ref, visibleOnly }),
-          hover: ({ x, y }) => movePointer(ctx.page, offset.x + x, offset.y + y),
+          hover: ({ x, y }) => timed("hover", () => movePointer(ctx.page, offset.x + x, offset.y + y)),
           settle: () => driver.evaluate((value) => value.settle()),
           inspect: async (target, state, context, relative, _fast, judge, discoverBefore, observePaint, scrolled) => {
             if (process.env.OURO_CHECK_PROFILE === "1") {
@@ -68,13 +77,13 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
             }
             await driver.evaluate((value) => value.settle());
             const fast = await shadow.safe();
-            return driver.evaluate(
+            return timed(`inspect:${state}:${scrolled ? "scrolled" : "stable"}`, () => driver.evaluate(
               (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast, args.judge, args.discoverBefore, args.observePaint, args.scrolled),
               { target, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled },
-            );
+            ));
           },
           park: () => ctx.page.mouse.move(-1, -1),
-          restore: (keepScroll, refreshTargets) => driver.evaluate((value, args) => value.restore(args.keepScroll, args.refreshTargets), { keepScroll, refreshTargets }),
+          restore: (keepScroll, refreshTargets) => timed("restore", () => driver.evaluate((value, args) => value.restore(args.keepScroll, args.refreshTargets), { keepScroll, refreshTargets })),
         }, controller.signal, partition);
       } finally {
         await shadow.close();
@@ -83,6 +92,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
       await driver.dispose();
     }
   } finally {
+    console.log("OURO_PARTITION_TIMINGS", JSON.stringify(Object.fromEntries(timings)));
     walks.delete(frame);
     finish();
   }
