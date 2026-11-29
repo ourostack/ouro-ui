@@ -10,7 +10,8 @@
   .surface { width: 72px; height: 32px; background: #d3dae0; }
   .row { display: flex; align-items: center; margin-top: 24px; }
   .gutter { width: 32px; flex: none; }
-  .time { display: block; width: 32px; white-space: nowrap; visibility: hidden; font: 12px/20px monospace; }
+  /* Seven monospace characters span 50px on each host. */
+  .time { display: block; width: 32px; white-space: nowrap; visibility: hidden; font: 12px/20px monospace; letter-spacing: calc(7.142857px - 1ch); }
   .row:hover .time, .row:focus-within .time { visibility: visible; }
   .bubble { margin-left: 4px; padding: 8px; border: 0; background: #d3dae0; color: #111; }
   .bubble:focus-visible { outline: 2px solid #164ca6; outline-offset: 2px; }

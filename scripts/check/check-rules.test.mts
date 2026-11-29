@@ -254,6 +254,21 @@ describe("Ouro check's design rules", () => {
     const folder = site("clearance", Object.fromEntries(
       ["clearance-fail.html", "clearance-pass.html"].map((file) => [file, readFileSync(join(fixtures, file), "utf8")]),
     ));
+    const browser = await chromium.launch();
+    try {
+      const tab = await browser.newPage();
+      for (const file of ["clearance-fail.html", "clearance-pass.html"]) {
+        await tab.setContent(readFileSync(join(fixtures, file), "utf8"));
+        const width = await tab.locator("#time").evaluate((element) => {
+          const text = document.createRange();
+          text.selectNodeContents(element);
+          return text.getBoundingClientRect().width;
+        });
+        assert.ok(Math.abs(width - 50) < 0.5, `${file}: time measures ${width}px, not 50px`);
+      }
+    } finally {
+      await browser.close();
+    }
     const report = await check({
       targets: [folder], out: dir("clearance"), sizes: two, themes: ["light", "dark"],
       config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
