@@ -489,6 +489,23 @@
   border-radius: max(0px,calc(var(--radius)*var(--ouro-radius-scale,1) - var(--spacing)*1.5 - var(--ouro-at-b,0px)));
 }
 
+@utility ouro-tpw {
+  --ouro-tp-r: max(0px,calc(var(--ouro-control-r) - var(--ouro-tp-inset)));
+}
+
+@utility ouro-tpt {
+  height: var(--ouro-tp-h);
+  padding-inline-start: max(0px,calc(var(--ouro-tp-inset) - 1px));
+  --ouro-tp-h: max(var(--ouro-button-h),calc(var(--ouro-size-7) + 2px));
+  --ouro-control-h: var(--ouro-tp-h);
+  --ouro-tp-inset: calc((var(--ouro-tp-h) - var(--ouro-size-7))/2);
+}
+
+@utility ouro-pad {
+  gap: max(var(--spacing),4px);
+  padding: max(var(--spacing),4px);
+}
+
 @utility press {
   transition:
     scale var(--ouro-duration-press) var(--ouro-ease-out),
