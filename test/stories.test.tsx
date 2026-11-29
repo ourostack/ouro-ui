@@ -1,11 +1,11 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { commands, page } from "vitest/browser";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { commands, page, userEvent } from "vitest/browser";
 import { findSquirclePaint, type PaintCapture } from "@/registry/ouro/check/squircle-paint";
 import { menuItemClass, menuSheetPopupClass, menuSheetPositionerClass } from "@/registry/ouro/components/ouro/menu/menu-styles";
 import { knownFindings, knownFor } from "./check-known.ts";
 import { sweepStoryCheck } from "./check-sweep.ts";
 import { describeFindings, parkPointer, scan, scanStory, scanStoryViolations, storyScanTimeout, visitStoryOverlays } from "./story-axe.ts";
-import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, renderStoryPage, selectedStories, setScheme, settle, stories, story, storyFiles } from "./stories.tsx";
+import { cleanupStories, openPopup, overlayOpeners, renderStory, renderStoryPage, selectedStories, setScheme, settle, stories, story, storyFiles, waitOptions } from "./stories.tsx";
 import { sliced } from "./slice.ts";
 import { forceSquircleFallback } from "./squircle-fallback.ts";
 
@@ -177,9 +177,16 @@ describe("component roots leave their margin to the app", () => {
         .map((element) => element.getAttribute("data-ouro"));
     const found = resets(document);
     for (const opener of overlayOpeners(id, host)) {
-      await openOverlay(opener);
+      // Classes are there once the popup is: no need to wait out its animation, as a scan of its paint does.
+      await opener.open();
+      await vi.waitFor(() => {
+        if (!openPopup()) throw new Error(`opening "${opener.name}" opened no overlay`);
+      }, waitOptions);
       found.push(...resets(document));
-      await closeOverlay();
+      await userEvent.keyboard("{Escape}");
+      await vi.waitFor(() => {
+        if (openPopup()) throw new Error("Escape did not close the overlay");
+      }, waitOptions);
     }
     expect([...new Set(found)]).toEqual([]);
   });
