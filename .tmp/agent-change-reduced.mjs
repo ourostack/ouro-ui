@@ -56,14 +56,16 @@ try {
         thumbTransitionDuration: getComputedStyle(thumb).transitionDuration,
         highlightTransition: getComputedStyle(highlight).transitionProperty,
         highlightTransitionDuration: getComputedStyle(highlight).transitionDuration,
+        highlightTransitionDelay: getComputedStyle(highlight).transitionDelay,
         focusStayed: document.activeElement?.getAttribute("placeholder") === "Ask your agent",
       };
     });
     assert.equal(result.firstValue, "true", JSON.stringify(result));
     assert.equal(result.scrollBehavior, "instant", JSON.stringify(result));
     assert.ok(result.thumbTransitionDuration.split(",").every((duration) => parseFloat(duration) === 0), JSON.stringify(result));
-    assert.equal(result.highlightTransition, "opacity", JSON.stringify(result));
-    assert.ok(parseFloat(result.highlightTransitionDuration) > 0, JSON.stringify(result));
+    assert.deepEqual(result.highlightTransition.split(",").map((property) => property.trim()), ["background-color", "opacity"], JSON.stringify(result));
+    assert.ok(result.highlightTransitionDuration.split(",").every((duration) => parseFloat(duration) > 0 && parseFloat(duration) <= 0.15), JSON.stringify(result));
+    assert.ok(result.highlightTransitionDelay.split(",").every((delay) => parseFloat(delay) === 0), JSON.stringify(result));
     assert.equal(result.focusStayed, true, JSON.stringify(result));
     await page.screenshot({ path: `${out}/journey-phone-${theme}-reduced.png` });
     results.push({ theme, ...result });

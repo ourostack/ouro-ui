@@ -25,10 +25,16 @@ try {
       });
       const thumb = control?.querySelector("[data-ouro-switch-thumb]");
       if (control && thumb) {
+        const scroller = document.querySelector('[data-testid="settings-scroll"]');
+        const receipt = document.querySelector('[data-ouro-part="dismiss"]')?.closest(".sticky");
+        const bounds = control.getBoundingClientRect();
+        const viewport = scroller?.getBoundingClientRect();
+        const line = receipt?.getBoundingClientRect();
         window.__agentChangeTrace.push({
           time: performance.now(),
           checked: control.getAttribute("aria-checked"),
           translate: getComputedStyle(thumb).translate,
+          visible: Boolean(viewport && line && bounds.top >= viewport.top && bounds.top >= line.bottom && bounds.bottom <= viewport.bottom),
         });
       }
       requestAnimationFrame(sample);
@@ -39,6 +45,8 @@ try {
   await page.evaluate(() => window.agentChangeProof.turnOnAlerts());
   const pane = page.getByRole("region", { name: "Agent settings" });
   await pane.getByText("Task alerts: off to on").waitFor();
+  await page.waitForFunction(() => window.__agentChangeTrace.some((item) => item.checked === "false" && item.visible));
+  await page.screenshot({ path: `${out}/journey-phone-before-setting.png` });
   await page.waitForFunction(() => window.__agentChangeTrace.some((item) => {
     const offset = parseFloat(item.translate);
     return item.checked === "true" && offset > 0 && offset < 16;
@@ -46,6 +54,9 @@ try {
   const trace = await page.evaluate(() => window.__agentChangeTrace);
   assert.ok(trace.some((item) => item.checked === "false"), JSON.stringify(trace));
   assert.ok(trace.some((item) => item.checked === "true"), JSON.stringify(trace));
+  const firstVisible = trace.find((item) => item.checked === "false" && item.visible);
+  const changed = trace.find((item) => item.checked === "true");
+  assert.ok(firstVisible && changed && changed.time - firstVisible.time >= 300, JSON.stringify({ firstVisible, changed }));
   assert.ok(trace.some((item) => {
     const offset = parseFloat(item.translate);
     return item.checked === "true" && offset > 0 && offset < 16;
