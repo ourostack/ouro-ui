@@ -68,7 +68,6 @@ try {
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-dismissed.png` });
 
       await visitFixture(page, "changed", theme);
-      const conversation = page.getByRole("heading", { name: "Conversation" }).locator("xpath=..");
       await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
       const changed = page.getByRole("region", { name: "Agent settings" });
       await changed.scrollIntoViewIfNeeded();
