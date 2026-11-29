@@ -1301,12 +1301,18 @@ function CommandList({ children, className, after, snap }: { children: (group: G
     // Stryker disable next-line ArrayDeclaration: snap is fixed for a list's life (the dialog and the phone sheet each mount their own list), so [snap] and [] run the same.
     [snap],
   );
-  // Each render asks for a fit once the browser has laid out what it drew: observing the box afresh delivers its size again.
+  const shown = (Autocomplete.useFilteredItems() as readonly Group[]).flatMap((group) => group.items);
+  const fitted = useRef<{ shown: CommandItem[]; loading: boolean } | null>(null);
+  const loading = Boolean(after);
+  // A change in the rows asks for a fit once the browser has laid out what it drew: observing the box afresh delivers its size again.
   // The box is watched, not the list, whose cut the fit changes: a callback that resizes what it watches never settles.
   useLayoutEffect(() => {
     const watch = observer.current;
     // Stryker disable next-line all: a guard; the phone sheet's list has no cut, and command.rows.test.tsx checks the cut after a key.
     if (!watch) return;
+    const last = fitted.current;
+    fitted.current = { shown, loading };
+    if (last && last.loading === loading && last.shown.length === shown.length && last.shown.every((item, at) => item === shown[at])) return;
     const box = list.current!.parentElement!;
     watch.unobserve(box);
     watch.observe(box);

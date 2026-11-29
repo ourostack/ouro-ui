@@ -46,6 +46,18 @@ describe("Command recents", () => {
       />,
     );
 
+  it("asks the browser to fit the list once for its rows, not again each time focus walks the chips", async () => {
+    await open();
+    await expect.poll(() => document.activeElement === input()).toBe(true);
+    await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const box = document.querySelector('[role="listbox"]')!.parentElement!;
+    const observed = vi.spyOn(ResizeObserver.prototype, "observe");
+    await userEvent.keyboard("{ArrowDown}{ArrowRight}{ArrowRight}{ArrowLeft}{ArrowUp}");
+    expect(observed.mock.calls.filter(([target]) => target === box)).toEqual([]);
+    await userEvent.keyboard("p");
+    await expect.poll(() => observed.mock.calls.filter(([target]) => target === box).length).toBe(1);
+  });
+
   it("is entered with Down, walked with Left and Right, and left with Up or Escape, which does not close the palette", async () => {
     await open();
     await expect.poll(() => document.activeElement === input()).toBe(true);
