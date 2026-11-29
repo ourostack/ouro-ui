@@ -20,8 +20,12 @@ const headingSizes = { 1: "md", 2: "sm" } as const;
 /** @internal */
 const listClass = "m-0 grid min-w-0 gap-[0.375em] p-0 ps-[1.5em]";
 
-/** @internal */
-const itemClass = "grid min-w-0 gap-[0.5em] ps-[0.25em]";
+/**
+ * An item: a list item, so its number or bullet shows, with its blocks half a line apart.
+ *
+ * @internal
+ */
+const itemClass = "list-item min-w-0 ps-[0.25em] [&>*+*]:mt-[0.5em]";
 
 /**
  * A quote, behind a line at its start edge, as ThinkingBlock's reasoning is.

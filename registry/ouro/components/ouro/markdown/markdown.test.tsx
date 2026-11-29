@@ -83,6 +83,12 @@ describe("Markdown", () => {
     expect([ordered!.tagName, ordered!.getAttribute("start"), getComputedStyle(ordered!).listStyleType]).toEqual(["OL", "3", "decimal"]);
     expect([nested!.tagName, getComputedStyle(nested!).listStyleType, nested!.parentElement!.getAttribute("data-slot")]).toEqual(["UL", "disc", "markdown-item"]);
     expect(view.parts("item").map((item) => item.firstElementChild!.textContent)).toEqual(["Chop", "Fry", "slowly"]);
+    // Each item draws its number or bullet.
+    for (const item of view.parts("item")) expect(getComputedStyle(item).display).toBe("list-item");
+    expect(getComputedStyle(view.parts("item")[0]!, "::marker").content).not.toBe("none");
+    // An item's second block sits half a line below its first.
+    const fry = view.parts("item")[1]!;
+    expect(Number.parseFloat(getComputedStyle(fry.children[1]!).marginTop)).toBeCloseTo(Number.parseFloat(getComputedStyle(fry).fontSize) * 0.5, 0);
     expect(view.parts("quote")[0]!.tagName).toBe("BLOCKQUOTE");
     expect(view.parts("rule")[0]!.tagName).toBe("HR");
     // The table is Ouro's Table, named by its headers, with each cell's marks.
