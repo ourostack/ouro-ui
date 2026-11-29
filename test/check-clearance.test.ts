@@ -2480,7 +2480,7 @@ i</span>
     ["a pseudo-element reaching the control", '<style>#stack-other::before { content:"";position:absolute;left:-70px;top:0;width:40px;height:40px;background:gray }</style><div id="stack-other" style="position:absolute;left:100px;top:0;width:20px;height:40px"></div>', false],
     ["an opaque black pseudo-element reaching the control", '<style>#stack-other::before { content:"";position:absolute;left:-70px;top:0;width:40px;height:40px;background:rgb(0,0,0) }</style><div id="stack-other" style="position:absolute;left:100px;top:0;width:20px;height:40px"></div>', false],
     ["a change to another paint property", '<style>#stack-focus:focus-visible { color:red }</style>', false],
-  ])("recognizes a focus-only stacking change for %s", (_name, other, isolated) => {
+  ])("recognizes a focus-only stacking change for %s", (name, other, isolated) => {
     render(`
       <style>#stack-focus:focus-visible { z-index:1;outline:2px solid blue }</style>
       <div style="position:relative;width:160px;height:80px">
@@ -2495,6 +2495,7 @@ i</span>
       const changed = stateChanges(false);
       expect(changed.paint).toBe(true);
       expect(changed.focusStackOnly ?? false).toBe(isolated);
+      expect("focusStackChangeOnly" in changed && changed.focusStackChangeOnly === true).toBe(name !== "a change to another paint property");
     } finally {
       restoreState();
     }
