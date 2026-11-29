@@ -372,6 +372,15 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     return (ownRow.nextElementSibling === row && Math.abs(box.bottom - next.top) <= touchPx && paintedBorder(bordersOf(style)[2]!)) ||
       (row.nextElementSibling === ownRow && Math.abs(box.top - next.bottom) <= touchPx && paintedBorder(bordersOf(style)[0]!));
   };
+  const collapsedCellBorders = (a: Element, b: Element) => {
+    if (!a.matches("td, th") || !b.matches("td, th")) return false;
+    const table = a.closest("table");
+    if (!table || table !== b.closest("table") || getComputedStyle(table).borderCollapse !== "collapse") return false;
+    return [a, b].every((cell) => {
+      const style = getComputedStyle(cell);
+      return clear(style.backgroundColor) && style.backgroundImage === "none" && style.outlineStyle === "none" && style.boxShadow === "none";
+    });
+  };
   const nearSurfaces = surfaces.filter((el) => {
     const r = rects.get(el)!;
     return r.width >= 16 && r.height >= 16 && !optedOut(el, "near-miss") && (!clearance || isSurface(el));
@@ -460,7 +469,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
         const rb = rects.get(b)!;
         if (ra.right + clearanceMin <= rb.left || rb.right + clearanceMin <= ra.left || ra.bottom + clearanceMin <= rb.top || rb.bottom + clearanceMin <= ra.top) continue;
         if (optedOut(b, "clearance") || planes.get(a) !== planes.get(b) || a.contains(b) || b.contains(a) || sameJoinedGroup(a, b) ||
-          tableRowEdge(a, b) || tableRowEdge(b, a) || hiddenFrom(a, b) || hiddenFrom(b, a)) continue;
+          tableRowEdge(a, b) || tableRowEdge(b, a) || collapsedCellBorders(a, b) || hiddenFrom(a, b) || hiddenFrom(b, a)) continue;
         let gap = Infinity;
         for (const pa of painted.get(a)!) for (const pb of painted.get(b)!) {
           const across = Math.min(pa.right, pb.right) - Math.max(pa.left, pb.left);
