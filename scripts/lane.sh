@@ -35,6 +35,8 @@ case ${1:-} in
     # One browser suite at a time on the machine. macOS has no flock, so mkdir is the lock and its pid file says whose it is.
     shift
     lock=$lanes/.browser.lock
+    # mkdir fails the same way for a held lock and for a missing parent, so make the parent first, or stop and say which folder it could not make.
+    mkdir -p "$lanes" 2>/dev/null || { echo "lane browser: cannot make the lanes folder $lanes (set OURO_LANES to a folder you can write)" >&2; exit 1; }
     until mkdir "$lock" 2>/dev/null; do
       holder=$(cat "$lock/pid" 2>/dev/null || true)
       if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null; then rm -rf "$lock"; continue; fi
