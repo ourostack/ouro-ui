@@ -83,7 +83,9 @@ export const Streaming: Story = {
     return (
       <Surface>
         <ThinkingBlock duration={4}>Planning three dinners that share the oven.</ThinkingBlock>
-        <Markdown streaming={streaming}>{reply.slice(0, length)}</Markdown>
+        <div role="region" aria-label="Streaming reply" tabIndex={0} data-test-harness="" style={{ maxHeight: "min(30rem, 55vh)", overflowY: "auto" }}>
+          <Markdown streaming={streaming}>{reply.slice(0, length)}</Markdown>
+        </div>
         <button type="button" data-test-harness="" style={{ justifySelf: "start" }} onClick={() => setLength(0)}>
           Stream again
         </button>
