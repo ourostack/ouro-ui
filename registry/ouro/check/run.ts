@@ -184,6 +184,8 @@ interface Gate {
   // Where long lines are checked, and against what: a page glob (two stars for all pages) holds the page's prose, a
   // CSS selector ("main .chat-message") holds what it matches. Without one the rule is off.
   measure?: Record<string, string>;
+  // Kept for configs from the opt-in release; corner checks now run by default.
+  cornerChecks?: true;
   // The host window's corner radius, in CSS pixels, when its edge lies outside the page.
   windowRadius?: number;
   // The host window's bounds in viewport CSS pixels, when its edges differ from the viewport.
@@ -1794,10 +1796,11 @@ async function readJson<T>(file: string): Promise<T> {
 }
 
 // What is wrong with a config's press and state settings, which JSON leaves unchecked: a string would read as its letters.
-function configProblem({ press, pressRepeat, pressAll, pressLimit, states, waive, firstRun, usability, decisions, windowRadius, windowBounds, windowInsets }: Gate): string | null {
+function configProblem({ press, pressRepeat, pressAll, pressLimit, states, waive, firstRun, usability, decisions, cornerChecks, windowRadius, windowBounds, windowInsets }: Gate): string | null {
   const waived = Object.entries(waive ?? {}).find(([, rules]) => Object.hasOwn(Object(rules), "blurry-image"));
   if (waived)
     return `"waive" > "${waived[0]}" waives blurry-image, which cannot be waived: remove it, and give each picture it reports a larger source, or a srcset whose largest file covers its drawn width at 2x.`;
+  if (cornerChecks !== undefined && cornerChecks !== true) return '"cornerChecks" takes true; omit it now that corner checks run by default.';
   if (windowRadius !== undefined && !(typeof windowRadius === "number" && Number.isFinite(windowRadius) && windowRadius >= 0)) return '"windowRadius" takes the native window corner radius as a non-negative number of CSS pixels.';
   if (windowBounds !== undefined && windowRadius === undefined) return '"windowBounds" also needs "windowRadius".';
   if (windowInsets !== undefined && windowRadius === undefined) return '"windowInsets" also needs "windowRadius".';

@@ -6,7 +6,7 @@ import { chromium, webkit, type Page } from "playwright";
 import postcss from "postcss";
 import { findCornerIssues, type CornerOptions } from "../../registry/ouro/check/corner-check.ts";
 import { findDesignIssues } from "../../registry/ouro/check/design-check.ts";
-import { check, handoff, summary } from "../../registry/ouro/check/run.ts";
+import { check, handoff, summary, type Gate } from "../../registry/ouro/check/run.ts";
 import { findSquirclePaint, type PaintClip } from "../../registry/ouro/check/squircle-paint.ts";
 import { squircleCorners } from "../../registry/ouro/lib/ouro/squircle-corners.ts";
 import { dir, fixtures, page, quiet, site } from "./kit.mts";
@@ -75,6 +75,10 @@ test("corner checks run by default without dropping the nested-frame gate", asyn
   assert.ok(normal.findings.some((finding) => finding.page === "/paint.html" && finding.rule === "squircle-paint"));
   assert.doesNotMatch(summary(normal), /corner checks were not run on every visit/i);
   assert.match(handoff(normal), /corners do not nest/);
+
+  const optIn: Gate = { cornerChecks: true };
+  const continued = await check({ ...options, pages: "nested.html", config: optIn, out: dir("corner-opt-in") });
+  assert.ok(continued.findings.some((finding) => finding.rule === "corners-nest"));
 
   const earlier = { ...normal, cornerChecks: false };
   assert.match(summary(earlier), /corner checks were not run on every visit/i);
