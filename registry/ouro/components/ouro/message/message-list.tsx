@@ -2785,30 +2785,24 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // The band drawn now, by index: NaN, which no keep range holds and no band meets, where there is none or its edge went.
       const drawnFrom = band === null ? NaN : (indexes.get(band.from) ?? NaN);
       const drawnTo = band === null ? NaN : (indexes.get(band.to) ?? NaN);
-      // A scroll past the drawn band may land on a separately kept row, or on a gap inside a sparse band.
+      // Check the rows actually drawn, including separately kept rows and gaps inside a sparse band.
       if (moved && band !== null) {
-        const missingEdge = !Number.isFinite(drawnFrom) || !Number.isFinite(drawnTo);
-        const pastNewest = starts[drawnTo]! + extent(drawnTo) <= viewTop;
-        const pastOldest = starts[drawnFrom]! >= viewBottom;
-        const sparse = band.held.size < drawnTo - drawnFrom + 1;
-        if (missingEdge || pastNewest || pastOldest || sparse) {
-          let drewView = false;
-          for (const key of tops.current.keys()) {
-            const index = indexes.get(key) ?? NaN;
-            if (starts[index]! + extent(index) > viewTop && starts[index]! < viewBottom) {
-              drewView = true;
-              break;
-            }
+        let drewView = false;
+        for (const key of tops.current.keys()) {
+          const index = indexes.get(key) ?? NaN;
+          if (starts[index]! + extent(index) > viewTop && starts[index]! < viewBottom) {
+            drewView = true;
+            break;
           }
-          if (!drewView) {
-            wide.current = false;
-            farJump.current = true;
-            const pending = widening.current;
-            if (pending !== null) {
-              cancelAnimationFrame(pending.frame);
-              clearTimeout(pending.timer);
-              widening.current = null;
-            }
+        }
+        if (!drewView) {
+          wide.current = false;
+          farJump.current = true;
+          const pending = widening.current;
+          if (pending !== null) {
+            cancelAnimationFrame(pending.frame);
+            clearTimeout(pending.timer);
+            widening.current = null;
           }
         }
       }
