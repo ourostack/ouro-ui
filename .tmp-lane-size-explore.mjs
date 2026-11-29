@@ -44,6 +44,18 @@ const itemTrailing = (text) => {
   text = replace(text, '  const hasTrailing = Boolean(actions) || showChevron;\n  const trailingColumn = hasTrailing ? "actions" : "none";', '  const trailingColumn = actions || showChevron ? "actions" : "none";');
   return replace(text, "if (stackBelow && hasTrailing)", 'if (stackBelow && trailingColumn === "actions")');
 };
+const itemColumns = (text) => replace(text,
+  '    root: { actions: "grid-cols-[minmax(0,1fr)_auto]", none: "grid-cols-[minmax(0,1fr)]" },',
+  '    root: columns.none,');
+const itemRounded = (text) => {
+  text = replace(text, "  const hasMedia = media ? \"media\" : \"none\";", '  const hasMedia = media ? "media" : "none";\n  const linkCorners = variant === "outline" ? "after:rounded-ouro-xl" : "after:rounded-ouro-lg";');
+  text = replace(text, 'variant === "outline" ? "after:rounded-ouro-xl" : "after:rounded-ouro-lg", choosableControl', 'linkCorners, choosableControl');
+  return replace(text, 'variant === "outline" ? "after:rounded-ouro-xl" : choosable && "after:rounded-ouro-lg", choosable && choosableControl', '(variant === "outline" || choosable) && linkCorners, choosable && choosableControl');
+};
+const itemMarkerInline = (text) => {
+  text = replace(text, '  const linkedMarker = interactive ? "" : undefined;\n', "");
+  return replace(text, "linkedMarker,", 'interactive ? "" : undefined,', 2);
+};
 const groupSelectors = (text) => {
   text = replace(text, "[&_[data-ouro=item]]:px-2 [&_[data-ouro=item]:not([data-linked])]:px-0", "[&_[data-ouro=item]]:px-0 [&_[data-ouro=item][data-linked]]:px-2");
   return replace(text, "[data-ouro=item][data-choosable]", "[data-ouro=item][data-linked][data-choosable]", 2);
@@ -56,11 +68,13 @@ const cardTints = (text) => replace(text, "  const tints = Boolean(backdrop) && 
 
 const variants = component === "item"
   ? [
-      ["trailing", itemTrailing],
-      ["trailing-media", (text) => itemMedia(itemTrailing(text))],
-      ["group", (text) => text],
-      ["group-trailing", itemTrailing],
-      ["group-trailing-media", (text) => itemMedia(itemTrailing(text))],
+      ["columns", itemColumns],
+      ["rounded", itemRounded],
+      ["marker-inline", itemMarkerInline],
+      ["columns-rounded", (text) => itemRounded(itemColumns(text))],
+      ["columns-trailing", (text) => itemTrailing(itemColumns(text))],
+      ["columns-marker", (text) => itemMarkerInline(itemColumns(text))],
+      ["columns-all", (text) => itemMarkerInline(itemRounded(itemTrailing(itemColumns(text))))],
     ]
   : [
       ["markers", cardMarkers],
