@@ -987,17 +987,19 @@ describe("AgentChange", () => {
   });
 
   it.each([
-    { padding: 0, shared: false },
-    { padding: 12, shared: false },
-    { padding: 0, shared: true },
-    { padding: 12, shared: true },
-  ])("keeps a snapping highlight visible with $padding px scroll padding and shared receipt $shared", async ({ padding, shared }) => {
+    { padding: 0, shared: false, minHeight: 0 },
+    { padding: 12, shared: false, minHeight: 0 },
+    { padding: 0, shared: true, minHeight: 0 },
+    { padding: 12, shared: true, minHeight: 0 },
+    { padding: 0, shared: false, minHeight: 110 },
+    { padding: 12, shared: true, minHeight: 110 },
+  ])("keeps a snapping highlight visible with $padding px scroll padding, shared receipt $shared and row height $minHeight", async ({ padding, shared, minHeight }) => {
     vi.unstubAllGlobals();
     vi.mocked(Element.prototype.scrollIntoView).mockRestore();
     const originalViewport = { width: window.innerWidth, height: window.innerHeight };
     await page.viewport(390, 844);
     try {
-      const row = { scrollSnapAlign: "start", borderBottom: "1px solid", paddingBottom: 12 } as const;
+      const row = { scrollSnapAlign: "start", borderBottom: "1px solid", paddingBottom: 12, minHeight, boxSizing: "border-box" } as const;
       const layout = "grid-cols-[minmax(0,1fr)_auto] [&>[data-slot=switch]]:col-start-2 [&>[data-slot=switch]]:row-start-1 [&>[data-slot=field-label-wrap]]:col-start-1 [&>[data-slot=field-description]]:col-start-1";
       const scrollerStyle = { width: 326, height: 160, boxSizing: "border-box", overflowY: "auto", paddingInline: 12, paddingBlockStart: 12, paddingBlockEnd: 112, scrollPaddingBlockStart: padding, scrollPaddingBlockEnd: 24, scrollSnapType: "y mandatory", scrollbarWidth: "thin", scrollbarGutter: "stable" } as const;
       const settings = (
