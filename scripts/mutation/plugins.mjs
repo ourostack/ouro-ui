@@ -92,7 +92,7 @@ export function keepDryRun(tests, key = process.env["OURO_MUTATION_DRYRUN_KEY"],
   writeFileSync(file, JSON.stringify({ key, tests }));
 }
 
-class VitestBrowserRunner {
+export class VitestBrowserRunner {
   static inject = [commonTokens.logger];
 
   constructor(logger) {
@@ -127,9 +127,26 @@ class VitestBrowserRunner {
       timer = setTimeout(() => resolve("timeout"), timeout);
     });
     try {
-      const outcome = await Promise.race([this.vitest.runTestSpecifications(specifications, false), timedOut]);
-      if (outcome === "timeout") return { timeout: true };
-      return { tests: results(outcome.testModules), errors: outcome.unhandledErrors };
+      const projects = new Map();
+      for (const specification of specifications) {
+        const name = specification.project.name;
+        if (!projects.has(name)) projects.set(name, []);
+        projects.get(name).push(specification);
+      }
+      const tests = [];
+      const errors = [];
+      // Separate browser pools share the runner; keep their frames from competing (#3914).
+      for (const [name, batch] of projects) {
+        const outcome = await Promise.race([this.vitest.runTestSpecifications(batch, false), timedOut]);
+        if (outcome === "timeout") return { timeout: true };
+        // Vitest retains modules from earlier runs; only this project's current files count.
+        const paths = new Set(batch.map((specification) => specification.moduleId));
+        const current = results(outcome.testModules.filter((module) => module.project.name === name && paths.has(module.moduleId)));
+        tests.push(...current);
+        errors.push(...outcome.unhandledErrors);
+        if (errors.length > 0 || current.some((test) => test.status === TestStatus.Failed)) break;
+      }
+      return { tests, errors };
     } finally {
       clearTimeout(timer);
     }
