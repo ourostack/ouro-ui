@@ -150,11 +150,12 @@ export function pickInstall(release: string, registry: string): Install {
 export function registryAt(tag: string, root = repo, retryAfter = 2000, tries = 3, fetchTimeout = 16_000): string {
   const own = reader(root)("registry.json");
   if (tag === `v${(JSON.parse(own) as { version?: string }).version}`) return own;
-  const show = () => execFileSync("git", ["show", `${tag}:registry.json`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const show = () => execFileSync("git", ["show", `${tag}:registry.json`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
   try {
     return show();
   } catch {
-    // A shallow checkout lacks the tag. A runner's fetch of it can fail for a moment while every other job's succeeds
+    // A shallow checkout lacks the tag. A registry.json past Node's default 1 MiB buffer failed the read with ENOBUFS,
+    // which looked like a missing tag, so the read has a larger one (v1.3.692's was 1,049,102 bytes). A runner's fetch of it can fail for a moment while every other job's succeeds
     // (ourostack/ouro-ui#1715), and processes that fetch it at once contend for .git/shallow.lock, so the loser's fetch
     // fails while the winner's brings the tag in (ourostack/ouro-ui#1746). So after a failed fetch the tag is read
     // again before the next try, and a failure says what git said first and last. A fetch that stalls is ended, by git
