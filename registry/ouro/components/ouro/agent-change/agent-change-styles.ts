@@ -77,10 +77,15 @@ export function fillsVisibleArea(target: HTMLElement, entry: IntersectionObserve
   if (width === 0 || height === 0) return false;
   const bounds = entry.boundingClientRect;
   const visible = entry.intersectionRect;
-  const widthTolerance = bounds.width > width ? Math.max(1, bounds.width / 100) : 0.5;
-  const heightTolerance = bounds.height > height ? Math.max(1, bounds.height / 100) : 0.5;
-  return visible.width + widthTolerance >= Math.min(bounds.width, width)
-    && visible.height + heightTolerance >= Math.min(bounds.height, height);
+  const measured = target.getBoundingClientRect();
+  const actualWidth = Math.max(0, Math.min(measured.right, right) - Math.max(measured.left, left));
+  const actualHeight = Math.max(0, Math.min(measured.bottom, bottom) - Math.max(measured.top, top));
+  const style = getComputedStyle(target);
+  const margin = Math.max(8, Number.parseFloat(style.scrollMarginBlockStart) || 0, Number.parseFloat(style.scrollMarginBlockEnd) || 0);
+  const visibleWidth = bounds.width > width ? actualWidth : visible.width;
+  const visibleHeight = bounds.height > height ? actualHeight : visible.height;
+  return visibleWidth + (bounds.width > width ? 1 : 0.5) >= Math.min(bounds.width, width)
+    && visibleHeight + (bounds.height > height ? margin + 1 : 0.5) >= Math.min(bounds.height, height);
 }
 
 function scrollParent(target: HTMLElement): HTMLElement {
