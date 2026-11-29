@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import "../../app.css";
+import "./fixture.css";
 import { Changed, Proposed } from "../../registry/ouro/components/ouro/agent-change/agent-change.stories";
 import { Journey } from "./journey";
 

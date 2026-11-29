@@ -162,6 +162,11 @@ try {
           layoutFits: window.innerWidth >= 768
             ? paneBounds.left >= conversationBounds.right && Math.abs(paneBounds.top - conversationBounds.top) <= 1
             : paneBounds.top >= conversationBounds.bottom,
+          layout: {
+            width: window.innerWidth,
+            conversation: { top: conversationBounds.top, right: conversationBounds.right, bottom: conversationBounds.bottom },
+            pane: { top: paneBounds.top, left: paneBounds.left },
+          },
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           clippedRows: rows.filter((row) => row.clipped).map((row) => row.label),
           alignedRows: rows.every((row) => Math.abs(row.labelLeft - rows[0].labelLeft) <= 1 && Math.abs(row.controlLeft - rows[0].controlLeft) <= 1),

@@ -10,6 +10,10 @@ on:
         description: Run the component tests without the screen proof
         type: boolean
         default: false
+      capture_only:
+        description: Diagnose the captures before running the complete screen floor
+        type: boolean
+        default: false
       live:
         description: Verify the public AgentChange page after release
         type: boolean
@@ -23,7 +27,6 @@ jobs:
   screen-diagnostic:
     if: ${{ !inputs.mutation && !inputs.test_only && !inputs.live }}
     runs-on: ubuntu-24.04
-    continue-on-error: true
     timeout-minutes: 45
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
@@ -41,18 +44,21 @@ jobs:
       - run: pnpm i --frozen-lockfile 2>&1 | tee .tmp/agent-change-probe-logs/screen-install.log
       - run: pnpm site:build 2>&1 | tee .tmp/agent-change-probe-logs/screen-build.log
       - run: pnpm exec vite build --config .tmp/agent-change-fixture/vite.config.ts 2>&1 | tee .tmp/agent-change-probe-logs/screen-fixture.log
-      - run: bash .tmp/agent-change-hosted-check.sh 2>&1 | tee .tmp/agent-change-probe-logs/screen-states.log
-      - run: node registry/ouro/check/check.ts site/dist --pages '/docs/agent-change/' --themes light,dark --out .tmp/hosted-agent-change-all-sizes 2>&1 | tee .tmp/agent-change-probe-logs/screen-all-sizes.log
-      - run: node registry/ouro/check/check.ts site/dist --pages '/docs/switch/' --sizes 390x844,1280x800 --themes light,dark --out .tmp/hosted-switch-check 2>&1 | tee .tmp/agent-change-probe-logs/switch-screen.log
+      - if: ${{ !inputs.capture_only }}
+        run: bash .tmp/agent-change-hosted-check.sh 2>&1 | tee .tmp/agent-change-probe-logs/screen-states.log
+      - if: ${{ !inputs.capture_only }}
+        run: node registry/ouro/check/check.ts site/dist --pages '/docs/agent-change/' --themes light,dark --out .tmp/hosted-agent-change-all-sizes 2>&1 | tee .tmp/agent-change-probe-logs/screen-all-sizes.log
+      - if: ${{ !inputs.capture_only }}
+        run: node registry/ouro/check/check.ts site/dist --pages '/docs/switch/' --sizes 390x844,1280x800 --themes light,dark --out .tmp/hosted-switch-check 2>&1 | tee .tmp/agent-change-probe-logs/switch-screen.log
       - run: bash .tmp/agent-change-hosted-proof.sh 2>&1 | tee .tmp/agent-change-probe-logs/screen-captures.log
-      - if: ${{ !cancelled() }}
+      - if: ${{ !cancelled() && !inputs.capture_only }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agent-change-state-reports
           path: .tmp/hosted-agent-change-*/report.json
           include-hidden-files: true
           if-no-files-found: error
-      - if: ${{ success() }}
+      - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agent-change-synthetic-captures
@@ -73,9 +79,8 @@ jobs:
           path: .tmp/agent-change-probe-logs/
           include-hidden-files: true
   component-tests:
-    if: ${{ !inputs.mutation && !inputs.live }}
+    if: ${{ !inputs.mutation && !inputs.live && !inputs.capture_only }}
     runs-on: ubuntu-24.04
-    continue-on-error: true
     timeout-minutes: 30
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
@@ -112,7 +117,6 @@ jobs:
   mutation-preflight:
     if: ${{ inputs.mutation && !inputs.live }}
     runs-on: ubuntu-24.04
-    continue-on-error: true
     timeout-minutes: 45
     strategy:
       fail-fast: false
