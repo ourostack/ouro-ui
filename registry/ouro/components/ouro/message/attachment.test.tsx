@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import { Attachment } from "@/registry/ouro/components/ouro/message/attachment";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
@@ -430,6 +430,27 @@ describe("Attachment", () => {
 });
 
 describe("Attachment preview", () => {
+  it("keeps the picture's corners inset from the card in a scoped theme and forced colours", async () => {
+    const { host, attachment } = await render(<Attachment name="sketch.png" preview={<span />} />);
+    const preview = attachment.querySelector<HTMLElement>("[data-ouro-attachment-preview]")!;
+    const radius = (element: HTMLElement) => {
+      const style = getComputedStyle(element);
+      return parseFloat(CSS.supports("corner-shape: squircle") ? style.borderTopLeftRadius : style.getPropertyValue("--sq-tl"));
+    };
+    try {
+      for (const forcedColors of ["none", "active"] as const) {
+        await commands.emulateMedia({ forcedColors });
+        for (const value of ["18px", "24px"]) {
+          host.style.setProperty("--radius", value);
+          const inset = preview.getBoundingClientRect().left - attachment.getBoundingClientRect().left;
+          expect(radius(preview)).toBeCloseTo(radius(attachment) - inset, 1);
+        }
+      }
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
+    }
+  });
+
   it("shows the picture itself, about 56px square, instead of the kind's icon", async () => {
     const { attachment } = await render(<Attachment name="crumb.jpg" preview="/crumb-thumb.jpg" />);
     const preview = attachment.querySelector<HTMLElement>("[data-ouro-attachment-preview]")!;
