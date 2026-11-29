@@ -196,6 +196,22 @@ describe("FamilyBar", () => {
     expect(getComputedStyle(row).scrollSnapType).toBe("none");
   });
 
+  it.each(["ltr", "rtl"] as const)("fades the start as well as the end when links are cut off in %s", async (dir) => {
+    await page.viewport(320, 640);
+    const { row } = await render(<FamilyBar links={sites} />, dir === "rtl" ? dir : undefined);
+    const max = row.scrollWidth - row.clientWidth;
+    await expect.poll(() => row.hasAttribute("data-more")).toBe(true);
+    expect(row.hasAttribute("data-before")).toBe(false);
+    row.scrollLeft = (dir === "rtl" ? -1 : 1) * max / 2;
+    await expect.poll(() => row.hasAttribute("data-before")).toBe(true);
+    expect(row.hasAttribute("data-more")).toBe(true);
+    expect(getComputedStyle(row).maskImage.match(/rgba\(0, 0, 0, 0\)|transparent/g)).toHaveLength(2);
+    row.scrollLeft = (dir === "rtl" ? -1 : 1) * max;
+    await expect.poll(() => row.hasAttribute("data-more")).toBe(false);
+    expect(row.hasAttribute("data-before")).toBe(true);
+    expect(getComputedStyle(row).maskImage).toContain(dir === "rtl" ? "to right" : "to left");
+  });
+
   it("fades the row's end edge only while more of it is cut off there, in either direction", async () => {
     await page.viewport(320, 640);
     for (const dir of [undefined, "rtl"] as const) {
@@ -204,7 +220,8 @@ describe("FamilyBar", () => {
       await expect.poll(mask).toContain(dir === "rtl" ? "to left" : "to right");
       expect(mask()).toContain("linear-gradient");
       row.scrollLeft = (dir === "rtl" ? -1 : 1) * (row.scrollWidth - row.clientWidth);
-      await expect.poll(mask).toBe("none");
+      await expect.poll(mask).toContain(dir === "rtl" ? "to right" : "to left");
+      expect(row.hasAttribute("data-more")).toBe(false);
       row.scrollLeft = 0;
       await expect.poll(mask).not.toBe("none");
     }
@@ -247,6 +264,28 @@ describe("FamilyBar", () => {
       await pressTab({ shift: true });
       expect(document.activeElement!.textContent).toBe(site.label);
       await expect.poll(() => clear(document.activeElement!)).toBe(true);
+    }
+  });
+
+  it.each(["ltr", "rtl"] as const)("keeps a focused link out of the fading edges in %s", async (dir) => {
+    await page.viewport(320, 640);
+    const { host, row } = await render(<FamilyBar links={sites} />, dir === "rtl" ? dir : undefined);
+    const before = document.createElement("button");
+    host.before(before);
+    mounted.push(before);
+    before.focus();
+    for (const site of sites) {
+      await pressTab();
+      expect(document.activeElement!.textContent).toBe(site.label);
+      await expect.poll(() => {
+        const bounds = row.getBoundingClientRect();
+        const link = document.activeElement!.getBoundingClientRect();
+        const startFade = row.hasAttribute("data-before");
+        const endFade = row.hasAttribute("data-more");
+        const leftFade = dir === "rtl" ? endFade : startFade;
+        const rightFade = dir === "rtl" ? startFade : endFade;
+        return (!leftFade || link.left >= bounds.left + 47) && (!rightFade || link.right <= bounds.right - 47);
+      }).toBe(true);
     }
   });
 

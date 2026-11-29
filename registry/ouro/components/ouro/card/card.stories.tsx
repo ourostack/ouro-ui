@@ -146,7 +146,7 @@ export const ShareOverCover: Story = {
             <AspectRatio ratio={4 / 3}>
               <img src={cover("#f59e0b", "#b45309")} alt="" />
             </AspectRatio>
-            <Button variant="soft" size="sm" className="absolute end-2 top-2" aria-label="Share Weeknight dinners">
+            <Button tone="secondary" size="sm" className="absolute end-2 top-2" aria-label="Share Weeknight dinners">
               <ShareIcon />
             </Button>
           </>

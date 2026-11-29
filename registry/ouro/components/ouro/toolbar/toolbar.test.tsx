@@ -102,6 +102,22 @@ function onPlatform(platform: "macOS" | "Windows") {
 }
 
 describe("Toolbar", () => {
+  it.each(["2px", "4px", "6px"])("keeps neighboring controls clear of focus rings with %s spacing", async (spacing) => {
+    const { host, buttons } = await render(<Toolbar label="Formatting" items={[
+      { label: "Bold" },
+      { label: "Insert link" },
+      { type: "group", label: "View", items: [{ label: "Outline" }, { label: "Preview" }] },
+    ]} />, 900);
+    host.style.setProperty("--spacing", spacing);
+    for (const [before, focused] of [[buttons[0]!, buttons[1]!], [buttons[2]!, buttons[3]!]] as const) {
+      await act(async () => focused.focus({ focusVisible: true } as FocusOptions));
+      const style = getComputedStyle(focused);
+      const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+      const gap = focused.getBoundingClientRect().left - before.getBoundingClientRect().right;
+      expect(gap).toBeGreaterThanOrEqual(ring + parseFloat(spacing) - 0.1);
+    }
+  });
+
   it("keeps its fixed sizes at a compact --spacing: a 20px divider between its controls", async () => {
     const { host } = await render(<Toolbar label="Formatting" items={[{ label: "Bold" }, { type: "separator" }, { label: "Italic" }]} />);
     const divider = () => parseFloat(getComputedStyle(host.querySelector('[role="separator"]')!).height);
