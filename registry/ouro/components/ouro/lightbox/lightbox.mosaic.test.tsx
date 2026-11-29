@@ -99,6 +99,17 @@ describe("Lightbox mosaic", () => {
     const scale = image.width / tile.getBoundingClientRect().width;
     const pixel = context.getImageData(Math.floor(scale), Math.floor(image.height / 2), 1, 1).data;
     expect([...pixel.slice(0, 3)]).toEqual([255, 0, 0]);
+    expect(getComputedStyle(tile, "::after").pointerEvents).toBe("none");
+    if (server.browser === "chromium") {
+      await commands.emulateMedia({ forcedColors: "active" });
+      try {
+        const ring = getComputedStyle(tile, "::after");
+        expect(ring.outlineStyle).toBe("solid");
+        expect(parseFloat(ring.outlineWidth)).toBeGreaterThan(0);
+      } finally {
+        await commands.emulateMedia({ forcedColors: "none" });
+      }
+    }
   });
 
   it("draws edge to edge, with no hairline, when framed is false", async () => {
