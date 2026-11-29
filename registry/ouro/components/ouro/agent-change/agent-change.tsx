@@ -36,7 +36,7 @@ export interface AgentChangeOwnProps {
   dismissLabel?: string | undefined;
   /** The Undo button's text, for other languages. @default "Undo" */
   undoLabel?: string | undefined;
-  /** An optional line while the change is being shown. Defaults to the change's summary. */
+  /** An optional line while the change is being shown; keep the setting and change named. Defaults to the summary. */
   showingLabel?: string | undefined;
   /** Layout only: width, spacing or grid placement. */
   className?: string | undefined;
