@@ -36,7 +36,7 @@ const dedupe = (source) => {
 test("squircle corners: a rounded rule records its radii and shrinks its own, and gets one clip path in the lowest layer", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}}");
   assert.match(out, /^@layer squircle-corners;@property --sq-notch/);
-  assert.match(out, /\.card\{--ouro-sq-r:12px;--sq-tl:var\(--ouro-sq-r\);--sq-tr:var\(--ouro-sq-r\);--sq-br:var\(--ouro-sq-r\);--sq-bl:var\(--ouro-sq-r\);border-radius:calc\(var\(--ouro-sq-r\) \* 0\.543\)/);
+  assert.match(out, /\.card\{--ouro-fallback-r:12px;--sq-tl:var\(--ouro-fallback-r\);--sq-tr:var\(--ouro-fallback-r\);--sq-br:var\(--ouro-fallback-r\);--sq-bl:var\(--ouro-fallback-r\);border-radius:calc\(var\(--ouro-fallback-r\) \* 0\.543\)/);
   assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{\.card\{corner-shape:var\(--sq-s-tl, squircle\)/);
   assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0 var\(--sq-tl\), curve by/);
   assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\)\}/);
@@ -44,7 +44,7 @@ test("squircle corners: a rounded rule records its radii and shrinks its own, an
 
 test("squircle corners: pills, circles, half a set height and corner-shape: round stay round, and a mixed rule squares only its squircle corners", async () => {
   const out = await run(".a{border-radius:9999px}.b{border-radius:50%}.c{height:2rem;border-radius:1rem}.d{border-radius:8px;corner-shape:round}.e{border-top-left-radius:8px;border-bottom-right-radius:calc(infinity * 1px)}");
-  assert.match(out, /\.a,\.b,\.c,\.d\{--ouro-sq-r:0px;--sq-tl:var\(--ouro-sq-r\);--sq-tr:var\(--ouro-sq-r\);--sq-br:var\(--ouro-sq-r\);--sq-bl:var\(--ouro-sq-r\)\}/);
+  assert.match(out, /\.a,\.b,\.c,\.d\{--ouro-fallback-r:0px;--sq-tl:var\(--ouro-fallback-r\);--sq-tr:var\(--ouro-fallback-r\);--sq-br:var\(--ouro-fallback-r\);--sq-bl:var\(--ouro-fallback-r\)\}/);
   assert.doesNotMatch(out.slice(out.indexOf("@layer squircle-corners{")), /\.[abcd](?=[,{])/);
   assert.match(out, /\.e\{--sq-tl:8px;--sq-br:0px;/);
   assert.doesNotMatch(out, /\.e\{--sq-tl:8px;[^}]*--sq-tr:/);
@@ -60,10 +60,10 @@ test("squircle corners: keyframes, nested rules, slash radii, longhands and var 
 
 test("squircle corners: two rules in the same place that round to the same radii share one fallback sibling, written once", async () => {
   const out = await run("@layer utilities{.a{border-radius:8px}.b{color:red}.c{border-radius:8px}}");
-  const sibling = /\.a,\.c\{--ouro-sq-r:8px;--sq-tl:var\(--ouro-sq-r\);--sq-tr:var\(--ouro-sq-r\);--sq-br:var\(--ouro-sq-r\);--sq-bl:var\(--ouro-sq-r\);border-radius:calc\(var\(--ouro-sq-r\) \* 0\.543\)[^}]*\}/;
+  const sibling = /\.a,\.c\{--ouro-fallback-r:8px;--sq-tl:var\(--ouro-fallback-r\);--sq-tr:var\(--ouro-fallback-r\);--sq-br:var\(--ouro-fallback-r\);--sq-bl:var\(--ouro-fallback-r\);border-radius:calc\(var\(--ouro-fallback-r\) \* 0\.543\)[^}]*\}/;
   assert.match(out, sibling);
   // written once: no second, separate .a{...} or .c{...} fallback sibling remains
-  assert.equal((out.match(/--ouro-sq-r:8px/g) ?? []).length, 1);
+  assert.equal((out.match(/--ouro-fallback-r:8px/g) ?? []).length, 1);
 });
 
 test("squircle corners: the site nests an unshared fallback without repeating its selector", async () => {
@@ -72,7 +72,7 @@ test("squircle corners: the site nests an unshared fallback without repeating it
   const card = utilities.nodes.find((node) => node.type === "rule" && node.selector === ".card");
   const fallback = card.nodes.find((node) => node.name === "supports" && node.params.includes("not"));
   assert.ok(fallback);
-  assert.equal(fallback.nodes.find((node) => node.prop === "--ouro-sq-r").value, "8px");
+  assert.equal(fallback.nodes.find((node) => node.prop === "--ouro-fallback-r").value, "8px");
 });
 
 test("squircle corners: the same radii in different places keep their own fallback declarations", async () => {
@@ -81,9 +81,9 @@ test("squircle corners: the same radii in different places keep their own fallba
   assert.equal(media.nodes[0].selector, ".b");
   const fallback = media.nodes.find((node) => node.name === "supports" && node.params.includes("not"));
   assert.equal(fallback.nodes[0].selector, ".b");
-  assert.equal(fallback.nodes[0].nodes.find((node) => node.prop === "--ouro-sq-r").value, "8px");
-  assert.match(out, /@supports[^{]*\{\.a\{--ouro-sq-r:8px/);
-  assert.equal((out.match(/--ouro-sq-r:8px/g) ?? []).length, 2);
+  assert.equal(fallback.nodes[0].nodes.find((node) => node.prop === "--ouro-fallback-r").value, "8px");
+  assert.match(out, /@supports[^{]*\{\.a\{--ouro-fallback-r:8px/);
+  assert.equal((out.match(/--ouro-fallback-r:8px/g) ?? []).length, 2);
 });
 
 test("squircle corners: generated fallback radii do not make a theme radius look fixed", async () => {
@@ -101,6 +101,33 @@ test("squircle corners: generated fallback radii do not make a theme radius look
       const findings = await tab.evaluate(findOffThemeIssues);
       assert.equal(findings.some((finding) => finding.element.includes(".themed")), false, engine.name());
       assert.equal(findings.some((finding) => finding.element.includes(".fixed")), true, engine.name());
+    } finally {
+      await browser.close();
+    }
+  }
+});
+
+test("squircle corners: the fallback keeps a control's own radius variable intact", async () => {
+  const generated = await run(`
+    .control {
+      width: 120px; height: 80px; background: #dce5ef;
+      --ouro-sq-r: 20px; --ouro-control-r: calc(var(--ouro-sq-r));
+      border-radius: var(--ouro-control-r);
+    }
+  `);
+  const css = generated.replaceAll("(corner-shape: squircle)", "(ouro-native-corner-shape: squircle)");
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    const tab = await browser.newPage();
+    try {
+      await tab.setContent(`<style>${css}</style><div class="control"></div>`);
+      const radii = await tab.locator(".control").evaluate((element) => {
+        const style = globalThis.getComputedStyle(element);
+        return [style.getPropertyValue("--ouro-sq-r"), style.getPropertyValue("--sq-tl"), style.borderTopLeftRadius].map(parseFloat);
+      });
+      assert.equal(radii[0], 20, `${engine.name()}: control radius`);
+      assert.equal(radii[1], 20, `${engine.name()}: fallback curve`);
+      assert.ok(Math.abs(radii[2] - 10.86) < 0.01, `${engine.name()}: enclosing border`);
     } finally {
       await browser.close();
     }
