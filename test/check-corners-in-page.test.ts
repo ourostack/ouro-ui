@@ -1544,6 +1544,35 @@ it("keeps a detached rounded indicator distinct from square corner paint", async
   }
 }, paintTimeout);
 
+it.each([null, "saved"])("measures detached divider paint and restores its marker %s", async (saved) => {
+  const restore = forceSquircleFallback();
+  const capture = state.__ouroPaintCapture!;
+  const sheets = [...document.adoptedStyleSheets];
+  try {
+    const root = render(`<style>
+      .divider-surface::after { content:""; position:absolute; left:-4px; top:0; width:1px; height:120px; background:#06c; }
+    </style><div class="divider-surface rounded-ouro-xl" style="position:relative;width:160px;height:120px;background:#eee"></div>`);
+    const surface = root.querySelector<HTMLElement>(".divider-surface")!;
+    if (saved !== null) surface.setAttribute("data-ouro-paint-divider", saved);
+    let hiddenCaptures = 0;
+    state.__ouroPaintCapture = async (clip) => {
+      if (getComputedStyle(surface, "::after").visibility === "hidden") hiddenCaptures++;
+      return capture(clip);
+    };
+    expect(await findSquirclePaint()).toEqual([]);
+    expect(hiddenCaptures).toBeGreaterThan(0);
+    expect(surface.getAttribute("data-ouro-paint-divider")).toBe(saved);
+    expect(document.adoptedStyleSheets).toEqual(sheets);
+    surface.insertAdjacentHTML("beforeend", '<span style="position:absolute;inset:0;background:#c30"></span>');
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.divider-surface.rounded-ouro-xl");
+    expect(surface.getAttribute("data-ouro-paint-divider")).toBe(saved);
+    expect(document.adoptedStyleSheets).toEqual(sheets);
+  } finally {
+    state.__ouroPaintCapture = capture;
+    restore();
+  }
+}, paintTimeout);
+
 it.each([
   ["the painted cutout", "cutout"],
   ["a square top-left corner", "square"],
