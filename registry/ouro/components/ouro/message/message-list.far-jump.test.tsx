@@ -101,6 +101,27 @@ it("waits for the newest far jump's frame before widening", async () => {
   frames.release();
 });
 
+it("waits for the newest far-jump band to commit and paint before widening", async () => {
+  const scroller = await open();
+  const frames = holdFrames();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  flushSync(() => jump(scroller, scroller.scrollTop - 4000));
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => {
+    jump(scroller, scroller.scrollTop - 4000);
+    frames.step();
+    vi.runOnlyPendingTimers();
+  });
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => {
+    frames.step();
+    vi.runOnlyPendingTimers();
+  });
+  expect(outsideView(scroller).length).toBeGreaterThan(0);
+  vi.useRealTimers();
+  frames.release();
+});
+
 it("keeps the overscan on a scroll that still meets the drawn band", async () => {
   const scroller = await open();
   const frames = holdFrames();
