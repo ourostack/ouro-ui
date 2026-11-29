@@ -14,7 +14,7 @@ inputs:
     description: The built folders and URLs to check, separated by spaces. Not used with merge.
     default: ""
   pages:
-    description: Only the built folders' pages this glob matches, such as "docs/**".
+    description: Only the built folders' pages this glob matches, such as "docs/**"; commas separate several globs.
     default: ""
   sizes:
     description: The screen sizes, as WxH,WxH. Empty for the default, 320 to 3840 wide and four short landscape screens.
