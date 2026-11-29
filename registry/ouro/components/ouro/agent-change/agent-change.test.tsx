@@ -2757,6 +2757,35 @@ describe("AgentChange", () => {
   });
 
   it.each([
+    { clicked: "first", handler: "onChange" },
+    { clicked: "second", handler: "onChange" },
+    { clicked: "first", handler: "onClick" },
+    { clicked: "second", handler: "onClick" },
+  ])("selects the $clicked native radio through $handler for click-only activation before replay", async ({ clicked, handler }) => {
+    function Setting() {
+      const [choice, setChoice] = useState("second");
+      return (
+        <AgentChange change={receipt} onDismiss={() => {}}>
+          <AgentChangeTarget name="agent-chat" before="first" after={choice}>
+            {(value) => (
+              <>
+                <input type="radio" name="choice" aria-label="First" checked={value === "first"} onChange={() => { if (handler === "onChange") setChoice("first"); }} onClick={(event) => { if (handler === "onClick" && event.currentTarget.checked) setChoice("first"); }} />
+                <input type="radio" name="choice" aria-label="Second" checked={value === "second"} onChange={() => { if (handler === "onChange") setChoice("second"); }} onClick={(event) => { if (handler === "onClick" && event.currentTarget.checked) setChoice("second"); }} />
+              </>
+            )}
+          </AgentChangeTarget>
+          <output>{choice}</output>
+        </AgentChange>
+      );
+    }
+    const view = await render(<Setting />);
+    const control = view.host.querySelector<HTMLInputElement>(`input[aria-label="${clicked === "first" ? "First" : "Second"}"]`)!;
+    await act(() => control.click());
+    expect(view.host.querySelector("output")!.textContent).toBe(clicked);
+    expect(control.checked).toBe(true);
+  });
+
+  it.each([
     { before: false, after: true, expected: false },
     { before: true, after: false, expected: true },
     { before: false, after: false, expected: true },
