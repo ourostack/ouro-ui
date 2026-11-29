@@ -191,8 +191,9 @@ const backdropTint = { none: "transparent", hovered: "color-mix(in oklab, var(--
 // the cover, a link in the body) sits above it (`raiseControlsClass`). A linked Item
 // inside is raised whole, so its own stretched link keeps covering its row.
 const linkRoot =
-  "press cursor-pointer outline-ring -outline-offset-2 has-[[data-card-link]:focus-visible]:outline-2 has-[[data-card-link]:focus-visible]:outline-solid " +
-  "motion-safe:has-[[data-card-link]:active]:scale-(--ouro-press-scale)";
+  "press cursor-pointer motion-safe:has-[[data-card-link]:active]:scale-(--ouro-press-scale)";
+const linkFocusRing =
+  "outline-ring -outline-offset-2 has-[[data-card-link]:focus-visible]:outline-2 has-[[data-card-link]:focus-visible]:outline-solid";
 const riseFocusRing =
   "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] after:content-[''] " +
   "after:outline-ring after:-outline-offset-2 has-[[data-card-link]:focus-visible]:after:outline-2 has-[[data-card-link]:focus-visible]:after:outline-solid";
@@ -442,6 +443,7 @@ export function Card(props: CardProps): JSX.Element {
         variants[variant],
         rootSizes[variant][size],
         linked && linkRoot,
+        linked && !rise && linkFocusRing,
         rise && riseFocusRing,
         (zoom || reveal) && "group/card",
         linked && raiseControlsClass,
