@@ -7,10 +7,11 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // Runs in the `touch` project: Chromium as a 390x844 phone with a coarse pointer.
 
+// The mocks name their modules with import(), which an app's install rewrites to its own aliases; a plain string it leaves alone.
 const held = vi.hoisted(() => ({ springs: [] as { velocity?: number | undefined; stop: ReturnType<typeof vi.fn> }[], ends: [] as ((state: { velocity: number }) => void)[] }));
 // The spring never rests here, so it is still running when the next drag begins; the drag's own end is called by hand, with a speed the test names.
-vi.mock("@/registry/ouro/lib/ouro/spring", async (original) => {
-  const real = await original<typeof import("@/registry/ouro/lib/ouro/spring")>();
+vi.mock(import("@/registry/ouro/lib/ouro/spring"), async (original) => {
+  const real = await original();
   return {
     ...real,
     spring: (options: Parameters<typeof real.spring>[0]) => {
@@ -20,8 +21,8 @@ vi.mock("@/registry/ouro/lib/ouro/spring", async (original) => {
     },
   };
 });
-vi.mock("@/registry/ouro/lib/ouro/use-drag", async (original) => {
-  const real = await original<typeof import("@/registry/ouro/lib/ouro/use-drag")>();
+vi.mock(import("@/registry/ouro/lib/ouro/use-drag"), async (original) => {
+  const real = await original();
   return {
     ...real,
     useDrag: (options: Parameters<typeof real.useDrag>[0]) => {
