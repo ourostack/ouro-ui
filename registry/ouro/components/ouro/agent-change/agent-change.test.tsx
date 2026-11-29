@@ -941,6 +941,39 @@ describe("AgentChange", () => {
     expect(outer.style.scrollPaddingBlockStart).toBe("11px");
   });
 
+  it("preserves a scrollport's padding when an inner overflow container cannot scroll", async () => {
+    const pane = (change: AgentChangeReceipt | null) => (
+      <div data-testid="outer" style={{ height: 220, overflowY: "auto" }}>
+        <AgentChange change={change} onDismiss={() => {}}>
+          <div style={{ height: 400 }} />
+          <div data-testid="inner" style={{ overflowY: "hidden" }}>
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => <span data-testid="setting">{String(value)}</span>}
+            </AgentChangeTarget>
+          </div>
+          <div style={{ height: 300 }} />
+        </AgentChange>
+      </div>
+    );
+    const view = await render(pane(null));
+    const outer = view.host.querySelector<HTMLElement>('[data-testid="outer"]')!;
+    const inner = view.host.querySelector<HTMLElement>('[data-testid="inner"]')!;
+    const target = view.host.querySelector<HTMLElement>('[data-testid="setting"]')!.parentElement!.parentElement!;
+    outer.style.scrollPaddingBlockStart = "11px";
+    expect(inner.scrollHeight).toBe(inner.clientHeight);
+    let paddingDuringScroll = "";
+    let marginDuringScroll = "";
+    vi.mocked(Element.prototype.scrollIntoView).mockImplementation(function (this: Element) {
+      if (this === target) {
+        paddingDuringScroll = outer.style.scrollPaddingBlockStart;
+        marginDuringScroll = target.style.scrollMarginBlockStart;
+      }
+    });
+    await view.rerender(pane(receipt));
+    expect(paddingDuringScroll).toBe("11px");
+    expect(marginDuringScroll).not.toBe("");
+  });
+
   it("restores the setting's scroll margin after locating it", async () => {
     const pane = (change: AgentChangeReceipt | null) => (
       <AgentChange change={change} onDismiss={() => {}}>
@@ -1629,6 +1662,17 @@ describe("AgentChange", () => {
     await view.rerender(<Pane change={replacement} after={false} onDismiss={second} />);
     await expect.poll(() => second).toHaveBeenCalledTimes(1);
     expect(first).not.toHaveBeenCalled();
+  });
+
+  it("does not dismiss a new receipt because the previous one became stale", async () => {
+    const dismiss = vi.fn();
+    const view = await render(<Pane change={receipt} onDismiss={dismiss} />);
+    await view.rerender(<Pane change={receipt} after={false} onDismiss={dismiss} />);
+    expect(dismiss).toHaveBeenCalledOnce();
+    dismiss.mockClear();
+    const next = { ...receipt, id: "change-2", summary: "Changed again" };
+    await view.rerender(<Pane change={next} onDismiss={dismiss} />);
+    expect(dismiss).not.toHaveBeenCalled();
   });
 
   it("shows after at once with reduced motion and fades the highlight without moving", async () => {

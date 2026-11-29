@@ -122,9 +122,7 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
       setSnapshot({ ...snapshot, edited: true });
     }
   }
-  const editedToken = snapshot !== null && snapshot.token === activeToken && snapshot.edited
-    ? snapshot.token
-    : null;
+  const editedToken = snapshot?.edited ? activeToken : null;
   const edited = editedToken !== null;
 
   useEffect(() => {
