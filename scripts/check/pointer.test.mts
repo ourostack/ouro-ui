@@ -42,6 +42,28 @@ test("the pointer reaches hover without sending a press, and tracks shadow roots
   }
 });
 
+test("the shadow guard notices a detached host whose closed root is connected during a walk", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent("<!doctype html><main></main>");
+    const guard = await watchShadowRoots(page);
+    try {
+      assert.equal(await guard.safe(), true);
+      await page.evaluate(() => {
+        const host = document.createElement("div");
+        host.attachShadow({ mode: "closed" }).innerHTML = "<span>Inside</span>";
+        document.querySelector("main")!.append(host);
+      });
+      assert.equal(await guard.safe(), false);
+    } finally {
+      await guard.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 test("the pointer uses the browser's own movement when Chromium's protocol is unavailable", async () => {
   const browser = await webkit.launch();
   try {
