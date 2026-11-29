@@ -165,29 +165,35 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           return changes;
         };
         if (judge === false) return withTargets();
-        const current: PageIssue[] = [...findHiddenAnimations()];
+        const timed = <T>(name: string, work: () => T): T => {
+          if (!profile) return work();
+          const started = performance.now();
+          try { return work(); }
+          finally { profile[name] = (profile[name] ?? 0) + performance.now() - started; }
+        };
+        const current: PageIssue[] = [...timed("hiddenMs", () => findHiddenAnimations())];
         try {
           if (changes.layout || (changes.paint && !changes.focusStackOnly)) {
             current.push(
-              ...findOverlaps({ currentOnly: true }),
-              ...findOverlaps({ clearance: true, currentOnly: true }),
+              ...timed("overlapMs", () => findOverlaps({ currentOnly: true })),
+              ...timed("clearanceMs", () => findOverlaps({ clearance: true, currentOnly: true })),
               ...await findSizeIssues({ measures: [] }),
-              ...await findImageFades(),
-              ...findDesignIssues({}),
-              ...findLayoutIssues({ clearance: true }),
-              ...findThemeIssues({ maxControls: 0 }),
-              ...findPanelIssues({ clip: false }),
-              ...findDeadZones({ currentOnly: true }),
+              ...timed("fadeMs", () => findImageFades()),
+              ...timed("designMs", () => findDesignIssues({})),
+              ...timed("layoutMs", () => findLayoutIssues({ clearance: true })),
+              ...timed("themeMs", () => findThemeIssues({ maxControls: 0 })),
+              ...timed("panelMs", () => findPanelIssues({ clip: false })),
+              ...timed("reachMs", () => findDeadZones({ currentOnly: true })),
             );
             if (changes.layout) current.push(...findTextIssues(), ...findWrapIssues({}), ...findFirstRunIssues());
             if (changes.layout || changes.reach) current.push(...findInteractionIssues());
           } else {
-            if (changes.ring) current.push(...findOverlaps({ clearance: true, currentOnly: true, focusOnly: true }));
+            if (changes.ring) current.push(...timed("clearanceMs", () => findOverlaps({ clearance: true, currentOnly: true, focusOnly: true })));
             // Both surface finders already exclude a newly drawn focus-only outline.
-            if (changes.ring && !changes.focusOutlineOnly) current.push(...findDesignIssues({}), ...findLayoutIssues({ clearance: true }));
+            if (changes.ring && !changes.focusOutlineOnly) current.push(...timed("designMs", () => findDesignIssues({})), ...timed("layoutMs", () => findLayoutIssues({ clearance: true })));
             if (changes.reach) current.push(...findInteractionIssues(), ...findPanelIssues({ clip: false }), ...findDeadZones({ currentOnly: true }));
           }
-          if (changes.added || changes.attributes || changes.stylesheets) current.push(...findOffThemeIssues({ maxIssues: 100000 }));
+          if (changes.added || changes.attributes || changes.stylesheets) current.push(...timed("tokensMs", () => findOffThemeIssues({ maxIssues: 100000 })));
           if (state === "focus") current.push(...findThemeIssues({ focusRef: control.ref }));
           const label = `${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
           states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({ ...issue, state: label, detail: `on ${label}: ${issue.detail}` })));

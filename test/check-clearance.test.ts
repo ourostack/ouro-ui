@@ -1958,6 +1958,39 @@ i</span>
     }
   });
 
+  it("rechecks resized containers and their descendants without rereading unrelated styles", async () => {
+    const page = render(`
+      <style>
+        #resize-container { container-type:inline-size; width:80px }
+        #resize-trigger:hover + #resize-container { width:160px }
+        @container (min-width:120px) { #resize-child { color:red } }
+      </style>
+      <button id="resize-trigger" style="width:80px;height:40px">Action</button>
+      <div id="resize-container"><span id="resize-child">Dependent</span></div>
+      <div id="resize-unrelated" style="position:absolute;top:200px">Unrelated</div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#resize-trigger"))!;
+    const unrelated = page.querySelector("#resize-unrelated")!;
+    const computed = window.getComputedStyle;
+    let unrelatedReads = 0;
+    await commands.prepareStoryPointer();
+    await commands.parkStoryPointer();
+    rememberState();
+    try {
+      stateChanges({ capture: true, fast: true });
+      await commands.moveStoryPointer(statePoint(target.ref)!);
+      window.getComputedStyle = function (element, pseudo) {
+        if (element === unrelated) unrelatedReads++;
+        return computed.call(window, element, pseudo);
+      };
+      expect(stateChanges({ finish: target.ref, fast: true })).toMatchObject({ layout: true, paint: true });
+      expect(unrelatedReads).toBe(0);
+    } finally {
+      window.getComputedStyle = computed;
+      await commands.parkStoryPointer();
+      restoreState();
+    }
+  });
+
   it("rechecks a nested hover selector without rereading unrelated styles", async () => {
     const page = render(`
       <style>
