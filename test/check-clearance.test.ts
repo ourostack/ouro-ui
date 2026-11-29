@@ -46,6 +46,32 @@ async function changesOnHover(ref: string, fast = false) {
 }
 
 describe("Ouro check clearance", () => {
+  it.each(["fixed", "sticky"])("does not judge a page surface against a %s header it scrolls beneath", async (position) => {
+    const page = render(`
+      <div id="page-header" style="position:${position};top:0;width:180px;height:30px;background:black;z-index:2"></div>
+      <div style="height:1200px"></div>
+      <div id="page-content" style="width:180px;height:40px;background:gray"></div>
+      <div style="height:1200px"></div>`);
+    const content = page.querySelector<HTMLElement>("#page-content")!;
+    window.scrollTo({ top: content.getBoundingClientRect().top + window.scrollY - 31, behavior: "instant" });
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    expect(content.getBoundingClientRect().top).toBeCloseTo(31);
+    expect(findLayoutIssues({ clearance: true }).filter((issue) =>
+      /page-header/.test(issue.element) && /page-content/.test(issue.element),
+    )).toEqual([]);
+  });
+
+  it("still judges nearby page headers that both stay fixed", () => {
+    render(`
+      <div id="fixed-first" style="position:fixed;top:0;width:180px;height:30px;background:black"></div>
+      <div id="fixed-second" style="position:fixed;top:31px;width:180px;height:30px;background:gray"></div>
+      <div style="height:1200px"></div>`);
+    expect(findLayoutIssues({ clearance: true })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: "near-miss", element: expect.stringMatching(/fixed-first.*fixed-second/) }),
+      expect.objectContaining({ rule: "clearance", element: expect.stringMatching(/fixed-first.*fixed-second/) }),
+    ]));
+  });
+
   it("discovers a dense page's hover targets without interleaving marker writes and layout reads", () => {
     render(Array.from({ length: 40 }, (_, index) => `<div style="height:24px"><span>Row ${index}</span></div>`).join(""));
     const observer = new MutationObserver(() => {});
