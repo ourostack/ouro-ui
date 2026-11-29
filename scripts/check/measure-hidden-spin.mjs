@@ -18,12 +18,13 @@ for (const [name, engine] of Object.entries({ chromium, webkit })) {
     <div id="inert" inert><svg class="spinner"></svg></div>
     <div id="zero"><svg class="spinner" style="width:0;height:0"></svg></div>
   `);
-  const first = await page.evaluate(() => [...document.querySelectorAll(".spinner")].map((el) => {
+  await page.evaluate(() => Promise.all(globalThis.document.getAnimations().map((animation) => animation.ready)));
+  const first = await page.evaluate(() => [...globalThis.document.querySelectorAll(".spinner")].map((el) => {
     const animation = el.getAnimations()[0];
     return { id: el.parentElement.id, visible: el.checkVisibility({ visibilityProperty: true, opacityProperty: true }), width: el.getBoundingClientRect().width, state: animation?.playState ?? "none", time: animation?.currentTime ?? null };
   }));
-  await new Promise((resolve) => setTimeout(resolve, 120));
-  const second = await page.evaluate(() => [...document.querySelectorAll(".spinner")].map((el) => el.getAnimations()[0]?.currentTime ?? null));
+  await new Promise((resolve) => globalThis.setTimeout(resolve, 120));
+  const second = await page.evaluate(() => [...globalThis.document.querySelectorAll(".spinner")].map((el) => el.getAnimations()[0]?.currentTime ?? null));
   console.log(name, browser.version(), first.map((row, i) => ({ ...row, advances: second[i] > row.time })));
   await browser.close();
 }
