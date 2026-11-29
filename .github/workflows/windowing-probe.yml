@@ -1,31 +1,17 @@
-name: Windowing probe
-# Probe: runs message-list.windowing.test.tsx in ouro-chromium repeatedly, once on a quiet runner and once under controlled CPU
-# load (scripts/load.mjs, at most the runner's cores minus two, killed on every exit path), printing each run's time and, on a
-# hang, the wait that was in flight. Dispatch by hand only; never a push or a pull request. Remove it once the cause is fixed.
+name: Corner final validation probe
 on:
   workflow_dispatch:
-    inputs:
-      runs:
-        description: Runs in each mode
-        required: false
-        default: "30"
-        type: string
 permissions:
   contents: read
 jobs:
-  measure:
+  coverage:
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 30
+    continue-on-error: true
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
-      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
-    strategy:
-      max-parallel: 2
-      fail-fast: false
-      matrix:
-        mode: [unloaded, loaded]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,10 +20,279 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
-          cache: ""
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - run: pnpm i --frozen-lockfile
-      - name: Measure
+      - name: Run rule regressions in both browsers
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p .tmp
+          if pnpm exec vitest run test/check-corners-in-page.test.ts \
+            --project ouro-chromium --project ouro-webkit \
+            --coverage --coverage.include=registry/ouro/check/squircle-paint.ts \
+            --coverage.reporter=text --coverage.reporter=json-summary --coverage.reporter=json \
+            --reporter=verbose --no-color 2>&1 | tee .tmp/coverage.log; then verdict=pass; else verdict=fail; fi
+          printf '%s\n' "$verdict" > .tmp/coverage-verdict.txt
+          printf 'Rule regression and coverage: %s\n' "$verdict" >> "$GITHUB_STEP_SUMMARY"
+          test "$verdict" = pass
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: corners-rule-coverage
+          path: |
+            .tmp/coverage.log
+            .tmp/coverage-verdict.txt
+            coverage/coverage-summary.json
+            coverage/coverage-final.json
+          include-hidden-files: true
+          if-no-files-found: warn
+  page-corners:
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: home
+            page: /
+            size: 390x844
+            theme: light
+          - name: catalog
+            page: /docs/
+            size: 390x844
+            theme: light
+          - name: code
+            page: /docs/ax-claims/
+            size: 390x844
+            theme: light
+          - name: nautilus
+            page: /nautilus/
+            size: 3840x2160
+            theme: dark
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm site:build
+      - name: Check page corners
+        shell: bash
         env:
-          MODE: ${{ matrix.mode }}
-          RUNS: ${{ inputs.runs }}
-        run: node scripts/probe-windowing.mjs "$MODE" "$RUNS" 240
+          PAGE: ${{ matrix.page }}
+          SIZE: ${{ matrix.size }}
+          THEME: ${{ matrix.theme }}
+        run: |
+          set -o pipefail
+          mkdir -p .tmp
+          code=0
+          node registry/ouro/check/check.ts site/dist --pages "$PAGE" --sizes "$SIZE" \
+            --themes "$THEME" --no-axe --config .github/ouro-check.json --out .tmp/page-report \
+            2>&1 | tee .tmp/page.log || code=$?
+          printf '%s\n' "$code" > .tmp/page-verdict.txt
+          printf 'Page %s: exit %s\n' "$PAGE" "$code" >> "$GITHUB_STEP_SUMMARY"
+          test "$code" -eq 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: corners-page-${{ matrix.name }}
+          path: |
+            .tmp/page.log
+            .tmp/page-verdict.txt
+            .tmp/page-report/report.json
+          include-hidden-files: true
+          if-no-files-found: warn
+  story-corners:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [2, 3, 4, 5, 7, 8, 10, 12, 13, 15, 17, 22, 23, 24]
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: pnpm i --frozen-lockfile
+      - name: Check every story's squircle paint
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p .tmp
+          if pnpm exec vitest run test/stories.test.tsx \
+            --project ouro-chromium --project ouro-webkit \
+            --shard '${{ matrix.shard }}/24' \
+            --testNamePattern 'stories keep paint inside squircle corners' \
+            --reporter=dot --reporter=json --outputFile.json=.tmp/corner-story-results.json \
+            2>&1 | tee .tmp/corner-story.log; then
+            verdict=pass
+          else
+            verdict=fail
+          fi
+          printf '%s\n' "$verdict" > .tmp/corner-story-verdict.txt
+          printf 'Story shard %s of 24: %s\n' '${{ matrix.shard }}' "$verdict" >> "$GITHUB_STEP_SUMMARY"
+          test "$verdict" = pass
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: corners-story-sweep-${{ matrix.shard }}
+          path: |
+            .tmp/corner-story-results.json
+            .tmp/corner-story.log
+            .tmp/corner-story-verdict.txt
+          include-hidden-files: true
+          if-no-files-found: warn
+  component-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [ouro-webkit]
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: pnpm i --frozen-lockfile
+      - name: Test changed component files
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p .tmp
+          if pnpm exec vitest run registry/ouro/components/ouro/avatar/avatar.test.tsx \
+            registry/ouro/components/ouro/combobox/combobox.test.tsx \
+            registry/ouro/components/ouro/kbd/kbd.test.tsx \
+            registry/ouro/components/ouro/message/attachment.test.tsx \
+            registry/ouro/components/ouro/message/message.test.tsx \
+            registry/ouro/components/ouro/segmented-control/segmented-control.test.tsx \
+            registry/ouro/components/ouro/tabs/tabs.test.tsx \
+            registry/ouro/components/ouro/theme-picker/theme-picker.test.tsx \
+            registry/ouro/components/ouro/toolbar/toolbar.floating.test.tsx \
+            test/segmented-control-corners.test.tsx test/story-axe.test.tsx test/theme-tokens.test.tsx \
+            --project '${{ matrix.project }}' --reporter=dot \
+            2>&1 | tee .tmp/component.log; then
+            verdict=pass
+          else
+            verdict=fail
+          fi
+          printf '%s\n' "$verdict" > .tmp/component-verdict.txt
+          printf 'Component tests %s: %s\n' '${{ matrix.project }}' "$verdict" >> "$GITHUB_STEP_SUMMARY"
+          test "$verdict" = pass
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: component-${{ matrix.project }}
+          path: |
+            .tmp/component.log
+            .tmp/component-verdict.txt
+          include-hidden-files: true
+          if-no-files-found: warn
+  site-tests:
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    continue-on-error: true
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: pnpm i --frozen-lockfile
+      - run: pnpm site:build
+      - name: Test changed site files
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p .tmp
+          if pnpm exec vitest run site/src/voyage/voyage.test.tsx \
+            site/src/apple/apple.test.tsx site/src/site.test.tsx \
+            --project site --reporter=dot --no-color 2>&1 | tee .tmp/site-tests.log; then verdict=pass; else verdict=fail; fi
+          printf '%s\n' "$verdict" > .tmp/site-tests-verdict.txt
+          printf 'Site tests: %s\n' "$verdict" >> "$GITHUB_STEP_SUMMARY"
+          test "$verdict" = pass
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: corners-site-tests
+          path: |
+            .tmp/site-tests.log
+            .tmp/site-tests-verdict.txt
+          include-hidden-files: true
+          if-no-files-found: warn
+  node-tests:
+    if: ${{ false }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: pnpm i --frozen-lockfile
+      - name: Test changed rule and fallback files
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p .tmp
+          if node --test scripts/check/check-corners.test.mts scripts/squircle-corners.test.mjs \
+            site/scripts/color-mix-fallbacks.test.mjs site/scripts/page-css.test.mjs \
+            2>&1 | tee .tmp/node-tests.log; then verdict=pass; else verdict=fail; fi
+          printf '%s\n' "$verdict" > .tmp/node-tests-verdict.txt
+          printf 'Rule and fallback tests: %s\n' "$verdict" >> "$GITHUB_STEP_SUMMARY"
+          test "$verdict" = pass
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: corners-node-tests
+          path: |
+            .tmp/node-tests.log
+            .tmp/node-tests-verdict.txt
+          include-hidden-files: true
+          if-no-files-found: warn
