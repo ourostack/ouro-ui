@@ -1173,11 +1173,12 @@ describe("AgentChange", () => {
   });
 
   it.each([
-    { dismissFirst: true, edit: "none" },
-    { dismissFirst: false, edit: "none" },
-    { dismissFirst: true, edit: "before second" },
-    { dismissFirst: true, edit: "after both" },
-  ] as const)("restores shared scroll padding after concurrent receipts, first $dismissFirst and edit $edit", async ({ dismissFirst, edit }) => {
+    { dismissFirst: true, edit: "none", priority: "" },
+    { dismissFirst: false, edit: "none", priority: "" },
+    { dismissFirst: true, edit: "none", priority: "important" },
+    { dismissFirst: true, edit: "before second", priority: "important" },
+    { dismissFirst: true, edit: "after both", priority: "" },
+  ] as const)("restores shared scroll padding after concurrent receipts, first $dismissFirst, edit $edit and priority $priority", async ({ dismissFirst, edit, priority }) => {
     const pane = (first: AgentChangeReceipt | null, second: AgentChangeReceipt | null) => (
       <div data-testid="outer" style={{ height: 220, overflowY: "auto", scrollSnapType: "y mandatory" }}>
         {[first, second].map((change, index) => (
@@ -1194,16 +1195,17 @@ describe("AgentChange", () => {
     );
     const view = await render(pane(null, null));
     const outer = view.host.querySelector<HTMLElement>('[data-testid="outer"]')!;
-    outer.style.scrollPaddingBlockStart = "11px";
+    outer.style.setProperty("scroll-padding-block-start", "11px", priority);
     await view.rerender(pane(receipt, null));
     expect(outer.style.scrollPaddingBlockStart).not.toBe("11px");
-    if (edit === "before second") outer.style.scrollPaddingBlockStart = "73px";
+    if (edit === "before second") outer.style.setProperty("scroll-padding-block-start", "73px", priority);
     await view.rerender(pane(receipt, { ...receipt, id: "second" }));
-    if (edit === "after both") outer.style.scrollPaddingBlockStart = "73px";
+    if (edit === "after both") outer.style.setProperty("scroll-padding-block-start", "73px", priority);
     await view.rerender(dismissFirst ? pane(null, { ...receipt, id: "second" }) : pane(receipt, null));
     if (edit === "none") expect(outer.style.scrollPaddingBlockStart).not.toBe("11px");
     await view.rerender(pane(null, null));
     await expect.poll(() => outer.style.scrollPaddingBlockStart).toBe(edit === "none" ? "11px" : "73px");
+    expect(outer.style.getPropertyPriority("scroll-padding-block-start")).toBe(priority);
   });
 
   it("preserves a scrollport's padding when an inner overflow container cannot scroll", async () => {
