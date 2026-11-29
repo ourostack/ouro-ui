@@ -113,7 +113,8 @@ jobs:
           FILTER: ${{ inputs.filter }}
           PROJECT: ${{ matrix.project }}
           OURO_CHECK_PROFILE: "1"
-        run: pnpm exec vitest run "$FILE" --project "$PROJECT" -t "$FILTER" --reporter=default --reporter=json --outputFile.json=fixture-result.json
+          HEADROOM_CHANGED: ${{ inputs.file }}
+        run: GITHUB_EVENT_NAME=pull_request pnpm exec vitest run "$FILE" --project "$PROJECT" --shard=1/1 -t "$FILTER" --reporter=default --reporter=json --outputFile.json=fixture-result.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
