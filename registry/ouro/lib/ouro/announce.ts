@@ -111,7 +111,6 @@ export function announceIndependent(
   message: string,
   { delayMs = DELAY_MS, onWrite }: { delayMs?: number; onWrite?: () => void } = {},
 ): (() => void) | undefined {
-  /* istanbul ignore if @preserve -- server only */
   if (typeof document === "undefined") return;
   const target = getRegion().cloneNode(false) as HTMLElement;
   document.body.append(target);

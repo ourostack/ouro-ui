@@ -85,6 +85,15 @@ describe("announce", () => {
     expect([...regions()].map((item) => item.textContent)).toEqual(["Loaded"]);
   });
 
+  it("does not create an independent announcement without a document", () => {
+    vi.stubGlobal("document", undefined);
+    try {
+      expect(announceIndependent("Setting changed")).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("lets an independent message wait until after an action", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const written = vi.fn();
