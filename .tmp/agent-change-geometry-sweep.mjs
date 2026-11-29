@@ -5,12 +5,12 @@ import { pressTab } from "../registry/ouro/e2e/ouro/story.ts";
 const results = [];
 const variants = [
   { name: "136-24", activeHeight: 136, idleHeight: 144, activePadding: 24, idlePadding: 4 },
+  { name: "136-28", activeHeight: 136, idleHeight: 144, activePadding: 28, idlePadding: 4 },
+  { name: "136-32", activeHeight: 136, idleHeight: 144, activePadding: 32, idlePadding: 4 },
   { name: "140-24", activeHeight: 140, idleHeight: 144, activePadding: 24, idlePadding: 4 },
-  { name: "144-20", activeHeight: 144, idleHeight: 144, activePadding: 20, idlePadding: 4 },
   { name: "144-24", activeHeight: 144, idleHeight: 144, activePadding: 24, idlePadding: 4 },
   { name: "144-28", activeHeight: 144, idleHeight: 144, activePadding: 28, idlePadding: 4 },
-  { name: "148-24", activeHeight: 148, idleHeight: 144, activePadding: 24, idlePadding: 4 },
-  { name: "152-24", activeHeight: 152, idleHeight: 144, activePadding: 24, idlePadding: 4 },
+  { name: "144-32", activeHeight: 144, idleHeight: 144, activePadding: 32, idlePadding: 4 },
 ];
 await mkdir(".tmp/agent-change-geometry-captures", { recursive: true });
 
@@ -57,8 +57,8 @@ async function geometry(scroller) {
 for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]) {
   const browser = await browserType.launch({ headless: true });
   try {
-    for (const [width, height] of [[390, 500], [390, 844], [1280, 800]]) {
-      const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 640, ignoreHTTPSErrors: true });
+    for (const [width, height, touch] of [[390, 500, true], [390, 844, true], [390, 844, false], [1280, 800, false]]) {
+      const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: touch, ignoreHTTPSErrors: true });
       try {
         for (const { name, activeHeight, idleHeight, activePadding, idlePadding } of variants) {
             const page = await context.newPage();
@@ -102,12 +102,12 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
               && (!state.receipt || (state.receipt.top >= 0 && state.receipt.bottom <= state.height))
               && state.rows.every((row) => !row.clipped && !row.covered);
             results.push({
-              engine, width, height, name, activeHeight, idleHeight, activePadding, idlePadding,
+              engine, width, height, touch, name, activeHeight, idleHeight, activePadding, idlePadding,
               pass: clear(after) && clear(keyboard) && clear(undo) && dismissFocused && settingFocused,
               after, keyboard, undo, dismissFocused, settingFocused,
             });
             } catch (error) {
-              results.push({ engine, width, height, name, activeHeight, idleHeight, activePadding, idlePadding, pass: false, error: String(error) });
+              results.push({ engine, width, height, touch, name, activeHeight, idleHeight, activePadding, idlePadding, pass: false, error: String(error) });
             } finally {
               await page.close();
             }
