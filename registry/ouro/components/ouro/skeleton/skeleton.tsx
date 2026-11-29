@@ -4,7 +4,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, HTMLAttributes, JSX, Ref, RefCallback } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
-import { correctAnimationClock, joinWave } from "@/registry/ouro/components/ouro/skeleton/skeleton-styles";
+import { correctAnimationClock, joinWave, stillMs } from "@/registry/ouro/components/ouro/skeleton/skeleton-styles";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 
@@ -221,12 +221,12 @@ function useBreathes(shimmer: boolean): { breathes: boolean; style: CSSPropertie
     const start = startRef.current;
     const staleDelayMs = Number.parseFloat(claim.delay);
     let cancelled = false;
-    const frame = requestAnimationFrame(() => {
-      // Stryker disable next-line ConditionalExpression: cancelAnimationFrame below always runs before a
-      // cancelled frame could fire, so this callback never actually observes cancelled true.
-      /* istanbul ignore next @preserve -- cancelAnimationFrame below always runs before a cancelled frame could
-         fire, so this callback never actually observes cancelled true; the guard only protects a browser race
-         no test can force. */
+    let idle: number | undefined;
+    let timer: number | undefined;
+    const correct = () => {
+      // Stryker disable next-line ConditionalExpression: cleanup cancels every scheduled callback before it runs.
+      /* istanbul ignore next @preserve -- cleanup cancels every scheduled callback before it runs; the guard
+         only protects a browser race no test can force. */
       if (cancelled) return;
       for (const node of nodesRef.current.values()) {
         // jsdom, where apps often run their component tests, has no getAnimations: there is no wave to correct.
@@ -237,11 +237,8 @@ function useBreathes(shimmer: boolean): { breathes: boolean; style: CSSPropertie
              which carry no animation but the breathe one this component applies itself, so the non-matching
              branch never runs. */
           if (!(animation instanceof CSSAnimation) || animation.animationName !== breatheAnimationName) continue;
-          // A freshly created animation can still be pending here (its play has not yet committed): a
-          // currentTime write made while pending can be silently discarded once that pending play resolves,
-          // undoing the correction. Waiting for ready makes this write the last one and so the one that
-          // sticks; joinWave reruns here, at ready's later moment, rather than reusing the frame's own read,
-          // because the delay this correction is chasing keeps moving while the wait lasts.
+          correctAnimationClock(animation, performance.now(), start, staleDelayMs);
+          // A dormant timeline can leave the play pending. Retry with a fresh clock once it becomes ready.
           void animation.ready
             .then(() => {
               // Stryker disable next-line ConditionalExpression: a test can unmount before this resolves,
@@ -258,11 +255,21 @@ function useBreathes(shimmer: boolean): { breathes: boolean; style: CSSPropertie
             .catch(() => undefined);
         }
       }
+    };
+    const frame = requestAnimationFrame(() => {
+      const remaining = stillMs - (performance.now() - start);
+      // An imminent or visible breath must join before paint. During the initial still interval,
+      // styles can settle in the paint first instead of getAnimations forcing them in this frame.
+      if (remaining <= 50) correct();
+      else if (typeof requestIdleCallback === "function") idle = requestIdleCallback(correct, { timeout: remaining - 50 });
+      else timer = window.setTimeout(correct, 0);
     });
     return () => {
       // Stryker disable next-line BooleanLiteral: only read by the cancelled check above, itself disabled as unreachable.
       cancelled = true;
       cancelAnimationFrame(frame);
+      if (idle !== undefined) cancelIdleCallback(idle);
+      if (timer !== undefined) clearTimeout(timer);
     };
   }, [shimmer, claim.delay]);
   return {
