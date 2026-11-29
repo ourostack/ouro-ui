@@ -129,6 +129,11 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       const judge = owner === undefined ? owns(target, state, route, !ancestors.size) : true;
       const { point, focused, revealed = false, changes, relative, scrolled } = await driver.prepare(target, state, visibleOnly);
       signal?.throwIfAborted();
+      // Scrolling can mount controls before the pointer reaches the row; they are not its hover reveal.
+      const beforeHover = state === "hover" && (revealed || changes?.revealed)
+        ? new Map((changes?.targets ?? (changes?.targetsUnchanged ? [...visible.values()] : await driver.targets())).map((candidate) => [candidate.ref, candidate]))
+        : visible;
+      signal?.throwIfAborted();
       let visited = false;
       if (state === "hover" && point) {
         await driver.hover(point);
@@ -202,7 +207,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         const splitScroll = shareScroll && (shareRoots || shareGroup);
         const descend = judge || splitScroll || splitHover;
         if (visited && state === "hover") for (const candidate of newlyVisible) {
-          if (candidate.focus) origins?.set(candidate.ref, target);
+          if (candidate.focus && !beforeHover.get(candidate.ref)?.focus) origins?.set(candidate.ref, target);
         }
         if (newlyVisible.length && !sameReveal && descend) {
           await visitAll(

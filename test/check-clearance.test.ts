@@ -3456,11 +3456,13 @@ i</span>
   it("does not attribute controls mounted by scrolling to the row reached by that scroll", async () => {
     const rows = ["first", "second"].map((ref) => ({ ref, element: ref, row: true, focus: false }));
     const action = { ref: "scrolled-control", element: "scrolled-control", row: false, focus: true };
+    const shared = { ref: "hover-control", element: "hover-control", row: false, focus: true };
     const marker = { ref: "hover-marker", element: "hover-marker", row: true, focus: false };
     const judged: string[] = [];
     let scrolled = false;
+    let sharedVisible = false;
     let markerVisible = false;
-    const targets = () => [...rows, ...(scrolled ? [action] : []), ...(markerVisible ? [marker] : [])];
+    const targets = () => [...rows, ...(scrolled ? [action] : []), ...(sharedVisible ? [shared] : []), ...(markerVisible ? [marker] : [])];
     await walkStates({
       targets: async () => targets(),
       prepare: async (target, state) => {
@@ -3471,10 +3473,10 @@ i</span>
         return { point: { x: target.ref === "second" ? 2 : 1, y: 0 }, focused: state === "focus", relative: moved, scrolled: moved, changes };
       },
       point: async () => ({ x: 1, y: 0 }),
-      hover: async ({ x }) => { if (x === 2) markerVisible = true; },
+      hover: async ({ x }) => { if (x === 2) markerVisible = true; else sharedVisible = true; },
       inspect: async (target, state, context) => {
         judged.push(`${state}:${target.ref}:${context.join()}`);
-        const reveal = state === "hover" && target.ref === "second";
+        const reveal = state === "hover" && (target.ref === "first" || target.ref === "second");
         return { layout: reveal, paint: false, ring: false, reach: false, added: reveal,
           revealed: reveal, attributes: false, stylesheets: false };
       },
@@ -3488,6 +3490,7 @@ i</span>
     });
     expect(judged).toContain("focus:scrolled-control:hover of first");
     expect(judged).not.toContain("focus:scrolled-control:hover of second");
+    expect(judged).toContain("focus:hover-control:hover of second");
   });
 
   it("reuses the discovered target snapshot while checking a revealed action", async () => {
