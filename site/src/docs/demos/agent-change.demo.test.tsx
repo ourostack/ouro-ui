@@ -79,6 +79,18 @@ it("reports an already-on request and can change the setting back off through th
   await userEvent.keyboard("{Enter}");
   await expect.element(setting).not.toBeChecked();
   await expect.element(message).toHaveFocus();
+  await expect.poll(() => {
+    const dismiss = host!.querySelector<HTMLElement>('[data-ouro-part="dismiss"]');
+    const highlight = host!.querySelector<HTMLElement>('[data-ouro-part="highlight"]');
+    const scroller = host!.querySelector<HTMLElement>('[aria-label="Settings options"]');
+    return {
+      receipt: dismiss?.closest(".sticky")?.textContent?.replaceAll("\u00a0", " "),
+      highlighted: highlight?.hasAttribute("data-highlighted"),
+      fading: highlight?.hasAttribute("data-ending-style"),
+      opacity: highlight && getComputedStyle(highlight).opacity,
+      scrollTop: scroller?.scrollTop,
+    };
+  }).toMatchObject({ receipt: expect.stringContaining("Task alerts: on to off") });
   await expect.element(page.getByText("Task alerts: on to off")).toBeVisible();
   await userEvent.click(page.getByRole("button", { name: "Undo" }));
   await expect.element(setting).toBeChecked();
