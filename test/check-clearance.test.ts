@@ -46,6 +46,25 @@ async function changesOnHover(ref: string, fast = false) {
 }
 
 describe("Ouro check clearance", () => {
+  it("discovers a dense page's hover targets without interleaving marker writes and layout reads", () => {
+    render(Array.from({ length: 40 }, (_, index) => `<div style="height:24px"><span>Row ${index}</span></div>`).join(""));
+    const observer = new MutationObserver(() => {});
+    observer.observe(document.body, { attributes: true, subtree: true });
+    const original = Element.prototype.getBoundingClientRect;
+    let layoutsAfterWrite = 0;
+    const read = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (observer.takeRecords().length) layoutsAfterWrite++;
+      return original.call(this);
+    });
+    try {
+      expect(markStateTargets().filter(({ element }) => element.includes("Row ")).length).toBeGreaterThanOrEqual(40);
+      expect(layoutsAfterWrite).toBe(0);
+    } finally {
+      read.mockRestore();
+      observer.disconnect();
+    }
+  });
+
   it("does not scroll to an unreachable row, but still reaches a pointer-enabled child", () => {
     const page = render(`
       <style>#pointer-pseudo::before { content:""; position:absolute; inset:0; pointer-events:auto }</style>
@@ -889,6 +908,26 @@ i</span>
     findThemeIssues({ focusRef: target.ref, captureFocus: true });
     page.querySelector("button")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
     expect(clearance().filter((issue) => /picture.*thumbnail/.test(issue.element) && /focus ring/.test(issue.detail))).toEqual([]);
+  });
+
+  it("measures a box shadow outside its box, not as paint beneath a floating control", () => {
+    const page = render(`
+      <style>#shadow-action:focus-visible, #outside-action:focus-visible { outline:2px solid blue; outline-offset:0 }</style>
+      <div style="position:relative;width:240px;height:48px">
+        <button id="shadow-row" style="position:relative;width:200px;height:40px;background:gray;box-shadow:0 0 0 1px black">Row</button>
+        <button id="shadow-action" style="position:absolute;left:160px;top:8px;width:24px;height:24px">More</button>
+        <button id="outside-action" style="position:absolute;left:202px;top:8px;width:24px;height:24px">Next</button>
+      </div>`);
+    const focus = (id: string) => {
+      const target = markStateTargets().find(({ element }) => element.includes(`#${id}`))!;
+      findThemeIssues({ focusRef: target.ref, captureFocus: true });
+      page.querySelector<HTMLElement>(`#${id}`)!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+      return findOverlaps({ clearance: true, currentOnly: true, focusOnly: true }).filter(({ detail }) => detail.includes("focus ring"));
+    };
+    expect(focus("shadow-action").filter(({ element }) => /shadow-row.*shadow-action/.test(element))).toEqual([]);
+    expect(focus("outside-action")).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/shadow-row.*outside-action/) }),
+    ]));
   });
 
   it("finds text clipped by an ancestor while leaving deliberate truncation and scrollable text alone", () => {

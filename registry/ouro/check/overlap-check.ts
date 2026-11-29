@@ -404,7 +404,13 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           const lengths = (shadow.replace(/(?:rgba?|oklch|oklab|lab|lch|hsla?|color)\([^)]*\)|#[0-9a-f]+/gi, "").match(/-?(?:\d+\.?\d*|\.\d+)px/g) ?? []).map(parseFloat);
           const [x = 0, y = 0, blur = 0, spread = 0] = lengths;
           const edge = spread + blur / 2;
-          addEffect({ left: bounds.left + x - edge, right: bounds.right + x + edge, top: bounds.top + y - edge, bottom: bounds.bottom + y + edge }, el.parentElement!, "shadow");
+          const outer = { left: bounds.left + x - edge, right: bounds.right + x + edge, top: bounds.top + y - edge, bottom: bounds.bottom + y + edge };
+          for (const rect of [
+            { ...outer, bottom: Math.min(outer.bottom, bounds.top) },
+            { ...outer, top: Math.max(outer.top, bounds.bottom) },
+            { left: outer.left, right: Math.min(outer.right, bounds.left), top: Math.max(outer.top, bounds.top), bottom: Math.min(outer.bottom, bounds.bottom) },
+            { left: Math.max(outer.left, bounds.right), right: outer.right, top: Math.max(outer.top, bounds.top), bottom: Math.min(outer.bottom, bounds.bottom) },
+          ]) addEffect(rect, el.parentElement!, "shadow");
         }
         for (const pseudo of ["::before", "::after"]) {
           const part = getComputedStyle(el, pseudo);

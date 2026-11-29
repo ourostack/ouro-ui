@@ -664,6 +664,7 @@ function markStateTargets(): StateTarget[] {
   const counter = window as unknown as { __ouroCheckRef?: number; __ouroCheckTargets?: WeakMap<Element, string> };
   counter.__ouroCheckTargets ??= new WeakMap();
   const targets: StateTarget[] = [];
+  const markers: Array<{ el: Element; ref: string }> = [];
   // A row's reveal can come from an event listener rather than a CSS :hover selector, so its markup does not identify it.
   for (const el of document.body.querySelectorAll("*")) {
     if (!(el instanceof HTMLElement || el instanceof SVGElement) || el.closest('[hidden], [inert], [aria-hidden=true]') || !el.checkVisibility({ visibilityProperty: true })) continue;
@@ -680,7 +681,7 @@ function markStateTargets(): StateTarget[] {
       counter.__ouroCheckRef = (counter.__ouroCheckRef ?? 0) + 1;
       ref = `v${counter.__ouroCheckRef}`;
       counter.__ouroCheckTargets.set(el, ref);
-      el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${ref}`.trim());
+      markers.push({ el, ref });
     }
     const words = (el.getAttribute("aria-label") || (el instanceof HTMLElement ? el.innerText : el.textContent) || "").trim().replace(/\s+/g, " ");
     const element = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${el.classList.length ? `.${[...el.classList].slice(0, 3).join(".")}` : ""}${words ? ` "${words.slice(0, 60)}${words.length > 60 ? "…" : ""}"` : ""}`;
@@ -690,6 +691,9 @@ function markStateTargets(): StateTarget[] {
       if (ancestor) ancestors.push(ancestor);
     }
     targets.push({ ref, element, focus, row, ancestors });
+  }
+  for (const { el, ref } of markers) {
+    el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${ref}`.trim());
   }
   return targets;
 }

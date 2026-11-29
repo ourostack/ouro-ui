@@ -238,8 +238,9 @@ describe("NavigationRail", () => {
     rail.host.append(probe);
     const gap = probe.getBoundingClientRect().width;
     const outer = rail.nav.getBoundingClientRect();
-    const box = item.getBoundingClientRect();
-    expect(isTransparent(getComputedStyle(item).backgroundColor)).toBe(false);
+    const surface = item.querySelector<HTMLElement>("[data-ouro-navigation-rail-hover]")!;
+    const box = surface.getBoundingClientRect();
+    expect(isTransparent(getComputedStyle(surface).backgroundColor)).toBe(false);
     expect(box.left - outer.left).toBeGreaterThanOrEqual(gap);
     expect(outer.right - box.right).toBeGreaterThanOrEqual(gap);
   });
