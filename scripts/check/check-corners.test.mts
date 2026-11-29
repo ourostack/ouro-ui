@@ -704,6 +704,43 @@ test("squircle-paint separates a matching native surface's edge from the shadow 
   }
 });
 
+test("squircle-paint distinguishes a matching pseudo shadow from square corner paint", async () => {
+  const browser = await chromium.launch({ headless: true });
+  const tab = await browser.newPage({ viewport: { width: 390, height: 300 }, deviceScaleFactor: 2 });
+  await bindCapture(tab);
+  try {
+    await tab.setContent(`<style>
+      body { margin: 0; background: #f5f5f7; }
+      #surface { position: absolute; left: 96px; top: 101.609375px; width: 78px; height: 40px;
+        border-radius: 16px; corner-shape: squircle; background: white; }
+      #surface::before { content: ""; position: absolute; inset: 0; border-radius: inherit;
+        corner-shape: inherit; box-shadow: 0 1px 2px #0006, 0 2px 6px #0004; }
+      #surface.rounded-fill::before { background: #e8eef3; }
+      #surface.square::before { border-radius: 0; box-shadow: 0 0 0 6px #c43; }
+      #surface.fill::after { content: ""; position: absolute; inset: 0; background: #c43; }
+      #surface.important::after { content: ""; position: absolute; inset: 0; background: #c43; opacity: 1 !important; }
+      #surface.camouflage::after { content: ""; position: absolute; left: -4px; top: -4px;
+        width: 16px; height: 12px; background: #f5f5f7; }
+      #surface.clipped { overflow: clip; overflow-clip-margin: 6px; }
+    </style><div id="surface"></div>`);
+    assert.deepEqual(await tab.evaluate(findSquirclePaint), [], "a shadow following the native curve");
+    await tab.locator("#surface").evaluate((surface) => { surface.className = "clipped"; });
+    assert.deepEqual(await tab.evaluate(findSquirclePaint), [], "a shadow clipped with an expanded margin");
+    await tab.locator("#surface").evaluate((surface) => { surface.className = "rounded-fill"; });
+    assert.deepEqual(await tab.evaluate(findSquirclePaint), [], "a matching native fill and shadow");
+    for (const kind of ["square", "fill", "important", "camouflage", "clipped fill"]) {
+      await tab.locator("#surface").evaluate((surface, value) => { surface.className = value; }, kind);
+      assert.match((await tab.evaluate(findSquirclePaint))[0]?.element ?? "", /#surface/, kind);
+    }
+    await tab.addStyleTag({ content: '#surface#surface#surface#surface.locked::after { content: ""; position: absolute; inset: 0; background: #c43; opacity: 1 !important; }' });
+    await tab.locator("#surface").evaluate((surface) => { surface.className = "locked"; });
+    await assert.rejects(tab.evaluate(findSquirclePaint), /could not isolate a surface's descendant paint/);
+    assert.equal(await tab.locator("#surface").getAttribute("style"), null);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("squircle-paint separates low-contrast antialiasing from square fill at each density", async () => {
   const browser = await chromium.launch({ headless: true });
   try {

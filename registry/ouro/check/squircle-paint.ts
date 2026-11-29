@@ -529,7 +529,9 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       return true;
     });
     const separateLayers = siblings.length > 0 || outlines.length > 0;
-    const nativeClip = initial.native && (style.overflowX !== "visible" || style.overflowY !== "visible") && !escapesOverflow();
+    const expandedClip = (style.overflowX === "clip" || style.overflowY === "clip") &&
+      style.overflowClipMargin.split(/\s+/).some((value) => parseFloat(value) > 0);
+    const nativeClip = initial.native && !expandedClip && (style.overflowX !== "visible" || style.overflowY !== "visible") && !escapesOverflow();
     // Overflow clips contents, not the surface's border image.
     const clipped = (style.clipPath !== "none" || (nativeClip && !ownBorderImage)) && !separateLayers;
     const clippedContents = nativeClip && !separateLayers && !ownEffects && !ownBorderImage;
@@ -755,13 +757,18 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             return { rect, width, height, corners };
           });
           for (let attempt = 0; attempt < 2; attempt++) {
-            const captureSolo = async () => {
+            const captureSolo = async (keep: ("before" | "after")[] = []) => {
               // Compare with the surface alone to separate its own shadow or outline from another layer's paint.
               const attribute = "data-ouro-paint-solo";
               const previous = el.getAttribute(attribute);
               const marker = `p${nextRef()}`;
               const probe = new CSSStyleSheet();
-              const selector = `[${attribute}="${marker}"] *, [${attribute}="${marker}"]::before, [${attribute}="${marker}"]::after`;
+              // The impossible ID conjunction raises specificity without excluding the surface.
+              const owner = `[${attribute}="${marker}"]:not(#ouro-paint-a#ouro-paint-b#ouro-paint-c)`;
+              const selector = [
+                `${owner} *`,
+                ...(["before", "after"] as const).filter((pseudo) => !keep.includes(pseudo)).map((pseudo) => `${owner}::${pseudo}`),
+              ].join(", ");
               probe.replaceSync(`${selector} { opacity: 0 !important; transition: none !important; }`);
               const originalStyle = el.getAttribute("style");
               const normalizedStyle = el.style.cssText;
@@ -801,7 +808,15 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 }
                 for (const layer of active.slice(1)) layer.el.style.setProperty("opacity", "0", "important");
                 await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-                return await captureFrame();
+                const isolated = () => [...el.querySelectorAll("*")].every((node) => getComputedStyle(node).opacity === "0") &&
+                  (["before", "after"] as const).filter((pseudo) => !keep.includes(pseudo)).every((pseudo) => {
+                    const computed = getComputedStyle(el, `::${pseudo}`);
+                    return computed.content === "none" || computed.content === "normal" || computed.opacity === "0";
+                  });
+                if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");
+                const frame = await captureFrame();
+                if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");
+                return frame;
               } finally {
                 // Restore opacity before transitions, or a pseudo-element can animate from the probe's zero.
                 probe.replaceSync(`${selector} { transition: none !important; }`);
@@ -882,6 +897,32 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             if (differs && !solo) {
               solo = await captureSolo();
               differs = await compare(null, [], null);
+            }
+            if (differs && initial.native && style.position !== "static") {
+              const shadows = (["before", "after"] as const).filter((pseudo) => {
+                const layer = getComputedStyle(el, `::${pseudo}`);
+                const zero = (value: string) => parseFloat(value) === 0;
+                const unchanged = (property: string) => ["", "none"].includes(layer.getPropertyValue(property));
+                const sameCorners = names.every(({ property, shape }) => [
+                  layer[`border${property}Radius`] === style[`border${property}Radius`],
+                  layer.getPropertyValue(`corner-${shape}-shape`) === style.getPropertyValue(`corner-${shape}-shape`),
+                ].every(Boolean));
+                return [
+                  layer.content === '""', layer.position === "absolute", layer.boxShadow !== "none",
+                  layer.borderImageSource === "none", layer.outlineStyle === "none", layer.mixBlendMode === "normal",
+                  ["transform", "translate", "rotate", "scale", "filter", "backdrop-filter", "clip-path", "mask-image"].every(unchanged),
+                  [style.borderLeftWidth, style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth,
+                    layer.left, layer.top, layer.marginLeft, layer.marginTop, layer.marginRight, layer.marginBottom,
+                    layer.paddingLeft, layer.paddingTop, layer.paddingRight, layer.paddingBottom,
+                    layer.borderLeftWidth, layer.borderTopWidth, layer.borderRightWidth, layer.borderBottomWidth].every(zero),
+                  [parseFloat(layer.width) - initial.width, parseFloat(layer.height) - initial.height].every((value) => Math.abs(value) <= 0.01),
+                  sameCorners,
+                ].every(Boolean);
+              });
+              if (shadows.length) {
+                solo = await captureSolo(shadows);
+                differs = await compare(null, [], null);
+              }
             }
             if (differs) {
               const dividers = sources.flatMap((source) => ["before", "after"].flatMap((pseudo) =>
