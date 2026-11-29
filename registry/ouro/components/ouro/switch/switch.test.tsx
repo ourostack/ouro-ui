@@ -594,13 +594,15 @@ describe("Switch look and motion", () => {
       document.documentElement.classList.toggle("dark", scheme === "dark");
       await commands.emulateMedia({ forcedColors: "active" });
       try {
-        const { track: off } = await render(<Switch label="Off" />);
-        const { track: on } = await render(<Switch label="On" defaultChecked />);
+        const { track: off, thumb: offThumb } = await render(<Switch label="Off" />);
+        const { track: on, thumb: onThumb } = await render(<Switch label="On" defaultChecked />);
         const offStyle = getComputedStyle(off);
         const onStyle = getComputedStyle(on);
         // Forced colours would otherwise drop the on track's fill to Canvas, matching the off track.
         expect(onStyle.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
         expect(onStyle.backgroundColor).not.toBe(offStyle.backgroundColor);
+        expect(contrast(rgb(getComputedStyle(offThumb).backgroundColor, offStyle.backgroundColor), rgb(offStyle.backgroundColor))).toBeGreaterThanOrEqual(3);
+        expect(contrast(rgb(getComputedStyle(onThumb).backgroundColor, onStyle.backgroundColor), rgb(onStyle.backgroundColor))).toBeGreaterThanOrEqual(3);
         fills[scheme] = { on: onStyle.backgroundColor, off: offStyle.backgroundColor };
       } finally {
         await commands.emulateMedia({ forcedColors: "none" });
