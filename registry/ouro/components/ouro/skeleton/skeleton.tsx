@@ -208,11 +208,9 @@ function useBreathes(shimmer: boolean): { breathes: boolean; style: CSSPropertie
       if (breathing === 0) emptiedAt = performance.now();
     };
   }, [shimmer]);
-  // The delay above is a clock read at commit time, written into a custom property before the first frame draws.
-  // A CSS animation's own clock (its startTime) is pegged only once that frame actually draws, which, past a hold
-  // of the main thread between the two, can land much later than the read the delay came from — so the animation
-  // starts that much out of step with the rest of the wave. Once a frame finally draws, read the join fresh and
-  // set each animation's own clock to it directly, so the join no longer depends on when that frame lands.
+  // A CSS animation normally pegs its startTime when it first draws. A hold after commit can leave that
+  // clock behind the shared wave. Correct its anchor before a visible breath; while the wave is still,
+  // doing this after paint avoids forcing styles and layout in the first frame.
   useLayoutEffect(() => {
     // Stryker disable next-line ConditionalExpression,LogicalOperator: whichever side is true, this placeholder
     // has no CSS animation at all yet (still, or not yet past its first frame), so the loop below finds none and

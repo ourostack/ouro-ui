@@ -13,7 +13,7 @@ export function joinWave(now: number, breathing: number, emptiedAt: number, wave
 }
 
 /**
- * Pegs one placeholder's animation clock to a fresh join, resolving a pending play before its first frame.
+ * Pegs one placeholder's animation clock to the shared wave, including a pending play.
  * Something else can cancel the same animation between `ready` settling
  * and this call running (reduced motion taking over, a node shrinking out of the wave): writing `currentTime`
  * on an animation already idle from that revives it, per the Web Animations spec, undoing the cancel. The
