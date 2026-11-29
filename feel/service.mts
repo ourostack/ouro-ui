@@ -11,8 +11,8 @@ export const BRIDGE = "/ouro-feel/";
 
 const types: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".json": "application/json" };
 
-type Command = { type: "run"; case: string } | { type: "title"; title: string };
-type Reply = { ok: true; result?: RunResult } | { ok: false; error: string };
+type Command = { type: "run"; case: string } | { type: "title"; title: string } | { type: "call"; name: string; args: unknown[] };
+type Reply = { ok: true; result?: RunResult; value?: unknown } | { ok: false; error: string };
 
 /** How long a poll waits for a command before it answers 204 and the page asks again. */
 const POLL_MS = 20_000;
