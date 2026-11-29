@@ -38,13 +38,13 @@ async function open(count = 300) {
   let clamp = false;
   let shifted = false;
   const ref = (node: HTMLElement | null) => {
-    if (node === null && target !== null && !shifted) {
+    if ((clamp ? node !== null : node === null) && target !== null && !shifted) {
       shifted = true;
       const scroller = findScroller();
       if (clamp) {
         scroller.style.flex = "none";
         scroller.style.height = `${scroller.scrollHeight - target + 500}px`;
-        void scroller.clientHeight;
+        scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight;
       } else {
         scroller.scrollTop = target - 500;
       }
@@ -68,11 +68,14 @@ async function open(count = 300) {
       count = size;
       flushSync(() => root.render(list("one")));
     },
-    moveDuringBandChange(top: number, atEnd = false) {
+    moveDuringBandChange(top: number, atEnd = false, anotherInput = false) {
       target = top;
       clamp = atEnd;
       shifted = false;
-      flushSync(() => scroller.dispatchEvent(new Event("scroll")));
+      flushSync(() => {
+        scroller.dispatchEvent(new Event("scroll"));
+        if (anotherInput) scroller.dispatchEvent(new WheelEvent("wheel"));
+      });
       expect(shifted).toBe(true);
     },
     switchConversation(top: number) {
@@ -97,6 +100,16 @@ it("keeps the reader's scroll position when layout moves it during a band change
   expect(scroller.scrollTop).toBe(chosen);
   await settle(scroller);
   expect(Math.abs(scroller.scrollTop - chosen)).toBeLessThanOrEqual(1);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+});
+
+it("keeps the pending reader position when another input arrives before the band changes", async () => {
+  const { scroller, moveDuringBandChange } = await open();
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop -= 4000;
+  const chosen = scroller.scrollTop;
+  moveDuringBandChange(chosen, false, true);
+  expect(scroller.scrollTop).toBe(chosen);
   document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 });
 
@@ -152,9 +165,11 @@ it("accepts a browser clamp at the end when the scroll range shrinks during a ba
   await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
   scroller.scrollTop -= 4000;
   const chosen = scroller.scrollTop;
+  const writes = vi.spyOn(scroller, "scrollTop", "set");
   moveDuringBandChange(chosen, true);
   expect(scroller.scrollTop).toBeLessThan(chosen);
   expect(scroller.scrollTop).toBeGreaterThanOrEqual(scroller.scrollHeight - scroller.clientHeight - 1);
+  expect(writes).not.toHaveBeenCalledWith(chosen);
   document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 });
 
