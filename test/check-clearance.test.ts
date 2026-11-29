@@ -2775,6 +2775,52 @@ i</span>
     expect(scans.filter((scan) => scan.some((entry) => entry.startsWith("focus:"))).length).toBeGreaterThan(1);
   });
 
+  it("keeps a small hover reveal with its row instead of replaying it in every partition", async () => {
+    const rows = Array.from({ length: 4 }, (_, index) => ({
+      ref: `small-row-${index}`, element: `small-row-${index}`, row: true, focus: false,
+    }));
+    const actions = rows.map((row) => Array.from({ length: 4 }, (_, index) => ({
+      ref: `${row.ref}-action-${index}`, element: `${row.ref}-action-${index}`,
+      row: false, focus: true, ancestors: [row.ref],
+    })));
+    const scans: string[][] = [];
+    for (let partition = 0; partition < 3; partition++) {
+      let active = -1;
+      const saved: number[] = [];
+      const judged: string[] = [];
+      await walkStates({
+        targets: async () => active < 0 ? rows : [...rows, ...actions[active]!],
+        prepare: async (target, state) => {
+          saved.push(active);
+          const index = rows.findIndex((row) => target.ref === row.ref || target.ancestors?.includes(row.ref));
+          return { point: { x: index, y: 0 }, focused: state === "focus" };
+        },
+        point: async () => ({ x: active, y: 0 }),
+        hover: async ({ x }) => { active = x; },
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (judge) judged.push(`${state}:${target.ref}`);
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: target.row && state === "hover", attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => { active = -1; },
+        restore: async () => { active = saved.pop()!; },
+      }, undefined, { index: partition, count: 3 });
+      scans.push(judged);
+    }
+    for (const [index, row] of rows.entries()) {
+      const owner = scans.find((scan) => scan.includes(`hover:${row.ref}`))!;
+      for (const action of actions[index]!) {
+        expect(owner).toContain(`focus:${action.ref}`);
+        expect(owner).toContain(`hover:${action.ref}`);
+      }
+    }
+  });
+
   it("keeps an existing control's focus check in a painted hover without a reveal", async () => {
     const row = { ref: "row", element: "row", row: true, focus: false };
     const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };

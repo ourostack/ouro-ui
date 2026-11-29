@@ -157,21 +157,25 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       const paintedHover = visited && state === "hover" && Boolean(inspected &&
         (inspected.layout || inspected.paint || inspected.ring || inspected.stylesheets));
       // Scrolling may reveal a whole virtual list, so its targets need their own shares.
-      const splitScroll = Boolean(partition && partition.count > 1 && owner === undefined && state === "focus" && relative);
-      const splitHover = Boolean(partition && partition.count > 1 && owner === undefined && state === "hover" &&
+      const shareScroll = Boolean(partition && partition.count > 1 && owner === undefined && state === "focus" && relative);
+      const shareHover = Boolean(partition && partition.count > 1 && owner === undefined && state === "hover" &&
         !context.some((part) => part.startsWith("hover of ")));
-      const descend = judge || splitScroll || splitHover;
+      const discover = judge || shareScroll || shareHover;
       keepScroll = (state === "focus" && Boolean(relative)) ||
         (state === "hover" && !parentHover && context.length === 0 && Boolean(relative) && Boolean(inspected
           && !revealed && !changes?.revealed && !inspected.layout && !inspected.paint && !inspected.ring
           && !inspected.reach && !inspected.added && !inspected.revealed && !inspected.attributes && !inspected.stylesheets));
-      if (revealed || changes?.revealed || changed || (paintedHover && descend)) {
+      if (revealed || changes?.revealed || changed || (paintedHover && discover)) {
         const discovered = revealed || Boolean(changes?.revealed) || changed;
         const current = discovered && !inspected?.targetsUnchanged ? inspected?.targets ?? await driver.targets() : before;
         const newlyVisible = discovered ? current.filter((candidate) => {
           const previous = visible.get(candidate.ref);
           return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
         }) : [];
+        // Small reveals stay with the state that exposed them; replay only dense reveals across partitions.
+        const splitScroll = shareScroll && newlyVisible.length > 8;
+        const splitHover = shareHover && newlyVisible.length > 8;
+        const descend = judge || splitScroll || splitHover;
         if (visited && state === "hover") for (const candidate of newlyVisible) {
           if (candidate.focus) origins?.set(candidate.ref, target);
         }
