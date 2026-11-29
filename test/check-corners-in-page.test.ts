@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
-import { commands, page } from "vitest/browser";
+import { commands } from "vitest/browser";
 import { findCornerIssues } from "@/registry/ouro/check/corner-check";
 import { findDesignIssues } from "@/registry/ouro/check/design-check";
 import { findSquirclePaint, type PaintClip } from "@/registry/ouro/check/squircle-paint";
