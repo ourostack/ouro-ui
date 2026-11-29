@@ -41,7 +41,8 @@ try {
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
     await demo.getByRole("button", { name: "Undo" }).click();
     await setting.and(page.locator('[aria-checked="false"]')).waitFor();
-    await page.waitForFunction((element) => element === document.activeElement, control);
+    const restoredControl = await setting.elementHandle();
+    await page.waitForFunction((element) => element === document.activeElement, restoredControl);
     await demo.screenshot({ path: `${output}/${name}-undone.png` });
     await demo.getByRole("button", { name: "Close" }).click();
     await demo.getByText("Task alerts are off.").waitFor();

@@ -151,7 +151,14 @@ try {
       await dismiss.click();
       await setting.and(page.locator('[aria-checked="true"]')).waitFor();
       assert.equal(await dismiss.count(), 0);
-      await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "switch");
+      const focusedSetting = await setting.elementHandle();
+      await page.waitForFunction((element) => document.activeElement === element, focusedSetting);
+      const stillVisible = await setting.evaluate((element) => {
+        const viewport = element.closest('[data-testid="settings-scroll"]')?.getBoundingClientRect();
+        const bounds = element.getBoundingClientRect();
+        return viewport && bounds.top >= viewport.top && bounds.bottom <= viewport.bottom;
+      });
+      assert.equal(stillVisible, true, "Dismiss moved the changed setting out of view");
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-dismissed.png` });
       await pane.getByRole("button", { name: "Close" }).click();
       await page.getByText("Task alerts are on.").waitFor();

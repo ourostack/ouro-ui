@@ -75,7 +75,7 @@ export function Journey() {
           </div>
           <div className="p-4">
             <AgentChange change={change} onDismiss={() => setChange(null)}>
-              <div data-testid="settings-scroll" className="max-h-[min(21rem,60vh)] overflow-y-auto rounded-ouro-lg bg-muted pb-2 [&_[data-slot=field-description]]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] md:max-h-none md:bg-transparent md:pb-3" style={{ paddingInline: "0.75rem", paddingBlockStart: "0.5rem", scrollPaddingBlockStart: "0.5rem", scrollPaddingBlockEnd: "0.5rem", scrollSnapType: "y mandatory", scrollbarGutter: "stable" }}>
+              <div data-testid="settings-scroll" className="max-h-[26rem] overflow-y-auto rounded-ouro-lg bg-muted pb-2 [&_[data-slot=field-description]]:text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] md:max-h-none md:bg-transparent md:pb-3" style={{ paddingInline: "0.75rem", paddingBlockStart: "0.5rem", scrollPaddingBlockStart: "0.5rem", scrollPaddingBlockEnd: "0.5rem", scrollSnapType: "y mandatory", scrollbarGutter: "stable" }}>
                 <div className="grid md:gap-4">
                   <div className="grid min-h-20 content-center px-2 md:min-h-0" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Suggestions" description="Suggest next steps." defaultChecked /></div>
                   <div className="grid min-h-20 content-center px-2 md:min-h-0" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Saved context" description="Remember useful details." defaultChecked /></div>

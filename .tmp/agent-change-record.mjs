@@ -64,17 +64,18 @@ try {
   await writeFile(`${out}/journey-motion.json`, `${JSON.stringify(trace, null, 2)}\n`);
   await page.waitForTimeout(900);
   await pane.getByRole("button", { name: "Dismiss" }).click();
-  await page.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
-  await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "switch");
+  const changedSetting = page.getByRole("switch", { name: "Task alerts" });
+  await changedSetting.and(page.locator('[aria-checked="true"]')).waitFor();
+  const changedControl = await changedSetting.elementHandle();
+  await page.waitForFunction((element) => document.activeElement === element, changedControl);
   await page.waitForTimeout(600);
   await pane.getByRole("button", { name: "Close" }).click();
   await page.getByText("Task alerts are on.").waitFor();
   await page.waitForFunction(() => document.activeElement?.getAttribute("placeholder") === "Ask your agent");
   await page.waitForTimeout(600);
   await page.evaluate(() => window.agentChangeProof.reopen());
-  const setting = page.getByRole("switch", { name: "Task alerts" });
-  await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-  await setting.scrollIntoViewIfNeeded();
+  await changedSetting.and(page.locator('[aria-checked="true"]')).waitFor();
+  await changedSetting.scrollIntoViewIfNeeded();
   await page.waitForTimeout(600);
 } finally {
   await context.close();
