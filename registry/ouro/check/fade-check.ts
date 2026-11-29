@@ -183,7 +183,7 @@ function findImageFades(): PageIssue[] {
   // transparent.
   const overlays = [...document.body.querySelectorAll("*")].filter((el) => {
     const s = getComputedStyle(el);
-    return /absolute|fixed/.test(s.position) && !(Number.parseInt(s.zIndex) < 0) && fadesOut(s.backgroundImage);
+    return /absolute|fixed/.test(s.position) && !(Number.parseInt(s.zIndex) < 0) && fadesOut(s.backgroundImage) && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   });
   // Why `picture` fades into the page, or "" when it does not.
   const causeOf = (picture: Element, box: DOMRect): string => {
