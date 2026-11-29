@@ -329,8 +329,8 @@ class PictureNode extends DecoratorNode<null> {
     frame.append(picture);
     return frame;
   }
-  override updateDOM(): false {
-    return false;
+  override updateDOM(prev: PictureNode): boolean {
+    return prev.__src !== this.__src || prev.__alt !== this.__alt;
   }
   override isInline(): true {
     return true;
@@ -963,15 +963,13 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
               const dom = window.getSelection();
               if (range && dom) {
                 dom.setBaseAndExtent(range.offsetNode, range.offset, range.offsetNode, range.offset);
-                const placed = $createRangeSelectionFromDom(dom, editor);
-                if (placed) $setSelection(placed);
+                $setSelection($createRangeSelectionFromDom(dom, editor));
               }
               point = undefined;
             }
             const selection = $getSelection();
-            if (!$isRangeSelection(selection)) $getRoot().selectEnd();
-            const at = $getSelection();
-            if ($isRangeSelection(at)) at.insertNodes([new PictureNode(id, src as string, "", file)]);
+            const at = $isRangeSelection(selection) ? selection : $getRoot().selectEnd();
+            at.insertNodes([new PictureNode(id, src as string, "", file)]);
           },
           { discrete: true },
         );
