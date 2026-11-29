@@ -1111,6 +1111,31 @@ describe("TimeGrid", () => {
     expect(drawnText(titled(long))).not.toContain("team");
   });
 
+  it("lets Ouro check's clipped-text and lone-word rules be where an event leaves a line out on purpose", async () => {
+    // Four background events at once in a day's narrow lane are one stack.
+    const crowd = ["One", "Two", "Three", "Four"].map((title, index) => ({ id: `crowd-${index}`, title, start: at(12, `09:${String(index * 10).padStart(2, "0")}`), end: at(12, "10:00") }));
+    await render({
+      view: "day",
+      className: "h-[30rem] w-[20rem]",
+      events: [
+        { id: "review", title: "Design review", description: "147 people · required", start: at(12, "11:00"), end: at(12, "13:00") },
+        { id: "half", title: "Standup", start: at(12, "14:00"), end: at(12, "14:30") },
+        { id: "closed", title: "Office closed", start: "2026-03-12" },
+      ],
+      backgroundEvents: crowd,
+    });
+    await expect.poll(() => document.querySelector('[data-ouro-part="stack"]')).not.toBeNull();
+    const allows = (element: Element, rule: string) => (element.getAttribute("data-ouro-allow") ?? "").split(" ").includes(rule) && (element.getAttribute("data-ouro-allow-why") ?? "").trim() !== "";
+    expect(events().length).toBe(4);
+    for (const event of events()) {
+      expect(allows(event.closest("li")!, "lone-word")).toBe(true);
+      // Each of its lines: the title, the time and the description, a one-line event's one line, or a stack's label and time.
+      const lines = [...event.querySelectorAll(":scope > span:not([data-ouro-touch-target]) > span")];
+      expect(lines.length).toBeGreaterThan(0);
+      for (const line of lines) expect(allows(line, "clipped-text")).toBe(true);
+    }
+  });
+
   it.each([
     ["day", 900, true],
     ["week", 700, false],

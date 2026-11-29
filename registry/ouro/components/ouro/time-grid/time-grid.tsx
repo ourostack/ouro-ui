@@ -389,6 +389,8 @@ const lineClass = "flex h-4 flex-wrap content-start overflow-hidden whitespace-n
 const mutedLineClass = `${lineClass} ${mutedClass}`;
 // What a line or a title leaves undrawn is left out on purpose, never cut: Ouro check's clipped-text rule lets it be.
 const leftOut = { "data-ouro-allow": "clipped-text", "data-ouro-allow-why": "a line that doesn't fit whole is left out, never cut; the event's name says it all" };
+// An event's lines are its own, not a paragraph's: lone-word would read the lines it leaves out, and a word too wide for it.
+const ownLines = "Its title, time and description are lines of their own, each drawn whole or left out, and a word wider than the event breaks where it must.";
 
 // A time range as its start and the rest, so a narrow event can show only the start rather than cut the range
 // mid-word ("11:00 AM –…"); the full range stays in the text.
@@ -1146,7 +1148,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
           key={placed.key}
           className="pointer-events-auto absolute"
           data-ouro-allow="near-miss lone-word"
-          data-ouro-allow-why="An event sits where its time puts it, so events that start and end together touch. Its title, time and description are lines of their own, each drawn whole or left out, and a word wider than the event breaks where it must."
+          data-ouro-allow-why={`An event sits where its time puts it, so events that start and end together touch. ${ownLines}`}
           style={{
             top: minutesTall(placed.top),
             height: `calc(${minutesTall(placed.bottom - placed.top)} - 1px)`,
@@ -1176,6 +1178,8 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
       <li
         key={key}
         className="pointer-events-auto absolute end-0 start-0"
+        data-ouro-allow="lone-word"
+        data-ouro-allow-why={ownLines}
         style={{ top: minutesTall(top), height: `calc(${minutesTall(bottom - top)} - 1px)`, ...(clearOfLane ? { insetInlineStart: "var(--ouro-time-grid-lane)" } : {}) }}
       >
         <Menu
@@ -1325,7 +1329,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
               style={{ gridColumn: "2 / -1", gridTemplateColumns: `repeat(${Math.max(days.length, 1)}, minmax(0, 1fr))`, minHeight: `${lanes * 1.5 + 1.25}rem` }}
             >
               {allDay.map((span) => (
-                <li key={span.key} className="min-w-0 px-2" style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1 }}>
+                <li key={span.key} className="min-w-0 px-2" data-ouro-allow="lone-word" data-ouro-allow-why={ownLines} style={{ gridColumn: `${span.first + 1} / ${span.last + 2}`, gridRow: span.lane + 1 }}>
                   {renderEvent(pieces.find((piece) => piece.key === span.key)!)}
                 </li>
               ))}
