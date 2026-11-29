@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commands } from "vitest/browser";
 import { knownFindings, knownFor } from "./check-known.ts";
-import { checkStory } from "./check-story.ts";
+import { checkStory, stopStoryCheck } from "./check-story.ts";
 import { sweepStoryCheck } from "./check-sweep.ts";
 import { parkPointer, storyScanTimeout } from "./story-axe.ts";
 import { cleanupStories, stories } from "./stories.tsx";
@@ -11,6 +11,7 @@ beforeEach(async () => {
   await commands.emulateMedia({ reducedMotion: "no-preference" });
 });
 afterEach(async () => {
+  await stopStoryCheck();
   await cleanupStories();
   await parkPointer();
 });

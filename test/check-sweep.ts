@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import { inject } from "vitest";
 import { page, server } from "vitest/browser";
-import { checkStory } from "./check-story.ts";
+import { checkStory, trackStoryCheck } from "./check-story.ts";
 import { judgedOn, sweepVerdict, type KnownFinding } from "./check-known.ts";
 import { parkPointer } from "./story-axe.ts";
 import { cleanupStories, setScheme, type ComposedStory } from "./stories.tsx";
@@ -53,27 +53,31 @@ function pageState(): { hovered: string; focused: string } {
 export async function sweepStoryCheck({ id, Story, sizes, schemes, known, inherited = [], restore }: SweepOptions): Promise<void> {
   // Chromium only, the browser Ouro check runs in: the other projects have no page to check here.
   if (server.browser !== "chromium") return;
-  const platform = inject("hostPlatform");
-  const found: SweepFinding[] = [];
-  try {
-    for (const [width, height] of sizes) {
-      await page.viewport(width, height);
-      for (const scheme of schemes) {
-        setScheme(scheme);
-        const layout = (Story as ComposedStory).parameters?.layout;
-        for (const { rule, element, detail, state } of await checkStory(Story, layout)) {
-          if (judgedOn(rule, platform)) found.push({ story: id, rule, size: `${width}x${height}`, scheme, element, detail, ...(state ? { state } : {}), ...pageState() });
+  return trackStoryCheck(async (signal) => {
+    const platform = inject("hostPlatform");
+    const found: SweepFinding[] = [];
+    try {
+      for (const [width, height] of sizes) {
+        signal.throwIfAborted();
+        await page.viewport(width, height);
+        for (const scheme of schemes) {
+          signal.throwIfAborted();
+          setScheme(scheme);
+          const layout = (Story as ComposedStory).parameters?.layout;
+          for (const { rule, element, detail, state } of await checkStory(Story, layout, signal)) {
+            if (judgedOn(rule, platform)) found.push({ story: id, rule, size: `${width}x${height}`, scheme, element, detail, ...(state ? { state } : {}), ...pageState() });
+          }
+          await cleanupStories();
+          await parkPointer();
         }
-        await cleanupStories();
-        await parkPointer();
       }
+    } finally {
+      await page.viewport(restore[0], restore[1]);
     }
-  } finally {
-    await page.viewport(restore[0], restore[1]);
-  }
-  const judged = (entries: readonly KnownFinding[]) => entries.filter((entry) => judgedOn(entry.rule, platform));
-  const { unknown, stale } = sweepVerdict(found.filter((finding) => !finding.state), judged(known), judged(inherited));
-  unknown.push(...found.filter((finding) => finding.state));
-  if (unknown.length > 0) throw new Error(`findings not in check-known.ts, as JSON:\n${JSON.stringify(unknown, null, 2)}`);
-  if (stale.length > 0) throw new Error(`known findings that no longer show: remove them from check-known.ts, as JSON:\n${JSON.stringify(stale, null, 2)}`);
+    const judged = (entries: readonly KnownFinding[]) => entries.filter((entry) => judgedOn(entry.rule, platform));
+    const { unknown, stale } = sweepVerdict(found.filter((finding) => !finding.state), judged(known), judged(inherited));
+    unknown.push(...found.filter((finding) => finding.state));
+    if (unknown.length > 0) throw new Error(`findings not in check-known.ts, as JSON:\n${JSON.stringify(unknown, null, 2)}`);
+    if (stale.length > 0) throw new Error(`known findings that no longer show: remove them from check-known.ts, as JSON:\n${JSON.stringify(stale, null, 2)}`);
+  });
 }

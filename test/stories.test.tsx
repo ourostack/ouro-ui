@@ -1,9 +1,9 @@
 import { startTransition, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { commands, page } from "vitest/browser";
+import { commands, page, server } from "vitest/browser";
 import { menuItemClass, menuSheetPopupClass, menuSheetPositionerClass } from "@/registry/ouro/components/ouro/menu/menu-styles";
 import { knownFindings, knownFor } from "./check-known.ts";
-import { checkStory } from "./check-story.ts";
+import { checkStory, stopStoryCheck } from "./check-story.ts";
 import { sweepStoryCheck } from "./check-sweep.ts";
 import { describeFindings, parkPointer, scan, scanStory, scanStoryViolations, storyScanTimeout } from "./story-axe.ts";
 import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, selectedStories, setScheme, settle, stories, story, storyFiles } from "./stories.tsx";
@@ -86,9 +86,43 @@ beforeEach(async () => {
   await commands.emulateMedia({ reducedMotion: "no-preference" });
 });
 afterEach(async () => {
+  await stopStoryCheck();
   await cleanupStories();
   await parkPointer();
 });
+
+it.each(["single", "sweep"] as const)("stops an interrupted %s story walk before starting the next check", async (mode) => {
+  if (server.browser !== "chromium") return;
+  let stopping: Promise<void> | undefined;
+  let entered!: () => void;
+  const focused = new Promise<void>((resolve) => { entered = resolve; });
+  const Story = () => (
+    <button
+      type="button"
+      onFocus={() => {
+        const page = window as unknown as { __ouroCheckStoryDriver?: unknown };
+        if (page.__ouroCheckStoryDriver && !stopping) {
+          stopping = stopStoryCheck();
+          entered();
+        }
+      }}
+    >
+      Check action
+    </button>
+  );
+  const restore = [window.innerWidth, window.innerHeight] as const;
+  const work = mode === "single"
+    ? checkStory(Story)
+    : sweepStoryCheck({ id: "Fixture/Interrupted", Story, sizes: [[800, 600]], schemes: ["light", "dark"], known: [], restore });
+  const result = work.then(() => null, (error: unknown) => error);
+  await focused;
+  await stopping;
+  expect(String(await result)).toMatch(/abort/i);
+  expect((window as unknown as { __ouroCheckStoryDriver?: unknown }).__ouroCheckStoryDriver).toBeUndefined();
+  expect([window.innerWidth, window.innerHeight]).toEqual(restore);
+  await cleanupStories();
+  expect(Array.isArray(await checkStory(() => <p>Next story</p>))).toBe(true);
+}, storyScanTimeout);
 
 it.each([
   { name: "bordered", scale: 1, x: 80, y: 104 },

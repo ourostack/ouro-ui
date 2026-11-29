@@ -520,6 +520,8 @@ describe("Ouro check clearance", () => {
   it.each([
     ["pseudo-element", "#ring-neighbor::before { content:''; position:absolute; inset:0; background:red }", "left:55px;width:8px"],
     ["shadow", "#ring-neighbor { background:red; box-shadow:0 0 0 7px red }", "left:45px;width:8px"],
+    ["distant pseudo-element", "#ring-neighbor::before { content:''; position:absolute; left:56px; top:0; width:8px; height:15px; background:red }", "left:0;width:8px"],
+    ["distant shadow", "#ring-neighbor { background:red; box-shadow:56px 0 0 red }", "left:0;width:8px"],
   ])("finds a neighboring %s crossing a focus ring", (_kind, paint, geometry) => {
     const page = render(`
       <style>
@@ -1305,6 +1307,58 @@ describe("Ouro check clearance", () => {
     });
     expect(focused).toEqual(targets.map(({ ref }) => ref));
     expect(discoveries).toBeLessThanOrEqual(3);
+  });
+
+  it.each(["focus", "hover"] as const)("stops an interrupted %s walk and restores its state before visiting another target", async (state) => {
+    const targets = ["first", "second"].map((ref) => ({ ref, element: ref, row: true, focus: state === "focus" }));
+    const controller = new AbortController();
+    const events: string[] = [];
+    const walk = walkStates({
+      targets: async () => targets,
+      prepare: async ({ ref }) => { events.push(`prepare:${ref}`); return { point: { x: 0, y: 0 }, focused: true }; },
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => { events.push("hover"); },
+      inspect: async () => {
+        events.push("inspect");
+        controller.abort();
+        return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
+      },
+      beginHover: async () => { events.push("begin-hover"); },
+      endHover: async () => { events.push("end-hover"); },
+      beginFocus: async () => { events.push("begin-focus"); },
+      endFocus: async () => { events.push("end-focus"); },
+      park: async () => { events.push("park"); },
+      restore: async () => { events.push("restore"); },
+    }, controller.signal);
+    await expect(walk).rejects.toMatchObject({ name: "AbortError" });
+    expect(events).toEqual(state === "focus"
+      ? ["begin-focus", "prepare:first", "inspect", "restore", "end-focus"]
+      : ["begin-hover", "prepare:first", "hover", "inspect", "restore", "end-hover", "park"]);
+  });
+
+  it("does not inspect a hover that was cancelled while the pointer was moving", async () => {
+    const controller = new AbortController();
+    const inspect = vi.fn(async () => ({ layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false }));
+    const restore = vi.fn(async () => {});
+    const park = vi.fn(async () => {});
+    const target = { ref: "row", element: "row", row: true, focus: false };
+    const walk = walkStates({
+      targets: async () => [target],
+      prepare: async () => ({ point: { x: 0, y: 0 }, focused: false }),
+      point: async () => null,
+      hover: async () => { controller.abort(); },
+      inspect,
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      park,
+      restore,
+    }, controller.signal);
+    await expect(walk).rejects.toMatchObject({ name: "AbortError" });
+    expect(inspect).not.toHaveBeenCalled();
+    expect(restore).toHaveBeenCalledOnce();
+    expect(park).toHaveBeenCalledOnce();
   });
 
   it("rediscovers a target removed by one focus and restored by the next", async () => {

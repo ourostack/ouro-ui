@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from "vitest";
 import { commands, page } from "vitest/browser";
 import { knownFindings, knownFor } from "../check-known.ts";
+import { stopStoryCheck } from "../check-story.ts";
 import { sweepStoryCheck } from "../check-sweep.ts";
 import { storyScanTimeout } from "../story-axe.ts";
 import { sliced } from "../slice.ts";
@@ -27,6 +28,7 @@ describe("nova theme, Ouro check", () => {
     await page.viewport(1280, 800);
   });
   afterEach(async () => {
+    await stopStoryCheck();
     await cleanupStories();
   });
 

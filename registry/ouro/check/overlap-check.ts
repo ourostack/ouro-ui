@@ -184,6 +184,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   const collect = (near?: Item["rect"]) => {
     const intersects = (box: Item["rect"]) => !near ||
       (box.left < near.right && box.right > near.left && box.top < near.bottom && box.bottom > near.top);
+    const focused = document.activeElement?.matches(":focus-visible");
     const items: Item[] = [];
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
       acceptNode: (node) => (node.textContent!.trim() && !node.parentElement!.closest("svg, script, style, noscript") ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
@@ -233,8 +234,11 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         const [, , , value = "1"] = color.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
         return color === "transparent" ? 0 : Number(value);
       };
-      if (document.activeElement?.matches(":focus-visible") && visible(el)) {
-        const addEffect = (raw: Item["rect"], clip: Item["rect"], effect: "shadow" | "pseudo") => {
+      if (focused) {
+        let painted: boolean | undefined;
+        const addEffect = (raw: Item["rect"], clipFrom: Element, effect: "shadow" | "pseudo") => {
+          if (!intersects(raw) || !(painted ??= visible(el))) return;
+          const clip = clipOf(clipFrom);
           const rect = { left: Math.max(raw.left, clip.left), right: Math.min(raw.right, clip.right), top: Math.max(raw.top, clip.top), bottom: Math.min(raw.bottom, clip.bottom) };
           if (intersects(rect) && rect.right - rect.left > 0.5 && rect.bottom - rect.top > 0.5) {
             items.push({ kind: "effect", effect, el, block: blockOf(el), section: sectionOf(el), rect, raw, cover: coverOf(el) });
@@ -247,7 +251,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           const lengths = (shadow.replace(/(?:rgba?|oklch|oklab|lab|lch|hsla?|color)\([^)]*\)|#[0-9a-f]+/gi, "").match(/-?(?:\d+\.?\d*|\.\d+)px/g) ?? []).map(parseFloat);
           const [x = 0, y = 0, blur = 0, spread = 0] = lengths;
           const edge = spread + blur / 2;
-          addEffect({ left: bounds.left + x - edge, right: bounds.right + x + edge, top: bounds.top + y - edge, bottom: bounds.bottom + y + edge }, clipOf(el.parentElement!), "shadow");
+          addEffect({ left: bounds.left + x - edge, right: bounds.right + x + edge, top: bounds.top + y - edge, bottom: bounds.bottom + y + edge }, el.parentElement!, "shadow");
         }
         for (const pseudo of ["::before", "::after"]) {
           const part = getComputedStyle(el, pseudo);
@@ -277,7 +281,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           addEffect({
             left: Math.min(...corners.map((point) => point.x)), right: Math.max(...corners.map((point) => point.x)),
             top: Math.min(...corners.map((point) => point.y)), bottom: Math.max(...corners.map((point) => point.y)),
-          }, clipOf(el), "pseudo");
+          }, el, "pseudo");
         }
       }
       if (near && !intersects(bounds)) continue;

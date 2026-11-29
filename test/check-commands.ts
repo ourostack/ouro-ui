@@ -2,9 +2,10 @@ import type { BrowserCommand } from "vitest/node";
 import { movePointer, watchShadowRoots } from "../registry/ouro/check/pointer.ts";
 import { walkStates, type StateDriver } from "../registry/ouro/check/state-check.ts";
 
-export type StoryStateDriver = Omit<StateDriver, "hover" | "park"> & { settle: () => Promise<void> };
+export type StoryStateDriver = Omit<StateDriver, "hover" | "park"> & { settle: () => Promise<void>; cancelled: () => boolean };
 
 const offsets = new WeakMap<object, { x: number; y: number }>();
+const walks = new WeakMap<object, { controller: AbortController; done: Promise<void> }>();
 
 const prepareStoryPointer: BrowserCommand<[]> = async (ctx) => {
   const frame = await ctx.frame();
@@ -30,45 +31,64 @@ const parkStoryPointer: BrowserCommand<[]> = async (ctx) => {
 
 const walkStoryStates: BrowserCommand<[]> = async (ctx) => {
   const frame = await ctx.frame();
-  const offset = offsets.get(frame);
-  if (!offset) throw new Error("Ouro check: prepare the story pointer before walking states");
-  const driver = await frame.evaluateHandle(() => {
-    const value = (window as unknown as { __ouroCheckStoryDriver?: StoryStateDriver }).__ouroCheckStoryDriver;
-    if (!value) throw new Error("Ouro check: the story state driver is not installed");
-    return value;
-  });
+  if (walks.has(frame)) throw new Error("Ouro check: a story state walk is already running");
+  const controller = new AbortController();
+  let finish!: () => void;
+  const done = new Promise<void>((resolve) => { finish = resolve; });
+  walks.set(frame, { controller, done });
   try {
-    const shadow = await watchShadowRoots(ctx.page);
+    const offset = offsets.get(frame);
+    if (!offset) throw new Error("Ouro check: prepare the story pointer before walking states");
+    const driver = await frame.evaluateHandle(() => {
+      const value = (window as unknown as { __ouroCheckStoryDriver?: StoryStateDriver }).__ouroCheckStoryDriver;
+      if (!value) throw new Error("Ouro check: the story state driver is not installed");
+      return value;
+    });
     try {
-      await walkStates({
-      targets: () => driver.evaluate((value) => value.targets()),
-      prepare: (target, state) => driver.evaluate((value, args) => value.prepare(args.target, args.state), { target, state }),
-      beginFocus: () => driver.evaluate((value) => value.beginFocus()),
-      endFocus: () => driver.evaluate((value) => value.endFocus()),
-      beginHover: () => driver.evaluate((value) => value.beginHover()),
-      endHover: () => driver.evaluate((value) => value.endHover()),
-      point: (ref) => driver.evaluate((value, name) => value.point(name), ref),
-      hover: ({ x, y }) => movePointer(ctx.page, offset.x + x, offset.y + y),
-      inspect: async (target, state, context, relative) => {
-        await driver.evaluate((value) => value.settle());
-        const fast = state === "hover" && await shadow.safe();
-        return driver.evaluate(
-          (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast),
-          { target, state, context, relative, fast },
-        );
-      },
-      park: () => ctx.page.mouse.move(-1, -1),
-      restore: () => driver.evaluate((value) => value.restore()),
-      });
+      if (await driver.evaluate((value) => value.cancelled())) controller.abort();
+      controller.signal.throwIfAborted();
+      const shadow = await watchShadowRoots(ctx.page);
+      try {
+        await walkStates({
+          targets: () => driver.evaluate((value) => value.targets()),
+          prepare: (target, state) => driver.evaluate((value, args) => value.prepare(args.target, args.state), { target, state }),
+          beginFocus: () => driver.evaluate((value) => value.beginFocus()),
+          endFocus: () => driver.evaluate((value) => value.endFocus()),
+          beginHover: () => driver.evaluate((value) => value.beginHover()),
+          endHover: () => driver.evaluate((value) => value.endHover()),
+          point: (ref) => driver.evaluate((value, name) => value.point(name), ref),
+          hover: ({ x, y }) => movePointer(ctx.page, offset.x + x, offset.y + y),
+          inspect: async (target, state, context, relative) => {
+            await driver.evaluate((value) => value.settle());
+            const fast = state === "hover" && await shadow.safe();
+            return driver.evaluate(
+              (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast),
+              { target, state, context, relative, fast },
+            );
+          },
+          park: () => ctx.page.mouse.move(-1, -1),
+          restore: () => driver.evaluate((value) => value.restore()),
+        }, controller.signal);
+      } finally {
+        await shadow.close();
+      }
     } finally {
-      await shadow.close();
+      await driver.dispose();
     }
   } finally {
-    await driver.dispose();
+    walks.delete(frame);
+    finish();
   }
 };
 
-export const checkCommands = { prepareStoryPointer, moveStoryPointer, parkStoryPointer, walkStoryStates };
+const cancelStoryStates: BrowserCommand<[]> = async (ctx) => {
+  const walk = walks.get(await ctx.frame());
+  if (!walk) return;
+  walk.controller.abort();
+  await walk.done;
+};
+
+export const checkCommands = { prepareStoryPointer, moveStoryPointer, parkStoryPointer, walkStoryStates, cancelStoryStates };
 
 declare module "vitest/browser" {
   interface BrowserCommands {
@@ -76,5 +96,6 @@ declare module "vitest/browser" {
     moveStoryPointer: (point: { x: number; y: number }) => Promise<void>;
     parkStoryPointer: () => Promise<void>;
     walkStoryStates: () => Promise<void>;
+    cancelStoryStates: () => Promise<void>;
   }
 }

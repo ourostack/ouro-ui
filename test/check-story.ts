@@ -20,19 +20,51 @@ import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { renderStoryPage, settle, type ComposedStory } from "./stories.tsx";
 import type { StoryStateDriver } from "./check-commands.ts";
 
+let running: { controller: AbortController; done: Promise<void> } | undefined;
+
+export async function trackStoryCheck<T>(check: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  if (running) throw new Error("Ouro check: a story state walk is already running");
+  const controller = new AbortController();
+  let finish!: () => void;
+  const done = new Promise<void>((resolve) => { finish = resolve; });
+  running = { controller, done };
+  try {
+    return await check(controller.signal);
+  } finally {
+    running = undefined;
+    finish();
+  }
+}
+
+export async function stopStoryCheck(): Promise<void> {
+  const check = running;
+  if (!check) return;
+  check.controller.abort();
+  try {
+    await commands.cancelStoryStates();
+  } finally {
+    await check.done;
+  }
+}
+
 // Ouro check's rules, run in the browser over one story at rest and in its hover and focus states: the same in-page finders `ouro-check` runs on each
 // page of an app (registry/ouro/check/run.ts, `checkPage`), so a component Ouro check would fail fails here first.
 // The story sits in a page's <main> with the frame Storybook gives it: 1rem of padding, unless its layout is
 // fullscreen. Every finding is returned; a story's known findings are waived by the caller, not here.
-export async function checkStory(Story: ComponentType, layout: string = "centered"): Promise<PageIssue[]> {
+export async function checkStory(Story: ComponentType, layout: string = "centered", signal?: AbortSignal): Promise<PageIssue[]> {
+  if (!signal) return trackStoryCheck((current) => checkStory(Story, layout, current));
   const holdIntervals = (Story as ComposedStory).parameters?.ouroCheck?.holdIntervals === true;
-  if (holdIntervals) vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   try {
+    if (holdIntervals) vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    signal.throwIfAborted();
     const host = await renderStoryPage(Story);
+    signal.throwIfAborted();
     const frame = host.parentElement!;
     if (layout !== "fullscreen") frame.style.padding = "1rem";
     await settle();
+    signal.throwIfAborted();
     await decodeImages();
+    signal.throwIfAborted();
     const rest = [
       ...(await findOverlaps({})),
       ...(await findOverlaps({ clearance: true })),
@@ -49,6 +81,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       ...(await findFirstRunIssues()),
       ...(await findDeadZones()),
     ];
+    signal.throwIfAborted();
     const signature = (issue: PageIssue) => JSON.stringify([issue.rule, issue.element, issue.detail]);
     const atRest = new Set(rest.map(signature));
     const states: PageIssue[] = [];
@@ -58,7 +91,9 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     });
     await act(async () => {});
     await commands.prepareStoryPointer();
+    signal.throwIfAborted();
     const driver: StoryStateDriver = {
+      cancelled: () => signal.aborted,
       targets: async () => markStateTargets(),
       prepare: async (control, state) => {
         rememberState();
@@ -123,6 +158,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     page.__ouroCheckStoryDriver = driver;
     try {
       await commands.walkStoryStates();
+      signal.throwIfAborted();
     } finally {
       delete page.__ouroCheckStoryDriver;
     }
