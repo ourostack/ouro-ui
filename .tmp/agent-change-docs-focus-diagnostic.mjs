@@ -4,10 +4,13 @@ import { pressTab } from "../registry/ouro/e2e/ouro/story.ts";
 const browser = await webkit.launch({ headless: true });
 
 try {
-  for (const padding of [null, 0, 4, 8, 12, 16, 20, 32, 48]) {
+  for (const [width, height] of [[390, 500], [390, 844], [1280, 800]]) {
+    for (const padding of [null, 0, 8]) {
+      const failures = [];
+      for (let attempt = 0; attempt < 8; attempt++) {
     const context = await browser.newContext({
-      viewport: { width: 390, height: 500 },
-      hasTouch: true,
+      viewport: { width, height },
+      hasTouch: width < 640,
       ignoreHTTPSErrors: true,
     });
     const page = await context.newPage();
@@ -60,8 +63,12 @@ try {
         }),
       };
     });
-    console.log(JSON.stringify({ padding, focused: await dismiss.evaluate((element) => document.activeElement === element), ...result }));
+    const focused = await dismiss.evaluate((element) => document.activeElement === element && element.matches(":focus-visible"));
+    if (!focused || result.rows.some((row) => row.clipped || row.covered)) failures.push({ attempt, focused, ...result });
     await context.close();
+      }
+      console.log(JSON.stringify({ width, height, padding, failures }));
+    }
   }
 } finally {
   await browser.close();
