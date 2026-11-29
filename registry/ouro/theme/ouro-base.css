@@ -357,7 +357,7 @@
 
 /* Every rounded Ouro element takes the corner shape (only those: setting it on every element slowed paint). The selector has no :where(), so the engine's ancestor filter skips elements outside Ouro before it searches their class. */
 @layer base {
-  [data-ouro][class*="rounded"], [data-ouro] [class*="rounded"] {
+  [data-ouro][class*="rounded"], [data-ouro] [class*="rounded"], [data-ouro][class*="rounded"]::after {
     --corner-shape: var(--ouro-corner-shape);
     corner-shape: var(--ouro-corner-shape);
   }
