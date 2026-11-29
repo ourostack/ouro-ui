@@ -2,6 +2,7 @@
 /* What no docs page's shell renders, so its Tailwind build (shell.css) scans none of it. A component's demo adds its own classes inline. */
 @source not "../../../registry/ouro/components/ouro/a2ui-surface";
 @source not "../../../registry/ouro/components/ouro/accordion";
+@source not "../../../registry/ouro/components/ouro/agent-change";
 @source not "../../../registry/ouro/components/ouro/agent-handoff";
 @source not "../../../registry/ouro/components/ouro/agent-presence";
 @source not "../../../registry/ouro/components/ouro/alert";

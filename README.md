@@ -444,6 +444,7 @@ Then type check and build your app. CI runs steps 1 to 3 on a v0.1.0 app, with t
 Components:
 `a2ui-surface`,
 `accordion`,
+`agent-change`,
 `agent-handoff`,
 `agent-presence`,
 `alert`,
@@ -820,6 +821,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 
 ### Feedback
 
+- **AgentChange** — Shows an agent's change or proposal in its pane, with Dismiss and an optional Undo. [Docs](docs/AgentChange.md)
 - **AgentPresence** — The person's always-visible sign of which of their agents are listening to something on their behalf, such as a meeting, with Stop one click away. [Docs](docs/AgentPresence.md)
 - **BuildChip** — A compact, neutral chip for the title bar, like Xcode's scheme and activity area: it names the build the window runs ("Official 1.2.3", or "branch · sha" with "+ edits" for local changes not yet in any build), and opens a picker of the official build plus the builds serving now so a person can switch to the official build from the trigger. [Docs](docs/BuildChip.md)
 - **buzz** — Vibrates the device in a short alert pattern, where it can (most Android phones; not iOS or desktops). [Docs](docs/buzz.md)
@@ -976,7 +978,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 
 ### Parts
 
-- **Parts** — building blocks for Checklist, Dialog, Field, Popover, Select, Sheet, Table, Tabs and TimeGrid, only for layouts the props cannot express. [Docs](docs/parts.md)
+- **Parts** — building blocks for AgentChange, Checklist, Dialog, Field, Popover, Select, Sheet, Table, Tabs and TimeGrid, only for layouts the props cannot express. [Docs](docs/parts.md)
 <!-- catalog:end -->
 
 ## Theme

@@ -1,0 +1,34 @@
+{
+  "order": 2810,
+  "components": ["agent-change"],
+  "controls": {
+    "agent-change": [
+      { "part": "dismiss", "role": "button", "portal": false },
+      { "part": "undo", "role": "button", "portal": false }
+    ]
+  },
+  "motion": {
+    "agent-change": {
+      "states": {
+        "data-highlighted": {
+          "kind": "motion",
+          "parts": {
+            "highlight": { "properties": ["background-color"], "reduced": ["background-color"] }
+          },
+          "tests": [
+            "registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > fades in the row highlight with color only, with and without reduced motion"
+          ]
+        },
+        "data-ending-style": {
+          "kind": "motion",
+          "parts": {
+            "highlight": { "properties": ["opacity"], "reduced": ["opacity"] }
+          },
+          "tests": [
+            "registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > fades the highlight with opacity only, with and without reduced motion"
+          ]
+        }
+      }
+    }
+  }
+}
