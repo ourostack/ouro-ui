@@ -732,7 +732,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
       aria-hidden="true"
       data-slot="message-list-times"
       data-ouro-part="times"
-      className="pointer-events-none absolute inset-0 text-xs leading-4 tabular-nums text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]"
+      className="pointer-events-none absolute inset-x-0 top-0 h-0 text-xs leading-4 tabular-nums text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]"
       style={{ opacity: 0, transition: "opacity var(--ouro-duration-fast) ease" }}
     >
       {shown.map((time, index) => (
