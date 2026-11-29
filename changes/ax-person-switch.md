@@ -1,0 +1,1 @@
+- New: Ouro AX `defineCli({ switches })` declares a switch only the person turns on, and a command's `needs` names it: help and `help --json` say which commands need it, `switchStatus` gives a status command each switch's state, and a call while it is off is refused (`switch-off`) with why and where the person turns it on.

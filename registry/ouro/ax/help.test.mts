@@ -228,3 +228,18 @@ test("a default command that reaches other people is listed under their heading,
   assert.doesNotMatch(renderOverview(hidden), /Posts it\./);
   assert.equal(helpJson(hidden).commands[0]!.single, true);
 });
+
+test("a switch the person owns shows in the overview, the command's help and help --json", () => {
+  const c = defineCli({
+    name: "mail",
+    about: ["Mail."],
+    switches: { Sending: { reason: "You can't turn Sending on; only the person can.", how: "in Settings, under Sending", on: () => false } },
+    commands: [defineCommand({ name: "archive", summary: "Archive.", effect: "private", needs: "Sending" }), defineCommand({ name: "list", summary: "List.", effect: "private" })],
+  });
+  assert.match(renderOverview(c), /^Needs a switch only the person turns on: Sending \(archive\)\. Refused while it is off\.$/m);
+  assert.match(renderCommand(c, findCommand(c, ["archive"])!.command), /^Needs the Sending switch, which only the person turns on, in Settings, under Sending\. While it is off, this is refused\.$/m);
+  assert.doesNotMatch(renderCommand(c, findCommand(c, ["list"])!.command), /switch/);
+  const json = helpJson(c);
+  assert.deepEqual(json.switches, [{ name: "Sending", reason: "You can't turn Sending on; only the person can.", how: "in Settings, under Sending", commands: ["archive"] }]);
+  assert.equal(json.commands.find((x) => x.name === "archive")!.needs, "Sending");
+});
