@@ -37,7 +37,12 @@ jobs:
         env:
           FILE: ${{ inputs.file }}
           FILTER: ${{ inputs.filter }}
-        run: node --test --test-name-pattern="$FILTER" "$FILE"
+        run: |
+          if [ "$FILE" = scripts/pattern-size.mjs ]; then
+            node scripts/pattern-size.mjs
+          else
+            node --test --test-name-pattern="$FILTER" "$FILE"
+          fi
   node:
     if: inputs.scope == 'node'
     runs-on: ubuntu-24.04
