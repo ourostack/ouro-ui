@@ -78,6 +78,25 @@ it("measures the time cursor over an event", async () => {
   expect({ cursorBox, eventBox, timeBox, bounds, different, cursor: cursor.textContent }).toEqual({});
 }, storyScanTimeout);
 
+it("photographs the occupied time cursor", async () => {
+  const entry = stories.find(({ id }) => id === "TimeGrid/Day")!;
+  for (const [width, height] of [[390, 844], [1280, 800]] as const) {
+    for (const scheme of ["light", "dark"] as const) {
+      await page.viewport(width, height);
+      setScheme(scheme);
+      const host = await renderStoryPage(entry.Story);
+      host.parentElement!.style.padding = "1rem";
+      await settle();
+      const grid = document.querySelector<HTMLElement>('[data-slot="time-grid-slots"]')!;
+      await act(async () => grid.focus());
+      await settle();
+      expect(document.querySelector("[data-ouro-time-grid-cursor-day]")).not.toBeNull();
+      await page.screenshot({ path: `.tmp-proof/time-grid-${width}-${scheme}.png`, animations: "disabled" });
+      await cleanupStories();
+    }
+  }
+}, storyScanTimeout);
+
 for (let index = 0; index < 81; index++) {
   it(`MessageList/Actions passes Ouro check in hover and focus (part ${index + 1}/81)`, async () => {
     await page.viewport(390, 844);

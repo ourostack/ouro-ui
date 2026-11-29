@@ -124,7 +124,10 @@ jobs:
         if: always()
         with:
           name: fixture-${{ matrix.project }}
-          path: fixture-result.json
+          path: |
+            fixture-result.json
+            test/.tmp-proof/
+          include-hidden-files: true
           if-no-files-found: warn
   sweep:
     if: inputs.scope == 'sweep'
