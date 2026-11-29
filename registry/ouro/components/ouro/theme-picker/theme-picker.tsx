@@ -165,7 +165,7 @@ function Looks({
   };
   return (
     <div data-slot="theme-picker-looks" className={cn("grid gap-2", pageTokens)}>
-      <div data-slot="theme-picker-group" role="listbox" aria-orientation="horizontal" aria-label={label} onKeyDown={keyDown} className="flex flex-wrap gap-[max(var(--ouro-size-4),calc(12px_+_var(--spacing,0.25rem)*0.5))] p-[calc(8px_+_var(--spacing,0.25rem)*0.5)]">
+      <div data-slot="theme-picker-group" role="listbox" aria-orientation="horizontal" aria-label={label} onKeyDown={keyDown} className="flex flex-wrap ouro-theme-picker-spacing">
         {presets.map((item) => (
           <button
             key={item.name}
