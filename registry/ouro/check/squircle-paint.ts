@@ -251,6 +251,12 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
           if (stable && difference(a.data, stable.data, index) >= 2) continue;
           const px = clip.x + (x + 0.5) * clip.width / a.width;
           const py = clip.y + (y + 0.5) * clip.height / a.height;
+          const debug = (window as unknown as { __cornerDebug?: unknown[] }).__cornerDebug;
+          if (debug && a.data[index]! > 200 && c.data[index] === 0) debug.push({
+            px, py, cornerIndex, rect: [rect.left, rect.top, rect.right, rect.bottom],
+            radius: [corner.x * rect.width / width, corner.y * rect.height / height],
+            native, fragmented, clippedContents, own: !!own,
+          });
           // A fragment also owns the antialiased pixel straddling its rectangular edge.
           if (otherFragments.some((other) =>
             px >= other.left - clip.width / a.width / 2 && px < other.right + clip.width / a.width / 2 &&
@@ -263,6 +269,9 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
           const insideX = dx - clip.width / a.width / 2 / (corner.x * rect.width / width);
           const insideY = dy - clip.height / a.height / 2 / (corner.y * rect.height / height);
           const straddlesCurve = insideX <= 0 || insideY <= 0 || insideX ** 4 + insideY ** 4 <= 1;
+          if (debug && a.data[index]! > 200 && c.data[index] === 0) debug.push({
+            dx, dy, straddlesCurve, delta: difference(a.data, c.data, index),
+          });
           if (straddlesCurve && (!fragmented || !native)) continue;
           const outsideX = px < rect.left || px >= rect.right;
           const outsideY = py < rect.top || py >= rect.bottom;
@@ -302,6 +311,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             if (nx < 0 || nx >= a.width || ny < 0 || ny >= a.height) continue;
             const neighbor = (ny * a.width + nx) * 4;
             const variation = Math.max(...[0, 1, 2, 3].map((channel) => Math.abs(a.data[index + channel]! - a.data[neighbor + channel]!)));
+            if (debug && a.data[index]! > 200 && c.data[index] === 0) debug.push({ stage: "variation", variation, delta });
             if (variation > Math.max(1, delta / 4)) continue;
           }
           if ((outsideCorner || clippedEffects[cornerIndex]) && noEffects && roundedEffects[cornerIndex] && difference(a.data, noEffects.data, index) >= 2 && difference(noEffects.data, c.data, index) < 2) continue;

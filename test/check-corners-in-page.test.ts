@@ -2105,6 +2105,8 @@ it("ignores an antialiased pixel on a wrapped native corner but detects a flat s
   const capture = state.__ouroPaintCapture!;
   let square = false;
   let sampled = false;
+  const debug = window as unknown as { __cornerDebug?: unknown[] };
+  debug.__cornerDebug = [];
   state.__ouroPaintCapture = async (clip) => {
     const canvas = document.createElement("canvas");
     canvas.width = clip.width;
@@ -2131,10 +2133,12 @@ it("ignores an antialiased pixel on a wrapped native corner but detects a flat s
   try {
     expect(await findSquirclePaint()).toEqual([]);
     expect(sampled).toBe(true);
+    expect(debug.__cornerDebug).toEqual(["capture-log"]);
     square = true;
     expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("code.inline");
   } finally {
     state.__ouroPaintCapture = capture;
+    delete debug.__cornerDebug;
   }
 }, paintTimeout);
 

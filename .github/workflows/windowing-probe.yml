@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        run: [coverage, story]
+        run: [geometry]
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       env:
@@ -33,18 +33,10 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p .tmp
-          if [ "$PROBE" = coverage ]; then
-            command=(pnpm exec vitest run test/check-corners-in-page.test.ts
-              --project ouro-chromium --project ouro-webkit
-              --coverage --coverage.include=registry/ouro/check/squircle-paint.ts
-              --coverage.reporter=text --coverage.reporter=json-summary --coverage.reporter=json
-              --reporter=verbose --no-color)
-          else
-            command=(pnpm exec vitest run test/stories.test.tsx
-              --project ouro-chromium --project ouro-webkit --shard 1/24
-              --testNamePattern 'stories keep paint inside squircle corners'
-              --reporter=dot --reporter=json --outputFile.json=.tmp/results.json)
-          fi
+          command=(pnpm exec vitest run test/check-corners-in-page.test.ts
+            --project ouro-chromium
+            --testNamePattern 'ignores an antialiased pixel on a wrapped native corner'
+            --reporter=dot --no-color)
           if "${command[@]}" 2>&1 | tee .tmp/probe.log; then verdict=pass; else verdict=fail; fi
           printf '%s\n' "$verdict" > .tmp/verdict.txt
           printf '%s: %s\n' "$PROBE" "$verdict" >> "$GITHUB_STEP_SUMMARY"
