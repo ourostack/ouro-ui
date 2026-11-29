@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
  * reader starts.
  */
 export const storyIds = {
+  agentChange: "feedback-agentchange--changed",
   buttonLoading: "actions-button--loading",
   checkbox: "forms-checkbox--playground",
   celebrate: "feedback-celebrate--in-context",
