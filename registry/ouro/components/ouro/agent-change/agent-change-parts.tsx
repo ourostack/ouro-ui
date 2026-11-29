@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { sameSettingValue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
@@ -105,8 +106,13 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
   );
   const { change, token, reduced, registerTarget, completeTarget, invalidate } = context;
   const [snapshot, setSnapshot] = useState<{ token: symbol; value: Value; edited: boolean } | null>(null);
+  const [selection, setSelection] = useState<{ token: symbol; selected: boolean } | null>(null);
+  const differs = !isEqual(before, after);
+  if (change !== null && change.targets === undefined && selection?.token !== token) {
+    setSelection({ token, selected: differs });
+  }
   const active = change !== null && (
-    change.targets === undefined ? !isEqual(before, after) || snapshot?.token === token : change.targets.includes(name)
+    change.targets === undefined ? selection?.token === token ? selection.selected : differs : change.targets.includes(name)
   );
   const activeToken = active ? token : null;
   const target = useRef<HTMLDivElement>(null);
@@ -209,9 +215,12 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
   const engage = () => {
     setEngaged(activeToken);
   };
+  const engageBeforeAction = () => {
+    if (activeToken !== null && engaged !== activeToken) flushSync(() => setEngaged(activeToken));
+  };
   const value = activeToken !== null && !edited && !reduced && revealed !== activeToken && engaged !== activeToken ? before : after;
   return (
-    <div ref={target} className={cn("relative min-w-0", className)} onFocusCapture={engage} onPointerDownCapture={engage}>
+    <div ref={target} className={cn("relative min-w-0", className)} onFocusCapture={engage} onPointerDownCapture={engageBeforeAction} onClickCapture={engageBeforeAction} onKeyDownCapture={engageBeforeAction}>
       {activeToken !== null && (
         <div
           key={activeToken.description}
