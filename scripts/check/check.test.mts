@@ -65,11 +65,12 @@ describe("Ouro check", () => {
     // them differently on a Mac and on CI's Linux: each wrap rule is held to its own pages, set in monospace. Near-miss reads the gaps the other rules' pages leave between their demo controls,
     // so it too is held to its own pages.
     const wrap = new Set(["lone-word", "tall-heading", "one-word-line", "narrow-heading", "near-miss"]);
+    const unexpectedPass: Finding[] = [];
     for (const rule of RULES.filter((r) => r !== "http-error" && r !== "not-ready" && r !== "https" && r !== "dark-art" && r !== "squircle-missing" && r !== "decision")) {
       assert.ok(result.findings.some((f) => f.page === `/${rule}-fail.html` && f.rule === rule), `${rule} fires on its fail page`);
-      const pass = result.findings.filter((f) => f.page === `/${rule}-pass.html` && (f.rule === rule || !wrap.has(f.rule)));
-      assert.deepEqual(pass, [], `nothing fires on the ${rule} pass page`);
+      unexpectedPass.push(...result.findings.filter((f) => f.page === `/${rule}-pass.html` && (f.rule === rule || !wrap.has(f.rule))));
     }
+    assert.deepEqual(unexpectedPass, [], "nothing fires on a rule's pass page");
     // axe runs only at the phone and laptop sizes.
     assert.ok(result.findings.some((f) => f.rule === "axe" && f.width === 390) && result.findings.some((f) => f.rule === "axe" && f.width === 1440));
     assert.equal(result.gated.length, result.findings.length);
@@ -180,7 +181,7 @@ describe("Ouro check", () => {
     // whole comparison the way the measured-rules test above already leaves it out of its own (#3836).
     assert.deepEqual(spots(steady(merged.findings)), spots(steady(whole.findings)));
     assert.equal(merged.shots.length, whole.shots.length);
-    assert.equal(merged.pages.length, 74);
+    assert.equal(merged.pages.length, 75);
     // A merge sums the shards' own coverage rather than reading one shard's, so scanned.visits is every shard's
     // shots added together, the same total a single whole run reads from its own.
     assert.deepEqual(merged.scanned, whole.scanned);
@@ -412,7 +413,11 @@ describe("Ouro check", () => {
     const out = first;
     const original = readFileSync(join(first, overlap390!.closeUp!.replace(/\.png$/, "-raw.png")));
     const after = await check({ targets: [folder], out, sizes: two, themes: ["light"], before: [...before.findings, ...extra], beforeDir: first, chromium, executablePath: browser, log: (line) => logged.push(line) });
-    assert.deepEqual(after.fixed.map((f) => f.element).sort(), ["div#gone", overlap390!.element].sort());
+    assert.deepEqual(after.fixed.map((f) => [f.rule, f.element]).sort(), [
+      ["clearance", overlap390!.element],
+      ["overlap", overlap390!.element],
+      ["sideways-scroll", "div#gone"],
+    ].sort());
     for (const f of after.fixed) assert.ok(existsSync(join(out, f.pair!)), f.pair);
     assert.deepEqual(readFileSync(join(out, after.candidates.find((c) => c.rule === "overlap")!.before)), original);
     // The strip still sticks out at 390, so its candidate at 1440 is not fixed.

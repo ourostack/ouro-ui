@@ -54,6 +54,13 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     }
     return false;
   };
+  const markedOverlay = (el: Element, other: Element) => {
+    for (let node: Element | null = el; node && !node.contains(other); node = node.parentElement) {
+      const rules = reasonOf(node, "data-ouro-allow").split(/\s+/);
+      if (reasonOf(node, "data-overlap-ignore") || (rules.includes("overlap") && reasonOf(node, "data-ouro-allow-why"))) return true;
+    }
+    return false;
+  };
   const sectionOf = (el: Element) => el.closest("main > section, section, footer, [data-ouro-section]") ?? document.body;
   const visible = (el: Element) => {
     if (el.closest(ignored) || optedOut(el)) return false;
@@ -100,7 +107,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   // another don't collide: the one on top hides the other.
   // data-ouro=tooltip covers Ouro's own Tooltip popup, which carries no role=tooltip of its own and, under 120x48, misses
   // the floating-panel fallback below.
-  const overlay = "[role=dialog], [role=alertdialog], dialog, [role=menu], [role=listbox], [role=tooltip], [data-ouro=tooltip], [popover], [data-popover]";
+  const overlay = "[role=dialog], [role=alertdialog], dialog, [role=menu], [role=listbox], [role=tooltip], [data-ouro=tooltip], [data-ouro-message-time-tooltip], [popover], [data-popover]";
   const coverOf = (el: Element) => {
     let opaque = false;
     let glassToolbar: Element | null = null;
@@ -404,14 +411,18 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     if (b.cover?.matches("[role=toolbar]") && !b.cover.contains(a.el)) return !inFront(a.el, b.cover);
     return true;
   };
-  // An opaque control floating over a scroller is a separate layer, like the floating panels in coverOf.
-  const floatingOverScroll = (floating: Element, content: Element) => {
+  // An opaque control or status floating over a scroller is a separate layer, like the floating panels in coverOf.
+  const floatingOverScroll = (floating: Element, content: Element, controlsOnly = false) => {
     const control = floating.closest('button, a[href], [role="button"]');
-    if (!control || !backing(control)) return false;
-    let common: Element | null = control;
+    if (controlsOnly && !control) return false;
+    let plate: Element | null = control ?? floating;
+    if (control && !backing(control)) return false;
+    while (plate && !backing(plate)) plate = plate.parentElement;
+    if (!plate) return false;
+    let common: Element | null = plate;
     while (common && !common.contains(content)) common = common.parentElement;
-    if (!common || common === control) return false;
-    let layer: Element | null = control;
+    if (!common || common === plate) return false;
+    let layer: Element | null = plate;
     while (layer !== common) {
       const style = getComputedStyle(layer!);
       if (/absolute|fixed/.test(style.position) && style.pointerEvents === "none") break;
@@ -426,9 +437,9 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       scroller = scroller!.parentElement;
     }
     if (scroller === common) return false;
-    if (behind(content, control)) return true;
+    if (behind(content, plate)) return true;
     const first = stackOf(content);
-    const second = stackOf(control);
+    const second = stackOf(plate);
     let shared = 0;
     while (shared < first.length && shared < second.length && first[shared]!.element === second[shared]!.element) shared++;
     return (first[shared]?.level ?? 0) === (second[shared]?.level ?? 0) &&
@@ -564,6 +575,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           if (joined) continue;
           const x = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
           const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
+          if (x > 0 && h > 0 && (markedOverlay(a.el, b.el) || markedOverlay(b.el, a.el))) continue;
           if (a.kind === "surface" && b.kind === "surface" && (x <= 0 || h <= 0) &&
             getComputedStyle(a.el).display !== "inline" && getComputedStyle(b.el).display !== "inline") continue;
           const gap = Math.hypot(Math.max(0, -x), Math.max(0, -h));
@@ -625,7 +637,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
               if (!crossing) continue;
               if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) ||
                 separateCovers(item, { kind: "surface", el: owner, block: owner, section: sectionOf(owner), rect: ownerBox, raw: ownerBox, cover: ownerCover })) continue;
-              if (behind(item.el, owner) || floatingOverScroll(item.el, owner) || floatingOverScroll(owner, item.el)) continue;
+              if (behind(item.el, owner) || floatingOverScroll(item.el, owner, true) || floatingOverScroll(owner, item.el, true)) continue;
               if (owner.parentElement === active.parentElement && active.contains(item.el) &&
                 (active.compareDocumentPosition(owner) & Node.DOCUMENT_POSITION_FOLLOWING) && !behind(owner, item.el)) continue;
               if (item.kind === "image" && insideSvgHole(item, outer, 0)) continue;

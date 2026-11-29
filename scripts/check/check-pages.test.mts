@@ -175,7 +175,10 @@ describe("Ouro check", () => {
       "page.html": page('<h1>Sliding</h1><section style="position:relative"><p style="margin:0">Words under a label</p><p style="position:absolute;top:0;left:0;margin:0;animation:in 1.5s ease-out">A label</p></section>', "<style>@keyframes in { from { transform: translateY(600px) } }</style>"),
     });
     const result = await check({ targets: [sliding], out: dir("sliding"), sizes: [[390, 844]], themes: ["light"], config: { walk: false }, chromium, log: quiet });
-    assert.deepEqual(result.findings.map((f) => [f.rule, f.element]), [["overlap", 'p "Words under a label" × p "A label"']]);
+    assert.deepEqual(result.findings.map((f) => [f.rule, f.element]), [
+      ["overlap", 'p "Words under a label" × p "A label"'],
+      ["clearance", 'p "Words under a label" × p "A label"'],
+    ]);
   });
 
   test("leaves the page behind an open modal to the page's own run, and checks the modal", async () => {
@@ -230,11 +233,12 @@ describe("Ouro check", () => {
     assert.deepEqual(
       result.findings.map((f) => [f.page, f.rule]),
       [
+        ["/page.html (a view open)", "clearance"],
         ["/page.html (a view open)", "clipped-text"],
         ["/page.html (missing)", "http-error"],
       ],
     );
-    assert.match(result.findings[1]!.detail, /^the state's press "text=Nowhere" found nothing to press \(/);
+    assert.match(result.findings[2]!.detail, /^the state's press "text=Nowhere" found nothing to press \(/);
     // An app that opens on the view it last showed: each state starts from the page as a new visitor sees it, the last
     // one too, which starts once an earlier one has saved its view.
     const remembering = site("remembering", {

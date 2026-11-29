@@ -141,6 +141,70 @@ describe("Ouro check clearance", () => {
     expect(findOverlaps({ currentOnly: true }).filter(pair)).not.toEqual([]);
   });
 
+  it("recognizes an explicitly marked overlap without ignoring other clearance problems", () => {
+    const page = render(`
+      <div style="position:relative;width:200px;height:60px">
+        <p id="marked-copy" style="margin:0">Words under the stamp</p>
+        <div data-ouro-allow="overlap" data-ouro-allow-why="the stamp is drawn over the words">
+          <span id="marked-stamp" style="position:absolute;top:0;left:0;background:white">Stamp</span>
+        </div>
+      </div>
+      <div data-ouro-allow="overlap" data-ouro-allow-why="a different overlay">
+        <div style="position:relative;width:200px;height:60px">
+          <span id="shared-first" style="position:absolute;top:0;left:0;background:white">First</span>
+          <span id="shared-second" style="position:absolute;top:0;left:0;background:white">Second</span>
+        </div>
+        <span id="marked-spill" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter(({ element }) => /marked-copy/.test(element) && /marked-stamp/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/shared-first.*shared-second/) }),
+      expect.objectContaining({ element: expect.stringMatching(/marked-spill/), detail: expect.stringMatching(/outside its box/) }),
+    ]));
+    page.querySelector("[data-ouro-allow-why]")!.removeAttribute("data-ouro-allow-why");
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/marked-copy.*marked-stamp/) }),
+    ]));
+  });
+
+  it("keeps an opaque floating status over a scroller separate from its content, but not its focus ring", () => {
+    const page = render(`
+      <div style="position:relative;width:180px;height:80px">
+        <div style="position:relative;height:80px;overflow:auto">
+          <div style="height:160px">
+            <button id="status-message" style="position:relative;top:40px;width:130px;height:24px;background:#ddd;outline:2px solid blue;outline-offset:2px">A message underneath</button>
+          </div>
+        </div>
+        <div style="position:absolute;inset:37px 0 auto;pointer-events:none">
+          <span id="floating-status" style="display:block;position:relative;background:white;width:130px;height:24px">Loading older messages</span>
+        </div>
+      </div>`);
+    const pair = ({ element }: { element: string }) => /status-message/.test(element) && /floating-status/.test(element);
+    expect(clearance().filter(pair)).toEqual([]);
+    expect(findOverlaps({ currentOnly: true }).filter(pair)).toEqual([]);
+    page.querySelector<HTMLButtonElement>("#status-message")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(clearance().filter(pair)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ detail: expect.stringMatching(/focus ring/) }),
+    ]));
+    page.querySelector<HTMLButtonElement>("#status-message")!.blur();
+    page.querySelector<HTMLElement>("#floating-status")!.style.background = "transparent";
+    expect(clearance().filter(pair)).not.toEqual([]);
+  });
+
+  it("recognizes a message's backed time tooltip as an overlay, but not an unmarked box", () => {
+    const page = render(`
+      <div style="position:relative;width:180px;height:80px">
+        <div id="prior-bubble" style="width:160px;height:40px;background:#ddd">Previous message</div>
+        <span id="time-tooltip" data-ouro-message-time-tooltip style="position:absolute;top:24px;left:8px;background:black;color:white">7:59 AM</span>
+      </div>`);
+    const pair = ({ element }: { element: string }) => /prior-bubble/.test(element) && /time-tooltip/.test(element);
+    expect(clearance().filter(pair)).toEqual([]);
+    expect(findOverlaps({ currentOnly: true }).filter(pair)).toEqual([]);
+    page.querySelector("#time-tooltip")!.removeAttribute("data-ouro-message-time-tooltip");
+    expect(clearance().filter(pair)).not.toEqual([]);
+  });
+
   it("keeps backed plates over decorative pictures without hiding unrelated foreground collisions", () => {
     render(`
       <div style="position:relative;width:220px;height:120px">
