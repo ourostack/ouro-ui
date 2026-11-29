@@ -17,7 +17,7 @@ vi.mock(import("@/registry/ouro/lib/ouro/spring"), async (original) => {
     spring: (options: Parameters<typeof real.spring>[0]) => {
       const stop = vi.fn(() => ({ value: 5, velocity: 0 }));
       held.springs.push({ velocity: options.velocity, stop });
-      return { stop };
+      return { stop, retarget: () => {}, running: true };
     },
   };
 });
