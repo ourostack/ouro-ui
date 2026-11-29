@@ -2590,6 +2590,37 @@ i</span>
     expect(walked.filter((entry) => entry === "hover:action:hover of row")).toHaveLength(1);
   });
 
+  it("balances equally sized top-level state walks across partitions", async () => {
+    const rows = Array.from({ length: 30 }, (_, index) => ({
+      ref: `row-${index}`, element: `row-${index}`, row: true, focus: false,
+    }));
+    const scans: string[][] = [];
+    for (let index = 0; index < 3; index++) {
+      const judged: string[] = [];
+      await walkStates({
+        targets: async () => rows,
+        prepare: async () => ({ point: { x: 0, y: 0 }, focused: false }),
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => {},
+        inspect: async (target, _state, _context, _relative, _fast, judge = true) => {
+          if (judge) judged.push(target.ref);
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: false, attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => {},
+        restore: async () => {},
+      }, undefined, { index, count: 3 });
+      scans.push(judged);
+    }
+    expect(scans.map((scan) => scan.length)).toEqual([10, 10, 10]);
+    expect(scans.flat().sort()).toEqual(rows.map(({ ref }) => ref).sort());
+  });
+
   it("shares the controls revealed by a dense hover across state partitions", async () => {
     const row = { ref: "row", element: "row", row: true, focus: false };
     const actions = Array.from({ length: 12 }, (_, index) => ({
