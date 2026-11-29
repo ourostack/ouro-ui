@@ -79,6 +79,36 @@ it("checks dynamically revealed controls across separate state partitions", asyn
   }
 }, storyScanTimeout);
 
+it("shares focus checks under painted rows across grouped partitions", async () => {
+  const Story = () => (
+    <>
+      <style>{`
+        .painted-partition-row:hover { background: #ddd }
+        .painted-partition-time { visibility: hidden; width: 32px; white-space: nowrap; font: 12px monospace }
+        .painted-partition-row button:focus-visible + .painted-partition-time { visibility: visible }
+      `}</style>
+      {Array.from({ length: 6 }, (_, index) => (
+        <div id={`painted-partition-row-${index}`} className="painted-partition-row" key={index} style={{ display: "flex", width: 220, height: 40 }}>
+          <button>Action {index}</button>
+          <span id={`painted-partition-time-${index}`} className="painted-partition-time">10:45 am</span>
+        </div>
+      ))}
+    </>
+  );
+  const scans: Awaited<ReturnType<typeof checkStory>>[] = [];
+  for (let index = 0; index < 6; index++) {
+    scans.push(await checkStory(Story, "centered", undefined, "states", { index, count: 6 }));
+    await cleanupStories();
+    await parkPointer();
+  }
+  for (let index = 0; index < 6; index++) {
+    expect(scans.filter((scan) => scan.some((issue) =>
+      issue.rule === "clearance" && issue.element.includes(`painted-partition-time-${index}`) &&
+      issue.state?.includes(`while hover of div#painted-partition-row-${index}`),
+    ))).toHaveLength(1);
+  }
+}, storyScanTimeout);
+
 it("visits offscreen rows without repeatedly resetting an unchanged scroll, then restores it", async () => {
   let scroller: HTMLDivElement | null = null;
   const found = await checkStory(() => (
