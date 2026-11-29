@@ -1342,8 +1342,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Stryker disable next-line ArrowFunction: starting without the loaded slide only defers it a render; the effect below sets it before a press can come.
   const [Slide, setSlide] = useState(() => LoadedSlide);
   useEffect(() => {
-    if (!Slide) void loadLayer().then(() => setSlide(() => LoadedSlide));
-  }, [Slide]);
+    void loadLayer().then(() => setSlide(() => LoadedSlide));
+  }, []);
   // Whether the view follows new content: whether it was at the bottom before the content changed.
   const pinned = useRef(true);
   const [showJump, setShowJump] = useState(false);
