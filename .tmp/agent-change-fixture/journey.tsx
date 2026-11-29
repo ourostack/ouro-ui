@@ -75,14 +75,14 @@ export function Journey() {
             }}>Close</Button>
           </div>
           <div className="p-4">
-            <div data-testid="settings-scroll" className="max-h-[min(16rem,calc(100dvh-20rem))] min-h-32 overflow-y-auto border-y border-border pb-8" style={{ paddingInline: "0.75rem", paddingBlockStart: "0.5rem", scrollPaddingBlockStart: "0.5rem", scrollPaddingBlockEnd: "0.5rem", scrollSnapType: "y mandatory", scrollbarGutter: "stable" }}>
+            <div data-testid="settings-scroll" className="max-h-[min(16rem,calc(100dvh-20rem))] min-h-32 overflow-y-auto border-y border-border pb-6" style={{ paddingInline: "0.75rem", paddingBlockStart: "0.5rem", scrollPaddingBlockStart: "0.5rem", scrollPaddingBlockEnd: "0.5rem", scrollSnapType: "y mandatory", scrollbarGutter: "stable" }}>
               <div className="grid">
                 <div className="grid min-h-20 content-center px-2" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Suggestions" description="Suggest next steps." defaultChecked /></div>
                 <div className="grid min-h-20 content-center px-2" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Saved context" description="Remember useful details." defaultChecked /></div>
                 <div className="grid min-h-20 content-center px-2" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Activity" description="Show recent activity." defaultChecked /></div>
                 <div className="grid min-h-20 content-center px-2" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Quick replies" description="Suggest replies in conversations." defaultChecked /></div>
                 <div className="grid min-h-20 content-center px-2" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Sounds" description="Play a sound for alerts." defaultChecked /></div>
-                <AgentChange change={change} onDismiss={() => setChange(null)} style={{ scrollSnapAlign: "end" }}>
+                <AgentChange change={change} onDismiss={() => setChange(null)} style={{ scrollSnapAlign: "start" }}>
                   <AgentChangeTarget name="task-alerts" before={false} after={enabled} className="scroll-mb-8 px-2 py-4">
                     {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify me when a task finishes." checked={value} onCheckedChange={setEnabled} />}
                   </AgentChangeTarget>
