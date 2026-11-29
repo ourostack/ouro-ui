@@ -449,7 +449,8 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     for (const animation of running) {
       const effect = animation.effect;
       const timeline = animation.timeline;
-      if (!(effect instanceof KeyframeEffect) || !(effect.target instanceof Element) || effect.pseudoElement ||
+      if (!(effect instanceof KeyframeEffect) || !(effect.target instanceof Element) ||
+        (effect.pseudoElement && !["::before", "::after"].includes(effect.pseudoElement)) ||
         (animation.playState === "running" && !(ScrollTimeline && timeline instanceof ScrollTimeline))) {
         if (profile) {
           const reason = !(effect instanceof KeyframeEffect) ? "effect"
@@ -464,7 +465,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       animations.push({
         animation, effect, target: effect.target, timeline,
         value: JSON.stringify([animation.playState, animation.pending, animation.playbackRate, String(animation.currentTime),
-          String(animation.startTime), effect.composite, timing, effect.getKeyframes(), computed.progress, computed.currentIteration]),
+          String(animation.startTime), effect.composite, effect.pseudoElement, timing, effect.getKeyframes(), computed.progress, computed.currentIteration]),
       });
     }
     const watched = saved.__ouroCheckThemeAttributes;

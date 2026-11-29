@@ -44,7 +44,8 @@ import type { FocusRingBaseline } from "./theme-check.ts";
 //                      below their shared ancestor, such as a "Jump to latest" button) paired with one that scrolls under it, on the axis their shared scrolling ancestor
 //                      scrolls, since that gap is the scroll position's, not the design's. When the floating surface
 //                      actually overlaps the scrollport, it is a separate layer on the other axis too: scrolling can
-//                      bring any row beside it. Two that both scroll, or both float, are still judged.
+//                      bring any row beside it. Two that both scroll, or both float, are still judged unless one is
+//                      pinned sticky over the other's scrollport.
 //                      Modal contents and the page behind their backdrop, floating opaque dialogs and popups, and a tooltip
 //                      and its trigger are separate visual planes, not neighbors; gaps within each plane are still judged.
 //
@@ -393,8 +394,13 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
       const style = getComputedStyle(node);
       if (style.position !== "sticky") continue;
       for (let port = node.parentElement; port; port = port.parentElement) {
+        const overflow = axis === "y" ? getComputedStyle(port).overflowY : getComputedStyle(port).overflowX;
+        if (!/^(auto|scroll|hidden|overlay)$/.test(overflow)) continue;
         if (scrolls(port, axis)) {
           if (!port.contains(content) || (axis === "y" ? port.scrollTop : Math.abs(port.scrollLeft)) <= touchPx) return false;
+          for (let part: Element | null = content; part && part !== port; part = part.parentElement) {
+            if (/^(fixed|sticky)$/.test(getComputedStyle(part).position)) return false;
+          }
           const box = node.getBoundingClientRect();
           const edge = innerBox(port);
           const start = parseFloat(axis === "y" ? style.top : style.left);
@@ -402,7 +408,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
           return (Number.isFinite(start) && Math.abs((axis === "y" ? box.top - edge.top : box.left - edge.left) - start) <= touchPx) ||
             (Number.isFinite(end) && Math.abs((axis === "y" ? edge.bottom - box.bottom : edge.right - box.right) - end) <= touchPx);
         }
-        if (port === container) break;
+        return false;
       }
     }
     return false;
@@ -428,7 +434,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
       return false;
     };
     return (aScrolls && !bScrolls && floats(b, container)) || (bScrolls && !aScrolls && floats(a, container)) ||
-      (aScrolls && bScrolls && (pinnedSticky(a, b, container, axis) || pinnedSticky(b, a, container, axis))) ||
+      pinnedSticky(a, b, container, axis) || pinnedSticky(b, a, container, axis) ||
       overOtherAxis(a, b) || overOtherAxis(b, a);
   };
   const apart = (a: Element, b: Element) => {

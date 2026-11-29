@@ -543,11 +543,20 @@ describe("findLayoutIssues: near-miss", () => {
     const scrollport = host.querySelector<HTMLElement>("#scrollport")!;
     const header = host.querySelector<HTMLElement>("#sticky-header")!;
     const space = host.querySelector<HTMLElement>("#space")!;
+    const row = host.querySelector<HTMLElement>("#scrolling-row")!;
     const pair = (rule: string) => findLayoutIssues({ clearance: true }).filter((issue) =>
       issue.rule === rule && issue.element.includes("#sticky-header") && issue.element.includes("#scrolling-row"));
     scrollport.scrollTop = 46;
     expect(pair("near-miss")).toEqual([]);
     expect(pair("clearance")).toEqual([]);
+    row.style.position = "fixed";
+    row.style.left = "10px";
+    row.style.top = "41px";
+    expect(pair("near-miss")).toHaveLength(1);
+    expect(pair("clearance")).toHaveLength(1);
+    row.style.position = "";
+    row.style.left = "";
+    row.style.top = "";
     scrollport.scrollTop = 0;
     space.style.height = "1px";
     expect(pair("near-miss")).toHaveLength(1);
