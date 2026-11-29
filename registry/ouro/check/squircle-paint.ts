@@ -719,6 +719,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             for (const corner of corners) { corner.x *= factor; corner.y *= factor; }
             return { rect, width, height, corners };
           });
+          const diagnostic: unknown[] = [];
           for (let attempt = 0; attempt < 2; attempt++) {
             const captureSolo = async () => {
               // Compare with the surface alone to separate its own shadow or outline from another layer's paint.
@@ -1043,19 +1044,37 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             let changed = false;
             // Restored backdrop-filter layers can still show the masked frame until the compositor catches up.
             await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            let originalDifference = differs;
+            let restoredFrame: string;
             if (differs) {
               const restored = await captureFrame();
+              restoredFrame = restored;
               differs = await compare(withoutBadges, badgeRects, withoutStrokes, restored, withoutEffects, roundedEffects);
               changed = !differs;
             } else {
               const restored = await captureFrame();
+              restoredFrame = restored;
               if (restored !== actual) {
-                changed = (await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, restored)) !== null;
+                originalDifference = await compare(withoutBadges, badgeRects, withoutStrokes, null, withoutEffects, roundedEffects, restored);
+                changed = originalDifference !== null;
               }
+            }
+            if (changed && originalDifference) {
+              const imgs = await Promise.all([actual, masked, hidden, restoredFrame, ...(solo ? [solo] : [])].map(pixels));
+              const px = r.left + originalDifference.x;
+              const py = r.top + originalDifference.y;
+              const colors = imgs.map((image) => {
+                const x = Math.max(0, Math.min(image.width - 1, Math.floor((px - clip.x) * image.width / clip.width)));
+                const y = Math.max(0, Math.min(image.height - 1, Math.floor((py - clip.y) * image.height / clip.height)));
+                return [...image.data.slice((y * image.width + x) * 4, (y * image.width + x) * 4 + 4)];
+              });
+              diagnostic.push({ attempt, difference: originalDifference, colors, clip, rect: r.toJSON(), html: el.outerHTML.slice(0, 1200),
+                stack: document.elementsFromPoint(px, py).slice(0, 8).map((node) => [describe(node), node.getAttribute("data-ouro"), node.getAttribute("data-slot")]),
+                active: active.map(({ el: node }) => describe(node)) });
             }
             if (differs) { found = differs; break; }
             if (!changed) break;
-            if (attempt === 1) throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}`);
+            if (attempt === 1) throw new Error(`squircle-paint could not capture a stable corner on ${describe(el)}: ${JSON.stringify(diagnostic)}`);
           }
           if (found) break;
         }

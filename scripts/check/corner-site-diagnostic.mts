@@ -82,8 +82,20 @@ try {
     }
   });
   await page.addScriptTag({ content: `${previousJs}\nwindow.__oldSquirclePaint = findSquirclePaint;` });
-  const before = await page.evaluate(() => (window as unknown as { __oldSquirclePaint: typeof findSquirclePaint }).__oldSquirclePaint());
-  const after = await page.evaluate(findSquirclePaint);
+  let before: unknown;
+  let after: unknown;
+  try {
+    before = await page.evaluate(() => (window as unknown as { __oldSquirclePaint: typeof findSquirclePaint }).__oldSquirclePaint());
+  } catch (error) {
+    before = { error: String(error) };
+    process.exitCode = 1;
+  }
+  try {
+    after = await page.evaluate(findSquirclePaint);
+  } catch (error) {
+    after = { error: String(error) };
+    process.exitCode = 1;
+  }
   console.log(JSON.stringify({ route, selector, found, geometry, before, after }, null, 2));
 } finally {
   await context.close();

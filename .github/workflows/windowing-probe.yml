@@ -228,42 +228,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: home-light
-            route: /
-            selector: ".site-specimens > [data-site-preset]"
-            y: 8934
-            width: 390
-            height: 844
-            theme: light
-          - name: home-dark
-            route: /
-            selector: ".site-specimens > [data-site-preset]"
-            y: 8934
-            width: 390
-            height: 844
-            theme: dark
-          - name: code
-            route: /docs/ax-claims/
-            selector: "code"
-            y: 4141
-            width: 390
-            height: 844
-            theme: light
-          - name: catalog
-            route: /docs/
-            selector: "[data-site-preview]"
-            y: 6679
-            width: 390
-            height: 844
-            theme: light
-          - name: avatar
-            route: /docs/avatar/
-            selector: '[data-ouro="avatar"]'
-            y: 1330
-            x: 1952
+          - name: nautilus-4k
+            route: /nautilus/
+            selector: '[data-composition="catalogue"] [data-slot="bar"]'
+            y: 0
             width: 3840
             height: 2160
-            theme: light
+            theme: dark
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       env:
@@ -305,5 +276,55 @@ jobs:
           path: |
             .tmp/diagnostic.log
             .tmp/diagnostic-verdict.txt
+          include-hidden-files: true
+          if-no-files-found: warn
+  story-diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [1, 2, 3]
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: pnpm i --frozen-lockfile
+      - name: Capture the intermittent restoration
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p .tmp
+          verdict=pass
+          for iteration in 1 2 3 4 5; do
+            if pnpm exec vitest run test/stories.test.tsx --project ouro-chromium \
+              --testNamePattern 'EmojiPicker/ImageCatalogue has no paint outside.*1280' --no-color \
+              2>&1 | tee ".tmp/story-$iteration.log"; then
+              printf '%s: pass\n' "$iteration" >> .tmp/story-verdict.txt
+            else
+              printf '%s: fail\n' "$iteration" >> .tmp/story-verdict.txt
+              verdict=fail
+              break
+            fi
+          done
+          printf 'Story diagnostic runner %s: %s\n' '${{ matrix.runner }}' "$verdict" >> "$GITHUB_STEP_SUMMARY"
+          test "$verdict" = pass
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: corners-story-diagnostic-${{ matrix.runner }}
+          path: |
+            .tmp/story-*.log
+            .tmp/story-verdict.txt
           include-hidden-files: true
           if-no-files-found: warn
