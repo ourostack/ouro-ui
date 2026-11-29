@@ -2,15 +2,16 @@
 
 import "@/registry/ouro/lib/ouro/last-input";
 import { Children, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { ClipboardEvent, FocusEventHandler, FormEventHandler, JSX, KeyboardEvent, MouseEvent, ReactElement, ReactNode, Ref, TextareaHTMLAttributes } from "react";
+import type { ClipboardEvent, FocusEventHandler, FormEventHandler, HTMLAttributes, JSX, KeyboardEvent, MouseEvent, ReactElement, ReactNode, Ref, RefObject, TextareaHTMLAttributes } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
-import type { RichEditor, RichEditorHandle } from "@/registry/ouro/components/ouro/composer/composer-parts";
+import type { RichEditor, RichEditorHandle, RichEditorProps, RichKeys } from "@/registry/ouro/components/ouro/composer/composer-parts";
 import { composerDrafts, composerShortcuts, formatEdit, isApple, loadRich, markFormats, pressed, richEditorModule, richShortcuts } from "@/registry/ouro/components/ouro/composer/composer-styles";
 import type { EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { emojiTextToTokens } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
 import { TextArea, type TextAreaHighlight } from "@/registry/ouro/components/ouro/text-field/text-area";
+import { describeHighlights, normalizeHighlights } from "@/registry/ouro/components/ouro/text-field/text-area-styles";
 import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
@@ -19,7 +20,7 @@ import { insertText } from "@/registry/ouro/lib/ouro/insert-text";
 import { ariaKeyShortcuts } from "@/registry/ouro/lib/ouro/key-shortcuts";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useResize, type ResizeRange } from "@/registry/ouro/lib/ouro/use-resize";
-import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
+import { attachRef, useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { usePlatform } from "@/registry/ouro/lib/ouro/use-platform";
 
@@ -290,12 +291,13 @@ export interface ComposerOwnProps {
    */
   formatting?: boolean | undefined;
   /**
-   * `"rich"` swaps the text box for a rich-text editor: bold, italic, underline, strikethrough and
+   * `"rich"` makes the text box a rich-text editor: bold, italic, underline, strikethrough and
    * code, as the keys ⌘B, ⌘I, ⌘U, ⌘⇧X and ⌘⇧E, and as light Markdown typed (`**bold**`, `_italic_`,
    * `++underline++`, `~~strike~~`, a backtick for code). `value`, `defaultValue` and `onSend` stay
    * Markdown text, the shape the plain box has. The editor loads on first use, so a page with only
-   * plain composers pays nothing for it; until it arrives, and on the server, a plain textarea
-   * shows. A paste keeps only what an allowlist names: bold, italic, underline, strikethrough, code,
+   * plain composers pays nothing for it. Until it arrives, the editor's own box shows from the first
+   * frame and takes plain typing, and the editor binds to that same box, keeping the words, the caret
+   * and the focus; on the server a plain textarea shows. A paste keeps only what an allowlist names: bold, italic, underline, strikethrough, code,
    * web and mail links, line breaks, and lists and quotes as lines with their Markdown marks; scripts,
    * styles, attributes and other links are dropped and their text kept. ⌘⇧V pastes the text only, a web
    * address pasted over selected text links it, and ⌘K links the selection or takes its link off: over
@@ -316,7 +318,8 @@ export interface ComposerOwnProps {
    * @claim "with just the caret it still asks, the typed address becoming the new link's own text" registry/ouro/components/ouro/composer/composer.rich-paste.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-paste.test.tsx::Composer rich paste > asks for a link with just the caret too, the typed address becoming the new link's own text)
    * @claim "as the keys ⌘B, ⌘I, ⌘U, ⌘⇧X and ⌘⇧E" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode > formats with the keys: mod+B, mod+I, mod+U, mod+Shift+X for strikethrough and mod+Shift+E for code)
    * @claim "so a page with only plain composers pays nothing for it" scripts/composer-weight.test.mjs verify:testExists(scripts/composer-weight.test.mjs::a page with a plain Composer loads no Lexical with it: the rich editor is a chunk fetched on first use)
-   * @claim "until it arrives, and on the server, a plain textarea shows" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode > renders the plain textarea on the server and until the editor has loaded, so the first render never touches the editor)
+   * @claim "the editor binds to that same box, keeping the words, the caret" registry/ouro/components/ouro/composer/composer.rich-frame-one.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich-frame-one.test.tsx::Composer rich mode, before its editor has loaded > draws the editor's own box from the first frame, and the editor binds to that same box, keeping the words, the caret and the focus)
+   * @claim "on the server a plain textarea shows" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:testExists(registry/ouro/components/ouro/composer/composer.rich.test.tsx::Composer rich mode > renders the plain textarea on the server, so a server render never touches the editor)
    * @claim "reads the same way and writes back out with that same mark" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:fileLine(registry/ouro/components/ouro/composer/composer.rich.test.tsx, /a star-spelled italic run.*Hi \*there[*]/) verify:fileLine(registry/ouro/components/ouro/composer/composer.rich.test.tsx, /an underscore-spelled bold run.*__bold__/)
    * @claim "plain text keeps a star, an underscore or a tilde bare where no pair of marks is near enough to read as formatting" registry/ouro/components/ouro/composer/composer.rich.test.tsx verify:fileLine(registry/ouro/components/ouro/composer/composer.rich.test.tsx, /a lone star with no partner, as in a sum.*2\*3=6/) verify:fileLine(registry/ouro/components/ouro/composer/composer.rich.test.tsx, /a mention with an underscore in its name.*@quiet_fox hi/)
    */
@@ -538,6 +541,254 @@ function ownAttrsOf(rest: object): Record<string, unknown> {
   return picked;
 }
 
+/** The props that are set, so an unset one leaves the box's own in place. */
+function definedOnly(props: HTMLAttributes<HTMLDivElement>) {
+  return Object.fromEntries(Object.entries(props).filter(([, value]) => value !== undefined));
+}
+
+// Stryker disable next-line ArrayDeclaration: any list that never changes runs an effect once, as an empty one does.
+const MOUNT_ONLY: never[] = [];
+
+// Until the rich editor binds, its box holds plain lines, one to each paragraph, drawn as the editor draws them.
+/** The box's text, and the offset in it of a point in its DOM (the end when the point isn't in it). */
+function readBox(root: Node, stop: Node | null = null, stopAt = 0): { text: string; at: number } {
+  let text = "";
+  let at = -1;
+  const visit = (node: Node, top: boolean) => {
+    node.childNodes.forEach((child, i) => {
+      if (top && i > 0) text += "\n";
+      if (node === stop && i === stopAt) at = text.length;
+      if (child === stop && child instanceof Text) at = text.length + stopAt;
+      if (child instanceof Text) text += child.data;
+      else if (child.nodeName === "BR") text += child.nextSibling ? "\n" : "";
+      else visit(child, false);
+    });
+    if (node === stop && at < 0) at = text.length;
+  };
+  visit(root, true);
+  return { text, at: at < 0 ? text.length : at };
+}
+
+/** The DOM point at an offset in the box's text. */
+function boxPoint(root: Node, offset: number): [Node, number] {
+  let point: [Node, number] = [root, 0];
+  let text = "";
+  const visit = (node: Node) => {
+    if (node instanceof Text) {
+      // Stryker disable next-line EqualityOperator: the end of one run and the start of the next, or a line's start and its first run's, are one caret in a box of plain runs.
+      if (text.length <= offset) point = [node, Math.min(offset - text.length, node.data.length)];
+      text += node.data;
+    } else if (node.nodeName === "BR") text += node.nextSibling ? "\n" : "";
+    else node.childNodes.forEach(visit);
+  };
+  root.childNodes.forEach((block, i) => {
+    if (i > 0) text += "\n";
+    if (text.length <= offset) point = [block, 0];
+    visit(block);
+  });
+  return point;
+}
+
+/** Draws text in the box as the editor draws plain lines: a paragraph to a line, with a line break in an empty one. */
+function drawBox(root: HTMLElement, text: string): void {
+  root.replaceChildren(
+    ...text.split("\n").map((line) => {
+      const paragraph = document.createElement("p");
+      const run = document.createElement(line ? "span" : "br");
+      if (line) run.setAttribute("data-lexical-text", "true");
+      run.textContent = line || null;
+      paragraph.append(run);
+      return paragraph;
+    }),
+  );
+}
+
+type RichBoxProps = Omit<RichEditorProps, "rootRef" | "frameRef" | "keysRef" | "marksId" | "onEmptyChange" | "onDescribedChange"> & {
+  /** The rich editor's module's component, once it has loaded. */
+  Editor: typeof RichEditor | undefined;
+  label: string;
+  placeholder: string | undefined;
+  describedBy: string | undefined;
+  rows: number;
+  maxRows: number;
+  className: string;
+  "data-slot": string;
+  /** Focus the box when it mounts, with the caret at the end. */
+  autoFocus: boolean;
+  /** The caret of a focused plain box this one mounts in place of, read as it mounts, which then takes that focus and caret. */
+  focusFrom: RefObject<{ start: number; end: number } | null>;
+  /** The form field name the Markdown submits under. */
+  name?: string | undefined;
+  /** Points an app's ref, such as Autocomplete's, at the box, which reads and selects text as a textarea does. */
+  controlRef?: Ref<HTMLDivElement> | undefined;
+  /** The handlers Autocomplete watches; the box announces an input after a change the person makes. */
+  onInput?: FormEventHandler<HTMLDivElement> | undefined;
+  onSelect?: FormEventHandler<HTMLDivElement> | undefined;
+  onFocus?: FocusEventHandler<HTMLDivElement> | undefined;
+  onBlur?: FocusEventHandler<HTMLDivElement> | undefined;
+  /** The role and states a wrapping Autocomplete sets (combobox, expanded, controls, active suggestion), which the box carries over its own textbox role. */
+  comboboxProps: HTMLAttributes<HTMLDivElement>;
+  /** The app's own `id` and any `data-*`/`aria-*` attribute it set on Composer. */
+  ownAttrs: Record<string, unknown>;
+};
+
+/**
+ * The rich editor's own box, drawn from the first frame: the editor's module binds to this same element when it arrives,
+ * so nothing is swapped. Until then the box takes plain typing, answers value and selection as the editor will, and hands
+ * the editor its words, caret and focus.
+ */
+function RichBox({ Editor, handleRef, label, value, onValueChange, placeholder, disabled, readOnly, describedBy, rows, maxRows, className, "data-slot": slot, onKeyDown, autoFocus, focusFrom, name, controlRef, onInput, onSelect, onFocus, onBlur, comboboxProps, ownAttrs, pasteText, highlights, ...editorProps }: RichBoxProps): JSX.Element {
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const editorRef = useRef<RichEditorHandle | null>(null);
+  // The editor's own key and press handlers, there once it has bound to the box.
+  const keysRef = useRef<RichKeys | null>(null);
+  const held = useRef(value);
+  const [empty, setEmpty] = useState(value === "");
+  // A mount that has the editor already points at the marks' description from its first render, so the editor's report of
+  // it changes nothing.
+  const [described, setDescribed] = useState(() => Editor !== undefined && describeHighlights(value, normalizeHighlights(highlights, value.length)) !== "");
+  const marksId = useId();
+  const describing = [describedBy, described ? marksId : undefined].filter(Boolean).join(" ") || undefined;
+  const select = (start: number, end: number) => {
+    const root = rootRef.current!;
+    const range = document.createRange();
+    range.setStart(...boxPoint(root, start));
+    range.setEnd(...boxPoint(root, end));
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+  };
+  const focusEnd = () => {
+    // Stryker disable next-line ObjectLiteral,BooleanLiteral: a headless browser has nothing to scroll here, so a test cannot tell preventScroll from its absence; a long page stays where it was.
+    rootRef.current!.focus({ preventScroll: true });
+    const end = readBox(rootRef.current!).text.length;
+    select(end, end);
+  };
+  useLayoutEffect(() => {
+    const root = rootRef.current!;
+    const caret = (end: boolean) => {
+      const selection = getSelection()!;
+      // A point outside the box is never met in its walk, so it reads as the end, as a textarea's caret does when it has none.
+      const at = (node: Node | null, offset: number) => readBox(root, node, offset).at;
+      const [anchor, focus] = [at(selection.anchorNode, selection.anchorOffset), at(selection.focusNode, selection.focusOffset)];
+      return end ? Math.max(anchor, focus) : Math.min(anchor, focus);
+    };
+    Object.defineProperties(root, {
+      value: { configurable: true, get: () => readBox(root).text },
+      selectionStart: { configurable: true, get: () => caret(false) },
+      selectionEnd: { configurable: true, get: () => caret(true) },
+    });
+    Object.assign(root, {
+      setSelectionRange: select,
+      setRangeText: (text: string, start: number, end: number) => {
+        if (root.getAttribute("contenteditable") !== "true") return;
+        const now = readBox(root).text;
+        drawBox(root, now.slice(0, start) + text + now.slice(end));
+        if (document.activeElement === root) select(start + text.length, start + text.length);
+        root.dispatchEvent(new InputEvent("input", { bubbles: true }));
+      },
+    });
+    drawBox(root, value);
+    const from = focusFrom.current;
+    if (from) {
+      // Stryker disable next-line ObjectLiteral,BooleanLiteral,CallExpression: a headless browser has nothing to scroll here, so a test cannot tell preventScroll from its absence, and the selection placed next focuses an editable box in either engine; the call keeps a long page where it was.
+      root.focus({ preventScroll: true });
+      select(from.start, from.end);
+    } else if (autoFocus) focusEnd();
+    // The box is drawn and focused once, at mount, as the editor binds to it once.
+  }, MOUNT_ONLY); // eslint-disable-line react-hooks/exhaustive-deps
+  // A value the app sets, such as a draft read or the empty one after a send, replaces what the box holds, until the editor
+  // takes that over.
+  useLayoutEffect(() => {
+    if (keysRef.current) return;
+    held.current = value;
+    const root = rootRef.current!;
+    if (readBox(root).text === value) return;
+    drawBox(root, value);
+    setEmpty(value === "");
+    if (document.activeElement === root) select(value.length, value.length);
+  }, [value]);
+  const typed = () => {
+    const text = readBox(rootRef.current!).text;
+    setEmpty(text === "");
+    if (text === held.current) return;
+    held.current = text;
+    onValueChange(text);
+  };
+  const insertPlain = (text: string) => {
+    if (document.activeElement !== rootRef.current) focusEnd();
+    // Stryker disable next-line BooleanLiteral: insertText shows no interface, so the browser ignores showUI either way.
+    document.execCommand("insertText", false, text);
+  };
+  useImperativeHandle(handleRef, () => ({
+    format: (kind) => editorRef.current?.format(kind),
+    insert: (text) => (editorRef.current ? editorRef.current.insert(text) : readOnly || insertPlain(text)),
+    focus: () => (editorRef.current ? editorRef.current.focus() : focusEnd()),
+  }));
+  return (
+    <div ref={frameRef} data-slot={slot} className={cn("relative grid", className)} data-ouro-allow="first-paint-swap" data-ouro-allow-why="A page hydrating server HTML swaps the plain textarea the server drew for this box (ourostack/ouro-ui#3308)">
+      {name !== undefined && <input type="hidden" name={name} value={value} disabled={disabled} />}
+      <div
+        {...definedOnly(ownAttrs as HTMLAttributes<HTMLDivElement>)}
+        ref={(element) => {
+          rootRef.current = element;
+          return attachRef(controlRef, element);
+        }}
+        // Once the editor binds, its own listener takes each input event and stops it before it reaches this one.
+        onInput={(event) => {
+          typed();
+          onInput?.(event);
+        }}
+        onSelect={onSelect}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        // Until the editor binds, a paste goes in as plain text, as the editor's allowlist would read it.
+        onPaste={(event) => {
+          if (keysRef.current || event.defaultPrevented) return;
+          event.preventDefault();
+          insertPlain(pasteText?.(event.clipboardData) ?? event.clipboardData.getData("text/plain"));
+        }}
+        role="textbox"
+        aria-multiline={comboboxProps.role === "combobox" ? undefined : "true"}
+        aria-label={label}
+        aria-placeholder={comboboxProps.role === "combobox" ? undefined : placeholder}
+        aria-describedby={describing}
+        aria-disabled={disabled || undefined}
+        aria-readonly={readOnly || undefined}
+        {...definedOnly(comboboxProps)}
+        contentEditable={!disabled && !readOnly}
+        // A read-only box stays in the tab order, as a read-only textarea does, so its text can be read and copied.
+        tabIndex={readOnly && !disabled ? 0 : undefined}
+        suppressContentEditableWarning
+        spellCheck
+        data-ouro-control="composer"
+        data-ouro-part="editor"
+        data-slot="composer-rich-editor"
+        data-ouro-composer-editor=""
+        // Lines are read from the font, so the box grows from `rows` to `maxRows` as the textarea does. The rest is what the
+        // editor sets on the box it binds to, there from the first frame so its lines wrap the same before and after.
+        style={{ minHeight: `${rows}lh`, maxHeight: `${maxRows}lh`, userSelect: "text", whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+        // Stryker disable next-line ArrowFunction: a press places its own caret after focus, so the editor's flag only spares the end-of-text one.
+        onPointerDownCapture={() => keysRef.current?.pointerDown()}
+        // The capture phase is before the editor's own listener, so a key the composer takes never reaches it. Until the
+        // editor binds, a mark's key does nothing, rather than the browser's own bold or italic.
+        onKeyDownCapture={(event) => {
+          if (keysRef.current) return keysRef.current.keyDown(event);
+          onKeyDown(event);
+          if (event.defaultPrevented) event.stopPropagation();
+        }}
+        className="col-start-1 row-start-1 m-0 box-content block min-w-0 overflow-y-auto border-0 bg-transparent px-0 py-(--ouro-text-area-py) text-base leading-6 text-inherit outline-0 [--ouro-text-area-py:calc(var(--spacing)*3)] [overflow-wrap:anywhere] whitespace-pre-wrap sm:pointer-fine:text-sm sm:pointer-fine:leading-5 [&_p]:m-0 [&_strong]:font-semibold [&_code]:rounded-ouro-sm [&_code]:bg-muted [&_code]:px-1 [&_code]:font-mono [&_code]:text-[0.9em]"
+      />
+      {empty && placeholder && (
+        <span aria-hidden="true" data-slot="composer-rich-placeholder" data-ouro-composer-placeholder="" className="pointer-events-none col-start-1 row-start-1 min-w-0 py-(--ouro-text-area-py) text-base leading-6 text-muted-foreground [--ouro-text-area-py:calc(var(--spacing)*3)] sm:pointer-fine:text-sm sm:pointer-fine:leading-5">
+          {placeholder}
+        </span>
+      )}
+      {Editor && <Editor {...editorProps} highlights={highlights} pasteText={pasteText} value={value} onValueChange={onValueChange} disabled={disabled} readOnly={readOnly} onKeyDown={onKeyDown} handleRef={editorRef} rootRef={rootRef} frameRef={frameRef} keysRef={keysRef} marksId={marksId} onEmptyChange={setEmpty} onDescribedChange={setDescribed} />}
+    </div>
+  );
+}
+
 // Nothing changes whether this is a client render after hydration, so nothing is subscribed to.
 // Stryker disable next-line ArrowFunction: React ignores what the unsubscribe returns, so an unsubscribe that returns undefined is the same.
 const subscribeNothing = () => () => {};
@@ -730,57 +981,46 @@ export function Composer(props: ComposerProps): JSX.Element {
   }
   const text = value ?? own;
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const setRef = useMergedRef(ref, textareaRef);
+  // The plain box's caret if it had focus as it went, read as React detaches its ref, before it leaves the page: the
+  // editor's box that mounts in its place (hydration, or an app turning rich on) then takes that focus and caret.
+  const plainFocus = useRef<{ start: number; end: number } | null>(null);
+  // Kept from the first render, so React never detaches and reattaches the ref as the Composer redraws.
+  const [ownTextarea] = useState(() => (element: HTMLTextAreaElement | null) => {
+    textareaRef.current = element;
+    plainFocus.current = null;
+    return () => {
+      plainFocus.current = element && document.activeElement === element ? { start: element.selectionStart, end: element.selectionEnd } : null;
+      textareaRef.current = null;
+    };
+  });
+  const setRef = useMergedRef(ref, ownTextarea);
   const richRef = useRef<RichEditorHandle | null>(null);
   // Some sequences commit an input method's word as a plain insertText with no compositionend (ourostack/ouro-ui#3843): the rich editor sets this once it sees that happen, so a later Enter whose isComposing still reads true (the browser's own composition session never closed) is trusted as composing only until then.
   const richComposed = useRef(false);
-  // A page that already loaded the editor's module (an earlier Composer on it, or preloadRichEditor()) draws a client-only
-  // mount with the editor from its very first render, with no plain box and no swap, so it takes focus once. The module is
-  // read once, here, at mount: a cold box whose load settles later keeps to the effect below, which leaves a box the person
-  // is in alone until they leave it. A mount that hydrates server HTML draws the plain box the server drew (the server
-  // snapshot is false), and the effect below swaps it, so hydration matches.
+  // In rich mode the client draws the editor's own box from its first render, and the editor's module binds to that same
+  // element once it has loaded (at once, for a page that already loaded it, such as by preloadRichEditor()), keeping the
+  // words, caret and focus: nothing is swapped. A mount that hydrates server HTML draws the plain box the server drew (the
+  // server snapshot is false), then the editor's box; the plain box's focus goes with it, as it does when an app turns rich on.
   const clientRender = useSyncExternalStore(subscribeNothing, onClient, onServer);
-  const [rich, setRich] = useState<{ Editor: typeof RichEditor; focus: boolean } | undefined>(() => {
-    const warm = clientRender && formatMode === "rich" ? richEditorModule() : undefined;
-    return warm ? { Editor: warm.RichEditor, focus: rest.autoFocus === true } : undefined;
+  const [rich, setRich] = useState<{ Editor: typeof RichEditor } | undefined>(() => {
+    const warm = richEditorModule();
+    return warm ? { Editor: warm.RichEditor } : undefined;
   });
   useEffect(() => {
-    const richModule = richEditorModule();
-    // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral,BlockStatement: loading the editor in plain mode changes nothing a person or a test can read, as richOn below also needs the rich format.
-    if (formatMode !== "rich") return;
-    // Stryker disable next-line ConditionalExpression: the state initializer above already drew the editor for this same mount, from a module that was already loaded; loading it again would only replace a correct focus flag with a wrong one.
-    /* istanbul ignore if @preserve -- this closure is the one React commits from the mount that set rich, so a test never observes rich already set when this runs */
-    if (rich !== undefined) return;
-    // An app that turns rich on with the editor already loaded gets it at once, focus and all (its own change, not the load's).
-    if (richModule) {
-      setRich({ Editor: richModule.RichEditor, focus: textareaRef.current === document.activeElement });
-      return () => setRich(undefined);
-    }
+    // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,StringLiteral: loading the editor in plain mode changes nothing a person or a test can read, as the box below also needs the rich format.
+    if (formatMode !== "rich" || rich !== undefined) return;
     let live = true;
     void loadRich().then(({ RichEditor: Editor }) => {
       // Stryker disable next-line ConditionalExpression: only a load that outlives an unmount skips this, and the dynamic import settles before a test can unmount in between.
-      if (!live) return;
-      // A box the person is in stays theirs until they leave it: the editor replacing it under them would move their
-      // focus (a screen reader says the box's name again) and their caret, and drop the keys they type next. The plain box
-      // takes their typing meanwhile. Reaching in after the swap is asked for and before it is drawn counts too: the swap
-      // waits again. Once replaced or unmounted, the detached plain box receives no focus or blur.
-      const box = textareaRef.current!;
-      const swap = () => setRich({ Editor, focus: false });
-      const stay = () => setRich(undefined);
-      box.addEventListener("focus", stay);
-      box.addEventListener("blur", swap);
-      if (box !== document.activeElement) swap();
+      if (live) setRich({ Editor });
     });
     return () => {
       // Stryker disable next-line BooleanLiteral: a load that settles after the cleanup is ignored only by this flag, and no test can unmount in between.
       live = false;
-      setRich(undefined);
     };
+    // `rich` is read only to skip a load this mount already has, never to decide whether to re-run.
   }, [formatMode]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Stryker disable next-line LogicalOperator,ConditionalExpression: the effect clears the loaded editor when the format changes, so only one render between them could tell.
-  const richOn = formatMode === "rich" && rich !== undefined;
-  // Stryker disable next-line LogicalOperator: richOn is true only when rich is loaded, so either side alone reads the same.
-  const ActiveEditor = richOn && rich ? rich.Editor : undefined;
+  const richOn = formatMode === "rich" && clientRender;
   useLayoutEffect(() => {
     // Stryker disable next-line ConditionalExpression: heldLines reads the metrics only while resizable, so measuring without the edge changes nothing drawn.
     if (!resizable) return;
@@ -1082,8 +1322,9 @@ export function Composer(props: ComposerProps): JSX.Element {
         )}
         {/* The text's padding is the textarea's own, out to the frame's edge, so a press anywhere around the text takes the caret where it lands. At rest the padding makes the text row as tall as the actions' (the send button, lg, and its padding), so one line sits centred beside the icons; the actions stay at the bottom as the text grows. */}
         <div data-ouro-composer-body="" className="flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*11)] [--ouro-composer-lh:1.5rem] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--spacing)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]">
-          {ActiveEditor ? (
-            <ActiveEditor
+          {richOn ? (
+            <RichBox
+              Editor={rich?.Editor}
               handleRef={richRef}
               catalogue={catalogue}
               highlights={highlights}
@@ -1101,7 +1342,8 @@ export function Composer(props: ComposerProps): JSX.Element {
               onKeyDown={keyDown}
               enterSends={!modEnter}
               composedRef={richComposed}
-              autoFocus={rich!.focus}
+              autoFocus={rest.autoFocus === true}
+              focusFrom={plainFocus}
               name={name}
               controlRef={ref as Ref<HTMLDivElement> | undefined}
               markdownOffsets={offsets === "markdown"}

@@ -113,7 +113,8 @@ export default defineConfig({
   },
   test: {
     passWithNoTests: true,
-    ...(browserShard ? { maxWorkers: 2 } : {}),
+    // Mutation runs the same browser files without a shard; give their frames the same headroom.
+    ...(browserShard || mutation ? { maxWorkers: 2 } : {}),
     // A pull request's reduced run (scripts/test-impact.mjs) names the component folders whose
     // stories the shared suites in test/ render; unset, they render every story (test/stories.tsx).
     // The host's platform, for the rules that depend on how text wraps: a host's fonts break lines differently, so the story
