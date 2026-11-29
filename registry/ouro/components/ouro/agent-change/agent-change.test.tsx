@@ -1924,12 +1924,17 @@ describe("AgentChange", () => {
     expect(view.host.querySelector("output")!.textContent).toBe("false");
   });
 
-  it("uses the current native checkbox value for click-only activation before replay", async () => {
+  it.each([
+    { before: false, after: true, expected: false },
+    { before: true, after: false, expected: true },
+    { before: false, after: false, expected: true },
+    { before: true, after: true, expected: false },
+  ])("uses the current native checkbox value for click-only activation from $before to $after", async ({ before, after, expected }) => {
     function Setting() {
-      const [enabled, setEnabled] = useState(true);
+      const [enabled, setEnabled] = useState(after);
       return (
         <AgentChange change={receipt} onDismiss={() => {}}>
-          <AgentChangeTarget name="agent-chat" before={false} after={enabled}>
+          <AgentChangeTarget name="agent-chat" before={before} after={enabled}>
             {(value) => <input type="checkbox" aria-label="Agent chat" checked={value} onChange={(event) => setEnabled(event.currentTarget.checked)} />}
           </AgentChangeTarget>
           <output>{String(enabled)}</output>
@@ -1939,8 +1944,8 @@ describe("AgentChange", () => {
     const view = await render(<Setting />);
     const control = view.host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     await act(() => control.click());
-    expect(view.host.querySelector("output")!.textContent).toBe("false");
-    expect(control.checked).toBe(false);
+    expect(view.host.querySelector("output")!.textContent).toBe(String(expected));
+    expect(control.checked).toBe(expected);
   });
 
   it("preserves the current range when a person presses a pending slider", async () => {
