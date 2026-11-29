@@ -418,6 +418,7 @@
 }
 @supports not (corner-shape: squircle) {
   [data-ouro-bite] {
+    /* fade-ok: a hard-edged circle cut out of a corner (stop at the same radius), not a fade of a picture or text. */
     mask-image: radial-gradient(circle at var(--ouro-bite-x) calc(100% - var(--ouro-bite-c)), transparent var(--ouro-bite-r), #000 0);
   }
 }
