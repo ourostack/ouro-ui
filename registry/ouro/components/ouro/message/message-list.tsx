@@ -2856,7 +2856,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         setting.current = id;
         // Stryker disable next-line ConditionalExpression: when two syncs in a task land on one band, the band already set is returned, which spares a render that draws the same rows.
         setBand((now) => (now?.id === id ? now : { id, from: keys[from]!, to: keys[to]!, held: new Set(inBand) }));
-      } else if (farJump.current && setting.current === null) {
+      } else if (farJump.current) {
         farJump.current = false;
         widen(performance.now());
       }
