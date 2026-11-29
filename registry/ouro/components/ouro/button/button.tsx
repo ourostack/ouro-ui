@@ -335,7 +335,7 @@ const looks = {
   },
   outline: {
     primary: `${outlineToneClass} [--ouro-tone:var(--primary)] text-foreground`,
-    secondary: "[--ouro-bd:color-mix(in_oklab,var(--foreground)_45%,var(--border))] [--ouro-bg:transparent] text-foreground",
+    secondary: `${outlineToneClass} [--ouro-tone:var(--foreground)] text-foreground`,
     destructive: `${outlineToneClass} [--ouro-tone:var(--destructive)] text-destructive`,
     success: `${outlineToneClass} [--ouro-tone:var(--success)] text-success`,
     warning: `${outlineToneClass} [--ouro-tone:var(--warning)] text-warning`,
