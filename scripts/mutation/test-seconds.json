@@ -3,6 +3,7 @@
   "registry/ouro/components/ouro/accordion/accordion.reason.test.tsx": 1.435,
   "registry/ouro/components/ouro/accordion/accordion.test.tsx": 5.234,
   "registry/ouro/components/ouro/accordion/accordion.touch.test.tsx": 0.527,
+  "registry/ouro/components/ouro/agent-change/agent-change.test.tsx": 75.922,
   "registry/ouro/components/ouro/agent-handoff/agent-handoff.test.tsx": 0.643,
   "registry/ouro/components/ouro/agent-presence/agent-presence.test.tsx": 15.563,
   "registry/ouro/components/ouro/alert/alert.test.tsx": 1.49,
