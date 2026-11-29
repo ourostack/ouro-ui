@@ -113,10 +113,10 @@ export interface ToolbarProps {
    */
   keepFocus?: boolean | undefined;
   /**
-   * A control at the bar's end that never moves into More, such as a call's Leave button:
+   * A control at the bar's end that stays in the bar when the items move into More, such as a call's Leave button:
    * `end={<Button tone="destructive">Leave</Button>}`. It is drawn inside the same glass, keeps
    * its own Tab stop (the arrow keys move between the items, not onto it), and the items and
-   * More share the room it leaves. The slot is a wrapper with `data-ouro-part="end"`.
+   * More share the room it leaves. The slot is a wrapper with `data-slot="toolbar-end"`.
    */
   end?: ReactNode | undefined;
   /** The name of the button that opens the controls that do not fit, and its tooltip. @default "More" */
@@ -395,7 +395,7 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
       {withMore && (disabled ? more : <Menu items={overflow.map((entry) => asMenuEntry(entry, toggles))} align="end" trigger={more} onOpenChange={setMenuOpen} />)}
       </TooltipsHidden>
       {end !== undefined && end !== null && (
-        <div data-ouro-toolbar-end="" data-ouro-part="end" className="flex shrink-0 items-center">
+        <div data-ouro-toolbar-end="" data-slot="toolbar-end" className="flex shrink-0 items-center">
           {end}
         </div>
       )}

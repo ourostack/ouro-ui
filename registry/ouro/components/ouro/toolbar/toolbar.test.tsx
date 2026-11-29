@@ -415,7 +415,7 @@ describe("Toolbar overflow", () => {
   it("keeps the end slot in the bar at every width, with its own Tab stop, while the items and More share what is left", async () => {
     const leave = <button type="button">Leave</button>;
     const view = await render(<Toolbar label="Call" size="sm" items={formatting} end={leave} />, 900);
-    const slot = () => view.host.querySelector<HTMLElement>('[data-ouro-part="end"]')!;
+    const slot = () => view.host.querySelector<HTMLElement>('[data-slot="toolbar-end"]')!;
     expect(slot().parentElement).toBe(view.toolbar);
     expect(view.host.querySelector("[data-ouro-toolbar-more]")).toBeNull();
     view.host.style.width = "170px";
