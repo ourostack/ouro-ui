@@ -394,3 +394,38 @@ it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keep
   expect(reading.isConnected).toBe(true);
   expect(Math.abs(reading.getBoundingClientRect().top - top)).toBeLessThanOrEqual(8);
 });
+
+// A scroll that leaves one separately kept row (the focused one) at the view's edge, by the pixel: the view is drawn first
+// only when that row is not in it. The model puts the next row's top 16px (the content's padding) above where the page has it.
+async function pastFocused(edge: (box: DOMRect, view: DOMRect) => number) {
+  const scroller = await open();
+  flushSync(() => jump(scroller, 6000));
+  await expect.poll(() => scroller.querySelectorAll("[data-ouro=message]").length).toBeGreaterThan(3);
+  const row = scroller.querySelectorAll<HTMLElement>("[data-ouro=message]")[2]!;
+  row.tabIndex = -1;
+  await act(async () => row.focus());
+  flushSync(() => jump(scroller, 0));
+  await expect.poll(() => scroller.querySelector(`#${row.id}`) !== null && outsideView(scroller).length).toBeGreaterThan(10);
+  const frames = holdFrames();
+  const kept = scroller.querySelector<HTMLElement>(`#${row.id}`)!;
+  flushSync(() => jump(scroller, scroller.scrollTop + edge(kept.getBoundingClientRect(), scroller.getBoundingClientRect())));
+  const drawn = outsideView(scroller).filter((message) => message.id !== row.id).length;
+  frames.release();
+  return drawn;
+}
+
+it("draws the view first when the kept row ends exactly at the view's top", async () => {
+  expect(await pastFocused((box, view) => box.bottom - view.top)).toBeLessThan(5);
+});
+
+it("keeps the drawn band when the kept row reaches one pixel into the view's top", async () => {
+  expect(await pastFocused((box, view) => box.bottom - view.top - 1)).toBeGreaterThan(10);
+});
+
+it("draws the view first when the kept row starts exactly at the view's bottom", async () => {
+  expect(await pastFocused((box, view) => box.top - view.bottom - 16)).toBeLessThan(5);
+});
+
+it("keeps the drawn band when the kept row starts one pixel inside the view's bottom", async () => {
+  expect(await pastFocused((box, view) => box.top - view.bottom - 15)).toBeGreaterThan(10);
+});
