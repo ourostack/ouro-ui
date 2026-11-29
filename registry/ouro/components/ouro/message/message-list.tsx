@@ -2465,6 +2465,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // The band the last sync set, until React draws it. A frame that syncs before then reads the DOM without that band's rows,
   // so it would spend another chunk on rows it takes for ordinary ones: it waits for the commit instead.
   const setting = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (band?.id === setting.current) {
+      setting.current = null;
+      // The window sync later in this commit asks for another frame if rows still wait.
+      if (dripping.current?.waiting) dripping.current = null;
+    }
+  }, [band]);
   const drip = () => {
     // Keep one request through its frame, task and commit, so a second cannot spend the same chunk.
     if (dripping.current !== null) return;
@@ -2809,11 +2816,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // Children that came since the window last looked, which the band waits to draw where the view does not show them. A list
     // that opens another conversation draws its view first, which leaves none of them waiting, then the rest at once.
     if (last !== null) {
-      if (band?.id === setting.current) {
-        setting.current = null;
-        // The window sync below asks for another frame if rows still wait.
-        if (dripping.current?.waiting) dripping.current = null;
-      }
       // Stryker disable next-line ConditionalExpression,LogicalOperator: a list drawn whole draws every child and never reads which came, and the same keys hold none that came; this only keeps keys from piling up, and spares looking.
       const before = now.windowed && last.keys !== now.keys ? new Set(last.keys) : null;
       if (before !== null) for (const key of now.keys) if (!before.has(key)) arriving.current.add(key);
