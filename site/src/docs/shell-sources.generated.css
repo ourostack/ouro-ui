@@ -53,6 +53,7 @@
 @source not "../../../registry/ouro/components/ouro/lightbox";
 @source not "../../../registry/ouro/components/ouro/live-captions";
 @source not "../../../registry/ouro/components/ouro/local-date";
+@source not "../../../registry/ouro/components/ouro/markdown";
 @source not "../../../registry/ouro/components/ouro/mcp-app";
 @source not "../../../registry/ouro/components/ouro/media-tile";
 @source not "../../../registry/ouro/components/ouro/message";
@@ -139,6 +140,7 @@
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source-node.d.ts";
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source.ts";
 @source not "../../../registry/ouro/lib/ouro/ouro-provider.tsx";
+@source not "../../../registry/ouro/lib/ouro/parse-markdown.ts";
 @source not "../../../registry/ouro/lib/ouro/people-cache.ts";
 @source not "../../../registry/ouro/lib/ouro/porthole-view.ts";
 @source not "../../../registry/ouro/lib/ouro/row-hover.ts";

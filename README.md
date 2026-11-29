@@ -511,6 +511,7 @@ Components:
 `link`,
 `live-captions`,
 `local-date`,
+`markdown`,
 `media-tile`,
 `menu`,
 `message`,
@@ -670,6 +671,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-ouro-provider`,
 `lib-page-direction`,
 `lib-page-scroll-hold`,
+`lib-parse-markdown`,
 `lib-people-cache`,
 `lib-platform`,
 `lib-portal-container`,
@@ -715,7 +717,8 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-use-sheet-presentation`,
 `lib-use-timer`,
 `lib-use-until-found`,
-`lib-use-view-transition`.
+`lib-use-view-transition`,
+`lib-visible-animation`.
 No component imports `lib-claims`: add it by name to mark your own copy's claims with `claim()`.
 <!-- items:end -->
 
@@ -949,6 +952,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **Emoji** — One emoji from an image catalogue, drawn as an `<img>` the size of the text around it, named by its `alt` (the emoji's name). [Docs](docs/Emoji.md)
 - **EmojiPicker** — An emoji picker for reactions and for putting emoji into text. [Docs](docs/EmojiPicker.md)
 - **EmojiText** — A message's text with its emoji drawn from an image catalogue: each token (`:party:`, an emoji's first shortcode or else its id, as `EmojiPicker` and `Autocomplete` put into a `Composer`) and each emoji's `text` the catalogue lists becomes the emoji's image, which screen readers hear by name. [Docs](docs/EmojiText.md)
+- **Markdown** — An agent's reply, written in Markdown, drawn with Ouro's own parts: headings, paragraphs, lists, quotes, tables and rules, with bold, italic, strikethrough, inline code and links; fenced code is a CodeBlock with Copy. [Docs](docs/Markdown.md)
 - **Message** — One message in a chat: who wrote it, their avatar and what they wrote, with any attachments under it. [Docs](docs/Message.md)
 - **MessageList** — A conversation: `Message`s in a scrolling, labeled region that opens at the newest one. [Docs](docs/MessageList.md)
 - **PermissionPrompt** — An agent asking the person's permission before it acts: what it wants to do, exactly what it would run, why, and how risky it is, with Allow once and Deny. [Docs](docs/PermissionPrompt.md)

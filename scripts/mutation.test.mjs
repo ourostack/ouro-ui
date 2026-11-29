@@ -607,6 +607,23 @@ test("splitRange cuts a long range into parts of about the given mutants, only w
   assert.deepEqual(splitRange(call, "f.tsx", [2, 6], 1), [[2, 5], [6, 6]]);
 });
 
+test("shardUnits drops static-import-only ranges but keeps runtime code on the same line and dynamic imports", () => {
+  const file = "registry/ouro/components/ouro/button/button.tsx";
+  const text = [
+    'import {',
+    '  x,',
+    '} from "./x";',
+    'import "./theme";',
+    'import "./other"; export const enabled = true;',
+    'export const load = () => import("./next");',
+  ].join("\n");
+  const units = shardUnits({ [file]: [[1, 4], [5, 5], [6, 6]] }, {
+    read: () => text,
+    testsFor: () => ({ own: ["button.test.tsx"], wider: [] }),
+  });
+  assert.deepEqual(Object.keys(units), [`${file}:5-5`, `${file}:6-6`]);
+});
+
 test("shardUnits makes each changed range of runtime source a unit of its own, with its file's tests, so one large file's mutants can spread across shards", () => {
   const changed = { "registry/ouro/components/ouro/sheet/sheet-parts.tsx": [[216, 216], [438, 439]], "registry/ouro/components/ouro/sheet/sheet.stories.tsx": [[1, 3]] };
   const text = ["const a = 1;", ...Array.from({ length: 440 }, (_, index) => (index === 214 ? "const b = x > 1 && y;" : index === 436 ? 'const c = { on: true, label: "x" };' : ""))].join("\n");

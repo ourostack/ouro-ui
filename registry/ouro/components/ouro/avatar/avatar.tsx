@@ -719,14 +719,14 @@ export function Avatar(props: AvatarProps): JSX.Element {
           shape === "agent" ? agentTileClass : !nameLoading && !group && fill,
           group && image !== "loaded" && slices.length > 1 && "grid-cols-2",
           image !== "loaded" && iconShown && !nameLoading && !group && "*:size-[55%]",
-          nameLoading && "overflow-hidden",
+          (nameLoading || image === "loaded") && "overflow-hidden",
           // Trimmed to the letters' cap height and baseline, so the letters themselves sit in the middle, not their
           // line with its room for accents and descenders.
           letters !== undefined && "whitespace-nowrap before:content-[attr(data-ouro-avatar-initials)] before:[text-box:trim-both_cap_alphabetic]",
         )}
       >
         {image === "loaded" ? (
-          <img src={src} alt="" className="row-span-2 size-full rounded-[inherit] object-cover" />
+          <img src={src} alt="" className="row-span-2 size-full object-cover" />
         ) : group ? (
           slices.map((member, index) => (
             <GroupSlice key={index} member={member} tint={color === "neutral" ? neutral : color === "brand" ? brand : undefined} quarter={index > 0 && slices.length > 2} />

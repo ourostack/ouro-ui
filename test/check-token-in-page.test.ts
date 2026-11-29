@@ -41,6 +41,20 @@ const everyToken = [
 ];
 
 describe("findOffThemeIssues: off-theme", () => {
+  it("reports the painted match instead of a hidden match of the same rule", () => {
+    render(`<style>
+      .t-painted { background: #abcdef; }
+      .t-hidden-only { background: #abcdef; }
+    </style>
+    <div hidden><div class="t-painted">Hidden ancestor</div></div>
+    <div class="t-painted" hidden>Hidden</div>
+    <div class="t-painted" style="opacity:0">Transparent</div>
+    <div class="t-painted" style="visibility:hidden">Invisible</div>
+    <div class="t-painted" id="shown">Shown</div>
+    <div class="t-hidden-only" hidden>Not painted</div>`);
+    expect(mine().map(([, element]) => element)).toEqual(['div#shown.t-painted "Shown"']);
+  });
+
   it("finds an app's fixed colour, radius, shadow and font, each named by its rule and the token to use", () => {
     render(`<style>
       .t-card { background-color: #ffffff; color: rgb(29 29 31); border: 1px solid oklch(0.9 0.02 300); border-radius: 13px; box-shadow: 0 4px 12px rgb(0 0 0 / 0.1); font-family: Georgia, serif; outline-color: red; }
