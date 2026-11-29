@@ -98,6 +98,18 @@ export interface ComposerEditor {
   insert: (text: string) => void;
 }
 
+/** A picture in a rich Composer's text: pasted or dropped at the caret, or read in from `![alt](src)`. */
+export interface ComposerPicture {
+  /** Names the picture while it is in the box; it does not reach the Markdown. */
+  id: string;
+  /** The address the picture draws from and the Markdown writes. */
+  src: string;
+  /** What a screen reader says of the picture; empty reads as "picture". */
+  alt: string;
+  /** The file the person pasted or dropped, for an app that uploads it. Absent for a picture read in from Markdown. */
+  file?: File | undefined;
+}
+
 /** The props Composer adds to the `<textarea>` attributes it passes through. */
 export interface ComposerOwnProps {
   /**
@@ -360,6 +372,23 @@ export interface ComposerOwnProps {
    * <Composer format="rich" pasteText={(data) => data.getData("text/plain").replace(/^/gm, "> ")} />
    */
   pasteText?: ((data: DataTransfer) => string | undefined) | undefined;
+  /**
+   * Decides what becomes of a picture pasted or dropped into a `format="rich"` box: `false` refuses
+   * it, a string is the address to show and write instead (an upload's URL), and `true`, or leaving
+   * the prop out, takes it as a `blob:` address. Non-image files are not offered to it.
+   *
+   * @example
+   * <Composer format="rich" acceptPicture={(file) => file.size < 5_000_000} />
+   */
+  acceptPicture?: ((file: File) => boolean | string | Promise<boolean | string>) | undefined;
+  /**
+   * Told the pictures in the text, each with the file that was pasted or dropped, whenever they
+   * change. The Markdown has each as `![alt](src)`.
+   *
+   * @example
+   * <Composer format="rich" onPicturesChange={(pictures) => upload(pictures.flatMap((p) => p.file ?? []))} />
+   */
+  onPicturesChange?: ((pictures: ComposerPicture[]) => void) | undefined;
 
   /** Not a prop. Sending calls `onSend`: `<Composer onSend={(text) => send(text)}>`. */
   onSubmit?: { 'Use <Composer onSend={(text) => send(text)}>': never };
@@ -902,6 +931,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     editorRef,
     offsets = "text",
     pasteText,
+    acceptPicture,
+    onPicturesChange,
     onKeyDown,
     onPaste,
     "aria-describedby": describedByProp,
@@ -1330,6 +1361,8 @@ export function Composer(props: ComposerProps): JSX.Element {
               highlights={highlights}
               onHighlightsChange={onHighlightsChange}
               pasteText={pasteText}
+              acceptPicture={acceptPicture}
+              onPicturesChange={onPicturesChange}
               label={label}
               value={text}
               onValueChange={change}

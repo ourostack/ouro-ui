@@ -1,0 +1,66 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+const png = () => new File([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0))], "dot.png", { type: "image/png" });
+
+function pasteFile(editor: Element, file: File) {
+  const data = new DataTransfer();
+  data.items.add(file);
+  editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+}
+
+const roots: Root[] = [];
+const hosts: HTMLElement[] = [];
+
+async function render(node: ReactNode) {
+  const host = document.createElement("div");
+  host.style.width = "480px";
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(node));
+  await expect.poll(() => host.querySelector("[data-ouro-composer-editor][data-lexical-editor]")).not.toBeNull();
+  return { container: host };
+}
+
+afterEach(async () => {
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  hosts.splice(0).forEach((host) => host.remove());
+});
+
+describe("Composer pictures", () => {
+  it("puts a pasted image in at the caret, writes it as Markdown and tells the app", async () => {
+    const onChange = vi.fn();
+    const onPictures = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} onValueChange={onChange} onPicturesChange={onPictures} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    await expect.poll(() => editor.isConnected).toBe(true);
+    editor.focus();
+    await act(async () => pasteFile(editor, png()));
+    await expect.poll(() => editor.querySelector("[data-ouro-picture] img")).not.toBeNull();
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^!\[\]\(blob:.+\)$/);
+    expect(onPictures.mock.lastCall?.[0]).toHaveLength(1);
+    expect(onPictures.mock.lastCall?.[0][0].file.name).toBe("dot.png");
+  });
+
+  it("lets the app refuse a picture or swap its address", async () => {
+    const onChange = vi.fn();
+    const answers: (boolean | string)[] = [false, "https://example.com/a.png"];
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} onValueChange={onChange} acceptPicture={() => answers.shift()!} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    editor.focus();
+    await act(async () => pasteFile(editor, png()));
+    await act(async () => pasteFile(editor, png()));
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toBe("![](https://example.com/a.png)");
+  });
+
+  it("reads a picture in from Markdown", async () => {
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} value="a ![a dot](https://example.com/a.png) b" onValueChange={() => {}} />);
+    const picture = await vi.waitFor(() => screen.container.querySelector("[data-ouro-picture]")!, { timeout: 10_000 });
+    expect(picture.getAttribute("aria-label")).toBe("a dot");
+  });
+});
