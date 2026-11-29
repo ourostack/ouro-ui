@@ -629,7 +629,7 @@ describe("AgentChange", () => {
     const target = document.createElement("div");
     const highlight = document.createElement("div");
     const spacer = document.createElement("div");
-    scroller.style.cssText = `height: 200px; overflow-y: auto; border-top: 10px solid; scroll-snap-type: ${axis === "none" ? axis : `${axis} mandatory`}`;
+    scroller.style.cssText = `box-sizing: content-box; height: 200px; overflow-y: auto; border-top: 10px solid; scroll-snap-type: ${axis === "none" ? axis : `${axis} mandatory`}`;
     line.style.height = "40px";
     target.style.height = `${height}px`;
     highlight.dataset.ouroPart = "highlight";
@@ -638,6 +638,8 @@ describe("AgentChange", () => {
     scroller.append(line, spacer, target);
     document.body.append(scroller);
     hosts.push(scroller);
+    expect(scroller.clientTop).toBe(10);
+    expect(scroller.clientHeight).toBe(200);
     vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 200, 210));
     vi.spyOn(line, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 100, 200, 40));
     vi.spyOn(target, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 200, height));
