@@ -237,11 +237,12 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   const [armed, setArmed] = useState(false);
   const [open, setOpen] = useState<false | "delay" | "focus" | "now">(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const hasContent = content != null && content !== "";
   const show = (how: "delay" | "focus" | "now") => {
     // Never after a touch: a tap that focuses the trigger would otherwise show it, and a phone has no way to hover it away.
     // Nor while the trigger's own menu or popover is open: the person is using that, so the tooltip waits until it closes.
     const element = triggerRef.current;
-    if (content == null || content === "") return;
+    if (!hasContent) return;
     if (lastInput() !== "touch" && !popupOpen(element?.getAttribute("aria-expanded"), element?.getAttribute("aria-haspopup"))) setOpen(how);
   };
   const after = (delay: number, act: () => void) => {
@@ -297,7 +298,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       ...(open ? { "data-popup-open": "" } : {}),
       // Marks the trigger as Base UI's own tooltip trigger did, so a nested trigger and tests still find it.
       // Stryker disable next-line StringLiteral: read by the attribute alone.
-      ...(content == null || content === "" ? {} : { "data-base-ui-tooltip-trigger": "" }),
+      ...(hasContent ? { "data-base-ui-tooltip-trigger": "" } : {}),
       onPointerEnter: (event: { pointerType: string; timeStamp: number }) => {
         if (event.pointerType === "touch") return;
         setArmed(true);
