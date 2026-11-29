@@ -17,6 +17,66 @@ afterEach(async () => {
   window.scrollTo(0, 0);
 });
 
+it("sends an example request from the composer and keeps focus there during the change", async () => {
+  size = { width: innerWidth, height: innerHeight };
+  await page.viewport(390, 844);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<AgentChangeDemo />));
+
+  const message = page.getByRole("textbox", { name: "Message" });
+  await userEvent.fill(message, "Turn task alerts on.");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
+  await expect.element(message).toHaveFocus();
+  await expect.element(message).toHaveValue("");
+  expect(host.textContent).toContain("Turn task alerts on.");
+  await expect.element(page.getByRole("button", { name: "Dismiss message" })).toBeVisible();
+});
+
+it("explains an unsupported example request without changing a setting", async () => {
+  size = { width: innerWidth, height: innerHeight };
+  await page.viewport(390, 844);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<AgentChangeDemo />));
+
+  const message = page.getByRole("textbox", { name: "Message" });
+  await userEvent.fill(message, "Set quiet hours");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(message).toHaveValue("Set quiet hours");
+  expect(host.textContent).toContain("This example can turn task alerts on or off.");
+  expect(host.querySelector('[aria-label="Agent settings"]')).toBeNull();
+});
+
+it("reports an already-on request and can change the setting back off through the same composer", async () => {
+  size = { width: innerWidth, height: innerHeight };
+  await page.viewport(1280, 800);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<AgentChangeDemo />));
+
+  const message = page.getByRole("textbox", { name: "Message" });
+  await userEvent.fill(message, "Turn task alerts on");
+  await userEvent.keyboard("{Enter}");
+  const setting = page.getByRole("switch", { name: "Task alerts" });
+  await expect.element(setting).toBeChecked();
+  await userEvent.fill(message, "Turn task alerts on");
+  await userEvent.keyboard("{Enter}");
+  expect(host.textContent).toContain("Task alerts are already on.");
+  await expect.element(setting).toBeChecked();
+  await userEvent.fill(message, "Turn task alerts off");
+  await userEvent.keyboard("{Enter}");
+  await expect.element(setting).not.toBeChecked();
+  await expect.element(message).toHaveFocus();
+  await expect.element(page.getByText("Task alerts: on to off")).toBeVisible();
+  await userEvent.click(page.getByRole("button", { name: "Undo" }));
+  await expect.element(setting).toBeChecked();
+});
+
 it("opens and scrolls the AgentChange demo from the example request without moving focus", async () => {
   size = { width: innerWidth, height: innerHeight };
   await page.viewport(1280, 800);
