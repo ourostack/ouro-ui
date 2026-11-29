@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref, type RefObject } from "react";
 import { AgentChangeScope, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
 import { completeScrollTarget, releaseScroll, restoreScrollPadding, scrollNext, type ScrollQueue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
@@ -8,7 +8,7 @@ import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
-import { useFocusHandoff } from "@/registry/ouro/lib/ouro/focus-handoff";
+import { reachable, tabbable, useFocusHandoff } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
@@ -60,6 +60,17 @@ interface ReceiptLineProps {
   message: AgentChangeOwnProps["message"];
   onClose: AgentChangeOwnProps["onClose"];
   receiptRef: RefObject<HTMLDivElement | null>;
+}
+
+function isVisibleControl(control: HTMLElement): boolean {
+  if (!reachable(control)) return false;
+  const bounds = control.getBoundingClientRect();
+  const hit = control.ownerDocument.elementFromPoint((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2);
+  return control.contains(hit);
+}
+
+function visibleControl(target: HTMLElement): HTMLElement | null {
+  return [...target.querySelectorAll<HTMLElement>(tabbable)].find(isVisibleControl) ?? null;
 }
 
 function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, undoLabel, showingLabel, message, onClose, receiptRef }: ReceiptLineProps): JSX.Element {
@@ -115,6 +126,8 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
  *
  * The summary is announced once politely without moving focus. With `change={null}`, targets
  * render their current values without layout reads or observers.
+ * When Dismiss or Undo removes the focused receipt, focus goes to a visible changed control
+ * when there is one.
  *
  * When the line and setting cannot both fit in their scrollport, the line scrolls away to
  * leave the setting as much room as possible.
@@ -135,6 +148,7 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
  * @claim "Arrays compare their entries" registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > keeps a receipt for equivalent array values and dismisses it for a real edit)
  * @claim "The summary is announced once politely without moving focus." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > scrolls to the changed setting, shows before until visible, and announces once without moving focus)
  * @claim "With `change={null}`, targets render their current values without layout reads or observers." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > does no layout reads or observation while change is null, and renders the current value)
+ * @claim "When Dismiss or Undo removes the focused receipt, focus goes to a visible changed control when there is one." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > hands focus to the changed setting rather than an earlier unrelated setting after %s)
  * @claim "When the line and setting cannot both fit in their scrollport, the line scrolls away to leave the setting as much room as possible." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > waits for a scrolling setting to be fully visible before showing its new value)
  * @claim "Without `showingLabel`, the same summary stays in place during and after the replay." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > keeps the default receipt and Dismiss in place while the setting changes)
  */
@@ -162,6 +176,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     onDismiss();
   }, [onDismiss]);
   const queue = useRef<ScrollQueue | null>(null);
+  const preferredFocus = useRef<{ token: symbol; control: HTMLElement } | null>(null);
   const paddingLease = useRef<symbol | null>(null);
   const registerTarget = useCallback((target: HTMLElement, current: symbol, reduce: boolean, start: (hidden: boolean) => void) => {
     if (queue.current?.token !== current) {
@@ -218,6 +233,47 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     return () => cancelAnimationFrame(frame);
   }, [hasReplay, token]);
 
+  useLayoutEffect(() => {
+    const preferred = preferredFocus.current;
+    if (preferred === null) return;
+    if (change !== null) {
+      if (preferred.token !== token) preferredFocus.current = null;
+      return;
+    }
+    preferredFocus.current = null;
+    const { control } = preferred;
+    if (control.isConnected && control.ownerDocument.activeElement === control.ownerDocument.body
+      && isVisibleControl(control)) {
+      control.focus({ preventScroll: true });
+    }
+  }, [change, token]);
+
+  const prepareFocusHandoff = () => {
+    preferredFocus.current = null;
+    const state = queue.current;
+    if (!receiptRef.current?.contains(document.activeElement) || state?.token !== token) return;
+    const targets = new Set([
+      ...(state.current === null ? [] : [state.current]),
+      ...[...state.completed].reverse(),
+      ...state.pending.keys(),
+    ]);
+    for (const target of targets) {
+      const control = visibleControl(target);
+      if (control !== null) {
+        preferredFocus.current = { token, control };
+        break;
+      }
+    }
+  };
+  const dismiss = () => {
+    prepareFocusHandoff();
+    onDismiss();
+  };
+  const undo = onUndo === undefined ? undefined : () => {
+    prepareFocusHandoff();
+    onUndo();
+  };
+
   if (change !== null && onDismiss === undefined) {
     devThrow(
       "AgentChange",
@@ -232,7 +288,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     <AgentChangeScope change={change} token={token} reduced={reduced} receiptRef={receiptRef} registerTarget={registerTarget} completeTarget={completeTarget} invalidate={invalidate}>
       <div {...rest} ref={ref} data-ouro="agent-change" className={cn("grid min-w-0 gap-3", className)}>
         {change !== null && (
-          <ReceiptLine change={change} token={token} showing={hasReplay && finishedToken !== token} onDismiss={onDismiss} onUndo={onUndo} dismissLabel={dismissLabel} undoLabel={undoLabel} showingLabel={showingLabel ?? change.summary} message={message} onClose={onClose} receiptRef={receiptRef} />
+          <ReceiptLine change={change} token={token} showing={hasReplay && finishedToken !== token} onDismiss={dismiss} onUndo={undo} dismissLabel={dismissLabel} undoLabel={undoLabel} showingLabel={showingLabel ?? change.summary} message={message} onClose={onClose} receiptRef={receiptRef} />
         )}
         {children}
       </div>
