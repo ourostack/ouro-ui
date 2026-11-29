@@ -349,6 +349,28 @@ describe("EmojiPicker categories", () => {
     expect(categoryButtons().filter((button) => button.tabIndex !== 0).every((button) => button.tabIndex === -1)).toBe(true);
   });
 
+  it("marks the category in view however late the scroll event arrives", async () => {
+    await open({ categories: many, frequent });
+    const scroller = panel()!.querySelector<HTMLElement>('[role="grid"]')!.parentElement!.parentElement!;
+    let held = true;
+    const hold = (event: Event) => {
+      if (!held) return;
+      event.stopImmediatePropagation();
+      held = false;
+      // real clock: the scroll event is delivered after a set delay, to stand for a loaded frame
+      setTimeout(() => scroller.dispatchEvent(new Event("scroll")), 400);
+    };
+    window.addEventListener("scroll", hold, true);
+    try {
+      await userEvent.click(categoryButtons()[4]!);
+      held = true;
+      scroller.scrollTop = 0;
+      await expect.poll(() => categoryButtons()[0]!.getAttribute("aria-current")).toBe("true");
+    } finally {
+      window.removeEventListener("scroll", hold, true);
+    }
+  });
+
   it("starts the search from the top of the grid", async () => {
     await open({ categories: many });
     const scroller = panel()!.querySelector<HTMLElement>('[role="grid"]')!.parentElement!.parentElement!;
