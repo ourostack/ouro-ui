@@ -1079,6 +1079,26 @@ describe("EmojiPicker opening and closing", () => {
     expect(panel()!.className).not.toContain("w-[21rem]");
   });
 
+  it("keeps the sheet's close control clear of the skin tone controls and their focus rings", async () => {
+    await phone();
+    await open();
+    const close = popup()!.querySelector<HTMLElement>('[data-ouro-part="close"]')!;
+    const spacing = document.createElement("div");
+    spacing.style.cssText = "position:absolute;visibility:hidden;width:calc(var(--spacing, 0.25rem) * 0.5)";
+    panel()!.append(spacing);
+    const minimum = spacing.getBoundingClientRect().width;
+    spacing.remove();
+    const clearOfClose = async (control: HTMLElement) => {
+      await act(async () => control.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+      const style = getComputedStyle(control);
+      const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      expect(control.getBoundingClientRect().top - close.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(ring + minimum);
+    };
+    await clearOfClose(toneButton()!);
+    await userEvent.click(toneButton()!);
+    await clearOfClose(toneOptions().at(-1)!);
+  });
+
   it("stays a popover on a phone with presentation popover, and falls back to it for an unknown presentation", async () => {
     await phone();
     await open({ presentation: "popover" });
