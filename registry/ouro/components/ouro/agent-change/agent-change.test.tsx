@@ -212,6 +212,21 @@ describe("AgentChange", () => {
     await expect.element(page.getByRole("switch", { name: "Agent chat" })).toHaveFocus();
   });
 
+  it.each(["Dismiss", "Undo"])("brings the changed setting back into view when keyboard focus reaches %s", async (action) => {
+    const view = await render(<Pane change={receipt} onUndo={() => {}} />);
+    await act(() => observers[0]!.reveal());
+    await expect.element(page.getByRole("switch", { name: "Agent chat" })).toBeChecked();
+    await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const target = view.host.querySelector('[data-ouro-part="highlight"]')?.parentElement;
+    expect(target).toBeInstanceOf(HTMLElement);
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    const button = view.host.querySelector<HTMLButtonElement>(`[data-ouro-part="${action.toLowerCase()}"]`)!;
+    await act(() => button.focus());
+    await expect.poll(() => scroll.mock.contexts.includes(target!)).toBe(true);
+    await expect.element(page.getByRole("button", { name: action })).toHaveFocus();
+  });
+
   it("hands focus to a changed Select after its receipt is dismissed", async () => {
     function Settings() {
       const [change, setChange] = useState<AgentChangeReceipt | null>({ ...receipt, targets: ["notifications"] });
