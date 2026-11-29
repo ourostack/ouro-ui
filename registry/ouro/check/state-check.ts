@@ -118,7 +118,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
           const current = await driver.targets();
           signal?.throwIfAborted();
           const next = replacement(target, state, before, current);
-          if (next && next.ref !== target.ref) {
+          if (next) {
             return await visit(next, state, parent, context, ancestors, new Map(current.map((candidate) => [candidate.ref, candidate])), origins, before, true);
           }
         }
