@@ -93,7 +93,7 @@ test("the install command adds a component the latest release has", () => {
   // The same answer as git itself gives at that tag, or, on the release commit for it, whose tag CI
   // there runs before, the commit's own registry.json, released at that version.
   const own = read("registry.json");
-  const expected = `v${JSON.parse(own).version}` === release ? own : execFileSync("git", ["show", `${release}:registry.json`], { encoding: "utf8" });
+  const expected = `v${JSON.parse(own).version}` === release ? own : execFileSync("git", ["show", `${release}:registry.json`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   assert.equal(registryAt(release), expected);
 });
 
@@ -139,6 +139,19 @@ test("a release commit's site build takes the install line from its own registry
   // Another tag still comes from git, and one that origin lacks fails.
   // One that origin lacks fails after its tries, naming what git said first and last.
   assert.throws(() => registryAt("v9.9.8", dir, 0), /git fetch of v9\.9\.8 failed 3 times, 0 ms apart, each within 16000 ms\. First: .*refs\/tags\/v9\.9\.8.*\. Last: .*refs\/tags\/v9\.9\.8/s);
+});
+
+test("a tagged registry larger than the default subprocess buffer is read whole", () => {
+  const dir = releaseCheckout("9.9.9");
+  const registry = JSON.parse(readFileSync(join(dir, "registry.json"), "utf8"));
+  registry.description = "x".repeat(1024 * 1024);
+  const text = JSON.stringify(registry);
+  writeFileSync(join(dir, "registry.json"), text);
+  const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+  git("add", "registry.json");
+  git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "--quiet", "-m", "Large registry");
+  git("tag", "v9.9.4");
+  assert.equal(registryAt("v9.9.4", dir, 0), text);
 });
 
 test("a tag another process fetched while this one's fetch lost the shallow lock is read, not fetched again", () => {

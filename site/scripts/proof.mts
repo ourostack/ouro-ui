@@ -150,7 +150,7 @@ export function pickInstall(release: string, registry: string): Install {
 export function registryAt(tag: string, root = repo, retryAfter = 2000, tries = 3, fetchTimeout = 16_000): string {
   const own = reader(root)("registry.json");
   if (tag === `v${(JSON.parse(own) as { version?: string }).version}`) return own;
-  const show = () => execFileSync("git", ["show", `${tag}:registry.json`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  const show = () => execFileSync("git", ["show", `${tag}:registry.json`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
   try {
     return show();
   } catch {
