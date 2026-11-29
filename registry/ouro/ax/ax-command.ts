@@ -136,7 +136,7 @@ interface PersonOnly {
  * only the person turns it on. `reason` is one sentence to the agent ("You can't turn Sending on; only the person
  * can."), `how` is where the person does it (`in Settings, under Sending`), and `on` reads its state. Help says which
  * commands need it, `help --json` lists it under `switches`, the refusal (`switch-off`) carries the reason and how, and
- * {@link switchStatus} gives a status command the same list with each switch's state.
+ * {@link switchStatus} gives a status command the same list with the switches' states.
  *
  * @claim "while it is off, the commands that name it in `needs` are refused" registry/ouro/ax/cli.test.mts verify:testExists(registry/ouro/ax/cli.test.mts::a command that needs a switch the person owns is refused while it is off, before plan() or run(), and runs when it is on)
  */
@@ -814,8 +814,8 @@ function personOnlyError(cli: Cli, word: string): AxError {
 
 /**
  * Refuses a call to a command that needs a switch the person owns while the switch is off (`switch-off`, the usage
- * exit): it says which switch, why only the person turns it on and where, and gives no command to run. It passes a
- * command that needs none. runCli, dispatch and the MCP server call it before plan() or run().
+ * exit): it says which switch, why only the person turns it on and where, and gives no command to run. runCli,
+ * dispatch and the MCP server call it before plan() or run().
  *
  * @claim "Refuses a call to a command that needs a switch the person owns while the switch is off" registry/ouro/ax/cli.test.mts verify:testExists(registry/ouro/ax/cli.test.mts::a command that needs a switch the person owns is refused while it is off, before plan() or run(), and runs when it is on)
  */
@@ -826,7 +826,7 @@ async function checkSwitch<C extends RunContext>(cli: Cli<C>, cmd: CommandDef<un
   throw new AxError({ code: "switch-off", exit: usage(cli), thing: cmd.name, problem: `${cmd.needs} is off, and only the person turns it on. ${s.reason.trim().replace(/[.\s]+$/, "")}. Ask the person, who does it ${s.how.trim().replace(/[.\s]+$/, "")}`, fix: null });
 }
 
-/** Every switch the person owns, with its state and the commands that need it: what a status command shows. */
+/** The switches the person owns, with their states and the commands that need them: what a status command shows. */
 async function switchStatus<C extends RunContext>(cli: Cli<C>, ctx: C): Promise<SwitchStatus[]> {
   return Promise.all(Object.entries(cli.switches).map(async ([name, s]) => ({ name, on: await s.on(ctx), how: s.how, commands: cli.commands.filter((c) => c.needs === name).map((c) => c.name) })));
 }

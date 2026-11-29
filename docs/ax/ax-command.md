@@ -70,7 +70,7 @@ function checkOwner<C extends RunContext>(cli: Cli<C>, cmd: CommandDef<unknown, 
 
 ### `checkSwitch`
 
-Refuses a call to a command that needs a switch the person owns while the switch is off (`switch-off`, the usage exit): it says which switch, why only the person turns it on and where, and gives no command to run. It passes a command that needs none. runCli, dispatch and the MCP server call it before plan() or run().
+Refuses a call to a command that needs a switch the person owns while the switch is off (`switch-off`, the usage exit): it says which switch, why only the person turns it on and where, and gives no command to run. runCli, dispatch and the MCP server call it before plan() or run().
 
 ```ts
 function checkSwitch<C extends RunContext>(cli: Cli<C>, cmd: CommandDef<unknown, C>, ctx: C) => Promise<void>
@@ -319,7 +319,7 @@ interface PersonOnly {
 
 ### `PersonSwitch`
 
-A switch the person owns, such as Sending: while it is off, the commands that name it in `needs` are refused, and only the person turns it on. `reason` is one sentence to the agent ("You can't turn Sending on; only the person can."), `how` is where the person does it (`in Settings, under Sending`), and `on` reads its state. Help says which commands need it, `help --json` lists it under `switches`, the refusal (`switch-off`) carries the reason and how, and `switchStatus` gives a status command the same list with each switch's state.
+A switch the person owns, such as Sending: while it is off, the commands that name it in `needs` are refused, and only the person turns it on. `reason` is one sentence to the agent ("You can't turn Sending on; only the person can."), `how` is where the person does it (`in Settings, under Sending`), and `on` reads its state. Help says which commands need it, `help --json` lists it under `switches`, the refusal (`switch-off`) carries the reason and how, and `switchStatus` gives a status command the same list with the switches' states.
 
 ```ts
 interface PersonSwitch {
@@ -351,7 +351,7 @@ interface SelfScope<C extends RunContext = RunContext> {
 
 ### `switchStatus`
 
-Every switch the person owns, with its state and the commands that need it: what a status command shows.
+The switches the person owns, with their states and the commands that need them: what a status command shows.
 
 ```ts
 function switchStatus<C extends RunContext>(cli: Cli<C>, ctx: C) => Promise<SwitchStatus[]>
