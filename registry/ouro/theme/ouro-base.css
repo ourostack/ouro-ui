@@ -418,7 +418,7 @@
 }
 @supports not (corner-shape: squircle) {
   [data-ouro-bite] {
-    /* fade-ok: a hard-edged circle cut out of a corner (stop at the same radius), not a fade of a picture or text. */
+    /* gradient-ok: a hard-edged bite cut out of a corner, not a drawn gradient. */
     mask-image: radial-gradient(circle at var(--ouro-bite-x) calc(100% - var(--ouro-bite-c)), transparent var(--ouro-bite-r), #000 0);
   }
 }
@@ -485,7 +485,7 @@
 }
 
 @utility ouro-att {
-  border-radius: max(0px, calc(var(--radius) * var(--ouro-radius-scale, 1) - var(--spacing) * 1.5 - var(--ouro-attachment-border, 0px)));
+  border-radius: max(0px, calc(var(--radius) * var(--ouro-radius-scale, 1) - var(--spacing) * 1.5 - var(--ouro-at-b, 0px)));
 }
 
 @utility press {
@@ -501,20 +501,12 @@
   overflow-clip-margin: calc(var(--spacing) * 0.5);
 }
 
-@utility ouro-shade {
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  corner-shape: inherit;
-  box-shadow: var(--shadow-sm);
-}
-
 @utility ouro-tbr {
-  --ouro-sq-r: min(max(0px, calc(var(--radius) * var(--ouro-radius-scale, 1) * 1.4 - var(--ouro-toolbar-inset, var(--spacing)))), var(--ouro-control-cap));
+  --ouro-sq-r: min(max(0px, calc(var(--radius) * var(--ouro-radius-scale, 1) * 1.4 - var(--ouro-tb-i, var(--spacing)))), var(--ouro-control-cap));
 }
 
 @utility ouro-act {
-  min-height: calc(max(var(--ouro-message-action-h, var(--spacing) * 9), var(--ouro-size-6)) + 2 * max(var(--spacing), 4px) + var(--ouro-message-action-border, 0px));
+  min-height: calc(var(--ouro-ma-h, var(--spacing) * 9) + var(--spacing) * 2 + var(--ouro-ma-b, 0px));
 }
 
 /* The fade a row that scrolls sideways draws over its cut-off end, in a left-to-right page (FamilyBar's row). An
