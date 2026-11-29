@@ -340,6 +340,7 @@ describe("Item", () => {
     await expect.poll(() => title.getBoundingClientRect().left > media.getBoundingClientRect().right).toBe(true);
     expect(Math.round(save.getBoundingClientRect().left)).toBe(Math.round(title.getBoundingClientRect().left));
     expect(save.getBoundingClientRect().top).toBeGreaterThanOrEqual(title.getBoundingClientRect().bottom);
+    expect(getComputedStyle(item).gridTemplateColumns.split(" ")).toHaveLength(2);
   });
 
   it.each(["li", "article"] as const)("renders as %s", async (as) => {
