@@ -387,7 +387,7 @@ function Crossfade({ shown, panes }: { shown: string; panes: ReadonlyArray<{ id:
             inert={!on}
             aria-hidden={on ? undefined : true}
             style={on ? undefined : { maxHeight: height }}
-            className={cn("absolute inset-x-0 top-0 transition-[opacity,visibility] duration-(--ouro-duration-base) ease-(--ouro-ease-out)", on ? "opacity-100" : "pointer-events-none invisible overflow-hidden opacity-0")}
+            className={cn("absolute inset-x-0 top-0 transition-[opacity,visibility] duration-(--ouro-duration-base) ease-(--ouro-ease-out)", on ? "opacity-100" : "pointer-events-none invisible overflow-hidden opacity-0 [content-visibility:hidden]")}
           >
             {on || warm ? pane.content : null}
           </div>
@@ -401,7 +401,7 @@ function Crossfade({ shown, panes }: { shown: string; panes: ReadonlyArray<{ id:
 function PhoneSection({ page, current, children }: { page: NavPage; current: string; children: ReactNode }): JSX.Element {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="grid gap-1" data-site-menu-group="">
+    <section aria-labelledby={id} className="grid gap-1 not-first:[contain-intrinsic-size:auto_600px] not-first:[content-visibility:auto]" data-site-menu-group="">
       <h2 id={id} className="m-0">
         <NavLink page={page} current={current} size="lg" hint={false} />
       </h2>

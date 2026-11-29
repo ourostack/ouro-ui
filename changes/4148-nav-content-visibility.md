@@ -1,0 +1,1 @@
+- The site's phone menu skips laying out its hidden pane and its off-screen Proof and Docs sections until they show, so opening it costs less.
