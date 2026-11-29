@@ -99,7 +99,6 @@ export function QueueDock(props: QueueDockProps): JSX.Element | null {
     onCancel,
     onSteer,
   } = props;
-  const words = { ...defaultQueueDockLabels, ...labels };
   useAppearanceClassNameCheck(
     "QueueDock",
     className,
@@ -127,8 +126,11 @@ export function QueueDock(props: QueueDockProps): JSX.Element | null {
   const itemRef = useFocusHandoff<HTMLLIElement>();
   const count = items.length;
   const heard = useRef(count);
-  const heading = words.heading;
-  const empty = words.empty;
+  const heading = labels?.heading ?? defaultQueueDockLabels.heading;
+  const empty = labels?.empty ?? defaultQueueDockLabels.empty;
+  const editLabel = labels?.edit ?? defaultQueueDockLabels.edit;
+  const sendNowLabel = labels?.sendNow ?? defaultQueueDockLabels.sendNow;
+  const removeLabel = labels?.remove ?? defaultQueueDockLabels.remove;
   useEffect(() => {
     if (heard.current === count) return;
     heard.current = count;
@@ -138,7 +140,7 @@ export function QueueDock(props: QueueDockProps): JSX.Element | null {
   return (
     <section ref={dockRef} data-ouro="queue-dock" data-slot="queue-dock" aria-labelledby={headingId} className={cn(dockClass, className)}>
       <p id={headingId} data-slot="queue-dock-heading" className="m-0 text-sm font-medium text-muted-foreground sm:pointer-fine:text-xs">
-        {words.heading(count)}
+        {heading(count)}
       </p>
       <ol data-slot="queue-dock-list" className={listClass}>
         {items.map((item) => {
@@ -151,18 +153,18 @@ export function QueueDock(props: QueueDockProps): JSX.Element | null {
               <div data-slot="queue-dock-actions" className="flex flex-wrap items-center gap-1">
                 {onEdit !== undefined ? (
                   <Button data-ouro-control="queue-dock" data-ouro-part="edit" data-ax-action="edit" variant="plain" size="sm" onClick={() => onEdit(item.id)}>
-                    {words.edit}
+                    {editLabel}
                     <span data-slot="queue-dock-button-text" className="sr-only">{` “${start}”`}</span>
                   </Button>
                 ) : null}
                 {onSendNow !== undefined ? (
                   <Button data-ouro-control="queue-dock" data-ouro-part="send-now" data-ax-action="send-now" variant="plain" size="sm" onClick={() => onSendNow(item.id)}>
-                    {words.sendNow}
+                    {sendNowLabel}
                     <span data-slot="queue-dock-button-text" className="sr-only">{` “${start}”`}</span>
                   </Button>
                 ) : null}
                 <Button data-ouro-control="queue-dock" data-ouro-part="remove" data-ax-action="remove" variant="plain" size="sm" onClick={() => onRemove(item.id)}>
-                  {words.remove}
+                  {removeLabel}
                   <span data-slot="queue-dock-button-text" className="sr-only">{` “${start}”`}</span>
                 </Button>
               </div>

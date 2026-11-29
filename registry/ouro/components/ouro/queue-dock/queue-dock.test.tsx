@@ -119,11 +119,13 @@ describe("QueueDock", () => {
 
   it("puts its buttons beside each message in a wide dock and under it in a narrow one", async () => {
     const wide = await render(<QueueDock items={queued} onEdit={() => {}} onSendNow={() => {}} onRemove={() => {}} />, 560);
-    const [text, actions] = [wide.parts("text")[0]!, wide.parts("actions")[0]!].map((element) => element.getBoundingClientRect());
+    const text = wide.parts("text")[0]!.getBoundingClientRect();
+    const actions = wide.parts("actions")[0]!.getBoundingClientRect();
     expect(actions.left).toBeGreaterThanOrEqual(text.right);
     expect(actions.top).toBeLessThan(text.bottom);
     const narrow = await render(<QueueDock items={queued} onEdit={() => {}} onSendNow={() => {}} onRemove={() => {}} />, 320);
-    const [narrowText, narrowActions] = [narrow.parts("text")[0]!, narrow.parts("actions")[0]!].map((element) => element.getBoundingClientRect());
+    const narrowText = narrow.parts("text")[0]!.getBoundingClientRect();
+    const narrowActions = narrow.parts("actions")[0]!.getBoundingClientRect();
     expect(narrowActions.top).toBeGreaterThanOrEqual(narrowText.bottom);
   });
 
