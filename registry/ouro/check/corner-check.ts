@@ -360,9 +360,14 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
   for (const inner of surfaces) {
     if (optedOut(inner.el!)) continue;
     const i = inner.rect;
+    const roundAction = inner.el!.matches('button, [role="button"]') && Math.abs(i.width - i.height) < 1 &&
+      inner.corners.every((corner) => corner.round && !corner.squircle &&
+        Math.abs(corner.x - i.width / 2) < 1 && Math.abs(corner.y - i.height / 2) < 1);
     const outers = [...surfaces, ...(windowSurface ? [windowSurface] : [])]
       .filter((outer) => {
         if (outer === inner || (outer.el && optedOut(outer.el))) return false;
+        // A round sibling action over a picture is not the picture's inset surface.
+        if (roundAction && outer.el && !outer.el.contains(inner.el!)) return false;
         const o = outer.rect;
         return i.left >= o.left - 1 && i.top >= o.top - 1 && i.right <= o.right + 1 && i.bottom <= o.bottom + 1 &&
           (outer.el === null || o.width > i.width + 0.5 || o.height > i.height + 0.5 || (outer.el.contains(inner.el!) && !inner.el!.contains(outer.el)));
