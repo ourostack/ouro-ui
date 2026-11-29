@@ -298,7 +298,14 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     if (previous !== undefined) return previous;
     const hit = (x: number, y: number) => document.elementsFromPoint(x, y).some((el) => el === surface || surface.contains(el));
     const box = surface.getBoundingClientRect();
-    const reachable = [0.25, 0.5, 0.75].some((x) => [0.25, 0.5, 0.75].some((y) => hit(box.left + box.width * x, box.top + box.height * y)));
+    const clip = clipOf(surface);
+    const shown = {
+      left: Math.max(box.left, clip.left, 0), right: Math.min(box.right, clip.right, innerWidth),
+      top: Math.max(box.top, clip.top, 0), bottom: Math.min(box.bottom, clip.bottom, innerHeight),
+    };
+    const reachable = shown.left < shown.right && shown.top < shown.bottom &&
+      [0.25, 0.5, 0.75].some((x) => [0.25, 0.5, 0.75].some((y) =>
+        hit(shown.left + (shown.right - shown.left) * x, shown.top + (shown.bottom - shown.top) * y)));
     if (!reachable) { checked.set(surface, false); return false; }
     const shapes = [...mark.el.querySelectorAll("path, rect, circle, ellipse, line, polyline, polygon, text, image, use, foreignObject")]
       .filter((shape) => !shape.closest("defs, clipPath, mask, marker, symbol, pattern") && visible(shape));

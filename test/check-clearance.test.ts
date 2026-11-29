@@ -1317,6 +1317,24 @@ i</span>
     ]));
   });
 
+  it("recognizes an avatar's clipped presence notch at the edge of a scroller", () => {
+    const page = render(`
+      <div style="position:relative;width:60px;height:7px;overflow:hidden">
+        <div data-ouro="avatar" style="position:absolute;top:-53px;width:60px;height:60px">
+          <span id="edge-avatar-surface" data-ouro-avatar-surface data-ouro-bite style="position:absolute;inset:0;clip-path:path(evenodd, 'M0 0H60V60H0Z M38 38H60V60H38Z');background:gray"></span>
+          <span data-ouro-avatar-presence style="position:absolute;right:0;bottom:0">
+            <svg id="edge-avatar-presence" width="20" height="20"><rect width="20" height="20"></rect></svg>
+          </span>
+        </div>
+      </div>`);
+    const pair = (issue: { element: string }) => /edge-avatar-surface.*edge-avatar-presence|edge-avatar-presence.*edge-avatar-surface/.test(issue.element);
+    expect(clearance().filter(pair)).toEqual([]);
+    page.querySelector<HTMLElement>("#edge-avatar-surface")!.style.clipPath = "inset(0)";
+    expect(clearance().filter(pair)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ detail: expect.stringMatching(/overlaps/) }),
+    ]));
+  });
+
   it.each([
     ["shadow", "box-shadow:0 0 0 4px blue", ""],
     ["pseudo-element", "", '<style>.pseudo-ring:focus-visible::after{content:"";position:absolute;inset:-4px;border:2px solid blue;pointer-events:none}</style>'],
