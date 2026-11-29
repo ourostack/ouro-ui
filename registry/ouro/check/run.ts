@@ -1030,6 +1030,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     let found = 0;
     const profiling = process.env.OURO_CHECK_PROFILE === "site";
     let visits = 0;
+    if (profiling) await page.evaluate(() => { (window as unknown as { __ouroCheckTrace?: unknown[] }).__ouroCheckTrace = []; });
     const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     const restore = async (keepScroll = false) => {
       if (await page.evaluate(restoreState, keepScroll)) await frame();
@@ -1117,7 +1118,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const decisions = decisionsFor(config, target.page, width);
         if (decisions.length) current.push(...await page.evaluate(findDecisionIssues, decisions));
         if (changes.added || changes.attributes || changes.stylesheets) current.push(...await page.evaluate(findOffThemeIssues, { maxIssues: 100000 }));
-        if (profiling && (visits % 20 === 1 || performance.now() - started > 3000)) process.stderr.write(`SITE_INSPECT ${JSON.stringify({ visits, state, context, ms: Math.round(performance.now() - started), changes, count: current.length })}\n`);
+        if (profiling && (visits % 20 === 1 || (state === "hover" && context.length === 0 && visits < 140) || performance.now() - started > 3000)) {
+          const trace = await page.evaluate(() => (window as unknown as { __ouroCheckTrace?: unknown[] }).__ouroCheckTrace);
+          process.stderr.write(`SITE_INSPECT ${JSON.stringify({ visits, state, element: control.element, context, relative, ms: Math.round(performance.now() - started), changes, count: current.length, trace })}\n`);
+        }
         if (!current.length) return changes;
         try {
           const candidates = current.filter((issue) => !atRest.has(signature(issue)));

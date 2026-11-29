@@ -766,6 +766,8 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
   const before = saved.__ouroCheckLooks;
   const changed: StateChanges = { layout: !before || (!affected && before.size !== looks.size), paint: false, ring: false, reach: false, added: false, revealed: Boolean(before && !affected && before.size > looks.size), attributes: watched?.has("$dynamic") ?? false, stylesheets: saved.__ouroCheckSheets !== stylesheetLook };
   const focusBaseline = saved.__ouroCheckFocusRings?.control.contains(document.activeElement) ? saved.__ouroCheckFocusRings.looks : undefined;
+  const trace = (window as unknown as { __ouroCheckTrace?: unknown[] }).__ouroCheckTrace;
+  if (trace) trace.length = 0;
   let targetsUnchanged = Boolean(affected && before && saved.__ouroCheckTargetKind);
   let focusOutlineOnly = true;
   let stackOnly = Boolean(focusBaseline && document.activeElement);
@@ -774,6 +776,18 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     if (!was || now.target !== was.target || (affected && el.textContent?.trim())) targetsUnchanged = false;
     if (!was) changed.added = true;
     const layout = typeof request !== "boolean" && request.relative ? "scrollLayout" : "layout";
+    if (trace && trace.length < 8 && (!was || now[layout] !== was[layout] || now.visible !== was.visible)) {
+      const old = was?.[layout] ?? "";
+      const next = now[layout];
+      let index = 0;
+      while (index < old.length && index < next.length && old[index] === next[index]) index++;
+      trace.push({
+        element: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}.${[...el.classList].slice(0, 3).join(".")}`,
+        visible: [was?.visible, now.visible],
+        old: old.slice(Math.max(0, index - 30), index + 90),
+        next: next.slice(Math.max(0, index - 30), index + 90),
+      });
+    }
     if (!was || now[layout] !== was[layout] || now.visible !== was.visible) changed.layout = true;
     if (!was || now.paint !== was.paint) {
       changed.paint = true;
