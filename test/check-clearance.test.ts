@@ -55,6 +55,36 @@ async function changesOnHover(ref: string, fast = false) {
 }
 
 describe("Ouro check clearance", () => {
+  it("remeasures a moving clip at each page scroll position", () => {
+    const step = Math.max(200, Math.floor(innerHeight * 0.8));
+    render(`
+      <div id="fixed-label" style="position:fixed;top:0;left:8px;font:20px/24px monospace">First</div>
+      <div style="position:absolute;top:${step + 4}px;left:8px;width:180px;height:24px;overflow:hidden">
+        <span id="moving-label" style="font:20px/24px monospace">Second</span>
+      </div>
+      <div style="height:${step * 3}px"></div>`);
+    expect(findOverlaps({ clearance: true, maxSteps: 4 })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/fixed-label.*moving-label|moving-label.*fixed-label/) }),
+    ]));
+    expect(window.scrollY).toBe(0);
+  });
+
+  it("bounds geometry reads when many painted elements share a clip", () => {
+    const page = render(`
+      <div id="shared-clip" style="position:relative;width:400px;height:400px;overflow:hidden">
+        ${Array.from({ length: 40 }, (_, index) =>
+          `<span style="position:absolute;left:${(index % 5) * 70}px;top:${Math.floor(index / 5) * 40}px">Text</span>`).join("")}
+      </div>`);
+    const clip = page.querySelector<HTMLElement>("#shared-clip")!;
+    const reads = vi.spyOn(clip, "getBoundingClientRect");
+    try {
+      clearance();
+      expect(reads.mock.calls.length).toBeLessThan(12);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
   it.each(["fixed", "sticky"])("does not judge a page surface against a %s header it scrolls beneath", async (position) => {
     const page = render(`
       <div id="page-header" style="position:${position};top:0;width:180px;height:30px;background:black;z-index:2"></div>
