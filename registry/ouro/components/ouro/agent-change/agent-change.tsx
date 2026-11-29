@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref, type RefObject } from "react";
 import { AgentChangeScope, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
-import { completeScrollTarget, restoreScrollPadding, scrollNext, scrollTarget, type ScrollQueue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
+import { completeScrollTarget, releaseScroll, restoreScrollPadding, scrollNext, type ScrollQueue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
@@ -165,16 +165,16 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
   const paddingLease = useRef<symbol | null>(null);
   const registerTarget = useCallback((target: HTMLElement, current: symbol, reduce: boolean, start: (hidden: boolean) => void) => {
     if (queue.current?.token !== current) {
-      if (queue.current !== null) restoreScrollPadding(queue.current);
-      queue.current = { token: current, receipt: receiptRef.current!, pending: new Map(), scrolled: new Set(), completed: new Set(), padding: new Map(), current: null, reduced: reduce, finish: () => setFinishedToken(current) };
+      if (queue.current !== null) {
+        releaseScroll(queue.current);
+        restoreScrollPadding(queue.current);
+      }
+      queue.current = { token: current, receipt: receiptRef.current!, pending: new Map(), completed: new Set(), padding: new Map(), current: null, reduced: reduce, finish: () => setFinishedToken(current) };
     }
     const state = queue.current;
     state.reduced = reduce;
     if (state.completed.has(target)) return () => {};
     setFinishedToken(null);
-    if (reduce && state.scrolled.has(target) && state.current === null) {
-      scrollTarget(state, target);
-    }
     state.pending.set(target, start);
     if (state.current === null) scrollNext(state);
     return () => {
@@ -182,7 +182,9 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
       if (state.current !== target) return;
       state.current = null;
       queueMicrotask(() => {
-        if (queue.current === state && state.current === null) scrollNext(state);
+        if (state.current !== null) return;
+        releaseScroll(state, target);
+        if (queue.current === state) scrollNext(state);
       });
     };
   },
@@ -203,7 +205,10 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
       const state = queue.current;
       queueMicrotask(() => {
         if (paddingLease.current !== lease) return;
-        if (state?.token === token) restoreScrollPadding(state);
+        if (state?.token === token) {
+          releaseScroll(state);
+          restoreScrollPadding(state);
+        }
         paddingLease.current = null;
       });
     };

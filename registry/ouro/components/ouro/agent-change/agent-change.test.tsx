@@ -545,7 +545,6 @@ describe("AgentChange", () => {
       token: Symbol("receipt"),
       receipt: document.createElement("div"),
       pending: new Map(),
-      scrolled: new Set(),
       completed: new Set(),
       padding: new Map(),
       current: target,
@@ -573,7 +572,6 @@ describe("AgentChange", () => {
       token: Symbol("receipt"),
       receipt: receiptLine,
       pending: new Map(),
-      scrolled: new Set(),
       completed: new Set(),
       padding: new Map(),
       current: target,
@@ -598,7 +596,6 @@ describe("AgentChange", () => {
       token: Symbol("receipt"),
       receipt: line,
       pending: new Map(),
-      scrolled: new Set(),
       completed: new Set(),
       padding: new Map(),
       current: target,
@@ -623,7 +620,6 @@ describe("AgentChange", () => {
       token,
       receipt: document.createElement("div"),
       pending: new Map([[first, vi.fn()], [second, startSecond]]),
-      scrolled: new Set([first, second]),
       completed: new Set(),
       padding: new Map(),
       current: first,
@@ -906,6 +902,42 @@ describe("AgentChange", () => {
       </div>,
     );
     await expect.poll(() => view.host.querySelector('[data-testid="first"]')!.textContent).toBe("true");
+    await expect.poll(() => view.host.querySelector('[data-testid="second"]')!.textContent).toBe("true");
+  });
+
+  it("starts receipts in independent scrollports without waiting for each other", async () => {
+    const unit = (name: string) => (
+      <div style={{ height: 120, overflowY: "auto" }}>
+        <AgentChange change={{ ...receipt, id: name, targets: [name] }} onDismiss={() => {}}>
+          <div style={{ height: 300 }} />
+          <AgentChangeTarget name={name} before={false} after={true}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>
+        </AgentChange>
+      </div>
+    );
+    await render(<div style={{ display: "flex", height: 120 }}>{unit("one")}{unit("two")}</div>);
+    expect(vi.mocked(Element.prototype.scrollIntoView)).toHaveBeenCalledTimes(2);
+    expect(observers[0]!.target).toBeDefined();
+    expect(observers[1]!.target).toBeDefined();
+  });
+
+  it("unblocks a waiting receipt when the earlier one is dismissed", async () => {
+    const pane = (first: boolean) => (
+      <div style={{ height: 120, overflowY: "auto" }}>
+        <AgentChange change={first ? { ...receipt, id: "first", targets: ["first"] } : null} onDismiss={() => {}}>
+          <div style={{ height: 300 }} />
+          <AgentChangeTarget name="first" before={false} after={true}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>
+        </AgentChange>
+        <AgentChange change={{ ...receipt, id: "second", targets: ["second"] }} onDismiss={() => {}}>
+          <div style={{ height: 300 }} />
+          <AgentChangeTarget name="second" before={false} after={true}>{(value) => <span data-testid="second">{String(value)}</span>}</AgentChangeTarget>
+        </AgentChange>
+      </div>
+    );
+    const view = await render(pane(true));
+    expect(observers[1]!.target).toBeUndefined();
+    await view.rerender(pane(false));
+    await expect.poll(() => observers[1]!.target).toBeDefined();
+    await act(() => observers[1]!.reveal());
     await expect.poll(() => view.host.querySelector('[data-testid="second"]')!.textContent).toBe("true");
   });
 
