@@ -94,6 +94,37 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("ignores transparent text but still checks a visible text shadow", () => {
+    render(`
+      <div style="position:relative;width:200px;height:80px">
+        <span id="transparent-emoji" style="position:absolute;left:0;top:0;color:transparent;font:20px sans-serif">🚀</span>
+        <div id="emoji-picture" style="position:absolute;left:0;top:0;width:24px;height:24px;background:gray"></div>
+        <span id="shadowed-ink" style="position:absolute;left:0;top:40px;color:transparent;text-shadow:0 0 black;font:20px sans-serif">Text</span>
+        <div id="shadow-neighbor" style="position:absolute;left:0;top:40px;width:40px;height:24px;background:gray"></div>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter(({ element }) => /transparent-emoji/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/shadowed-ink.*shadow-neighbor/), detail: expect.stringMatching(/overlaps/) }),
+    ]));
+  });
+
+  it("keeps an icon on a backed picture chip while finding an unbacked image", () => {
+    render(`
+      <div style="position:relative;width:120px;height:80px">
+        <img id="chip-picture" alt="" style="width:120px;height:80px">
+        <div style="position:absolute;left:8px;top:8px;padding:4px;background:white">
+          <svg id="chip-icon" width="16" height="16"><rect width="16" height="16"></rect></svg>
+        </div>
+        <svg id="unbacked-icon" style="position:absolute;left:50px;top:8px" width="16" height="16"><rect width="16" height="16"></rect></svg>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter(({ element }) => /chip-picture/.test(element) && /chip-icon/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/chip-picture.*unbacked-icon/), detail: expect.stringMatching(/overlaps/) }),
+    ]));
+  });
+
   it("keeps a floating scroll control separate from the content under it, including its focus ring", () => {
     const page = render(`
       <div style="position:relative;width:180px;height:80px">
