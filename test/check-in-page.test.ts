@@ -213,6 +213,13 @@ describe("findSizeIssues: clipped-text, cut by an ancestor's box", () => {
   const title = (margin: string) => `<h3 style="margin:${margin};height:26px;font:600 20px/26px system-ui">Card title</h3>`;
   const clipped = async () => (await findSizeIssues()).filter((issue) => issue.rule === "clipped-text");
 
+  it("ignores boxless overflow ancestors but still finds clipping by a real outer box", async () => {
+    render(card(`<div style="display:contents;overflow:hidden">${title("16px 0 0")}</div>`));
+    expect(await clipped()).toEqual([]);
+    host.querySelector("h3")!.style.marginTop = "-18px";
+    expect(await clipped()).toMatchObject([{ rule: "clipped-text", element: 'h3 "Card title"', detail: expect.stringMatching(/^shown \d+px\/26px$/) }]);
+  });
+
   it("finds a title pushed partly out of the card that hides its overflow, named with how much shows", async () => {
     render(card(`${title("-18px 0 0")}<p>Body</p>`));
     expect(await clipped()).toMatchObject([{ rule: "clipped-text", element: 'h3 "Card title"', detail: expect.stringMatching(/^shown \d+px\/26px$/) }]);
@@ -972,6 +979,22 @@ describe("findOverlaps", () => {
 
 describe("findImageFades", () => {
   const box = "width:200px;height:100px;display:block";
+  it.each([
+    ["opacity:0", false],
+    ["visibility:hidden", false],
+    ["opacity:0", true],
+    ["visibility:hidden", true],
+  ] as const)("ignores an unpainted gradient overlay (%s, ancestor: %s)", async (hidden, ancestor) => {
+    const url = await picture(200, 100);
+    const overlay = `<div id="overlay" style="position:absolute;inset:0;background:linear-gradient(transparent,#fff);${ancestor ? "" : hidden}"></div>`;
+    render(`<div style="position:relative;${box}"><img id="picture" src="${url}" alt="" style="${box}">${ancestor ? `<div id="overlay-host" style="position:absolute;inset:0;${hidden}">${overlay}</div>` : overlay}</div>`);
+    expect(findImageFades()).toEqual([]);
+    const invisible = host.querySelector<HTMLElement>(ancestor ? "#overlay-host" : "#overlay")!;
+    invisible.style.opacity = "0.01";
+    invisible.style.visibility = "visible";
+    expect(findImageFades()).toMatchObject([{ rule: "image-fade", element: "img#picture" }]);
+  });
+
   it("reads a linear mask's ramp along its line and finds only a picture in the part it fades, and any picture under a mask it can't read so", async () => {
     const url = await picture(200, 40);
     // A 200px square masked box, with one picture placed in it.
