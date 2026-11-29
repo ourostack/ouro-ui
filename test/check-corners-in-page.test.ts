@@ -495,7 +495,7 @@ it("distinguishes inherited from declared nested corner tokens without changing 
     @property --sq-br { syntax:"<length-percentage>"; inherits:true; initial-value:0px; }
     @property --sq-bl { syntax:"<length-percentage>"; inherits:true; initial-value:0px; }
     .outer { position:relative; width:200px; height:160px; background:#ddd;
-      border-radius:17.376px; clip-path:inset(0); --sq-tl:32px; --sq-tr:32px; --sq-br:32px; --sq-bl:32px; }
+      border-radius:19.2px; clip-path:inset(0); --sq-tl:32px; --sq-tr:32px; --sq-br:32px; --sq-bl:32px; }
     .wrapper { position:absolute; left:8px; top:8px; width:100px; height:100px;
       --sq-tl:24px; --sq-tr:24px; --sq-br:24px; --sq-bl:24px; }
     .inner { position:absolute; inset:0; background:#579; clip-path:inset(0); }
@@ -1039,7 +1039,7 @@ it("checks a larger painted corner even when its outer frame clips", () => {
 });
 
 it("compares the visible curves through an unpainted clipping layer", () => {
-  const root = render(`<div id="outer" style="position:relative;width:200px;height:160px;box-shadow:0 2px 6px #0002;border-radius:17.376px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px">
+  const root = render(`<div id="outer" style="position:relative;width:200px;height:160px;box-shadow:0 2px 6px #0002;border-radius:19.2px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px">
     <div id="clip" style="position:absolute;left:8px;top:8px;width:100px;height:100px;overflow:hidden"><div id="tile" style="position:absolute;inset:0;background:#789"></div></div>
   </div>`);
   const clip = root.querySelector<HTMLElement>("#clip")!;
@@ -1308,7 +1308,7 @@ it("validates and resolves native window geometry at the current viewport size",
 });
 
 it("reads the visible corner of an independently painted inverse cutout", () => {
-  const root = render(`<div style="position:relative;width:160px;height:120px;background:#eef4fa;border-radius:17.376px 0 0 0;--sq-tl:32px;clip-path:inset(0 round 17.376px 0 0 0)">
+  const root = render(`<div style="position:relative;width:160px;height:120px;background:#eef4fa;border-radius:19.2px 0 0 0;--sq-tl:32px;clip-path:inset(0 round 17.376px 0 0 0)">
     <div style="position:absolute;inset:4px;background:#789">
       <div class="cutout" style="position:absolute;inset:0;background:#eef4fa;pointer-events:none;--sq-tl:28px"></div>
     </div>
@@ -1323,7 +1323,7 @@ it("reads the visible corner of an independently painted inverse cutout", () => 
 });
 
 it("does not discard a mismatched cutout behind a smaller transparent clip", () => {
-  render(`<div style="position:relative;width:160px;height:120px;background:#eef4fa;border-radius:17.376px 0 0 0;--sq-tl:32px;clip-path:inset(0)">
+  render(`<div style="position:relative;width:160px;height:120px;background:#eef4fa;border-radius:19.2px 0 0 0;--sq-tl:32px;clip-path:inset(0)">
     <div style="position:absolute;inset:4px;overflow:hidden;border-radius:2.172px 0 0 0;--sq-tl:4px;clip-path:inset(0)">
       <div style="position:absolute;inset:0;background:#789">
         <div class="cutout" style='position:absolute;inset:0;background:#eef4fa;--sq-tl:28px;clip-path:path(evenodd, "M 0 0 H 152 V 112 H 0 Z M 0 28 A 28 28 0 0 1 28 0 H 152 V 112 H 0 Z")'></div>
@@ -1726,7 +1726,7 @@ it.each([
 ] as const)("checks a round badge against %s", async (_description, scenario) => {
   const shape = "M 0 32 C 0 19.616 -.2944 10.4768 5.0912 5.0912 C 10.4768 -.2944 19.616 0 32 0 H 48 C 60.384 0 69.5232 -.2944 74.9088 5.0912 C 80.2944 10.4768 80 19.616 80 32 V 48 C 80 60.384 80.2944 69.5232 74.9088 74.9088 C 69.5232 80.2944 60.384 80 48 80 H 32 C 19.616 80 10.4768 80.2944 5.0912 74.9088 C -.2944 69.5232 0 60.384 0 48 Z";
   const notch = "M 88 75 A 13 13 0 1 1 62 75 A 13 13 0 1 1 88 75 Z";
-  const radius = "border-radius:17.376px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px";
+  const radius = "border-radius:19.2px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px";
   const root = render(`<div class="frame" style="position:relative;width:80px;height:80px;${radius}">
     <div class="surface" style='position:absolute;inset:0;background:#dce5ef;${radius};clip-path:path(evenodd, "${shape} ${notch}")'></div>
     <div class="badge" style="position:absolute;right:-5px;bottom:-5px;width:20px;height:20px;border-radius:50%;corner-shape:round;background:#149b55"></div>
