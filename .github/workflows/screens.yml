@@ -34,6 +34,10 @@ on:
         description: Check the change with VoiceOver and NVDA on hosted runners
         type: boolean
         default: false
+      screen_reader_diagnostic:
+        description: Compare independent live-region timing on hosted screen readers
+        type: boolean
+        default: false
       static_only:
         description: Run documentation, registry, type, lint and claim checks
         type: boolean
@@ -449,7 +453,12 @@ jobs:
       - env:
           GUIDEPUP: ${{ steps.guidepup.outputs.bin }}
         run: pnpm exec "$GUIDEPUP" install
-      - run: pnpm test:sr registry/ouro/e2e/screen-reader/agent-change-proof.sr.spec.ts registry/ouro/e2e/screen-reader/toast.sr.spec.ts --project "$PROJECT" 2>&1 | tee "$RUNNER_TEMP/agent-change-sr.log"
+      - run: |
+          if [ "${{ inputs.screen_reader_diagnostic }}" = "true" ]; then
+            pnpm test:sr registry/ouro/e2e/screen-reader/agent-change-live-diagnostic.sr.spec.ts --project "$PROJECT" 2>&1 | tee "$RUNNER_TEMP/agent-change-sr.log"
+          else
+            pnpm test:sr registry/ouro/e2e/screen-reader/agent-change-proof.sr.spec.ts registry/ouro/e2e/screen-reader/toast.sr.spec.ts --project "$PROJECT" 2>&1 | tee "$RUNNER_TEMP/agent-change-sr.log"
+          fi
       - name: Record screen-reader verdict
         if: ${{ always() }}
         env:
