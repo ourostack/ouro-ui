@@ -82,12 +82,12 @@ export function Journey() {
                 <div className="grid md:gap-4">
                   <div className="grid min-h-20 content-center border-b border-border/60 md:min-h-0 md:pb-3" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Suggestions" description="Suggest next steps." defaultChecked /></div>
                   <div className="grid min-h-20 content-center border-b border-border/60 md:min-h-0 md:pb-3" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Saved context" description="Remember useful details." defaultChecked /></div>
-                  <div className="grid min-h-20 content-center border-b border-border/60 md:min-h-0 md:pb-3" style={{ scrollSnapAlign: "start" }}>
+                  <div className="grid min-h-20 content-center border-b border-border/60 md:min-h-0 md:pb-3" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Search" description="Include conversations in search." defaultChecked /></div>
+                  <div className="grid min-h-20 content-center md:min-h-0" style={{ scrollSnapAlign: "start" }}>
                     <AgentChangeTarget name="task-alerts" before={false} after={enabled}>
                       {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify me after tasks." checked={value} onCheckedChange={setEnabled} />}
                     </AgentChangeTarget>
                   </div>
-                  <div className="grid min-h-20 content-center md:min-h-0" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Search" description="Include conversations in search." defaultChecked /></div>
                 </div>
               </div>
             </AgentChange>
