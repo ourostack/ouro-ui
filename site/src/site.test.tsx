@@ -76,16 +76,17 @@ const INIT = "npx shadcn@latest init --base base --preset nova --yes --no-monore
 // The upgrade note is UPGRADING.md, rendered on the Updating page; every command shows.
 const upgradeCommands = parse(upgrading).flatMap((block) => (block.kind === "code" ? [block.text] : []));
 
-it.each(["light", "dark"] as const)("keeps the nested corners upgrade entry readable on a phone in %s", async (scheme) => {
+it.each(["light", "dark"] as const)("keeps the v0.7.0 upgrade entry readable on a phone in %s", async (scheme) => {
   await page.viewport(390, 844);
   setScheme(scheme);
   const host = await renderPage("/docs/updating/");
   await settle();
-  const entry = [...host.querySelectorAll('li > [data-ouro="text"]')].find((item) => item.textContent?.includes("rounded-ouro-inner"));
-  expect(entry).toBeDefined();
+  const entry = host.querySelector('ul.list-disc:nth-child(9) > li:nth-child(4) > [data-ouro="text"]');
+  expect(entry?.textContent).toContain("After v0.7.0");
   const violations = await scan();
-  expect(violations, describeViolations(violations)).toEqual([]);
-  expect(await measureTextContrast(entry!, 4.5)).toEqual({ pass: true });
+  const direct = await measureTextContrast(entry!, 4.5);
+  expect(violations, `${describeViolations(violations)}\nDirect measurement: ${JSON.stringify(direct)}`).toEqual([]);
+  expect(direct).toEqual({ pass: true });
 }, pageScanTimeout);
 
 describe("home page", () => {
