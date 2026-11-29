@@ -295,13 +295,45 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   };
   const clippedAvatars = new WeakMap<SVGSVGElement, WeakMap<Element, boolean>>();
   const clipContains = (surface: Element): ((x: number, y: number) => boolean) | null => {
+    const surfaceStyle = getComputedStyle(surface);
+    const size = (dimension: "width" | "height") => {
+      const sides = dimension === "width" ? ["Left", "Right"] as const : ["Top", "Bottom"] as const;
+      const extra = surfaceStyle.boxSizing === "border-box" ? 0 : sides.reduce(
+        (sum, side) => sum + parseFloat(surfaceStyle[`padding${side}`]) + parseFloat(surfaceStyle[`border${side}Width`]), 0,
+      );
+      return parseFloat(surfaceStyle[dimension]) + extra;
+    };
+    const width = size("width"), height = size("height");
+    if (!(width > 0 && height > 0)) return null;
+    let matrix = new DOMMatrix();
     for (let node: Element | null = surface; node; node = node.parentElement) {
       const style = getComputedStyle(node);
-      if (style.transform !== "none" || style.translate !== "none" || style.rotate !== "none" ||
-        style.scale !== "none" || style.perspective !== "none" || (style.zoom && style.zoom !== "normal" && Number(style.zoom) !== 1)) return null;
+      if (style.perspective !== "none" || (style.zoom && style.zoom !== "normal" && Number(style.zoom) !== 1)) return null;
+      const part = new DOMMatrix();
+      if (style.rotate !== "none") {
+        const angle = /^(-?(?:\d+(?:\.\d+)?|\.\d+))deg$/.exec(style.rotate);
+        if (!angle) return null;
+        part.rotateSelf(Number(angle[1]));
+      }
+      if (style.scale !== "none") {
+        const values = style.scale.split(/\s+/).map((value) => value.endsWith("%") ? parseFloat(value) / 100 : Number(value));
+        if (values.length > 2 || values.some((value) => !Number.isFinite(value))) return null;
+        part.scaleSelf(values[0], values[1] ?? values[0]);
+      }
+      if (style.transform !== "none") {
+        const transform = new DOMMatrix(style.transform);
+        if (!transform.is2D) return null;
+        part.multiplySelf(transform);
+      }
+      matrix = part.multiply(matrix);
     }
     const box = surface.getBoundingClientRect();
-    const clip = getComputedStyle(surface).clipPath;
+    const determinant = matrix.a * matrix.d - matrix.b * matrix.c;
+    if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-8) return null;
+    const left = Math.min(0, matrix.a * width, matrix.c * height, matrix.a * width + matrix.c * height);
+    const top = Math.min(0, matrix.b * width, matrix.d * height, matrix.b * width + matrix.d * height);
+    const inverse = new DOMMatrix([matrix.a, matrix.b, matrix.c, matrix.d, box.left - left, box.top - top]).inverse();
+    const clip = surfaceStyle.clipPath;
     const path = new Path2D();
     const match = /^path\(\s*(?:(evenodd|nonzero)\s*,\s*)?(["'])(.*?)\2\s*\)$/.exec(clip);
     let rule: CanvasFillRule = "nonzero";
@@ -320,21 +352,24 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         if (calc) return dimension + (calc[1] === "+" ? 1 : -1) * Number(calc[2]);
         return value.endsWith("%") ? parseFloat(value) * dimension / 100 : parseFloat(value);
       };
-      const x = length(shape[1]!, box.width), y = length(shape[2]!, box.height);
-      const oppositeX = length(shape[3]!, box.width), oppositeY = length(shape[4]!, box.height);
+      const x = length(shape[1]!, width), y = length(shape[2]!, height);
+      const oppositeX = length(shape[3]!, width), oppositeY = length(shape[4]!, height);
       const radius = Number(shape[5]);
-      const endX = length(shape[6]!, box.width), endY = length(shape[7]!, box.height);
+      const endX = length(shape[6]!, width), endY = length(shape[7]!, height);
       if (radius <= 0 || Math.abs(x - oppositeX - 2 * radius) > 0.01 ||
         Math.abs(y - oppositeY) > 0.01 || Math.abs(x - endX) > 0.01 ||
         Math.abs(y - endY) > 0.01 || Math.abs(radius - Number(shape[8])) > 0.01) return null;
-      path.rect(0, 0, box.width, box.height);
+      path.rect(0, 0, width, height);
       path.moveTo(x, y);
       path.arc(x - radius, y, radius, 0, -2 * Math.PI, true);
       path.closePath();
     }
     const context = document.createElement("canvas").getContext("2d");
     if (!context) return null;
-    return (x, y) => context.isPointInPath(path, x - box.left, y - box.top, rule);
+    return (x, y) => {
+      const point = new DOMPoint(x, y).matrixTransform(inverse);
+      return context.isPointInPath(path, point.x, point.y, rule);
+    };
   };
   const clippedAvatarPresence = (mark: Item, other: Item) => {
     if (!(mark.el instanceof SVGSVGElement)) return false;

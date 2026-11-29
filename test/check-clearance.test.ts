@@ -1429,7 +1429,13 @@ i</span>
       </div>`);
     const pair = (issue: { element: string }) => /offscreen-avatar-surface.*offscreen-avatar-presence|offscreen-avatar-presence.*offscreen-avatar-surface/.test(issue.element);
     expect(clearance().filter(pair)).toEqual([]);
-    page.querySelector<HTMLElement>('[data-ouro="avatar"]')!.style.transform = "translate(12px, -6px) rotate(21deg) scale(1.2, 0.8)";
+    const avatar = page.querySelector<HTMLElement>('[data-ouro="avatar"]')!;
+    avatar.style.transform = "translate(12px, -6px) rotate(21deg) scale(1.2, 0.8)";
+    expect(clearance().filter(pair)).toEqual([]);
+    avatar.style.transform = "none";
+    avatar.style.translate = "12px -6px";
+    avatar.style.rotate = "21deg";
+    avatar.style.scale = "1.2 0.8";
     expect(clearance().filter(pair)).toEqual([]);
     page.querySelector<HTMLElement>("#offscreen-avatar-surface")!.style.clipPath = "inset(0)";
     expect(clearance().filter(pair)).toEqual(expect.arrayContaining([
@@ -1446,6 +1452,8 @@ i</span>
         </span>
       </div>`);
     const pair = (issue: { element: string }) => /svg#round-notch-mark/.test(issue.element) && /span#round-notch(?:\s|")/.test(issue.element);
+    expect(clearance().filter(pair)).toEqual([]);
+    page.querySelector<HTMLElement>('[data-ouro="avatar"]')!.style.transform = "rotate(-19deg) scale(0.9, 1.3)";
     expect(clearance().filter(pair)).toEqual([]);
     page.querySelector<HTMLElement>("#round-notch")!.style.clipPath = "shape(from 0 0, hline to 100%, vline to 100%, hline to 0, close, move to 100% calc(100% - 10px), arc to calc(100% - 20px) calc(100% - 10px) of 10px, arc to 100% calc(100% - 10px) of 10px, close)";
     expect(clearance().filter(pair)).toEqual(expect.arrayContaining([
