@@ -268,7 +268,7 @@ export function CodeBlock(props: CodeBlockProps): JSX.Element {
         className={cn(
           "col-span-2 col-start-1 grid min-h-0 min-w-0 overflow-hidden",
           bar ? "row-start-2 [[data-ouro-message-content]_&]:row-start-1" : "row-start-1",
-          copy && "[[data-ouro-message-content]_&]:pe-[calc(max(var(--ouro-size-6),var(--spacing)*9)_+_var(--spacing)_+_max(var(--ouro-gap-min),4px_+_var(--spacing)*0.5))]",
+          copy && "[--ouro-button-h:calc(var(--spacing)*9)] sm:[--ouro-button-h:calc(var(--spacing)*8)] [[data-ouro-message-content]_&]:pe-[calc(max(var(--ouro-size-6),var(--ouro-button-h))_+_var(--spacing)_+_max(var(--ouro-gap-min),4px_+_var(--spacing)*0.5))]",
         )}
       >
         <pre
