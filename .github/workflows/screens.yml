@@ -6,6 +6,10 @@ on:
         description: Run the component mutation preflight instead of the screen proof
         type: boolean
         default: false
+      mutation_base:
+        description: Optional prerequisite-only base commit for the mutation preflight
+        type: string
+        default: ""
       test_only:
         description: Run the component tests without the screen proof
         type: boolean
@@ -430,9 +434,14 @@ jobs:
       - name: Mutate the new component's changed lines
         env:
           SHARD: ${{ matrix.shard }}
+          MUTATION_BASE: ${{ inputs.mutation_base }}
         run: |
           mkdir -p .tmp/agent-change-probe-logs
-          base=$(git merge-base origin/main HEAD)
+          if [[ -n "$MUTATION_BASE" ]]; then
+            base=$(git rev-parse --verify "${MUTATION_BASE}^{commit}")
+          else
+            base=$(git merge-base origin/main HEAD)
+          fi
           pnpm mutation "$base" --shard "$SHARD/24" 2>&1 | tee ".tmp/agent-change-probe-logs/mutation-$SHARD.log"
       - name: Record mutation verdict
         if: ${{ always() }}
