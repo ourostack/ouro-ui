@@ -84,7 +84,7 @@ const familyBarClass =
  */
 const familyScrollerClass =
   "@container box-content flex h-full min-w-0 flex-1 items-stretch gap-3 first:-ms-1 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden " +
-  "pointer-coarse:snap-x pointer-coarse:snap-proximity scroll-px-[3rem] " +
+  "pointer-coarse:snap-x pointer-coarse:snap-proximity " +
   "pointer-coarse:-my-[calc((44px-var(--ouro-family-h))/2)] pointer-coarse:py-[calc((44px-var(--ouro-family-h))/2)] " +
   "ouro-fade-scroll";
 
