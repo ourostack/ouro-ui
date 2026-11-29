@@ -1,0 +1,1 @@
+- Fixed: [MessageList draws the visible rows first after a scroll leaves the drawn window](registry/ouro/components/ouro/message/message-list.far-jump.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message-list.far-jump.test.tsx::draws the view before the overscan after a jump past every drawn row)").

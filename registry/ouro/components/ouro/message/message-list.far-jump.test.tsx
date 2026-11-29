@@ -1,0 +1,238 @@
+import { createRoot, type Root } from "react-dom/client";
+import { flushSync } from "react-dom";
+import { afterEach, expect, it, vi } from "vitest";
+import { Message } from "@/registry/ouro/components/ouro/message/message";
+import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
+
+const roots: Root[] = [];
+const hosts: HTMLElement[] = [];
+
+afterEach(async () => {
+  vi.useRealTimers();
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  for (const host of hosts.splice(0)) host.remove();
+});
+
+async function open(onMount?: (id: number) => void) {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(
+    <MessageList label="Conversation" estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
+      {Array.from({ length: 300 }, (_, id) => (
+        <Message key={id} id={`m${id}`} ref={(node) => { if (node) onMount?.(id); }} role="assistant" name="Ouro" style={{ height: 40, boxSizing: "border-box" }}>
+          {`Message ${id}`}
+        </Message>
+      ))}
+    </MessageList>,
+  ));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  let last = "";
+  await expect.poll(async () => {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    const now = `${scroller.scrollTop}|${scroller.scrollHeight}|${scroller.querySelectorAll("[data-ouro=message]").length}`;
+    const same = now === last;
+    last = now;
+    return same;
+  }).toBe(true);
+  return scroller;
+}
+
+function outsideView(scroller: HTMLElement) {
+  const view = scroller.getBoundingClientRect();
+  return [...scroller.querySelectorAll<HTMLElement>("[data-ouro=message]")]
+    .filter((message) => message.id !== "m299")
+    .filter((message) => {
+      const box = message.getBoundingClientRect();
+      return box.bottom <= view.top || box.top >= view.bottom;
+    });
+}
+
+function jump(scroller: HTMLElement, top: number) {
+  scroller.scrollTop = top;
+  scroller.dispatchEvent(new Event("scroll"));
+}
+
+it("draws the view before the overscan after a jump past every drawn row", async () => {
+  const scroller = await open();
+  const frames = holdFrames();
+  flushSync(() => jump(scroller, scroller.scrollTop - 4000));
+  expect(scroller.querySelectorAll("[data-ouro=message]").length).toBeGreaterThan(1);
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => frames.step());
+  expect(outsideView(scroller).length).toBe(0);
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(0);
+  frames.release();
+});
+
+it("draws the view first when a reader scrolls past every drawn row", async () => {
+  const scroller = await open();
+  const frames = holdFrames();
+  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -4000 }));
+  flushSync(() => jump(scroller, scroller.scrollTop - 4000));
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => frames.step());
+  expect(outsideView(scroller).length).toBe(0);
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(0);
+  frames.release();
+});
+
+it("draws the view before the overscan after a far jump toward newer messages", async () => {
+  const scroller = await open();
+  flushSync(() => jump(scroller, 0));
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(10);
+  const frames = holdFrames();
+  flushSync(() => jump(scroller, 4000));
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => frames.step());
+  expect(outsideView(scroller).length).toBe(0);
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(0);
+  frames.release();
+});
+
+it("waits for the newest far jump's frame before widening", async () => {
+  const scroller = await open();
+  const frames = holdFrames();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  flushSync(() => jump(scroller, scroller.scrollTop - 4000));
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => frames.step());
+  flushSync(() => jump(scroller, scroller.scrollTop - 4000));
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => vi.runOnlyPendingTimers());
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => {
+    frames.step();
+    vi.runOnlyPendingTimers();
+  });
+  expect(outsideView(scroller).length).toBeGreaterThan(0);
+  vi.useRealTimers();
+  frames.release();
+});
+
+it("waits for the newest far-jump band to commit and paint before widening", async () => {
+  const scroller = await open();
+  const frames = holdFrames();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  flushSync(() => jump(scroller, scroller.scrollTop - 4000));
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => {
+    jump(scroller, scroller.scrollTop - 4000);
+    frames.step();
+    vi.runOnlyPendingTimers();
+  });
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => {
+    frames.step(0);
+    vi.runOnlyPendingTimers();
+  });
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => {
+    frames.step();
+    vi.runOnlyPendingTimers();
+  });
+  expect(outsideView(scroller).length).toBeGreaterThan(0);
+  vi.useRealTimers();
+  frames.release();
+});
+
+it("keeps the current view when a second jump returns before the first band commits", async () => {
+  const mounted: number[] = [];
+  const scroller = await open((id) => mounted.push(id));
+  const frames = holdFrames();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  flushSync(() => jump(scroller, scroller.scrollTop - 4000));
+  const chosen = scroller.scrollTop;
+  const drawn = new Set([...scroller.querySelectorAll<HTMLElement>("[data-ouro=message]")].map((node) => Number(node.id.slice(1))));
+  mounted.length = 0;
+  flushSync(() => {
+    jump(scroller, chosen - 4000);
+    jump(scroller, chosen);
+  });
+  expect(mounted.filter((id) => !drawn.has(id))).toEqual([]);
+  expect(outsideView(scroller).length).toBe(0);
+  vi.useRealTimers();
+  frames.release();
+});
+
+it("keeps the overscan on a scroll that still meets the drawn band", async () => {
+  const scroller = await open();
+  const frames = holdFrames();
+  flushSync(() => jump(scroller, scroller.scrollTop - 100));
+  expect(outsideView(scroller).length).toBeGreaterThan(0);
+  frames.release();
+});
+
+it("keeps the overscan when a jump lands on the newest row kept drawn", async () => {
+  const scroller = await open();
+  flushSync(() => jump(scroller, 0));
+  await expect.poll(() => outsideView(scroller).length).toBeGreaterThan(10);
+  const newest = scroller.querySelector("#m299")!;
+  const frames = holdFrames();
+  flushSync(() => jump(scroller, scroller.scrollHeight));
+  expect(newest.isConnected).toBe(true);
+  expect(outsideView(scroller).length).toBeGreaterThan(0);
+  frames.release();
+});
+
+it.each(["newest", "oldest", "both", "oldest with an insertion"] as const)("keeps the reader's row after a far scroll when the removed band edges are %s", async (edge) => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  let insertedDrawn = false;
+  const list = (ids: number[]) => (
+    <MessageList label="Conversation" style={{ height: 300 }}>
+      {ids.map((id) => (
+        <Message key={id} id={`m${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "You"} ref={id === -1 ? (node) => { if (node) insertedDrawn = true; } : undefined}>
+          {`Message ${id}: ${"step ".repeat(12)}`}
+        </Message>
+      ))}
+    </MessageList>
+  );
+  const settle = async (scroller: HTMLElement) => {
+    let last = -1;
+    await expect.poll(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const same = scroller.scrollTop === last;
+      last = scroller.scrollTop;
+      return same;
+    }, { interval: 0 }).toBe(true);
+    await expect.poll(() => scroller.querySelector("[data-ouro-settling]"), { interval: 16 }).toBeNull();
+  };
+  const ids = Array.from({ length: 200 }, (_, id) => id);
+  await act(async () => root.render(list(ids)));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  await settle(scroller);
+  scroller.scrollTop -= 1200;
+  scroller.dispatchEvent(new Event("scroll"));
+  await settle(scroller);
+  const viewTop = scroller.getBoundingClientRect().top;
+  const drawn = [...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')];
+  const first = drawn[0]!;
+  expect(first.getBoundingClientRect().bottom).toBeLessThanOrEqual(viewTop);
+  const reading = drawn.find((message) => message.getBoundingClientRect().top >= viewTop)!;
+  const top = reading.getBoundingClientRect().top;
+  const removeNewest = edge === "newest" || edge === "both";
+  const remaining = ids.filter((id) => (edge === "newest" || `m${id}` !== first.id) && (!removeNewest || id < 195));
+  const frames = edge === "oldest with an insertion" ? holdFrames() : null;
+  if (frames !== null) {
+    const after = remaining.indexOf(Number(first.id.slice(1)) + 1);
+    expect(after).toBeGreaterThanOrEqual(0);
+    remaining.splice(after + 1, 0, -1);
+  }
+  flushSync(() => root.render(list(remaining)));
+  if (frames !== null) {
+    expect(insertedDrawn).toBe(false);
+    frames.release();
+    await expect.poll(() => insertedDrawn).toBe(true);
+  }
+  await settle(scroller);
+  expect(reading.isConnected).toBe(true);
+  expect(Math.abs(reading.getBoundingClientRect().top - top)).toBeLessThanOrEqual(8);
+});
