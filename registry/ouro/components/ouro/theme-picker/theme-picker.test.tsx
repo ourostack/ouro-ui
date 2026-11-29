@@ -119,7 +119,7 @@ describe("ThemePicker", () => {
       const b = selected.getBoundingClientRect();
       const gap = Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom);
       const style = getComputedStyle(focused);
-      expect(gap).toBeGreaterThanOrEqual(spread + parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth) - 0.5);
+      expect(gap).toBeGreaterThanOrEqual(spread + parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth) + parseFloat(spacing) / 2 - 0.1);
     }
   });
 

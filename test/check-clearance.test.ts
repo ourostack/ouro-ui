@@ -931,6 +931,34 @@ describe("Ouro check clearance", () => {
     page.querySelector<HTMLButtonElement>("#front-control")!.blur();
   });
 
+  it("distinguishes normal-flow paint behind a positioned focus ring from a later overlay", () => {
+    const page = render(`
+      <style>#overlay-control:focus-visible, #static-control:focus-visible { outline:2px solid blue; outline-offset:2px }</style>
+      <div style="position:relative;width:180px;height:80px">
+        <div id="under-picture" style="width:160px;height:60px;background:gray"></div>
+        <button id="overlay-control" style="position:absolute;left:60px;top:10px;width:40px;height:40px;background:white"></button>
+        <div id="over-paint" style="position:absolute;left:57px;top:15px;width:5px;height:15px;background:red"></div>
+      </div>
+      <div style="position:relative;width:180px;height:80px">
+        <div id="earlier-overlay" style="position:absolute;left:57px;top:15px;width:5px;height:15px;background:red"></div>
+        <button id="static-control" style="display:block;margin-left:60px;margin-top:10px;width:40px;height:40px;background:white"></button>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#overlay-control"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(focusState(target.ref)).toBe(true);
+    const rings = clearance().filter(({ detail }) => detail.includes("focus ring"));
+    expect(rings.filter(({ element }) => /under-picture.*overlay-control/.test(element))).toEqual([]);
+    expect(rings).toEqual(expect.arrayContaining([expect.objectContaining({ element: expect.stringMatching(/over-paint.*overlay-control/) })]));
+    page.querySelector<HTMLButtonElement>("#overlay-control")!.blur();
+    const later = markStateTargets().find(({ element }) => element.includes("#static-control"))!;
+    findThemeIssues({ focusRef: later.ref, captureFocus: true });
+    expect(focusState(later.ref)).toBe(true);
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/earlier-overlay.*static-control/), detail: expect.stringMatching(/focus ring/) }),
+    ]));
+    page.querySelector<HTMLButtonElement>("#static-control")!.blur();
+  });
+
   it("allows a backing painted behind a sibling label without hiding foreground collisions", () => {
     render(`
       <div style="position:relative;isolation:isolate;width:120px;height:40px">
