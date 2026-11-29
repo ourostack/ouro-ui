@@ -1,1 +1,1 @@
-- Improved: Switch thumbs stand out against their tracks in light and dark themes.
+- Improved: Switch thumbs stand out against their tracks in light and dark themes, including while they change.
