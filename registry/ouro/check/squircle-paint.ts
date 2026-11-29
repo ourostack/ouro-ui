@@ -1028,6 +1028,20 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
               if (matching.length > 0) {
                 // Remove only matching native fills and borders; square descendants and effects stay in the comparison.
                 const properties = ["background-color", "background-image", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "transition"];
+                const observed = [...new Set(matching.flatMap((source) => [source, ...source.querySelectorAll("*")]))].flatMap((node) =>
+                  [null, "::before", "::after"].map((pseudo) => ({ node, pseudo, own: pseudo === null && matching.some((source) => source === node) })),
+                );
+                const snapshot = ({ node, pseudo, own }: (typeof observed)[number]) => {
+                  const style = getComputedStyle(node, pseudo);
+                  return Array.from({ length: style.length }, (_, index) => style.item(index))
+                    .filter((property) => !own || !(
+                      property.startsWith("background") || property.startsWith("transition") ||
+                      (property.startsWith("border") && (property.endsWith("color") ||
+                        /^border(?:-(?:top|right|bottom|left|block(?:-(?:start|end))?|inline(?:-(?:start|end))?))?$/.test(property)))
+                    ))
+                    .map((property) => `${property}:${style.getPropertyValue(property)}`).join("\0");
+                };
+                const before = observed.map(snapshot);
                 const saved = matching.map((source) => ({
                   source, style: source.getAttribute("style"), normalized: source.style.cssText,
                   values: new Map(properties.map((property) => [property, save(source, property)])),
@@ -1038,7 +1052,11 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                     for (const property of properties) source.style.setProperty(property, replacement(property), "important");
                   }
                   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-                  withoutNativePaint = await captureFrame();
+                  // `inherit` can make hiding a fill also hide a descendant or pseudo-element's square paint.
+                  if (observed.every((entry, index) => snapshot(entry) === before[index])) {
+                    const isolated = await captureFrame();
+                    if (observed.every((entry, index) => snapshot(entry) === before[index])) withoutNativePaint = isolated;
+                  }
                 } finally {
                   for (const { source, style, normalized, values } of saved) {
                     for (const property of properties) {
