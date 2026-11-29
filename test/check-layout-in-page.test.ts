@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { markStateTargets } from "@/registry/ouro/check/state-check";
 import { findThemeIssues, type FocusRingBaseline } from "@/registry/ouro/check/theme-check";
@@ -154,6 +154,21 @@ describe("findLayoutIssues: near-miss", () => {
   const box = (id: string, left: number, top: number, width: number, height: number, style = "background:#cde") =>
     `<div id="${id}" style="position:fixed;left:${left}px;top:${top}px;width:${width}px;height:${height}px;box-sizing:border-box;${style}"></div>`;
   const found = () => of("near-miss").map(({ element, detail }) => [element, detail.replace(/ apart.*$/, "")]);
+
+  it("bounds geometry reads when many painted surfaces share a clip", () => {
+    render(`<div id="shared-clip" style="position:relative;width:400px;height:400px;overflow:hidden">
+      ${Array.from({ length: 40 }, (_, index) =>
+        `<div style="position:absolute;left:${(index % 5) * 70}px;top:${Math.floor(index / 5) * 40}px;width:40px;height:30px;background:#cde"></div>`).join("")}
+    </div>`);
+    const clip = host.querySelector<HTMLElement>("#shared-clip")!;
+    const reads = vi.spyOn(clip, "getBoundingClientRect");
+    try {
+      findLayoutIssues({ clearance: true });
+      expect(reads.mock.calls.length).toBeLessThan(12);
+    } finally {
+      reads.mockRestore();
+    }
+  });
 
   it.each(["x", "y"])("compares a partially clipped surface's painted %s edge outside its pane, retaining a genuinely small gap", (axis) => {
     for (const overflow of ["auto", "hidden", "clip"]) {
