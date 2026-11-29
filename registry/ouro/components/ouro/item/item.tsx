@@ -431,11 +431,12 @@ export function Item(props: ItemProps): JSX.Element {
         ]
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
-  const reveal = revealActions === true && Boolean(actions);
+  const hasActions = !!actions;
+  const reveal = revealActions === true && hasActions;
   // A chevron shares the trailing column with actions (never fading, always after them), so a
   // chevron-only row still gets the actions' grid column and stacked layout.
   const showChevron = linked && chevron === true;
-  const hasTrailing = Boolean(actions) || showChevron;
+  const hasTrailing = hasActions || showChevron;
   const trailingColumn = hasTrailing ? "actions" : "none";
   const hasMedia = media ? "media" : "none";
   // Media above the text at some width: its own row there, and the stacked layout below
