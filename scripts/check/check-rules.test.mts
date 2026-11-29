@@ -487,10 +487,13 @@ describe("Ouro check's design rules", () => {
       <dialog id="popup" aria-label="Messages">
         <div tabindex="-1" autofocus>Messages</div>
         <button id="popup-action" type="button">Message<span id="popup-time">10:45 am</span></button>
+        <span id="popup-hidden"></span>
       </dialog>
       <style>
+        @keyframes popup-spin { to { transform:rotate(360deg) } }
         #popup-time { display:none; width:32px; white-space:nowrap; font:12px monospace }
         #popup-action:hover #popup-time, #popup-action:focus-visible #popup-time { display:block }
+        #popup-hidden { display:block; width:12px; height:12px; opacity:0; animation:popup-spin 1s linear infinite }
       </style>
       <script>document.querySelector("#open").addEventListener("click", () => document.querySelector("#popup").showModal());</script>`;
     const folder = site("hover-walked-popup", { "index.html": page(markup) });
@@ -501,6 +504,10 @@ describe("Ouro check's design rules", () => {
     for (const width of [390, 1440]) for (const theme of ["light", "dark"]) for (const state of ["hover", "focus"]) {
       assert.ok(report.findings.some((finding) => finding.rule === "clearance" && finding.width === width && finding.theme === theme &&
         finding.state?.includes(`${state} of button#popup-action`) && /popup-time/.test(finding.element)), `${width} ${theme} ${state}`);
+    }
+    for (const width of [390, 1440]) for (const theme of ["light", "dark"]) {
+      assert.ok(report.findings.some((finding) => finding.rule === "hidden-animation" && finding.width === width &&
+        finding.theme === theme && finding.state?.startsWith("opening button#open")), `${width} ${theme}`);
     }
     const unwalked = await check({
       targets: [folder], out: dir("unwalked-popup"), sizes: [[390, 844]], themes: ["light"],
