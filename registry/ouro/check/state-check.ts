@@ -776,21 +776,11 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
       const state = hoverLook ?? quickState();
       saved.__ouroCheckFast.hover = state ? { state, sheets: stylesheetLook, revealed } : undefined;
     }
-    if (captureAfter) {
-      saved.__ouroCheckLooks = affected && before ? new Map([...before, ...looks]) : looks;
-      saved.__ouroCheckAnimations = new Set(document.getAnimations());
-      saved.__ouroCheckEnding = new Set(document.querySelectorAll("[data-ending-style]"));
-      saved.__ouroCheckSheets = stylesheetLook;
-      const fast = fastAfter ?? quickState();
-      if (fast) saved.__ouroCheckFast = fast;
-      else delete saved.__ouroCheckFast;
-    } else {
-      delete saved.__ouroCheckLooks;
-      delete saved.__ouroCheckAnimations;
-      delete saved.__ouroCheckEnding;
-      delete saved.__ouroCheckSheets;
-      delete saved.__ouroCheckFast;
-    }
+    delete saved.__ouroCheckLooks;
+    delete saved.__ouroCheckAnimations;
+    delete saved.__ouroCheckEnding;
+    delete saved.__ouroCheckSheets;
+    delete saved.__ouroCheckFast;
     return { layout: false, paint: false, ring: false, reach: false, added: false, revealed, attributes: false, stylesheets: false, targetsUnchanged };
   }
   const looks = new Map<Element, StateLook>();
@@ -957,11 +947,21 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
     const state = hoverLook ?? quickState();
     saved.__ouroCheckFast.hover = state ? { state, sheets: stylesheetLook, revealed: changed.revealed } : undefined;
   }
-  delete saved.__ouroCheckLooks;
-  delete saved.__ouroCheckAnimations;
-  delete saved.__ouroCheckEnding;
-  delete saved.__ouroCheckSheets;
-  delete saved.__ouroCheckFast;
+  if (captureAfter) {
+    saved.__ouroCheckLooks = affected && before ? new Map([...before, ...looks]) : looks;
+    saved.__ouroCheckAnimations = new Set(document.getAnimations());
+    saved.__ouroCheckEnding = new Set(document.querySelectorAll("[data-ending-style]"));
+    saved.__ouroCheckSheets = stylesheetLook;
+    const fast = fastAfter ?? quickState();
+    if (fast) saved.__ouroCheckFast = fast;
+    else delete saved.__ouroCheckFast;
+  } else {
+    delete saved.__ouroCheckLooks;
+    delete saved.__ouroCheckAnimations;
+    delete saved.__ouroCheckEnding;
+    delete saved.__ouroCheckSheets;
+    delete saved.__ouroCheckFast;
+  }
   changed.focusOutlineOnly = changed.ring && focusOutlineOnly;
   changed.targetsUnchanged = targetsUnchanged;
   return changed;
