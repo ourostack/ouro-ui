@@ -719,6 +719,17 @@ describe("Avatar shapes and icons", () => {
     expect(getComputedStyle(loading!).color).not.toBe(getComputedStyle(agent!).color);
   });
 
+  it("keeps an agent's hairline on the surface's native squircle, including while its name loads", async () => {
+    if (!native) return;
+    const { host } = await render(<><Avatar name="Agent" shape="agent" /><Avatar name={null} shape="agent" /></>);
+    for (const avatar of host.querySelectorAll<HTMLElement>('[data-ouro="avatar"]')) {
+      const tile = surface(avatar);
+      const shape = getComputedStyle(tile).getPropertyValue("corner-top-left-shape");
+      expect(shape).toMatch(/squircle|superellipse\(2\)/);
+      expect(getComputedStyle(tile, "::after").getPropertyValue("corner-top-left-shape")).toBe(shape);
+    }
+  });
+
   it("is a circle by default and a rounded square for a team", async () => {
     const { host } = await render(
       <>
