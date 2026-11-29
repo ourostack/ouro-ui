@@ -338,7 +338,6 @@ type TargetKind = (el: Element, style?: CSSStyleDeclaration, rect?: DOMRect, can
 
 function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
   const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckEnding?: Set<Element>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckSelectorCache?: SelectorCache; __ouroCheckTargetKind?: TargetKind };
-  const profile = (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile;
   if (typeof request !== "boolean" && request.finish) {
     const el = document.querySelector(`[data-ouro-check-ref~="${request.finish}"]`);
     const marked = [...document.querySelectorAll("[data-ending-style]")];
@@ -440,13 +439,8 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     };
   };
   const quickState = (baseline?: FastState): FastState | undefined => {
-    if (profile) profile.quick = (profile.quick ?? 0) + 1;
     const running = document.getAnimations();
-    if (running.length && profile) profile.animated = (profile.animated ?? 0) + 1;
-    if (document.compatMode !== "CSS1Compat" || document.querySelector("animate, animateMotion, animateTransform, set")) {
-      if (profile) profile.smilOrQuirks = (profile.smilOrQuirks ?? 0) + 1;
-      return undefined;
-    }
+    if (document.compatMode !== "CSS1Compat" || document.querySelector("animate, animateMotion, animateTransform, set")) return undefined;
     const ScrollTimeline = (window as unknown as { ScrollTimeline?: new (...args: never[]) => AnimationTimeline }).ScrollTimeline;
     const animations: FastState["animations"] = [];
     for (const animation of running) {
@@ -455,12 +449,6 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       if (!(effect instanceof KeyframeEffect) || !(effect.target instanceof Element) ||
         (effect.pseudoElement && !["::before", "::after"].includes(effect.pseudoElement)) ||
         (animation.playState === "running" && !(ScrollTimeline && timeline instanceof ScrollTimeline))) {
-        if (profile) {
-          const reason = !(effect instanceof KeyframeEffect) ? "effect"
-            : !(effect.target instanceof Element) ? "target"
-              : effect.pseudoElement ? "pseudo" : `clock-${timeline?.constructor.name ?? "none"}`;
-          profile[`animation-reject-${reason}`] = (profile[`animation-reject-${reason}`] ?? 0) + 1;
-        }
         return undefined;
       }
       const timing = Object.entries(effect.getTiming()).map(([key, value]) => [key, typeof value === "number" ? value : String(value)]);
@@ -491,10 +479,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       queries.push(...baseline.selectors.map(({ query }) => query));
       media.push(...baseline.media.map(({ query }) => ({ query, matches: matchMedia(query).matches })));
     } else if (cached) {
-      if (!cached.usable) {
-        if (profile) profile.unsupported = (profile.unsupported ?? 0) + 1;
-        return undefined;
-      }
+      if (!cached.usable) return undefined;
       queries.push(...cached.selectors.map(({ query }) => query));
       const possible = new Map(cached.selectors.map(({ query, possible }) => [query, possible]));
       withoutState = (selector) => possible.get(selector) ?? null;
@@ -603,7 +588,6 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       for (const sheet of new Set([...document.styleSheets, ...document.adoptedStyleSheets])) {
         try {
           if (!visit(sheet.cssRules)) {
-            if (profile) profile.selectorUnsupported = (profile.selectorUnsupported ?? 0) + 1;
             saved.__ouroCheckSelectorCache = { sheets: stylesheetLook, mentionsModality, selectors: [], media: [], usable: false };
             return undefined;
           }
@@ -639,10 +623,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
         }
         selectors.push({ query, matches: [...document.querySelectorAll(query)] });
       } catch (error) {
-        if (error instanceof DOMException && error.name === "SyntaxError") {
-          if (profile) profile.selectorSyntax = (profile.selectorSyntax ?? 0) + 1;
-          return undefined;
-        }
+        if (error instanceof DOMException && error.name === "SyntaxError") return undefined;
         throw error;
       }
     }
@@ -701,7 +682,6 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       now.selection?.anchor === before.selection?.anchor && now.selection?.anchorOffset === before.selection?.anchorOffset &&
       now.selection?.focus === before.selection?.focus && now.selection?.focusOffset === before.selection?.focusOffset;
     if (comparable) {
-      if (profile) profile.comparable = (profile.comparable ?? 0) + 1;
       const changed = new Set<Element>();
       for (const [index, node] of now.nodes.entries()) {
         const previous = before.nodes[index]!;
@@ -718,7 +698,6 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
         if (element && element !== document.body && element !== document.documentElement) changed.add(element);
       }
       if (!changed.size) {
-        if (profile) profile.unchanged = (profile.unchanged ?? 0) + 1;
         delete saved.__ouroCheckLooks;
         delete saved.__ouroCheckAnimations;
         delete saved.__ouroCheckEnding;
@@ -728,7 +707,6 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       }
       affected = new Set(changed);
       for (const element of changed) for (const descendant of element.querySelectorAll("*")) affected.add(descendant);
-      if (profile) profile.affected = (profile.affected ?? 0) + affected.size;
     }
   }
   const transient = new Set(["tabindex", "data-focus", "data-focus-visible", "data-focused", "data-hover", "data-hovered", "data-highlighted", "data-popup-open", "data-ouro-modality", "data-ouro-pressed-focus", "data-ouro-pressed-within"]);
@@ -841,8 +819,6 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
   const before = saved.__ouroCheckLooks;
   const changed: StateChanges = { layout: !before || (!affected && before.size !== looks.size), paint: false, ring: false, reach: false, added: false, revealed: Boolean(before && !affected && before.size > looks.size), attributes: watched?.has("$dynamic") ?? false, stylesheets: saved.__ouroCheckSheets !== stylesheetLook };
   const focusBaseline = saved.__ouroCheckFocusRings?.control.contains(document.activeElement) ? saved.__ouroCheckFocusRings.looks : undefined;
-  const trace = (window as unknown as { __ouroCheckTrace?: unknown[] }).__ouroCheckTrace;
-  if (trace) trace.length = 0;
   let targetsUnchanged = Boolean(affected && before && saved.__ouroCheckTargetKind);
   let focusOutlineOnly = true;
   let stackOnly = Boolean(focusBaseline && document.activeElement);
@@ -851,18 +827,6 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     if (!was || now.target !== was.target || (affected && el.textContent?.trim())) targetsUnchanged = false;
     if (!was) changed.added = true;
     const layout = typeof request !== "boolean" && request.relative ? "scrollLayout" : "layout";
-    if (trace && trace.length < 8 && (!was || now[layout] !== was[layout] || now.visible !== was.visible)) {
-      const old = was?.[layout] ?? "";
-      const next = now[layout];
-      let index = 0;
-      while (index < old.length && index < next.length && old[index] === next[index]) index++;
-      trace.push({
-        element: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}.${[...el.classList].slice(0, 3).join(".")}`,
-        visible: [was?.visible, now.visible],
-        old: old.slice(Math.max(0, index - 30), index + 90),
-        next: next.slice(Math.max(0, index - 30), index + 90),
-      });
-    }
     if (!was || now[layout] !== was[layout] || now.visible !== was.visible) changed.layout = true;
     if (!was || now.paint !== was.paint) {
       changed.paint = true;

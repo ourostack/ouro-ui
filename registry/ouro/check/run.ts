@@ -1028,28 +1028,6 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   const judgeStates = async (page: Page, target: Target, width: number, height: number, theme: string, atRest: ReadonlySet<string>, opening?: string) => {
     let found = 0;
-    const profiling = process.env.OURO_CHECK_PROFILE === "site";
-    let visits = 0;
-    if (profiling) await page.evaluate(() => {
-      (window as unknown as { __ouroCheckTrace?: unknown[] }).__ouroCheckTrace = [];
-      (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile = {};
-    });
-    if (profiling) {
-      const animations = await page.evaluate(() => document.getAnimations().map((animation) => {
-        const effect = animation.effect instanceof KeyframeEffect ? animation.effect : null;
-        const target = effect?.target instanceof Element ? effect.target : null;
-        return {
-          state: animation.playState,
-          timeline: animation.timeline?.constructor.name,
-          time: animation.currentTime,
-          timing: effect?.getTiming(),
-          pseudo: effect?.pseudoElement,
-          properties: effect?.getKeyframes().map((keyframe) => Object.keys(keyframe)),
-          target: target ? `${target.tagName.toLowerCase()}.${[...target.classList].slice(0, 3).join(".")}` : null,
-        };
-      }));
-      process.stderr.write(`SITE_ANIMATIONS ${JSON.stringify(animations)}\n`);
-    }
     const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     const restore = async (keepScroll = false) => {
       if (await page.evaluate(restoreState, keepScroll)) await frame();
@@ -1060,8 +1038,6 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       targets: () => page.evaluate(markStateTargets),
       available: (ref) => page.evaluate(stateTargetAvailable, ref),
       prepare: async (control, state, visibleOnly) => {
-        visits++;
-        if (profiling && visits % 20 === 1) process.stderr.write(`SITE_STATE ${JSON.stringify({ page: target.page, opening, visits, state, element: control.element })}\n`);
         await page.evaluate(rememberState);
         const request = visibleOnly ? { ref: control.ref, visibleOnly: true as const } : control.ref;
         if (state !== "focus") {
@@ -1092,7 +1068,6 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       park: () => page.mouse.move(-1, -1),
       restore,
       inspect: async (control, state, context, relative, _fast, judge, _discoverBefore, observePaint, scrolled) => {
-        const started = profiling ? performance.now() : 0;
         await frame();
         const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
         const request = { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover", discoverOnly };
@@ -1139,13 +1114,6 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const decisions = decisionsFor(config, target.page, width);
         if (decisions.length) current.push(...await page.evaluate(findDecisionIssues, decisions));
         if (changes.added || changes.attributes || changes.stylesheets) current.push(...await page.evaluate(findOffThemeIssues, { maxIssues: 100000 }));
-        if (profiling && (visits % 20 === 1 || (state === "hover" && context.length === 0 && visits < 140) || performance.now() - started > 3000)) {
-          const stats = await page.evaluate(() => {
-            const details = window as unknown as { __ouroCheckTrace?: unknown[]; __ouroCheckProfile?: Record<string, number> };
-            return { trace: details.__ouroCheckTrace, profile: details.__ouroCheckProfile };
-          });
-          process.stderr.write(`SITE_INSPECT ${JSON.stringify({ visits, state, element: control.element, context, relative, fast: request.fast, ms: Math.round(performance.now() - started), changes, count: current.length, ...stats })}\n`);
-        }
         if (!current.length) return changes;
         try {
           const candidates = current.filter((issue) => !atRest.has(signature(issue)));
