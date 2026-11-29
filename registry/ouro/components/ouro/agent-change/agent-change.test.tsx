@@ -237,6 +237,7 @@ describe("AgentChange", () => {
   });
 
   it("does not replay or rerender a named target omitted from the receipt", async () => {
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
     const renderSetting = vi.fn((value: boolean) => <span>{String(value)}</span>);
     await render(
       <AgentChange change={{ ...receipt, targets: ["another"] }} onDismiss={() => {}}>
@@ -1307,6 +1308,33 @@ describe("AgentChange", () => {
     await expect.poll(() => view.host.querySelector('[data-testid="second"]')!.textContent).toBe("true");
   });
 
+  it("starts a replacement receipt without waiting for the old receipt's deferred cleanup", async () => {
+    const nativeQueueMicrotask = window.queueMicrotask.bind(window);
+    const deferred: VoidFunction[] = [];
+    const schedule = vi.spyOn(window, "queueMicrotask").mockImplementation((callback) => {
+      if ((new Error().stack ?? "").includes("/agent-change.tsx:")) deferred.push(callback);
+      else nativeQueueMicrotask(callback);
+    });
+    const pane = (change: AgentChangeReceipt) => (
+      <div style={{ height: 120, overflowY: "auto" }}>
+        <AgentChange change={change} onDismiss={() => {}}>
+          <div style={{ height: 300 }} />
+          <AgentChangeTarget name="agent-chat" before={false} after={true}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>
+        </AgentChange>
+      </div>
+    );
+    try {
+      const view = await render(pane(receipt));
+      await view.rerender(pane({ ...receipt, id: "replacement" }));
+      expect(deferred.length).toBeGreaterThan(0);
+      expect(Element.prototype.scrollIntoView).toHaveBeenCalledTimes(2);
+      expect(observers[1]!.target).toBeDefined();
+    } finally {
+      schedule.mockRestore();
+      deferred.forEach((callback) => callback());
+    }
+  });
+
   it.each([
     { overflow: "auto", width: 80, height: 300, shared: true },
     { overflow: "auto", width: 300, height: 80, shared: true },
@@ -2234,6 +2262,7 @@ describe("AgentChange", () => {
     const target = targets[0]!;
     const entry = visibilityEntry(target, []);
     expect(fillsVisibleArea(target, { ...entry, isIntersecting: false })).toBe(false);
+    expect(fillsVisibleArea(target, entry, null)).toBe(true);
   });
 
   it("uses the observer's viewport rather than clipping again to the document element", () => {
@@ -2367,8 +2396,30 @@ describe("AgentChange", () => {
     hosts.push(clip);
     const entry = visibilityEntry(target, [clip]);
     const { left, top } = entry.intersectionRect;
-    const partial = { ...entry, intersectionRect: new DOMRectReadOnly(left, top, axis === "width" ? 90 : 100, axis === "height" ? 90 : 100) };
+    const partial = { ...entry, intersectionRect: new DOMRectReadOnly(left, top, axis === "width" ? 95 : 100, axis === "height" ? 95 : 100) };
     expect(fillsVisibleArea(target, partial)).toBe(false);
+  });
+
+  it.each(["width", "height"])("uses measured overlap when the setting exceeds the clip's %s", (axis) => {
+    const clip = document.createElement("div");
+    Object.assign(clip.style, {
+      position: "fixed", left: "100px", top: "100px", width: "100px", height: "100px", overflow: "hidden",
+    });
+    const target = document.createElement("div");
+    Object.assign(target.style, {
+      position: "absolute",
+      left: axis === "width" ? "-25px" : "0",
+      top: axis === "height" ? "-25px" : "0",
+      width: axis === "width" ? "150px" : "100px",
+      height: axis === "height" ? "150px" : "100px",
+    });
+    clip.append(target);
+    document.body.append(clip);
+    hosts.push(clip);
+    const entry = visibilityEntry(target, [clip]);
+    const { left, top } = entry.intersectionRect;
+    const partial = { ...entry, intersectionRect: new DOMRectReadOnly(left, top, axis === "width" ? 90 : 100, axis === "height" ? 90 : 100) };
+    expect(fillsVisibleArea(target, partial)).toBe(true);
   });
 
   it.each(["width", "height"])("accepts half-pixel observer rounding for a setting that fits in %s", (axis) => {
@@ -2418,9 +2469,13 @@ describe("AgentChange", () => {
     { left: 0, top: 60, width: 200, height: 42, visible: false },
     { left: 0, top: 60, width: 200, height: 40, visible: true },
     { left: 0, top: 60, width: 100, height: 42, visible: true },
+    { left: 0, top: 60, width: 100.5, height: 42, visible: true },
     { left: 200, top: 60, width: 100, height: 42, visible: true },
+    { left: 199.5, top: 60, width: 100, height: 42, visible: true },
     { left: 0, top: 140, width: 200, height: 40, visible: true },
+    { left: 0, top: 139.5, width: 200, height: 40, visible: true },
     { left: 0, top: 60, width: 200, height: 40.25, visible: true },
+    { left: 0, top: 60, width: 200, height: 40.5, visible: true },
     { left: 0, top: 60, width: 200, height: 40.75, visible: false },
   ])("requires the receipt at $left,$top ($width by $height) to leave the target visible: $visible", ({ left, top, width, height, visible }) => {
     const target = document.createElement("div");
@@ -2700,6 +2755,33 @@ describe("AgentChange", () => {
     await act(() => control.click());
     expect(view.host.querySelector("output")!.textContent).toBe(String(expected));
     expect(control.checked).toBe(expected);
+  });
+
+  it.each(["onChange", "onClick"])("keeps a native checkbox's %s working when there is no receipt", async (handler) => {
+    function Setting() {
+      const [enabled, setEnabled] = useState(true);
+      return (
+        <AgentChange change={null} onDismiss={() => {}}>
+          <AgentChangeTarget name="agent-chat" before={false} after={enabled}>
+            {(value) => (
+              <input
+                type="checkbox"
+                aria-label="Agent chat"
+                checked={value}
+                onChange={(event) => { if (handler === "onChange") setEnabled(event.currentTarget.checked); }}
+                onClick={(event) => { if (handler === "onClick") setEnabled(event.currentTarget.checked); }}
+              />
+            )}
+          </AgentChangeTarget>
+          <output>{String(enabled)}</output>
+        </AgentChange>
+      );
+    }
+    const view = await render(<Setting />);
+    const control = view.host.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await act(() => control.click());
+    expect(view.host.querySelector("output")!.textContent).toBe("false");
+    expect(control.checked).toBe(false);
   });
 
   it.each([
