@@ -10,7 +10,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 const DELAY_MS = 100;
 
 /**
- * How long a message waits after the action that prompts it, as `announce`'s `delayMs`: the screen reader first says
+ * How long a message waits after the action that prompts it, as an announcer's `delayMs`: the screen reader first says
  * what the action itself makes it say (a typed key, a control's new state), and VoiceOver drops a polite message that
  * arrives while it is speaking (ourostack/ouro-ui#2086). It is a fixed time and does not detect when speech ends. Call
  * `announce` again with each new action, as each typed key does, and the wait starts over, so the message is said once
@@ -97,6 +97,7 @@ export function announce(
 
 /**
  * Speaks a message in its own polite region without replacing shared announcements.
+ * The message is written about 100ms later, or `delayMs` later when that is longer.
  * The cleanup cancels its pending message and removes that region.
  *
  * Internal: Ouro UI components use it; apps don't need to.
@@ -104,10 +105,11 @@ export function announce(
  * @example
  * useEffect(() => announceIndependent("Setting changed"), []);
  * @claim "without replacing shared announcements" registry/ouro/lib/ouro/announce.test.ts verify:testExists(registry/ouro/lib/ouro/announce.test.ts::announce > keeps an independent message when a later shared announcement replaces another)
+ * @claim "The message is written about 100ms" registry/ouro/lib/ouro/announce.test.ts verify:testExists(registry/ouro/lib/ouro/announce.test.ts::announce > lets an independent message wait until after an action)
  */
 export function announceIndependent(
   message: string,
-  { onWrite }: { onWrite?: () => void } = {},
+  { delayMs = DELAY_MS, onWrite }: { delayMs?: number; onWrite?: () => void } = {},
 ): (() => void) | undefined {
   /* istanbul ignore if @preserve -- server only */
   if (typeof document === "undefined") return;
@@ -116,7 +118,7 @@ export function announceIndependent(
   const pending = setTimeout(() => {
     target.textContent = message;
     onWrite?.();
-  }, DELAY_MS);
+  }, Math.max(DELAY_MS, delayMs));
   return () => {
     clearTimeout(pending);
     target.remove();

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { announce, announceIndependent } from "@/registry/ouro/lib/ouro/announce";
+import { AFTER_ACTION_MS, announce, announceIndependent } from "@/registry/ouro/lib/ouro/announce";
 
 const regions = () => document.querySelectorAll<HTMLElement>("[data-ouro-announcer]");
 
@@ -85,6 +85,24 @@ describe("announce", () => {
     expect([...regions()].map((item) => item.textContent)).toEqual(["Loaded"]);
   });
 
+  it("lets an independent message wait until after an action", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const written = vi.fn();
+    const cancel = announceIndependent("Setting changed", { delayMs: AFTER_ACTION_MS, onWrite: written });
+    vi.advanceTimersByTime(AFTER_ACTION_MS - 1);
+    expect([...regions()].map((item) => item.textContent)).toEqual(["", ""]);
+    expect(written).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect([...regions()].map((item) => item.textContent)).toEqual(["", "Setting changed"]);
+    expect(written).toHaveBeenCalledOnce();
+    cancel!();
+    announceIndependent("Another change", { delayMs: 10 });
+    vi.advanceTimersByTime(99);
+    expect([...regions()].map((item) => item.textContent)).toEqual(["", ""]);
+    vi.advanceTimersByTime(1);
+    expect([...regions()].map((item) => item.textContent)).toEqual(["", "Another change"]);
+  });
+
   it("keeps a pending shared message when an independent message starts", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const sharedWritten = vi.fn();
@@ -119,9 +137,9 @@ describe("announce", () => {
   it("cancels an independent message and removes its region before it is written", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const written = vi.fn();
-    const cancel = announceIndependent("Setting changed", { onWrite: written });
+    const cancel = announceIndependent("Setting changed", { delayMs: AFTER_ACTION_MS, onWrite: written });
     cancel!();
-    vi.advanceTimersByTime(100);
+    vi.advanceTimersByTime(AFTER_ACTION_MS);
     expect([...regions()].map((item) => item.textContent)).toEqual([""]);
     expect(written).not.toHaveBeenCalled();
   });
