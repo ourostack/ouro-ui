@@ -377,6 +377,32 @@ describe("AgentChange", () => {
     await expect.element(page.getByRole("switch", { name: "Suggestions" })).toHaveFocus();
   });
 
+  it("hands focus to the changed setting of a replacement receipt", async () => {
+    function Settings() {
+      const [change, setChange] = useState<AgentChangeReceipt | null>(receipt);
+      return (
+        <>
+          <button onClick={() => setChange({ id: "replacement", summary: "Changed task alerts", by: "Your agent", targets: ["alerts"] })}>Replace change</button>
+          <AgentChange change={change} onDismiss={() => setChange(null)}>
+            <Switch label="Suggestions" defaultChecked />
+            <AgentChangeTarget name="agent-chat" before={false} after={true}>
+              {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={() => {}} />}
+            </AgentChangeTarget>
+            <AgentChangeTarget name="alerts" before={false} after={true}>
+              {(value) => <Switch label="Task alerts" checked={value} onCheckedChange={() => {}} />}
+            </AgentChangeTarget>
+          </AgentChange>
+        </>
+      );
+    }
+
+    await render(<Settings />);
+    await userEvent.click(page.getByRole("button", { name: "Replace change" }));
+    await expect.element(page.getByText("Changed task alerts")).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+    await expect.element(page.getByRole("switch", { name: "Task alerts" })).toHaveFocus();
+  });
+
   it("does not steal focus that the app moves when it dismisses the receipt", async () => {
     function Settings() {
       const [change, setChange] = useState<AgentChangeReceipt | null>(receipt);
@@ -463,6 +489,29 @@ describe("AgentChange", () => {
     await act(() => observers[0]!.reveal());
     await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
     await expect.element(page.getByRole("switch", { name: "Suggestions" })).toHaveFocus();
+  });
+
+  it("does not hand focus to an obscured visible input inside a larger setting", async () => {
+    function Settings() {
+      const [change, setChange] = useState<AgentChangeReceipt | null>(receipt);
+      return (
+        <AgentChange change={change} onDismiss={() => setChange(null)}>
+          <button>Other setting</button>
+          <AgentChangeTarget name="agent-chat" before="off" after="on">
+            {(value) => (
+              <div style={{ position: "relative", width: 240, height: 48 }}>
+                <input aria-label="Agent chat" value={value} readOnly style={{ width: 80, height: 48 }} />
+                <div aria-hidden="true" style={{ position: "absolute", left: 0, top: 0, width: 80, height: 48 }} />
+              </div>
+            )}
+          </AgentChangeTarget>
+        </AgentChange>
+      );
+    }
+
+    await render(<Settings />);
+    await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+    await expect.element(page.getByRole("button", { name: "Other setting" })).toHaveFocus();
   });
 
   it("does no layout reads or observation while change is null, and renders the current value", async () => {
