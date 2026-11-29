@@ -82,7 +82,7 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
   );
   useEffect(() => {
     if (announced.current === token) return;
-    return announce(announcement, { onWrite: () => { announced.current = token; } });
+    return announce(announcement, { independent: true, onWrite: () => { announced.current = token; } });
   }, [announcement, token]);
   return (
     <div ref={ref} className="sticky top-0 z-10 flex min-h-ouro-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-background text-sm text-foreground">
@@ -106,7 +106,8 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
  * open the pane and supply the receipt.
  *
  * Pass `targets` to name the changed rows, and a distinct `id` for each otherwise identical
- * receipt. Without `targets`, unequal values identify the changed rows using `Object.is`.
+ * receipt. Without `targets`, unequal values identify the changed rows. Arrays compare their
+ * entries; pass `isEqual` to a target when another structured value needs a custom comparison.
  *
  * Pass the receipt and its current `after` values together. If a target changes again,
  * `onDismiss` clears the stale receipt.
@@ -130,7 +131,8 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
  *     {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={setAgentChat} />}
  *   </AgentChangeTarget>
  * </AgentChange>
- * @claim "Without `targets`, unequal values identify the changed rows using `Object.is`." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > selects unequal values when a changed receipt omits target names)
+ * @claim "Without `targets`, unequal values identify the changed rows." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > selects unequal values when a changed receipt omits target names)
+ * @claim "Arrays compare their entries" registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > keeps a receipt for equivalent array values and dismisses it for a real edit)
  * @claim "The summary is announced once politely without moving focus." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > scrolls to the changed setting, shows before until visible, and announces once without moving focus)
  * @claim "With `change={null}`, targets render their current values without layout reads or observers." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > does no layout reads or observation while change is null, and renders the current value)
  * @claim "When the line and setting cannot both fit in their scrollport, the line scrolls away to leave the setting as much room as possible." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > waits for a scrolling setting to be fully visible before showing its new value)
@@ -160,7 +162,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     onDismiss();
   }, [onDismiss]);
   const queue = useRef<ScrollQueue | null>(null);
-  const registerTarget = useCallback((target: HTMLElement, current: symbol, reduce: boolean, start: () => void) => {
+  const registerTarget = useCallback((target: HTMLElement, current: symbol, reduce: boolean, start: (hidden: boolean) => void) => {
     if (queue.current?.token !== current) {
       queue.current = { token: current, receipt: receiptRef.current!, pending: new Map(), scrolled: new Set(), completed: new Set(), current: null, reduced: reduce, finish: () => setFinishedToken(current) };
     }

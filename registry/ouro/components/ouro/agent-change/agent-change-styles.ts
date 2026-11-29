@@ -1,12 +1,19 @@
 export interface ScrollQueue {
   token: symbol;
   receipt: HTMLDivElement;
-  pending: Map<HTMLElement, () => void>;
+  pending: Map<HTMLElement, (hidden: boolean) => void>;
   scrolled: Set<HTMLElement>;
   completed: Set<HTMLElement>;
   current: HTMLElement | null;
   reduced: boolean;
   finish: () => void;
+}
+
+export function sameSettingValue(first: unknown, second: unknown): boolean {
+  if (Object.is(first, second)) return true;
+  return Array.isArray(first) && Array.isArray(second)
+    && first.length === second.length
+    && first.every((value, index) => Object.is(value, second[index]));
 }
 
 function scrollParent(target: HTMLElement): HTMLElement {
@@ -19,9 +26,13 @@ function scrollParent(target: HTMLElement): HTMLElement {
 
 export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
   const scroller = scrollParent(target);
-  const sharesScroller = scroller.contains(queue.receipt);
+  let receiptScroller = scroller;
+  while (!receiptScroller.contains(queue.receipt) && receiptScroller !== document.documentElement) {
+    receiptScroller = scrollParent(receiptScroller);
+  }
+  const sharesScroller = receiptScroller.contains(queue.receipt);
   const receiptHeight = sharesScroller ? queue.receipt.offsetHeight : 0;
-  const fits = target.getBoundingClientRect().height + receiptHeight <= scroller.clientHeight;
+  const fits = target.getBoundingClientRect().height + receiptHeight <= receiptScroller.clientHeight;
   // When both cannot fit, let the line scroll away rather than cover the setting's change.
   if (sharesScroller && !fits) queue.receipt.style.position = "static";
   else queue.receipt.style.removeProperty("position");
@@ -36,18 +47,28 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
 }
 
 export function scrollNext(queue: ScrollQueue): void {
-  const next = queue.pending.entries().next().value;
-  queue.current = next?.[0] ?? null;
-  if (next === undefined) {
-    queue.finish();
+  for (;;) {
+    const next = queue.pending.entries().next().value;
+    queue.current = next?.[0] ?? null;
+    if (next === undefined) {
+      queue.finish();
+      return;
+    }
+    const [target, start] = next;
+    if (target.getClientRects().length === 0 || getComputedStyle(target).visibility === "hidden") {
+      queue.pending.delete(target);
+      queue.completed.add(target);
+      queue.current = null;
+      start(true);
+      continue;
+    }
+    if (!queue.scrolled.has(target)) {
+      queue.scrolled.add(target);
+      scrollTarget(queue, target);
+    }
+    start(false);
     return;
   }
-  const [target, start] = next;
-  if (!queue.scrolled.has(target)) {
-    queue.scrolled.add(target);
-    scrollTarget(queue, target);
-  }
-  start();
 }
 
 export function completeScrollTarget(queue: ScrollQueue, target: HTMLElement, token: symbol): void {
