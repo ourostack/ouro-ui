@@ -83,7 +83,7 @@ for (const [width, height, touch] of [[320, 568, true], [390, 500, true], [390, 
         await message.press("Enter");
         const setting = demo.getByRole("switch", { name: "Task alerts" });
         await expect(setting).toBeChecked();
-        await expect(demo.getByText("Task alerts: off to on")).toBeVisible();
+        await expect(demo.locator('[data-ouro-part="dismiss"]').locator("..").locator("..")).toContainText("Task alerts on");
         await expect(message).toBeFocused();
         const dismiss = demo.getByRole("button", { name: "Dismiss" });
         for (let count = 0; count < 12 && !(await dismiss.evaluate((element) => document.activeElement === element)); count++) {
