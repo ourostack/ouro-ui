@@ -26,5 +26,9 @@ async function sideBySide(name, left, right, labels, dark = false) {
 }
 
 await sideBySide("compare-phone-apple", `${output}/docs-phone-light-pane.png`, ".tmp/agent-change-proof/reference-apple-settings.png", ["Ouro UI settings pane", "Apple Settings reference"]);
-await sideBySide("compare-desktop-raycast", `${output}/docs-desktop-dark-pane.png`, ".tmp/agent-change-proof/reference-raycast-settings.png", ["Ouro UI settings pane", "Raycast settings reference"], true);
+const raycastSettings = await sharp(".tmp/agent-change-proof/reference-raycast-settings.png")
+  .extract({ left: 750, top: 250, width: 1080, height: 1120 })
+  .png()
+  .toBuffer();
+await sideBySide("compare-desktop-raycast", `${output}/docs-desktop-dark-pane.png`, raycastSettings, ["Ouro UI settings pane", "Raycast controls (cropped)"], true);
 await sideBySide("compare-last-journey", ".tmp/agent-change-proof-46247102714/journey-phone-light-open.png", `${output}/journey-phone-light-open.png`, ["Previous capture", "Current capture"]);
