@@ -369,6 +369,16 @@ describe("ConversationList windowing", () => {
     expect(reads).toHaveBeenCalledTimes(2);
   });
 
+  it("observes each row's slot once, so a selection change re-measures none of them", async () => {
+    const list = (selectedId: string) => <ConversationList label="Conversations" items={many(200)} selectedId={selectedId} onSelect={() => {}} />;
+    const view = await render(list("c0"));
+    const observed = vi.spyOn(ResizeObserver.prototype, "observe");
+    for (const selectedId of ["c1", "c2", "c3"]) await view.rerender(list(selectedId));
+    await frames();
+    expect(observed.mock.calls.filter(([target]) => view.pane.contains(target as Element) && target !== view.pane)).toEqual([]);
+    observed.mockRestore();
+  });
+
   it("renders only the rows near the view of a long list, in a list as tall as all of them", async () => {
     const { list, rows, ids, pane } = await render(<ConversationList label="Conversations" items={many(500)} onSelect={() => {}} />);
     await scrollPane(pane, 0);
