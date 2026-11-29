@@ -58,12 +58,15 @@ export interface AgentChangeTargetProps<Value> {
  * value when it comes into view. Use `AgentChange` around the pane; use the control on its own
  * when there is no agent change to show.
  *
+ * With reduced motion, the current value is shown immediately and the row highlight only fades.
+ *
  * @example
  * <AgentChange change={change} onDismiss={() => setChange(null)}>
  *   <AgentChangeTarget name="agent-chat" before={false} after={agentChat}>
  *     {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={setAgentChat} />}
  *   </AgentChangeTarget>
  * </AgentChange>
+ * @claim "With reduced motion, the current value is shown immediately and the row highlight only fades." registry/ouro/components/ouro/agent-change/agent-change.test.tsx verify:testExists(registry/ouro/components/ouro/agent-change/agent-change.test.tsx::AgentChange > shows after at once with reduced motion and fades the highlight without moving)
  */
 export function AgentChangeTarget<Value>({ name, before, after, children, className }: AgentChangeTargetProps<Value>): JSX.Element {
   const context = useContext(Context);
