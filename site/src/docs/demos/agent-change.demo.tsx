@@ -110,7 +110,7 @@ export default function AgentChangeDemo(): JSX.Element {
           </div>
           <div>
             <ScrollArea label="Settings options" className="min-h-32 max-h-[min(16rem,calc(100dvh-23rem))] [&_[data-scroll-viewport]]:snap-y [&_[data-scroll-viewport]]:snap-mandatory [&_[data-scroll-viewport]]:scroll-pt-0 [&_[data-ouro-part=highlight]]:snap-start!">
-              <div className={`grid gap-2 ${change ? "pb-[min(16rem,calc(100dvh-23rem))]" : "pb-16"}`}>
+              <div className={`grid gap-2 ${change ? "pb-[min(16rem,calc(100dvh-23rem))]" : "pb-4"}`}>
                 <div className="snap-start px-3 py-2">
                   <Switch className={settingLayout} label="Activity" description="Show recent activity." defaultChecked />
                 </div>
