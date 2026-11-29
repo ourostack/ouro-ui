@@ -322,6 +322,26 @@ describe("findLayoutIssues: near-miss", () => {
     expect(found()).toEqual([["div#background and div#inside", "4px"]]);
   });
 
+  it("keeps floating nonmodal dialogs on their own clearance plane without hiding gaps inside them", () => {
+    render(`
+      ${box("background", 10, 20, 60, 30)}
+      <div id="floating-dialog" role="alertdialog" style="position:fixed;left:71px;top:20px;width:120px;height:60px;background:#eee;z-index:2">
+        <div id="inside-a" style="position:absolute;left:10px;top:10px;width:24px;height:24px;background:#abc"></div>
+        <div id="inside-b" style="position:absolute;left:35px;top:10px;width:24px;height:24px;background:#abc"></div>
+      </div>`);
+    const pair = (first: string, second: string) => of("clearance", { clearance: true }).filter(({ element }) =>
+      element.includes(`#${first}`) && element.includes(`#${second}`));
+    expect(pair("background", "floating-dialog")).toEqual([]);
+    expect(pair("inside-a", "inside-b")).toHaveLength(1);
+    host.remove();
+    render(`
+      <div style="display:flex;gap:1px">
+        <div id="inline-background" style="width:60px;height:30px;background:#cde"></div>
+        <div id="inline-dialog" role="dialog" style="width:60px;height:30px;background:#eee"></div>
+      </div>`);
+    expect(pair("inline-background", "inline-dialog")).toHaveLength(1);
+  });
+
   it("finds a picture, an outlined box, a ringed one and a framed one as surfaces, and one finding for two cards with parts in them", () => {
     render(`
       <img id="p" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="position:fixed;left:10px;top:10px;width:60px;height:30px">

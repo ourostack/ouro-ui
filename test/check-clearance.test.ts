@@ -2476,6 +2476,43 @@ i</span>
     }
   });
 
+  it("checks scroll, modality and pressed attributes without changing or consuming the saved state", () => {
+    const root = document.documentElement;
+    const modality = root.getAttribute("data-ouro-modality");
+    const page = render('<div id="restore-scroll" style="height:40px;overflow:auto"><div style="height:200px"></div></div><button id="restore-pressed">Press</button>');
+    const scroller = page.querySelector<HTMLElement>("#restore-scroll")!;
+    const pressed = page.querySelector<HTMLButtonElement>("#restore-pressed")!;
+    root.setAttribute("data-ouro-modality", "pointer");
+    pressed.setAttribute("data-ouro-pressed-focus", "");
+    rememberState();
+    const observer = new MutationObserver(() => {});
+    try {
+      scroller.scrollTop = 100;
+      expect(restoreState(true, true)).toBe(false);
+      expect(restoreState(false, true)).toBe(true);
+      expect(scroller.scrollTop).toBe(100);
+      scroller.scrollTop = 0;
+      root.setAttribute("data-ouro-modality", "keyboard");
+      pressed.removeAttribute("data-ouro-pressed-focus");
+      scroller.setAttribute("data-ouro-pressed-within", "");
+      observer.observe(root, { attributes: true, subtree: true });
+      expect(restoreState(false, true)).toBe(true);
+      expect(observer.takeRecords()).toEqual([]);
+      expect(root.getAttribute("data-ouro-modality")).toBe("keyboard");
+      expect(pressed.hasAttribute("data-ouro-pressed-focus")).toBe(false);
+      expect(scroller.hasAttribute("data-ouro-pressed-within")).toBe(true);
+      expect(restoreState()).toBe(true);
+      expect(root.getAttribute("data-ouro-modality")).toBe("pointer");
+      expect(pressed.hasAttribute("data-ouro-pressed-focus")).toBe(true);
+      expect(scroller.hasAttribute("data-ouro-pressed-within")).toBe(false);
+    } finally {
+      observer.disconnect();
+      restoreState();
+      if (modality === null) root.removeAttribute("data-ouro-modality");
+      else root.setAttribute("data-ouro-modality", modality);
+    }
+  });
+
   it("restores focus to an SVG control after judging another control", () => {
     const page = render('<svg id="first-svg" tabindex="0" width="40" height="40"></svg><button id="other">Other</button>');
     const first = page.querySelector<SVGElement>("#first-svg")!;

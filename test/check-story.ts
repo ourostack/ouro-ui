@@ -89,9 +89,13 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     const states: PageIssue[] = [];
     const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const restore = async (keepScroll = false, refreshTargets = false) => {
-      await act(async () => {
-        if (restoreState(keepScroll)) await nextFrame();
-      });
+      if (restoreState(keepScroll, true)) {
+        await act(async () => {
+          if (restoreState(keepScroll)) await nextFrame();
+        });
+      } else {
+        restoreState(keepScroll);
+      }
       return refreshTargets ? markStateTargets() : undefined;
     };
     await act(async () => {});

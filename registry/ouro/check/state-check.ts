@@ -1045,30 +1045,32 @@ function focusState(request: string | { ref: string; visibleOnly: true }): boole
   return document.activeElement === el || (document.activeElement !== null && el.contains(document.activeElement));
 }
 
-function restoreState(keepScroll = false): boolean {
+function restoreState(keepScroll = false, checkOnly = false): boolean {
   const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState };
-  const state = saved.__ouroCheckState?.pop();
+  const state = checkOnly ? saved.__ouroCheckState?.at(-1) : saved.__ouroCheckState?.pop();
   if (!state) return false;
   let changed = false;
   if (state.active?.isConnected && state.active !== document.body) {
     if (document.activeElement !== state.active) {
-      state.active.focus({ preventScroll: true });
+      if (!checkOnly) state.active.focus({ preventScroll: true });
       changed = true;
     }
   } else if (document.activeElement && document.activeElement !== document.body) {
-    (document.activeElement as HTMLElement | SVGElement).blur();
+    if (!checkOnly) (document.activeElement as HTMLElement | SVGElement).blur();
     changed = true;
   }
   for (const { el, left, top } of keepScroll ? [] : state.scrolls) {
     if (el.isConnected && (el.scrollLeft !== left || el.scrollTop !== top)) {
-      el.scrollTo({ left, top, behavior: "instant" });
+      if (!checkOnly) el.scrollTo({ left, top, behavior: "instant" });
       changed = true;
     }
   }
   const set = (el: Element, name: string, value: string | null) => {
     if (el.getAttribute(name) === value) return;
-    if (value === null) el.removeAttribute(name);
-    else el.setAttribute(name, value);
+    if (!checkOnly) {
+      if (value === null) el.removeAttribute(name);
+      else el.setAttribute(name, value);
+    }
     changed = true;
   };
   set(document.documentElement, "data-ouro-modality", state.modality);
@@ -1079,6 +1081,7 @@ function restoreState(keepScroll = false): boolean {
     set(el, "data-ouro-pressed-focus", previous?.focus ?? null);
     set(el, "data-ouro-pressed-within", previous?.within ?? null);
   }
+  if (checkOnly) return changed;
   if (state.focusRings) saved.__ouroCheckFocusRings = state.focusRings;
   else delete saved.__ouroCheckFocusRings;
   if (state.looks) saved.__ouroCheckLooks = state.looks;
