@@ -188,13 +188,23 @@ test("a sliced check runs each item exactly once across the shards, in each proj
 
 test("slow state scans split into measured parts, each scheduled exactly once across shards", async () => {
   const { sliceOf, stateWork } = await import("../test/slice-core.ts");
-  const work = stateWork([{ id: "Calendar/Locales" }, { id: "Button/Basic" }], { "Calendar/Locales": 17_847 });
+  const work = stateWork([{ id: "Calendar/Locales" }, { id: "Button/Basic" }], { "Calendar/Locales": [5_900, 6_000, 5_947], "Button/Basic": [500] });
   assert.deepEqual(work.map(({ id, partition }) => [id, partition.index, partition.count]), [
     ["Calendar/Locales", 0, 3], ["Calendar/Locales", 1, 3], ["Calendar/Locales", 2, 3], ["Button/Basic", 0, 1],
   ]);
   const scheduled = [1, 2, 3].flatMap((shard) => sliceOf(work, shard, 3, "state scans", {}));
   assert.deepEqual(scheduled.toSorted((a, b) => a.id.localeCompare(b.id) || a.partition.index - b.partition.index),
     work.toSorted((a, b) => a.id.localeCompare(b.id) || a.partition.index - b.partition.index));
+});
+
+test("state slices balance each measured part by its own cost rather than its story's other tests", async () => {
+  const { sliceOf, stateWork } = await import("../test/slice-core.ts");
+  const costs = { "A/Slow": [6_000, 500], "B/Slow": [5_000, 500], "C/Fast": [500] };
+  const work = stateWork(Object.keys(costs).map((id) => ({ id })), costs);
+  const loads = [1, 2].map((shard) => sliceOf(work, shard, 2, "state scans", {
+    "A/Slow": 500, "B/Slow": 500, "C/Fast": 50_000,
+  }).reduce((sum, item) => sum + costs[item.id][item.partition.index], 0));
+  assert.ok(Math.max(...loads) <= 7_000, `state scans should balance their own costs: ${loads.join(", ")}`);
 });
 
 test("the themes shards scan each story under each fixture and scheme in exactly one shard, and every pair has a file", async () => {

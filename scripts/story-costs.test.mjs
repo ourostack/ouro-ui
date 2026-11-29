@@ -10,7 +10,7 @@ const state = (story, duration, part = "", failures = []) => ({
 });
 const report = (...assertions) => ({ testResults: [{ name: "test/stories.test.tsx", assertionResults: assertions }] });
 
-test("state costs combine every partition, keep the slowest scenario, and treat a timeout as a lower bound", () => {
+test("state costs keep each partition's slowest time and treat an unpartitioned timeout as a lower bound", () => {
   const first = report(
     state("Calendar/Locales", 4_200, " (part 1/2)"),
     state("Calendar/Locales", 4_700, " (part 2/2)"),
@@ -18,7 +18,20 @@ test("state costs combine every partition, keep the slowest scenario, and treat 
     state("Button/Basic", 500),
   );
   const second = report(state("Calendar/Locales", 3_900, " (part 1/2)"), state("Calendar/Locales", 4_000, " (part 2/2)"));
-  assert.deepEqual(stateCostsOf([first, second]), { "Calendar/Locales": 8900, "Message/Chat": 60000 });
+  assert.deepEqual(stateCostsOf([first, second]), {
+    "Button/Basic": [500],
+    "Calendar/Locales": [4200, 4700],
+    "Message/Chat": Array(9).fill(6667),
+  });
+});
+
+test("refreshing partitioned state costs does not count repeated discovery as new work", () => {
+  const measured = report(
+    state("Calendar/Locales", 6_000, " (part 1/3)"),
+    state("Calendar/Locales", 6_200, " (part 2/3)"),
+    state("Calendar/Locales", 5_800, " (part 3/3)"),
+  );
+  assert.deepEqual(stateCostsOf([measured]), { "Calendar/Locales": [6000, 6200, 5800] });
 });
 
 test("state costs reject an incomplete partitioned scenario rather than underestimating it", () => {

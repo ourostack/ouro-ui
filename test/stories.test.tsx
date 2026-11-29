@@ -965,8 +965,10 @@ describe("stories pass Ouro check's rules", () => {
     { width: 1280, height: 800, scheme: "light" },
     { width: 1280, height: 800, scheme: "dark" },
   ] as const)("states at $width x $height in $scheme", ({ width, height, scheme }) => {
-    it.each(sliced(stateWork(selectedStories), `stories: states ${width} ${scheme}`))("$id passes Ouro check in hover and focus$part", async ({ id, Story, partition }) => {
-      await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: [], restore: [390, 844], mode: "states", partition });
-    }, storyScanTimeout);
+    for (const { id, Story, partition, part } of sliced(stateWork(selectedStories), `stories: states ${width} ${scheme}`)) {
+      it(`${id} passes Ouro check in hover and focus${part}`, async () => {
+        await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: [], restore: [390, 844], mode: "states", partition });
+      }, storyScanTimeout);
+    }
   });
 });

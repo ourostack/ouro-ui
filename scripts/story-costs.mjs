@@ -28,7 +28,7 @@ export function costsOf(files) {
   return Object.fromEntries(Object.entries(totals).sort(([a], [b]) => (a < b ? -1 : 1)).map(([item, ms]) => [item, Math.round(ms)]));
 }
 
-/** Slowest complete state scan per story, summing its parts and treating a timeout as a lower bound. */
+/** Slowest time of each state partition, treating a timeout as a lower bound. */
 export function stateCostsOf(reports) {
   const scenarios = new Map();
   for (const report of reports) {
@@ -51,15 +51,30 @@ export function stateCostsOf(reports) {
       }
     }
   }
-  const costs = {};
+  const candidates = new Map();
   for (const { story, total, parts } of scenarios.values()) {
     for (let part = 1; part <= total; part++) {
       if (!parts.has(part)) throw new Error(`${story}: missing part ${part}/${total} in state timings`);
     }
-    const duration = [...parts.values()].reduce((sum, ms) => sum + ms, 0);
-    costs[story] = Math.max(costs[story] ?? 0, duration);
+    const times = Array.from({ length: total }, (_, index) => parts.get(index + 1));
+    const previous = candidates.get(story) ?? [];
+    previous.push({ total, times });
+    candidates.set(story, previous);
   }
-  return Object.fromEntries(Object.entries(costs).filter(([, ms]) => ms > 7000).sort(([a], [b]) => (a < b ? -1 : 1)).map(([story, ms]) => [story, Math.round(ms)]));
+  const costs = [];
+  for (const [story, measured] of candidates) {
+    const partitioned = measured.filter(({ total }) => total > 1);
+    if (partitioned.length) {
+      const count = partitioned[0].total;
+      if (partitioned.some(({ total }) => total !== count)) throw new Error(`${story}: state timings have different partition counts`);
+      costs.push([story, Array.from({ length: count }, (_, index) => Math.round(Math.max(...partitioned.map(({ times }) => times[index]))))]);
+    } else {
+      const duration = Math.max(...measured.map(({ times }) => times[0]));
+      const count = Math.max(1, Math.ceil(duration / 7000));
+      costs.push([story, Array(count).fill(Math.round(duration / count))]);
+    }
+  }
+  return Object.fromEntries(costs.sort(([a], [b]) => (a < b ? -1 : 1)));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -71,5 +86,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     .map((path) => JSON.parse(readFileSync(join(dir, path), "utf8"))));
   if (!files.length) throw new Error(`No ${states ? "state " : ""}timing reports found in ${dirs.join(", ")}`);
   const output = states ? "state-costs.json" : "story-costs.json";
-  writeFileSync(pathToFileURL(join(fileURLToPath(import.meta.url), `../../test/${output}`)), `${JSON.stringify(states ? stateCostsOf(files) : costsOf(files), null, 2)}\n`);
+  const contents = states
+    ? `{\n${Object.entries(stateCostsOf(files)).map(([story, times]) => `  ${JSON.stringify(story)}: ${JSON.stringify(times)}`).join(",\n")}\n}\n`
+    : `${JSON.stringify(costsOf(files), null, 2)}\n`;
+  writeFileSync(pathToFileURL(join(fileURLToPath(import.meta.url), `../../test/${output}`)), contents);
 }

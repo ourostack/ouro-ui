@@ -42,9 +42,11 @@ describe("nova theme, Ouro check", () => {
       checkTimeout,
     );
     describe.each([{ width: 1280, height: 800 }, { width: 2560, height: 1440 }] as const)("states at $width x $height", ({ width, height }) => {
-      it.each(sliced(stateWork(selectedStories), `nova ${scheme}: states ${width}`))("$id passes Ouro check in hover and focus$part", async ({ id, Story, partition }) => {
-        await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: [], restore: [1280, 800], mode: "states", partition });
-      }, storyScanTimeout);
+      for (const { id, Story, partition, part } of sliced(stateWork(selectedStories), `nova ${scheme}: states ${width}`)) {
+        it(`${id} passes Ouro check in hover and focus${part}`, async () => {
+          await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: [], restore: [1280, 800], mode: "states", partition });
+        }, storyScanTimeout);
+      }
     });
   });
 });
