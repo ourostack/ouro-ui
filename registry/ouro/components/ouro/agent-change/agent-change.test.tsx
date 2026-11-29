@@ -218,6 +218,65 @@ describe("AgentChange", () => {
     }
   });
 
+  it("holds the old setting while its visible row highlight arrives", async () => {
+    const view = await render(<Pane change={receipt} />);
+    const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+    let arrival: Animation | undefined;
+    const pauseArrival = (event: TransitionEvent) => {
+      if (event.propertyName !== "background-color") return;
+      arrival = highlight.getAnimations().find((animation) =>
+        animation instanceof CSSTransition && animation.transitionProperty === "background-color",
+      );
+      arrival?.pause();
+    };
+    highlight.addEventListener("transitionrun", pauseArrival);
+    try {
+      await act(() => observers[0]!.reveal());
+      await expect.poll(() => arrival).toBeDefined();
+      expect(control.getAttribute("aria-checked")).toBe("false");
+      arrival!.finish();
+      await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
+    } finally {
+      highlight.removeEventListener("transitionrun", pauseArrival);
+      arrival?.finish();
+    }
+  });
+
+  it("washes the whole row through the control's motion, then fades on its own", async () => {
+    const view = await render(<Pane change={receipt} />);
+    const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
+    const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+    const row = highlight.parentElement!;
+    const rowBox = row.getBoundingClientRect();
+    const washBox = highlight.getBoundingClientRect();
+    expect(washBox.width).toBeCloseTo(rowBox.width);
+    expect(washBox.height).toBeCloseTo(rowBox.height);
+    let fade: Animation | undefined;
+    const watch = new MutationObserver(() => {
+      if (control.getAttribute("aria-checked") !== "true") return;
+      void getComputedStyle(highlight).opacity;
+      fade = highlight.getAnimations().find((animation) =>
+        animation instanceof CSSTransition && animation.transitionProperty === "opacity",
+      );
+      fade?.pause();
+    });
+    watch.observe(control, { attributes: true, attributeFilter: ["aria-checked"] });
+    try {
+      await act(() => observers[0]!.reveal());
+      await expect.poll(() => fade).toBeDefined();
+      const duration = parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-press"));
+      fade!.currentTime = duration / 2;
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      expect(Number.parseFloat(getComputedStyle(highlight).opacity)).toBeCloseTo(1, 2);
+      fade!.finish();
+      await expect.poll(() => getComputedStyle(highlight).opacity).toBe("0");
+    } finally {
+      watch.disconnect();
+      fade?.finish();
+    }
+  });
+
   it("keeps the default receipt and Dismiss in place while the setting changes", async () => {
     const view = await render(
       <AgentChange change={receipt} onDismiss={() => {}}>
