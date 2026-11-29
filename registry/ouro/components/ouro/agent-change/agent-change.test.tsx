@@ -238,6 +238,87 @@ describe("AgentChange", () => {
     await expect.element(page.getByRole("button", { name: action })).toHaveFocus();
   });
 
+  it("does not interrupt a scroll when keyboard focus moves between receipt actions", async () => {
+    const view = await render(<Pane change={receipt} onUndo={() => {}} />);
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const beforeReceipt = document.createElement("button");
+    view.host.prepend(beforeReceipt);
+    await act(() => beforeReceipt.focus());
+    const callbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callbacks.push(callback);
+      return callbacks.length;
+    });
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Undo" })).toHaveFocus();
+    callbacks[0]!(performance.now());
+    expect(scroll).toHaveBeenCalledTimes(1);
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Dismiss" })).toHaveFocus();
+    callbacks.slice(1).forEach((callback) => callback(performance.now()));
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a pending scroll when keyboard focus moves to another receipt action", async () => {
+    const view = await render(<Pane change={receipt} onUndo={() => {}} />);
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const beforeReceipt = document.createElement("button");
+    view.host.prepend(beforeReceipt);
+    await act(() => beforeReceipt.focus());
+    const callbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callbacks.push(callback);
+      return callbacks.length;
+    });
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    await pressTab();
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Dismiss" })).toHaveFocus();
+    callbacks[0]!(performance.now());
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
+  it("brings the setting into view when focus moves from a pointer-focused action to the keyboard", async () => {
+    const view = await render(<Pane change={receipt} onUndo={() => {}} />);
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Dismiss" })).toHaveFocus();
+    await expect.poll(() => scroll.mock.calls.length).toBe(1);
+  });
+
+  it("does not reuse a pending scroll after focus leaves and returns to the receipt", async () => {
+    const view = await render(<Pane change={receipt} />);
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const beforeReceipt = document.createElement("button");
+    view.host.prepend(beforeReceipt);
+    await act(() => beforeReceipt.focus());
+    const callbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callbacks.push(callback);
+      return callbacks.length;
+    });
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    await pressTab();
+    await act(() => beforeReceipt.focus());
+    await pressTab();
+    await expect.element(page.getByRole("button", { name: "Dismiss" })).toHaveFocus();
+    callbacks[0]!(performance.now());
+    expect(scroll).not.toHaveBeenCalled();
+    callbacks[1]!(performance.now());
+    expect(scroll).toHaveBeenCalledTimes(1);
+  });
+
   it("brings the setting being replayed into view when the receipt gains keyboard focus", async () => {
     const view = await render(<Pane change={receipt} />);
     const target = view.host.querySelector('[data-ouro-part="highlight"]')!.parentElement!;

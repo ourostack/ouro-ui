@@ -105,11 +105,12 @@ function handOffReceipt(element: HTMLDivElement, queue: RefObject<ScrollQueue | 
   handOffFocus(element);
 }
 
-function keepReceiptTargetVisible(element: HTMLDivElement, focused: Element, queue: RefObject<ScrollQueue | null>, token: symbol, currentToken: RefObject<symbol>): void {
+function keepReceiptTargetVisible(element: HTMLDivElement, queue: RefObject<ScrollQueue | null>, token: symbol, currentToken: RefObject<symbol>, focusVisit: RefObject<number>): void {
   const state = queue.current;
-  if (!focused.matches(":focus-visible") || state?.token !== token) return;
+  if (state?.token !== token) return;
+  const visit = focusVisit.current;
   requestAnimationFrame(() => {
-    if (currentToken.current !== token || element.ownerDocument.activeElement !== focused || !element.contains(focused)) return;
+    if (currentToken.current !== token || focusVisit.current !== visit || !element.contains(element.ownerDocument.activeElement)) return;
     const targets = [
       state.current,
       ...[...state.completed].reverse(),
@@ -127,6 +128,8 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
   const ref = useMergedRef(receiptRef, handoff);
   const announced = useRef<symbol | null>(null);
   const currentToken = useRef(token);
+  const keyboardFocus = useRef(false);
+  const focusVisit = useRef(0);
   const text = showing ? showingLabel : change.summary;
   const announcement = `${change.summary} · ${change.by}`;
   useLayoutEffect(() => {
@@ -149,7 +152,22 @@ function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, 
     return announce(announcement, { independent: true, onWrite: () => { announced.current = token; } });
   }, [announcement, token]);
   return (
-    <div ref={ref} onFocusCapture={(event) => keepReceiptTargetVisible(event.currentTarget, event.target, queue, token, currentToken)} className="sticky top-0 z-10 flex min-h-ouro-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-background text-sm text-foreground">
+    <div
+      ref={ref}
+      onFocusCapture={(event) => {
+        const visible = event.target.matches(":focus-visible");
+        if (visible && !keyboardFocus.current) keepReceiptTargetVisible(event.currentTarget, queue, token, currentToken, focusVisit);
+        else if (!visible && keyboardFocus.current) focusVisit.current += 1;
+        keyboardFocus.current = visible;
+      }}
+      onBlurCapture={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) {
+          keyboardFocus.current = false;
+          focusVisit.current += 1;
+        }
+      }}
+      className="sticky top-0 z-10 flex min-h-ouro-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 bg-background text-sm text-foreground"
+    >
       <span className="min-w-0 [overflow-wrap:anywhere]">
         {text} <span className="text-muted-foreground">·{"\u00a0"}{change.by}</span>
       </span>
