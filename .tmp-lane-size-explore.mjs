@@ -56,6 +56,14 @@ const itemMarkerInline = (text) => {
   text = replace(text, '  const linkedMarker = interactive ? "" : undefined;\n', "");
   return replace(text, "linkedMarker,", 'interactive ? "" : undefined,', 2);
 };
+const itemControlMarkers = (text) => {
+  text = replace(text, "const buttonReset = ", 'const controlMarkers = { "data-item-link": "", "data-stretched-link": "" } as const;\nconst buttonReset = ');
+  return replace(text, '            data-item-link=""\n            data-stretched-link=""', "            {...controlMarkers}", 2);
+};
+const itemControlProps = (text) => {
+  text = replace(text, '  const descriptionId = `${useId()}description`;', '  const descriptionId = `${useId()}description`;\n  const controlProps = { "aria-describedby": description ? descriptionId : undefined, "data-item-link": "", "data-stretched-link": "" };');
+  return replace(text, '            aria-describedby={description ? descriptionId : undefined}\n            data-item-link=""\n            data-stretched-link=""', "            {...controlProps}", 2);
+};
 const groupSelectors = (text) => {
   text = replace(text, "[&_[data-ouro=item]]:px-2 [&_[data-ouro=item]:not([data-linked])]:px-0", "[&_[data-ouro=item]]:px-0 [&_[data-ouro=item][data-linked]]:px-2");
   return replace(text, "[data-ouro=item][data-choosable]", "[data-ouro=item][data-linked][data-choosable]", 2);
@@ -68,13 +76,11 @@ const cardTints = (text) => replace(text, "  const tints = Boolean(backdrop) && 
 
 const variants = component === "item"
   ? [
-      ["columns", itemColumns],
-      ["rounded", itemRounded],
-      ["marker-inline", itemMarkerInline],
-      ["columns-rounded", (text) => itemRounded(itemColumns(text))],
-      ["columns-trailing", (text) => itemTrailing(itemColumns(text))],
-      ["columns-marker", (text) => itemMarkerInline(itemColumns(text))],
-      ["columns-all", (text) => itemMarkerInline(itemRounded(itemTrailing(itemColumns(text))))],
+      ["control-markers", itemControlMarkers],
+      ["control-props", itemControlProps],
+      ["control-markers-columns", (text) => itemColumns(itemControlMarkers(text))],
+      ["control-props-columns", (text) => itemColumns(itemControlProps(text))],
+      ["control-props-all", (text) => itemRounded(itemTrailing(itemColumns(itemControlProps(text))))],
     ]
   : [
       ["markers", cardMarkers],
