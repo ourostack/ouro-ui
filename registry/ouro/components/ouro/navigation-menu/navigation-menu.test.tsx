@@ -318,6 +318,7 @@ describe("NavigationMenu", () => {
     await expect.poll(() => popup()?.getBoundingClientRect().width ?? 0).toBeGreaterThan(before + 300);
     // Between panels it slides along the bar, never up or down, so a page that scrolls never leaves it behind.
     expect(getComputedStyle(popup()!.parentElement!).transitionProperty).toBe("left, right");
+    expect(popup()!.parentElement!.getAttribute("data-sliding")).toBe("");
     await settled();
     // The same element throughout, never closed and opened again, and its width and height transitioned, not set.
     expect(popup()).toBe(first);
@@ -558,6 +559,21 @@ describe("NavigationMenu first frame", () => {
     await userEvent.click(page.getByRole("button", { name: "Recipes" }));
     await settledBox(drawn(positioner));
     expectFirstFramesInPlace(await recording.stop());
+  });
+
+  it("does not slide its place when it opens: the popup's size is measured after it is drawn, and a slide would show that", async () => {
+    await page.viewport(1280, 800);
+    await render(<NavigationMenu label="Main" items={[{ label: "Recipes", links: [{ label: "Browse", href: "/recipes" }] }]} />);
+    await userEvent.click(page.getByRole("button", { name: "Recipes" }));
+    await expect.poll(() => positioner()).not.toBeNull();
+    await settledBox(drawn(positioner));
+    expect(getComputedStyle(positioner()!).transitionProperty).not.toContain("left");
+    expect(positioner()!.hasAttribute("data-sliding")).toBe(false);
+    const opened = positioner()!;
+    await userEvent.keyboard("{Escape}");
+    // Closing is not a slide either.
+    expect(opened.hasAttribute("data-sliding")).toBe(false);
+    await expect.poll(() => popup()).toBeNull();
   });
 });
 
