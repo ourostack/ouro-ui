@@ -120,3 +120,48 @@ it("keeps the overscan when a jump lands on the newest row kept drawn", async ()
   expect(outsideView(scroller).length).toBeGreaterThan(0);
   frames.release();
 });
+
+it.each(["newest", "oldest", "both"] as const)("keeps the reader's row when %s band edges are removed after a far scroll", async (edge) => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  const list = (ids: number[]) => (
+    <MessageList label="Conversation" style={{ height: 300 }}>
+      {ids.map((id) => (
+        <Message key={id} id={`m${id}`} role={id % 2 ? "assistant" : "user"} name={id % 2 ? "Ouro" : "You"}>
+          {`Message ${id}: ${"step ".repeat(12)}`}
+        </Message>
+      ))}
+    </MessageList>
+  );
+  const settle = async (scroller: HTMLElement) => {
+    let last = -1;
+    await expect.poll(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const same = scroller.scrollTop === last;
+      last = scroller.scrollTop;
+      return same;
+    }, { interval: 0 }).toBe(true);
+    await expect.poll(() => scroller.querySelector("[data-ouro-settling]"), { interval: 16 }).toBeNull();
+  };
+  const ids = Array.from({ length: 200 }, (_, id) => id);
+  await act(async () => root.render(list(ids)));
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  await settle(scroller);
+  scroller.scrollTop -= 1200;
+  scroller.dispatchEvent(new Event("scroll"));
+  await settle(scroller);
+  const viewTop = scroller.getBoundingClientRect().top;
+  const drawn = [...scroller.querySelectorAll<HTMLElement>('[data-ouro="message"]')];
+  const first = drawn[0]!;
+  expect(first.getBoundingClientRect().bottom).toBeLessThanOrEqual(viewTop);
+  const reading = drawn.find((message) => message.getBoundingClientRect().top >= viewTop)!;
+  const top = reading.getBoundingClientRect().top;
+  const remaining = ids.filter((id) => (edge === "newest" || `m${id}` !== first.id) && (edge === "oldest" || id < 195));
+  flushSync(() => root.render(list(remaining)));
+  await settle(scroller);
+  expect(reading.isConnected).toBe(true);
+  expect(Math.abs(reading.getBoundingClientRect().top - top)).toBeLessThanOrEqual(8);
+});
