@@ -175,8 +175,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
           return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
         }) : [];
         // A sparse set of roots shares its reveals; otherwise each root owns its descendants.
-        // Scroll reveals are always shared because a virtual list can fill the viewport.
-        const splitScroll = shareScroll;
+        const splitScroll = shareScroll && shareRoots;
         const splitHover = shareHover && shareRoots;
         const descend = judge || splitScroll || splitHover;
         if (visited && state === "hover") for (const candidate of newlyVisible) {
@@ -223,8 +222,11 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   };
   const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, owner?: number, focusOnly = false, snapshot?: StateTarget[], visibleOnly = false, splitFocus = false, includeHover = true) => {
     signal?.throwIfAborted();
-    const focusTargets = targets.filter((candidate) => candidate.focus && (!splitFocus || owns(candidate, "focus", route)));
-    const hoverTargets = focusOnly || (splitFocus && !includeHover) ? [] : targets;
+    const partitionRoots = Boolean(partition && partition.count > 1 && !shareRoots && !ancestors.size && owner === undefined);
+    const focusTargets = targets.filter((candidate) => candidate.focus &&
+      (!(splitFocus || partitionRoots) || owns(candidate, "focus", route)));
+    const hoverTargets = focusOnly || (splitFocus && !includeHover) ? [] :
+      targets.filter((candidate) => !partitionRoots || owns(candidate, "hover", route));
     if (!focusTargets.length && !hoverTargets.length) return;
     const before = snapshot ?? await driver.targets();
     const visitOwner = splitFocus ? partition?.index : owner;

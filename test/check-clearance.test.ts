@@ -2719,6 +2719,7 @@ i</span>
       "focus:four:", "focus:one:", "focus:three:", "focus:two:",
       "hover:four:", "hover:one:", "hover:row:", "hover:three:", "hover:two:",
     ]);
+    expect(walked.filter((entry) => entry.endsWith(":")).sort()).toEqual(topLevel);
     const revealed = scans.flat().filter((entry) => entry.includes(":action:hover of row"));
     expect(revealed.sort()).toEqual(["focus:action:hover of row", "hover:action:hover of row"]);
     expect(walked.filter((entry) => entry === "hover:action:hover of row")).toHaveLength(1);
@@ -2897,6 +2898,46 @@ i</span>
     const actions = scans.flat().filter((entry) => entry.startsWith("focus:late-"));
     expect(actions.sort()).toEqual(revealed.map(({ ref }) => `focus:${ref}`).sort());
     expect(scans.filter((scan) => scan.some((entry) => entry.startsWith("focus:late-"))).length).toBeGreaterThan(1);
+  });
+
+  it("keeps a scroll reveal with its root when the initial roots are partitioned", async () => {
+    const roots = Array.from({ length: 4 }, (_, index) => ({
+      ref: `root-${index}`, element: `root-${index}`, row: false, focus: true,
+    }));
+    const action = { ref: "after-scroll", element: "after-scroll", row: false, focus: true };
+    const scans: string[][] = [];
+    for (let index = 0; index < 3; index++) {
+      let revealed = false;
+      const saved: boolean[] = [];
+      const judged: string[] = [];
+      await walkStates({
+        targets: async () => revealed ? [...roots, action] : roots,
+        prepare: async (target, state) => {
+          saved.push(revealed);
+          const scrolling = target.ref === "root-0" && state === "focus";
+          if (scrolling) revealed = true;
+          return { point: { x: 0, y: 0 }, focused: state === "focus", relative: scrolling };
+        },
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => {},
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (judge) judged.push(`${state}:${target.ref}`);
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: target.ref === "root-0" && state === "focus", attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => {},
+        restore: async () => { revealed = saved.pop()!; },
+      }, undefined, { index, count: 3 });
+      scans.push(judged);
+    }
+    const owner = scans.find((scan) => scan.includes("focus:root-0"))!;
+    expect(owner).toContain("focus:after-scroll");
+    expect(scans.flat().filter((entry) => entry === "focus:after-scroll")).toHaveLength(1);
   });
 
   it("does not chase offscreen rows mounted by a scroll through an unbounded virtual list", async () => {
