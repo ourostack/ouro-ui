@@ -130,12 +130,14 @@ function ageFixture({ ageMinutes, pinAgeMinutes }) {
 /** Runs release.yml's push step in the work folder, as the release job does, with MAIN_SHA set as the check step sets it. */
 function runPush(f, extra = {}) {
   const summary = join(f.dir, "summary.md");
+  const output = join(f.dir, "output.txt");
+  writeFileSync(output, "");
   const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", stepRun("release.yml", "Push the release branch")], {
     cwd: f.work,
     encoding: "utf8",
-    env: sandboxEnv({ BRANCH: "release/v9.9.9", VERSION: "9.9.9", TAG: "v9.9.9", MAIN_SHA: f.released, GITHUB_STEP_SUMMARY: summary, ...extra }),
+    env: sandboxEnv({ BRANCH: "release/v9.9.9", VERSION: "9.9.9", TAG: "v9.9.9", MAIN_SHA: f.released, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output, ...extra }),
   });
-  return { ...result, summary: () => readFileSync(summary, "utf8") };
+  return { ...result, summary: () => readFileSync(summary, "utf8"), output: () => readFileSync(output, "utf8") };
 }
 
 /**
@@ -199,20 +201,30 @@ test("a release commit that changes a workflow file pushes nothing", () => {
 test("a release of a commit whose workflows main has moved past pushes nothing", () => {
   const f = fixture({ mainWorkflowsMoved: true });
   const result = runPush(f);
-  assert.equal(result.status, 1);
-  assert.match(result.stdout, /^::error::.* main's: \.github\/workflows\/ci\.yml \.github\/workflows\/lane\.yml \.github\/workflows\/new\.yml\. GitHub/m);
-  assert.match(result.stdout, /GitHub refuses a push by this token that adds or changes workflow content no branch holds \(ourostack\/ouro-ui#1951\)/);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.match(result.stdout, /^::notice title=Release superseded::main moved its workflows past \S+ to \S+; nothing was pushed/m);
   assert.match(result.summary(), /^- \.github\/workflows\/new\.yml$/m);
+  assert.match(result.summary(), /ourostack\/ouro-ui#1951/);
+  assert.equal(result.output(), "superseded=true\n");
   assert.equal(branchPushed(f), false);
 });
 
-test("a workflow change main makes while the release commit is made stops the push", () => {
+test("a workflow change main makes while the release commit is made ends superseded, with nothing pushed", () => {
   const f = fixture();
   write(f.mover, ".github/workflows/ci.yml", "ci: moved\n");
   git(f.mover, "commit", "-q", "-am", "main moves its workflows again");
   const result = runPush(f, { MOVER: f.mover });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(result.output(), "superseded=true\n");
+  assert.equal(branchPushed(f), false);
+});
+
+test("a release commit that changes a workflow file fails even when main has also moved its workflows", () => {
+  const f = fixture({ mainWorkflowsMoved: true });
+  const result = runPush(f, { TOUCH_WORKFLOW: "1" });
   assert.equal(result.status, 1);
-  assert.match(result.stdout, /^::error::.* main's: \.github\/workflows\/ci\.yml\. GitHub/m);
+  assert.match(result.stdout, /^::error::.* main's: /m);
+  assert.equal(result.output(), "");
   assert.equal(branchPushed(f), false);
 });
 
