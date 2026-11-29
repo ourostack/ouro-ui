@@ -52,7 +52,8 @@ test.describe("sheet cost probe", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "CPU throttling is a Chromium DevTools feature");
   for (const [name, css] of Object.entries(VARIANTS)) {
     test(`sheet cost probe: ${name}`, async ({ page }) => {
-      const rows = await run(page, css);
+      test.setTimeout(600_000);
+      const rows = await run(page, css).catch((e) => { console.log(`SHEETCOST ${name}: FAILED ${String(e).slice(0, 400)}`); throw e; });
       const med = (k: "dur" | "forced") => [...rows.map((r) => r[k])].sort((a, b) => a - b)[Math.floor(rows.length / 2)];
       console.log(`SHEETCOST ${name}: n=${rows.length} medianPress=${med("dur")} medianForced=${med("forced")} press=${rows.map((r) => r.dur).join(",")} forced=${rows.map((r) => r.forced.toFixed(1)).join(",")}`);
     });
