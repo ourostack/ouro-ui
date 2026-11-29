@@ -242,11 +242,13 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
   };
   const engageOnClick = (event: MouseEvent<HTMLDivElement>) => {
     const control = event.target;
-    if (activeToken !== null && engaged !== activeToken && control instanceof HTMLInputElement && control.type === "checkbox") {
+    if (activeToken !== null && engaged !== activeToken && control instanceof HTMLInputElement
+      && (control.type === "checkbox" || control.type === "radio")) {
       // Apply the native click to the current value so React observes its real change event.
-      control.checked = !control.checked;
+      const checkbox = control.type === "checkbox";
+      control.checked = checkbox && !control.checked;
       flushSync(() => setEngaged(activeToken));
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "checked")!.set!.call(control, !control.checked);
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "checked")!.set!.call(control, checkbox ? !control.checked : true);
       return;
     }
     engageBeforeAction();
