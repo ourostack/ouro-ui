@@ -228,3 +228,10 @@ test("a default command that reaches other people is listed under their heading,
   assert.doesNotMatch(renderOverview(hidden), /Posts it\./);
   assert.equal(helpJson(hidden).commands[0]!.single, true);
 });
+
+test("every command's help lists the tool's global flags, so a shared flag is not learned from another command", () => {
+  const c = defineCli({ name: "t", about: ["t"], globalFlags: { agent: { type: "string", placeholder: "<name>", description: "Which agent is calling." } }, commands: [defineCommand({ name: "look", summary: "Look.", effect: "private" }), defineCommand({ name: "send", summary: "Send.", effect: "others" })] });
+  for (const word of ["look", "send"]) assert.match(renderCommand(c, findCommand(c, [word])!.command), /\nEvery command also takes\n {2}--agent <name> +Which agent is calling\.\n/);
+  const bare = defineCli({ name: "b", about: ["b"], commands: [defineCommand({ name: "look", summary: "Look.", effect: "private" })] });
+  assert.doesNotMatch(renderCommand(bare, findCommand(bare, ["look"])!.command), /Every command also takes/);
+});
