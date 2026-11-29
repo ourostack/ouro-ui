@@ -1019,10 +1019,10 @@ i</span>
   });
 
   it("keeps a presence mark on its clipped avatar picture without hiding neighboring pictures", () => {
-    render(`
+    const page = render(`
       <div data-ouro="avatar" style="position:relative;width:60px;height:60px">
-        <span data-ouro-avatar-surface data-ouro-bite style="position:absolute;inset:0;clip-path:circle(40%)">
-          <img id="avatar-photo" alt="" style="width:60px;height:60px">
+        <span id="avatar-surface" data-ouro-avatar-surface data-ouro-bite style="position:absolute;inset:0;clip-path:path(evenodd, 'M0 0H60V60H0Z M38 38H60V60H38Z');background:gray">
+          <img id="avatar-photo" alt="" style="display:block;width:60px;height:60px">
         </span>
         <span data-ouro-avatar-presence style="position:absolute;right:0;bottom:0">
           <svg id="avatar-presence" width="20" height="20"><rect width="20" height="20"></rect></svg>
@@ -1034,8 +1034,13 @@ i</span>
       </div>`);
     const issues = clearance();
     expect(issues.filter((issue) => /avatar-photo.*avatar-presence/.test(issue.element))).toEqual([]);
+    expect(issues.filter((issue) => /avatar-surface.*avatar-presence|avatar-presence.*avatar-surface/.test(issue.element))).toEqual([]);
     expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/other-photo.*other-mark/), detail: expect.stringMatching(/overlaps/) }),
+    ]));
+    page.querySelector<HTMLElement>("#avatar-surface")!.style.clipPath = "circle(40%)";
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/(?=.*avatar-surface)(?=.*avatar-presence)/), detail: expect.stringMatching(/overlaps/) }),
     ]));
   });
 

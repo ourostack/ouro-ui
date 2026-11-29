@@ -201,6 +201,54 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       });
     });
   };
+  const clippedAvatars = new WeakMap<SVGSVGElement, WeakMap<Element, boolean>>();
+  const clippedAvatarPresence = (mark: Item, other: Item) => {
+    if (!(mark.el instanceof SVGSVGElement)) return false;
+    const presence = mark.el.closest("[data-ouro-avatar-presence]");
+    const surface = other.el.closest("[data-ouro-avatar-surface][data-ouro-bite]");
+    const avatar = surface?.closest('[data-ouro="avatar"]');
+    if (!presence || !surface || !avatar || presence.closest('[data-ouro="avatar"]') !== avatar ||
+      getComputedStyle(surface).clipPath === "none") return false;
+    let checked = clippedAvatars.get(mark.el);
+    if (!checked) { checked = new WeakMap(); clippedAvatars.set(mark.el, checked); }
+    const previous = checked.get(surface);
+    if (previous !== undefined) return previous;
+    const hit = (x: number, y: number) => document.elementsFromPoint(x, y).some((el) => el === surface || surface.contains(el));
+    const box = surface.getBoundingClientRect();
+    const reachable = [0.25, 0.5, 0.75].some((x) => [0.25, 0.5, 0.75].some((y) => hit(box.left + box.width * x, box.top + box.height * y)));
+    if (!reachable) { checked.set(surface, false); return false; }
+    const shapes = [...mark.el.querySelectorAll("path, rect, circle, ellipse, line, polyline, polygon, text, image, use, foreignObject")]
+      .filter((shape) => !shape.closest("defs, clipPath, mask, marker, symbol, pattern") && visible(shape));
+    if (!shapes.length || shapes.some((shape) => !(shape instanceof SVGGeometryElement) || !shape.getScreenCTM())) {
+      checked.set(surface, false);
+      return false;
+    }
+    const paint = shapes.map((shape) => {
+      const style = getComputedStyle(shape);
+      return {
+        shape: shape as SVGGeometryElement,
+        inverse: (shape as SVGGraphicsElement).getScreenCTM()!.inverse(),
+        fill: style.fill !== "none" && Number(style.fillOpacity) > 0.05,
+        stroke: style.stroke !== "none" && Number(style.strokeOpacity) > 0.05 && parseFloat(style.strokeWidth) > 0,
+      };
+    });
+    const rect = mark.el.getBoundingClientRect();
+    const left = Math.max(box.left, rect.left, 0), right = Math.min(box.right, rect.right, innerWidth);
+    const top = Math.max(box.top, rect.top, 0), bottom = Math.min(box.bottom, rect.bottom, innerHeight);
+    let sampled = false;
+    for (let y = Math.floor(top) + 0.5; y < bottom; y++) for (let x = Math.floor(left) + 0.5; x < right; x++) {
+      if (x < left || y < top) continue;
+      const painted = paint.some(({ shape, inverse, fill, stroke }) => {
+        const point = new DOMPoint(x, y).matrixTransform(inverse);
+        return (fill && shape.isPointInFill(point)) || (stroke && shape.isPointInStroke(point));
+      });
+      if (!painted) continue;
+      sampled = true;
+      if (hit(x, y)) { checked.set(surface, false); return false; }
+    }
+    checked.set(surface, sampled);
+    return sampled;
+  };
   const collect = (near?: Item["rect"]) => {
     const intersects = (box: Item["rect"]) => !near ||
       (box.left < near.right && box.right > near.left && box.top < near.bottom && box.bottom > near.top);
@@ -772,16 +820,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             (b.kind === "image" && (backed(a, b) || markedPicture(a, b) || pictureScrim(a, b)))) continue;
           if ((decorativePicture(a) && !inFront(a.el, b.el) && backed(b, a, true)) ||
             (decorativePicture(b) && !inFront(b.el, a.el) && backed(a, b, true))) continue;
-          if (a.kind === "image" && b.kind === "image") {
-            const presence = a.el.closest("[data-ouro-avatar-presence]") ?? b.el.closest("[data-ouro-avatar-presence]");
-            const picture = presence?.contains(a.el) ? b.el : a.el;
-            const surface = picture.closest("[data-ouro-avatar-surface][data-ouro-bite]");
-            const avatar = surface?.closest('[data-ouro="avatar"]');
-            if (presence && avatar && presence.closest('[data-ouro="avatar"]') === avatar) {
-              const style = getComputedStyle(surface!);
-              if (!["", "none"].includes(style.clipPath) || !["", "none"].includes(style.maskImage)) continue;
-            }
-          }
+          if (clippedAvatarPresence(a, b) || clippedAvatarPresence(b, a)) continue;
           const detail = x > 0 && h > 0
             ? `paint overlaps by ${Math.round(Math.min(x, h) * 10) / 10}px; move the elements apart and leave at least ${Math.round(minimum * 10) / 10}px`
             : `${Math.round(gap * 10) / 10}px apart; leave at least ${Math.round(minimum * 10) / 10}px, the theme's smallest spacing step`;
