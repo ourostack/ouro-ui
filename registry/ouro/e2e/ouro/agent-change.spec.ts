@@ -6,7 +6,7 @@ test("an agent's setting change stays in place after Dismiss", async ({ page }) 
   await openStory(page, "feedback-agentchange--changed");
   const receipt = page.locator('[data-ouro="agent-change"]');
   const setting = page.getByRole("switch", { name: "Task alerts" });
-  await expect(receipt.getByText("Turned on task alerts")).toBeVisible();
+  await expect(receipt.getByText("Task alerts: off to on")).toBeVisible();
   await expect(setting).toBeChecked();
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(receipt).toHaveCount(0);
@@ -21,7 +21,7 @@ test("undoing an agent's setting change closes the pane and returns focus", asyn
   await expect(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.getByRole("region", { name: "Agent settings" })).toHaveCount(0);
-  await expect(page.getByText("Task alerts are off.")).toBeVisible();
+  await expect(page.getByText("You undid the change. Task alerts are off.")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
 });
 
@@ -30,7 +30,7 @@ test("a person turns on a proposed person-only setting", async ({ page }) => {
   await openStory(page, "feedback-agentchange--proposed");
   const receipt = page.locator('[data-ouro="agent-change"]');
   const setting = page.getByRole("switch", { name: "Send messages for me" });
-  await expect(receipt.getByText("Only you can allow your agent to send messages.")).toBeVisible();
+  await expect(receipt.getByText("I'd like to turn this on, but only you can allow me to send messages.")).toBeVisible();
   await expect(page.getByText("Your agent can send messages to people you choose without asking before each message.")).toBeVisible();
   await expect(setting).not.toBeChecked();
   await setting.click();

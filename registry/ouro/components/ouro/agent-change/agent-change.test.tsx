@@ -105,7 +105,7 @@ function Pane({ change, after = true, onDismiss = () => {}, onUndo }: {
   onUndo?: () => void;
 }) {
   return (
-    <AgentChange change={change} onDismiss={onDismiss} onUndo={onUndo}>
+    <AgentChange change={change} onDismiss={onDismiss} onUndo={onUndo} showingLabel={change === null ? undefined : `Showing: ${change.summary}`}>
       <AgentChangeTarget name="agent-chat" before={false} after={after}>
         {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={() => {}} />}
       </AgentChangeTarget>
@@ -307,7 +307,7 @@ describe("AgentChange", () => {
 
   it("shows the replay line again when a target arrives after the receipt", async () => {
     const pane = (showTarget: boolean) => (
-      <AgentChange change={receipt} onDismiss={() => {}}>
+      <AgentChange change={receipt} onDismiss={() => {}} showingLabel={`Showing: ${receipt.summary}`}>
         {showTarget && (
           <AgentChangeTarget name="agent-chat" before={false} after={true}>
             {(value) => <span>{String(value)}</span>}
@@ -326,7 +326,7 @@ describe("AgentChange", () => {
 
   it("finishes the replay line if its last pending target is removed", async () => {
     const pane = (showTarget: boolean) => (
-      <AgentChange change={receipt} onDismiss={() => {}}>
+      <AgentChange change={receipt} onDismiss={() => {}} showingLabel={`Showing: ${receipt.summary}`}>
         {showTarget && <AgentChangeTarget name="agent-chat" before={false} after={true}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>}
       </AgentChange>
     );
@@ -546,7 +546,7 @@ describe("AgentChange", () => {
 
   it("replays Select and Slider values as their targets come into view", async () => {
     const view = await render(
-      <AgentChange change={{ ...receipt, targets: ["notifications", "volume"] }} onDismiss={() => {}}>
+      <AgentChange change={{ ...receipt, targets: ["notifications", "volume"] }} onDismiss={() => {}} showingLabel={`Showing: ${receipt.summary}`}>
         <AgentChangeTarget name="notifications" before="quiet" after="loud">
           {(value) => <Select label="Notifications" name="notifications" value={value} onValueChange={() => {}} options={[{ value: "quiet", label: "Quiet" }, { value: "loud", label: "Loud" }]} />}
         </AgentChangeTarget>
