@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { sameSettingValue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
+import { fillsVisibleArea, sameSettingValue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
@@ -35,6 +35,7 @@ interface ChangeContext {
 }
 
 const Context = createContext<ChangeContext | null>(null);
+const visibilityThresholds = Array.from({ length: 101 }, (_, index) => index / 100);
 
 /** Shares the receipt with its targets. @internal */
 export function AgentChangeScope({ children, ...value }: ChangeContext & { children: ReactNode }): JSX.Element {
@@ -181,7 +182,7 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
       if (disposed || seen) return;
       const entry = entries.findLast((candidate) => candidate.target === element);
       if (entry === undefined) return;
-      if (!entry.isIntersecting) {
+      if (!fillsVisibleArea(element, entry)) {
         cancelAnimationFrame(firstFrame);
         firstFrame = 0;
         position = null;
@@ -189,7 +190,7 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
         return;
       }
       if (firstFrame === 0) firstFrame = requestAnimationFrame(waitForScroll);
-    });
+    }, { threshold: visibilityThresholds });
     const unregister = registerTarget(element, activeToken, reduced, (hidden) => {
       if (hidden) setRevealed(activeToken);
       else observer.observe(element);
