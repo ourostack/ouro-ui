@@ -651,6 +651,9 @@ i</span>
     expect(clearance()).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/over-sticky.*sticky-action/), detail: expect.stringMatching(/focus ring/) }),
     ]));
+    page.querySelector<HTMLElement>("#sticky-backing")!.style.width = "40px";
+    page.querySelector<HTMLElement>("#under-sticky")!.style.left = "60px";
+    expect(clearance().filter(pair)).not.toEqual([]);
     page.querySelector<HTMLElement>("#sticky-backing")!.style.background = "transparent";
     expect(clearance().filter(pair)).not.toEqual([]);
   });

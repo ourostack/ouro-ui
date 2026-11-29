@@ -304,7 +304,28 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     innerBoxes.set(el, inner);
     return inner;
   };
-  const planes = new Map(surfaces.map((el) => [el, el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal, [role=tooltip], [data-ouro=tooltip]')]));
+  const popupPlanes = new Map<Element, Element | null>();
+  const floatingPopup = (popup: Element) => {
+    if (popupPlanes.has(popup)) return popupPlanes.get(popup)!;
+    let opaque = false;
+    for (let node: Element | null = popup; node && node !== document.body; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      const [, , , alpha = "1"] = style.backgroundColor.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
+      opaque ||= !clear(style.backgroundColor) && Number(alpha) >= 0.9;
+      if (/^(absolute|fixed)$/.test(style.position)) {
+        const plane = opaque ? popup : null;
+        popupPlanes.set(popup, plane);
+        return plane;
+      }
+    }
+    popupPlanes.set(popup, null);
+    return null;
+  };
+  const planes = new Map(surfaces.map((el) => {
+    const base = el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal, [role=tooltip], [data-ouro=tooltip]');
+    const popup = el.closest('[role=menu], [role=listbox], [popover], [data-popover]');
+    return [el, popup && (!base || base.contains(popup)) ? floatingPopup(popup) ?? base : base] as const;
+  }));
   const clearancePlanes = clearance ? new Map(surfaces.map((el) => {
     const base = planes.get(el);
     const dialog = el.closest('[role=dialog], [role=alertdialog], dialog[open]');
@@ -367,6 +388,25 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     for (let n: Element | null = el; n && n !== container; n = n.parentElement) if (/fixed|sticky|absolute/.test(getComputedStyle(n).position)) return true;
     return false;
   };
+  const pinnedSticky = (floating: Element, content: Element, container: Element, axis: "x" | "y") => {
+    for (let node: Element | null = floating; node && node !== container; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.position !== "sticky") continue;
+      for (let port = node.parentElement; port; port = port.parentElement) {
+        if (scrolls(port, axis)) {
+          if (!port.contains(content) || (axis === "y" ? port.scrollTop : Math.abs(port.scrollLeft)) <= touchPx) return false;
+          const box = node.getBoundingClientRect();
+          const edge = innerBox(port);
+          const start = parseFloat(axis === "y" ? style.top : style.left);
+          const end = parseFloat(axis === "y" ? style.bottom : style.right);
+          return (Number.isFinite(start) && Math.abs((axis === "y" ? box.top - edge.top : box.left - edge.left) - start) <= touchPx) ||
+            (Number.isFinite(end) && Math.abs((axis === "y" ? edge.bottom - box.bottom : edge.right - box.right) - end) <= touchPx);
+        }
+        if (port === container) break;
+      }
+    }
+    return false;
+  };
   // A pair where one sits over a scroll area the other scrolls in (a "Jump to latest" button, a header pill over a
   // picture that scrolls under it): their gap depends on scroll position, not a design gap, like a surface's own
   // scrolling container's edge.
@@ -388,6 +428,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
       return false;
     };
     return (aScrolls && !bScrolls && floats(b, container)) || (bScrolls && !aScrolls && floats(a, container)) ||
+      (aScrolls && bScrolls && (pinnedSticky(a, b, container, axis) || pinnedSticky(b, a, container, axis))) ||
       overOtherAxis(a, b) || overOtherAxis(b, a);
   };
   const apart = (a: Element, b: Element) => {

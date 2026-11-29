@@ -110,17 +110,26 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   // data-ouro=tooltip covers Ouro's own Tooltip popup, which carries no role=tooltip of its own and, under 120x48, misses
   // the floating-panel fallback below.
   const overlay = "[role=dialog], [role=alertdialog], dialog, [role=menu], [role=listbox], [role=tooltip], [data-ouro=tooltip], [data-ouro-message-time-tooltip], [popover], [data-popover]";
+  const partialCovers = new Map<Element, Element>();
   const coverOf = (el: Element) => {
     let opaque = false;
+    let opaqueBacking: Element | null = null;
     let floatingToolbar: Element | null = null;
     for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) {
       const style = getComputedStyle(node);
       const filled = style.backgroundColor !== "rgba(0, 0, 0, 0)" && style.backgroundColor !== "transparent";
       const [, , , alpha = "1"] = style.backgroundColor.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
-      opaque ||= filled && Number(alpha) >= 0.9;
+      if (filled && Number(alpha) >= 0.9) {
+        opaque = true;
+        opaqueBacking = node;
+      }
       if (node.matches("[role=toolbar]") && filled &&
         (Number(alpha) >= 0.9 || (Number(alpha) >= 0.6 && /blur\(/.test(style.backdropFilter)))) floatingToolbar = node;
       if ((style.position === "sticky" || style.position === "fixed") && filled) return node;
+      if (style.position === "sticky" && opaqueBacking) {
+        partialCovers.set(opaqueBacking, node);
+        return opaqueBacking;
+      }
       const box = node.getBoundingClientRect();
       const floating = (style.position === "absolute" || style.position === "fixed") && box.width >= 120 && box.height >= 48;
       const toolbar = node.matches("[role=toolbar]") && (style.position === "absolute" || style.position === "fixed");
@@ -678,9 +687,16 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   };
   const separateCovers = (a: Item, b: Item) => {
     if (a.cover === b.cover) return false;
-    if (a.cover?.matches("[role=toolbar]") && !a.cover.contains(b.el)) return !inFront(b.el, a.cover);
-    if (b.cover?.matches("[role=toolbar]") && !b.cover.contains(a.el)) return !inFront(a.el, b.cover);
-    return true;
+    const covers = (item: Item, other: Item) => {
+      const cover = item.cover;
+      if (!cover || cover.contains(other.el) || inFront(other.el, cover)) return false;
+      const sticky = partialCovers.get(cover);
+      if (!sticky) return true;
+      if (sticky.contains(other.el)) return false;
+      const box = cover.getBoundingClientRect();
+      return other.rect.left >= box.left && other.rect.right <= box.right && other.rect.top >= box.top && other.rect.bottom <= box.bottom;
+    };
+    return covers(a, b) || covers(b, a);
   };
   // An opaque control or status floating over a scroller is a separate layer, like the floating panels in coverOf.
   const floatingOverScroll = (floating: Element, content: Element, controlsOnly = false) => {

@@ -344,6 +344,25 @@ describe("findLayoutIssues: near-miss", () => {
     expect(pair("inline-background", "inline-dialog")).toHaveLength(1);
   });
 
+  it("keeps a filled floating listbox apart from the page while checking gaps inside it", () => {
+    render(`
+      ${box("behind-list", 10, 20, 60, 30)}
+      <div id="list-positioner" style="position:fixed;left:71px;top:20px;width:120px;height:60px">
+        <div id="floating-list" role="listbox" style="width:120px;height:60px;background:#eee">
+          <div id="list-a" style="position:absolute;left:10px;top:10px;width:24px;height:24px;background:#abc"></div>
+          <div id="list-b" style="position:absolute;left:35px;top:10px;width:24px;height:24px;background:#abc"></div>
+        </div>
+      </div>`);
+    const pair = (rule: string, first: string, second: string) => of(rule, { clearance: true }).filter(({ element }) =>
+      element.includes(`#${first}`) && element.includes(`#${second}`));
+    for (const rule of ["near-miss", "clearance"]) {
+      expect(pair(rule, "behind-list", "floating-list")).toEqual([]);
+      expect(pair(rule, "list-a", "list-b")).toHaveLength(1);
+    }
+    host.querySelector<HTMLElement>("#floating-list")!.style.backgroundColor = "rgba(0, 0, 0, 0.4)";
+    for (const rule of ["near-miss", "clearance"]) expect(pair(rule, "behind-list", "floating-list")).toHaveLength(1);
+  });
+
   it("finds a picture, an outlined box, a ringed one and a framed one as surfaces, and one finding for two cards with parts in them", () => {
     render(`
       <img id="p" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="position:fixed;left:10px;top:10px;width:60px;height:30px">
@@ -491,7 +510,7 @@ describe("findLayoutIssues: near-miss", () => {
   it("does not mistake a stuck header's scrolling content for a design gap", () => {
     render(`
       <div id="scrollport" style="position:fixed;left:10px;top:10px;width:160px;height:80px;overflow:auto">
-        <div id="sticky-header" style="position:sticky;top:0;width:60px;height:30px;background:white"></div>
+        <div id="sticky-header" style="position:sticky;top:0;margin-top:10px;width:60px;height:30px;background:#abc"></div>
         <div id="space" style="height:37px"></div>
         <div id="scrolling-row" style="width:60px;height:30px;background:#cde"></div>
         <div style="height:200px"></div>
@@ -501,13 +520,17 @@ describe("findLayoutIssues: near-miss", () => {
     const space = host.querySelector<HTMLElement>("#space")!;
     const pair = (rule: string) => findLayoutIssues({ clearance: true }).filter((issue) =>
       issue.rule === rule && issue.element.includes("#sticky-header") && issue.element.includes("#scrolling-row"));
-    scrollport.scrollTop = 36;
+    scrollport.scrollTop = 46;
     expect(pair("near-miss")).toEqual([]);
     expect(pair("clearance")).toEqual([]);
     scrollport.scrollTop = 0;
     space.style.height = "1px";
     expect(pair("near-miss")).toHaveLength(1);
     expect(pair("clearance")).toHaveLength(1);
+    scrollport.scrollTop = 5;
+    expect(pair("near-miss")).toHaveLength(1);
+    expect(pair("clearance")).toHaveLength(1);
+    scrollport.scrollTop = 0;
     header.style.position = "static";
     expect(pair("near-miss")).toHaveLength(1);
     expect(pair("clearance")).toHaveLength(1);
