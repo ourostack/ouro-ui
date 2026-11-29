@@ -12,4 +12,27 @@ test.describe("on a phone", () => {
     await expect(page.locator("[data-site-demo]").getByText(/The host opens https:/)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
   });
+
+  test("the AgentChange demo leaves visible settings clear of the scroll edges after replay", async ({ page }) => {
+    await page.goto("docs/agent-change/");
+    const demo = page.locator("[data-site-demo]");
+    await expect(demo).toHaveAttribute("data-site-demo-ready", "");
+    await demo.getByRole("button", { name: "Replay change" }).tap();
+    await expect(demo.getByRole("switch", { name: "Task alerts" })).toBeChecked();
+    const highlight = demo.locator('[data-ouro-part="highlight"]');
+    await expect.poll(() => highlight.evaluate((element) => getComputedStyle(element).opacity)).toBe("0");
+
+    const scroller = demo.getByRole("region", { name: "Settings options" });
+    await expect.poll(() => scroller.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const top = bounds.top + element.clientTop;
+      const bottom = top + element.clientHeight;
+      return [...element.querySelectorAll<HTMLElement>('[data-ouro="switch"]')].flatMap((row) => {
+        const rect = row.getBoundingClientRect();
+        const visible = Math.min(rect.bottom, bottom) - Math.max(rect.top, top);
+        if (visible <= 1 || (rect.top >= top + 4 && rect.bottom <= bottom - 4)) return [];
+        return [row.textContent?.trim() ?? "unnamed"];
+      });
+    })).toEqual([]);
+  });
 });
