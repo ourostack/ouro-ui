@@ -21,6 +21,7 @@ try {
     }, theme === "dark");
     const message = page.getByRole("textbox", { name: "Message" });
     await message.focus();
+    await page.screenshot({ path: `${out}/journey-phone-${theme}-reduced-before.png` });
     await page.evaluate(() => {
       window.__reducedChanges = [];
       window.__reducedScroll = [];
