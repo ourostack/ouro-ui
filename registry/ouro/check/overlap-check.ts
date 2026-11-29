@@ -568,6 +568,12 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             ];
             for (const item of focusOnly ? collect(outer) : items) {
               if (item.rect.right <= item.rect.left || item.rect.bottom <= item.rect.top) continue;
+              const crossing = Math.max(0, ...bands.map((band) => {
+                const width = Math.min(band.right, item.rect.right) - Math.max(band.left, item.rect.left);
+                const height = Math.min(band.bottom, item.rect.bottom) - Math.max(band.top, item.rect.top);
+                return width > 0.5 && height > 0.5 ? Math.min(width, height) : 0;
+              }));
+              if (!crossing) continue;
               if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) || item.cover !== ownerCover) continue;
               if (behind(item.el, owner) || floatingOverScroll(item.el, owner) || floatingOverScroll(owner, item.el)) continue;
               if (owner.parentElement === active.parentElement && active.contains(item.el) &&
@@ -578,12 +584,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
                 if (box.left >= ownerBox.left - 0.5 && box.right <= ownerBox.right + 0.5 && box.top >= ownerBox.top - 0.5 && box.bottom <= ownerBox.bottom + 0.5) continue;
               }
               if (item.kind === "image" && owner.contains(item.el) && item.rect.left >= ownerBox.left - 0.5 && item.rect.right <= ownerBox.right + 0.5 && item.rect.top >= ownerBox.top - 0.5 && item.rect.bottom <= ownerBox.bottom + 0.5) continue;
-              const crossing = Math.max(0, ...bands.map((band) => {
-                const width = Math.min(band.right, item.rect.right) - Math.max(band.left, item.rect.left);
-                const height = Math.min(band.bottom, item.rect.bottom) - Math.max(band.top, item.rect.top);
-                return width > 0.5 && height > 0.5 ? Math.min(width, height) : 0;
-              }));
-              if (crossing > 0) addClearance(item.el, owner, "ring", `paint crosses the focus ring's ${detail} by ${Math.round(crossing * 10) / 10}px; move it clear of the ring`);
+              addClearance(item.el, owner, "ring", `paint crosses the focus ring's ${detail} by ${Math.round(crossing * 10) / 10}px; move it clear of the ring`);
             }
           };
           const visibleColor = (color: string) => color !== "transparent" && !/(?:,|\/)\s*0(?:\.0+)?\)$/.test(color);

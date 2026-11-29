@@ -171,6 +171,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
   for (const el of [document.documentElement, ...document.body.querySelectorAll("*")]) {
     const s = getComputedStyle(el);
     const page = el === document.documentElement;
+    if (!page && !/auto|scroll/.test(s.overflowX) && !/auto|scroll/.test(s.overflowY)) continue;
     // A list's region (messages, rows, options) holds as many as there are, so it overflows by whatever they add up to.
     if (optedOut(el, "stray-scrollbar") || (!page && (!drawn(el) || listRegion(el)))) continue;
     // The page's own sideways scroll is sideways-scroll's.
