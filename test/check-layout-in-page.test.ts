@@ -413,6 +413,10 @@ describe("findLayoutIssues: near-miss", () => {
     frame.style.outline = "2px solid blue";
     host.querySelector<HTMLElement>("#focused-content")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
     expect(found()).toEqual([["article#focused-frame and div#focused-content", "5px"]]);
+    frame.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    host.querySelector<HTMLElement>("#focused-content")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(found()).toEqual([["article#focused-frame and div#focused-content", "5px"]]);
   });
 
   it("reads the minimum from the page's --ouro-gap-min, and the option's value where the page has none", () => {

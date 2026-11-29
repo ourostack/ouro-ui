@@ -890,7 +890,7 @@ i</span>
       </div>`);
     const issues = clearance();
     expect(issues.filter((issue) => /word-start.*word-end/.test(issue.element))).toEqual([]);
-    expect(issues).toEqual(expect.arrayContaining([
+    expect(issues, JSON.stringify(issues)).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/flex-first.*flex-second/), detail: expect.stringMatching(/0px apart/) }),
       expect.objectContaining({ element: expect.stringMatching(/positioned-first.*positioned-second/), detail: expect.stringMatching(/overlaps/) }),
     ]));
