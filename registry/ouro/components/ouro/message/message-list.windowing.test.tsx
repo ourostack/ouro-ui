@@ -2001,6 +2001,105 @@ describe("MessageList windowing", () => {
     expectBand(scroller, [199]);
   });
 
+  it("keeps one older-row task when the window syncs repeatedly before its frame", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const scheduled = vi.spyOn(window, "setTimeout");
+    flushSync(() => {
+      scroller.dispatchEvent(new Event("scroll"));
+      scroller.dispatchEvent(new Event("scroll"));
+      scheduled.mockClear();
+      frames.step();
+    });
+    expect(scheduled).toHaveBeenCalledTimes(1);
+    scheduled.mockRestore();
+    frames.release();
+    await settle(scroller);
+  });
+
+  it("does not schedule an older-row task while another band awaits its commit", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const before = ids(scroller);
+    const scheduled = vi.spyOn(window, "setTimeout");
+    flushSync(() => {
+      scroller.scrollTop = scroller.scrollHeight / 2;
+      scroller.dispatchEvent(new Event("scroll"));
+      scheduled.mockClear();
+      frames.step();
+      expect(scheduled).not.toHaveBeenCalled();
+    });
+    expect(ids(scroller)).not.toEqual(before);
+    scheduled.mockRestore();
+    frames.release();
+    await settle(scroller);
+  });
+
+  it("does not measure an older-row chunk if another band is set between its frame and task", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const tasks: Array<() => void> = [];
+    const timeout = globalThis.setTimeout.bind(globalThis);
+    const handles: Array<ReturnType<typeof setTimeout>> = [];
+    onTestFinished(() => handles.forEach((handle) => clearTimeout(handle)));
+    const scheduled = vi.spyOn(window, "setTimeout").mockImplementation((handler, delay) => {
+      if (delay === undefined) {
+        tasks.push(() => handler());
+        const handle = timeout(() => {}, 60_000);
+        handles.push(handle);
+        return handle;
+      }
+      return timeout(handler, delay);
+    });
+    const measured = vi.spyOn(scroller, "getBoundingClientRect");
+    const before = ids(scroller);
+    flushSync(() => {
+      frames.step();
+      expect(tasks).toHaveLength(1);
+      scroller.scrollTop = scroller.scrollHeight / 2;
+      scroller.dispatchEvent(new Event("scroll"));
+      measured.mockClear();
+      tasks.shift()!();
+      expect(measured).not.toHaveBeenCalled();
+    });
+    expect(ids(scroller)).not.toEqual(before);
+    scheduled.mockRestore();
+    frames.release();
+    await settle(scroller);
+  });
+
+  it("cancels the waiting older-row frame when the list unmounts", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const scheduled = vi.spyOn(window, "setTimeout");
+    flushSync(() => root.unmount());
+    roots.splice(roots.indexOf(root), 1);
+    scheduled.mockClear();
+    frames.step();
+    expect(scheduled).not.toHaveBeenCalled();
+    frames.release();
+  });
+
   it("cancels the waiting older-row task when the list unmounts", async () => {
     const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
     await scrollTo(scroller, 0);
