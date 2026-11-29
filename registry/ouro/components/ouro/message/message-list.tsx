@@ -1378,32 +1378,23 @@ export function MessageList(props: MessageListProps): JSX.Element {
   let draws: (index: number) => boolean = () => true;
   if (windowed) {
     const last = keys.length - 1;
-    let range: readonly [number, number];
+    let range: readonly [number, number] | null;
     let held: ReadonlySet<string> | null = null;
     if (band !== null) {
       const from = indexes.get(band.from);
       const to = indexes.get(band.to);
       if (from === undefined || to === undefined) {
         // Keep surviving rows mounted when an edge goes, so the reader's anchor survives until the window finds its new band.
-        let first = keys.length;
-        let end = -1;
-        for (const key of band.held) {
-          const index = indexes.get(key);
-          if (index !== undefined) {
-            first = Math.min(first, index);
-            end = Math.max(end, index);
-          }
-        }
-        range = [first, end];
+        range = null;
         held = band.held;
       } else {
         range = [from, to];
+        // Children that went in between its edges since (a page of older messages after a first child that is no message) draw as
+        // space, as above the band: the window then draws those the view reaches, before the browser draws. Children that took the
+        // place of ones that went (a message's key changed in place) draw.
+        // Stryker disable next-line ArithmeticOperator: a child more or less between the edges is one the window draws, or not, before the browser draws.
+        if (range[1] - range[0] + 1 > band.held.size) held = band.held;
       }
-      // Children that went in between its edges since (a page of older messages after a first child that is no message) draw as
-      // space, as above the band: the window then draws those the view reaches, before the browser draws. Children that took the
-      // place of ones that went (a message's key changed in place) draw.
-      // Stryker disable next-line ArithmeticOperator: a child more or less between the edges is one the window draws, or not, before the browser draws.
-      if (range[1] - range[0] + 1 > band.held.size) held = band.held;
     } else if ((showJump || drewWhole) && indexes.has(String(edge.drawn))) {
       // A list the reader scrolled up in that grows long (older history loading above, newer messages after), or any list that
       // drew whole until now, draws, to begin with, no more than the WINDOW_ABOVE children it drew whole, from the first of them:
@@ -1426,7 +1417,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const props = child.props as { streaming?: unknown; "aria-busy"?: unknown };
       if (props.streaming === true || props["aria-busy"] === true || props["aria-busy"] === "true") kept.push(index);
     });
-    draws = (index) => (index >= range[0] && index <= range[1] && (held === null || held.has(keys[index]!))) || kept.includes(index);
+    if (range === null) {
+      draws = (index) => held!.has(keys[index]!) || kept.includes(index);
+    } else {
+      const [from, to] = range;
+      draws = (index) => (index >= from && index <= to && (held === null || held.has(keys[index]!))) || kept.includes(index);
+    }
   }
   // The slots, with space kept for each run of children not drawn: their heights and the gaps between them, less the gap the
   // list puts before the space itself.
@@ -1615,6 +1611,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     everSwitched.current = true;
     // The next conversation opens as the list did: what its view shows, then the rest.
     wide.current = false;
+    farJump.current = false;
     // A reveal on its way finds nothing in the conversation before.
     settleRef.current(false);
     reopen.current!();
@@ -2385,15 +2382,21 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Whether the estimate is fixed: once the rows past the view's edges are first measured.
   // Stryker disable next-line BooleanLiteral: not equivalent; "takes a switch from conversation alone: one whose messages share keys with the last is a switch, and messages re-keyed in the same one are not" (message-list.test.tsx) fails on it, but per-test coverage attributes the first measurement to another test, so the shard never runs it.
   const estimated = useRef(false);
+  // A far jump waits for its view-only band to commit before asking for the frame that widens it.
+  const farJump = useRef(false);
   const widening = useRef<{ frame: number; timer?: ReturnType<typeof setTimeout> } | null>(null);
-  const widen = () => {
+  const widen = (after?: number) => {
     // Stryker disable next-line ConditionalExpression: a second request in the same frame draws the same rows a frame later.
     if (widening.current !== null) return;
     // A frame, then a task: the one after the browser paints the frame the list opened in.
     // Stryker disable next-line ObjectLiteral: the frame is set on the next line, before anything reads it.
     const pending: { frame: number; timer?: ReturnType<typeof setTimeout> } = { frame: 0 };
     widening.current = pending;
-    pending.frame = requestAnimationFrame(() => {
+    const frame = (time: number) => {
+      if (after !== undefined && time <= after) {
+        pending.frame = requestAnimationFrame(frame);
+        return;
+      }
       pending.timer = setTimeout(() => {
         widening.current = null;
         // Stryker disable next-line BooleanLiteral: not equivalent; "opens with no more rows than fill the window, and draws the rows past the view's edges only after the first paint" (message-list.windowing.test.tsx) fails on it, but per-test coverage attributes this timer to another test, so the shard never runs it.
@@ -2401,7 +2404,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Stryker disable next-line BooleanLiteral: measuring as it widens finds the heights the last sync measured, and changes nothing.
         windowSync.current!(true);
       });
-    });
+    };
+    pending.frame = requestAnimationFrame(frame);
   };
   // The keys of children that came into a window already drawn and wait to draw out of view, a chunk a frame (see the band):
   // how many of them the window draws now, OLDER_CHUNK in the frame it draws them in, else none, and that frame's request.
@@ -2636,8 +2640,12 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (scroller.clientHeight > 0) lastView = scroller.clientHeight;
       // As it opens, only what the view shows draws, so the frame it opens in is short; the rows past its edges draw after
       // that frame is painted.
-      // Stryker disable next-line ConditionalExpression: widening a list already wide only draws the same band again, a frame later.
-      if (!wide.current) widen();
+      // A far jump's view must commit before the frame that widens it; opening keeps its original scheduling.
+      if (!wide.current && (!farJump.current || setting.current === null)) {
+        const after = farJump.current ? performance.now() : undefined;
+        farJump.current = false;
+        widen(after);
+      }
       const placed = tops.current.entries().next().value;
       // Every child drawn draws nothing (the app hid them all): nothing to place by, until one draws.
       /* istanbul ignore if @preserve -- the newest message always draws; this only keeps a list whose messages are all hidden from drawing every child */
@@ -2677,13 +2685,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
         }
         if (!drewView) {
           wide.current = false;
+          farJump.current = true;
           const pending = widening.current;
           if (pending !== null) {
             cancelAnimationFrame(pending.frame);
             clearTimeout(pending.timer);
             widening.current = null;
           }
-          widen();
         }
       }
       const over = wide.current ? Math.max(OVERSCAN, scroller.clientHeight) : 0;
@@ -2743,10 +2751,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // The same band as drawn asks for no render: a state set to what it holds still renders the list again, in the same task
       // when set from a layout effect.
       // Stryker disable next-line ConditionalExpression: the check before it already leaves the band drawn alone; this one only spares a render that draws the same rows, when two syncs in a task land on one band.
-      if (band?.id !== id) {
+      if (band?.id !== id || (farJump.current && setting.current !== null && setting.current !== id)) {
         setting.current = id;
         // Stryker disable next-line ConditionalExpression: when two syncs in a task land on one band, the band already set is returned, which spares a render that draws the same rows.
         setBand((now) => (now?.id === id ? now : { id, from: keys[from]!, to: keys[to]!, held: new Set(inBand) }));
+      } else if (farJump.current && setting.current === null) {
+        farJump.current = false;
+        widen(performance.now());
       }
     };
     // The post marks go in before the early return below, since a child's variant can change on a render that reads nothing

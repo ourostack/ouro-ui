@@ -114,6 +114,11 @@ it("waits for the newest far-jump band to commit and paint before widening", asy
   });
   expect(outsideView(scroller).length).toBe(0);
   flushSync(() => {
+    frames.step(0);
+    vi.runOnlyPendingTimers();
+  });
+  expect(outsideView(scroller).length).toBe(0);
+  flushSync(() => {
     frames.step();
     vi.runOnlyPendingTimers();
   });
