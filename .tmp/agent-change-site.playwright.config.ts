@@ -11,6 +11,7 @@ export default defineConfig({
   ],
   webServer: {
     command: "node site/scripts/serve-pages.mjs 4179",
+    cwd: process.cwd(),
     url: site,
     ignoreHTTPSErrors: true,
     timeout: 120_000,
