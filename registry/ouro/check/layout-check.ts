@@ -318,9 +318,30 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     return (aScrolls && !bScrolls && floats(b, container)) || (bScrolls && !aScrolls && floats(a, container)) ||
       overOtherAxis(a, b) || overOtherAxis(b, a);
   };
+  const visibleAgainst = (el: Element, other: Element) => {
+    const { left, right, top, bottom } = rects.get(el)!;
+    const box = { left, right, top, bottom };
+    let { position } = getComputedStyle(el);
+    for (let n = el.parentElement; n && n !== document.body && !n.contains(other); n = n.parentElement) {
+      if (position === "fixed") break;
+      const style = getComputedStyle(n);
+      if (style.display === "contents" || (position === "absolute" && style.position === "static")) continue;
+      const clip = n.getBoundingClientRect();
+      if (style.overflowX !== "visible") {
+        box.left = Math.max(box.left, clip.left + n.clientLeft);
+        box.right = Math.min(box.right, clip.left + n.clientLeft + n.clientWidth);
+      }
+      if (style.overflowY !== "visible") {
+        box.top = Math.max(box.top, clip.top + n.clientTop);
+        box.bottom = Math.min(box.bottom, clip.top + n.clientTop + n.clientHeight);
+      }
+      position = style.position;
+    }
+    return box;
+  };
   const apart = (a: Element, b: Element) => {
-    const ra = rects.get(a)!;
-    const rb = rects.get(b)!;
+    const ra = visibleAgainst(a, b);
+    const rb = visibleAgainst(b, a);
     for (const { axis, start, end, sideStart, sideEnd } of axes) {
       const gap = Math.max(ra[start] - rb[end], rb[start] - ra[end]);
       const along = Math.min(ra[sideEnd], rb[sideEnd]) - Math.max(ra[sideStart], rb[sideStart]);
