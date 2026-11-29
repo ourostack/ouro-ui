@@ -1976,6 +1976,39 @@ describe("first focus after the last press, with and without a trigger", () => {
 
 
 describe("DialogContent", () => {
+  it.each([[true, true], [true, false], [false, true], [false, false]])(
+    "keeps scrolling paint within only the exposed popup corners, header %s footer %s",
+    async (header, footer) => {
+      await render(
+        <DialogRoot open onOpenChange={() => {}}>
+          <DialogPortal>
+            <DialogBackdrop />
+            <DialogViewport>
+              <DialogPopup size="md" aria-label="Preferences" aria-describedby={undefined}>
+                {header ? <DialogTitle>Preferences</DialogTitle> : null}
+                <DialogContent><div style={{ height: 2000 }} /></DialogContent>
+                {footer ? <DialogFooter><Button>Done</Button></DialogFooter> : null}
+                <DialogClose render={<Button style={{ position: "absolute", insetInlineEnd: 8, top: 8 }}>Close</Button>} />
+              </DialogPopup>
+            </DialogViewport>
+          </DialogPortal>
+        </DialogRoot>,
+      );
+      await settled();
+      const element = dialogPopup()!;
+      const body = element.querySelector<HTMLElement>("[data-ouro-dialog-content]")!;
+      const bounds = body.getBoundingClientRect();
+      const radius = parseFloat(getComputedStyle(element).borderBottomLeftRadius);
+      expect(radius).toBeGreaterThan(0);
+      expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+      const x = bounds.left + radius * 0.05;
+      const top = document.elementFromPoint(x, bounds.top + radius * 0.05);
+      const bottom = document.elementFromPoint(x, bounds.bottom - radius * 0.05);
+      expect(body.contains(top), "A header keeps the body's top edge square; without one the popup clips it").toBe(header);
+      expect(body.contains(bottom), "A footer keeps the body's bottom edge square; ignore the absolute close").toBe(footer);
+    },
+  );
+
   it("draws its focus ring whole over content that sticks to an edge, and leaves the pointer to the content", async () => {
     // Opened by keyboard, so that focus on the body is shown as keyboard focus (the ring shows only then).
     await render(

@@ -5,6 +5,23 @@ import { squircleCorners, squircleCornersDedupe } from "../registry/ouro/lib/our
 
 const run = async (css) => (await postcss([squircleCorners()]).process(css, { from: undefined })).css;
 
+test("squircle corners: inherited radii stay valid and a partial corner override leaves the other corners alone", async () => {
+  const root = postcss.parse(await run(".body{border-radius:inherit}.header-body{border-top-left-radius:0;border-top-right-radius:0}"));
+  const fallback = {};
+  root.walkAtRules("supports", (rule) => {
+    if (!rule.params.startsWith("(not (corner-shape:")) return;
+    rule.walkRules((selector) => {
+      fallback[selector.selector] = Object.fromEntries(selector.nodes.map((decl) => [decl.prop, decl.value]));
+    });
+  });
+  assert.equal(fallback[".body"]["border-radius"], "inherit");
+  assert.equal(fallback[".body"]["--sq-bl"], "inherit");
+  assert.deepEqual(fallback[".header-body"], {
+    "--sq-tl": "0", "--sq-tr": "0",
+    "border-top-left-radius": "calc(0 * 0.543)", "border-top-right-radius": "calc(0 * 0.543)",
+  });
+});
+
 test("squircle corners: stroke macros inset each inner corner on its own axes and expand every declaration", async () => {
   const out = await run(".edge{--ouro-squircle-stroke-bottom:2px;clip-path:squircle-stroke()}.other{clip-path:squircle-stroke()}");
   assert.doesNotMatch(out, /squircle-stroke\(\)/);
@@ -42,7 +59,7 @@ test("squircle corners: a rounded rule gets a sibling that records its radii and
 test("squircle corners: pills, circles, half a set height and corner-shape: round stay round, and a mixed rule squares only its squircle corners", async () => {
   const out = await run(".a{border-radius:9999px}.b{border-radius:50%}.c{height:2rem;border-radius:1rem}.d{border-radius:8px;corner-shape:round}.e{border-top-left-radius:8px;border-bottom-right-radius:calc(infinity * 1px)}");
   assert.doesNotMatch(out, /\.[abcd]\{--sq/);
-  assert.match(out, /\.e\{--sq-tl:8px;--sq-tr:0px;--sq-br:0px;/);
+  assert.match(out, /\.e\{--sq-tl:8px;--sq-br:0px;/);
 });
 
 test("squircle corners: keyframes, nested rules, slash radii, longhands and var radii are handled, and CSS with no rounding is left alone", async () => {

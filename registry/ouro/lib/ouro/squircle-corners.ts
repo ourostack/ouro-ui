@@ -68,30 +68,37 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       // same fallback declarations: grouped by parent and by those declarations, they share one sibling rule
       // instead of each writing its own, which is the only duplication this pass can safely remove (a rule's own
       // class is unique, so no other group ever claims its selector).
-      const groups = new Map<Node, Map<string, { vars: string[]; radii: string[]; selectors: string[] }>>();
+      const groups = new Map<Node, Map<string, { declarations: { prop: string; value: string }[]; selectors: string[] }>>();
       root.walkRules((rule) => {
         if (skipped(rule)) return;
         const corners = cornersOf(rule);
         if (!corners.some((c) => c !== null && !isRound(c, rule))) return;
-        const vars: string[] = [];
+        const declarations: { prop: string; value: string }[] = [];
         const radii = corners.map((c, i) => {
-          const round = c === null || isRound(c, rule);
-          vars.push(`--sq-${KEYS[i]}: ${round ? "0px" : c}`);
-          return round ? (c ?? "0") : `calc(${c} * ${ENCLOSING_CIRCLE})`;
+          if (c === null) return null;
+          const round = isRound(c, rule);
+          declarations.push({ prop: `--sq-${KEYS[i]}`, value: round ? "0px" : c });
+          return round || c === "inherit" ? c : `calc(${c} * ${ENCLOSING_CIRCLE})`;
         });
+        const same = radii.every((radius) => radius === radii[0]);
+        if (radii.every((radius) => radius !== null) && (same || !radii.includes("inherit"))) {
+          declarations.push({ prop: "border-radius", value: same ? radii[0]! : radii.join(" ") });
+        } else {
+          radii.forEach((radius, i) => {
+            if (radius !== null) declarations.push({ prop: `border-${["top-left", "top-right", "bottom-right", "bottom-left"][i]}-radius`, value: radius });
+          });
+        }
         let byBody = groups.get(rule.parent!);
         if (!byBody) groups.set(rule.parent!, (byBody = new Map()));
-        const key = `${vars.join(";")}|${radii.join(" ")}`;
+        const key = JSON.stringify(declarations);
         let group = byBody.get(key);
-        if (!group) byBody.set(key, (group = { vars, radii, selectors: [] }));
+        if (!group) byBody.set(key, (group = { declarations, selectors: [] }));
         group.selectors.push(rule.selector!);
         for (const s of rule.selectors ?? []) selectors.add(s);
       });
       for (const [parent, byBody] of groups) {
         for (const group of byBody.values()) {
-          const sibling = { selector: group.selectors.join(","), nodes: [] as object[] };
-          for (const v of group.vars) sibling.nodes.push({ prop: v.split(": ")[0], value: v.split(": ")[1] });
-          sibling.nodes.push({ prop: "border-radius", value: group.radii.join(" ") });
+          const sibling = { selector: group.selectors.join(","), nodes: group.declarations };
           const wrap = { name: "supports", params: MISSING, nodes: [sibling] };
           parent.append(wrap);
         }

@@ -361,6 +361,24 @@
     --corner-shape: var(--ouro-corner-shape);
     corner-shape: var(--ouro-corner-shape);
   }
+  [data-slot="dialog-content"] > [data-slot="dialog-body"] {
+    overflow: clip;
+    border-radius: inherit;
+    corner-shape: inherit;
+  }
+  /* The popup's absolute close button does not bound the body's exposed edges. */
+  [data-slot="dialog-content"] > :not([data-slot="dialog-close"]) ~ [data-slot="dialog-body"] {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  [data-slot="dialog-content"] > [data-slot="dialog-body"]:has(~ :not([data-slot="dialog-close"])) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  [data-slot="dialog-body"] > [data-slot="dialog-scroller"] {
+    border-radius: inherit;
+    corner-shape: inherit;
+  }
   /* Body copy in an Ouro component avoids a last line of one word, and its headings balance their lines. In the base layer, so a text-wrap utility on the element, or the app's own rule, wins. */
   [data-ouro] {
     text-wrap-style: pretty;

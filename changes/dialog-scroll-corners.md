@@ -1,0 +1,1 @@
+- Fixed: [Dialog keeps scrolling content inside its exposed popup corners, including when its absolute close button follows the body](registry/ouro/components/ouro/dialog/dialog.test.tsx "verify:testExists(registry/ouro/components/ouro/dialog/dialog.test.tsx::DialogContent > keeps scrolling paint within only the exposed popup corners, header %s footer %s)").
