@@ -601,6 +601,21 @@ it("does not treat scroll-driven paint as a row's hover reveal", async () => {
   expect(focusedWhileHovered).not.toContain(true);
 }, storyScanTimeout);
 
+it("reaches a row that moves when scrolling brings it into view", async () => {
+  const entered: boolean[] = [];
+  function Row() {
+    const [scrolled, setScrolled] = useState(false);
+    return (
+      <div style={{ width: 300, height: 80, overflow: "auto" }} onScroll={(event) => setScrolled(event.currentTarget.scrollTop > 0)}>
+        <div style={{ height: 600 }} />
+        <div id="moving-scrolled-row" style={{ width: 40, height: 40, transform: scrolled ? "translateX(200px)" : undefined }} onMouseEnter={() => entered.push(true)}>Row</div>
+      </div>
+    );
+  }
+  await checkStory(Row);
+  expect(entered).toContain(true);
+}, storyScanTimeout);
+
 it("checks a focus ring against paint revealed by a row after scrolling to it", async () => {
   const found = await checkStory(() => (
     <>
