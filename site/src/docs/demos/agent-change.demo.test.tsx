@@ -75,6 +75,41 @@ it("keeps the setting description on one line when the phone pane has room", asy
   expect(description!.getBoundingClientRect().height).toBeLessThanOrEqual(lineHeight + 1);
 });
 
+it("keeps the request, pane controls, and changed row visible in a short viewport", async () => {
+  size = { width: innerWidth, height: innerHeight };
+  await page.viewport(390, 500);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<AgentChangeDemo />));
+
+  const replay = page.getByRole("button", { name: "Replay change" });
+  await userEvent.click(replay);
+  const setting = page.getByRole("switch", { name: "Task alerts" });
+  await expect.element(setting).toBeChecked();
+  const dismiss = page.getByRole("button", { name: "Dismiss" });
+  await expect.element(dismiss).toBeVisible();
+  const highlight = host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
+  await expect.poll(() => getComputedStyle(highlight).opacity).toBe("0");
+
+  const receipt = dismiss.element().closest(".sticky")!.getBoundingClientRect();
+  const target = setting.element().closest('[data-ouro="switch"]')!.getBoundingClientRect();
+  expect(target.top - receipt.bottom).toBeGreaterThanOrEqual(0);
+  expect(target.top - receipt.bottom).toBeLessThanOrEqual(32);
+  for (const element of [
+    replay.element(),
+    page.getByRole("heading", { name: "Agent settings" }).element(),
+    page.getByRole("button", { name: "Close" }).element(),
+    dismiss.element(),
+    setting.element(),
+  ]) {
+    const bounds = element.getBoundingClientRect();
+    expect(bounds.top).toBeGreaterThanOrEqual(0);
+    expect(bounds.bottom).toBeLessThanOrEqual(innerHeight);
+  }
+  await expect.element(replay).toHaveFocus();
+});
+
 it("keeps the pane open when a person changes the shown setting", async () => {
   size = { width: innerWidth, height: innerHeight };
   await page.viewport(1280, 800);
