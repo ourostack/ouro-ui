@@ -134,10 +134,14 @@ describe("MessageList slide to see times", () => {
     await commands.drag({ from: [Math.round(bubble.left + 4), y], to: [Math.round(bubble.left - 60), y], steps: 8, durationMs: 300 });
     expect(slid(content)).toBe(0);
     expect(times(host)).toEqual([]);
+    // That drag selected text. A press on a selection and a move start dragging the text out, a drag and drop
+    // that WebKit keeps going after this file, so its next files see a hover nothing made.
+    getSelection()?.removeAllRanges();
     const [x] = gap(scroller);
     await commands.drag({ from: [x, y], to: [x + 80, y], steps: 8, durationMs: 300 });
     expect(slid(content)).toBe(0);
     expect(times(host)).toEqual([]);
+    getSelection()?.removeAllRanges();
   });
 
   it("slides with a horizontal two-finger swipe, never with a vertical one, and springs back once the swipe rests", async () => {
