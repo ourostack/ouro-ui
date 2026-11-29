@@ -1269,7 +1269,9 @@ describe("MessageList windowing", () => {
       scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -300 }));
       scroller.scrollTop = within ? Math.max(0, Math.min(top - 300, carried() - 100)) : top - 300;
       const reader = top - scroller.scrollTop;
-      await frame();
+      // The next task runs after this frame paints, without waiting for a second frame on every step.
+      await rafs(1);
+      await new Promise<void>((resolve) => setTimeout(resolve));
       if (row && before !== undefined) worst = Math.max(worst, Math.abs(row.getBoundingClientRect().top - (before + reader)));
     }
     expect(scroller.scrollTop).toBe(0);
@@ -1847,9 +1849,11 @@ describe("MessageList windowing", () => {
       let most = 0;
       for (let next = 100; next < 300; next++) {
         items = [...items, { id: next, text: `Message ${next}${" and more".repeat(next % 7)}` }];
-        await act(async () => root.render(<Chat items={items} />));
-        // A chat that sticks to the bottom itself, on top of the list's own following.
-        if (app) await act(async () => void (scroller.scrollTop = scroller.scrollHeight));
+        await act(() => {
+          flushSync(() => root.render(<Chat items={items} />));
+          // A chat that sticks to the bottom itself, on top of the list's own following.
+          if (app) scroller.scrollTop = scroller.scrollHeight;
+        });
         // The window syncs in a useLayoutEffect, flushed inside the act() above: the count read here already reflects
         // it, so settling for real animation frames on the way through buys nothing but turns the loop into real time.
         most = Math.max(most, messages(scroller).length);
@@ -2419,6 +2423,126 @@ describe("MessageList windowing", () => {
     frames.release();
     await settle(scroller);
     expect(older()).toBeGreaterThan(OLDER_CHUNK);
+  });
+
+  it("does not commit unchanged observer state after an older-row chunk", async () => {
+    let commits = 0;
+    const list = (from: number, count: number) => (
+      <Profiler id="list" onRender={() => void commits++}>
+        <MessageList label="Conversation" springy={false} style={{ height: 400, width: 360 }}>
+          {span(from, count).map((id) => (
+            <article key={id} id={`m${id}`} data-ouro-message-list-item="" data-role="assistant" style={{ height: 12 }}>
+              <span data-ouro-message-author="">Ouro</span>
+              <span data-ouro-message-content="">{`Message ${id}`}</span>
+            </article>
+          ))}
+        </MessageList>
+      </Profiler>
+    );
+    // The move observer is first; the keyboard is the other child-list observer, and announcements watch aria-busy too.
+    const Mutation = window.MutationObserver;
+    type ObserverKind = "moves" | "keyboard" | "announcement";
+    const pending: Array<{ kind: ObserverKind; run: () => void }> = [];
+    let childObservers = 0;
+    let holdObservers = false;
+    window.MutationObserver = class extends Mutation {
+      private readonly state: { kind?: ObserverKind };
+      constructor(callback: MutationCallback) {
+        const state: { kind?: ObserverKind } = {};
+        super((records, observer) => {
+          if (holdObservers && (state.kind === "keyboard" || state.kind === "announcement")) {
+            pending.push({ kind: state.kind, run: () => callback(records, observer) });
+          } else callback(records, observer);
+        });
+        this.state = state;
+      }
+      override observe(target: Node, options?: MutationObserverInit) {
+        if (target instanceof Element && target.hasAttribute("data-ouro-message-list-content")) {
+          this.state.kind = options?.attributes ? "announcement" : ++childObservers === 1 ? "moves" : "keyboard";
+        }
+        super.observe(target, options);
+      }
+    };
+    const Resize = window.ResizeObserver;
+    let holdResize = false;
+    window.ResizeObserver = class extends Resize {
+      constructor(callback: ResizeObserverCallback) {
+        super((entries, observer) => {
+          if (!holdResize) callback(entries, observer);
+        });
+      }
+    };
+    try {
+      const { root, scroller } = await render(list(0, 200));
+      await scrollTo(scroller, 0);
+      expect(childObservers).toBe(2);
+      const older = () => [...scroller.querySelectorAll<HTMLElement>("[data-ouro-message-list-item]")].filter((message) => Number(message.id.slice(1)) < 0).length;
+      const frames = holdFrames();
+      await landInATask(() => flushSync(() => root.render(list(-200, 400))), () => {});
+      await act(async () => {});
+      // Isolate the child-list observers from the scroll and resize notifications the chunk also triggers.
+      const stopScroll = (event: Event) => event.stopImmediatePropagation();
+      scroller.addEventListener("scroll", stopScroll, true);
+      holdResize = true;
+      const tasks: Array<() => void> = [];
+      const timeout = globalThis.setTimeout.bind(globalThis);
+      const handles: Array<ReturnType<typeof setTimeout>> = [];
+      const scheduled = vi.spyOn(window, "setTimeout").mockImplementation((handler, delay) => {
+        if (delay === undefined) {
+          tasks.push(() => handler());
+          const handle = timeout(() => {}, 60_000);
+          handles.push(handle);
+          return handle;
+        }
+        return timeout(handler, delay);
+      });
+      try {
+        const before = older();
+        const drawChunk = () => act(async () => {
+          frames.step();
+          expect(tasks).toHaveLength(1);
+          tasks.shift()!();
+        });
+        // Let the first chunk settle before isolating the next one's observer updates.
+        await drawChunk();
+        expect(older()).toBeGreaterThan(before);
+        const afterFirst = older();
+        holdObservers = true;
+        await drawChunk();
+        expect(older()).toBeGreaterThan(afterFirst);
+        expect(new Set(pending.map(({ kind }) => kind))).toEqual(new Set(["keyboard", "announcement"]));
+        // Band and measurement commits have finished; count only the observers' own updates.
+        const beforeObservers = commits;
+        holdObservers = false;
+        await act(async () => pending.forEach(({ run }) => run()));
+        expect(commits - beforeObservers).toBe(0);
+      } finally {
+        scheduled.mockRestore();
+        handles.forEach((handle) => clearTimeout(handle));
+        holdResize = false;
+        holdObservers = false;
+        scroller.removeEventListener("scroll", stopScroll, true);
+        frames.release();
+      }
+    } finally {
+      window.ResizeObserver = Resize;
+      window.MutationObserver = Mutation;
+    }
+  });
+
+  it("restores the scrollable list's Tab stop as messages come and go", async () => {
+    const list = (message: boolean) => (
+      <MessageList label="Conversation" style={{ height: 100, width: 360 }}>
+        <p key="start" style={{ height: 300 }}>The start of the conversation</p>
+        {message && <Message key="message" role="assistant" name="Ouro">A reply</Message>}
+      </MessageList>
+    );
+    const { scroller, rerender } = await render(list(false));
+    await expect.poll(() => scroller.getAttribute("tabindex")).toBe("0");
+    await rerender(list(true));
+    expect(scroller.getAttribute("tabindex")).toBeNull();
+    await rerender(list(false));
+    await expect.poll(() => scroller.getAttribute("tabindex")).toBe("0");
   });
 
   it("commits at most twice a frame as a page of older messages draws in after it lands", async () => {
@@ -4047,6 +4171,8 @@ describe("MessageList windowing", () => {
     expect(added.has("m319")).toBe(false);
     expect(added.has("m321")).toBe(true);
     expect(added.has("m359")).toBe(true);
+    expect(document.getElementById("m321")).toBeNull();
+    expect(document.getElementById("m359")).not.toBeNull();
   });
 
   it("reveals a message in a list that does not spring", async () => {

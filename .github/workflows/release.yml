@@ -351,7 +351,13 @@ jobs:
           done
           [ "$run" != "$before" ] || { echo "::error::Pages did not start. Run it by hand: gh workflow run pages.yml --ref main"; exit 1; }
           gh run watch "$run" --interval 30 || true
-          conclusion=$(gh run view "$run" --json conclusion --jq .conclusion)
+          # gh run watch ends early when the API errors (a 502 mid-watch), with the run still going: wait for its conclusion.
+          conclusion=
+          for _ in $(seq "${CONCLUSION_TRIES:-120}"); do
+            conclusion=$(gh run view "$run" --json conclusion --jq .conclusion 2>/dev/null) || conclusion=
+            [ -n "$conclusion" ] && break
+            sleep "${POLL_SECONDS:-5}"
+          done
           case "$conclusion" in
             success) ;;
             cancelled)
