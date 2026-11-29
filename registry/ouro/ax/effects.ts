@@ -35,7 +35,7 @@ const DRY_RUN_FLAG = "dry-run";
 
 /**
  * What kind of agent acts: `as-person` works as the person, so others see the person's name (with a label at most);
- * `own-identity` is a colleague with its own account, so others see it as itself. A tool declares each agent's kind with
+ * `own-identity` is a colleague with its own account, so others see it as itself. A tool declares its agents' kinds with
  * `defineCli({ agents })`, and a receipt says which one acted.
  */
 const AGENT_KINDS = Object.freeze(["as-person", "own-identity"] as const);

@@ -243,7 +243,7 @@ interface CliDefBase {
    */
   ambiguous?: Readonly<Record<string, readonly Meaning[]>>;
   /**
-   * The agents that act through the tool and how each acts, by the name the person knows it by: `{ Copilot: "as-person",
+   * The agents that act through the tool and how it acts, by the name the person knows it by: `{ Copilot: "as-person",
    * Autopilot: "own-identity" }`. `help` lists them, `help --json` carries them under `agents`, and a receipt's `kind`
    * says which one acted.
    *

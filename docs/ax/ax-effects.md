@@ -14,7 +14,7 @@ It installs `lib/ouro/ax/effects.ts`. Its tests are `ax-effects-tests`. Every it
 
 ### `AGENT_KINDS`
 
-What kind of agent acts: `as-person` works as the person, so others see the person's name (with a label at most); `own-identity` is a colleague with its own account, so others see it as itself. A tool declares each agent's kind with `defineCli({ agents })`, and a receipt says which one acted.
+What kind of agent acts: `as-person` works as the person, so others see the person's name (with a label at most); `own-identity` is a colleague with its own account, so others see it as itself. A tool declares its agents' kinds with `defineCli({ agents })`, and a receipt says which one acted.
 
 ```ts
 const AGENT_KINDS: readonly ["as-person", "own-identity"]
