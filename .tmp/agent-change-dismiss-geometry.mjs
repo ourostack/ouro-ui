@@ -3,10 +3,11 @@ import { chromium, webkit } from "playwright";
 const scroll = ':is([aria-label="Settings options"], [data-testid="settings-scroll"])';
 const variants = [
   ["current", ""],
-  ...[24, 28, 32, 36].map((padding) =>
-    [`desktop-active-${padding}`, `@media (min-width: 640px) { ${scroll}:has([data-ouro-part="dismiss"]) { padding-bottom: ${padding}px !important; } }`]),
-  ["desktop-active-32-dismissed-32", `@media (min-width: 640px) { ${scroll} { padding-bottom: 32px !important; } }`],
-  ["desktop-active-36-dismissed-32", `@media (min-width: 640px) { ${scroll} { padding-bottom: 32px !important; } ${scroll}:has([data-ouro-part="dismiss"]) { padding-bottom: 36px !important; } }`],
+  ...[16, 32, 48, 64, 80].map((padding) =>
+    [`active-bottom-${padding}`, `${scroll}:has([data-ouro-part="dismiss"]) { padding-bottom: ${padding}px !important; }`]),
+  ...[0, 8, 16].map((padding) =>
+    [`scroll-top-${padding}`, `${scroll} { scroll-padding-top: ${padding}px !important; }`]),
+  ["gap-3", '[data-ouro="agent-change"] { row-gap: 12px !important; }'],
 ];
 
 async function settle(page, scroller) {
@@ -54,7 +55,7 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
   const browser = await browserType.launch({ headless: true });
   try {
     for (const [width, height] of [[390, 500], [390, 844], [1280, 800]]) {
-      for (const [name, css] of (width < 640 ? variants.slice(0, 1) : variants)) {
+      for (const [name, css] of variants) {
         const page = await browser.newPage({ viewport: { width, height }, ignoreHTTPSErrors: true });
         await page.goto("https://127.0.0.1:46174/docs/agent-change/", { waitUntil: "networkidle" });
         if (css) await page.addStyleTag({ content: css });
