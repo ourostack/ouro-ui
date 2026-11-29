@@ -54,7 +54,7 @@ export function plainBlocks(blocks: readonly Block[]): string {
 export function plainClasses(css: string): { classes: string[]; rest: string } {
   const root = postcss.parse(css);
   const classes: string[] = [];
-  const lines = (node: postcss.Rule) => node.nodes.flatMap((decl) => (decl.type === "decl" ? [`${decl.prop}: ${decl.value}`] : []));
+  const lines = (node: postcss.Rule) => node.nodes.flatMap((decl) => (decl.type === "decl" ? [`${decl.prop}: ${decl.value}${decl.important ? " !important" : ""}`] : []));
   const ours = (node: postcss.Rule) => node.selectors.every((selector) => selector.trim().startsWith(".ouro-"));
   root.walkAtRules("layer", (layer) => {
     if (layer.params !== "base") return;

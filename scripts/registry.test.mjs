@@ -281,6 +281,28 @@ test("every declaration in ouro-base.css reaches the ouro-base item, under the a
   assert.deepEqual(missing, []);
 });
 
+test("Ouro Current adds the floating surface and its preference rules without replacing an app's paint", async () => {
+  const { applyItem, parseCss } = await import("./current/stylesheet.mjs");
+  const base = item("ouro-base");
+  const previous = { name: "ouro-base" };
+  const css = '@import "tailwindcss";\n:root { --ouro-layer: 70; }\n.dark { --background: #111; }\n@layer base { .ouro-floating-surface { color: rebeccapurple; } }\n';
+  const result = applyItem(css, base, previous);
+  assert.deepEqual(result.skipped, []);
+  const layer = parseCss(result.text).children.find((node) => node.prelude === "@layer base");
+  const declarations = (node) => Object.fromEntries(node.decls.map(({ prop, value }) => [prop, value]));
+  const direct = declarations(layer.children.find((node) => node.prelude === ".ouro-floating-surface"));
+  const source = base.css["@layer base"];
+  assert.equal(direct.color, "rebeccapurple");
+  for (const [prop, value] of Object.entries(source[".ouro-floating-surface"])) {
+    if (prop !== "color") assert.equal(direct[prop], value);
+  }
+  for (const media of ["@media (prefers-reduced-transparency: reduce)", "@media (prefers-contrast: more)", "@media (forced-colors: active)"]) {
+    const rule = layer.children.find((node) => node.prelude === media).children.find((node) => node.prelude === ".ouro-floating-surface");
+    assert.deepEqual(declarations(rule), source[media][".ouro-floating-surface"]);
+  }
+  assert.equal(applyItem(result.text, base, previous).text, result.text);
+});
+
 test("cssToItem converts rules and rejects what shadcn's format can't carry", () => {
   const css = `/* c */ :root { --a: 1px; --ouro-x: 2ms; } .dark { --a: 2px; --ouro-x: 3ms; } @theme inline { --color-a: var(--a); }
     @utility tap { scale: 0.9; } @keyframes k { from { opacity: 0; } }`;
@@ -304,6 +326,9 @@ test("cssToItem converts rules and rejects what shadcn's format can't carry", ()
   });
   assert.deepEqual(cssToItem('@property --ouro-i { syntax: "<length>"; inherits: false; initial-value: 0px; }').css, {
     "@property --ouro-i": { syntax: '"<length>"', inherits: "false", "initial-value": "0px" },
+  });
+  assert.deepEqual(cssToItem("@layer base { @media (prefers-contrast: more) { .ouro-surface { background-color: var(--card) !important; border-color: var(--foreground) !important; } } }").css, {
+    "@layer base": { "@media (prefers-contrast: more)": { ".ouro-surface": { "background-color": "var(--card) !important", "border-color": "var(--foreground) !important" } } },
   });
   assert.throws(() => cssToItem(":root { color: red; }"), /:root.*only custom properties/);
   assert.throws(() => cssToItem("@import 'x.css';"), /@import/);

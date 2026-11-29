@@ -1,7 +1,7 @@
 import { Suspense, type JSX } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { watchLayoutReads, type LayoutRead } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { itemFor } from "@/registry/ouro/components/ouro/inspector/inspector-styles";
@@ -76,25 +76,34 @@ beforeAll(async () => {
 
 describe("mounting a docs demo", () => {
   it.each(names)("reads no layout: %s", async (name) => {
-    const Demo = (await modules[`../site/src/docs/demos/${name}.demo.tsx`]!()).default;
-    // Render once first: each component's own once-per-page work is not what a second mount costs.
-    await mount(Demo)();
-    const watch = watchLayoutReads();
-    let unmount: (() => Promise<void>) | undefined;
-    try {
-      unmount = mount(Demo);
-    } finally {
-      watch.stop();
+    if (name === "time-grid") {
+      // Sunday used to put the demo's events outside the grid's week.
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date(2026, 10, 29, 10));
     }
-    await unmount?.();
-    const found = watch.names();
-    const detail = [...new Set(watch.reads.map((read) => `${read.name} on ${read.target}`))].join("; ");
-    const webkit = !/Chrome/.test(navigator.userAgent);
-    if (webkitWaivers[name]) {
-      if (webkit) expect(found.length, `${name} is waived in WebKit (${webkitWaivers[name]}) but reads nothing: remove the waiver`).toBeGreaterThan(0);
-      else expect(found, `${name} reads layout in Chromium (${detail}): read it after paint`).toEqual([]);
-    } else if (waivers[name]) expect(found.length, `${name} is waived (${waivers[name]}) but reads nothing: remove the waiver`).toBeGreaterThan(0);
-    else expect(found, `${name}'s mount reads layout (${detail}): read it on first use or after paint, or waive it with a reason in test/mount-reads.test.tsx`).toEqual([]);
+    try {
+      const Demo = (await modules[`../site/src/docs/demos/${name}.demo.tsx`]!()).default;
+      // Render once first: each component's own once-per-page work is not what a second mount costs.
+      await mount(Demo)();
+      const watch = watchLayoutReads();
+      let unmount: (() => Promise<void>) | undefined;
+      try {
+        unmount = mount(Demo);
+      } finally {
+        watch.stop();
+      }
+      await unmount?.();
+      const found = watch.names();
+      const detail = [...new Set(watch.reads.map((read) => `${read.name} on ${read.target}`))].join("; ");
+      const webkit = !/Chrome/.test(navigator.userAgent);
+      if (webkitWaivers[name]) {
+        if (webkit) expect(found.length, `${name} is waived in WebKit (${webkitWaivers[name]}) but reads nothing: remove the waiver`).toBeGreaterThan(0);
+        else expect(found, `${name} reads layout in Chromium (${detail}): read it after paint`).toEqual([]);
+      } else if (waivers[name]) expect(found.length, `${name} is waived (${waivers[name]}) but reads nothing: remove the waiver`).toBeGreaterThan(0);
+      else expect(found, `${name}'s mount reads layout (${detail}): read it on first use or after paint, or waive it with a reason in test/mount-reads.test.tsx`).toEqual([]);
+    } finally {
+      if (name === "time-grid") vi.useRealTimers();
+    }
   });
 });
 
