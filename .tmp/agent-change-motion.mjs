@@ -26,6 +26,9 @@ try {
       const slide = thumb?.getAnimations().find((animation) => animation.transitionProperty === "translate");
       if (control?.getAttribute("aria-checked") === "true" && slide) {
         const track = control.getAnimations().filter((animation) => animation instanceof CSSTransition);
+        const target = control.closest('[data-ouro="switch"]')?.parentElement?.parentElement;
+        const highlight = target?.querySelector('[data-ouro-part="highlight"]');
+        for (const animation of highlight?.getAnimations() ?? []) animation.pause();
         window.__agentChangeMotion = [slide, ...track];
         for (const animation of window.__agentChangeMotion) {
           animation.pause();
@@ -45,6 +48,8 @@ try {
 
   const setting = page.getByRole("switch", { name: "Task alerts" });
   const row = setting.locator('xpath=ancestor::*[@data-ouro="switch"][1]');
+  assert.match(await page.getByRole("region", { name: "Agent settings" }).textContent(), /Showing: Turned on task alerts/);
+  await page.screenshot({ path: `${out}/journey-phone-replaying.png` });
   const frames = [];
   for (const fraction of [0, 0.25, 0.5, 0.75, 0.95, 1]) {
     const time = Math.round(duration * fraction);
