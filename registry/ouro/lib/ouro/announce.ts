@@ -114,9 +114,9 @@ export function announceIndependent(
   const target = getRegion().cloneNode(false) as HTMLElement;
   document.body.append(target);
   const pending = setTimeout(() => {
-    target.textContent = message;
+    target.textContent = `${document.documentElement.dataset.probeAnnouncementPrefix ?? ""}${message}`;
     onWrite?.();
-  }, DELAY_MS);
+  }, Number(document.documentElement.dataset.probeAnnouncementDelay ?? DELAY_MS));
   return () => {
     clearTimeout(pending);
     target.remove();
