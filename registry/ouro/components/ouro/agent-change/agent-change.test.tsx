@@ -9,7 +9,7 @@ import { completeScrollTarget, fillsVisibleArea, releaseScroll, restoreScrollPad
 import { Select } from "@/registry/ouro/components/ouro/select/select";
 import { Slider } from "@/registry/ouro/components/ouro/slider/slider";
 import { Switch } from "@/registry/ouro/components/ouro/switch/switch";
-import { announce } from "@/registry/ouro/lib/ouro/announce";
+import { AFTER_ACTION_MS, announce } from "@/registry/ouro/lib/ouro/announce";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
@@ -1003,6 +1003,23 @@ describe("AgentChange", () => {
       expect(heard.matching(receipt.summary)[0]!.region.getAttribute("aria-live")).toBe("polite");
     } finally {
       heard.stop();
+    }
+  });
+
+  it("waits until after the action to announce the receipt", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const view = await render(<Pane change={null} />);
+      await view.rerender(<Pane change={receipt} />);
+      const message = () => [...document.querySelectorAll("[data-ouro-announcer]")].find((region) =>
+        region.textContent?.includes(receipt.summary),
+      );
+      vi.advanceTimersByTime(AFTER_ACTION_MS - 1);
+      expect(message()).toBeUndefined();
+      vi.advanceTimersByTime(1);
+      expect(message()?.textContent).toBe("Turned on agent chat · Your agent");
+    } finally {
+      vi.useRealTimers();
     }
   });
 
