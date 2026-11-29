@@ -2386,7 +2386,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // The window, after every render that changed what it draws, every scroll and every resize: measures the slots drawn,
   // keeps the reader's place as their heights replace the estimates, brings a message asked for into view, and draws the
   // children the view and OVERSCAN reach.
-  const windowSync = useRef<(scrolled: boolean) => void>(undefined);
+  const windowSync = useRef<(scrolled: boolean, moved?: boolean) => void>(undefined);
   // The keyboard's marks of the messages, run before the window reads the layout (see that effect).
   const keyboardMark = useRef<(() => void) | undefined>(undefined);
   // Whether the rows past the view's edges draw: from the frame after the list opens, or another conversation opens in it.
@@ -2530,7 +2530,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       springsRef.current?.moved(scroller.scrollTop - before);
       setJumpRoom(true);
     };
-    windowSync.current = (scrolled) => {
+    windowSync.current = (scrolled, moved) => {
       const { windowed, keys, indexes, measured, band, reach, sizeOf } = viewRef.current;
       // A list inside a hidden panel draws nothing to measure or place; it does once it shows, and resizes.
       if (windowed && content.getClientRects().length === 0) return;
@@ -2677,7 +2677,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (scroller.clientHeight > 0) lastView = scroller.clientHeight;
       // As it opens, only what the view shows draws, so the frame it opens in is short; the rows past its edges draw after
       // that frame is painted.
-      const over = wide.current ? Math.max(OVERSCAN, scroller.clientHeight) : 0;
       // Stryker disable next-line ConditionalExpression: widening a list already wide only draws the same band again, a frame later.
       if (!wide.current) widen();
       const placed = tops.current.entries().next().value;
@@ -2704,6 +2703,31 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const shift = nearTop - (near > 0 ? measured.gap : 0) - sums[near]!;
       // Stryker disable next-line ArithmeticOperator: the shift is the content's 16px padding, which moves the band's edges by twice that against an 800px overscan.
       const starts = sums.map((at) => at + shift);
+      // The band drawn now, by index: NaN, which no keep range holds and no band meets, where there is none or its edge went.
+      const drawnFrom = band === null ? NaN : (indexes.get(band.from) ?? NaN);
+      const drawnTo = band === null ? NaN : (indexes.get(band.to) ?? NaN);
+      // A scroll past the drawn band may land on a separately kept row, or on a gap inside a sparse band.
+      if (moved && band !== null && (!Number.isFinite(drawnFrom) || !Number.isFinite(drawnTo) || starts[drawnTo]! + extent(drawnTo) <= viewTop || starts[drawnFrom]! >= viewBottom || band.held.size < drawnTo - drawnFrom + 1)) {
+        let drewView = false;
+        for (const key of tops.current.keys()) {
+          const index = indexes.get(key);
+          if (index !== undefined && starts[index]! + extent(index) > viewTop && starts[index]! < viewBottom) {
+            drewView = true;
+            break;
+          }
+        }
+        if (!drewView) {
+          wide.current = false;
+          const pending = widening.current;
+          if (pending !== null) {
+            cancelAnimationFrame(pending.frame);
+            clearTimeout(pending.timer);
+            widening.current = null;
+          }
+          widen();
+        }
+      }
+      const over = wide.current ? Math.max(OVERSCAN, scroller.clientHeight) : 0;
       // The band: from the first child that ends below the overscan's top to the last that starts above its bottom. The child
       // the band is placed by is in view, so both stop by it.
       let from = 0;
@@ -2712,9 +2736,6 @@ export function MessageList(props: MessageListProps): JSX.Element {
       let to = keys.length - 1;
       // Stryker disable next-line EqualityOperator: a child that starts exactly at the overscan's edge draws or not, and the next scroll corrects it.
       while (starts[to]! >= viewBottom + over) to--;
-      // The band drawn now, by index: NaN, which no keep range holds and no band meets, where there is none or its edge went.
-      const drawnFrom = band === null ? NaN : (indexes.get(band.from) ?? NaN);
-      const drawnTo = band === null ? NaN : (indexes.get(band.to) ?? NaN);
       const code = reader.current.code;
       // Children already drawn stay drawn until they are twice the overscan from the view: a scroll back and forth finds them
       // still in the page. After a scroll made by code, eight times, while the band they are in meets the new one: code that
@@ -2831,7 +2852,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (state.guard !== undefined) state.guard.top = moved && !state.code ? scroller.scrollTop : null;
       ownTop.current = null;
       // Stryker disable next-line BooleanLiteral: a scroll moves nothing the window measures, so measuring again on it only costs the time.
-      windowSync.current!(true);
+      windowSync.current!(true, moved || state.going || state.held);
     };
     // The reader's scroll is over: a scroll after this is code's, unless they act again.
     const onScrollEnd = () => void (state.going = false);
