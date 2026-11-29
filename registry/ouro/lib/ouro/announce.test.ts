@@ -72,6 +72,60 @@ describe("announce", () => {
     expect(regions()[0]!.textContent).toBe("Two");
   });
 
+  it("keeps an independent message when a later shared announcement replaces another", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const written = vi.fn();
+    const cancel = announce("Setting changed", { independent: true, onWrite: written });
+    announce("Loading");
+    announce("Loaded");
+    vi.advanceTimersByTime(100);
+    expect([...regions()].map((item) => item.textContent)).toEqual(["Setting changed", "Loaded"]);
+    expect(written).toHaveBeenCalledOnce();
+    cancel!();
+    expect([...regions()].map((item) => item.textContent)).toEqual(["Loaded"]);
+  });
+
+  it("keeps a pending shared message when an independent message starts", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const sharedWritten = vi.fn();
+    announce("Loading", { delayMs: 500, onWrite: sharedWritten });
+    announce("Setting changed", { independent: true });
+    vi.advanceTimersByTime(500);
+    expect([...regions()].map((item) => item.textContent)).toEqual(["Loading", "Setting changed"]);
+    expect(sharedWritten).toHaveBeenCalledOnce();
+  });
+
+  it("still cancels a shared message after an independent message is written", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const sharedWritten = vi.fn();
+    announce("Loading", { delayMs: 500, onWrite: sharedWritten });
+    announce("Setting changed", { independent: true });
+    vi.advanceTimersByTime(100);
+    announce("Loaded");
+    vi.advanceTimersByTime(400);
+    expect([...regions()].map((item) => item.textContent)).toEqual(["Loaded", "Setting changed"]);
+    expect(sharedWritten).not.toHaveBeenCalled();
+  });
+
+  it("does not clear a timer when cancelling a message that already finished", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const cancel = announce("Finished");
+    vi.advanceTimersByTime(100);
+    const clear = vi.spyOn(globalThis, "clearTimeout");
+    cancel!();
+    expect(clear).not.toHaveBeenCalled();
+  });
+
+  it("cancels an independent message and removes its region before it is written", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const written = vi.fn();
+    const cancel = announce("Setting changed", { independent: true, onWrite: written });
+    cancel!();
+    vi.advanceTimersByTime(100);
+    expect(regions()).toHaveLength(0);
+    expect(written).not.toHaveBeenCalled();
+  });
+
   it("can cancel a pending message without cancelling a later caller's message", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const cancel = announce("Obsolete", { delayMs: 1500 });
