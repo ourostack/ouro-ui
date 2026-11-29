@@ -58,6 +58,10 @@ on:
         description: Verify that the pull request's video can load
         type: boolean
         default: false
+      mobile_state:
+        description: Expected pull request state in the mobile browser
+        type: string
+        default: "Open"
 permissions:
   contents: read
 defaults:
@@ -380,6 +384,7 @@ jobs:
           MOBILE_PR: ${{ inputs.mobile_pr }}
           MOBILE_ALTS: ${{ inputs.mobile_alts }}
           MOBILE_VIDEO: ${{ inputs.mobile_video }}
+          MOBILE_STATE: ${{ inputs.mobile_state }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agent-change-mobile-render

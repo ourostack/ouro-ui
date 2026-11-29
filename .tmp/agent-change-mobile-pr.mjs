@@ -4,8 +4,10 @@ import { chromium } from "playwright";
 
 const number = process.env.MOBILE_PR;
 const alts = JSON.parse(process.env.MOBILE_ALTS ?? "[]");
+const expectedState = process.env.MOBILE_STATE ?? "Open";
 assert.match(number ?? "", /^[1-9]\d*$/);
 assert.ok(Array.isArray(alts) && alts.length > 0 && alts.every((alt) => typeof alt === "string" && alt.length > 0));
+assert.ok(["Open", "Merged"].includes(expectedState));
 await mkdir(".tmp/agent-change-mobile", { recursive: true });
 
 const browser = await chromium.launch({ headless: true });
@@ -14,6 +16,9 @@ try {
   const page = await context.newPage();
   const response = await page.goto(`https://github.com/ourostack/ouro-ui/pull/${number}`, { waitUntil: "domcontentloaded" });
   assert.equal(response?.status(), 200);
+  const state = page.getByText(expectedState, { exact: true }).filter({ visible: true }).first();
+  await state.waitFor();
+  await state.screenshot({ path: ".tmp/agent-change-mobile/pr-state.png" });
   const images = [];
   for (const [index, alt] of alts.entries()) {
     const image = page.getByRole("img", { name: alt, exact: true });
@@ -46,6 +51,7 @@ try {
   await writeFile(".tmp/agent-change-mobile/result.json", `${JSON.stringify({
     client: "Signed-out Chromium, 390px mobile viewport; not GitHub Mobile.",
     url: `https://github.com/ourostack/ouro-ui/pull/${number}`,
+    state: expectedState,
     images,
     video,
   }, null, 2)}\n`);
