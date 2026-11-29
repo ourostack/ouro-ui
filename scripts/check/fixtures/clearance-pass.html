@@ -5,14 +5,14 @@
 <title>Clearance: passes</title>
 <style>
   :root { --spacing: 8px; --ouro-gap-min: 8px; }
-  body { margin: 0; padding: 16px; font: 16px/1.5 system-ui, sans-serif; }
-  .surfaces { display: flex; gap: 4px; }
+  body { margin: 0; padding: calc(var(--spacing) * 2); font: 16px/1.5 system-ui, sans-serif; }
+  .surfaces { display: flex; gap: calc(var(--spacing) * 0.5); }
   .surface { width: 72px; height: 32px; background: #d3dae0; }
-  .row { display: flex; align-items: center; margin-top: 24px; }
+  .row { display: flex; align-items: center; margin-top: calc(var(--spacing) * 3); }
   .gutter { width: 64px; flex: none; }
   .time { display: block; width: 64px; white-space: nowrap; visibility: hidden; font: 12px/20px monospace; }
   .row:hover .time, .row:focus-within .time { visibility: visible; }
-  .bubble { margin-left: 8px; padding: 8px; border: 0; background: #d3dae0; color: #111; }
+  .bubble { margin-left: var(--spacing); padding: var(--spacing); border: 0; background: #d3dae0; color: #111; }
   .bubble:focus-visible { outline: 2px solid #164ca6; outline-offset: 2px; }
 </style>
 <main>
