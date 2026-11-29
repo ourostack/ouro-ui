@@ -51,7 +51,7 @@ try {
     const pane = page.getByRole("region", { name: "Agent settings" });
     const setting = pane.getByRole("switch", { name: "Task alerts" });
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-    await pane.getByText(/^Task alerts on/).waitFor();
+    await pane.getByText(/^Task alerts: off to on/).waitFor();
     assert.equal(await message.evaluate((element) => document.activeElement === element), true);
     await pressTab(page);
     assert.equal(await pane.getByRole("button", { name: "Close", exact: true }).count(), 0);
@@ -60,7 +60,7 @@ try {
       await pressTab(page);
     }
     assert.equal(await dismiss.evaluate((element) => document.activeElement === element), true);
-    const scroller = page.getByTestId("settings-scroll");
+    const scroller = page.getByRole("region", { name: "Settings options" });
     assert.deepEqual(await settledRows(scroller), [], `${theme}: clipped rows while Dismiss has focus`);
     await page.screenshot({ path: `${output}/journey-keyboard-${theme}-dismiss.png` });
     await page.keyboard.press("Enter");
@@ -105,7 +105,7 @@ try {
     const measured = await setting.evaluate((element) => {
       const style = getComputedStyle(element);
       const box = element.getBoundingClientRect();
-      const viewport = element.closest('[data-testid="settings-scroll"]')?.getBoundingClientRect();
+      const viewport = element.closest('[aria-label="Settings options"]')?.getBoundingClientRect();
       return {
         focused: document.activeElement === element,
         focusVisible: element.matches(":focus-visible"),

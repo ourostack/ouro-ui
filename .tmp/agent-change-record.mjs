@@ -29,7 +29,7 @@ try {
       });
       const thumb = control?.querySelector("[data-ouro-switch-thumb]");
       if (control && thumb) {
-        const scroller = document.querySelector('[data-testid="settings-scroll"]');
+        const scroller = document.querySelector('[aria-label="Settings options"]');
         const receipt = document.querySelector('[data-ouro-part="dismiss"]')?.closest(".sticky");
         const bounds = control.getBoundingClientRect();
         const viewport = scroller?.getBoundingClientRect();
@@ -48,7 +48,7 @@ try {
   await page.waitForTimeout(600);
   await message.press("Enter");
   const pane = page.getByRole("region", { name: "Agent settings" });
-  await pane.getByText(/^Updating/).waitFor();
+  await pane.getByText(/^Task alerts: off to on/).waitFor();
   await page.waitForFunction(() => window.__agentChangeTrace.some((item) => item.checked === "false" && item.visible));
   await page.screenshot({ path: `${out}/journey-phone-before-setting.png` });
   await page.waitForFunction(() => window.__agentChangeTrace.some((item) => {

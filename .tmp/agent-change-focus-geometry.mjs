@@ -21,10 +21,10 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
         await message.fill("Turn task alerts on");
         await message.press("Enter");
         const pane = page.getByRole("region", { name: "Agent settings" });
-        await pane.getByText(/^Task alerts on/).waitFor();
+        await pane.getByText(/^Task alerts: off to on/).waitFor();
         await page.evaluate((choice) => {
           const button = document.querySelector('[data-ouro-part="dismiss"]');
-          const scroller = document.querySelector('[data-testid="settings-scroll"]');
+          const scroller = document.querySelector('[aria-label="Settings options"]');
           const highlight = document.querySelector('[data-ouro-part="highlight"]');
           if (!button || !scroller || !highlight) throw new Error("Missing receipt, scroller, or highlight");
           if (choice.startsWith("button-margin-")) button.style.scrollMarginBlockEnd = `${choice.split("-").pop()}px`;
@@ -39,7 +39,7 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
         for (let count = 0; count < 10 && !(await dismiss.evaluate((element) => document.activeElement === element)); count++) {
           await pressTab(page);
         }
-        const scroller = page.getByTestId("settings-scroll");
+        const scroller = page.getByRole("region", { name: "Settings options" });
         const geometry = await scroller.evaluate(async (element) => {
           let previous = -1;
           let stable = 0;

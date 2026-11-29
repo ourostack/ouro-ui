@@ -27,7 +27,7 @@ try {
     const pane = page.getByRole("region", { name: "Agent settings" });
     const setting = pane.getByRole("switch", { name: "Task alerts" });
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-    await pane.getByText(/^Task alerts on/).waitFor();
+    await pane.getByText(/^Task alerts: off to on/).waitFor();
     await pane.evaluate(async (element) => {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       await Promise.allSettled(element.getAnimations({ subtree: true }).map((animation) => animation.finished));
@@ -39,7 +39,7 @@ try {
       const pane = document.querySelector('[aria-label="Agent settings"]');
       const heading = pane?.querySelector("h2");
       const close = [...pane?.querySelectorAll("button") ?? []].find((button) => button.textContent?.trim() === "Close");
-      const scroller = pane?.querySelector('[data-testid="settings-scroll"]');
+      const scroller = pane?.querySelector('[aria-label="Settings options"]');
       const setting = [...document.querySelectorAll('[role="switch"]')].find((item) => {
         const label = document.getElementById(item.getAttribute("aria-labelledby") ?? "");
         return label?.textContent?.trim() === "Task alerts";
@@ -85,7 +85,7 @@ try {
     await page.evaluate(() => window.agentChangeProof.reopen());
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
     await setting.scrollIntoViewIfNeeded();
-    const scroller = page.getByTestId("settings-scroll");
+    const scroller = page.getByRole("region", { name: "Settings options" });
     await scroller.evaluate(async (element) => {
       let previous = -1;
       let stable = 0;

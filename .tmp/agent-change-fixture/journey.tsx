@@ -4,6 +4,7 @@ import { AgentChangeTarget } from "../../registry/ouro/components/ouro/agent-cha
 import { Button } from "../../registry/ouro/components/ouro/button/button";
 import { Composer } from "../../registry/ouro/components/ouro/composer/composer";
 import { Message } from "../../registry/ouro/components/ouro/message/message";
+import { ScrollArea } from "../../registry/ouro/components/ouro/scroll-area/scroll-area";
 import { Switch } from "../../registry/ouro/components/ouro/switch/switch";
 import { Heading } from "../../registry/ouro/components/ouro/text/heading";
 
@@ -24,8 +25,18 @@ export function Journey() {
   const [sent, setSent] = useState<string | null>(null);
   const [reply, setReply] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [undone, setUndone] = useState(false);
+  const [showRequest, setShowRequest] = useState(0);
   const composer = useRef<HTMLTextAreaElement>(null);
   const pane = useRef<HTMLElement>(null);
+  const setting = useRef<HTMLDivElement>(null);
+  const showFrame = useRef(0);
+
+  useEffect(() => {
+    if (showRequest === 0) return;
+    showFrame.current = requestAnimationFrame(() => setting.current?.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" }));
+    return () => cancelAnimationFrame(showFrame.current);
+  }, [showRequest]);
 
   const turnOnAlerts = useCallback(() => {
     setReply(null);
@@ -34,23 +45,38 @@ export function Journey() {
     setOpen(true);
     setAgentOpened(true);
     setEnabled(true);
+    setUndone(false);
     setChange({
       before: false,
-      receipt: { id: "task-alerts-on", summary: "Task alerts on", by: "Your agent", targets: ["task-alerts"] },
+      receipt: { id: "task-alerts-on", summary: "Task alerts: off to on", by: "Your agent", targets: ["task-alerts"] },
     });
   }, []);
 
   const send = (text: string) => {
     const request = text.trim();
     const normalized = request.replace(/[.!?]+$/, "").toLowerCase();
+    cancelAnimationFrame(showFrame.current);
+    if (normalized === "show task alerts") {
+      setError(null);
+      setMessage("");
+      setSent(request);
+      setReply(`Task alerts are ${enabled ? "on" : "off"}.`);
+      setUndone(false);
+      setChange(null);
+      setOpen(true);
+      setAgentOpened(false);
+      setShowRequest((previous) => previous + 1);
+      return;
+    }
     if (!/^turn task alerts (?:back )?(on|off)$/.test(normalized)) {
-      setError("This example can turn task alerts on or off.");
+      setError("This example can't do that. Ask to turn task alerts on or off, or show them.");
       return;
     }
     const next = normalized.endsWith("on");
     setError(null);
     setMessage("");
     setSent(request);
+    setUndone(false);
     if (next === enabled) {
       setReply(`Task alerts are already ${next ? "on" : "off"}.`);
       return;
@@ -63,7 +89,7 @@ export function Journey() {
       before: enabled,
       receipt: {
         id: `task-alerts-${next ? "on" : "off"}`,
-        summary: `Task alerts ${next ? "on" : "off"}`,
+        summary: `Task alerts: ${enabled ? "on" : "off"} to ${next ? "on" : "off"}`,
         by: "Your agent",
         targets: ["task-alerts"],
       },
@@ -72,17 +98,18 @@ export function Journey() {
 
   const close = () => {
     const returnFocus = pane.current?.contains(document.activeElement);
+    cancelAnimationFrame(showFrame.current);
     setChange(null);
     setOpen(false);
     setAgentOpened(false);
-    setReply(`Task alerts are ${enabled ? "on" : "off"}.`);
+    setReply(`${undone ? "Undid: task alerts" : "Task alerts"} are ${enabled ? "on" : "off"}.`);
     if (returnFocus) requestAnimationFrame(() => composer.current?.focus({ preventScroll: true }));
   };
 
   useEffect(() => {
     window.agentChangeProof = {
       turnOnAlerts,
-      reopen: () => { setOpen(true); setAgentOpened(false); },
+      reopen: () => { setOpen(true); setAgentOpened(false); setShowRequest((previous) => previous + 1); },
     };
     if (new URLSearchParams(location.search).has("auto")) window.agentChangeProof.turnOnAlerts();
     return () => { delete window.agentChangeProof; };
@@ -93,7 +120,6 @@ export function Journey() {
       <div data-testid="conversation" className="grid content-start gap-2">
         <Heading level={1}>Conversation</Heading>
         {sent && <Message role="user" name="You" avatar={false}>{sent}</Message>}
-        {reply && <Message role="assistant" name="Your agent" avatar={false}>{reply}</Message>}
         <Composer
           ref={composer}
           label="Message"
@@ -101,28 +127,29 @@ export function Journey() {
           placeholder="Write a request"
           value={message}
           aria-invalid={error !== null || undefined}
-          description={error ? <span role="status">{error}</span> : sent === null ? "Example: ask to turn task alerts on or off." : undefined}
+          description={error ? <span role="status">{error}</span> : reply ? <><span role="status">{reply}</span>{!open && " Ask to show task alerts."}</> : sent === null ? "Ask to turn task alerts on or off, or show them." : undefined}
           onValueChange={(text) => { setMessage(text); setError(null); }}
           onSend={send}
         />
       </div>
       {open && (
-        <section ref={pane} aria-label="Agent settings" className="grid gap-4 overflow-hidden rounded-ouro-xl border border-border bg-background px-4 pt-4">
+        <section ref={pane} aria-label="Agent settings" className="grid gap-4 overflow-hidden rounded-ouro-xl border border-border bg-muted px-4 pt-4 [--ouro-scroller-surface:var(--background)]">
           <div className="flex items-center justify-between gap-3">
             <Heading level={2} size="md">Agent settings</Heading>
             {(!agentOpened || change === null) && <Button variant="plain" size="sm" onClick={close}>Close</Button>}
           </div>
-          <div data-testid="settings-scroll" className={`min-h-32 snap-y snap-mandatory scroll-pt-0 overflow-y-auto border-t border-border pt-2 [scrollbar-width:thin] pointer-coarse:[scrollbar-width:none] ${change ? "max-h-[min(8.5rem,calc(100dvh-20rem))] pb-6" : "max-h-[min(9rem,calc(100dvh-20rem))] pb-1"}`}>
-            <div className="grid gap-2">
+          <div>
+            <ScrollArea label="Settings options" className="min-h-32 max-h-[min(16rem,calc(100dvh-23rem))] [&_[data-scroll-viewport]]:snap-y [&_[data-scroll-viewport]]:snap-mandatory [&_[data-scroll-viewport]]:scroll-pt-0 [&_[data-ouro-part=highlight]]:snap-start!">
+            <div className={`grid gap-2 ${change ? "pb-[min(16rem,calc(100dvh-23rem))]" : "pb-16"}`}>
               <div className="snap-start px-3 py-2"><Switch className={settingLayout} label="Suggestions" description="Suggest next steps." defaultChecked /></div>
               <div className="snap-start px-3 py-2"><Switch className={settingLayout} label="Saved context" description="Remember useful details." defaultChecked /></div>
               <div className="snap-start px-3 py-2"><Switch className={settingLayout} label="Activity" description="Show recent activity." defaultChecked /></div>
               <div className="snap-start px-3 py-2"><Switch className={settingLayout} label="Quick replies" description="Suggest replies in conversations." defaultChecked /></div>
               <div className="snap-start px-3 py-2"><Switch className={settingLayout} label="Sounds" description="Play a sound for alerts." defaultChecked /></div>
               <AgentChange
+                ref={setting}
                 className="snap-start gap-0 [&>.sticky]:px-3"
                 change={change?.receipt ?? null}
-                showingLabel="Updating"
                 onDismiss={(reason) => {
                   if (reason === "dismiss" && agentOpened) close();
                   else {
@@ -134,16 +161,18 @@ export function Journey() {
                   if (change !== null) {
                     setEnabled(change.before);
                     setReply(`Undid: task alerts are ${change.before ? "on" : "off"}.`);
+                    setUndone(true);
                   }
                   setChange(null);
                   setAgentOpened(false);
                 }}
               >
                 <AgentChangeTarget name="task-alerts" before={change?.before ?? enabled} after={enabled} className="scroll-mb-3 px-3 pt-1 pb-3">
-                  {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify when tasks finish." checked={value} onCheckedChange={setEnabled} />}
+                  {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify when tasks finish." checked={value} onCheckedChange={(next) => { setEnabled(next); setUndone(false); setReply(null); }} />}
                 </AgentChangeTarget>
               </AgentChange>
             </div>
+            </ScrollArea>
           </div>
         </section>
       )}

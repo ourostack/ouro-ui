@@ -49,7 +49,7 @@ try {
 
   const setting = page.getByRole("switch", { name: "Task alerts" });
   const row = setting.locator('xpath=ancestor::*[@data-ouro="switch"][1]');
-  assert.match(await page.getByRole("region", { name: "Agent settings" }).textContent(), /Updating/);
+  assert.match(await page.getByRole("region", { name: "Agent settings" }).textContent(), /Task alerts: off to on/);
   await page.screenshot({ path: `${out}/journey-phone-replaying.png` });
   const frames = [];
   for (const fraction of [0, 0.25, 0.5, 0.75, 0.95, 1]) {
@@ -92,7 +92,7 @@ try {
   const snapGeometry = await page.evaluate(async () => {
     const highlight = document.querySelector('[data-ouro-part="highlight"]');
     const target = highlight?.parentElement;
-    const scroller = document.querySelector('[data-testid="settings-scroll"]');
+    const scroller = document.querySelector('[aria-label="Settings options"]');
     if (!(highlight instanceof HTMLElement) || !(target instanceof HTMLElement) || !(scroller instanceof HTMLElement)) throw new Error("Missing snap diagnostic elements");
     const initial = scroller.scrollTop;
     const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));

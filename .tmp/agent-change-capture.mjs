@@ -54,7 +54,7 @@ try {
     const pane = demo.getByRole("region", { name: "Agent settings" });
     const setting = pane.getByRole("switch", { name: "Task alerts" });
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-    await pane.getByText(/^Task alerts on/).waitFor();
+    await pane.getByText(/^Task alerts: off to on/).waitFor();
     await settle(pane);
     await pane.screenshot({ path: `${out}/docs-narrow-${theme}-pane.png` });
     await pane.getByRole("button", { name: "Undo" }).tap();
@@ -91,7 +91,7 @@ try {
       await docsMessage.fill("Turn task alerts on");
       await docsMessage.press("Enter");
       assert.equal(await docsMessage.evaluate((element) => document.activeElement === element), true);
-      await demo.getByText(/^Task alerts on/).waitFor();
+      await demo.getByText(/^Task alerts: off to on/).waitFor();
       await demo.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
       assert.ok(await demo.getByRole("region", { name: "Settings options" }).evaluate((element) => element.scrollTop > 0));
       await settle(demo);
@@ -107,7 +107,7 @@ try {
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-dismissed.png` });
       await docsMessage.fill("Turn task alerts off");
       await docsMessage.press("Enter");
-      await demo.getByText(/^Task alerts off/).waitFor();
+      await demo.getByText(/^Task alerts: on to off/).waitFor();
       const docsSetting = demo.getByRole("switch", { name: "Task alerts" });
       await docsSetting.and(page.locator('[aria-checked="false"]')).waitFor();
       await demo.getByRole("button", { name: "Undo" }).click();
@@ -118,13 +118,13 @@ try {
       await settle(demo);
       await docsPane.screenshot({ path: `${out}/docs-${label}-${theme}-undone.png` });
       await demo.getByRole("button", { name: "Close", exact: true }).click();
-      await demo.getByText("Task alerts are on.").waitFor();
+      await demo.getByText("Undid: task alerts are on.").waitFor();
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-closed.png` });
       await page.reload({ waitUntil: "networkidle" });
       await demo.scrollIntoViewIfNeeded();
       await docsMessage.fill("Set quiet hours");
       await docsMessage.press("Enter");
-      await demo.getByText("This example can turn task alerts on or off.").waitFor();
+      await demo.getByText("This example can't do that. Ask to turn task alerts on or off, or show them.").waitFor();
       assert.equal(await docsMessage.inputValue(), "Set quiet hours");
       assert.equal(await docsMessage.evaluate((element) => document.activeElement === element), true);
       assert.equal(await docsPane.count(), 0);
@@ -153,12 +153,12 @@ try {
       const setting = page.getByRole("switch", { name: "Task alerts" });
       const dismiss = pane.getByRole("button", { name: "Dismiss" });
       await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-      await pane.getByText(/^Task alerts on/).waitFor();
+      await pane.getByText(/^Task alerts: off to on/).waitFor();
       await settle(pane);
       const measured = await page.evaluate(() => {
         const pane = document.querySelector('[aria-label="Agent settings"]');
         const conversation = document.querySelector('[data-testid="conversation"]');
-        const scroller = pane?.querySelector('[data-testid="settings-scroll"]');
+        const scroller = pane?.querySelector('[aria-label="Settings options"]');
         const dismiss = pane?.querySelector('[data-ouro-part="dismiss"]');
         const receipt = dismiss?.closest(".sticky");
         const control = [...document.querySelectorAll('[role="switch"]')].find((item) => {
@@ -228,7 +228,7 @@ try {
       await setting.scrollIntoViewIfNeeded();
       await settle(pane);
       const clippedAfterReopen = await pane.evaluate((root) => {
-        const scroller = root.querySelector('[data-testid="settings-scroll"]');
+        const scroller = root.querySelector('[aria-label="Settings options"]');
         if (!scroller) throw new Error("The reopened settings scrollport is missing");
         const viewport = scroller.getBoundingClientRect();
         return [...root.querySelectorAll('[data-ouro="switch"]')].flatMap((row) => {
@@ -245,7 +245,7 @@ try {
 
       await message.fill("Turn task alerts off");
       await message.press("Enter");
-      await pane.getByText(/^Task alerts off/).waitFor();
+      await pane.getByText(/^Task alerts: on to off/).waitFor();
       await setting.and(page.locator('[aria-checked="false"]')).waitFor();
       await dismiss.click();
       await setting.and(page.locator('[aria-checked="false"]')).waitFor();
@@ -253,7 +253,7 @@ try {
       await page.waitForFunction((element) => document.activeElement === element, focusedSetting);
       await settle(pane);
       const clippedAfterDismiss = await pane.evaluate((root) => {
-        const scroller = root.querySelector('[data-testid="settings-scroll"]');
+        const scroller = root.querySelector('[aria-label="Settings options"]');
         if (!scroller) throw new Error("The already-open settings scrollport is missing");
         const viewport = scroller.getBoundingClientRect();
         return [...root.querySelectorAll('[data-ouro="switch"]')].flatMap((row) => {
@@ -273,7 +273,7 @@ try {
       const failureMessage = failurePage.getByRole("textbox", { name: "Message" });
       await failureMessage.fill("Change the weather");
       await failureMessage.press("Enter");
-      await failurePage.getByText("This example can turn task alerts on or off.").waitFor();
+      await failurePage.getByText("This example can't do that. Ask to turn task alerts on or off, or show them.").waitFor();
       assert.equal(await failureMessage.evaluate((element) => document.activeElement === element), true);
       assert.equal(await failureMessage.inputValue(), "Change the weather");
       assert.equal(await failurePage.locator('[data-ouro="agent-change"]').count(), 0);
@@ -295,7 +295,7 @@ try {
       await failureMessage.fill("Turn task alerts on");
       await failureMessage.press("Enter");
       await failurePage.getByRole("switch", { name: "Task alerts" }).and(failurePage.locator('[aria-checked="true"]')).waitFor();
-      await failurePage.getByRole("region", { name: "Agent settings" }).getByText(/^Task alerts on/).waitFor();
+      await failurePage.getByRole("region", { name: "Agent settings" }).getByText(/^Task alerts: off to on/).waitFor();
       await failurePage.waitForFunction(() => document.activeElement?.getAttribute("name") === "message");
       await failurePage.close();
       await visitFixture(page, "changed", theme);

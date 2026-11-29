@@ -11,7 +11,7 @@ try {
     await page.addInitScript(() => {
       window.__focusTrace = [];
       const read = (kind, extra = {}) => {
-        const scroller = document.querySelector('[data-testid="settings-scroll"]');
+        const scroller = document.querySelector('[aria-label="Settings options"]');
         const receipt = scroller?.querySelector('[data-ouro-part="dismiss"]')?.closest(".sticky");
         const target = scroller?.querySelector('[data-ouro-part="highlight"]')?.parentElement;
         const viewport = scroller?.getBoundingClientRect();
@@ -35,7 +35,7 @@ try {
         if (element instanceof HTMLElement) read("focus", { part: element.dataset.ouroPart, name: element.getAttribute("aria-label") });
       }, true);
       document.addEventListener("scroll", (event) => {
-        if (event.target instanceof HTMLElement && event.target.dataset.testid === "settings-scroll") read("scroll");
+        if (event.target instanceof HTMLElement && event.target.getAttribute("aria-label") === "Settings options") read("scroll");
       }, true);
       const original = Element.prototype.scrollIntoView;
       Element.prototype.scrollIntoView = function (options) {
@@ -50,12 +50,12 @@ try {
       await message.press("Enter");
       const pane = page.getByRole("region", { name: "Agent settings" });
       await pane.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
-      await pane.getByText(/^Task alerts on/).waitFor();
+      await pane.getByText(/^Task alerts: off to on/).waitFor();
       const dismiss = pane.getByRole("button", { name: "Dismiss" });
       for (let count = 0; count < 12 && !(await dismiss.evaluate((element) => document.activeElement === element)); count++) {
         await pressTab(page);
       }
-      const scroller = page.getByTestId("settings-scroll");
+      const scroller = page.getByRole("region", { name: "Settings options" });
       const state = await scroller.evaluate(async (element) => {
         let previous = -1;
         let stable = 0;

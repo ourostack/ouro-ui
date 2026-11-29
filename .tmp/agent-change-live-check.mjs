@@ -25,7 +25,7 @@ try {
     const message = demo.getByRole("textbox", { name: "Message" });
     await message.fill("Turn task alerts on");
     await message.press("Enter");
-    await demo.getByText(/^Task alerts on/).waitFor();
+    await demo.getByText(/^Task alerts: off to on/).waitFor();
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
     const pane = demo.getByRole("region", { name: "Agent settings" });
     assert.ok(await demo.getByRole("button", { name: "Dismiss" }).isVisible());
@@ -47,7 +47,7 @@ try {
     await message.fill("Turn task alerts off");
     await message.press("Enter");
     await setting.and(page.locator('[aria-checked="false"]')).waitFor();
-    await demo.getByText(/^Task alerts off/).waitFor();
+    await demo.getByText(/^Task alerts: on to off/).waitFor();
     await demo.getByRole("button", { name: "Undo" }).click();
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
     const restoredControl = await setting.elementHandle();
@@ -55,7 +55,7 @@ try {
     await demo.getByText("Undid: task alerts are on.").waitFor();
     await pane.screenshot({ path: `${output}/${name}-undone.png` });
     await demo.getByRole("button", { name: "Close", exact: true }).click();
-    await demo.getByText("Task alerts are on.").waitFor();
+    await demo.getByText("Undid: task alerts are on.").waitFor();
     await page.waitForFunction((element) => element === document.activeElement, composer);
     console.log(`${name}: page accepted on and off requests, Dismiss returned to the conversation and preserved the change, Undo reversed it, and Close returned focus`);
     await context.close();

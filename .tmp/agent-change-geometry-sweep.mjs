@@ -66,8 +66,8 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
             try {
             await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
             await page.addStyleTag({ content: `
-              [data-testid="settings-scroll"] { max-height: ${idleHeight}px !important; padding-bottom: ${idlePadding}px !important; }
-              [data-testid="settings-scroll"]:has([data-ouro-part="dismiss"]) { max-height: ${activeHeight}px !important; padding-bottom: ${activePadding}px !important; }
+              [aria-label="Settings options"] { max-height: ${idleHeight}px !important; padding-bottom: ${idlePadding}px !important; }
+              [aria-label="Settings options"]:has([data-ouro-part="dismiss"]) { max-height: ${activeHeight}px !important; padding-bottom: ${activePadding}px !important; }
             ` });
             const demo = page.locator("body");
             const message = demo.getByRole("textbox", { name: "Message" });
@@ -75,8 +75,8 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
             await message.press("Enter");
             const setting = demo.getByRole("switch", { name: "Task alerts" });
             await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-            await demo.getByText(/^Task alerts on/).waitFor();
-            const scroller = page.getByTestId("settings-scroll");
+            await demo.getByText(/^Task alerts: off to on/).waitFor();
+            const scroller = page.getByRole("region", { name: "Settings options" });
             const after = await geometry(scroller);
             const dismiss = demo.getByRole("button", { name: "Dismiss" });
             for (let count = 0; count < 12 && !(await dismiss.evaluate((element) => document.activeElement === element)); count++) {

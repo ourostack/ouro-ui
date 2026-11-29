@@ -1,6 +1,6 @@
 import { chromium, webkit } from "playwright";
 
-const scroll = ':is([aria-label="Settings options"], [data-testid="settings-scroll"])';
+const scroll = '[aria-label="Settings options"]';
 const variants = [
   ["current", ""],
   ...[16, 32, 48, 64, 80].map((padding) =>
