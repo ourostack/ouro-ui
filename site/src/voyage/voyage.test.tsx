@@ -212,7 +212,8 @@ describe("the header and the theme section", () => {
 
   it("keeps a preset specimen and its shadow inside the button's corners", async () => {
     await renderPage("/");
-    const specimen = document.querySelector<HTMLElement>("[data-site-preset]")!.cloneNode(true) as HTMLElement;
+    const specimen = document.querySelector<HTMLElement>(".site-specimens > [data-site-preset]")!.cloneNode(true) as HTMLElement;
+    expect(specimen.querySelector(".site-specimen")).not.toBeNull();
     await cleanupPage();
     const frame = document.createElement("div");
     frame.className = "site-specimens";
@@ -222,6 +223,10 @@ describe("the header and the theme section", () => {
     const state = window as unknown as { __ouroPaintCapture?: (clip: PaintClip) => Promise<string> };
     state.__ouroPaintCapture = (clip) => commands.squircleCapture(clip);
     try {
+      expect((await findSquirclePaint()).filter((issue) => issue.element.startsWith("button."))).toEqual([]);
+      const spill = document.createElement("span");
+      spill.style.cssText = "position:absolute;inset:0;background:#c43;pointer-events:none";
+      specimen.append(spill);
       expect((await findSquirclePaint()).filter((issue) => issue.element.startsWith("button."))).toEqual([]);
     } finally {
       delete state.__ouroPaintCapture;
