@@ -47,6 +47,10 @@ it("replays the AgentChange demo when its setting comes into view, without movin
   dismiss.focus();
   await act(async () => dismiss.click());
   expect(host.querySelector('[data-ouro-part="dismiss"]')).toBeNull();
+  await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
+  expect(host.querySelector('[aria-label="Agent settings"]')).not.toBeNull();
+  await expect.poll(() => document.activeElement?.getAttribute("role")).toBe("switch");
+  await userEvent.click(page.getByRole("button", { name: "Close" }));
   expect(host.textContent).toContain("Turn task alerts back on.");
   expect(host.textContent).toContain("Task alerts are on.");
   await expect.poll(() => document.activeElement?.getAttribute("placeholder")).toBe("Ask your agent");
@@ -70,7 +74,7 @@ it("keeps the setting description on one line when the phone pane has room", asy
   expect(description!.getBoundingClientRect().height).toBeLessThanOrEqual(lineHeight + 1);
 });
 
-it("returns focus to the conversation when a person changes the shown setting", async () => {
+it("keeps the pane open when a person changes the shown setting", async () => {
   size = { width: innerWidth, height: innerHeight };
   await page.viewport(1280, 800);
   host = document.createElement("div");
@@ -83,11 +87,13 @@ it("returns focus to the conversation when a person changes the shown setting", 
   const control = setting.element();
   control.focus();
   await userEvent.click(setting);
-  await expect.poll(() => host!.textContent).toContain("Task alerts are off.");
-  await expect.poll(() => document.activeElement?.getAttribute("placeholder")).toBe("Ask your agent");
+  await expect.element(setting).not.toBeChecked();
+  await expect.poll(() => host!.querySelector('[data-ouro-part="dismiss"]')).toBeNull();
+  expect(host.querySelector('[aria-label="Agent settings"]')).not.toBeNull();
+  expect(document.activeElement).toBe(control);
 });
 
-it("closes the pane after Undo and returns the restored result and focus to the conversation", async () => {
+it("keeps the restored setting in the pane after Undo", async () => {
   size = { width: innerWidth, height: innerHeight };
   await page.viewport(1280, 800);
   host = document.createElement("div");
@@ -97,7 +103,8 @@ it("closes the pane after Undo and returns the restored result and focus to the 
 
   await expect.element(page.getByRole("switch", { name: "Task alerts" })).toBeChecked();
   await userEvent.click(page.getByRole("button", { name: "Undo" }));
-  await expect.poll(() => host!.textContent).toContain("You undid the change. Task alerts are off.");
-  expect(host.querySelector('[aria-label="Agent settings"]')).toBeNull();
-  await expect.poll(() => document.activeElement?.getAttribute("placeholder")).toBe("Ask your agent");
+  await expect.element(page.getByRole("switch", { name: "Task alerts" })).not.toBeChecked();
+  expect(host.querySelector('[aria-label="Agent settings"]')).not.toBeNull();
+  expect(host.querySelector('[data-ouro-part="dismiss"]')).toBeNull();
+  await expect.poll(() => document.activeElement?.getAttribute("role")).toBe("switch");
 });

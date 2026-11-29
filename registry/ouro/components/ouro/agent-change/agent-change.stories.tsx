@@ -20,17 +20,13 @@ function Settings() {
   const [enabled, setEnabled] = useState(true);
   const [change, setChange] = useState<AgentChangeReceipt | null>(changed);
   const [paneOpen, setPaneOpen] = useState(true);
-  const [undone, setUndone] = useState(false);
   const pane = useRef<HTMLElement>(null);
   const message = useRef<HTMLInputElement>(null);
   const close = () => {
     const returnFocus = pane.current?.contains(document.activeElement);
+    setChange(null);
     setPaneOpen(false);
     if (returnFocus) requestAnimationFrame(() => message.current?.focus());
-  };
-  const dismiss = () => {
-    setChange(null);
-    close();
   };
   return (
     <div style={{ display: "grid", gap: 16, maxWidth: 560 }}>
@@ -38,7 +34,7 @@ function Settings() {
       <Message role="user" name="You" avatar={false}>Turn task alerts back on.</Message>
       {!paneOpen && (
         <Message role="assistant" name="Your agent" avatar={false}>
-          {undone ? "You undid the change. Task alerts are off." : enabled ? "Task alerts are on." : "Task alerts are off."}
+          Task alerts are {enabled ? "on" : "off"}.
         </Message>
       )}
       <TextField ref={message} label="Message" placeholder="Ask your agent" />
@@ -46,12 +42,12 @@ function Settings() {
         <section ref={pane} aria-label="Agent settings" className="grid gap-4 rounded-ouro-xl border border-border bg-background p-4">
           <div className="flex items-center justify-between gap-3">
             <Heading level={2}>Agent settings</Heading>
-            {change === null && <Button variant="plain" size="sm" onClick={close}>Close</Button>}
+            <Button variant="plain" size="sm" onClick={close}>Close</Button>
           </div>
           <AgentChange
             change={change}
-            onDismiss={dismiss}
-            onUndo={() => { setEnabled(false); setUndone(true); setChange(null); close(); }}
+            onDismiss={() => setChange(null)}
+            onUndo={() => { setEnabled(false); setChange(null); }}
           >
             <div style={{ display: "grid", gap: 12 }}>
               <div className="border-b border-border/60 pb-3">
