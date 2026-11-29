@@ -245,6 +245,25 @@ describe("AgentChange", () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
+  it("does not scroll a receipt removed before its focus frame", async () => {
+    const view = await render(<Pane change={receipt} />);
+    await act(() => observers[0]!.reveal());
+    await expect.poll(() => view.host.querySelector(".sticky")?.textContent?.startsWith(receipt.summary)).toBe(true);
+    const callbacks: FrameRequestCallback[] = [];
+    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+      callbacks.push(callback);
+      return callbacks.length;
+    });
+    const dismiss = view.host.querySelector<HTMLButtonElement>('[data-ouro-part="dismiss"]')!;
+    await act(() => dismiss.focus());
+    expect(callbacks).toHaveLength(1);
+    await view.rerender(<Pane change={null} />);
+    const scroll = vi.mocked(Element.prototype.scrollIntoView);
+    scroll.mockClear();
+    callbacks[0]!(performance.now());
+    expect(scroll).not.toHaveBeenCalled();
+  });
+
   it("hands focus to a changed Select after its receipt is dismissed", async () => {
     function Settings() {
       const [change, setChange] = useState<AgentChangeReceipt | null>({ ...receipt, targets: ["notifications"] });
