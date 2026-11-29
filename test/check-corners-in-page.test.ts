@@ -1596,6 +1596,45 @@ function renderNativeShadow() {
   return root.querySelector<HTMLElement>(".surface")!;
 }
 
+it("isolates matching native pseudo shadows without hiding square paint", async () => {
+  if (!CSS.supports("corner-shape", "squircle")) return;
+  const root = render(`<style>
+    #pseudo-surface::before { content:""; position:absolute; inset:0; border-radius:inherit; corner-shape:inherit;
+      background:#e8eef3; box-shadow:0 1px 2px #0006, 0 2px 6px #0004; }
+    #pseudo-surface.square::before { border-radius:0; }
+    #pseudo-surface.fill::after { content:""; position:absolute; inset:0; background:#c43; opacity:1 !important; }
+    #pseudo-surface#pseudo-surface#pseudo-surface#pseudo-surface.locked::after {
+      content:""; position:absolute; inset:0; background:#c43; opacity:1 !important;
+    }
+  </style><div id="pseudo-surface" style="position:absolute;left:56px;top:61.609375px;width:78px;height:40px;
+    background:white;border-radius:16px;corner-shape:squircle"><span></span></div>`);
+  root.style.cssText = "position:fixed;left:40px;top:40px;width:240px;height:180px;background:#f5f5f7";
+  const surface = root.querySelector<HTMLElement>("#pseudo-surface")!;
+  const child = surface.querySelector<HTMLElement>("span")!;
+  expect(await findSquirclePaint()).toEqual([]);
+  for (const kind of ["square", "fill"]) {
+    surface.className = kind;
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain(`div#pseudo-surface.${kind}`);
+  }
+  surface.className = "locked";
+  await expect(findSquirclePaint()).rejects.toThrow("could not isolate a surface's descendant paint");
+  expect(surface.hasAttribute("data-ouro-paint-solo")).toBe(false);
+  surface.className = "fill";
+  const capture = state.__ouroPaintCapture!;
+  state.__ouroPaintCapture = async (clip) => {
+    const image = await capture(clip);
+    if (surface.hasAttribute("data-ouro-paint-solo")) child.style.setProperty("opacity", "1", "important");
+    return image;
+  };
+  try {
+    await expect(findSquirclePaint()).rejects.toThrow("could not isolate a surface's descendant paint");
+    expect(child.style.getPropertyPriority("opacity")).toBe("important");
+    expect(surface.hasAttribute("data-ouro-paint-solo")).toBe(false);
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
 it("keeps a shadowed surface's pseudo-element steady while measuring its corner", async () => {
   const root = render(`<style>
     .surface::before { content:""; position:absolute; inset:4px; border-radius:inherit; background:#c65; opacity:.6; transition:opacity 5s linear; }
