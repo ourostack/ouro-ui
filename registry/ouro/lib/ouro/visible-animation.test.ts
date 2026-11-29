@@ -135,15 +135,16 @@ describe("visibleAnimation", () => {
     expect(running(icon!)).toBe(true);
   });
 
-  it.each(["toggle", "focusin", "focusout", "pointerover", "pointerout", "input", "change", "animationend", "animationcancel"])("refreshes visibility on %s without an attribute mutation", async (type) => {
+  it.each(["toggle", "focusin", "focusout", "pointerover", "pointerout", "input", "change", "animationend", "animationcancel", "resize"])("refreshes visibility on %s without an attribute mutation", async (type) => {
     const [icon] = render('<style>.panel:has(input:checked) {opacity:0}</style><div class="panel"><input type="checkbox"><svg></svg></div>');
     await frames();
     const input = host.querySelector("input")!;
+    const target = type === "resize" ? window : input;
     input.checked = true;
-    input.dispatchEvent(new Event(type, { bubbles: true }));
+    target.dispatchEvent(new Event(type, { bubbles: true }));
     expect(running(icon!)).toBe(false);
     input.checked = false;
-    input.dispatchEvent(new Event(type, { bubbles: true }));
+    target.dispatchEvent(new Event(type, { bubbles: true }));
     expect(running(icon!)).toBe(true);
   });
 
