@@ -125,9 +125,9 @@ export interface SnapPiPProps {
   aspectRatio?: number | undefined;
   /**
    * How to move it from the keyboard, read after its name and corner, and shown beside it as a
-   * tooltip. Translate it with the rest of your interface. With one allowed corner there is
-   * nothing to move, so the default is none; an empty string shows no tooltip either.
-   * @default "Option-arrow keys to move it" with two or more corners
+   * tooltip. Translate it with the rest of your interface. With a single allowed corner the
+   * default is an empty string, which hides the tooltip.
+   * @default "Option-arrow keys to move it" when several corners are allowed
    */
   hint?: string | undefined;
   /**
