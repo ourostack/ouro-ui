@@ -168,8 +168,14 @@ describe("announce", () => {
   it("cancels an independent message and removes its region before it is written", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const written = vi.fn();
-    const cancel = announceIndependent("Setting changed", { delayMs: AFTER_ACTION_MS, onWrite: written });
+    const cancel = announceIndependent("Setting changed", { onWrite: written });
     cancel!();
+    vi.advanceTimersByTime(100);
+    expect([...regions()].map((item) => item.textContent)).toEqual([""]);
+    expect(written).not.toHaveBeenCalled();
+
+    const cancelDelayed = announceIndependent("Setting changed", { delayMs: AFTER_ACTION_MS, onWrite: written });
+    cancelDelayed!();
     vi.advanceTimersByTime(AFTER_ACTION_MS);
     expect([...regions()].map((item) => item.textContent)).toEqual([""]);
     expect(written).not.toHaveBeenCalled();
