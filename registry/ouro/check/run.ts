@@ -1034,6 +1034,20 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       (window as unknown as { __ouroCheckTrace?: unknown[] }).__ouroCheckTrace = [];
       (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile = {};
     });
+    if (profiling) {
+      const animations = await page.evaluate(() => document.getAnimations().map((animation) => {
+        const effect = animation.effect instanceof KeyframeEffect ? animation.effect : null;
+        const target = effect?.target instanceof Element ? effect.target : null;
+        return {
+          state: animation.playState,
+          time: animation.currentTime,
+          timing: effect?.getTiming(),
+          properties: effect?.getKeyframes().map((keyframe) => Object.keys(keyframe)),
+          target: target ? `${target.tagName.toLowerCase()}.${[...target.classList].slice(0, 3).join(".")}` : null,
+        };
+      }));
+      process.stderr.write(`SITE_ANIMATIONS ${JSON.stringify(animations)}\n`);
+    }
     const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     const restore = async (keepScroll = false) => {
       if (await page.evaluate(restoreState, keepScroll)) await frame();
@@ -1075,7 +1089,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       settle: frame,
       park: () => page.mouse.move(-1, -1),
       restore,
-      inspect: async (control, state, context, relative, _fast, judge, _discoverBefore, observePaint) => {
+      inspect: async (control, state, context, relative, _fast, judge, _discoverBefore, observePaint, scrolled) => {
         const started = profiling ? performance.now() : 0;
         await frame();
         const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
@@ -1086,6 +1100,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           await frame();
           changes = await page.evaluate(stateChanges, request);
         }
+        if (scrolled) changes.layout = true;
         if (judge === false) return changes;
         const current: PageIssue[] = await page.evaluate(findHiddenAnimations);
         if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));

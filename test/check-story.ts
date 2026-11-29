@@ -146,7 +146,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       point: async (ref, visibleOnly) => statePoint(visibleOnly ? { ref, visibleOnly: true } : ref),
       restore,
       settle: async () => { await act(nextFrame); },
-      inspect: async (control, state, context, relative, fast, judge, discoverBefore, observePaint) => {
+      inspect: async (control, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled) => {
         const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
         const profile = (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile;
         const start = profile ? performance.now() : 0;
@@ -157,6 +157,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           await act(nextFrame);
           changes = stateChanges(request);
         }
+        if (scrolled) changes.layout = true;
         if (profile) {
           profile.stateChangesMs = (profile.stateChangesMs ?? 0) + performance.now() - start;
           profile.stateChangesCount = (profile.stateChangesCount ?? 0) + 1;

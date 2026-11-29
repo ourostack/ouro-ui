@@ -3511,6 +3511,8 @@ i</span>
     const page = render(`
       <div style="display:none">Hidden</div>
       <div id="fixed-on-scroll" style="position:fixed;top:8px;left:8px;width:40px;height:20px">Fixed</div>
+      <div style="display:contents">Text without a box</div>
+      <div style="transform:translateZ(0)"><div style="position:fixed;top:8px;left:60px;width:40px;height:20px">Contained</div></div>
       <div style="height:3000px">Tall page</div>`);
     rememberState();
     try {

@@ -74,12 +74,12 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
           point: (ref, visibleOnly) => measured("point", () => driver.evaluate((value, args) => value.point(args.ref, args.visibleOnly), { ref, visibleOnly })),
           hover: ({ x, y }) => measured("hover", () => movePointer(ctx.page, offset.x + x, offset.y + y)),
           settle: () => measured("settle", () => driver.evaluate((value) => value.settle())),
-          inspect: async (target, state, context, relative, _fast, judge, discoverBefore, observePaint) => {
+          inspect: async (target, state, context, relative, _fast, judge, discoverBefore, observePaint, scrolled) => {
             await measured("inspect:settle", () => driver.evaluate((value) => value.settle()));
             const fast = await measured("inspect:shadow", () => shadow.safe());
             return measured(`inspect:${state}:${judge === false ? "discover" : "judge"}:${fast ? "fast" : "full"}`, () => driver.evaluate(
-              (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast, args.judge, args.discoverBefore, args.observePaint),
-              { target, state, context, relative, fast, judge, discoverBefore, observePaint },
+              (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast, args.judge, args.discoverBefore, args.observePaint, args.scrolled),
+              { target, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled },
             ));
           },
           park: () => measured("park", () => ctx.page.mouse.move(-1, -1)),

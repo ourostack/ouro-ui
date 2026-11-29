@@ -61,7 +61,7 @@ interface StateDriver {
   point: (ref: string, visibleOnly?: boolean) => Promise<{ x: number; y: number } | null>;
   hover: (point: { x: number; y: number }) => Promise<void>;
   settle: () => Promise<void>;
-  inspect: (target: StateTarget, state: StateKind, context: readonly string[], relative?: boolean, fast?: boolean, judge?: boolean, discoverBefore?: boolean, observePaint?: boolean) => Promise<StateChanges>;
+  inspect: (target: StateTarget, state: StateKind, context: readonly string[], relative?: boolean, fast?: boolean, judge?: boolean, discoverBefore?: boolean, observePaint?: boolean, scrolled?: boolean) => Promise<StateChanges>;
   park: () => Promise<void>;
   restore: (keepScroll?: boolean, refreshTargets?: boolean) => Promise<StateTarget[] | void>;
 }
@@ -167,7 +167,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       const shareHover = Boolean(partition && partition.count > 1 && owner === undefined && state === "hover" &&
         !context.some((part) => part.startsWith("hover of ")));
       const splitHover = shareHover && (shareRoots || shareGroup);
-      const inspected = visited ? await driver.inspect(target, state, context, relative, undefined, judge, revealed || Boolean(changes?.revealed), splitHover) : changes;
+      const inspected = visited ? await driver.inspect(target, state, context, relative, undefined, judge, revealed || Boolean(changes?.revealed), splitHover, scrolled) : changes;
       const changed = Boolean(visited && inspected?.revealed);
       signal?.throwIfAborted();
       const sameReveal = state === "hover" && inspected?.equivalent && !revealed && !changes?.revealed;
@@ -377,13 +377,50 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     return [sheet.href, sheet.disabled, sheet.media.mediaText, rules];
   });
   const stylesheetLook = JSON.stringify(sheets);
+  const styles = new Map<Element, CSSStyleDeclaration>();
+  const styleOf = (element: Element) => {
+    let style = styles.get(element);
+    if (!style) {
+      style = getComputedStyle(element);
+      styles.set(element, style);
+    }
+    return style;
+  };
+  const fixedContainers = new Map<Element, boolean>();
+  const hasFixedContainer = (element: Element): boolean => {
+    const cached = fixedContainers.get(element);
+    if (cached !== undefined) return cached;
+    const parent = element.parentElement;
+    if (!parent) return false;
+    const style = styleOf(parent);
+    const property = (name: string) => style.getPropertyValue(name);
+    const establishes = style.display !== "contents" && style.display !== "none" && (
+      [style.transform, style.perspective, style.filter, property("backdrop-filter"), property("translate"), property("rotate"), property("scale")]
+        .some((value) => value && value !== "none") ||
+      /(?:^|\s)(?:layout|paint|strict|content)(?:\s|$)/.test(style.contain) ||
+      property("content-visibility") === "auto" ||
+      /(?:^|,\s*)(?:transform|perspective|filter|backdrop-filter|translate|rotate|scale|contain)(?:\s*,|$)/.test(style.willChange)
+    );
+    const result = establishes || hasFixedContainer(parent);
+    fixedContainers.set(element, result);
+    return result;
+  };
+  const relativeBox = (element: Element, box: DOMRect, boxes: Map<Element, DOMRect>) => {
+    const parent = element.parentElement;
+    const parentBox = parent ? boxes.get(parent) ?? parent.getBoundingClientRect() : undefined;
+    if (!box.width && !box.height && !element.getClientRects().length) return { x: 0, y: 0, parentBox };
+    if (styleOf(element).position === "fixed" && !hasFixedContainer(element)) return { x: box.x, y: box.y, parentBox };
+    return {
+      x: parentBox ? box.x - parentBox.x + (parent !== document.scrollingElement ? parent?.scrollLeft ?? 0 : 0) : box.x + window.scrollX,
+      y: parentBox ? box.y - parentBox.y + (parent !== document.scrollingElement ? parent?.scrollTop ?? 0 : 0) : box.y + window.scrollY,
+      parentBox,
+    };
+  };
   const quickNode = (element: Element, boxes: Map<Element, DOMRect>, ignoreModality: boolean) => {
     const box = element.getBoundingClientRect();
     boxes.set(element, box);
     const parent = element.parentElement;
-    const parentBox = parent ? boxes.get(parent) ?? parent.getBoundingClientRect() : undefined;
-    const relativeX = parentBox ? box.x - parentBox.x + (parent !== document.scrollingElement ? parent?.scrollLeft ?? 0 : 0) : box.x + window.scrollX;
-    const relativeY = parentBox ? box.y - parentBox.y + (parent !== document.scrollingElement ? parent?.scrollTop ?? 0 : 0) : box.y + window.scrollY;
+    const relative = relativeBox(element, box, boxes);
     const attributes = [...element.attributes].filter(({ name }) => name !== "data-ouro-check-ref" &&
       !(ignoreModality && element === document.documentElement && name === "data-ouro-modality")).map(({ name, value }) => [name, value]);
     const text = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent);
@@ -398,7 +435,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       parent,
       stable,
       value: JSON.stringify([...common, box.x, box.y, element.scrollLeft, element.scrollTop]),
-      relative: JSON.stringify([...common, relativeX, relativeY]),
+      relative: JSON.stringify([...common, relative.x, relative.y]),
     };
   };
   const quickState = (baseline?: FastState): FastState | undefined => {
@@ -669,7 +706,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     let targetsUnchanged = Boolean(affected && before && saved.__ouroCheckTargetKind);
     for (const el of elements) {
       const previous = before?.get(el);
-      const style = getComputedStyle(el);
+      const style = styleOf(el);
       const rect = el.getBoundingClientRect();
       const attributes = [style.display, ...[...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref" && (name === "tabindex" || !transient.has(name))).map(({ name, value }) => `${name}=${value}`)].sort().join("|");
       const visible = rect.width > 1 && rect.height > 1 && Number(style.opacity) > 0.05 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
@@ -700,7 +737,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
   const range = document.createRange();
   const boxes = new Map<Element, DOMRect>();
   for (const el of affected ?? [document.documentElement, document.body, ...document.body.querySelectorAll("*")]) {
-    const style = getComputedStyle(el);
+    const style = styleOf(el);
     const rect = el.getBoundingClientRect();
     boxes.set(el, rect);
     const textNodes = [...el.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE);
@@ -710,13 +747,13 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
       return [...range.getClientRects()];
     });
     const ink = textBoxes.map((box) => [box.x, box.y, box.width, box.height].join(",")).join("|");
-    const relativeInk = textBoxes.map((box) => [box.x - rect.x + el.scrollLeft, box.y - rect.y + el.scrollTop, box.width, box.height].join(",")).join("|");
-    const parent = el.parentElement;
-    const parentBox = parent ? boxes.get(parent) ?? parent.getBoundingClientRect() : undefined;
-    const parentScrollX = parent && parent !== document.scrollingElement ? parent.scrollLeft : 0;
-    const parentScrollY = parent && parent !== document.scrollingElement ? parent.scrollTop : 0;
-    const relativeX = parentBox ? rect.x - parentBox.x + parentScrollX : rect.x + window.scrollX;
-    const relativeY = parentBox ? rect.y - parentBox.y + parentScrollY : rect.y + window.scrollY;
+    const relative = relativeBox(el, rect, boxes);
+    let inkAnchor = el;
+    if (!rect.width && !rect.height && !el.getClientRects().length) {
+      while (inkAnchor.parentElement && !inkAnchor.getClientRects().length) inkAnchor = inkAnchor.parentElement;
+    }
+    const inkBox = inkAnchor === el ? rect : boxes.get(inkAnchor) ?? inkAnchor.getBoundingClientRect();
+    const relativeInk = textBoxes.map((box) => [box.x - inkBox.x + inkAnchor.scrollLeft, box.y - inkBox.y + inkAnchor.scrollTop, box.width, box.height].join(",")).join("|");
     const value = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement ? el.value : "";
     const attrs = [...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref");
     const attributes = [style.display, ...attrs.filter(({ name }) => name === "tabindex" || !transient.has(name)).map(({ name, value }) => `${name}=${value}`)].sort().join("|");
@@ -740,7 +777,7 @@ function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boo
     const paintWithoutStack = [values(style, paintProperties), el instanceof SVGElement ? values(style, vectorProperties) : "", ...pseudos.map((pseudo) => pseudo.paint)].join("|");
     looks.set(el, {
       layout: [rect.x, rect.y, rect.width, rect.height, text, ink, value, semantic, layoutStyle, ...pseudoLayout].join("|"),
-      scrollLayout: [relativeX, relativeY, rect.width, rect.height, text, relativeInk, value, semantic, layoutStyle, ...pseudoLayout].join("|"),
+      scrollLayout: [relative.x, relative.y, rect.width, rect.height, text, relativeInk, value, semantic, layoutStyle, ...pseudoLayout].join("|"),
       paint: `${paintWithoutStack}|${style.zIndex}`,
       paintWithoutStack,
       ring: [values(style, ringProperties), ...pseudos.map((pseudo) => pseudo.ring)].join("|"),
