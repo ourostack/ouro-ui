@@ -324,6 +324,29 @@ describe("Switch look and motion", () => {
     }
   });
 
+  it("keeps the thumb distinct from its track on the first frame of either change", async () => {
+    const wasDark = document.documentElement.classList.contains("dark");
+    try {
+      for (const dark of [false, true]) {
+        document.documentElement.classList.toggle("dark", dark);
+        for (const checked of [false, true]) {
+          const view = await render(<Switch label="Alerts" checked={!checked} readOnly />);
+          await settled(view.track);
+          await view.rerender(<Switch label="Alerts" checked={checked} readOnly />);
+          for (const animation of view.track.getAnimations()) {
+            animation.pause();
+            animation.currentTime = 0;
+          }
+          const track = getComputedStyle(view.track).backgroundColor;
+          const thumb = getComputedStyle(view.thumb).backgroundColor;
+          expect(contrast(rgb(thumb, track), rgb(track)), `${dark ? "dark" : "light"} ${checked ? "on" : "off"}`).toBeGreaterThanOrEqual(3);
+        }
+      }
+    } finally {
+      document.documentElement.classList.toggle("dark", wasDark);
+    }
+  });
+
   it("draws the off hairline 1px, and 2px with more contrast, with the thumb in the same place", async () => {
     const { track, thumb } = await render(<Switch label="Wi-Fi" />);
     await settled(thumb);
