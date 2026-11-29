@@ -97,8 +97,8 @@ test("outcomeExit: a refusal's own exit, else the state's name in the tool's tab
   assert.equal(outcomeExit(sent({ state: "uncertain" }), exits, { ...DEFAULT_OUTCOME_EXITS, uncertain: "possibly done" }), 3);
 });
 
-test("outcomeText: the summary, the check, the receipt, the person's step and the next steps; a refusal is its error line", () => {
-  assert.equal(outcomeText(sent(), "tool"), "Sent to Design sync.\nChecked: the message is in the tool's copy of Design sync.\nReceipt: a1b2c3d4e5f6\nNext: tool look abc123 --json  (see whether the message is there)");
+test("outcomeText: the summary, the check, the receipt, who sees it, the person's step and the next steps; a refusal is its error line", () => {
+  assert.equal(outcomeText(sent(), "tool"), "Sent to Design sync.\nChecked: the message is in the tool's copy of Design sync.\nSeen by: everyone in Design sync.\nReceipt: a1b2c3d4e5f6\nNext: tool look abc123 --json  (see whether the message is there)");
   const human = outcome({ action: "x", state: "needs-human", summary: "Writes are off.", human: { reason: "Only the person turns writes on.", resume: look } });
   assert.equal(outcomeText(human, "tool"), "Writes are off.\nNeeds the person: Only the person turns writes on. Then: tool look abc123 --json");
   assert.equal(outcomeText(outcome({ action: "x", state: "refused", summary: "No.", error: { ...err, fix: "tool send --why x" } }), "tool"), "tool: send: say why. Fix: tool send --why x.");

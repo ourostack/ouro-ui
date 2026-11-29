@@ -1,0 +1,1 @@
+- Changed: a text outcome with a receipt for an effect other people see now says who sees it (`Seen by: …`), so the receipt carries the audience as the JSON does.

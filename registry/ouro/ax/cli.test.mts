@@ -28,7 +28,7 @@ test("a private action says nothing was sent; an others action says who can see 
   assert.equal((await run(["note", "abc123", "-"], "check dates\n")).out, 'Note added in "Design sync". Only you see it; nothing was sent.\n');
   const posted = await run(["post", "abc123", "Running late", "--why", "Jo asked"]);
   assert.equal(posted.code, 0);
-  assert.equal(posted.out, 'Posted to "Design sync". Everyone in it can see it.\nChecked: read the room\'s last message back.\nReceipt: m1\nNext: notes watch abc123  (wait for a reply)\n');
+  assert.equal(posted.out, 'Posted to "Design sync". Everyone in it can see it.\nChecked: read the room\'s last message back.\nSeen by: everyone in \"Design sync\".\nReceipt: m1\nNext: notes watch abc123  (wait for a reply)\n');
 });
 
 test("messages and receipts carry the clock's time: a fixed one in tests, the real one by default", async () => {
