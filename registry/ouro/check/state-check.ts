@@ -278,6 +278,7 @@ interface SavedState {
   focusRings: FocusRingBaseline | undefined;
   looks: Map<Element, StateLook> | undefined;
   animations: Set<Animation> | undefined;
+  ending: Set<Element> | undefined;
   sheets: string | undefined;
   fast: FastState | undefined;
   scrolls: { el: Element; left: number; top: number }[];
@@ -322,11 +323,11 @@ interface SelectorCache {
 type TargetKind = (el: Element, style?: CSSStyleDeclaration, rect?: DOMRect, candidate?: boolean) => { focus: boolean; row: boolean } | null;
 
 function stateChanges(request: boolean | { awaitingExit?: boolean; capture?: boolean; discoverOnly?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
-  const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckSelectorCache?: SelectorCache; __ouroCheckTargetKind?: TargetKind };
+  const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckEnding?: Set<Element>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckSelectorCache?: SelectorCache; __ouroCheckTargetKind?: TargetKind };
   const profile = (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile;
   if (typeof request !== "boolean" && request.finish) {
     const el = document.querySelector(`[data-ouro-check-ref~="${request.finish}"]`);
-    const ending = [...document.querySelectorAll("[data-ending-style]")];
+    const ending = [...document.querySelectorAll("[data-ending-style]")].filter((element) => !saved.__ouroCheckEnding?.has(element));
     const animations = new Set([
       ...(el?.getAnimations({ subtree: true }) ?? []),
       ...document.getAnimations().filter((animation) => !saved.__ouroCheckAnimations?.has(animation)),
@@ -581,6 +582,7 @@ function stateChanges(request: boolean | { awaitingExit?: boolean; capture?: boo
         if (same) {
           delete saved.__ouroCheckLooks;
           delete saved.__ouroCheckAnimations;
+          delete saved.__ouroCheckEnding;
           delete saved.__ouroCheckSheets;
           delete saved.__ouroCheckFast;
           return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: previous.revealed, attributes: false, stylesheets: false, equivalent: true };
@@ -617,6 +619,7 @@ function stateChanges(request: boolean | { awaitingExit?: boolean; capture?: boo
         if (profile) profile.unchanged = (profile.unchanged ?? 0) + 1;
         delete saved.__ouroCheckLooks;
         delete saved.__ouroCheckAnimations;
+        delete saved.__ouroCheckEnding;
         delete saved.__ouroCheckSheets;
         delete saved.__ouroCheckFast;
         return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
@@ -655,6 +658,7 @@ function stateChanges(request: boolean | { awaitingExit?: boolean; capture?: boo
     }
     delete saved.__ouroCheckLooks;
     delete saved.__ouroCheckAnimations;
+    delete saved.__ouroCheckEnding;
     delete saved.__ouroCheckSheets;
     delete saved.__ouroCheckFast;
     return { layout: false, paint: false, ring: false, reach: false, added: false, revealed, attributes: false, stylesheets: false, targetsUnchanged };
@@ -725,6 +729,7 @@ function stateChanges(request: boolean | { awaitingExit?: boolean; capture?: boo
   if (capture) {
     saved.__ouroCheckLooks = looks;
     saved.__ouroCheckAnimations = new Set(document.getAnimations());
+    saved.__ouroCheckEnding = new Set(document.querySelectorAll("[data-ending-style]"));
     saved.__ouroCheckSheets = stylesheetLook;
     const fast = typeof request !== "boolean" && request.fast ? quickState() : undefined;
     if (fast) saved.__ouroCheckFast = fast;
@@ -824,6 +829,7 @@ function stateChanges(request: boolean | { awaitingExit?: boolean; capture?: boo
   }
   delete saved.__ouroCheckLooks;
   delete saved.__ouroCheckAnimations;
+  delete saved.__ouroCheckEnding;
   delete saved.__ouroCheckSheets;
   delete saved.__ouroCheckFast;
   changed.focusOutlineOnly = changed.ring && focusOutlineOnly;
@@ -942,13 +948,14 @@ function rememberState(): void {
     focus: el.getAttribute("data-ouro-pressed-focus"),
     within: el.getAttribute("data-ouro-pressed-within"),
   }));
-  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState };
+  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckEnding?: Set<Element>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState };
   (saved.__ouroCheckState ??= []).push({
     active: document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement ? document.activeElement : null,
     modality: document.documentElement.getAttribute("data-ouro-modality"),
     focusRings: saved.__ouroCheckFocusRings,
     looks: saved.__ouroCheckLooks,
     animations: saved.__ouroCheckAnimations,
+    ending: saved.__ouroCheckEnding,
     sheets: saved.__ouroCheckSheets,
     fast: saved.__ouroCheckFast,
     scrolls: scrollers.map((el) => ({ el, left: el.scrollLeft, top: el.scrollTop })),
@@ -1089,7 +1096,7 @@ function focusState(request: string | { ref: string; visibleOnly: true }): boole
 }
 
 function restoreState(keepScroll = false, checkOnly = false): boolean {
-  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState };
+  const saved = window as unknown as { __ouroCheckState?: SavedState[]; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckEnding?: Set<Element>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState };
   const state = checkOnly ? saved.__ouroCheckState?.at(-1) : saved.__ouroCheckState?.pop();
   if (!state) return false;
   let changed = false;
@@ -1131,6 +1138,8 @@ function restoreState(keepScroll = false, checkOnly = false): boolean {
   else delete saved.__ouroCheckLooks;
   if (state.animations) saved.__ouroCheckAnimations = state.animations;
   else delete saved.__ouroCheckAnimations;
+  if (state.ending) saved.__ouroCheckEnding = state.ending;
+  else delete saved.__ouroCheckEnding;
   if (state.sheets !== undefined) saved.__ouroCheckSheets = state.sheets;
   else delete saved.__ouroCheckSheets;
   if (state.fast) saved.__ouroCheckFast = state.fast;

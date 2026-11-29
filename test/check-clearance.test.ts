@@ -3595,12 +3595,13 @@ i</span>
   });
 
   it("waits for an exiting overlay after finishing its already running animation", () => {
-    const page = render('<div id="closing" data-ending-style></div><div id="unrelated"></div><button id="outside">Action</button>');
+    const page = render('<div id="closing"></div><div id="unrelated"></div><button id="outside">Action</button>');
     const target = markStateTargets().find(({ element }) => element.includes("#outside"))!;
     const closing = page.querySelector<HTMLElement>("#closing")!;
     const exit = closing.animate([{ opacity: 1 }, { opacity: 0 }], 100_000);
     const unrelated = page.querySelector("#unrelated")!.animate([{ opacity: 0 }, { opacity: 1 }], 100_000);
     stateChanges(true);
+    closing.setAttribute("data-ending-style", "");
     try {
       expect(stateChanges({ finish: target.ref, awaitingExit: true }).awaitingExit).toBe(true);
       expect(exit.playState).toBe("finished");
@@ -3610,6 +3611,37 @@ i</span>
     } finally {
       exit.cancel();
       unrelated.cancel();
+    }
+  });
+
+  it("does not wait for an ending marker that predates the interaction", () => {
+    const page = render('<div data-ending-style></div><button id="outside">Action</button>');
+    const target = markStateTargets().find(({ element }) => element.includes("#outside"))!;
+    stateChanges(true);
+    const animation = page.querySelector("button")!.animate([{ opacity: 0 }, { opacity: 1 }], 100_000);
+    try {
+      expect(stateChanges({ finish: target.ref }).awaitingExit).toBeUndefined();
+      expect(animation.playState).toBe("finished");
+    } finally {
+      animation.cancel();
+    }
+  });
+
+  it("restores the outer ending markers after a nested state", () => {
+    const page = render('<div data-ending-style></div><button id="outside">Action</button>');
+    const target = markStateTargets().find(({ element }) => element.includes("#outside"))!;
+    const ending = page.querySelector("div")!;
+    stateChanges(true);
+    rememberState();
+    ending.removeAttribute("data-ending-style");
+    stateChanges(true);
+    ending.setAttribute("data-ending-style", "");
+    restoreState();
+    const animation = page.querySelector("button")!.animate([{ opacity: 0 }, { opacity: 1 }], 100_000);
+    try {
+      expect(stateChanges({ finish: target.ref }).awaitingExit).toBeUndefined();
+    } finally {
+      animation.cancel();
     }
   });
 
