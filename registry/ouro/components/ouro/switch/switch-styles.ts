@@ -50,10 +50,10 @@ const trackClass =
 const thumbClass =
   "pointer-events-none block size-(--ouro-switch-thumb) [--corner-shape:round] [corner-shape:round] rounded-full " +
   "bg-(--muted-foreground) data-checked:bg-(--primary-foreground) shadow-(--shadow-sm) " +
-  // In dark themes prefer a light thumb when it still has 3:1 contrast. The linear mix moves
-  // contrast-color's black/white decision to that boundary; older browsers keep the theme foregrounds.
-  "dark:[background-color:contrast-color(var(--muted))] " +
-  "dark:data-checked:[background-color:contrast-color(color-mix(in_srgb-linear,var(--primary)_60%,black))] " +
+  // The linear mix moves contrast-color's white/black decision to the 3:1 boundary.
+  // Lifting its black choice to grey still keeps 3:1; older browsers keep the theme foregrounds.
+  "dark:ring-1 dark:ring-foreground/30 dark:[background-color:contrast-color(var(--muted))] " +
+  "dark:data-checked:[background-color:color-mix(in_srgb,contrast-color(color-mix(in_srgb-linear,var(--primary)_60%,black)),white_25%)] " +
   "forced-colors:bg-[ButtonText] forced-colors:data-checked:bg-[HighlightText] forced-colors:bg-none " +
   "forced-colors:dark:[background-color:ButtonText] forced-colors:dark:data-checked:[background-color:HighlightText] " +
   // Translate and origin have no logical form, so a right-to-left page reverses them: the thumb
