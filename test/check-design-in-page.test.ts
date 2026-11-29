@@ -981,6 +981,31 @@ describe("findDesignIssues: cut-off-edge", () => {
     expect(of("cut-off-edge").map((issue) => issue.element)).toEqual(["div#overlay-list", "div#masked-list"]);
   });
 
+  it("only credits a directional mask at the edge it actually fades", () => {
+    const page = render(`
+      <div style="margin:20px;padding:20px;width:340px;height:80px;background:#eee">
+        <div id="masked-row" style="width:240px;height:40px;overflow:auto;background:#eee;mask-image:linear-gradient(to right,#000 70%,transparent)">
+          <div style="width:480px;height:40px">A long scrolling row</div>
+        </div>
+      </div>`);
+    const row = page.querySelector<HTMLElement>("#masked-row")!;
+    row.scrollLeft = 100;
+    row.style.maskImage = "none";
+    expect(of("cut-off-edge")).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: "div#masked-row", detail: expect.stringMatching(/left/) }),
+    ]));
+    row.style.maskImage = "linear-gradient(to right,#000 70%,transparent)";
+    expect(of("cut-off-edge")).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: "div#masked-row", detail: expect.stringMatching(/left/) }),
+    ]));
+    row.style.maskImage = "linear-gradient(to left,#000 70%,transparent)";
+    expect(of("cut-off-edge")).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: "div#masked-row", detail: expect.stringMatching(/right/) }),
+    ]));
+    row.style.maskImage = "linear-gradient(to right,transparent,#000 30%,#000 70%,transparent)";
+    expect(of("cut-off-edge")).toEqual([]);
+  });
+
   it("passes an outline, ring or enclosing border at the clipped edge", () => {
     render(`
       <div style="width:340px;height:120px;background:#eee">

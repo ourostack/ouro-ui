@@ -299,6 +299,18 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     const alphas = stops.map((stop) => rgba(stop)[3]);
     return Math.max(...alphas) - Math.min(...alphas) > 0.05;
   };
+  const maskFadesEdge = (mask: string, side: typeof sideNames[number]) => {
+    if (!gradientFades(mask)) return false;
+    const linear = /^linear-gradient\(\s*(?:(?:to\s+(left|right|top|bottom)|(0|90|180|270)deg)\s*,)?/i.exec(mask);
+    if (!linear || /^\s*(?:\d|to\b)/i.test(mask.slice(linear[0].length))) return true;
+    const directions: Record<string, string> = { "0": "top", "90": "right", "180": "bottom", "270": "left" };
+    const direction = linear[1]?.toLowerCase() ?? directions[linear[2] ?? ""] ?? "bottom";
+    const opposite: Record<string, string> = { top: "bottom", right: "left", bottom: "top", left: "right" };
+    const stops = mask.match(/(?:rgba?|hsla?|oklch|lab|lch|color)\([^()]*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi)!;
+    const alphas = stops.map((stop) => rgba(stop)[3]);
+    const opaque = Math.max(...alphas);
+    return (side === opposite[direction] && alphas[0]! < opaque - 0.05) || (side === direction && alphas[alphas.length - 1]! < opaque - 0.05);
+  };
   const pictureLike = (el: Element) => el.matches("img, video, canvas, picture, svg, [role=img]") || (getComputedStyle(el).backgroundImage.includes("url(") && !el.textContent!.trim());
   // A page behind a gradient or a picture has no one colour to differ from, so no fill is judged against it.
   const fillDiffers = (el: Element) => {
@@ -737,7 +749,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     const scrollX = /auto|scroll/.test(s.overflowX) && el.scrollWidth > el.clientWidth + 1;
     const scrollY = /auto|scroll/.test(s.overflowY) && el.scrollHeight > el.clientHeight + 1;
     const mask = s.maskImage || "none";
-    if ((!scrollX && !scrollY) || (mask !== "none" && (!/gradient\(/.test(mask) || gradientFades(mask)))) continue;
+    if ((!scrollX && !scrollY) || (mask !== "none" && !/gradient\(/.test(mask))) continue;
     if (el.tabIndex >= 0 && el.children.length === 1 && el.firstElementChild?.matches("img, video, canvas")) continue;
     const surface = surfaceOf(el);
     if (!surface) continue;
@@ -774,6 +786,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     const cut = sideNames.filter((side) => {
       const horizontal = side === "top" || side === "bottom";
       if (horizontal ? !scrollY : !scrollX) return false;
+      if (maskFadesEdge(mask, side)) return false;
       const edge = side === "top" ? top : side === "right" ? right : side === "bottom" ? bottom : left;
       const limit = horizontal ? innerHeight : innerWidth;
       if (edge <= 1 || edge >= limit - 1 || visibleEdge(el, side, surface) || enclosingEdge(side, edge)) return false;
