@@ -17,7 +17,7 @@ job=$!
   {
     echo "== watchdog: still running after ${limit}s, $(date -u +%FT%TZ) =="
     echo "== process tree =="
-    ps -eo pid,ppid,stat,etimes,wchan:24,args --forest 2>/dev/null || ps -eo pid,ppid,stat,args
+    ps -eo pid,ppid,stat,etimes,pcpu,rss,wchan:24,args --forest 2>/dev/null || ps -eo pid,ppid,stat,args
     echo "== node and browser processes =="
     for pid in $(pgrep -f 'node|chrom|webkit|firefox|playwright|vitest' 2>/dev/null); do
       [ "$pid" = "$$" ] && continue
@@ -27,6 +27,16 @@ job=$!
       echo "syscall: $(cat "/proc/$pid/syscall" 2>/dev/null)"
       echo "fds:"; ls -l "/proc/$pid/fd" 2>/dev/null | awk '{print $9, $10, $11}' | head -40
     done
+    echo "== cpu of each browser and node process over 3s (user+system ticks gained; a page producing no frames and no cpu is idle, a spinning one is not) =="
+    sample() { for pid in $(pgrep -f 'node|chrom|webkit|firefox|playwright|vitest' 2>/dev/null); do awk -v p="$pid" '{print p, $14+$15}' "/proc/$pid/stat" 2>/dev/null; done; }
+    first="$(sample)"; sleep 3; second="$(sample)"
+    echo "$second" | while read -r pid ticks; do
+      [ -n "$pid" ] || continue
+      before="$(echo "$first" | awk -v p="$pid" '$1==p{print $2}')"
+      echo "pid $pid ticks +$((ticks - ${before:-$ticks})): $(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | cut -c1-120)"
+    done
+    echo "== last test started (the stalled one is the last name below) =="
+    grep -aE '(✓|✗|×|stderr \|) .*test' "$log" | tail -n 3
     echo "== last 60 lines of the run's output (the running test names) =="
     tail -n 60 "$log"
   } > "$report" 2>&1

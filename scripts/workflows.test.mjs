@@ -2227,6 +2227,8 @@ test("watchdog.sh passes a finished command's status through, and for a hang wri
   const hung = spawnSync("bash", ["scripts/watchdog.sh", "1", report, "bash", "-c", "echo running-test-name; sleep 60"], { cwd: root, encoding: "utf8", env: sandboxEnv({}), timeout: 40000 });
   assert.equal(hung.status, 124);
   assert.match(readFileSync(report, "utf8"), /process tree[\s\S]*running-test-name/);
+  // A stall is attributable: the report samples each process's cpu and names the last test the run printed.
+  assert.match(readFileSync(report, "utf8"), /cpu of each browser and node process[\s\S]*last test started/);
 });
 
 test("an install shard runs its share of the shipped tests by measured time, or a reduced run's, and its variant's check counts every shard's marker", () => {
