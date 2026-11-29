@@ -424,6 +424,23 @@ it("checks a time mounted by a row's React hover handler", async () => {
   ]));
 }, storyScanTimeout);
 
+it("keeps rest finding references while releasing references to inspected states", async () => {
+  const found = await checkStory(() => (
+    <>
+      <style>{"#reference-time { visibility: hidden } #reference-action:focus-visible + #reference-time { visibility: visible }"}</style>
+      <span id="reference-rest" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+      <button id="reference-action">Action</button>
+      <span id="reference-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+    </>
+  ));
+  const rest = found.find((issue) => !issue.state && issue.rule === "clearance" && issue.element.includes("reference-rest"));
+  const state = found.find((issue) => issue.state?.startsWith("focus of button#reference-action") && issue.element.includes("reference-time"));
+  expect(rest).toBeDefined();
+  expect(state, JSON.stringify(found)).toBeDefined();
+  expect(document.querySelector(`[data-ouro-check-ref~="${rest!.ref}"]`)).not.toBeNull();
+  expect(document.querySelector(`[data-ouro-check-ref~="${state!.ref}"]`)).toBeNull();
+}, storyScanTimeout);
+
 it.each(["microtask", "transition", "frame"] as const)("checks a time mounted by a %s React hover update", async (kind) => {
   function Row() {
     const [hovered, setHovered] = useState(false);

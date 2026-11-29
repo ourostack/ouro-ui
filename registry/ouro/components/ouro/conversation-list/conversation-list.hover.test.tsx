@@ -47,6 +47,30 @@ const color = (value: string) => {
 };
 
 describe("ConversationList hover", () => {
+  it.each(["rows", "windowed rows", "section"] as const)("keeps a hovered %s clear of the selected row", async (kind) => {
+    const entries = kind === "windowed rows"
+      ? [...items, ...Array.from({ length: 20 }, (_, index) => ({ id: `extra-${index}`, title: `Extra ${index}` }))]
+      : items;
+    const host = await render(
+      <ConversationList
+        label="Conversations"
+        items={kind === "section" ? entries.map((item) => ({ ...item, section: "recent" })) : entries}
+        sections={kind === "section" ? [{ id: "recent", title: "Recent" }] : undefined}
+        selectedId={kind === "section" ? "trail" : "ana"}
+        onSelect={() => {}}
+      />,
+    );
+    const first = kind === "section" ? host.querySelector<HTMLElement>('[data-ouro-part="section"]')! : rowOf(host, "Trail crew");
+    const second = rowOf(host, kind === "section" ? "Trail crew" : "Ana Lind");
+    await userEvent.hover(first);
+    await expect.poll(() => style(first).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    const probe = document.createElement("span");
+    probe.style.cssText = "position:absolute;visibility:hidden;width:var(--ouro-gap-min)";
+    host.append(probe);
+    expect(second.getBoundingClientRect().top - first.getBoundingClientRect().bottom)
+      .toBeGreaterThanOrEqual(probe.getBoundingClientRect().width - 0.5);
+  });
+
   it("draws a hovered row as a raised card with 6px corners, and a hovered selected row in the selected tokens", async () => {
     const host = await render(list("ana"));
     const plain = rowOf(host, "Trail crew");

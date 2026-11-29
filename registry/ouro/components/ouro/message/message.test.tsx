@@ -2275,6 +2275,29 @@ const box = (element: Element) => element.getBoundingClientRect();
 
 
 describe("Message actions", () => {
+  it.each(["ltr", "rtl"] as const)("keeps neighboring actions clear of each focused ring in %s", async (direction) => {
+    const { message } = await render(
+      <Message dir={direction} variant="chat" role="assistant" name="Mara Quill" actions={actionsFor([])}>
+        Morning!
+      </Message>,
+    );
+    const bar = barOf(message);
+    await userEvent.hover(bubbleOf(message));
+    await expect.poll(() => getComputedStyle(bar).opacity).toBe("1");
+    const buttons = [...bar.querySelectorAll<HTMLButtonElement>("button")];
+    expect(buttons).toHaveLength(2);
+    for (const [index, button] of buttons.entries()) {
+      await act(async () => button.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+      const style = getComputedStyle(button);
+      expect(style.outlineStyle).toBe("solid");
+      const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      const current = box(button);
+      const neighbor = box(buttons[1 - index]!);
+      const gap = Math.max(neighbor.left - current.right, current.left - neighbor.right);
+      expect(gap).toBeGreaterThanOrEqual(ring - 0.5);
+    }
+  });
+
   // The bar beside the bubble sits level with its top, so a one-line bubble's row keeps the bar's height (#3617); a
   // row with no bar keeps no such room.
   it("keeps a row beside the bubble as tall as its action bar, and a row with no bar as tall as what it holds", async () => {

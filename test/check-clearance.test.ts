@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { commands, userEvent } from "vitest/browser";
+import { commands, page as browserPage, userEvent } from "vitest/browser";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
 import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates } from "@/registry/ouro/check/state-check";
@@ -354,6 +354,30 @@ i</span>
     ]));
   });
 
+  it("recognizes a picture's full scrim without losing a tile's visible focus ring", async () => {
+    const page = render(`
+      <button id="picture-tile" style="position:relative;display:block;width:120px;height:80px;padding:0;border:0;outline:2px solid red;outline-offset:-2px">
+        <img id="tile-picture" alt="" style="display:block;width:100%;height:100%" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='80'%3E%3Crect width='120' height='80' fill='white'/%3E%3C/svg%3E">
+        <span id="tile-scrim" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;background:rgba(0,0,0,.45);color:white">+2</span>
+      </button>`);
+    const tile = page.querySelector<HTMLButtonElement>("#picture-tile")!;
+    await page.querySelector<HTMLImageElement>("#tile-picture")!.decode();
+    tile.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const shot = new Image();
+    shot.src = `data:image/png;base64,${await browserPage.screenshot({ save: false, element: tile, animations: "disabled" })}`;
+    await shot.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = shot.width;
+    canvas.height = shot.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(shot, 0, 0);
+    const pixel = context.getImageData(Math.floor(shot.width / 120), Math.floor(shot.height / 2), 1, 1).data;
+    expect([...pixel.slice(0, 3)]).toEqual([255, 0, 0]);
+    const issues = clearance();
+    expect(issues.filter(({ element }) => /tile-picture/.test(element) && /tile-scrim/.test(element))).toEqual([]);
+    expect(issues.filter(({ element, detail }) => /tile-scrim/.test(element) && /picture-tile/.test(element) && /focus ring/.test(detail))).toEqual([]);
+  });
+
   it("keeps a glass toolbar over its backdrop but catches foreground paint over its focus ring", () => {
     const page = render(`
       <div style="position:relative;width:220px;height:120px">
@@ -371,6 +395,23 @@ i</span>
     expect(issues).toEqual(expect.arrayContaining([
       expect.objectContaining({ element: expect.stringMatching(/toolbar-intruder.*toolbar-action/), detail: expect.stringMatching(/focus ring/) }),
     ]));
+  });
+
+  it("recognizes an opaque toolbar positioned by its wrapper as a separate overlay", () => {
+    const page = render(`
+      <div style="position:relative;width:180px;height:80px">
+        <div id="toolbar-bubble" style="width:160px;height:40px;background:#ddd">A message</div>
+        <div style="position:absolute;left:8px;top:24px">
+          <div id="opaque-toolbar" role="toolbar" style="display:flex;width:80px;height:28px;background:white">
+            <button type="button">Reply</button>
+          </div>
+        </div>
+      </div>`);
+    const pair = ({ element }: { element: string }) => /toolbar-bubble/.test(element) && /opaque-toolbar|Reply/.test(element);
+    expect(clearance().filter(pair)).toEqual([]);
+    expect(findOverlaps({ currentOnly: true }).filter(pair)).toEqual([]);
+    page.querySelector<HTMLElement>("#opaque-toolbar")!.style.background = "transparent";
+    expect(clearance().filter(pair)).not.toEqual([]);
   });
 
   it("measures text ink between separate lines rather than treating their touching line boxes as paint", () => {

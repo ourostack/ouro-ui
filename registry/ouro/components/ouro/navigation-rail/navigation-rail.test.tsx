@@ -229,6 +229,21 @@ describe("NavigationRail", () => {
     for (const link of rail.items) expect(link.getBoundingClientRect().height).toBe(44);
   });
 
+  it.each([false, true])("keeps hovered items clear of the rail's surface with hideLabels=%s", async (hideLabels) => {
+    const rail = await render(<NavigationRail label="Main" items={items} hideLabels={hideLabels} />);
+    const item = rail.shown[0]!;
+    await userEvent.hover(item);
+    const probe = document.createElement("div");
+    probe.style.width = "var(--ouro-gap-min)";
+    rail.host.append(probe);
+    const gap = probe.getBoundingClientRect().width;
+    const outer = rail.nav.getBoundingClientRect();
+    const box = item.getBoundingClientRect();
+    expect(isTransparent(getComputedStyle(item).backgroundColor)).toBe(false);
+    expect(box.left - outer.left).toBeGreaterThanOrEqual(gap);
+    expect(outer.right - box.right).toBeGreaterThanOrEqual(gap);
+  });
+
   it("keeps the rail's own edge under forced colours, with an item drawing none of its own, and the current item's bar in the highlight colour", async () => {
     const { nav, items: links } = await render(<NavigationRail label="Main" items={items} currentPath="/chat" />);
     expect(parseFloat(getComputedStyle(nav).borderTopWidth)).toBe(0);
