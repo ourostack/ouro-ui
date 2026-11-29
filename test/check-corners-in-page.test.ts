@@ -1505,6 +1505,41 @@ it("distinguishes a clipped low-contrast fractional corner from a square fill", 
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");
 }, paintTimeout);
 
+it("separates a clipped curve's neighboring edge pixels from an exposed fill", async () => {
+  const root = render('<div id="surface" style="position:relative;width:160px;height:120px;border-top-left-radius:15.204px;--sq-tl:28px;clip-path:inset(0)"><div style="position:absolute;inset:0;background:#111"></div></div>');
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const capture = state.__ouroPaintCapture!;
+  let neighboringEdge = true;
+  state.__ouroPaintCapture = async (clip) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = clip.width;
+    canvas.height = clip.height;
+    const pen = canvas.getContext("2d")!;
+    pen.fillStyle = "#000";
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    const rect = surface.getBoundingClientRect();
+    const x = rect.left - clip.x;
+    const y = rect.top - clip.y;
+    const masked = surface.style.clipPath.startsWith("path(");
+    if (surface.style.opacity !== "0" && !masked && !surface.hasAttribute("data-ouro-paint-solo")) {
+      pen.fillStyle = "#101010";
+      pen.fillRect(x + 2, y + 4, 1, 2);
+    }
+    if (surface.style.opacity !== "0" && masked && neighboringEdge) {
+      pen.fillStyle = "#fff";
+      pen.fillRect(x + 3, y + 5, 1, 1);
+    }
+    return canvas.toDataURL();
+  };
+  try {
+    expect(await findSquirclePaint()).toEqual([]);
+    neighboringEdge = false;
+    expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
+  } finally {
+    state.__ouroPaintCapture = capture;
+  }
+}, paintTimeout);
+
 it("checks an overflow clip when the engine has no overflow-clip-margin property", async () => {
   render('<div style="position:relative;width:160px;height:120px;border-radius:28px;corner-shape:squircle;overflow:clip"><div style="position:absolute;inset:0;background:#f40"></div></div>');
   const computed = window.getComputedStyle.bind(window);
