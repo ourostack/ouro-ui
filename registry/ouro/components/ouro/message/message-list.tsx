@@ -3454,10 +3454,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       {track.guardEnabled && (
         <BeforeBand
           read={() => {
-            const scroller = scrollerRef.current;
-            const guard = reader.current.guard;
-            return windowed && scroller !== null && guard !== undefined && synced.current !== null && synced.current.band !== band
-              ? { top: scroller.scrollTop, own: ownTop.current, reader: guard.top }
+            // Reader input mounts this only after the scroller and its first window sync exist.
+            return windowed && synced.current!.band !== band
+              ? { top: scrollerRef.current!.scrollTop, own: ownTop.current, reader: reader.current.guard!.top }
               : null;
           }}
           take={(snapshot) => {

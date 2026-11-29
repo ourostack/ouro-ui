@@ -39,6 +39,7 @@ async function open(count = 300, timed = false) {
   let target: number | null = null;
   let endMove: "clamp" | "advance" | null = null;
   let jumpDuringBand: (() => void) | null = null;
+  let refreshRefs = false;
   let shifted = false;
   let shiftedTop = 0;
   let shiftedEnd = 0;
@@ -63,7 +64,7 @@ async function open(count = 300, timed = false) {
   const list = (conversation: string) => (
     <MessageList label="Conversation" conversation={conversation} actionsRef={actions} estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
       {Array.from({ length: count }, (_, id) => (
-        <Message key={`${conversation}-${id}`} id={`m${id}`} ref={ref} role="assistant" name="Ouro" dateTime={timed ? new Date(Date.UTC(2026, 0, 1, id)).toISOString() : undefined} style={{ height: 40, boxSizing: "border-box" }}>
+        <Message key={`${conversation}-${id}`} id={`m${id}`} ref={refreshRefs ? (node) => ref(node) : ref} role="assistant" name="Ouro" dateTime={timed ? new Date(Date.UTC(2026, 0, 1, id)).toISOString() : undefined} style={{ height: 40, boxSizing: "border-box" }}>
           {`Message ${id}`}
         </Message>
       ))}
@@ -101,6 +102,23 @@ async function open(count = 300, timed = false) {
       jumpDuringBand = actions.current!.jumpToNewest;
       shifted = false;
       flushSync(() => scroller.dispatchEvent(new Event("scroll")));
+      expect(shifted).toBe(true);
+      return shiftedTop;
+    },
+    appendDuringUnchangedBand(top: number) {
+      target = top;
+      shifted = false;
+      refreshRefs = true;
+      count++;
+      flushSync(() => root.render(list("one")));
+      expect(shifted).toBe(true);
+      return shiftedTop;
+    },
+    shrinkDuringBandChange(top: number) {
+      target = top;
+      shifted = false;
+      count = 20;
+      flushSync(() => root.render(list("one")));
       expect(shifted).toBe(true);
       return shiftedTop;
     },
@@ -215,6 +233,32 @@ it("does not overwrite a list-owned jump during a reader's band change", async (
   expect(writes).not.toHaveBeenCalledWith(chosen);
   await settle(scroller);
   expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeLessThanOrEqual(1);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+});
+
+it("leaves a layout move alone when messages change but the band does not", async () => {
+  const { scroller, appendDuringUnchangedBand } = await open();
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop -= 4000;
+  await act(async () => void scroller.dispatchEvent(new Event("scroll")));
+  await settle(scroller);
+  const chosen = scroller.scrollTop;
+  const writes = vi.spyOn(scroller, "scrollTop", "set");
+  expect(appendDuringUnchangedBand(chosen)).toBe(chosen - 500);
+  expect(writes).not.toHaveBeenCalledWith(chosen);
+  document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
+});
+
+it("leaves a layout move alone when a windowed list becomes whole", async () => {
+  const { scroller, shrinkDuringBandChange } = await open();
+  await act(async () => void scroller.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" })));
+  scroller.scrollTop = 500;
+  await act(async () => void scroller.dispatchEvent(new Event("scroll")));
+  await settle(scroller);
+  const chosen = scroller.scrollTop;
+  const writes = vi.spyOn(scroller, "scrollTop", "set");
+  expect(shrinkDuringBandChange(chosen)).toBe(chosen - 500);
+  expect(writes).not.toHaveBeenCalledWith(chosen);
   document.dispatchEvent(new PointerEvent("pointerup", { pointerType: "mouse" }));
 });
 
