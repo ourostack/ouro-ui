@@ -1381,10 +1381,24 @@ export function MessageList(props: MessageListProps): JSX.Element {
     let range: readonly [number, number];
     let held: ReadonlySet<string> | null = null;
     if (band !== null) {
-      // A band whose edge was deleted draws none of it: the window finds itself again, from what is drawn, before the browser
-      // draws, and the space kept for what went keeps the rest where it was.
-      // Stryker disable next-line LogicalOperator,UnaryOperator: whatever range a band with a deleted edge draws, the window finds itself again before the browser draws.
-      range = [indexes.get(band.from) ?? last, indexes.get(band.to) ?? -1];
+      const from = indexes.get(band.from);
+      const to = indexes.get(band.to);
+      if (from === undefined || to === undefined) {
+        // Keep surviving rows mounted when an edge goes, so the reader's anchor survives until the window finds its new band.
+        let first = keys.length;
+        let end = -1;
+        for (const key of band.held) {
+          const index = indexes.get(key);
+          if (index !== undefined) {
+            first = Math.min(first, index);
+            end = Math.max(end, index);
+          }
+        }
+        range = [first, end];
+        held = band.held;
+      } else {
+        range = [from, to];
+      }
       // Children that went in between its edges since (a page of older messages after a first child that is no message) draw as
       // space, as above the band: the window then draws those the view reaches, before the browser draws. Children that took the
       // place of ones that went (a message's key changed in place) draw.
