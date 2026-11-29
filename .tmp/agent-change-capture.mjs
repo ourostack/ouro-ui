@@ -76,7 +76,7 @@ try {
 
       await visitFixture(page, "proposed", theme);
       const proposal = page.locator('[data-ouro="agent-change"]');
-      await proposal.getByText("Only you can allow sending messages without asking each time. Turn on the switch to allow it.").waitFor();
+      await proposal.getByText("Only you can allow sending without asking each time.").waitFor();
       const story = page.getByRole("region", { name: "Agent settings" });
       await story.scrollIntoViewIfNeeded();
       await settle(story);
@@ -88,10 +88,12 @@ try {
       const conversation = page.getByRole("heading", { name: "Conversation" }).locator("xpath=..");
       await settle(conversation);
       await capture(page, conversation, `${out}/proposal-${label}-${theme}-declined.png`);
-      await page.getByRole("button", { name: "Open agent settings" }).click();
+      await page.getByRole("button", { name: "Review sending without asking" }).click();
       const recovered = page.getByRole("switch", { name: "Send messages without asking" });
       assert.equal(await recovered.isChecked(), false);
       await page.waitForFunction((element) => document.activeElement === element, await recovered.elementHandle());
+      await page.locator('[data-ouro-part="highlight"][data-highlighted]').waitFor();
+      await settle(story);
       await capture(page, story, `${out}/proposal-${label}-${theme}-recovered.png`);
       await visitFixture(page, "proposed", theme);
       await page.getByRole("switch", { name: "Send messages without asking" }).click();
