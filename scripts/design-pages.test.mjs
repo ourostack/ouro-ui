@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { closure, designPages, outputsFor, shardsFor } from "./design-pages.mjs";
+import { closure, designPages, outputsFor, shardsFor, voyagePaths } from "./design-pages.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 // A small site: the shell imports `shared`; `leaf` and `twin` are read only by their demos; `leaf` has a docs page.
@@ -80,4 +80,25 @@ test("design-pages: the shards follow the pages, never more than a full run's, a
 test("design-pages: a glob literal holding /* does not hide the imports after it", () => {
   const root = site({ "site/src/shell.tsx": 'import.meta.glob("./demos/*.tsx");\nimport "./late.tsx";\n/* a comment */', "site/src/late.tsx": 'import "@/registry/ouro/components/ouro/twin/twin";', "site/src/demos/x.tsx": "" });
   assert.equal(designPages(["registry/ouro/components/ouro/twin/twin.tsx"], root).all, true);
+});
+
+test("design-pages: a component only the voyage module imports checks the voyage pages and its own, and the docs shell's own files still check every page", () => {
+  const paths = 'export const APPLE_PATHS = ["/apple/", "/apple/hx/"] as const;\nexport const PLATFORM_PATHS = ["/hx/", "/windows/", "/android/"] as const;\nexport const PART_PATHS = ["/actions/", "/xray/"] as const;\nexport const VOYAGE_PATHS = ["/", "/nautilus/", "/ax/", ...APPLE_PATHS, ...PLATFORM_PATHS, "/adoption/", ...PART_PATHS] as const;';
+  const extra = {
+    "site/src/entry-server.tsx": 'import "./app.tsx";',
+    "site/src/app.tsx": 'import("./pages/voyage.tsx");\nimport("./pages/docs.tsx");',
+    "site/src/pages/voyage.tsx": 'import "@/registry/ouro/components/ouro/twin/twin";',
+    "site/src/pages/docs.tsx": 'import "@/registry/ouro/components/ouro/shared/shared";',
+    "site/src/paths.ts": paths,
+  };
+  const root = site(extra);
+  const twin = designPages(["registry/ouro/components/ouro/twin/twin.tsx"], root);
+  assert.equal(twin.all, false);
+  assert.equal(twin.voyage, true);
+  assert.deepEqual(twin.pages, ["leaf", "twin"]);
+  assert.equal(designPages([leaf], root).voyage, false);
+  assert.equal(designPages(["registry/ouro/components/ouro/shared/shared.tsx"], root).all, true);
+  assert.equal(designPages(["registry/ouro/components/ouro/twin/twin.tsx"], site({ ...extra, "site/src/paths.ts": "export const VOYAGE_PATHS = [];" })).all, true, "voyage pages that cannot be listed");
+  assert.equal(voyagePaths(root).includes("/"), true);
+  assert.equal(voyagePaths(root).includes("/apple/hx/"), true);
 });
