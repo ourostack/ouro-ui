@@ -228,3 +228,11 @@ test("a default command that reaches other people is listed under their heading,
   assert.doesNotMatch(renderOverview(hidden), /Posts it\./);
   assert.equal(helpJson(hidden).commands[0]!.single, true);
 });
+
+test("agent kinds are listed in the overview and in help --json", () => {
+  const c = defineCli({ name: "t", about: ["t"], agents: { Copilot: "as-person", Autopilot: "own-identity" }, commands: [defineCommand({ name: "look", summary: "Look.", effect: "private" })] });
+  assert.match(renderOverview(c), /^Agents: Copilot works as the person; Autopilot has its own identity\.$/m);
+  assert.deepEqual(helpJson(c).agents, [{ name: "Copilot", kind: "as-person" }, { name: "Autopilot", kind: "own-identity" }]);
+  assert.doesNotMatch(renderOverview(cli), /Agents:/);
+  assert.throws(() => defineCli({ name: "t", about: ["t"], agents: { Bot: "robot" as "as-person" }, commands: [] }), /agent "Bot" has kind "robot"/);
+});
