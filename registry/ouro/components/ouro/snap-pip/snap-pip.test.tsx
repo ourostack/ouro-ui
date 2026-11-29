@@ -643,6 +643,7 @@ describe("SnapPiP", () => {
   it("holds a single allowed corner with no controlled-corner message", async () => {
     const element = await render(self({ corners: ["top-right"], corner: "top-right" }));
     expect(element.getAttribute("data-corner")).toBe("top-right");
+    expect(warn).not.toHaveBeenCalled();
     await tabTo();
     await userEvent.keyboard("{Alt>}{ArrowLeft}{/Alt}");
     expect(element.getAttribute("data-corner")).toBe("top-right");
