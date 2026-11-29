@@ -200,7 +200,7 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     const sx = html.offsetWidth ? rect.width / html.offsetWidth : 1;
     const sy = html.offsetHeight ? rect.height / html.offsetHeight : 1;
     const length = (value: string, dimension: number, scale: number) => value.endsWith("%") ? (parseFloat(value) / 100) * dimension : (parseFloat(value) || 0) * scale;
-    const shadowOnly = paintedShadow(s) && !paintedFill(el, s) && !paintedOutline(s) &&
+    const shadowOnly = s.boxShadow !== "none" && !paintedFill(el, s) && !paintedOutline(s) &&
       !(["Top", "Right", "Bottom", "Left"] as const).some((side) => paintedSide(s, side)) && !el.matches("img, video, canvas");
     const corners = names.map(({ name, key, property, shape }) => {
       const token = `--sq-${key}`;
@@ -231,8 +231,8 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
       const border = s[`border${property}Radius`].trim().split(/\s+/);
       // The fallback's rounded shadow envelope can anchor a descendant's clipping curve.
       const shadowEnvelope = shadowOnly &&
-        Math.abs(length(border[0]!, rect.width, sx) - x * 0.543) < 0.1 &&
-        Math.abs(length(border[1] ?? border[0]!, rect.height, sy) - y * 0.543) < 0.1;
+        Math.abs(length(border[0]!, rect.width, sx) - x * 0.6) < 0.1 &&
+        Math.abs(length(border[1] ?? border[0]!, rect.height, sy) - y * 0.6) < 0.1;
       const squircle = native === "squircle" || native === "superellipse(2)" || (parseFloat(fallback) > 0 && (s.clipPath !== "none" || shadowEnvelope));
       return { name, key, x, y, squircle, round: !native || native === "round" || native === "superellipse(1)" };
     });
