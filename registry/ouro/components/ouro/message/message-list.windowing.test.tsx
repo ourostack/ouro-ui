@@ -1,4 +1,4 @@
-import { Fragment, Profiler, createRef, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import { Fragment, Profiler, createRef, startTransition, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -2127,6 +2127,61 @@ describe("MessageList windowing", () => {
         expect(asked).toBe(0);
       });
     } finally {
+      window.requestAnimationFrame = request;
+      scheduled.mockRestore();
+      frames.release();
+    }
+    await settle(scroller);
+  });
+
+  it("waits for the latest band when an earlier band commits first", async () => {
+    const { root, scroller } = await render(<ShortRows ids={span(0, 200)} />);
+    await scrollTo(scroller, 0);
+    const frames = holdFrames();
+    await landInATask(
+      () => flushSync(() => root.render(<ShortRows ids={span(-200, 400)} />)),
+      () => {},
+    );
+    const tasks: Array<() => void> = [];
+    const timeout = globalThis.setTimeout.bind(globalThis);
+    const handles: Array<ReturnType<typeof setTimeout>> = [];
+    onTestFinished(() => handles.forEach((handle) => clearTimeout(handle)));
+    const scheduled = vi.spyOn(window, "setTimeout").mockImplementation((handler, delay) => {
+      if (delay === undefined) {
+        tasks.push(() => handler());
+        const handle = timeout(() => {}, 60_000);
+        handles.push(handle);
+        return handle;
+      }
+      return timeout(handler, delay);
+    });
+    const request = window.requestAnimationFrame;
+    let asked = 0;
+    window.requestAnimationFrame = (callback) => {
+      asked++;
+      return request(callback);
+    };
+    try {
+      flushSync(() => {
+        frames.step();
+        expect(tasks).toHaveLength(1);
+        tasks.shift()!();
+        // The later band waits in a transition while this chunk's band commits.
+        startTransition(() => {
+          scroller.scrollTop -= 200;
+          scroller.dispatchEvent(new Event("scroll"));
+        });
+        // Keep that commit from syncing the visible layout before the next assertion.
+        scroller.style.display = "none";
+      });
+      scroller.style.display = "";
+      asked = 0;
+      flushSync(() => {
+        scroller.dispatchEvent(new Event("scroll"));
+        expect(asked).toBe(0);
+      });
+    } finally {
+      scroller.style.display = "";
       window.requestAnimationFrame = request;
       scheduled.mockRestore();
       frames.release();
