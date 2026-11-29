@@ -87,6 +87,12 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     const states: PageIssue[] = [];
     const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const profile = (window as unknown as { __ouroCheckProfile?: { kind: string; elapsed: number; changes?: unknown }[] }).__ouroCheckProfile;
+    const measure = <T,>(kind: string, run: () => T): T => {
+      const start = performance.now();
+      const result = run();
+      profile?.push({ kind, elapsed: performance.now() - start });
+      return result;
+    };
     const restore = () => act(async () => {
       if (restoreState()) await nextFrame();
     });
@@ -133,15 +139,15 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         const current: PageIssue[] = [];
         if (changes.layout || (changes.paint && !changes.focusStackOnly)) {
           current.push(
-            ...findOverlaps({ currentOnly: true }),
-            ...findOverlaps({ clearance: true, currentOnly: true }),
-            ...await findSizeIssues({ measures: [] }),
-            ...await findImageFades(),
-            ...findDesignIssues({}),
-            ...findLayoutIssues({ clearance: true }),
-            ...findThemeIssues({ maxControls: 0 }),
-            ...findPanelIssues({ clip: false }),
-            ...findDeadZones({ currentOnly: true }),
+            ...measure("overlap", () => findOverlaps({ currentOnly: true })),
+            ...measure("clearance", () => findOverlaps({ clearance: true, currentOnly: true })),
+            ...await measure("size", () => findSizeIssues({ measures: [] })),
+            ...await measure("fades", () => findImageFades()),
+            ...measure("design", () => findDesignIssues({})),
+            ...measure("layout", () => findLayoutIssues({ clearance: true })),
+            ...measure("theme", () => findThemeIssues({ maxControls: 0 })),
+            ...measure("panel", () => findPanelIssues({ clip: false })),
+            ...measure("reach", () => findDeadZones({ currentOnly: true })),
           );
           if (changes.layout) current.push(...findTextIssues(), ...findWrapIssues({}), ...findFirstRunIssues());
           if (changes.layout || changes.reach) current.push(...findInteractionIssues());
