@@ -3454,6 +3454,42 @@ i</span>
     expect(seen).toContain("focus:action:hover of row");
   });
 
+  it("replays a remounted parent to reach its remounted hover action", async () => {
+    const oldRow = { ref: "old-row", element: "row", identity: "row", row: true, focus: false };
+    const newRow = { ...oldRow, ref: "new-row" };
+    const oldAction = { ref: "old-action", element: "action", identity: "action", row: false, focus: true, ancestors: ["old-row"] };
+    const newAction = { ...oldAction, ref: "new-action", ancestors: ["new-row"] };
+    let replaced = false;
+    let visible = false;
+    const seen: string[] = [];
+    await walkStates({
+      targets: async () => [replaced ? newRow : oldRow, ...(visible ? [replaced ? newAction : oldAction] : [])],
+      available: async () => false,
+      prepare: async ({ ref }, state) => {
+        if (ref === "old-action" && state === "focus") {
+          replaced = true;
+          visible = false;
+          return { point: null, focused: false };
+        }
+        return { point: { x: 0, y: 0 }, focused: state === "focus" };
+      },
+      point: async (ref) => ref === "old-row" && replaced ? null : { x: 0, y: 0 },
+      hover: async () => { visible = true; },
+      inspect: async ({ ref }, state, context) => {
+        seen.push(`${state}:${ref}:${context.join()}`);
+        return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: ref === "old-row" && state === "hover", attributes: false, stylesheets: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    });
+    expect(seen).toContain("focus:new-action:hover of row");
+  });
+
   it("does not refocus the same revealed control for every child of its hovered row", async () => {
     const row = { ref: "row", element: "row", row: true, focus: false };
     const first = { ref: "first", element: "first", row: true, focus: false, ancestors: ["row"] };
