@@ -1062,7 +1062,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       restore,
       inspect: async (control, state, context, relative, _fast, judge) => {
         await frame();
-        const changes = await page.evaluate(stateChanges, { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover" });
+        const discoverOnly = judge === false && (state === "focus" || !relative || context.length > 0);
+        const changes = await page.evaluate(stateChanges, { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover", discoverOnly });
         if (judge === false) return changes;
         const current: PageIssue[] = [];
         if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));

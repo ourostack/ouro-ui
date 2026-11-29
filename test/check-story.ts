@@ -124,7 +124,8 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       restore,
       settle: async () => { await act(nextFrame); },
       inspect: async (control, state, context, relative, fast, judge) => {
-        const changes = stateChanges({ finish: control.ref, relative, fast: Boolean(fast), hover: state === "hover" });
+        const discoverOnly = judge === false && (state === "focus" || !relative || context.length > 0);
+        const changes = stateChanges({ finish: control.ref, relative, fast: Boolean(fast), hover: state === "hover", discoverOnly });
         if (judge === false) return changes;
         const current: PageIssue[] = [];
         try {

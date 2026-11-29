@@ -1526,6 +1526,68 @@ i</span>
     }
   });
 
+  it.each([
+    ["visibility", 'style="visibility:hidden"', (el: HTMLElement) => { el.style.visibility = "visible"; }, true],
+    ["visible attributes", "", (el: HTMLElement) => { el.setAttribute("aria-label", "Revealed"); }, true],
+    ["hidden attributes", 'style="visibility:hidden"', (el: HTMLElement) => { el.setAttribute("aria-label", "Hidden"); }, false],
+    ["added controls", "", (el: HTMLElement) => { el.insertAdjacentHTML("beforeend", "<button>New</button>"); }, true],
+    ["removed controls", "", (el: HTMLElement) => { el.remove(); }, true],
+  ] as const)("discovers %s without reading paint that another partition will judge", (_name, attrs, change, revealed) => {
+    const markup = `<div id="discovery-row" style="width:160px;height:40px"><button id="discovery-action" ${attrs}>Action</button></div>`;
+    const page = render(markup);
+    const computed = window.getComputedStyle;
+    let pseudoReads = 0;
+    try {
+      rememberState();
+      stateChanges({ capture: true });
+      change(page.querySelector<HTMLElement>("#discovery-action")!);
+      const expected = stateChanges(false).revealed;
+      page.innerHTML = markup;
+      stateChanges({ capture: true });
+      change(page.querySelector<HTMLElement>("#discovery-action")!);
+      window.getComputedStyle = function (element, pseudo) {
+        if (pseudo) pseudoReads++;
+        return computed.call(window, element, pseudo);
+      };
+      expect(stateChanges({ discoverOnly: true }).revealed).toBe(expected);
+      expect(expected).toBe(revealed);
+      expect(pseudoReads).toBe(0);
+    } finally {
+      window.getComputedStyle = computed;
+      restoreState();
+    }
+  });
+
+  it("reuses identical hover discoveries without dropping their revealed controls", async () => {
+    render(`
+      <style>#discovery-reveal { visibility:hidden } #discovery-parent:hover #discovery-reveal { visibility:visible }</style>
+      <div id="discovery-parent" style="display:flex">
+        <div id="discovery-first" style="width:40px;height:40px"></div>
+        <div id="discovery-second" style="width:40px;height:40px"></div>
+        <button id="discovery-reveal">Action</button>
+      </div>`);
+    const targets = markStateTargets();
+    const first = targets.find(({ element }) => element.includes("#discovery-first"))!;
+    const second = targets.find(({ element }) => element.includes("#discovery-second"))!;
+    await commands.prepareStoryPointer();
+    await commands.parkStoryPointer();
+    rememberState();
+    stateChanges({ capture: true, fast: true });
+    try {
+      rememberState();
+      await commands.moveStoryPointer(statePoint(first.ref)!);
+      expect(stateChanges({ finish: first.ref, fast: true, hover: true, discoverOnly: true }).revealed).toBe(true);
+      restoreState();
+      rememberState();
+      await commands.moveStoryPointer(statePoint(second.ref)!);
+      expect(stateChanges({ finish: second.ref, fast: true, hover: true, discoverOnly: true })).toMatchObject({ equivalent: true, revealed: true });
+      restoreState();
+    } finally {
+      await commands.parkStoryPointer();
+      restoreState();
+    }
+  });
+
   it("rechecks hover selectors for elements mounted after the initial snapshot", async () => {
     const page = render(`
       <style>#mount-first:hover ~ #mount-reveal strong { color:red }</style>

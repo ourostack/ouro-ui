@@ -272,7 +272,7 @@ interface SelectorCache {
   usable: boolean;
 }
 
-function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
+function stateChanges(request: boolean | { capture?: boolean; discoverOnly?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
   const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckSelectorCache?: SelectorCache };
   if (typeof request !== "boolean" && request.finish) {
     const el = document.querySelector(`[data-ouro-check-ref~="${request.finish}"]`);
@@ -543,13 +543,38 @@ function stateChanges(request: boolean | { capture?: boolean; fast?: boolean; fi
       for (const element of changed) for (const descendant of element.querySelectorAll("*")) affected.add(descendant);
     }
   }
+  const transient = new Set(["tabindex", "data-focus", "data-focus-visible", "data-focused", "data-hover", "data-hovered", "data-highlighted", "data-popup-open", "data-ouro-modality", "data-ouro-pressed-focus", "data-ouro-pressed-within"]);
+  if (!capture && typeof request !== "boolean" && request.discoverOnly) {
+    const before = saved.__ouroCheckLooks;
+    const elements = affected ? [...affected] : [document.documentElement, document.body, ...document.body.querySelectorAll("*")];
+    let revealed = Boolean(before && !affected && before.size > elements.length);
+    for (const el of elements) {
+      const previous = before?.get(el);
+      const style = getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      const attributes = [style.display, ...[...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref" && (name === "tabindex" || !transient.has(name))).map(({ name, value }) => `${name}=${value}`)].sort().join("|");
+      const visible = rect.width > 1 && rect.height > 1 && Number(style.opacity) > 0.05 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+      if (!previous || visible !== previous.visible || (visible && attributes !== previous.attributes)) {
+        revealed = true;
+        break;
+      }
+    }
+    if (request.hover && request.fast && saved.__ouroCheckFast && !document.querySelector("canvas, video")) {
+      const state = hoverLook ?? quickState();
+      saved.__ouroCheckFast.hover = state ? { state, sheets: stylesheetLook, revealed } : undefined;
+    }
+    delete saved.__ouroCheckLooks;
+    delete saved.__ouroCheckAnimations;
+    delete saved.__ouroCheckSheets;
+    delete saved.__ouroCheckFast;
+    return { layout: false, paint: false, ring: false, reach: false, added: false, revealed, attributes: false, stylesheets: false };
+  }
   const looks = new Map<Element, StateLook>();
   const values = (style: CSSStyleDeclaration, names: string[]) => names.map((name) => style.getPropertyValue(name)).join("|");
   const layoutProperties = ["display", "visibility", "position", "transform", "overflow-x", "overflow-y", "clip", "clip-path", "contain", "mask-image", "mask-position", "mask-size", "mask-repeat", "font", "letter-spacing", "line-height", "white-space", "text-transform", "text-overflow", "-webkit-line-clamp", "box-sizing", "border-top-width", "border-right-width", "border-bottom-width", "border-left-width", "border-top-style", "border-right-style", "border-bottom-style", "border-left-style", "cursor", "--spacing"];
   const paintProperties = ["opacity", "color", "background-color", "background-image", "background-position", "background-size", "background-repeat", "background-clip", "border-top-color", "border-right-color", "border-bottom-color", "border-left-color", "border-radius", "corner-shape", "text-decoration", "text-shadow", "filter", "backdrop-filter", "object-fit", "object-position", "isolation", "mix-blend-mode", "pointer-events"];
   const vectorProperties = ["fill", "fill-opacity", "fill-rule", "stroke", "stroke-opacity", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-miterlimit", "stroke-dasharray", "stroke-dashoffset", "vector-effect"];
   const ringProperties = ["outline", "outline-offset", "box-shadow"];
-  const transient = new Set(["tabindex", "data-focus", "data-focus-visible", "data-focused", "data-hover", "data-hovered", "data-highlighted", "data-popup-open", "data-ouro-modality", "data-ouro-pressed-focus", "data-ouro-pressed-within"]);
   const watched = saved.__ouroCheckThemeAttributes;
   const range = document.createRange();
   const boxes = new Map<Element, DOMRect>();
