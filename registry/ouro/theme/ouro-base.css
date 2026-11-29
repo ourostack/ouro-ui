@@ -475,6 +475,7 @@
 
 @utility ouro-key {
   border-radius: min(var(--radius-ouro-sm), 0.75em);
+  corner-shape: var(--ouro-corner-shape);
 }
 
 @utility ouro-att {
