@@ -225,7 +225,7 @@ export function registryAt(tag: string, root = repo, retryAfter = 2000, tries = 
     } finally {
       rmSync(logs, { recursive: true, force: true });
     }
-    throw new Error(`git fetch of ${tag} failed ${tries} times, ${retryAfter} ms apart, each within ${fetchTimeout} ms. First: ${said(failures[0])}. Last: ${said(failures.at(-1))}`, { cause: failures.at(-1) });
+    throw new Error(`git fetch of ${tag} failed ${tries} times, ${retryAfter} ms apart, each within ${fetchTimeout} ms. First: ${said(failures[0])}. Last: ${said(failures.at(-1))}`, { cause: error });
   }
 }
 
