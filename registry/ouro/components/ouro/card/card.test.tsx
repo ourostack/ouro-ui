@@ -643,30 +643,6 @@ describe("Card with href", () => {
     expect(getComputedStyle(card).outlineStyle).toBe("solid");
   });
 
-  it("draws the focus ring above a rising glass band", async () => {
-    const { card, host } = await render(
-      <Card href="#guide" title="Braising" description="Low heat" media={<AspectRatio ratio={4 / 3}><img src={pixel} alt="" /></AspectRatio>} revealDescription="rise" />,
-    );
-    host.style.setProperty("--ring", "rgb(255 0 0)");
-    expect(getComputedStyle(card, "::after").outlineStyle).toBe("none");
-    card.querySelector<HTMLElement>("[data-card-link]")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
-    expect(getComputedStyle(card, "::after").outlineStyle).toBe("solid");
-    expect(getComputedStyle(card, "::after").outlineWidth).toBe("2px");
-    const image = new Image();
-    image.src = `data:image/png;base64,${await page.screenshot({ save: false, element: card, animations: "disabled" })}`;
-    await image.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const context = canvas.getContext("2d")!;
-    context.drawImage(image, 0, 0);
-    const box = card.getBoundingClientRect();
-    const glass = card.querySelector<HTMLElement>("[data-card-glass]")!.getBoundingClientRect();
-    const x = Math.floor(image.width / box.width);
-    const y = Math.floor((glass.top + glass.height / 2 - box.top) * image.height / box.height);
-    expect([...context.getImageData(x, y, 1, 1).data.slice(0, 3)]).toEqual([255, 0, 0]);
-  });
-
   it("opens the card from text in an element that only takes focus from code, such as a ScrollArea that fits", async () => {
     const { card } = await render(
       <Card href="/cookbooks/1" title="Weeknight dinners">

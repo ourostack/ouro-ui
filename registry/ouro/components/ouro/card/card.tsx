@@ -193,9 +193,6 @@ const backdropTint = { none: "transparent", hovered: "color-mix(in oklab, var(--
 const linkRoot =
   "press cursor-pointer outline-ring -outline-offset-2 has-[[data-card-link]:focus-visible]:outline-2 has-[[data-card-link]:focus-visible]:outline-solid " +
   "motion-safe:has-[[data-card-link]:active]:scale-(--ouro-press-scale)";
-const riseFocusRing =
-  "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] " +
-  "after:[outline:inherit] after:[outline-offset:inherit]";
 
 // zoomMedia and revealDescription follow the card's hover with a mouse and keyboard focus anywhere in it.
 // Only pictures grow: a control over the media keeps its place above the card's link.
@@ -395,22 +392,24 @@ export function Card(props: CardProps): JSX.Element {
       )}
     </Heading>
   ) : null;
-  const descriptionText = description && (
-    <Text data-slot="card-description" as="div" size="sm" tone="muted" className={rise ? "min-h-0 overflow-hidden" : undefined}>
-      {description}
-    </Text>
-  );
   // The title, description and action; for a rising description, laid over the media's bottom.
   const titleBlock = (place?: string) =>
     (heading || description || action) && (
       <div data-slot="card-header" className={cn("flex items-start gap-4", stackBelow && headerStacked[stackBelow], titlePad, place)}>
         <div data-slot="card-text" className="flex min-w-0 flex-1 flex-col gap-1">
           {heading}
-          {reveal ? (
-            <div data-slot="card-reveal" id={descriptionId} data-card-reveal={rise ? "rise" : ""} className={rise ? riseClass : revealClass}>
-              {descriptionText}
-            </div>
-          ) : descriptionText}
+          {description &&
+            (reveal ? (
+              <div data-slot="card-reveal" id={descriptionId} data-card-reveal={rise ? "rise" : ""} className={rise ? riseClass : revealClass}>
+                <Text data-slot="card-description" as="div" size="sm" tone="muted" className={rise ? "min-h-0 overflow-hidden" : undefined}>
+                  {description}
+                </Text>
+              </div>
+            ) : (
+              <Text data-slot="card-description" as="div" size="sm" tone="muted">
+                {description}
+              </Text>
+            ))}
         </div>
         {action && <div data-slot="card-action" className="flex shrink-0 items-center gap-2">{action}</div>}
       </div>
@@ -440,7 +439,6 @@ export function Card(props: CardProps): JSX.Element {
         variants[variant],
         rootSizes[variant][size],
         linked && linkRoot,
-        rise && riseFocusRing,
         (zoom || reveal) && "group/card",
         linked && raiseControlsClass,
         className,
