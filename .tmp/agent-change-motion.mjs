@@ -15,7 +15,8 @@ try {
   const page = await context.newPage();
   await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready);
-  await page.getByRole("button", { name: "Replay change" }).focus();
+  const message = page.getByRole("textbox", { name: "Message" });
+  await message.fill("Turn task alerts on");
   await page.evaluate(() => {
     const watch = () => {
       const control = [...document.querySelectorAll('[role="switch"]')].find((item) => {
@@ -39,8 +40,8 @@ try {
       requestAnimationFrame(watch);
     };
     requestAnimationFrame(watch);
-    window.agentChangeProof.turnOnAlerts();
   });
+  await message.press("Enter");
   await page.waitForFunction(() => window.__agentChangeMotion !== undefined);
   const duration = await page.evaluate(() => window.__agentChangeMotion[0].effect.getComputedTiming().duration);
   assert.equal(typeof duration, "number");
@@ -48,7 +49,7 @@ try {
 
   const setting = page.getByRole("switch", { name: "Task alerts" });
   const row = setting.locator('xpath=ancestor::*[@data-ouro="switch"][1]');
-  assert.match(await page.getByRole("region", { name: "Agent settings" }).textContent(), /Task alerts: off to on/);
+  assert.match(await page.getByRole("region", { name: "Agent settings" }).textContent(), /Turning task alerts on/);
   await page.screenshot({ path: `${out}/journey-phone-replaying.png` });
   const frames = [];
   for (const fraction of [0, 0.25, 0.5, 0.75, 0.95, 1]) {
@@ -66,7 +67,7 @@ try {
   }
   assert.ok(frames[0].offset < frames[1].offset && frames[1].offset < frames[2].offset && frames[2].offset < frames[3].offset, JSON.stringify(frames.map(({ time, offset }) => ({ time, offset }))));
   assert.ok(frames.at(-1).offset >= 15.9);
-  assert.equal(await page.getByRole("button", { name: "Replay change" }).evaluate((element) => document.activeElement === element), true);
+  assert.equal(await message.evaluate((element) => document.activeElement === element), true);
 
   const size = await sharp(frames[0].image).metadata();
   assert.ok(size.width && size.height);

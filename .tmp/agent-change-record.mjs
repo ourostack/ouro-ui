@@ -15,8 +15,8 @@ try {
   video = page.video();
   await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready);
-  const replay = page.getByRole("button", { name: "Replay change" });
-  await replay.focus();
+  const message = page.getByRole("textbox", { name: "Message" });
+  await message.focus();
   await page.evaluate(() => {
     window.__agentChangeTrace = [];
     const sample = () => {
@@ -43,9 +43,9 @@ try {
     requestAnimationFrame(sample);
   });
   await page.waitForTimeout(600);
-  await replay.click();
+  await message.press("Enter");
   const pane = page.getByRole("region", { name: "Agent settings" });
-  await pane.getByText("Task alerts: off to on").waitFor();
+  await pane.getByText("Turning task alerts on").waitFor();
   await page.waitForFunction(() => window.__agentChangeTrace.some((item) => item.checked === "false" && item.visible));
   await page.screenshot({ path: `${out}/journey-phone-before-setting.png` });
   await page.waitForFunction(() => window.__agentChangeTrace.some((item) => {
@@ -64,7 +64,7 @@ try {
   }), "The natural recording did not sample the switch's intermediate motion");
   await writeFile(`${out}/journey-motion.json`, `${JSON.stringify(trace, null, 2)}\n`);
   await page.waitForTimeout(900);
-  await pane.getByRole("button", { name: "Dismiss" }).click();
+  await pane.getByRole("button", { name: "Dismiss message" }).click();
   const changedSetting = page.getByRole("switch", { name: "Task alerts" });
   await changedSetting.and(page.locator('[aria-checked="true"]')).waitFor();
   const changedControl = await changedSetting.elementHandle();
@@ -72,7 +72,7 @@ try {
   await page.waitForTimeout(600);
   await pane.getByRole("button", { name: "Close" }).click();
   await page.getByText("Task alerts are on.").waitFor();
-  await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Replay change");
+  await page.waitForFunction(() => document.activeElement?.getAttribute("name") === "message");
   await page.waitForTimeout(600);
   await page.evaluate(() => window.agentChangeProof.reopen());
   await changedSetting.and(page.locator('[aria-checked="true"]')).waitFor();

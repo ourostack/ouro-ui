@@ -19,9 +19,9 @@ try {
       document.documentElement.classList.toggle("dark", dark);
       await document.fonts.ready;
     }, theme === "dark");
-    const replay = page.getByRole("button", { name: "Replay change" });
-    await replay.focus();
-    await page.evaluate(() => window.agentChangeProof.turnOnAlerts());
+    const message = page.getByRole("textbox", { name: "Message" });
+    await message.fill("Turn task alerts on");
+    await message.press("Enter");
     const pane = page.getByRole("region", { name: "Agent settings" });
     const setting = pane.getByRole("switch", { name: "Task alerts" });
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
@@ -58,7 +58,7 @@ try {
         conversationVisible: visible(conversation),
         headingVisible: visible(heading),
         closeVisible: visible(close),
-        focusStayed: document.activeElement?.textContent?.trim() === "Replay change",
+        focusStayed: document.activeElement?.getAttribute("name") === "message",
         clippedRows: [...scroller.querySelectorAll('[data-ouro="switch"]')].flatMap((row) => {
           const viewport = scroller.getBoundingClientRect();
           const bounds = row.getBoundingClientRect();
@@ -75,7 +75,7 @@ try {
     assert.ok(result.target.top >= result.receipt.bottom && result.target.bottom <= result.height, JSON.stringify(result));
     assert.ok(result.conversationVisible && result.headingVisible && result.closeVisible && result.focusStayed && result.overflow <= 1, JSON.stringify(result));
     assert.deepEqual(result.clippedRows, [], JSON.stringify(result));
-    await pane.getByRole("button", { name: "Dismiss" }).click();
+    await pane.getByRole("button", { name: "Dismiss message" }).click();
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
     const scroller = page.getByTestId("settings-scroll");
     await scroller.evaluate(async (element) => {

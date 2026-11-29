@@ -20,17 +20,20 @@ try {
       document.documentElement.classList.toggle("dark", dark);
       await document.fonts.ready;
     }, theme === "dark");
-    const replay = page.getByRole("button", { name: "Replay change" });
-    await replay.focus();
-    await page.evaluate(() => window.agentChangeProof.turnOnAlerts());
+    const message = page.getByRole("textbox", { name: "Message" });
+    await message.fill("Turn task alerts on");
+    await message.press("Enter");
     const pane = page.getByRole("region", { name: "Agent settings" });
     const setting = pane.getByRole("switch", { name: "Task alerts" });
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-    assert.equal(await replay.evaluate((element) => document.activeElement === element), true);
+    assert.equal(await message.evaluate((element) => document.activeElement === element), true);
+    await pressTab(page);
+    const send = page.getByRole("button", { name: "Send" });
+    assert.equal(await send.evaluate((element) => document.activeElement === element), true);
     await pressTab(page);
     const close = pane.getByRole("button", { name: "Close" });
     assert.equal(await close.evaluate((element) => document.activeElement === element), true);
-    const dismiss = pane.getByRole("button", { name: "Dismiss" });
+    const dismiss = pane.getByRole("button", { name: "Dismiss message" });
     for (let count = 0; count < 10 && !(await dismiss.evaluate((element) => document.activeElement === element)); count++) {
       await pressTab(page);
     }

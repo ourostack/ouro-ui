@@ -41,15 +41,15 @@
   "states": {
     "/docs/agent-change/": {
       "changed": [
-        "role=button[name=\"Replay change\"]"
+        "role=button[name=\"Send\"]"
       ],
       "dismissed": [
-        "role=button[name=\"Replay change\"]",
-        "role=button[name=\"Dismiss\"]"
+        "role=button[name=\"Send\"]",
+        "role=button[name=\"Dismiss message\"]"
       ],
       "closed": [
-        "role=button[name=\"Replay change\"]",
-        "role=button[name=\"Dismiss\"]",
+        "role=button[name=\"Send\"]",
+        "role=button[name=\"Dismiss message\"]",
         "role=button[name=\"Close\"]"
       ]
     },
@@ -63,10 +63,10 @@
     },
     "/?story=journey&auto=1": {
       "dismissed": [
-        "role=button[name=\"Dismiss\"]"
+        "role=button[name=\"Dismiss message\"]"
       ],
       "returned": [
-        "role=button[name=\"Dismiss\"]",
+        "role=button[name=\"Dismiss message\"]",
         "role=button[name=\"Close\"]"
       ]
     }

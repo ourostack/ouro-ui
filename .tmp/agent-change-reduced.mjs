@@ -19,8 +19,8 @@ try {
       document.documentElement.classList.toggle("dark", dark);
       await document.fonts.ready;
     }, theme === "dark");
-    const replay = page.getByRole("button", { name: "Replay change" });
-    await replay.focus();
+    const message = page.getByRole("textbox", { name: "Message" });
+    await message.fill("Turn task alerts on");
     await page.screenshot({ path: `${out}/journey-phone-${theme}-reduced-before.png` });
     await page.evaluate(() => {
       window.__reducedChanges = [];
@@ -37,8 +37,8 @@ try {
         });
         if (control) window.__reducedChanges.push(control.getAttribute("aria-checked"));
       }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["aria-checked"] });
-      window.agentChangeProof.turnOnAlerts();
     });
+    await message.press("Enter");
     await page.waitForFunction(() => window.__reducedChanges.length > 0 && window.__reducedScroll.length > 0);
     const setting = page.getByRole("switch", { name: "Task alerts" });
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
@@ -58,7 +58,7 @@ try {
         highlightTransition: getComputedStyle(highlight).transitionProperty,
         highlightTransitionDuration: getComputedStyle(highlight).transitionDuration,
         highlightTransitionDelay: getComputedStyle(highlight).transitionDelay,
-        focusStayed: document.activeElement?.textContent?.trim() === "Replay change",
+        focusStayed: document.activeElement?.getAttribute("name") === "message",
       };
     });
     assert.equal(result.firstValue, "true", JSON.stringify(result));

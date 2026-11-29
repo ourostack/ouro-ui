@@ -20,10 +20,13 @@ try {
     const demo = page.getByRole("region", { name: "Live demo" });
     await demo.scrollIntoViewIfNeeded();
     const setting = demo.getByRole("switch", { name: "Task alerts" });
-    await demo.getByRole("button", { name: "Replay change" }).click();
+    const message = demo.getByRole("textbox", { name: "Message" });
+    await message.fill("Turn task alerts on");
+    await message.press("Enter");
     await demo.getByText("Task alerts: off to on").waitFor();
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-    assert.ok(await demo.getByRole("button", { name: "Dismiss" }).isVisible());
+    assert.ok(await demo.getByRole("button", { name: "Dismiss message" }).isVisible());
+    assert.equal(await message.evaluate((element) => document.activeElement === element), true);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.ok(overflow <= 1, `The live page overflows by ${overflow}px`);
     await demo.evaluate(async (root) => {
@@ -31,24 +34,26 @@ try {
       await Promise.all(root.getAnimations({ subtree: true }).map((animation) => animation.finished));
     });
     await demo.screenshot({ path: `${output}/${name}-changed.png` });
-    await demo.getByRole("button", { name: "Dismiss" }).click();
+    await demo.getByRole("button", { name: "Dismiss message" }).click();
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-    assert.equal(await demo.getByRole("button", { name: "Dismiss" }).count(), 0);
+    assert.equal(await demo.getByRole("button", { name: "Dismiss message" }).count(), 0);
     const control = await setting.elementHandle();
     await page.waitForFunction((element) => element === document.activeElement, control);
     await demo.screenshot({ path: `${output}/${name}-dismissed.png` });
-    await demo.getByRole("button", { name: "Replay change" }).click();
-    await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-    await demo.getByRole("button", { name: "Undo" }).click();
+    await message.fill("Turn task alerts off");
+    await message.press("Enter");
     await setting.and(page.locator('[aria-checked="false"]')).waitFor();
+    await demo.getByText("Task alerts: on to off").waitFor();
+    await demo.getByRole("button", { name: "Undo" }).click();
+    await setting.and(page.locator('[aria-checked="true"]')).waitFor();
     const restoredControl = await setting.elementHandle();
     await page.waitForFunction((element) => element === document.activeElement, restoredControl);
     await demo.screenshot({ path: `${output}/${name}-undone.png` });
     await demo.getByRole("button", { name: "Close" }).click();
-    await demo.getByText("Task alerts are off.").waitFor();
-    const replay = await demo.getByRole("button", { name: "Replay change" }).elementHandle();
-    await page.waitForFunction((element) => element === document.activeElement, replay);
-    console.log(`${name}: page rendered the change, Dismiss preserved it, Undo reversed it, and Close returned focus`);
+    await demo.getByText("Task alerts are on.").waitFor();
+    const composer = await message.elementHandle();
+    await page.waitForFunction((element) => element === document.activeElement, composer);
+    console.log(`${name}: page accepted on and off requests, Dismiss preserved the change, Undo reversed it, and Close returned focus`);
     await context.close();
   }
 } finally {
