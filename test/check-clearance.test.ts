@@ -1169,6 +1169,25 @@ i</span>
     page.querySelector<HTMLButtonElement>("#front-control")!.blur();
   });
 
+  it("distinguishes a normal-flow shadow behind a focus ring from one raised over it", () => {
+    const page = render(`
+      <style>#shadow-ring:focus-visible { outline:2px solid blue; outline-offset:2px }</style>
+      <div style="display:grid;gap:16px;width:160px">
+        <div id="shadow-card" style="height:40px;background:white;box-shadow:0 12px 12px 8px gray"></div>
+        <button id="shadow-ring" style="position:relative;isolation:isolate;height:40px">Action</button>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#shadow-ring"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(focusState(target.ref)).toBe(true);
+    const crossing = () => clearance().filter((issue) => /shadow-card.*shadow-ring/.test(issue.element) && /focus ring/.test(issue.detail));
+    expect(crossing()).toEqual([]);
+    const card = page.querySelector<HTMLElement>("#shadow-card")!;
+    card.style.position = "relative";
+    card.style.zIndex = "2";
+    expect(crossing()).toHaveLength(1);
+    page.querySelector<HTMLButtonElement>("#shadow-ring")!.blur();
+  });
+
   it("distinguishes normal-flow paint behind a positioned focus ring from a later overlay", () => {
     const page = render(`
       <style>#overlay-control:focus-visible, #static-control:focus-visible { outline:2px solid blue; outline-offset:2px }</style>

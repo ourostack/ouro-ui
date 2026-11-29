@@ -861,7 +861,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
               if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) ||
                 separateCovers(item, { kind: "surface", el: owner, block: owner, section: sectionOf(owner), rect: ownerBox, raw: ownerBox, cover: ownerCover })) continue;
               if (behind(item.el, owner) || (pseudoLevel !== undefined && behindPseudo(item.el, owner, pseudoLevel)) ||
-                (item.kind === "surface" && behindPositioned(item.el, owner)) ||
+                ((item.kind === "surface" || item.effect === "shadow") && behindPositioned(item.el, owner)) ||
                 (item.kind === "surface" && floatingSibling(owner, item.el)) ||
                 floatingOverScroll(item.el, owner, true) || floatingOverScroll(owner, item.el, true)) continue;
               if (owner.parentElement === active.parentElement && active.contains(item.el) &&
