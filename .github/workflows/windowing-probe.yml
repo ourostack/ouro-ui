@@ -32,6 +32,7 @@ jobs:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
+      - run: bash scripts/fetch-newest-release.sh
       - name: Check node fixture on the CI host
         env:
           FILE: ${{ inputs.file }}
