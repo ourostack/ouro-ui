@@ -1057,11 +1057,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       endHover: restore,
       point: (ref) => page.evaluate(statePoint, ref),
       hover: ({ x, y }) => movePointer(page, x, y),
+      settle: frame,
       park: () => page.mouse.move(-1, -1),
       restore,
-      inspect: async (control, state, context, relative) => {
+      inspect: async (control, state, context, relative, _fast, judge) => {
         await frame();
         const changes = await page.evaluate(stateChanges, { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover" });
+        if (judge === false) return changes;
         const current: PageIssue[] = [];
         if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
         if (changes.layout || (changes.paint && !changes.focusStackOnly)) {

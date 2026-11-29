@@ -41,7 +41,7 @@ it("checks hover and focus reveals across separate state partitions", async () =
       <span id="partition-focus-time">10:45 am</span>
     </>
   );
-  const scans = [];
+  const scans: Awaited<ReturnType<typeof checkStory>>[] = [];
   for (let index = 0; index < 3; index++) {
     scans.push(await checkStory(Story, "centered", undefined, "states", { index, count: 3 }));
     await cleanupStories();
@@ -50,6 +50,33 @@ it("checks hover and focus reveals across separate state partitions", async () =
   const matching = (id: string) => scans.filter((scan) => scan.some((issue) => issue.rule === "clearance" && issue.element.includes(id)));
   expect(matching("partition-hover-time")).toHaveLength(1);
   expect(matching("partition-focus-time")).toHaveLength(1);
+}, storyScanTimeout);
+
+it("checks dynamically revealed controls across separate state partitions", async () => {
+  function Story() {
+    const [revealed, setRevealed] = useState(false);
+    const [focused, setFocused] = useState<number | null>(null);
+    return (
+      <>
+        <button id="partition-reveal" onFocus={() => setRevealed(true)}>Reveal</button>
+        {revealed && Array.from({ length: 5 }, (_, index) => (
+          <button key={index} onFocus={() => setFocused(index)} onBlur={() => setFocused(null)}>
+            {focused === index ? <span id={`partition-revealed-time-${index}`} style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span> : `Later ${index}`}
+          </button>
+        ))}
+      </>
+    );
+  }
+  const scans: Awaited<ReturnType<typeof checkStory>>[] = [];
+  for (let index = 0; index < 3; index++) {
+    scans.push(await checkStory(Story, "centered", undefined, "states", { index, count: 3 }));
+    await cleanupStories();
+    await parkPointer();
+  }
+  for (let index = 0; index < 5; index++) {
+    const id = `partition-revealed-time-${index}`;
+    expect(scans.filter((scan) => scan.some((issue) => issue.rule === "clearance" && issue.element.includes(id) && issue.state?.startsWith("focus of button")))).toHaveLength(1);
+  }
 }, storyScanTimeout);
 
 it("visits offscreen rows without repeatedly resetting an unchanged scroll, then restores it", async () => {

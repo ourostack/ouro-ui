@@ -2191,6 +2191,7 @@ i</span>
       endHover: async () => {},
       beginFocus: async () => {},
       endFocus: async () => {},
+      settle: async () => {},
       park: async () => { actionVisible = false; },
       restore: async () => {},
     });
@@ -2221,6 +2222,7 @@ i</span>
       endHover: async () => {},
       beginFocus: async () => {},
       endFocus: async () => {},
+      settle: async () => {},
       park: async () => { visible = false; },
       restore: async () => { visible = saved.pop()!; },
     });
@@ -2243,14 +2245,15 @@ i</span>
         prepare: async ({ ref }, state) => ({ point: { x: ref === "row" || ref === "action" ? 0 : 1, y: 0 }, focused: state === "focus" }),
         point: async () => ({ x: 0, y: 0 }),
         hover: async ({ x }) => { revealed = x === 0; },
-        inspect: async ({ ref }, state, context) => {
-          seen.push(`${state}:${ref}:${context.join()}`);
+        inspect: async ({ ref }, state, context, _relative, _fast, judge) => {
+          if (judge !== false) seen.push(`${state}:${ref}:${context.join()}`);
           return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: ref === "row" && state === "hover", attributes: false, stylesheets: false };
         },
         beginHover: async () => {},
         endHover: async () => {},
         beginFocus: async () => {},
         endFocus: async () => {},
+        settle: async () => {},
         park: async () => { revealed = false; },
         restore: async () => {},
       }, undefined, { index, count: 3 });
@@ -2261,8 +2264,44 @@ i</span>
       "focus:four:", "focus:one:", "focus:three:", "focus:two:",
       "hover:four:", "hover:one:", "hover:row:", "hover:three:", "hover:two:",
     ]);
-    const rowScan = scans.find((scan) => scan.includes("hover:row:"))!;
-    expect(rowScan).toEqual(expect.arrayContaining(["focus:action:hover of row", "hover:action:hover of row"]));
+    const revealed = scans.flat().filter((entry) => entry.includes(":action:hover of row"));
+    expect(revealed.sort()).toEqual(["focus:action:hover of row", "hover:action:hover of row"]);
+  });
+
+  it("shares the states revealed by scrolling across partitions without dropping any", async () => {
+    const root = { ref: "root", element: "root", identity: "root", row: true, focus: true };
+    const revealed = Array.from({ length: 12 }, (_, index) => ({
+      ref: `late-${index}`, element: `late-${index}`, identity: `late-${index}`, row: false, focus: true,
+    }));
+    const scans: string[][] = [];
+    for (let index = 0; index < 3; index++) {
+      let visible = false;
+      const judged: string[] = [];
+      await walkStates({
+        targets: async () => visible ? [root, ...revealed] : [root],
+        prepare: async (target, state) => {
+          if (target.ref === "root" && state === "focus") visible = true;
+          return { point: { x: 0, y: 0 }, focused: state === "focus", relative: target.ref === "root" && state === "focus" };
+        },
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => {},
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (judge) judged.push(`${state}:${target.ref}`);
+          return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: target.ref === "root" && state === "focus", attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => {},
+        restore: async () => {},
+      }, undefined, { index, count: 3 });
+      scans.push(judged);
+    }
+    const actions = scans.flat().filter((entry) => entry.startsWith("focus:late-"));
+    expect(actions.sort()).toEqual(revealed.map(({ ref }) => `focus:${ref}`).sort());
+    expect(scans.filter((scan) => scan.some((entry) => entry.startsWith("focus:late-"))).length).toBeGreaterThan(1);
   });
 
   it("rejects an invalid state partition rather than silently skipping coverage", async () => {
@@ -2290,6 +2329,7 @@ i</span>
       endHover: async () => {},
       beginFocus: async () => {},
       endFocus: async () => {},
+      settle: async () => {},
       park: async () => {},
       restore: async () => {},
     });
@@ -2316,6 +2356,7 @@ i</span>
       endHover: async () => {},
       beginFocus: async () => {},
       endFocus: async () => {},
+      settle: async () => {},
       park: async () => {},
       restore: async () => {},
     });
@@ -2336,6 +2377,7 @@ i</span>
       endHover: async () => {},
       beginFocus: async () => {},
       endFocus: async () => {},
+      settle: async () => {},
       park: async () => {},
       restore: async () => {},
     })).rejects.toThrow("state traversal exceeded 32 nested reveals");
@@ -2365,6 +2407,7 @@ i</span>
       endHover: async () => {},
       beginFocus: async () => {},
       endFocus: async () => {},
+      settle: async () => {},
       park: async () => {},
       restore: async () => {},
     });
@@ -2417,6 +2460,7 @@ i</span>
       endHover: async () => {},
       beginFocus: async () => {},
       endFocus: async () => {},
+      settle: async () => {},
       park: async () => {},
       restore: async () => {},
     });
@@ -2442,6 +2486,7 @@ i</span>
       endHover: async () => { events.push("end-hover"); },
       beginFocus: async () => { events.push("begin-focus"); },
       endFocus: async () => { events.push("end-focus"); },
+      settle: async () => {},
       park: async () => { events.push("park"); },
       restore: async (keepScroll) => { events.push(`restore:${Boolean(keepScroll)}`); },
     }, controller.signal);
@@ -2467,6 +2512,7 @@ i</span>
       endHover: async () => {},
       beginFocus: async () => {},
       endFocus: async () => {},
+      settle: async () => {},
       park,
       restore,
     }, controller.signal);
@@ -2497,6 +2543,7 @@ i</span>
       endHover: async () => {},
       beginFocus: async () => {},
       endFocus: async () => {},
+      settle: async () => {},
       park: async () => {},
       restore: async () => {},
     });
@@ -2516,6 +2563,7 @@ i</span>
         seen.push(ref);
         return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
       },
+      settle: async () => {},
       park: async () => { parks++; },
       beginHover: async () => {},
       endHover: async () => {},
@@ -2541,6 +2589,7 @@ i</span>
         seen.push(ref);
         return { layout: true, paint: true, ring: false, reach: false, added: false, revealed: true, attributes: false, stylesheets: false };
       },
+      settle: async () => {},
       park: async () => { pointer = -1; },
       beginHover: async () => {},
       endHover: async () => {},

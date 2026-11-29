@@ -41,7 +41,7 @@ export interface SweepOptions {
   restore: readonly [number, number];
   /** Check only the rest state or only interactive states; by default check both together. */
   mode?: "all" | "rest" | "states";
-  /** The top-level states this test checks; nested reveals follow the state that exposed them. */
+  /** One deterministic share of the reachable hover and focus states. */
   partition?: StatePartition;
 }
 

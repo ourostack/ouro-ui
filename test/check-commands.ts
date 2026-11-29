@@ -58,12 +58,13 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
           endHover: () => driver.evaluate((value) => value.endHover()),
           point: (ref) => driver.evaluate((value, name) => value.point(name), ref),
           hover: ({ x, y }) => movePointer(ctx.page, offset.x + x, offset.y + y),
-          inspect: async (target, state, context, relative) => {
+          settle: () => driver.evaluate((value) => value.settle()),
+          inspect: async (target, state, context, relative, _fast, judge) => {
             await driver.evaluate((value) => value.settle());
             const fast = await shadow.safe();
             return driver.evaluate(
-              (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast),
-              { target, state, context, relative, fast },
+              (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast, args.judge),
+              { target, state, context, relative, fast, judge },
             );
           },
           park: () => ctx.page.mouse.move(-1, -1),
