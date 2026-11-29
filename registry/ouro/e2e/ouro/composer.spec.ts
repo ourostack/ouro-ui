@@ -92,7 +92,8 @@ test("an expanded composer starts a new line on Enter, sends on Ctrl+Enter, and 
   const expand = page.getByRole("button", { name: "Expand" });
   await expect(expand).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("toolbar", { name: "Formatting" })).toBeVisible();
-  await post.press("ControlOrMeta+End");
+  // Playwright's macOS key table has no document-end command for Meta+End; Cmd+Down is the Mac shortcut.
+  await post.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
   await post.press("Enter");
   await post.pressSequentially("Bring a towel.");
   await expect(post).toHaveValue(/fridge\.\nBring a towel\.$/);
