@@ -1362,6 +1362,32 @@ describe("AgentChange", () => {
     }
   });
 
+  it("does not share the document root's lock when it is not the scrolling element", () => {
+    const root = document.documentElement;
+    const overflow = root.style.getPropertyValue("overflow-y");
+    const priority = root.style.getPropertyPriority("overflow-y");
+    root.style.setProperty("overflow-y", "auto");
+    vi.spyOn(root, "clientHeight", "get").mockReturnValue(100);
+    vi.spyOn(root, "scrollHeight", "get").mockReturnValue(300);
+    vi.spyOn(document, "scrollingElement", "get").mockReturnValue(null);
+    const firstTarget = scrollFixture("auto", 80, 300).targets[0]!;
+    const secondTarget = scrollFixture("auto", 80, 300).targets[0]!;
+    const first = vi.fn();
+    const second = vi.fn();
+    const firstQueue = makeScrollQueue(firstTarget, first);
+    const secondQueue = makeScrollQueue(secondTarget, second);
+    try {
+      scrollNext(firstQueue);
+      scrollNext(secondQueue);
+      expect(first).toHaveBeenCalledOnce();
+      expect(second).toHaveBeenCalledOnce();
+    } finally {
+      releaseScroll(firstQueue);
+      releaseScroll(secondQueue);
+      root.style.setProperty("overflow-y", overflow, priority);
+    }
+  });
+
   it.each(["vertical", "horizontal"])("shares the document's %s scroll lock across otherwise independent panes", (axis) => {
     const documentScroller = document.createElement("div");
     Object.defineProperties(documentScroller, {
@@ -2559,6 +2585,19 @@ describe("AgentChange", () => {
     expect(view.host.querySelector('[role="switch"]')!.getAttribute("aria-checked")).toBe("false");
   });
 
+  it.each(["scroll", "resize"])("does not read a hidden setting's geometry on %s", async (event) => {
+    await render(<Pane change={receipt} />);
+    const observer = observers[0]!;
+    const reads = vi.spyOn(observer.target!, "getBoundingClientRect");
+    await act(() => observer.notify(false));
+    await act(async () => {
+      if (event === "scroll") document.dispatchEvent(new Event("scroll"));
+      else window.dispatchEvent(new Event("resize"));
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    });
+    expect(reads).not.toHaveBeenCalled();
+  });
+
   it.each(["resize", "nested scroll"])("waits until a sticky receipt no longer covers the setting after %s", async (event) => {
     const view = await render(<div data-testid="scroller"><Pane change={receipt} /></div>);
     const observer = observers[0]!;
@@ -2636,6 +2675,17 @@ describe("AgentChange", () => {
     await act(() => {
       observers[0]!.reveal();
       observers[0]!.reveal();
+    });
+    expect(frame).toHaveBeenCalledTimes(1);
+  });
+
+  it("schedules only one geometry frame when scroll and resize arrive together", async () => {
+    await render(<Pane change={receipt} />);
+    const frame = vi.spyOn(window, "requestAnimationFrame");
+    await act(() => {
+      observers[0]!.reveal();
+      document.dispatchEvent(new Event("scroll"));
+      window.dispatchEvent(new Event("resize"));
     });
     expect(frame).toHaveBeenCalledTimes(1);
   });
