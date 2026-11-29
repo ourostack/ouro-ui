@@ -5,6 +5,8 @@ const component = process.env.FILTER;
 if (component !== "item" && component !== "card") throw new Error("Choose item or card");
 const file = `registry/ouro/components/ouro/${component}/${component}.tsx`;
 const original = readFileSync(file, "utf8");
+const cssFile = "registry/ouro/theme/ouro-base.css";
+const originalCss = readFileSync(cssFile, "utf8");
 const replace = (text, before, after, count = 1) => {
   const found = text.split(before).length - 1;
   if (found !== count) throw new Error(`Expected ${count} occurrences, found ${found}: ${before}`);
@@ -43,6 +45,35 @@ const cardMarkers = (text) => {
   return replace(text, 'linked ? "" : undefined,', "linkedMarker,", 2);
 };
 const cardTints = (text) => replace(text, "  const tints = Boolean(backdrop) && linked;", "  const tints = linked && Boolean(backdrop);");
+const cardInsets = (text) => {
+  text = replace(text, 'const inset = { outline: { md: "px-6", sm: "px-4" }, plain: { md: "px-0", sm: "px-0" } } as const;', 'const inset = { md: "px-6", sm: "px-4" } as const;');
+  text = replace(text, "  const pad = inset[variant][size];", '  const pad = variant === "outline" ? inset[size] : "px-0";');
+  return replace(text, "rise ? inset.outline[size] : pad", "rise ? inset[size] : pad");
+};
+const cardBackdrop = (text) => {
+  text = replace(text, 'const backdropCorner = { outline: { md: "rounded-[inherit]", sm: "rounded-[inherit]" }, plain: { md: "rounded-ouro-xl", sm: "rounded-ouro-lg" } } as const;', 'const backdropCorner = { md: "rounded-ouro-xl", sm: "rounded-ouro-lg" } as const;');
+  return replace(text, "backdropCorner[variant][size]", 'variant === "outline" ? "rounded-[inherit]" : backdropCorner[size]');
+};
+const cardOverlay = (text) => replace(text,
+  `const riseFocusRing =
+  "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] " +
+  "after:[outline:inherit] after:[outline-offset:inherit]";`,
+  'const riseFocusRing = "ouro-outline-overlay";');
+const overlayCss = `@utility ouro-outline-overlay {
+  &::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    border-radius: inherit;
+    corner-shape: inherit;
+    outline: inherit;
+    outline-offset: inherit;
+  }
+}
+
+@utility press {`;
 
 const variants = component === "item"
   ? [
@@ -56,15 +87,17 @@ const variants = component === "item"
       ["description-media-classes", (text) => itemClasses(itemMedia(itemDescriptions(text)))],
     ]
   : [
-      ["markers", cardMarkers],
-      ["handlers", withHandlers],
-      ["tints", cardTints],
-      ["markers-handlers", (text) => withHandlers(cardMarkers(text))],
-      ["handlers-tints", (text) => cardTints(withHandlers(text))],
+      ["insets", cardInsets],
+      ["backdrop", cardBackdrop],
+      ["insets-backdrop", (text) => cardBackdrop(cardInsets(text))],
+      ["overlay", cardOverlay],
+      ["overlay-insets", (text) => cardInsets(cardOverlay(text))],
+      ["overlay-both", (text) => cardBackdrop(cardInsets(cardOverlay(text)))],
     ];
 try {
   for (const [name, change] of variants) {
     writeFileSync(file, change(original));
+    writeFileSync(cssFile, name.startsWith("overlay") ? replace(originalCss, "@utility press {", overlayCss) : originalCss);
     const result = spawnSync(process.execPath, ["scripts/pattern-size.mjs"], { encoding: "utf8" });
     if (result.error) throw result.error;
     const pattern = component === "item" ? "list-detail-page" : "dashboard-page";
@@ -74,4 +107,5 @@ try {
   }
 } finally {
   writeFileSync(file, original);
+  writeFileSync(cssFile, originalCss);
 }
