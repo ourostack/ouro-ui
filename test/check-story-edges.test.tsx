@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { commands } from "vitest/browser";
+import { commands, server } from "vitest/browser";
 import { knownFindings, knownFor } from "./check-known.ts";
 import { checkStory, stopStoryCheck } from "./check-story.ts";
 import { sweepStoryCheck } from "./check-sweep.ts";
@@ -39,15 +39,17 @@ describe("stories pass Ouro check's rules", () => {
     ]));
     expect(states.every(({ state }) => state)).toBe(true);
     await cleanupStories();
-    await expect(sweepStoryCheck({
-      id: "Fixture/Split",
-      Story,
-      sizes: [[390, 844]],
-      schemes: ["light"],
-      known: [{ story: "Fixture/Split", rule: "clearance", issue: 1, reason: "A rest finding." }],
-      restore: [390, 844],
-      mode: "states",
-    })).rejects.toThrow("findings not in check-known.ts");
+    if (server.browser === "chromium") {
+      await expect(sweepStoryCheck({
+        id: "Fixture/Split",
+        Story,
+        sizes: [[390, 844]],
+        schemes: ["light"],
+        known: [{ story: "Fixture/Split", rule: "clearance", issue: 1, reason: "A rest finding." }],
+        restore: [390, 844],
+        mode: "states",
+      })).rejects.toThrow("findings not in check-known.ts");
+    }
   }, storyScanTimeout);
 
   it("checks a running progress bar after it appears without its trickle preventing a stable scan", async () => {

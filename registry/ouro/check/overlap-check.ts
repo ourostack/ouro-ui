@@ -36,6 +36,13 @@ interface Item {
 }
 
 function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly = false, focusOnly = false }: OverlapOptions = {}): PageIssue[] {
+  const styles = new WeakMap<Element, CSSStyleDeclaration>();
+  const getComputedStyle = (el: Element, pseudo?: string | null) => {
+    if (pseudo) return window.getComputedStyle(el, pseudo);
+    let style = styles.get(el);
+    if (!style) { style = window.getComputedStyle(el); styles.set(el, style); }
+    return style;
+  };
   const ignored = "[hidden], .visually-hidden, .sr-only, template, details:not([open]) > :not(summary)";
   // Whether an element, or one around it, opts out: data-ouro-allow="overlap" (or "all") with a reason, or
   // data-overlap-ignore with its reason as its value. A reason of spaces is no reason; the page is read, never rewritten.

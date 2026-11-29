@@ -61,6 +61,12 @@ interface LayoutOptions {
 
 function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gapMinFallback = 8, clearance = false }: LayoutOptions = {}): PageIssue[] {
   const issues: PageIssue[] = [];
+  const styles = new WeakMap<Element, CSSStyleDeclaration>();
+  const getComputedStyle = (el: Element) => {
+    let style = styles.get(el);
+    if (!style) { style = window.getComputedStyle(el); styles.set(el, style); }
+    return style;
+  };
   const counter = window as unknown as { __ouroCheckRef?: number };
   const ref = (...els: Element[]) => {
     counter.__ouroCheckRef = (counter.__ouroCheckRef ?? 0) + 1;

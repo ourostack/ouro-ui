@@ -102,6 +102,16 @@ describe("findDesignIssues: giant-picture", () => {
 });
 
 describe("findDesignIssues: cramped-heading", () => {
+  it("reads a changed surface again on the next state scan", () => {
+    render(`<section><div id="state-surface" style="height:60px"></div><h2 style="margin:2px 0 0;font-size:24px;line-height:30px">Heading</h2></section>`);
+    const surface = host.querySelector<HTMLElement>("#state-surface")!;
+    expect(of("cramped-heading")).toEqual([]);
+    surface.style.backgroundColor = "rgb(30, 120, 80)";
+    expect(of("cramped-heading")).toHaveLength(1);
+    surface.style.backgroundColor = "transparent";
+    expect(of("cramped-heading")).toEqual([]);
+  });
+
   it("finds a heading too close under a picture or a filled or framed box, by half its size, or a quarter in its own item", () => {
     render(`
       <section><div style="height:100px;background:#3a7"></div><h2 id="own" style="margin:4px 0 0;font-size:24px;line-height:30px">Close under its own box</h2></section>
