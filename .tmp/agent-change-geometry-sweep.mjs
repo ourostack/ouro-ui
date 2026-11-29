@@ -3,6 +3,10 @@ import { chromium, webkit } from "playwright";
 import { pressTab } from "../registry/ouro/e2e/ouro/story.ts";
 
 const results = [];
+const variants = [
+  { maxHeight: 144, activePadding: 24, idlePadding: 4 },
+  { maxHeight: 160, activePadding: 48, idlePadding: 20 },
+];
 
 async function geometry(scroller) {
   return scroller.evaluate(async (element) => {
@@ -47,14 +51,18 @@ async function geometry(scroller) {
 for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]) {
   const browser = await browserType.launch({ headless: true });
   try {
-    for (const [width, height] of [[390, 500], [390, 844], [1280, 800]]) {
+    for (const [width, height] of [[320, 568], [375, 667], [390, 500], [390, 844], [414, 896], [768, 1024], [1280, 800]]) {
       const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 640, ignoreHTTPSErrors: true });
       try {
-        for (const maxHeight of [144, 160, 176, 192, 208]) {
-          for (const bottomPadding of [20, 36]) {
+        for (const { maxHeight, activePadding, idlePadding } of variants) {
             const page = await context.newPage();
+            page.setDefaultTimeout(5000);
+            try {
             await page.goto("https://127.0.0.1:46174/docs/agent-change/", { waitUntil: "networkidle" });
-            await page.addStyleTag({ content: `[aria-label="Settings options"] { max-height: ${maxHeight}px !important; padding-bottom: ${bottomPadding}px !important; }` });
+            await page.addStyleTag({ content: `
+              [aria-label="Settings options"] { max-height: ${maxHeight}px !important; padding-bottom: ${idlePadding}px !important; }
+              [aria-label="Settings options"]:has([data-ouro-part="dismiss"]) { padding-bottom: ${activePadding}px !important; }
+            ` });
             const demo = page.locator("[data-site-demo]");
             const message = demo.getByRole("textbox", { name: "Message" });
             await message.fill("Turn task alerts on");
@@ -78,14 +86,19 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
             await setting.and(page.locator('[aria-checked="false"]')).waitFor();
             const undo = await geometry(scroller);
             const settingFocused = await setting.evaluate((element) => document.activeElement === element);
-            const clear = (state) => state.targetVisible && state.rows.every((row) => !row.clipped && !row.covered);
+            const clear = (state) => state.targetVisible
+              && (!state.receipt || (state.receipt.top >= 0 && state.receipt.bottom <= state.height))
+              && state.rows.every((row) => !row.clipped && !row.covered);
             results.push({
-              engine, width, height, maxHeight, bottomPadding,
+              engine, width, height, maxHeight, activePadding, idlePadding,
               pass: clear(after) && clear(keyboard) && clear(undo) && dismissFocused && settingFocused,
               after, keyboard, undo, dismissFocused, settingFocused,
             });
-            await page.close();
-          }
+            } catch (error) {
+              results.push({ engine, width, height, maxHeight, activePadding, idlePadding, pass: false, error: String(error) });
+            } finally {
+              await page.close();
+            }
         }
       } finally {
         await context.close();
@@ -96,12 +109,9 @@ for (const [engine, browserType] of [["chromium", chromium], ["webkit", webkit]]
   }
 }
 
-const candidates = [];
-for (const maxHeight of [144, 160, 176, 192, 208]) {
-  for (const bottomPadding of [20, 36]) {
-    const variant = results.filter((result) => result.maxHeight === maxHeight && result.bottomPadding === bottomPadding);
-    candidates.push({ maxHeight, bottomPadding, passed: variant.filter((result) => result.pass).length, total: variant.length });
-  }
-}
+const candidates = variants.map((candidate) => {
+  const variant = results.filter((result) => result.maxHeight === candidate.maxHeight && result.activePadding === candidate.activePadding && result.idlePadding === candidate.idlePadding);
+  return { ...candidate, passed: variant.filter((result) => result.pass).length, total: variant.length };
+});
 await writeFile(".tmp/agent-change-geometry-variants.json", `${JSON.stringify({ candidates, results }, null, 2)}\n`);
 console.log(JSON.stringify(candidates));
