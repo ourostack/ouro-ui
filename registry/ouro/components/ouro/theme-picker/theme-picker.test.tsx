@@ -369,6 +369,20 @@ describe("ThemePicker", () => {
     }
   });
 
+  it("keeps descenders inside the name's box without shifting its cap-height centre", async () => {
+    const el = await render(<ThemePicker presets={[{ name: "pearl", label: "Paper" }, { name: "abyss", label: "Ledger" }]} />);
+    for (const name of el.querySelectorAll<HTMLElement>('[data-slot="theme-picker-name"]')) {
+      const box = name.getBoundingClientRect();
+      const tileBox = name.closest('[data-slot="theme-picker-wordmark"]')!.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      const text = range.getBoundingClientRect();
+      expect(text.top).toBeGreaterThanOrEqual(box.top - 1);
+      expect(text.bottom).toBeLessThanOrEqual(box.bottom + 1);
+      expect(Math.abs((box.top + box.bottom - tileBox.top - tileBox.bottom) / 2)).toBeLessThan(0.5);
+    }
+  });
+
   it("shows each look's own paper, ink and primary whatever is chosen, light and dark", async () => {
     const el = await render(<ThemePicker presets={three} />);
     for (const dark of [false, true]) {
