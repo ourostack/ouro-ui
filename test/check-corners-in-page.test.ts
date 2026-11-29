@@ -249,8 +249,11 @@ it("reports a glass surface whose compositor never settles", async () => {
   expect(child.style.visibility).toBe("");
 }, paintTimeout);
 
-it("ignores changing pixels away from a glass surface's corners", async () => {
-  render('<div id="surface" style="position:relative;width:160px;height:120px;background:#ffffff80;border-radius:28px;corner-shape:squircle;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px;backdrop-filter:blur(4px)"></div>');
+it.each([
+  ["four corners", "border-radius:28px;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"],
+  ["one corner", "border-radius:28px 0 0 0;--sq-tl:28px"],
+] as const)("ignores changing pixels away from a glass surface's %s", async (_description, corners) => {
+  render(`<div id="surface" style="position:relative;width:160px;height:120px;background:#ffffff80;${corners};corner-shape:squircle;backdrop-filter:blur(4px)"></div>`);
   const capture = state.__ouroPaintCapture!;
   let frame = false;
   state.__ouroPaintCapture = async (clip) => {
@@ -267,6 +270,21 @@ it("ignores changing pixels away from a glass surface's corners", async () => {
     return canvas.toDataURL();
   };
   expect(await findSquirclePaint()).toEqual([]);
+}, paintTimeout);
+
+it("reports a changing glass screenshot size and restores the surface", async () => {
+  const root = render('<div id="surface" style="width:160px;height:120px;background:#ffffff80;border-radius:28px;corner-shape:squircle;--sq-tl:28px;backdrop-filter:blur(4px)"></div>');
+  const surface = root.querySelector<HTMLElement>("#surface")!;
+  const original = surface.getAttribute("style");
+  let captures = 0;
+  state.__ouroPaintCapture = async (clip) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = clip.width + (captures++ ? 1 : 0);
+    canvas.height = clip.height;
+    return canvas.toDataURL();
+  };
+  await expect(findSquirclePaint()).rejects.toThrow("squircle-paint screenshots changed size during measurement");
+  expect(surface.getAttribute("style")).toBe(original);
 }, paintTimeout);
 
 it("keeps overlapping rounded faces and their rings separate", async () => {
