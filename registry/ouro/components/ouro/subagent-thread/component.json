@@ -1,0 +1,9 @@
+{
+  "order": 2820,
+  "components": ["subagent-thread"],
+  "controls": {
+    "subagent-thread": [
+      {"part": "open", "role": "button", "portal": false}
+    ]
+  }
+}

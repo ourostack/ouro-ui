@@ -10,7 +10,7 @@
 
 ## Where they are stronger
 
-| | Agent-Native | Ouro UI |
+| Capability | Agent-Native | Ouro UI |
 | --- | --- | --- |
 | Building an agent product from the start | Ships the chat, the permissions, the memory, the automations and the database an agent app needs.[^an-included] | Does not: it is the layer under your screens and your agent's doors, and brings your own backend and agent. |
 | One implementation behind the UI and the agent | The action's `run` function is the implementation, called by both paths. | The declaration generates the doors; the implementation stays yours, in whatever the app already uses. |
