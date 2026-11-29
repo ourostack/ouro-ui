@@ -644,9 +644,12 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
     const release = (velocity: number) => {
       if (still) {
         open(false);
+        // Let go before the times were drawn: nothing to fade.
+        const layer = layerRef.current;
+        if (!layer) return hide();
         // Gone once the fade has run, unless a new swipe showed them again meanwhile.
         const fade = ++fades;
-        void Promise.all(layerRef.current!.getAnimations().map((animation) => animation.finished)).then(() => fade === fades && hide(), () => undefined);
+        void Promise.all(layer.getAnimations().map((animation) => animation.finished)).then(() => fade === fades && hide(), () => undefined);
         return;
       }
       running = spring({ from: offset, to: 0, velocity, element: list(), onUpdate: draw, onRest: hide, reduced: false });
