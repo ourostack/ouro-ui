@@ -247,7 +247,7 @@ it("reports a corner that cannot be captured consistently", async () => {
   const capture = state.__ouroPaintCapture!;
   let unmasked = 0;
   state.__ouroPaintCapture = async (clip) => {
-    if (surface.style.clipPath || surface.style.opacity === "0" || ++unmasked % 2 === 0) return capture(clip);
+    if (surface.style.clipPath || surface.style.opacity === "0" || surface.hasAttribute("data-ouro-paint-solo") || ++unmasked % 2 === 0) return capture(clip);
     child.style.visibility = "hidden";
     try {
       return await capture(clip);
@@ -317,7 +317,8 @@ it("reports a glass surface whose compositor never settles", async () => {
   const capture = state.__ouroPaintCapture!;
   let visible = false;
   state.__ouroPaintCapture = async (clip) => {
-    child.style.visibility = (visible = !visible) ? "visible" : "hidden";
+    visible = !visible;
+    child.style.visibility = visible ? "visible" : "hidden";
     try {
       return await capture(clip);
     } finally {
@@ -344,7 +345,8 @@ it.each([
     canvas.height = image.naturalHeight;
     const context = canvas.getContext("2d")!;
     context.drawImage(image, 0, 0);
-    context.fillStyle = (frame = !frame) ? "#c30" : "#09c";
+    frame = !frame;
+    context.fillStyle = frame ? "#c30" : "#09c";
     context.fillRect(Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1);
     return canvas.toDataURL();
   };
@@ -520,11 +522,11 @@ it("leaves a wrapped link beside wrapped code alone, but finds paint in a code c
     .line { width:358px; font:16px/24px sans-serif; }
     .prefix { display:inline-block; width:129px; }
     code { font:14px/21px monospace; background:#f5f5f7; border-radius:4.806px; corner-shape:squircle; padding:.1em .3em; }
-    a { color:#7b69d0; }
-  </style><p class="line"><span class="prefix"></span><code>alpha/bravo/charlie/delta echo</code> text words and a <a href="#">violet link wraps after the first portion of this line</a> more words</p>`);
+    a { color:#7b69d0; white-space:nowrap; }
+  </style><p class="line"><span class="prefix"></span><code>alpha/bravo/charlie/delta<br>echo</code> text words and a <a href="#">violet<br>link</a> more words</p>`);
   const code = root.querySelector<HTMLElement>("code")!;
   expect(code.getClientRects().length).toBe(2);
-  expect(root.querySelector("a")!.getClientRects().length).toBe(2);
+  expect([...root.querySelector("a")!.getClientRects()].filter((rect) => rect.width > 0).length).toBe(2);
   expect(await findSquirclePaint()).toEqual([]);
   const rect = code.getClientRects()[0]!;
   code.insertAdjacentHTML("beforeend", `<span style="position:fixed;left:${rect.left}px;top:${rect.top}px;width:${rect.width}px;height:${rect.height}px;background:#c43;border-radius:4.806px;corner-shape:squircle"></span>`);
@@ -1547,6 +1549,8 @@ it.each([
   ["a square top-left corner", "square"],
   ["an uncovered corner", "leak"],
   ["a distant badge beside an uncovered corner", "distant"],
+  ["a square beside the badge", "adjacent"],
+  ["square paint through a translucent badge", "translucent"],
   ["an unnotched surface", "unnotched"],
 ] as const)("checks a round badge against %s", async (_description, scenario) => {
   const shape = "M 0 32 C 0 19.616 -.2944 10.4768 5.0912 5.0912 C 10.4768 -.2944 19.616 0 32 0 H 48 C 60.384 0 69.5232 -.2944 74.9088 5.0912 C 80.2944 10.4768 80 19.616 80 32 V 48 C 80 60.384 80.2944 69.5232 74.9088 74.9088 C 69.5232 80.2944 60.384 80 48 80 H 32 C 19.616 80 10.4768 80.2944 5.0912 74.9088 C -.2944 69.5232 0 60.384 0 48 Z";
@@ -1573,9 +1577,16 @@ it.each([
     badge.style.right = "-19px";
     badge.style.bottom = "-19px";
   }
+  if (scenario === "adjacent") {
+    frame.insertAdjacentHTML("beforeend", '<div style="position:absolute;right:-4px;bottom:14px;width:6px;height:6px;background:#b44939"></div>');
+  }
+  if (scenario === "translucent") {
+    badge.style.background = "rgba(20,155,85,.5)";
+    badge.insertAdjacentHTML("beforebegin", '<div style="position:absolute;right:-4px;bottom:0;width:8px;height:8px;background:#b44939"></div>');
+  }
   if (scenario === "unnotched") surface.style.clipPath = `path("${shape}")`;
   const findings = await findSquirclePaint();
-  if (scenario === "leak" || scenario === "distant") expect(findings.map((issue) => issue.element)).toContain("div.frame");
+  if (scenario === "leak" || scenario === "distant" || scenario === "adjacent" || scenario === "translucent") expect(findings.map((issue) => issue.element)).toContain("div.frame");
   else if (scenario === "unnotched") expect(findings).not.toEqual([]);
   else expect(findings).toEqual([]);
 }, paintTimeout);
