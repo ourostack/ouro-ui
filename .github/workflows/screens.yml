@@ -231,6 +231,7 @@ jobs:
           for attempt in $(seq 1 60); do curl -kfsS https://127.0.0.1:46174/docs/agent-change/ >/dev/null 2>&1 && break; sleep 1; done
           mkdir -p .tmp/agent-change-geometry-captures
           node .tmp/agent-change-pixels.mjs
+          node .tmp/agent-change-snap-variants.mjs
           node .tmp/agent-change-focus-race.mjs
       - if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -238,6 +239,7 @@ jobs:
           name: agent-change-geometry-variants
           path: |
             .tmp/agent-change-geometry-variants.json
+            .tmp/agent-change-snap-variants.json
             .tmp/agent-change-geometry-captures/
           include-hidden-files: true
           if-no-files-found: warn
