@@ -2427,6 +2427,28 @@ describe("AgentChange", () => {
     expect(fillsVisibleArea(target, partial)).toBe(true);
   });
 
+  it.each(["width", "height"])("uses measured overlap when the setting exceeds the clip's %s", (axis) => {
+    const clip = document.createElement("div");
+    Object.assign(clip.style, {
+      position: "fixed", left: "100px", top: "100px", width: "100px", height: "100px", overflow: "hidden",
+    });
+    const target = document.createElement("div");
+    Object.assign(target.style, {
+      position: "absolute",
+      left: axis === "width" ? "-25px" : "0",
+      top: axis === "height" ? "-25px" : "0",
+      width: axis === "width" ? "150px" : "100px",
+      height: axis === "height" ? "150px" : "100px",
+    });
+    clip.append(target);
+    document.body.append(clip);
+    hosts.push(clip);
+    const entry = visibilityEntry(target, [clip]);
+    const { left, top } = entry.intersectionRect;
+    const partial = { ...entry, intersectionRect: new DOMRectReadOnly(left, top, axis === "width" ? 90 : 100, axis === "height" ? 90 : 100) };
+    expect(fillsVisibleArea(target, partial)).toBe(true);
+  });
+
   it.each(["width", "height"])("accepts half-pixel observer rounding for a setting that fits in %s", (axis) => {
     const target = document.createElement("div");
     Object.assign(target.style, { position: "fixed", left: "100px", top: "100px", width: "100px", height: "40px" });
