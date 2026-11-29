@@ -46,6 +46,29 @@ async function changesOnHover(ref: string, fast = false) {
 }
 
 describe("Ouro check clearance", () => {
+  it("does not scroll to an unreachable row, but still reaches a pointer-enabled child", () => {
+    const page = render(`
+      <style>#pointer-pseudo::before { content:""; position:absolute; inset:0; pointer-events:auto }</style>
+      <div id="pointer-scroll" style="width:160px;height:60px;overflow:auto">
+        <div style="height:100px"></div>
+        <div id="pointer-inert" style="width:120px;height:40px;pointer-events:none"></div>
+        <div id="pointer-parent" style="width:120px;height:40px;pointer-events:none">
+          <i style="display:block;width:100%;height:100%;pointer-events:auto"></i>
+        </div>
+        <div id="pointer-pseudo" style="position:relative;width:120px;height:40px;pointer-events:none"></div>
+      </div>`);
+    const scroll = page.querySelector<HTMLElement>("#pointer-scroll")!;
+    const targets = markStateTargets();
+    const inert = targets.find((target) => target.element.startsWith("div#pointer-inert"))!;
+    const parent = targets.find((target) => target.element.startsWith("div#pointer-parent"))!;
+    const pseudo = targets.find((target) => target.element.startsWith("div#pointer-pseudo"))!;
+    expect(statePoint(inert.ref)).toBeNull();
+    expect(scroll.scrollTop).toBe(0);
+    expect(statePoint(parent.ref)).not.toBeNull();
+    expect(scroll.scrollTop).toBeGreaterThan(0);
+    expect(statePoint(pseudo.ref)).not.toBeNull();
+  });
+
   it("moves between hover targets with trusted events and no press or release", async () => {
     const page = render(`
       <div id="pointer-first" style="display:inline-block;width:60px;height:40px"></div>

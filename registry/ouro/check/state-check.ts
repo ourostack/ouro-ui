@@ -716,6 +716,14 @@ function stateScrolled(captureAnimations = false): boolean {
 function statePoint(ref: string): { x: number; y: number } | null {
   const el = document.querySelector<HTMLElement | SVGElement>(`[data-ouro-check-ref~="${ref}"]`);
   if (!el || !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
+  const receivesPointer = (element: Element) => {
+    if (getComputedStyle(element).pointerEvents !== "none") return true;
+    return ["::before", "::after"].some((pseudo) => {
+      const style = getComputedStyle(element, pseudo);
+      return style.content !== "none" && style.content !== "normal" && style.pointerEvents !== "none";
+    });
+  };
+  if (!receivesPointer(el) && ![...el.querySelectorAll("*")].some(receivesPointer)) return null;
   const targets = (window as unknown as { __ouroCheckTargets?: WeakMap<Element, string> }).__ouroCheckTargets;
   el.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   const box = el.getBoundingClientRect();
