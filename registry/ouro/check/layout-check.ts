@@ -256,6 +256,35 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     return (clearance || (r.width >= 16 && r.height >= 16)) && isSurface(el, false, clearance);
   });
   const rects = new Map(surfaces.map((el) => [el, el.getBoundingClientRect()]));
+  const innerBoxes = new WeakMap<Element, { left: number; top: number; right: number; bottom: number }>();
+  const innerBox = (el: Element, box = el.getBoundingClientRect()) => {
+    const cached = innerBoxes.get(el);
+    if (cached) return cached;
+    const style = getComputedStyle(el);
+    const left = parseFloat(style.borderLeftWidth);
+    const right = parseFloat(style.borderRightWidth);
+    const top = parseFloat(style.borderTopWidth);
+    const bottom = parseFloat(style.borderBottomWidth);
+    const borderBox = (size: string, padding: number, border: number) =>
+      parseFloat(size) + (style.boxSizing === "border-box" ? 0 : padding + border);
+    const width = borderBox(style.width, parseFloat(style.paddingLeft) + parseFloat(style.paddingRight), left + right);
+    const height = borderBox(style.height, parseFloat(style.paddingTop) + parseFloat(style.paddingBottom), top + bottom);
+    const scaleX = width > 0 ? box.width / width : 1;
+    const scaleY = height > 0 ? box.height / height : 1;
+    const html = el as HTMLElement;
+    const leftInset = left + Math.max(0, html.clientLeft - Math.round(left));
+    const topInset = top + Math.max(0, html.clientTop - Math.round(top));
+    const rightInset = right + Math.max(0, html.offsetWidth - html.clientWidth - html.clientLeft - Math.round(right));
+    const bottomInset = bottom + Math.max(0, html.offsetHeight - html.clientHeight - html.clientTop - Math.round(bottom));
+    const inner = {
+      left: box.left + leftInset * scaleX,
+      top: box.top + topInset * scaleY,
+      right: box.right - rightInset * scaleX,
+      bottom: box.bottom - bottomInset * scaleY,
+    };
+    innerBoxes.set(el, inner);
+    return inner;
+  };
   const planes = new Map(surfaces.map((el) => [el, el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal, [role=tooltip], [data-ouro=tooltip]')]));
   const hidden = new Map(surfaces.map((el) => [el, hiddenBy(el)]));
   // A surface hidden wholly is near nothing outside the box that hides it; two it hides, such as two scrolled out of
@@ -326,14 +355,14 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
       if (position === "fixed") break;
       const style = getComputedStyle(n);
       if (style.display === "contents" || (position === "absolute" && style.position === "static")) continue;
-      const clip = n.getBoundingClientRect();
+      const clip = innerBox(n);
       if (style.overflowX !== "visible") {
-        box.left = Math.max(box.left, clip.left + n.clientLeft);
-        box.right = Math.min(box.right, clip.left + n.clientLeft + n.clientWidth);
+        box.left = Math.max(box.left, clip.left);
+        box.right = Math.min(box.right, clip.right);
       }
       if (style.overflowY !== "visible") {
-        box.top = Math.max(box.top, clip.top + n.clientTop);
-        box.bottom = Math.min(box.bottom, clip.top + n.clientTop + n.clientHeight);
+        box.top = Math.max(box.top, clip.top);
+        box.bottom = Math.min(box.bottom, clip.bottom);
       }
       position = style.position;
     }
@@ -398,13 +427,14 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     if (!container || planes.get(a) !== planes.get(container) || isControlPiece(container) || sameGroup(a, container) || hiddenFrom(a, container)) return;
     const r = rects.get(a)!;
     const c = rects.get(container)!;
+    const edge = innerBox(container, c);
     const scrollX = scrollsBetween(a, container, "x");
     const scrollY = scrollsBetween(a, container, "y");
     const inner = [
-      scrollX ? Infinity : r.left - c.left - container.clientLeft,
-      scrollY ? Infinity : r.top - c.top - container.clientTop,
-      scrollX ? Infinity : c.right - r.right - (c.width - container.clientLeft - container.clientWidth),
-      scrollY ? Infinity : c.bottom - r.bottom - (c.height - container.clientTop - container.clientHeight),
+      scrollX ? Infinity : r.left - edge.left,
+      scrollY ? Infinity : r.top - edge.top,
+      scrollX ? Infinity : edge.right - r.right,
+      scrollY ? Infinity : edge.bottom - r.bottom,
     ];
     // Centred across a control's frame too small to give it the minimum gap on both sides: the frame's padding insets it.
     const inControl = container.matches(controls) || Boolean(container.querySelector(controls));

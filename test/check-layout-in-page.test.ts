@@ -176,6 +176,23 @@ describe("findLayoutIssues: near-miss", () => {
     ]);
   });
 
+  it("measures a fractional container's inner edge without rounding away a real spacing step", () => {
+    render(`<div id="fractional-frame" style="position:fixed;left:10px;top:10px;width:130.3px;height:40px;border:1px solid #444;background:#eee">
+      <div id="fractional-control" style="position:absolute;right:8px;top:0;width:24px;height:40px;background:#888"></div>
+    </div>`);
+    const pair = () => of("near-miss", { clearance: true }).filter(({ element }) => element.includes("fractional-frame") && element.includes("fractional-control"));
+    expect(pair()).toEqual([]);
+    const frame = host.querySelector<HTMLElement>("#fractional-frame")!;
+    const control = host.querySelector<HTMLElement>("#fractional-control")!;
+    control.style.right = "7px";
+    expect(pair()).toHaveLength(1);
+    frame.style.transform = "scale(.75)";
+    control.style.right = "11px";
+    expect(pair()).toEqual([]);
+    control.style.right = "9px";
+    expect(pair()).toHaveLength(1);
+  });
+
   it("separates a modal plane from its background without hiding gaps within either plane", () => {
     render(`
       ${box("behind", 10, 20, 60, 30)}

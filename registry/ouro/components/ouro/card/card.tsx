@@ -193,6 +193,9 @@ const backdropTint = { none: "transparent", hovered: "color-mix(in oklab, var(--
 const linkRoot =
   "press cursor-pointer outline-ring -outline-offset-2 has-[[data-card-link]:focus-visible]:outline-2 has-[[data-card-link]:focus-visible]:outline-solid " +
   "motion-safe:has-[[data-card-link]:active]:scale-(--ouro-press-scale)";
+const riseFocusRing =
+  "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] after:content-[''] " +
+  "after:outline-ring after:-outline-offset-2 has-[[data-card-link]:focus-visible]:after:outline-2 has-[[data-card-link]:focus-visible]:after:outline-solid";
 
 // zoomMedia and revealDescription follow the card's hover with a mouse and keyboard focus anywhere in it.
 // Only pictures grow: a control over the media keeps its place above the card's link.
@@ -439,6 +442,7 @@ export function Card(props: CardProps): JSX.Element {
         variants[variant],
         rootSizes[variant][size],
         linked && linkRoot,
+        rise && riseFocusRing,
         (zoom || reveal) && "group/card",
         linked && raiseControlsClass,
         className,
