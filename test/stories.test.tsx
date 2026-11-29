@@ -26,6 +26,31 @@ it("checks a row already hovered when scrolling brings it under the pointer", as
   ]));
 }, storyScanTimeout);
 
+it("checks hover and focus reveals across separate state partitions", async () => {
+  const Story = () => (
+    <>
+      <style>{`
+        #partition-hover-time, #partition-focus-time { display:block; visibility:hidden; width:32px; white-space:nowrap; font:12px monospace }
+        #partition-row:hover #partition-hover-time, #partition-control:focus-visible + #partition-focus-time { visibility:visible }
+      `}</style>
+      <div id="partition-row" style={{ height: 40 }}>
+        <span id="partition-hover-time">10:45 am</span>
+      </div>
+      <button id="partition-control">Action</button>
+      <span id="partition-focus-time">10:45 am</span>
+    </>
+  );
+  const scans = [];
+  for (let index = 0; index < 3; index++) {
+    scans.push(await checkStory(Story, "centered", undefined, "states", { index, count: 3 }));
+    await cleanupStories();
+    await parkPointer();
+  }
+  const matching = (id: string) => scans.filter((scan) => scan.some((issue) => issue.rule === "clearance" && issue.element.includes(id)));
+  expect(matching("partition-hover-time")).toHaveLength(1);
+  expect(matching("partition-focus-time")).toHaveLength(1);
+}, storyScanTimeout);
+
 it("visits offscreen rows without repeatedly resetting an unchanged scroll, then restores it", async () => {
   let scroller: HTMLDivElement | null = null;
   const found = await checkStory(() => (

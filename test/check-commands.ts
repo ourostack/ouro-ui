@@ -1,6 +1,6 @@
 import type { BrowserCommand } from "vitest/node";
 import { movePointer, watchShadowRoots } from "../registry/ouro/check/pointer.ts";
-import { walkStates, type StateDriver } from "../registry/ouro/check/state-check.ts";
+import { walkStates, type StateDriver, type StatePartition } from "../registry/ouro/check/state-check.ts";
 
 export type StoryStateDriver = Omit<StateDriver, "hover" | "park"> & { settle: () => Promise<void>; cancelled: () => boolean };
 
@@ -29,7 +29,7 @@ const parkStoryPointer: BrowserCommand<[]> = async (ctx) => {
   await ctx.page.mouse.move(-1, -1);
 };
 
-const walkStoryStates: BrowserCommand<[]> = async (ctx) => {
+const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition) => {
   const frame = await ctx.frame();
   if (walks.has(frame)) throw new Error("Ouro check: a story state walk is already running");
   const controller = new AbortController();
@@ -68,7 +68,7 @@ const walkStoryStates: BrowserCommand<[]> = async (ctx) => {
           },
           park: () => ctx.page.mouse.move(-1, -1),
           restore: (keepScroll) => driver.evaluate((value, keep) => value.restore(keep), keepScroll),
-        }, controller.signal);
+        }, controller.signal, partition);
       } finally {
         await shadow.close();
       }
@@ -95,7 +95,7 @@ declare module "vitest/browser" {
     prepareStoryPointer: () => Promise<void>;
     moveStoryPointer: (point: { x: number; y: number }) => Promise<void>;
     parkStoryPointer: () => Promise<void>;
-    walkStoryStates: () => Promise<void>;
+    walkStoryStates: (partition?: StatePartition) => Promise<void>;
     cancelStoryStates: () => Promise<void>;
   }
 }

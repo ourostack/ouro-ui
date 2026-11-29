@@ -2091,6 +2091,49 @@ i</span>
     expect(seen).toEqual(["first:", "action:hover of first", "second:"]);
   });
 
+  it("partitions top-level states without dropping controls revealed by a row", async () => {
+    const targets = [
+      { ref: "row", element: "row", row: true, focus: false },
+      ...["one", "two", "three", "four"].map((ref) => ({ ref, element: ref, row: false, focus: true })),
+    ];
+    const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };
+    const scans: string[][] = [];
+    for (let index = 0; index < 3; index++) {
+      let revealed = false;
+      const seen: string[] = [];
+      await walkStates({
+        targets: async () => revealed ? [...targets, action] : targets,
+        prepare: async ({ ref }, state) => ({ point: { x: ref === "row" || ref === "action" ? 0 : 1, y: 0 }, focused: state === "focus" }),
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async ({ x }) => { revealed = x === 0; },
+        inspect: async ({ ref }, state, context) => {
+          seen.push(`${state}:${ref}:${context.join()}`);
+          return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: ref === "row" && state === "hover", attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        park: async () => { revealed = false; },
+        restore: async () => {},
+      }, undefined, { index, count: 3 });
+      scans.push(seen);
+    }
+    const topLevel = scans.flat().filter((entry) => entry.endsWith(":")).sort();
+    expect(topLevel).toEqual([
+      "focus:four:", "focus:one:", "focus:three:", "focus:two:",
+      "hover:four:", "hover:one:", "hover:row:", "hover:three:", "hover:two:",
+    ]);
+    const rowScan = scans.find((scan) => scan.includes("hover:row:"))!;
+    expect(rowScan).toEqual(expect.arrayContaining(["focus:action:hover of row", "hover:action:hover of row"]));
+  });
+
+  it("rejects an invalid state partition rather than silently skipping coverage", async () => {
+    const driver = {} as Parameters<typeof walkStates>[0];
+    await expect(walkStates(driver, undefined, { index: 3, count: 3 })).rejects.toThrow("invalid state partition");
+    await expect(walkStates(driver, undefined, { index: 0, count: 0 })).rejects.toThrow("invalid state partition");
+  });
+
   it("focuses an existing control again while its row reveals content on hover", async () => {
     const row = { ref: "row", element: "row", row: true, focus: false };
     const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };

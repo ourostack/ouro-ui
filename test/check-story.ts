@@ -11,7 +11,7 @@ import { findPanelIssues } from "@/registry/ouro/check/panel-check";
 import { findDeadZones } from "@/registry/ouro/check/reach-check";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSizeIssues, type PageIssue } from "@/registry/ouro/check/size-check";
-import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled } from "@/registry/ouro/check/state-check";
+import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, type StatePartition } from "@/registry/ouro/check/state-check";
 import { findTextIssues } from "@/registry/ouro/check/text-check";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
@@ -51,8 +51,8 @@ export async function stopStoryCheck(): Promise<void> {
 // page of an app (registry/ouro/check/run.ts, `checkPage`), so a component Ouro check would fail fails here first.
 // The story sits in a page's <main> with the frame Storybook gives it: 1rem of padding, unless its layout is
 // fullscreen. Every finding is returned; a story's known findings are waived by the caller, not here.
-export async function checkStory(Story: ComponentType, layout: string = "centered", signal?: AbortSignal, mode: "all" | "rest" | "states" = "all"): Promise<PageIssue[]> {
-  if (!signal) return trackStoryCheck((current) => checkStory(Story, layout, current, mode));
+export async function checkStory(Story: ComponentType, layout: string = "centered", signal?: AbortSignal, mode: "all" | "rest" | "states" = "all", partition?: StatePartition): Promise<PageIssue[]> {
+  if (!signal) return trackStoryCheck((current) => checkStory(Story, layout, current, mode, partition));
   const holdIntervals = (Story as ComposedStory).parameters?.ouroCheck?.holdIntervals === true;
   try {
     if (holdIntervals) vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
@@ -161,7 +161,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     if (page.__ouroCheckStoryDriver) throw new Error("Ouro check: a story state walk is already running");
     page.__ouroCheckStoryDriver = driver;
     try {
-      await commands.walkStoryStates();
+      await commands.walkStoryStates(partition);
       signal.throwIfAborted();
     } finally {
       delete page.__ouroCheckStoryDriver;

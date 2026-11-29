@@ -1,5 +1,5 @@
 export { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, walkStates };
-export type { StateChanges, StateDriver, StateKind, StateTarget };
+export type { StateChanges, StateDriver, StateKind, StatePartition, StateTarget };
 
 import type { FocusRingBaseline } from "./theme-check.ts";
 
@@ -12,6 +12,11 @@ interface StateTarget {
   focus: boolean;
   row: boolean;
   ancestors?: string[];
+}
+
+interface StatePartition {
+  index: number;
+  count: number;
 }
 
 type StateKind = "hover" | "focus";
@@ -52,8 +57,12 @@ interface StateDriver {
   restore: (keepScroll?: boolean) => Promise<void>;
 }
 
-async function walkStates(driver: StateDriver, signal?: AbortSignal): Promise<void> {
+async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?: StatePartition): Promise<void> {
   signal?.throwIfAborted();
+  if (partition && (!Number.isInteger(partition.index) || !Number.isInteger(partition.count) ||
+    partition.index < 0 || partition.count < 1 || partition.index >= partition.count)) {
+    throw new Error("Ouro check: invalid state partition");
+  }
   const initial = await driver.targets();
   signal?.throwIfAborted();
   const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>, origins?: Map<string, StateTarget>) => {
@@ -148,7 +157,8 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal): Promise<vo
       else await driver.park();
     }
   };
-  await visitAll(initial, null, [], new Set());
+  const targets = partition ? initial.filter((_, index) => index % partition.count === partition.index) : initial;
+  if (targets.length) await visitAll(targets, null, [], new Set());
 }
 
 interface SavedState {
