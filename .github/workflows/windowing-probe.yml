@@ -5,7 +5,7 @@ on:
       scope:
         description: Probe scope
         type: choice
-        options: [stories, fixture, sweep, nova, tests, coverage, site, node, node-host, validate]
+        options: [stories, fixture, profile, sweep, nova, tests, coverage, site, node, node-host, validate]
         default: stories
       file:
         description: Test file for the fixture probe
@@ -110,7 +110,7 @@ jobs:
           path: story-result.json
           if-no-files-found: warn
   fixture:
-    if: inputs.scope == 'fixture'
+    if: inputs.scope == 'fixture' || inputs.scope == 'profile'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     container:
@@ -132,6 +132,11 @@ jobs:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
+      - name: Restore temporary state timing
+        if: inputs.scope == 'profile'
+        run: |
+          git fetch --quiet --depth=2 origin db8d4ab70a9da09a17629a38d6cd596c6bd0face
+          git show db8d4ab70a9da09a17629a38d6cd596c6bd0face -- test/check-commands.ts test/check-story.ts | git apply --reverse
       - name: Check fixture
         env:
           FILE: ${{ inputs.file }}
