@@ -48,8 +48,8 @@ export default function AgentChangeDemo(): JSX.Element {
   useEffect(() => {
     if (showRequest === 0) return;
     showFrame.current = requestAnimationFrame(() => {
-      setting.current?.scrollIntoView({ block: "start", inline: "nearest", behavior: "instant" });
       keepRowsWhole();
+      setting.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
     });
     return () => cancelAnimationFrame(showFrame.current);
   }, [keepRowsWhole, showRequest]);
