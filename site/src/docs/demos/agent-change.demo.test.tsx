@@ -52,6 +52,24 @@ it("replays the AgentChange demo when its setting comes into view, without movin
   await expect.poll(() => document.activeElement?.getAttribute("placeholder")).toBe("Ask your agent");
 });
 
+it("keeps the setting description on one line when the phone pane has room", async () => {
+  size = { width: innerWidth, height: innerHeight };
+  await page.viewport(390, 844);
+  host = document.createElement("div");
+  host.style.width = "300px";
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root!.render(<AgentChangeDemo />));
+
+  const setting = page.getByRole("switch", { name: "Task alerts" });
+  await expect.element(setting).toBeChecked();
+  const descriptionId = setting.element().getAttribute("aria-describedby");
+  const description = document.getElementById(descriptionId!);
+  expect(description).not.toBeNull();
+  const lineHeight = Number.parseFloat(getComputedStyle(description!).lineHeight);
+  expect(description!.getBoundingClientRect().height).toBeLessThanOrEqual(lineHeight + 1);
+});
+
 it("returns focus to the conversation when a person changes the shown setting", async () => {
   size = { width: innerWidth, height: innerHeight };
   await page.viewport(1280, 800);
