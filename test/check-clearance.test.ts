@@ -65,6 +65,23 @@ describe("Ouro check clearance", () => {
     }
   });
 
+  it("does not measure decorative descendants while discovering a dense page's targets", () => {
+    const page = render(Array.from({ length: 40 }, (_, index) =>
+      `<div>Row ${index}<svg><path d="M0 0h1v1z"></path></svg></div>`).join(""));
+    const original = Element.prototype.getBoundingClientRect;
+    const measured: Element[] = [];
+    const read = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (page.contains(this)) measured.push(this);
+      return original.call(this);
+    });
+    try {
+      expect(markStateTargets().filter(({ element }) => element.includes("Row ")).length).toBeGreaterThanOrEqual(40);
+      expect(measured.some((element) => element.tagName.toLowerCase() === "path")).toBe(false);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
   it("does not scroll to an unreachable row, but still reaches a pointer-enabled child", () => {
     const page = render(`
       <style>#pointer-pseudo::before { content:""; position:absolute; inset:0; pointer-events:auto }</style>
@@ -2458,6 +2475,33 @@ i</span>
     }
     expect(judged.filter((entry) => entry === "focus:sticky:hover of first")).toHaveLength(1);
     expect(judged.filter((entry) => entry === "focus:sticky:hover of second")).toHaveLength(1);
+  });
+
+  it("reuses the discovered target snapshot while checking a revealed action", async () => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };
+    const seen: string[] = [];
+    let queries = 0;
+    let visible = false;
+    await walkStates({
+      targets: async () => { queries++; return visible ? [row, action] : [row]; },
+      prepare: async (target, state) => ({ point: { x: target.ref === "row" ? 0 : 1, y: 0 }, focused: state === "focus" }),
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => { visible = true; },
+      inspect: async (target, state) => {
+        seen.push(`${state}:${target.ref}`);
+        return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: target.ref === "row" && state === "hover", attributes: false, stylesheets: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => { visible = false; },
+      restore: async () => {},
+    });
+    expect(seen).toEqual(expect.arrayContaining(["hover:row", "hover:action", "focus:action"]));
+    expect(queries).toBeLessThanOrEqual(4);
   });
 
   it("rejects an invalid state partition rather than silently skipping coverage", async () => {

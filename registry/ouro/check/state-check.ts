@@ -170,6 +170,8 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
             visited ? [...route, `${state}:${keyOf(target)}`] : route,
             path,
             splitScroll ? undefined : partition?.index,
+            false,
+            current,
           );
         }
         if (visited && state === "hover" && descend) {
@@ -181,7 +183,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
             );
           });
           if (existingControls.length) {
-            await visitAll(existingControls, target, [...context, `hover of ${target.element}`], [...route, `hover:${keyOf(target)}`], path, partition?.index, true);
+            await visitAll(existingControls, target, [...context, `hover of ${target.element}`], [...route, `hover:${keyOf(target)}`], path, partition?.index, true, newlyVisible.length && !sameReveal ? undefined : current);
           }
         }
       }
@@ -190,17 +192,17 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       if (prepared) await driver.restore(keepScroll && !signal?.aborted);
     }
   };
-  const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, owner?: number, focusOnly = false) => {
+  const visitAll = async (targets: StateTarget[], parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, owner?: number, focusOnly = false, snapshot?: StateTarget[]) => {
     signal?.throwIfAborted();
-    const before = await driver.targets();
+    const before = snapshot ?? await driver.targets();
     const focusTargets = targets.filter((candidate) => candidate.focus);
     if (focusTargets.length) {
       await driver.beginFocus();
       try {
         signal?.throwIfAborted();
         let visible = new Map(before.map((candidate) => [candidate.ref, candidate]));
-        for (const target of focusTargets) {
-          if (await visit(target, "focus", parentHover, context, route, ancestors, visible, owner, undefined, before)) {
+        for (const [index, target] of focusTargets.entries()) {
+          if (await visit(target, "focus", parentHover, context, route, ancestors, visible, owner, undefined, before) && index < focusTargets.length - 1) {
             visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
           }
         }
@@ -210,13 +212,13 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     }
     signal?.throwIfAborted();
     if (focusOnly) return;
-    let visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
+    let visible = new Map((focusTargets.length ? await driver.targets() : before).map((candidate) => [candidate.ref, candidate]));
     const origins = new Map<string, StateTarget>();
     await driver.beginHover();
     try {
       signal?.throwIfAborted();
-      for (const target of targets) {
-        if (await visit(target, "hover", parentHover, context, route, ancestors, visible, owner, origins, before)) {
+      for (const [index, target] of targets.entries()) {
+        if (await visit(target, "hover", parentHover, context, route, ancestors, visible, owner, origins, before) && index < targets.length - 1) {
           visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
         }
       }
@@ -227,7 +229,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       else await driver.park();
     }
   };
-  if (initial.length) await visitAll(initial, null, [], [], new Set());
+  if (initial.length) await visitAll(initial, null, [], [], new Set(), undefined, false, initial);
 }
 
 interface SavedState {
@@ -755,20 +757,49 @@ function releaseStateFindings(refs: string[]): void {
 
 function markStateTargets(): StateTarget[] {
   const controls = 'a[href], area[href], button, input:not([type=hidden]), select, textarea, summary, audio[controls], video[controls], [tabindex], [contenteditable]:not([contenteditable=false]), [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=checkbox], [role=switch], [role=radio], [role=option], [role=slider], [role=spinbutton], [role=textbox], [role=searchbox], [role=combobox], [role=treeitem]';
+  const rows = 'article, li, tr, [role=row], [role=listitem], div, span, section, p, label, header, footer, main, nav, aside, figure';
   const counter = window as unknown as { __ouroCheckRef?: number; __ouroCheckTargets?: WeakMap<Element, string> };
   counter.__ouroCheckTargets ??= new WeakMap();
   const targets: StateTarget[] = [];
   const markers: Array<{ el: Element; ref: string }> = [];
+  const paths = new WeakMap<Element, { anchor: string; path: number[] }>();
+  const positions = new WeakMap<Element, Map<Element, number>>();
+  paths.set(document.body, { anchor: "", path: [] });
+  const routeFor = (element: Element) => {
+    const pending: Element[] = [];
+    let node: Element | null = element;
+    while (node && !paths.has(node)) {
+      if (node.id && !/^(_r_[a-z0-9]+_|:r[a-z0-9]+:)$/i.test(node.id)) {
+        paths.set(node, { anchor: node.id, path: [] });
+        break;
+      }
+      pending.push(node);
+      node = node.parentElement;
+    }
+    let route = node ? paths.get(node)! : { anchor: "", path: [] };
+    for (const child of pending.reverse()) {
+      const parent = child.parentElement;
+      if (!parent) continue;
+      let siblings = positions.get(parent);
+      if (!siblings) {
+        siblings = new Map([...parent.children].map((sibling, index) => [sibling, index]));
+        positions.set(parent, siblings);
+      }
+      route = { anchor: route.anchor, path: [...route.path, siblings.get(child)!] };
+      paths.set(child, route);
+    }
+    return route;
+  };
   // A row's reveal can come from an event listener rather than a CSS :hover selector, so its markup does not identify it.
-  for (const el of document.body.querySelectorAll("*")) {
+  for (const el of document.body.querySelectorAll(`${controls}, ${rows}`)) {
     if (!(el instanceof HTMLElement || el instanceof SVGElement) || el.closest('[hidden], [inert], [aria-hidden=true]') || !el.checkVisibility({ visibilityProperty: true })) continue;
-    const box = el.getBoundingClientRect();
     const control = el.matches(controls);
     const focus = control && !(el as HTMLButtonElement).disabled && !el.closest("fieldset[disabled]");
     const semanticRow = el.matches('article, li, tr, [role=row], [role=listitem]');
-    const row = box.width > 1 && box.height > 1 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-      ((control && !focus) || semanticRow || (el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") &&
-        /^(block|inline-block|flex|inline-flex|grid|inline-grid|flow-root|table-row|list-item)$/.test(getComputedStyle(el).display)));
+    const rowCandidate = (control && !focus) || semanticRow || (el.matches("div, span, section, p, label, header, footer, main, nav, aside, figure") &&
+      /^(block|inline-block|flex|inline-flex|grid|inline-grid|flow-root|table-row|list-item)$/.test(getComputedStyle(el).display));
+    const box = rowCandidate ? el.getBoundingClientRect() : undefined;
+    const row = Boolean(box && box.width > 1 && box.height > 1 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
     if (!focus && !row) continue;
     let ref = counter.__ouroCheckTargets.get(el);
     if (!ref) {
@@ -781,16 +812,8 @@ function markStateTargets(): StateTarget[] {
     const element = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${el.classList.length ? `.${[...el.classList].slice(0, 3).join(".")}` : ""}${words ? ` "${words.slice(0, 60)}${words.length > 60 ? "…" : ""}"` : ""}`;
     const id = el.id && !/^(_r_[a-z0-9]+_|:r[a-z0-9]+:)$/i.test(el.id) ? el.id : "";
     const identity = JSON.stringify([el.tagName.toLowerCase(), el.getAttribute("role"), el.getAttribute("type"), id || words]);
-    const path: number[] = [];
-    let anchor = "";
-    for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) {
-      if (node.id && !/^(_r_[a-z0-9]+_|:r[a-z0-9]+:)$/i.test(node.id)) {
-        anchor = node.id;
-        break;
-      }
-      if (node.parentElement) path.push([...node.parentElement.children].indexOf(node));
-    }
-    const route = JSON.stringify([anchor, path.reverse(), el.tagName.toLowerCase(), el.getAttribute("role"), el.getAttribute("type")]);
+    const { anchor, path } = routeFor(el);
+    const route = JSON.stringify([anchor, path, el.tagName.toLowerCase(), el.getAttribute("role"), el.getAttribute("type")]);
     const ancestors: string[] = [];
     for (let parent = el.parentElement; parent; parent = parent.parentElement) {
       const ancestor = counter.__ouroCheckTargets.get(parent);
