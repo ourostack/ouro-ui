@@ -180,14 +180,15 @@ function initialFiles(manifest: Record<string, BuildEntry>, kind: "voyage" | "do
  * e2e run, for the first-callback height in Crossfade and for mounting the pane it is not showing after the first paint,
  * which together keep the open inside its 100 ms budget on a slow CPU.
  */
-const MEASURED = { voyage: 303_774, docs: 202_898 } as const;
+// The hidden-spinner controller's measured docs closure (#4460), without new ceiling headroom.
+const MEASURED = { voyage: 303_774, docs: 203_780 } as const;
 /**
  * How far a page may grow past what CI measured before its ceiling is raised, and how much one pull request may add to
  * it: on a pull request the check judges that pull request's growth over its base, so a ceiling main has nearly reached
  * fails only the change that crosses it by more than this (scripts/size-gate.mjs). The ceiling itself is enforced on main.
  */
 const MARGIN = 512;
-const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs + MARGIN } as const;
+const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as const;
 
 /**
  * The CSS each page loads before it paints, gzip bytes: every stylesheet together (site-design.md, Budgets). The voyage's

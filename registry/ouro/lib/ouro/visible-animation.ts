@@ -23,7 +23,7 @@ function visibleAnimation(element: SVGSVGElement): () => void {
     const update = () => {
       const readings = [...elements].map((icon) => {
         const box = icon.getBoundingClientRect();
-        return [icon, !icon.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || box.width === 0 || box.height === 0 || icon.closest("[hidden], [inert]") !== null] as const;
+        return [icon, !icon.checkVisibility({ visibilityProperty: true, opacityProperty: true }) || !box.width || !box.height] as const;
       });
       for (const [icon, paused] of readings) icon.toggleAttribute("data-ouro-animation-paused", paused);
     };

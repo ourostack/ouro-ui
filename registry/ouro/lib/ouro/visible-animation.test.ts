@@ -16,6 +16,7 @@ function render(html: string): SVGSVGElement[] {
   document.body.append(host);
   const icons = [...host.querySelectorAll("svg")];
   for (const icon of icons) {
+    icon.setAttribute("data-ouro-spinner", "");
     icon.style.cssText = "width:20px;height:20px;animation:ouro-spin .8s linear infinite";
     cleanups.push(visibleAnimation(icon));
   }
