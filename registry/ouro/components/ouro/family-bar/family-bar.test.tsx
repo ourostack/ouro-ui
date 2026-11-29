@@ -267,9 +267,15 @@ describe("FamilyBar", () => {
     }
   });
 
-  it.each(["ltr", "rtl"] as const)("keeps a focused link out of the fading edges in %s", async (dir) => {
+  it.each([
+    ["ltr", "0.25rem"],
+    ["rtl", "0.25rem"],
+    ["ltr", "0.2rem"],
+    ["rtl", "0.2rem"],
+  ] as const)("keeps a focused link out of the fading edges in %s at %s spacing", async (dir, spacing) => {
     await page.viewport(320, 640);
     const { host, row } = await render(<FamilyBar links={sites} />, dir === "rtl" ? dir : undefined);
+    host.style.setProperty("--spacing", spacing);
     const before = document.createElement("button");
     host.before(before);
     mounted.push(before);
