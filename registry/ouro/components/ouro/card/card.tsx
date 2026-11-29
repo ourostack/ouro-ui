@@ -195,7 +195,7 @@ const linkRoot =
 const linkFocusRing =
   "outline-ring -outline-offset-2 has-[[data-card-link]:focus-visible]:outline-2 has-[[data-card-link]:focus-visible]:outline-solid";
 const riseFocusRing =
-  "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] after:content-[''] " +
+  "after:pointer-events-none after:absolute after:inset-0 after:z-20 after:rounded-[inherit] after:[corner-shape:inherit] " +
   "after:outline-ring after:-outline-offset-2 has-[[data-card-link]:focus-visible]:after:outline-2 has-[[data-card-link]:focus-visible]:after:outline-solid";
 
 // zoomMedia and revealDescription follow the card's hover with a mouse and keyboard focus anywhere in it.
@@ -443,8 +443,7 @@ export function Card(props: CardProps): JSX.Element {
         variants[variant],
         rootSizes[variant][size],
         linked && linkRoot,
-        linked && !rise && linkFocusRing,
-        rise && riseFocusRing,
+        linked && (rise ? riseFocusRing : linkFocusRing),
         (zoom || reveal) && "group/card",
         linked && raiseControlsClass,
         className,
