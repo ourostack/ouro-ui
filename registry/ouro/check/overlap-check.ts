@@ -492,8 +492,12 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   };
   const timeGridOverlay = (slot: Element, line: Element) => {
     const grid = slot.closest('[data-ouro="time-grid"]');
-    return slot.hasAttribute("data-ouro-time-grid-slot") && line.matches('[data-slot="time-grid-line"], [data-ouro-time-grid-now]') &&
-      grid !== null && grid === line.closest('[data-ouro="time-grid"]');
+    const marker = line.closest('[data-slot="time-grid-line"], [data-ouro-time-grid-now]');
+    if (!grid || !marker || grid !== marker.closest('[data-ouro="time-grid"]')) return false;
+    if (slot.hasAttribute("data-ouro-time-grid-slot")) return line === marker;
+    const day = slot.closest("[data-ouro-time-grid-day]");
+    return slot.hasAttribute("data-ouro-time-grid-bar") && Boolean(slot.closest("[data-ouro-event-key][data-background]")) &&
+      Boolean(slot.closest("[data-ouro-time-grid-background]")) && day !== null && day === marker.closest("[data-ouro-time-grid-day]");
   };
   const adjoiningNowLines = (a: Element, b: Element) => {
     const first = a.closest("[data-ouro-time-grid-now]");

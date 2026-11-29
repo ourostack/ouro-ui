@@ -679,6 +679,35 @@ i</span>
     ]));
   });
 
+  it("keeps a background event's bar over the grid and now lines, without hiding other collisions", () => {
+    const root = render(`
+      <div data-ouro="time-grid" style="position:relative;width:180px;height:80px">
+        <div data-ouro-time-grid-day style="position:relative;width:180px;height:80px">
+          <div data-slot="time-grid-lines" aria-hidden="true">
+            <span id="background-grid-line" data-slot="time-grid-line" style="position:absolute;top:15px;width:160px;height:1px;background:gray"></span>
+          </div>
+          <div id="background-now-line" data-ouro-time-grid-now="today" aria-hidden="true" style="position:absolute;top:30px;width:160px;height:2px;background:red">
+            <span id="background-now-dot" style="position:absolute;left:8px;top:-3px;width:8px;height:8px;background:red"></span>
+          </div>
+          <ul data-ouro-time-grid-background style="margin:0;padding:0">
+            <li><button data-ouro-event-key="one" data-background style="position:absolute;left:8px;top:8px;width:12px;height:50px">
+              <span id="background-bar" data-ouro-time-grid-bar aria-hidden="true" style="position:absolute;inset:0;background:blue"></span>
+            </button></li>
+          </ul>
+          <span id="background-intruder" style="position:absolute;left:10px;top:45px;width:8px;height:8px;background:black"></span>
+        </div>
+      </div>`);
+    const issues = clearance();
+    expect(issues.filter(({ element }) => /background-bar/.test(element) && /background-(?:grid-line|now-line|now-dot)/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/background-bar.*background-intruder|background-intruder.*background-bar/) }),
+    ]));
+    root.querySelector("[data-background]")!.removeAttribute("data-background");
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/background-grid-line.*background-bar/) }),
+    ]));
+  });
+
   it("recognizes stepped calendar event surfaces without hiding text or unrelated paint over them", () => {
     render(`
       <div data-ouro="time-grid" style="position:relative;width:220px;height:80px">
