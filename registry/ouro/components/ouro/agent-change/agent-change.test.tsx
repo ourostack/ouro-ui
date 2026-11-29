@@ -251,17 +251,20 @@ describe("AgentChange", () => {
 
   it("shows the summary when no matching target is present", async () => {
     const view = await render(<AgentChange change={receipt} onDismiss={() => {}}><span>Settings</span></AgentChange>);
-    await expect.poll(() => view.host.textContent).toContain(receipt.summary);
+    await expect.poll(() => view.host.textContent).not.toContain("Showing:");
+    expect(view.host.textContent).toContain(receipt.summary);
     expect(vi.mocked(Element.prototype.scrollIntoView)).not.toHaveBeenCalled();
   });
 
   it("shows each replacement summary when no targets are present", async () => {
     const pane = (change: AgentChangeReceipt) => <AgentChange change={change} onDismiss={() => {}}>Settings</AgentChange>;
     const view = await render(pane(receipt));
-    await expect.poll(() => view.host.textContent).toContain(receipt.summary);
+    await expect.poll(() => view.host.textContent).not.toContain("Showing:");
+    expect(view.host.textContent).toContain(receipt.summary);
     const replacement = { ...receipt, id: "another", summary: "Changed another setting" };
     await view.rerender(pane(replacement));
-    await expect.poll(() => view.host.textContent).toContain(replacement.summary);
+    await expect.poll(() => view.host.textContent).not.toContain("Showing:");
+    expect(view.host.textContent).toContain(replacement.summary);
   });
 
   it("cancels the empty replay's frame when its receipt is dismissed", async () => {
@@ -291,7 +294,8 @@ describe("AgentChange", () => {
       </AgentChange>
     );
     const view = await render(pane(false));
-    await expect.poll(() => view.host.textContent).toContain(receipt.summary);
+    await expect.poll(() => view.host.textContent).not.toContain("Showing:");
+    expect(view.host.textContent).toContain(receipt.summary);
     await view.rerender(pane(true));
     expect(view.host.textContent).toContain(`Showing: ${receipt.summary}`);
     await act(() => observers[0]!.reveal());
