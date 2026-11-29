@@ -705,7 +705,7 @@ const STRETCH = 0.25;
  * @claim "until the browser says it ended" registry/ouro/components/ouro/message/message-list.springs.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.test.tsx::MessageList springs > keeps a scroll the reader's until the browser says it ended, however long a frame takes)
  */
 const ARMED = 250;
-/** How long a scroll the list takes for the reader's may go without a scroll or a `scrollend` before it is over: WebKit sends none after a scroll made in code. */
+/** Quiet time, in ms, after which the list ends a scroll it took for the reader's, in case the browser sent no `scrollend`. */
 const SCROLL_QUIET = 1000;
 /** How long, in ms, after a wheel turn the list leaves the reader's place unwritten, and past the frame it turned in: a scroll position set meanwhile stops the wheel's own scroll. */
 const WHEEL_REST = 80;
