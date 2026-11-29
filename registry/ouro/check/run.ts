@@ -1050,23 +1050,23 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       targets: () => page.evaluate(markStateTargets),
       available: (ref) => page.evaluate(stateTargetAvailable, ref),
       prepare: (control, state, visibleOnly) => timed("prepare", async () => {
-        await page.evaluate(rememberState);
+        await timed("remember", () => page.evaluate(rememberState));
         const request = visibleOnly ? { ref: control.ref, visibleOnly: true as const } : control.ref;
         if (state !== "focus") {
-          let point = await page.evaluate(statePoint, request);
+          let point = await timed("point", () => page.evaluate(statePoint, request));
           const relative = await page.evaluate(stateScrolled, { includeBaseline: true });
           const scrolled = relative && await page.evaluate(stateScrolled, false);
           if (scrolled) {
             await frame();
-            point = await page.evaluate(statePoint, { ref: control.ref, visibleOnly: true as const });
+            point = await timed("point", () => page.evaluate(statePoint, { ref: control.ref, visibleOnly: true as const }));
           }
-          const changes = scrolled || (relative && !point) ? await page.evaluate(stateChanges, { relative: true, fast: await shadow.safe() }) : undefined;
+          const changes = scrolled || (relative && !point) ? await timed("scroll-changes", async () => page.evaluate(stateChanges, { relative: true, fast: await shadow.safe() })) : undefined;
           if (changes?.revealed && !changes.targetsUnchanged) changes.targets = await page.evaluate(markStateTargets);
-          if (scrolled && point) await page.evaluate(stateChanges, { capture: true, fast: true });
+          if (scrolled && point) await timed("scroll-capture", () => page.evaluate(stateChanges, { capture: true, fast: true }));
           return { point, focused: false, relative, scrolled, changes };
         }
-        await page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true });
-        const focused = await page.evaluate(focusState, request);
+        await timed("focus-capture", () => page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true }));
+        const focused = await timed("focus-prepare", () => page.evaluate(focusState, request));
         const relative = await page.evaluate(stateScrolled, { includeBaseline: true });
         const scrolled = relative && await page.evaluate(stateScrolled, false);
         return { point: null, focused, relative, scrolled, changes: scrolled && !focused ? await page.evaluate(stateChanges, { relative: true }) : undefined };
