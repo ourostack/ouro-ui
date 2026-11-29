@@ -1,0 +1,1 @@
+- Fixed: a presence dot's notch on a large Avatar no longer shows paint between the box and its squircle corner when the browser lacks corner-shape.

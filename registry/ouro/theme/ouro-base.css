@@ -416,6 +416,11 @@
     clip-path: var(--ouro-notch-clip);
   }
 }
+@supports not (corner-shape: squircle) {
+  [data-ouro-bite] {
+    mask-image: radial-gradient(circle at var(--ouro-bite-x) calc(100% - var(--ouro-bite-c)), transparent var(--ouro-bite-r), #000 0);
+  }
+}
 
 /*
  * Press feedback for controls: the scale arrives and releases in 160ms on the ease-out
