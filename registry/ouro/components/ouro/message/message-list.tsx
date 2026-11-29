@@ -412,8 +412,11 @@ function withBareChildren(content: Element, messages: readonly Element[]): Eleme
 function sentAt(child: ReactNode): Date | null {
   const sent = (child as { props?: { dateTime?: unknown } }).props?.dateTime;
   const date = new Date(typeof sent === "string" ? sent : NaN);
-  return Number.isNaN(date.getTime()) ? null : date;
+  return isNaN(+date) ? null : date;
 }
+
+/** The local midnight that starts a date's day, in milliseconds. */
+const midnight = (date: Date) => new Date(date).setHours(0, 0, 0, 0);
 
 /**
  * The day-and-time divider drawn before the child at `index`, or null: before the first child with a time, one that comes
@@ -423,13 +426,13 @@ function sentAt(child: ReactNode): Date | null {
  */
 function dividerBefore(all: readonly ReactNode[], index: number, gap: number): JSX.Element | null {
   const date = sentAt(all[index]);
-  if (date === null) return null;
+  if (!date) return null;
   let previous: Date | null = null;
-  for (let at = index - 1; at >= 0 && previous === null; at--) previous = sentAt(all[at]);
-  if (previous !== null && +date - +previous < gap * 60_000 && date.toDateString() === previous.toDateString()) return null;
+  for (let at = index - 1; at >= 0 && !previous; at--) previous = sentAt(all[at]);
+  if (previous && +date - +previous < gap * 60_000 && midnight(date) === midnight(previous)) return null;
   const now = new Date();
   // Midnight to midnight, rounded, so a day an hour short or long (a clock change) still counts as one.
-  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86_400_000);
+  const days = Math.round((midnight(now) - midnight(date)) / 86_400_000);
   const thisYear = date.getFullYear() === now.getFullYear();
   const withinWeek = days >= 2 && days < 7;
   const format: Intl.DateTimeFormatOptions = withinWeek
