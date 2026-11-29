@@ -78,6 +78,18 @@ describe("ItemGroup", () => {
     expect(getComputedStyle(group.querySelector('[data-ouro="item"]')!).paddingInlineStart).toBe("0px");
   });
 
+  it.each(["divided", "plain"] as const)("removes each row's own frame in a %s group", async (variant) => {
+    const { group } = await render(
+      <ItemGroup label="Recipes" variant={variant}>
+        <Item title="Soup" variant="outline" />
+      </ItemGroup>,
+    );
+    const row = group.querySelector<HTMLElement>('[data-ouro="item"]')!;
+    expect(getComputedStyle(row).borderTopWidth).toBe("0px");
+    expect(getComputedStyle(row).borderTopLeftRadius).toBe("0px");
+    expect(getComputedStyle(row).paddingInlineStart).toBe("0px");
+  });
+
   it.each(["divided", "plain", "outline"] as const)("keeps a linked row's text clear of its focus ring in a %s group", async (variant) => {
     const { group } = await render(
       <ItemGroup label="Recipes" variant={variant}>

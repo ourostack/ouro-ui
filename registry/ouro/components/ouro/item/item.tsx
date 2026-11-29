@@ -442,8 +442,12 @@ export function Item(props: ItemProps): JSX.Element {
   const lifted = media && mediaAbove && mediaSize !== "icon" ? above[mediaAbove] : undefined;
   const stackLayouts: { root: string; actions: string }[] = [];
   if (stackBelow && hasTrailing) {
-    if (lifted && mediaAbove !== "always") stackLayouts.push(stacked.media[stackBelow]);
-    stackLayouts.push(stacked[lifted ? "none" : hasMedia][lifted && mediaAbove === "sm" ? "sm" : stackBelow]);
+    if (!lifted) stackLayouts.push(stacked[hasMedia][stackBelow]);
+    else if (mediaAbove === "always") stackLayouts.push(stacked.none[stackBelow]);
+    else {
+      stackLayouts.push(stacked.media[stackBelow]);
+      stackLayouts.push(stacked.none[mediaAbove === "sm" || stackBelow === "sm" ? "sm" : "md"]);
+    }
   }
   const actionElement = actions && (
     <div
