@@ -1086,7 +1086,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         await page.evaluate(stateChanges, { capture: true, fast: true });
       },
       endHover: restore,
-      point: (ref, visibleOnly) => visibleOnly ? page.evaluate(statePoint, { ref, visibleOnly: true }) : page.evaluate(statePoint, ref),
+      point: (ref, visibleOnly) => visibleOnly ? page.evaluate(statePoint, { ref, visibleOnly: true as const }) : page.evaluate(statePoint, ref),
       hover: ({ x, y }) => movePointer(page, x, y),
       settle: frame,
       park: () => page.mouse.move(-1, -1),
