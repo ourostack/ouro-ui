@@ -3136,6 +3136,51 @@ i</span>
     }
   });
 
+  it("shares controls revealed by a nested hover within the root's partition group", async () => {
+    const roots = Array.from({ length: 12 }, (_, index) => ({
+      ref: `nested-root-${index}`, element: `nested-root-${index}`, row: true, focus: false,
+    }));
+    const root = roots[0]!;
+    const row = { ref: "nested-row", element: "nested-row", row: true, focus: false, ancestors: [root.ref] };
+    const actions = Array.from({ length: 12 }, (_, index) => ({
+      ref: `nested-action-${index}`, element: `nested-action-${index}`, row: false, focus: true, ancestors: [root.ref, row.ref],
+    }));
+    const scans: string[][] = [];
+    for (let index = 0; index < 9; index++) {
+      let level = 0;
+      const saved: number[] = [];
+      const judged: string[] = [];
+      const point = (ref: string) => ({ x: ref === root.ref ? 1 : ref === row.ref ? 2 : 3, y: 0 });
+      await walkStates({
+        targets: async () => level === 2 ? [...roots, row, ...actions] : level === 1 ? [...roots, row] : roots,
+        prepare: async (target, state) => {
+          saved.push(level);
+          return { point: point(target.ref), focused: state === "focus" };
+        },
+        point: async (ref) => point(ref),
+        hover: async ({ x }) => { if (x === 1 || x === 2) level = x; },
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (judge && target.ref.startsWith("nested-action-")) judged.push(`${state}:${target.ref}`);
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: state === "hover" && (target.ref === root.ref || target.ref === row.ref), attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => { level = 0; },
+        restore: async () => { level = saved.pop()!; },
+      }, undefined, { index, count: 9 });
+      scans.push(judged);
+    }
+    for (const state of ["focus", "hover"]) {
+      expect(scans.flat().filter((entry) => entry.startsWith(`${state}:`)).sort())
+        .toEqual(actions.map(({ ref }) => `${state}:${ref}`).sort());
+      expect(scans.filter((scan) => scan.some((entry) => entry.startsWith(`${state}:`))).length).toBeGreaterThan(1);
+    }
+  });
+
   it("shares scrolling reveals within a dense root's partition group", async () => {
     const roots = Array.from({ length: 12 }, (_, index) => ({
       ref: `scroll-root-${index}`, element: `scroll-root-${index}`, row: false, focus: true,
