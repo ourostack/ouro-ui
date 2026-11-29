@@ -212,6 +212,48 @@ describe("AgentChange", () => {
     await expect.element(page.getByRole("switch", { name: "Agent chat" })).toHaveFocus();
   });
 
+  it("hands focus to a changed Select after its receipt is dismissed", async () => {
+    function Settings() {
+      const [change, setChange] = useState<AgentChangeReceipt | null>({ ...receipt, targets: ["notifications"] });
+      return (
+        <AgentChange change={change} onDismiss={() => setChange(null)}>
+          <Switch label="Suggestions" defaultChecked />
+          <AgentChangeTarget name="notifications" before="quiet" after="loud">
+            {(value) => <Select label="Notifications" value={value} onValueChange={() => {}} options={[{ value: "quiet", label: "Quiet" }, { value: "loud", label: "Loud" }]} />}
+          </AgentChangeTarget>
+        </AgentChange>
+      );
+    }
+
+    await render(<Settings />);
+    await act(() => observers[0]!.reveal());
+    const control = page.getByRole("combobox", { name: "Notifications" });
+    await expect.element(control).toHaveTextContent("Loud");
+    await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+    await expect.element(control).toHaveFocus();
+  });
+
+  it("hands focus to a changed Slider after its receipt is dismissed", async () => {
+    function Settings() {
+      const [change, setChange] = useState<AgentChangeReceipt | null>({ ...receipt, targets: ["volume"] });
+      return (
+        <AgentChange change={change} onDismiss={() => setChange(null)}>
+          <Switch label="Suggestions" defaultChecked />
+          <AgentChangeTarget name="volume" before={20} after={80}>
+            {(value) => <Slider label="Volume" value={value} onValueChange={() => {}} />}
+          </AgentChangeTarget>
+        </AgentChange>
+      );
+    }
+
+    await render(<Settings />);
+    await act(() => observers[0]!.reveal());
+    const control = page.getByRole("slider", { name: "Volume" });
+    await expect.element(control).toHaveAttribute("aria-valuenow", "80");
+    await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
+    await expect.element(control).toHaveFocus();
+  });
+
   it("does not move focus from elsewhere when Dismiss is invoked programmatically", async () => {
     function Settings() {
       const [change, setChange] = useState<AgentChangeReceipt | null>(receipt);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type HTMLAttributes, type JSX, type ReactNode, type Ref, type RefObject } from "react";
 import { AgentChangeScope, type AgentChangeReceipt } from "@/registry/ouro/components/ouro/agent-change/agent-change-parts";
 import { completeScrollTarget, releaseScroll, restoreScrollPadding, scrollNext, type ScrollQueue } from "@/registry/ouro/components/ouro/agent-change/agent-change-styles";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
@@ -8,7 +8,7 @@ import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
-import { reachable, tabbable, useFocusHandoff } from "@/registry/ouro/lib/ouro/focus-handoff";
+import { handOffFocus, reachable, tabbable } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
@@ -60,21 +60,51 @@ interface ReceiptLineProps {
   message: AgentChangeOwnProps["message"];
   onClose: AgentChangeOwnProps["onClose"];
   receiptRef: RefObject<HTMLDivElement | null>;
+  queue: RefObject<ScrollQueue | null>;
 }
 
 function isVisibleControl(control: HTMLElement): boolean {
   if (!reachable(control)) return false;
-  const bounds = control.getBoundingClientRect();
+  // A visually hidden input can be operated through its visible parent, such as a slider thumb.
+  const anchor = control.matches("input") && getComputedStyle(control).clipPath === "inset(50%)"
+    ? control.parentElement ?? control
+    : control;
+  const bounds = anchor.getBoundingClientRect();
   const hit = control.ownerDocument.elementFromPoint((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2);
-  return control.contains(hit);
+  return anchor.contains(hit);
 }
 
 function visibleControl(target: HTMLElement): HTMLElement | null {
   return [...target.querySelectorAll<HTMLElement>(tabbable)].find(isVisibleControl) ?? null;
 }
 
-function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, undoLabel, showingLabel, message, onClose, receiptRef }: ReceiptLineProps): JSX.Element {
-  const handoff = useFocusHandoff<HTMLDivElement>();
+function ReceiptLine({ change, token, showing, onDismiss, onUndo, dismissLabel, undoLabel, showingLabel, message, onClose, receiptRef, queue }: ReceiptLineProps): JSX.Element {
+  const handoff = useCallback((element: HTMLDivElement | null) => {
+    if (element === null) return;
+    return () => {
+      const state = queue.current;
+      if (state?.token === token && element.contains(element.ownerDocument.activeElement)) {
+        const targets = new Set([
+          ...(state.current === null ? [] : [state.current]),
+          ...[...state.completed].reverse(),
+          ...state.pending.keys(),
+        ]);
+        for (const target of targets) {
+          const control = visibleControl(target);
+          if (control !== null) {
+            queueMicrotask(() => {
+              if (control.isConnected && control.ownerDocument.activeElement === control.ownerDocument.body
+                && isVisibleControl(control)) {
+                control.focus({ preventScroll: true });
+              }
+            });
+            break;
+          }
+        }
+      }
+      handOffFocus(element);
+    };
+  }, [queue, token]);
   const ref = useMergedRef(receiptRef, handoff);
   const announced = useRef<symbol | null>(null);
   const text = showing ? showingLabel : change.summary;
@@ -176,7 +206,6 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     onDismiss();
   }, [onDismiss]);
   const queue = useRef<ScrollQueue | null>(null);
-  const preferredFocus = useRef<{ token: symbol; control: HTMLElement } | null>(null);
   const paddingLease = useRef<symbol | null>(null);
   const registerTarget = useCallback((target: HTMLElement, current: symbol, reduce: boolean, start: (hidden: boolean) => void) => {
     if (queue.current?.token !== current) {
@@ -233,47 +262,6 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     return () => cancelAnimationFrame(frame);
   }, [hasReplay, token]);
 
-  useLayoutEffect(() => {
-    const preferred = preferredFocus.current;
-    if (preferred === null) return;
-    if (change !== null) {
-      if (preferred.token !== token) preferredFocus.current = null;
-      return;
-    }
-    preferredFocus.current = null;
-    const { control } = preferred;
-    if (control.isConnected && control.ownerDocument.activeElement === control.ownerDocument.body
-      && isVisibleControl(control)) {
-      control.focus({ preventScroll: true });
-    }
-  }, [change, token]);
-
-  const prepareFocusHandoff = () => {
-    preferredFocus.current = null;
-    const state = queue.current;
-    if (!receiptRef.current?.contains(document.activeElement) || state?.token !== token) return;
-    const targets = new Set([
-      ...(state.current === null ? [] : [state.current]),
-      ...[...state.completed].reverse(),
-      ...state.pending.keys(),
-    ]);
-    for (const target of targets) {
-      const control = visibleControl(target);
-      if (control !== null) {
-        preferredFocus.current = { token, control };
-        break;
-      }
-    }
-  };
-  const dismiss = () => {
-    prepareFocusHandoff();
-    onDismiss();
-  };
-  const undo = onUndo === undefined ? undefined : () => {
-    prepareFocusHandoff();
-    onUndo();
-  };
-
   if (change !== null && onDismiss === undefined) {
     devThrow(
       "AgentChange",
@@ -288,7 +276,7 @@ export function AgentChange(props: AgentChangeProps): JSX.Element {
     <AgentChangeScope change={change} token={token} reduced={reduced} receiptRef={receiptRef} registerTarget={registerTarget} completeTarget={completeTarget} invalidate={invalidate}>
       <div {...rest} ref={ref} data-ouro="agent-change" className={cn("grid min-w-0 gap-3", className)}>
         {change !== null && (
-          <ReceiptLine change={change} token={token} showing={hasReplay && finishedToken !== token} onDismiss={dismiss} onUndo={undo} dismissLabel={dismissLabel} undoLabel={undoLabel} showingLabel={showingLabel ?? change.summary} message={message} onClose={onClose} receiptRef={receiptRef} />
+          <ReceiptLine change={change} token={token} showing={hasReplay && finishedToken !== token} onDismiss={onDismiss} onUndo={onUndo} dismissLabel={dismissLabel} undoLabel={undoLabel} showingLabel={showingLabel ?? change.summary} message={message} onClose={onClose} receiptRef={receiptRef} queue={queue} />
         )}
         {children}
       </div>
