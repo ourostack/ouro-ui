@@ -27,7 +27,7 @@ async function sideBySide(name, left, right, labels, dark = false) {
 
 await sideBySide("compare-phone-apple", `${output}/docs-phone-light-pane.png`, ".tmp/agent-change-proof/reference-apple-settings.png", ["Ouro UI settings pane", "Apple Settings reference"]);
 const raycastSettings = await sharp(".tmp/agent-change-proof/reference-raycast-settings.png")
-  .extract({ left: 750, top: 250, width: 1080, height: 1120 })
+  .extract({ left: 750, top: 250, width: 1080, height: 850 })
   .png()
   .toBuffer();
 await sideBySide("compare-desktop-raycast", `${output}/docs-desktop-dark-pane.png`, raycastSettings, ["Ouro UI settings pane", "Raycast controls (cropped)"], true);
