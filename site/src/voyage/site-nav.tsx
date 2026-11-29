@@ -401,7 +401,7 @@ function Crossfade({ shown, panes }: { shown: string; panes: ReadonlyArray<{ id:
 function PhoneSection({ page, current, children }: { page: NavPage; current: string; children: ReactNode }): JSX.Element {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="grid gap-1" data-site-menu-group="">
+    <section aria-labelledby={id} className="grid gap-1 [contain:layout_style]" data-site-menu-group="">
       <h2 id={id} className="m-0">
         <NavLink page={page} current={current} size="lg" hint={false} />
       </h2>
