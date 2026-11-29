@@ -83,7 +83,7 @@ export function Journey() {
                 <div className="grid min-h-20 content-center px-2" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Quick replies" description="Suggest replies in conversations." defaultChecked /></div>
                 <div className="grid min-h-20 content-center px-2" style={{ scrollSnapAlign: "start" }}><Switch className={settingLayout} label="Sounds" description="Play a sound for alerts." defaultChecked /></div>
                 <AgentChange change={change} onDismiss={() => setChange(null)} style={{ scrollSnapAlign: "start" }}>
-                  <AgentChangeTarget name="task-alerts" before={false} after={enabled} className="px-2 py-4">
+                  <AgentChangeTarget name="task-alerts" before={false} after={enabled} className="scroll-mb-8 px-2 py-4">
                     {(value) => <Switch className={settingLayout} label="Task alerts" description="Notify me when a task finishes." checked={value} onCheckedChange={setEnabled} />}
                   </AgentChangeTarget>
                 </AgentChange>
