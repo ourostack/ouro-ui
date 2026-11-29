@@ -1543,3 +1543,5 @@ function spoken(piece: Piece, time: string | null, roomy: boolean, background: s
   const { description } = piece.event;
   return [piece.event.title, time, roomy ? description : null, ...piece.when, background, status, roomy ? null : description].filter(Boolean).join(", ");
 }
+
+// probe: measures the design page subset
