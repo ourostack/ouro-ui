@@ -17,7 +17,7 @@ import { expectMotion, parseDuration } from "@/registry/ouro/lib/ouro/testing/mo
 
 const SECOND = 1_000;
 it("Porthole pauses its loading animation while hidden and resumes when shown", async () => {
-  const { porthole } = await render(<div style={{ opacity: 0 }}>{base(fixed([item("work", "working")]))}</div>);
+  const { porthole } = await render(<div hidden>{base(fixed([item("work", "working")]))}</div>);
   await expectHiddenSpinner(porthole.querySelector("[data-ouro-spinner]")!, porthole.parentElement!);
 });
 const MINUTE = 60 * SECOND;

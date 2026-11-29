@@ -18,7 +18,6 @@ import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { portholeView, type PortholeItem, type PortholeLabels, type PortholeSnapshot, type PortholeSource, type PortholeView } from "@/registry/ouro/lib/ouro/porthole-view";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
-import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
 import { PORTHOLE_ANNOUNCE_GAP_MS, portholeFloatingClass, portholeLightClasses, type PortholeSide } from "@/registry/ouro/components/ouro/porthole/porthole-styles";
 
 /**
@@ -118,7 +117,7 @@ function Light({ view }: { view: PortholeView }): JSX.Element {
       );
     }
     return (
-      <svg ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 16 16" data-porthole-part="progress" className="size-ouro-4 shrink-0 text-[color-mix(in_oklab,var(--primary)_85%,var(--foreground))] motion-safe:animate-[ouro-spin_1s_linear_infinite] forced-colors:text-[CanvasText]">
+      <svg data-ouro-spinner="" aria-hidden="true" viewBox="0 0 16 16" data-porthole-part="progress" className="size-ouro-4 shrink-0 text-[color-mix(in_oklab,var(--primary)_85%,var(--foreground))] motion-safe:animate-[ouro-spin_1s_linear_infinite] forced-colors:text-[CanvasText]">
         <path d="M14 8a6 6 0 1 1-4.15-5.7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       </svg>
     );

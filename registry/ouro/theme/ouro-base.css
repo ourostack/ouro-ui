@@ -543,11 +543,12 @@
     opacity: 0;
   }
 }
-/* Explicit hidden states pause before an observer runs, including reduced-motion pulses.
-   The summary of closed details remains shown. Computed opacity and no-box states are marked
-   by visibleAnimation only while an icon is active. */
+/* A loading icon (data-ouro-spinner) stays still in a subtree that is hidden, inert or a closed details' content, in
+   full and reduced motion, and runs again on the frame that subtree is shown; display: none never starts it. This is
+   CSS alone, so a mounted icon costs no observer or listener. Components apply the animation only to an icon they
+   show. An ancestor's opacity, visibility or empty box is the app's to hide with one of these: Ouro check's
+   hidden-animation rule finds it. */
 @layer base {
-  [data-ouro-animation-paused],
   :is([hidden], [inert]) [data-ouro-spinner],
   [data-ouro-spinner]:is([hidden], [inert]),
   details:not([open]) > :not(summary) [data-ouro-spinner],

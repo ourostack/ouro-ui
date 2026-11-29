@@ -57,8 +57,7 @@ const prefix = "ourostack/ouro-ui/";
 // list-detail-page, 14,586 of CSS in settings-page, each ceiling set 256 above (1 KiB below the usual margin).
 // list-detail-page's and settings-page's JavaScript ceilings set to their measurement for #4460's shared
 // hidden-spinner controller: 87,644 and 106,403 bytes with the pinned Node 24 runtime and its bundled zlib.
-// The controller pauses computed ancestor opacity and empty boxes, which CSS cannot select. Its registration
-// now waits for the native size report instead of forcing layout. No headroom or per-pull-request budget is added.
+// That controller has since been replaced by CSS in ouro-base, so both pages now measure under these ceilings.
 export const CEILINGS = {
   "dashboard-page": { js: 86_430 + 1024, css: 11_127 + 256 },
   "list-detail-page": { js: 87_644, css: 10_405 + 512 },

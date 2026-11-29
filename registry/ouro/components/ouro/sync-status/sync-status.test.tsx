@@ -56,7 +56,7 @@ describe("SyncStatus", () => {
     expect(observe).not.toHaveBeenCalled();
   });
   it("pauses its loading animation while hidden and resumes when shown", async () => {
-    const { status, line } = await render(<div style={{ opacity: 0 }}><SyncStatus status="saving" /></div>);
+    const { status, line } = await render(<div hidden><SyncStatus status="saving" /></div>);
     await expectHiddenSpinner(line.querySelector("svg")!, status.parentElement!);
     expect([...status.querySelectorAll('[aria-hidden="true"] svg')].every((icon) => icon.getAnimations().length === 0)).toBe(true);
   });

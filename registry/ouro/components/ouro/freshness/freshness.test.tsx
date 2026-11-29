@@ -26,7 +26,7 @@ afterEach(async () => {
 
 describe("Freshness", () => {
   it("pauses its loading animation while hidden and resumes when shown", async () => {
-    const { el } = await render(<div style={{ opacity: 0 }}><Freshness updatedAt={Date.now()} refreshing /></div>);
+    const { el } = await render(<div hidden><Freshness updatedAt={Date.now()} refreshing /></div>);
     await expectHiddenSpinner(el.querySelector("svg")!, el.parentElement!);
   });
   it("says how old the data is, with the exact instant in a <time>", async () => {

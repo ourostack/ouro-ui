@@ -7,7 +7,6 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useFocusHandoff } from "@/registry/ouro/lib/ouro/focus-handoff";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
-import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
 
 /** Where the person's changes are. */
 export type SyncState = "saved" | "saving" | "offline" | "error";
@@ -164,7 +163,6 @@ function Line({
         strokeLinecap="round"
         strokeLinejoin="round"
         data-ouro-spinner=""
-        ref={animated && state === "saving" ? visibleAnimation : undefined}
         className={cn("me-1.5 inline-block size-ouro-4 shrink-0 align-[-0.1875rem]", animated && state === "saving" && "motion-safe:animate-[ouro-spin_1s_linear_infinite]")}
       >
         {icons[state]}

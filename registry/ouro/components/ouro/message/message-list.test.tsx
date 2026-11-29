@@ -13,7 +13,7 @@ import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
 it("MessageList pauses its older-rows loading animation while hidden and resumes when shown", async () => {
-  const { list } = await render(<div style={{ opacity: 0 }}><Chat items={history(2)} loadingOlder /></div>);
+  const { list } = await render(<div hidden><Chat items={history(2)} loadingOlder /></div>);
   await expectHiddenSpinner(list.querySelector("[data-ouro-spinner]")!, list.parentElement!);
 });
 let mounted: Element[] = [];

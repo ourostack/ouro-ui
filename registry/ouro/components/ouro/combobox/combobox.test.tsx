@@ -91,7 +91,7 @@ describe("Combobox", () => {
     await userEvent.type(input, "x");
     const icon = document.querySelector<SVGElement>("[data-ouro-spinner]")!;
     const host = icon.parentElement!;
-    host.style.opacity = "0";
+    host.setAttribute("hidden", "");
     await expectHiddenSpinner(icon, host);
   });
   it("is a labeled combobox input built on the Field contract", async () => {

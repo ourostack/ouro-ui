@@ -6,7 +6,6 @@ import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { toneWarning } from "@/registry/ouro/lib/ouro/tones";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
-import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
 
 /** The props Spinner adds to the `<span>` attributes it passes through. */
 export interface SpinnerOwnProps {
@@ -105,7 +104,6 @@ export function Spinner(props: SpinnerProps): JSX.Element {
       className={cn("relative inline-flex shrink-0 align-middle", sizes[size], tone && tones[tone], className)}
     >
       <svg
-        ref={visibleAnimation}
         data-ouro-spinner=""
         aria-hidden="true"
         viewBox="0 0 24 24"

@@ -717,8 +717,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-use-sheet-presentation`,
 `lib-use-timer`,
 `lib-use-until-found`,
-`lib-use-view-transition`,
-`lib-visible-animation`.
+`lib-use-view-transition`.
 No component imports `lib-claims`: add it by name to mark your own copy's claims with `claim()`.
 <!-- items:end -->
 

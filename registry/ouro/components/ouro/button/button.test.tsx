@@ -80,7 +80,7 @@ const Star = (props: SVGProps<SVGSVGElement>) => (
 
 describe("button branch", () => {
   it("pauses its loading animation while hidden and resumes when shown", async () => {
-    const { button } = await render(<div style={{ opacity: 0 }}><Button loading>Save</Button></div>);
+    const { button } = await render(<div hidden><Button loading>Save</Button></div>);
     await expectHiddenSpinner(button.querySelector("svg")!, button.parentElement!);
   });
   it("renders a native button with type=button and data-ouro", async () => {

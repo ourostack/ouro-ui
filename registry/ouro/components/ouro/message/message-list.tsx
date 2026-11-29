@@ -20,7 +20,6 @@ import type { FindFold } from "@/registry/ouro/lib/ouro/find-text";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { useOuro, type OuroMotion } from "@/registry/ouro/lib/ouro/use-ouro";
-import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
 
 /**
  * What a MessageList finds, and which match is the current one.
@@ -3565,7 +3564,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
         <div aria-live="polite">
           {loadingOlder && (
             <span className={cn(olderClass, mounted && olderFadeClass)}>
-              <svg ref={visibleAnimation} data-ouro-spinner="" aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-[ouro-pulse_1.6s_ease-in-out_infinite]">
+              <svg data-ouro-spinner="" aria-hidden="true" viewBox="0 0 24 24" fill="none" className="size-ouro-4 animate-[ouro-spin_0.8s_linear_infinite] motion-reduce:animate-[ouro-pulse_1.6s_ease-in-out_infinite]">
                 <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2.5" opacity="0.25" />
                 <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
               </svg>

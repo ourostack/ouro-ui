@@ -45,8 +45,24 @@ const warnings = () => warn.mock.calls.map((call: unknown[]) => String(call[0]))
 
 describe("Spinner", () => {
   it("pauses its loading animation while hidden and resumes when shown", async () => {
-    const spinner = await render(<div style={{ opacity: 0 }}><Spinner /></div>);
+    const spinner = await render(<div hidden><Spinner /></div>);
     await expectHiddenSpinner(spinner.querySelector("svg")!, spinner.parentElement!);
+  });
+  it("starts no observer or listener at mount: CSS alone keeps a hidden icon still", async () => {
+    const watchers = [
+      vi.spyOn(ResizeObserver.prototype, "observe"),
+      vi.spyOn(MutationObserver.prototype, "observe"),
+      vi.spyOn(IntersectionObserver.prototype, "observe"),
+      vi.spyOn(document, "addEventListener"),
+      vi.spyOn(window, "addEventListener"),
+    ];
+    try {
+      const spinner = await render(<Spinner />);
+      expect(spinner.querySelector("svg")!.getAnimations()).toHaveLength(1);
+      for (const watcher of watchers) expect(watcher).not.toHaveBeenCalled();
+    } finally {
+      for (const watcher of watchers) watcher.mockRestore();
+    }
   });
   it("keeps its fixed sizes at a compact --spacing", async () => {
     const small = await render(<Spinner size="sm" />);

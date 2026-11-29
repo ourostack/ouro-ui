@@ -5,7 +5,6 @@ import { RelativeTime } from "@/registry/ouro/components/ouro/relative-time/rela
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
-import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
 
 /** The words Freshness says, for apps in other languages. */
 export interface FreshnessLabels {
@@ -103,7 +102,6 @@ export function Freshness(props: FreshnessProps): JSX.Element {
         strokeLinecap="round"
         data-slot="freshness-icon"
         data-ouro-spinner=""
-        ref={refreshing ? visibleAnimation : undefined}
         className={cn("size-ouro-3 shrink-0", refreshing ? "motion-safe:animate-[ouro-spin_1s_linear_infinite]" : "invisible")}
       >
         <path d="M21 12a9 9 0 1 1-6.22-8.56" />
