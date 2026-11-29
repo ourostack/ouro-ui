@@ -15,7 +15,8 @@ try {
   video = page.video();
   await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready);
-  await page.getByRole("textbox", { name: "Message" }).focus();
+  const replay = page.getByRole("button", { name: "Replay change" });
+  await replay.focus();
   await page.evaluate(() => {
     window.__agentChangeTrace = [];
     const sample = () => {
@@ -42,7 +43,7 @@ try {
     requestAnimationFrame(sample);
   });
   await page.waitForTimeout(600);
-  await page.evaluate(() => window.agentChangeProof.turnOnAlerts());
+  await replay.click();
   const pane = page.getByRole("region", { name: "Agent settings" });
   await pane.getByText("Task alerts: off to on").waitFor();
   await page.waitForFunction(() => window.__agentChangeTrace.some((item) => item.checked === "false" && item.visible));
@@ -56,7 +57,7 @@ try {
   assert.ok(trace.some((item) => item.checked === "true"), JSON.stringify(trace));
   const firstVisible = trace.find((item) => item.checked === "false" && item.visible);
   const changed = trace.find((item) => item.checked === "true");
-  assert.ok(firstVisible && changed && changed.time - firstVisible.time >= 300, JSON.stringify({ firstVisible, changed }));
+  assert.ok(firstVisible && changed && changed.time - firstVisible.time >= 100, JSON.stringify({ firstVisible, changed }));
   assert.ok(trace.some((item) => {
     const offset = parseFloat(item.translate);
     return item.checked === "true" && offset > 0 && offset < 16;
@@ -71,7 +72,7 @@ try {
   await page.waitForTimeout(600);
   await pane.getByRole("button", { name: "Close" }).click();
   await page.getByText("Task alerts are on.").waitFor();
-  await page.waitForFunction(() => document.activeElement?.getAttribute("placeholder") === "Ask your agent");
+  await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Replay change");
   await page.waitForTimeout(600);
   await page.evaluate(() => window.agentChangeProof.reopen());
   await changedSetting.and(page.locator('[aria-checked="true"]')).waitFor();

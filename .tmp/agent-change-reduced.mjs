@@ -19,8 +19,8 @@ try {
       document.documentElement.classList.toggle("dark", dark);
       await document.fonts.ready;
     }, theme === "dark");
-    const message = page.getByRole("textbox", { name: "Message" });
-    await message.focus();
+    const replay = page.getByRole("button", { name: "Replay change" });
+    await replay.focus();
     await page.screenshot({ path: `${out}/journey-phone-${theme}-reduced-before.png` });
     await page.evaluate(() => {
       window.__reducedChanges = [];
@@ -58,7 +58,7 @@ try {
         highlightTransition: getComputedStyle(highlight).transitionProperty,
         highlightTransitionDuration: getComputedStyle(highlight).transitionDuration,
         highlightTransitionDelay: getComputedStyle(highlight).transitionDelay,
-        focusStayed: document.activeElement?.getAttribute("placeholder") === "Ask your agent",
+        focusStayed: document.activeElement?.textContent?.trim() === "Replay change",
       };
     });
     assert.equal(result.firstValue, "true", JSON.stringify(result));

@@ -15,7 +15,7 @@ try {
   const page = await context.newPage();
   await page.goto("http://127.0.0.1:46175/?story=journey", { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready);
-  await page.getByRole("textbox", { name: "Message" }).focus();
+  await page.getByRole("button", { name: "Replay change" }).focus();
   await page.evaluate(() => {
     const watch = () => {
       const control = [...document.querySelectorAll('[role="switch"]')].find((item) => {
@@ -66,7 +66,7 @@ try {
   }
   assert.ok(frames[0].offset < frames[1].offset && frames[1].offset < frames[2].offset && frames[2].offset < frames[3].offset, JSON.stringify(frames.map(({ time, offset }) => ({ time, offset }))));
   assert.ok(frames.at(-1).offset >= 15.9);
-  assert.equal(await page.getByRole("textbox", { name: "Message" }).evaluate((element) => document.activeElement === element), true);
+  assert.equal(await page.getByRole("button", { name: "Replay change" }).evaluate((element) => document.activeElement === element), true);
 
   const size = await sharp(frames[0].image).metadata();
   assert.ok(size.width && size.height);

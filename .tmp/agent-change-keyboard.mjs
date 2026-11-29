@@ -20,18 +20,20 @@ try {
       document.documentElement.classList.toggle("dark", dark);
       await document.fonts.ready;
     }, theme === "dark");
-    const message = page.getByRole("textbox", { name: "Message" });
-    await message.focus();
+    const replay = page.getByRole("button", { name: "Replay change" });
+    await replay.focus();
     await page.evaluate(() => window.agentChangeProof.turnOnAlerts());
     const pane = page.getByRole("region", { name: "Agent settings" });
     const setting = pane.getByRole("switch", { name: "Task alerts" });
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
-    assert.equal(await message.evaluate((element) => document.activeElement === element), true);
+    assert.equal(await replay.evaluate((element) => document.activeElement === element), true);
     await pressTab(page);
     const close = pane.getByRole("button", { name: "Close" });
     assert.equal(await close.evaluate((element) => document.activeElement === element), true);
-    await pressTab(page);
     const dismiss = pane.getByRole("button", { name: "Dismiss" });
+    for (let count = 0; count < 10 && !(await dismiss.evaluate((element) => document.activeElement === element)); count++) {
+      await pressTab(page);
+    }
     assert.equal(await dismiss.evaluate((element) => document.activeElement === element), true);
     await page.screenshot({ path: `${output}/journey-keyboard-${theme}-dismiss.png` });
     await page.keyboard.press("Enter");

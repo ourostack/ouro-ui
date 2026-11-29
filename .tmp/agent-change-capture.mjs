@@ -56,9 +56,10 @@ try {
       await page.evaluate(() => document.fonts.ready);
       const demo = page.locator('section[aria-label="Live demo"]');
       await demo.scrollIntoViewIfNeeded();
-      await demo.getByRole("switch", { name: "Task alerts" }).scrollIntoViewIfNeeded();
+      await demo.getByRole("button", { name: "Replay change" }).click();
       await demo.getByText("Task alerts: off to on").waitFor();
       await demo.getByRole("switch", { name: "Task alerts" }).and(page.locator('[aria-checked="true"]')).waitFor();
+      assert.ok(await demo.getByRole("region", { name: "Settings options" }).evaluate((element) => element.scrollTop > 0));
       await settle(demo);
       await demo.screenshot({ path: `${out}/docs-${label}-${theme}-changed.png` });
       await page.screenshot({ path: `${out}/docs-${label}-${theme}-changed-viewport.png` });
@@ -85,8 +86,8 @@ try {
       await page.screenshot({ path: `${out}/story-${label}-${theme}-undone.png` });
 
       await visitFixture(page, "journey", theme);
-      const message = page.getByRole("textbox", { name: "Message" });
-      await message.focus();
+      const replay = page.getByRole("button", { name: "Replay change" });
+      await replay.focus();
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-before.png` });
       await page.evaluate(() => {
         if (!window.agentChangeProof) throw new Error("The synthetic agent door is unavailable");
@@ -130,7 +131,7 @@ try {
           scrollNeeded: scroller.scrollHeight > scroller.clientHeight + 1,
           receiptVisible: line.top >= paneBounds.top && line.bottom <= paneBounds.bottom,
           targetVisible: target.top >= viewport.top && target.top >= line.bottom && target.bottom <= viewport.bottom,
-          focusStayed: document.activeElement?.getAttribute("placeholder") === "Ask your agent",
+          focusStayed: document.activeElement?.textContent?.trim() === "Replay change",
           layoutFits: window.innerWidth >= 768
             ? paneBounds.left >= conversationBounds.right && Math.abs(paneBounds.top - conversationBounds.top) <= 1
             : paneBounds.top >= conversationBounds.bottom,
@@ -162,7 +163,7 @@ try {
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-dismissed.png` });
       await pane.getByRole("button", { name: "Close" }).click();
       await page.getByText("Task alerts are on.").waitFor();
-      await page.waitForFunction(() => document.activeElement?.getAttribute("placeholder") === "Ask your agent");
+      await page.waitForFunction(() => document.activeElement?.textContent?.trim() === "Replay change");
       await settle(page.getByTestId("conversation"));
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-returned.png` });
       await page.evaluate(() => window.agentChangeProof.reopen());
@@ -189,33 +190,33 @@ try {
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-reopened.png` });
       const failurePage = await context.newPage();
       await visitFixture(failurePage, "journey", theme);
-      const failureMessage = failurePage.getByRole("textbox", { name: "Message" });
-      await failureMessage.focus();
+      const failureReplay = failurePage.getByRole("button", { name: "Replay change" });
+      await failureReplay.focus();
       await failurePage.evaluate(() => window.agentChangeProof.fail());
       await failurePage.getByText("I couldn't confirm whether task alerts were turned on because the service didn't respond.").waitFor();
-      assert.equal(await failureMessage.evaluate((element) => document.activeElement === element), true);
+      assert.equal(await failureReplay.evaluate((element) => document.activeElement === element), true);
       const retry = failurePage.getByRole("button", { name: "Retry" });
       await retry.waitFor();
       assert.equal(await failurePage.locator('[data-ouro="agent-change"]').count(), 0);
       await settle(failurePage.getByTestId("conversation"));
       const failureGeometry = await failurePage.getByTestId("conversation").evaluate((root) => {
         const heading = root.querySelector("h1");
-        const input = root.querySelector("input");
-        if (!heading || !input) throw new Error("The failure journey has no heading or message field");
+        const replay = [...root.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Replay change");
+        if (!heading || !replay) throw new Error("The failure journey has no heading or replay control");
         return {
           scrollY: window.scrollY,
           documentHeight: document.documentElement.scrollHeight,
           viewportHeight: window.innerHeight,
           headingTop: heading.getBoundingClientRect().top,
-          inputBottom: input.getBoundingClientRect().bottom,
+          replayBottom: replay.getBoundingClientRect().bottom,
         };
       });
-      assert.ok(failureGeometry.headingTop >= 0 && failureGeometry.inputBottom <= failureGeometry.viewportHeight, JSON.stringify(failureGeometry));
+      assert.ok(failureGeometry.headingTop >= 0 && failureGeometry.replayBottom <= failureGeometry.viewportHeight, JSON.stringify(failureGeometry));
       await failurePage.screenshot({ path: `${out}/journey-${label}-${theme}-failed.png` });
       await retry.click();
       await failurePage.getByRole("switch", { name: "Task alerts" }).and(failurePage.locator('[aria-checked="true"]')).waitFor();
       await failurePage.getByRole("region", { name: "Agent settings" }).getByText("Task alerts: off to on").waitFor();
-      await failurePage.waitForFunction(() => document.activeElement?.getAttribute("placeholder") === "Ask your agent");
+      await failurePage.waitForFunction(() => document.activeElement?.textContent?.trim() === "Replay change");
       await failurePage.close();
       await visitFixture(page, "changed", theme);
       await page.evaluate(() => { document.documentElement.dir = "rtl"; });

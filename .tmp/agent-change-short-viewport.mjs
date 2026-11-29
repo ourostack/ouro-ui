@@ -19,8 +19,8 @@ try {
       document.documentElement.classList.toggle("dark", dark);
       await document.fonts.ready;
     }, theme === "dark");
-    const message = page.getByRole("textbox", { name: "Message" });
-    await message.focus();
+    const replay = page.getByRole("button", { name: "Replay change" });
+    await replay.focus();
     await page.evaluate(() => window.agentChangeProof.turnOnAlerts());
     const pane = page.getByRole("region", { name: "Agent settings" });
     const setting = pane.getByRole("switch", { name: "Task alerts" });
@@ -33,26 +33,37 @@ try {
     const result = await page.evaluate(() => {
       const dismiss = document.querySelector('[data-ouro-part="dismiss"]');
       const receipt = dismiss?.closest(".sticky");
+      const conversation = document.querySelector('[data-testid="conversation"]');
+      const pane = document.querySelector('[aria-label="Agent settings"]');
+      const heading = pane?.querySelector("h2");
+      const close = [...pane?.querySelectorAll("button") ?? []].find((button) => button.textContent?.trim() === "Close");
       const setting = [...document.querySelectorAll('[role="switch"]')].find((item) => {
         const label = document.getElementById(item.getAttribute("aria-labelledby") ?? "");
         return label?.textContent?.trim() === "Task alerts";
       });
-      if (!receipt || !setting) throw new Error("The receipt or changed setting is missing");
+      if (!receipt || !setting || !conversation || !heading || !close) throw new Error("The conversation, pane heading, Close, receipt, or setting is missing");
       const line = receipt.getBoundingClientRect();
       const target = setting.getBoundingClientRect();
+      const visible = (element) => {
+        const bounds = element.getBoundingClientRect();
+        return bounds.top >= 0 && bounds.bottom <= innerHeight;
+      };
       return {
         width: innerWidth,
         height: innerHeight,
         visualHeight: visualViewport?.height,
         receipt: { top: line.top, bottom: line.bottom },
         target: { top: target.top, bottom: target.bottom },
-        focusStayed: document.activeElement?.getAttribute("placeholder") === "Ask your agent",
+        conversationVisible: visible(conversation),
+        headingVisible: visible(heading),
+        closeVisible: visible(close),
+        focusStayed: document.activeElement?.textContent?.trim() === "Replay change",
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
     assert.ok(result.receipt.top >= 0 && result.receipt.bottom <= result.height, JSON.stringify(result));
     assert.ok(result.target.top >= result.receipt.bottom && result.target.bottom <= result.height, JSON.stringify(result));
-    assert.ok(result.focusStayed && result.overflow <= 1, JSON.stringify(result));
+    assert.ok(result.conversationVisible && result.headingVisible && result.closeVisible && result.focusStayed && result.overflow <= 1, JSON.stringify(result));
     await page.screenshot({ path: `${output}/journey-short-viewport-${theme}.png` });
     results.push({ theme, ...result });
     await context.close();

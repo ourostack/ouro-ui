@@ -20,7 +20,7 @@ try {
     const demo = page.getByRole("region", { name: "Live demo" });
     await demo.scrollIntoViewIfNeeded();
     const setting = demo.getByRole("switch", { name: "Task alerts" });
-    await setting.scrollIntoViewIfNeeded();
+    await demo.getByRole("button", { name: "Replay change" }).click();
     await demo.getByText("Task alerts: off to on").waitFor();
     await setting.and(page.locator('[aria-checked="true"]')).waitFor();
     assert.ok(await demo.getByRole("button", { name: "Dismiss" }).isVisible());
@@ -46,8 +46,8 @@ try {
     await demo.screenshot({ path: `${output}/${name}-undone.png` });
     await demo.getByRole("button", { name: "Close" }).click();
     await demo.getByText("Task alerts are off.").waitFor();
-    const message = await demo.getByRole("textbox", { name: "Message" }).elementHandle();
-    await page.waitForFunction((element) => element === document.activeElement, message);
+    const replay = await demo.getByRole("button", { name: "Replay change" }).elementHandle();
+    await page.waitForFunction((element) => element === document.activeElement, replay);
     console.log(`${name}: page rendered the change, Dismiss preserved it, Undo reversed it, and Close returned focus`);
     await context.close();
   }
