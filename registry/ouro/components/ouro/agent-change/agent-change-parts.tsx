@@ -222,7 +222,7 @@ export function AgentChangeTarget<Value>({ name, before, after, isEqual = sameSe
           data-ouro-part="highlight"
           data-highlighted={arrived === activeToken || undefined}
           data-ending-style={fading === activeToken || undefined}
-          className="pointer-events-none absolute -inset-x-2 -inset-y-1 rounded-ouro-sm bg-transparent opacity-100 transition-[background-color,opacity] duration-(--ouro-duration-slow) delay-(--ouro-duration-slow) ease-(--ouro-ease-out) data-highlighted:bg-primary/10 data-ending-style:opacity-0 data-ending-style:delay-(--ouro-duration-press) motion-reduce:duration-(--ouro-duration-fast) motion-reduce:delay-0 motion-reduce:data-ending-style:delay-0 forced-colors:outline-2 forced-colors:outline-dashed forced-colors:outline-[CanvasText] forced-colors:-outline-offset-2"
+          className="pointer-events-none absolute inset-0 rounded-ouro-sm bg-transparent opacity-100 outline-8 outline-solid outline-transparent transition-[background-color,outline-color,opacity] duration-(--ouro-duration-slow) delay-(--ouro-duration-slow) ease-(--ouro-ease-out) data-highlighted:bg-primary/10 data-highlighted:outline-primary/10 data-ending-style:opacity-0 data-ending-style:delay-(--ouro-duration-press) motion-reduce:duration-(--ouro-duration-fast) motion-reduce:delay-0 motion-reduce:data-ending-style:delay-0 forced-colors:outline-2 forced-colors:outline-dashed forced-colors:outline-[CanvasText] forced-colors:-outline-offset-2"
         />
       )}
       <div className="relative">{children(value)}</div>

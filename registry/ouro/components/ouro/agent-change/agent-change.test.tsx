@@ -282,10 +282,9 @@ describe("AgentChange", () => {
     const row = highlight.parentElement!;
     const rowBox = row.getBoundingClientRect();
     const washBox = highlight.getBoundingClientRect();
-    expect(washBox.left).toBeLessThan(rowBox.left);
-    expect(washBox.right).toBeGreaterThan(rowBox.right);
-    expect(washBox.top).toBeLessThan(rowBox.top);
-    expect(washBox.bottom).toBeGreaterThan(rowBox.bottom);
+    expect(washBox.width).toBeCloseTo(rowBox.width);
+    expect(washBox.height).toBeCloseTo(rowBox.height);
+    expect(Number.parseFloat(getComputedStyle(highlight).outlineWidth)).toBeGreaterThan(0);
     let fade: Animation | undefined;
     const watch = new MutationObserver(() => {
       if (control.getAttribute("aria-checked") !== "true") return;
@@ -900,6 +899,7 @@ describe("AgentChange", () => {
     );
     const view = await render(pane(null));
     const outer = view.host.querySelector<HTMLElement>('[data-testid="outer"]')!;
+    outer.style.scrollPaddingBlockStart = "11px";
     outer.scrollTop = outer.scrollHeight;
     await view.rerender(pane(receipt));
     const setting = view.host.querySelector<HTMLElement>('[data-testid="nested-setting"]')!;
@@ -909,6 +909,7 @@ describe("AgentChange", () => {
     const bounds = setting.getBoundingClientRect();
     expect(bounds.top).toBeGreaterThanOrEqual(line.getBoundingClientRect().bottom);
     expect(bounds.bottom).toBeLessThanOrEqual(viewport.bottom);
+    expect(outer.style.scrollPaddingBlockStart).toBe("11px");
   });
 
   it("restores the setting's scroll margin after locating it", async () => {
@@ -1597,7 +1598,7 @@ describe("AgentChange", () => {
     const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
     expect(control.getAttribute("aria-checked")).toBe("true");
     const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
-    expect(getComputedStyle(highlight).transitionProperty).toBe("background-color, opacity");
+    expect(getComputedStyle(highlight).transitionProperty).toBe("background-color, outline-color, opacity");
     await act(() => observers[0]!.reveal());
     await expect.poll(() => getComputedStyle(highlight).opacity).toBe("0");
     expect(getComputedStyle(highlight).transform).toBe("none");
@@ -1648,10 +1649,12 @@ describe("AgentChange", () => {
       await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
       const view = await render(<Pane change={receipt} />);
       const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
-      void getComputedStyle(highlight).backgroundColor;
+      const style = getComputedStyle(highlight);
+      void style.backgroundColor;
+      void style.outlineColor;
       const duration = parseDuration(getComputedStyle(document.documentElement).getPropertyValue(reduced ? "--ouro-duration-fast" : "--ouro-duration-slow"));
       highlight.setAttribute("data-highlighted", "");
-      await expectMotion(highlight, { stem: "agent-change", state: "data-highlighted", properties: { "background-color": duration }, reduced });
+      await expectMotion(highlight, { stem: "agent-change", state: "data-highlighted", properties: { "background-color": duration, "outline-color": duration }, reduced });
     }
   });
 

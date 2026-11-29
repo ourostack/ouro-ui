@@ -36,13 +36,16 @@ export function scrollTarget(queue: ScrollQueue, target: HTMLElement): void {
   // When both cannot fit, let the line scroll away rather than cover the setting's change.
   if (sharesScroller && !fits) queue.receipt.style.position = "static";
   else queue.receipt.style.removeProperty("position");
-  const previous = target.style.scrollMarginBlockStart;
-  const margin = getComputedStyle(target).scrollMarginBlockStart;
-  target.style.scrollMarginBlockStart = `max(${margin}, ${fits ? receiptHeight : 0}px)`;
+  const reserve = scroller === receiptScroller ? target : receiptScroller;
+  const property = reserve === target ? "scrollMarginBlockStart" : "scrollPaddingBlockStart";
+  const previous = reserve.style[property];
+  const computed = getComputedStyle(reserve)[property];
+  const existing = computed === "auto" ? "0px" : computed;
+  reserve.style[property] = `max(${existing}, ${fits ? receiptHeight : 0}px)`;
   try {
     target.scrollIntoView({ block: "nearest", inline: "nearest", behavior: queue.reduced ? "instant" : "smooth" });
   } finally {
-    target.style.scrollMarginBlockStart = previous;
+    reserve.style[property] = previous;
   }
 }
 
