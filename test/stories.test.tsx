@@ -9,6 +9,24 @@ import { describeFindings, parkPointer, scan, scanStory, scanStoryViolations, st
 import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, selectedStories, setScheme, settle, stories, story, storyFiles } from "./stories.tsx";
 import { sliced } from "./slice.ts";
 
+it.each(["Calendar/Locales", "Calendar/Playground", "Table/StickyHeader", "MessageList/Conversation"])("profiles state sweep for %s", async (id) => {
+  const found = stories.find((item) => item.id === id)!;
+  const profile: { kind: string; elapsed: number; changes?: unknown }[] = [];
+  (window as unknown as { __ouroCheckProfile?: typeof profile }).__ouroCheckProfile = profile;
+  const started = performance.now();
+  await checkStory(found.Story);
+  const groups = new Map<string, { count: number; total: number; changes: Record<string, number> }>();
+  for (const entry of profile) {
+    const group = groups.get(entry.kind) ?? { count: 0, total: 0, changes: {} };
+    group.count++;
+    group.total += entry.elapsed;
+    for (const [key, value] of Object.entries(entry.changes ?? {})) if (value) group.changes[key] = (group.changes[key] ?? 0) + 1;
+    groups.set(entry.kind, group);
+  }
+  delete (window as unknown as { __ouroCheckProfile?: typeof profile }).__ouroCheckProfile;
+  throw new Error(JSON.stringify({ total: performance.now() - started, groups: Object.fromEntries(groups) }));
+}, 120_000);
+
 it("checks a row already hovered when scrolling brings it under the pointer", async () => {
   const found = await checkStory(() => (
     <>
