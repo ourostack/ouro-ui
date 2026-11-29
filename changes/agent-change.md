@@ -1,1 +1,1 @@
-- New: AgentChange shows an agent's change or proposal beside the setting, with Dismiss and optional Undo.
+- New: AgentChange shows an agent's change beside the setting, with Dismiss and optional Undo.

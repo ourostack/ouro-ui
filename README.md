@@ -820,7 +820,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 
 ### Feedback
 
-- **AgentChange** — Shows an agent's change or proposal in its pane, with Dismiss and an optional Undo. [Docs](docs/AgentChange.md)
+- **AgentChange** — Shows an agent's change in its pane, with Dismiss and an optional Undo. [Docs](docs/AgentChange.md)
 - **AgentPresence** — The person's always-visible sign of which of their agents are listening to something on their behalf, such as a meeting, with Stop one click away. [Docs](docs/AgentPresence.md)
 - **BuildChip** — A compact, neutral chip for the title bar, like Xcode's scheme and activity area: it names the build the window runs ("Official 1.2.3", or "branch · sha" with "+ edits" for local changes not yet in any build), and opens a picker of the official build plus the builds serving now so a person can switch to the official build from the trigger. [Docs](docs/BuildChip.md)
 - **buzz** — Vibrates the device in a short alert pattern, where it can (most Android phones; not iOS or desktops). [Docs](docs/buzz.md)

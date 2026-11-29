@@ -90,15 +90,6 @@ const receipt: AgentChangeReceipt = {
   targets: ["agent-chat"],
 };
 
-const proposal = {
-  id: "proposal-1",
-  kind: "proposed" as const,
-  summary: "Agent chat",
-  reason: "Only you can allow sending messages without asking each time.",
-  by: "Your agent",
-  targets: ["agent-chat"],
-};
-
 function Pane({ change, after = true, onDismiss = () => {}, onUndo }: {
   change: AgentChangeReceipt | null;
   after?: boolean;
@@ -381,12 +372,6 @@ describe("AgentChange", () => {
     expect(scheduled).toBeTypeOf("number");
     await view.rerender(<AgentChange change={null} onDismiss={() => {}}>Settings</AgentChange>);
     expect(cancel).toHaveBeenCalledWith(scheduled);
-  });
-
-  it("does not schedule a replay frame for a proposal with no targets", async () => {
-    const frame = vi.spyOn(window, "requestAnimationFrame");
-    await render(<AgentChange change={proposal} onDismiss={() => {}}>Settings</AgentChange>);
-    expect(frame).not.toHaveBeenCalled();
   });
 
   it("shows the replay line again when a target arrives after the receipt", async () => {
@@ -1319,58 +1304,8 @@ describe("AgentChange", () => {
     expect(undo).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps a proposed setting unchanged and highlighted until the person turns it on", async () => {
-    const changed = vi.fn();
-    const undo = vi.fn();
-    function Example() {
-      const [enabled, setEnabled] = useState(false);
-      return (
-        <AgentChange change={proposal} onDismiss={() => {}} onUndo={undo}>
-          <AgentChangeTarget name="agent-chat" before={false} after={enabled}>
-            {(value, personChanged) => <Switch label="Agent chat" checked={value} onCheckedChange={(next) => { changed(next); setEnabled(next); personChanged(next); }} />}
-          </AgentChangeTarget>
-        </AgentChange>
-      );
-    }
-    const heard = watchAnnouncements();
-    try {
-      const view = await render(<Example />);
-      const control = view.host.querySelector<HTMLElement>('[role="switch"]')!;
-      const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
-      expect(view.host.textContent).toContain(`Your agent: ${proposal.reason}`);
-      expect(view.host.textContent?.match(/Your agent/g)).toHaveLength(1);
-      expect(control.getAttribute("aria-checked")).toBe("false");
-      expect(view.host.querySelector('[data-ouro-part="undo"]')).toBeNull();
-      await act(async () => {
-        observers[0]!.reveal();
-        await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-      });
-
-      expect(control.getAttribute("aria-checked")).toBe("false");
-      expect(changed).not.toHaveBeenCalled();
-      expect(highlight.hasAttribute("data-ending-style")).toBe(false);
-      await expect.poll(() => heard.count(proposal.reason)).toBe(1);
-      expect(heard.matching(proposal.reason)[0]!.region.getAttribute("aria-live")).toBe("polite");
-      expect(heard.matching(proposal.reason)[0]!.text).toBe(`Your agent: ${proposal.reason}`);
-
-      await userEvent.click(page.getByRole("switch", { name: "Agent chat" }));
-      expect(changed).toHaveBeenCalledWith(true);
-      await expect.poll(() => control.getAttribute("aria-checked")).toBe("true");
-      await expect.poll(() => view.host.textContent).toContain("Turned on by you");
-      expect(view.host.textContent!.replaceAll("\u00a0", " ")).toContain("Turned on by you · Agent chat");
-      await expect.poll(() => heard.count("Turned on by you")).toBe(1);
-      expect(heard.matching("Turned on by you")[0]!.text).toBe("Turned on by you · Agent chat");
-      expect(heard.count(proposal.reason)).toBe(1);
-      await expect.poll(() => highlight.hasAttribute("data-ending-style")).toBe(true);
-      await userEvent.click(page.getByRole("button", { name: "Undo" }));
-      expect(undo).toHaveBeenCalledTimes(1);
-    } finally {
-      heard.stop();
-    }
-  });
-
-  it("keeps the proposed setting's locator visible in forced colours", async () => {
-    const view = await render(<Pane change={proposal} after={false} />);
+  it("keeps the setting's locator visible in forced colours", async () => {
+    const view = await render(<Pane change={receipt} />);
     try {
       await commands.emulateMedia({ forcedColors: "active" });
       const highlight = view.host.querySelector<HTMLElement>('[data-ouro-part="highlight"]')!;
@@ -1381,19 +1316,16 @@ describe("AgentChange", () => {
     }
   });
 
-  it.each([
-    ["changed", receipt],
-    ["proposed", proposal],
-  ] as const)("keeps a %s setting's description readable over its row highlight", async (_kind, change) => {
+  it("keeps a setting's description readable over its row highlight", async () => {
     const wasDark = document.documentElement.classList.contains("dark");
     try {
       for (const dark of [false, true]) {
         document.documentElement.classList.toggle("dark", dark);
         const view = await render(
           <div style={{ background: "var(--background)", width: 320 }}>
-            <AgentChange change={change} onDismiss={() => {}}>
-              <AgentChangeTarget name="agent-chat" before={false} after={change.kind !== "proposed"} className="p-3">
-                {(value) => <Switch label="Agent chat" description="Your agent can send messages to people you choose without asking before each message." checked={value} onCheckedChange={() => {}} />}
+            <AgentChange change={receipt} onDismiss={() => {}}>
+              <AgentChangeTarget name="agent-chat" before={false} after={true} className="p-3">
+                {(value) => <Switch label="Agent chat" description="Talk with your agent about your tasks." checked={value} onCheckedChange={() => {}} />}
               </AgentChangeTarget>
             </AgentChange>
           </div>,
@@ -1418,9 +1350,9 @@ describe("AgentChange", () => {
   it("washes the full row without intercepting controls in right-to-left layouts", async () => {
     const view = await render(
       <div dir="rtl">
-        <AgentChange change={proposal} onDismiss={() => {}}>
-          <AgentChangeTarget name="agent-chat" before={false} after={false} className="p-3">
-            {(value) => <Switch label="Agent chat" description="Messages need your permission." checked={value} onCheckedChange={() => {}} />}
+        <AgentChange change={receipt} onDismiss={() => {}}>
+          <AgentChangeTarget name="agent-chat" before={false} after={true} className="p-3">
+            {(value) => <Switch label="Agent chat" description="Talk with your agent about your tasks." checked={value} onCheckedChange={() => {}} />}
           </AgentChangeTarget>
         </AgentChange>
       </div>,
@@ -1432,243 +1364,6 @@ describe("AgentChange", () => {
     expect(wash.left).toBeLessThanOrEqual(text.left);
     expect(wash.right).toBeGreaterThanOrEqual(text.right);
     expect(getComputedStyle(highlight).pointerEvents).toBe("none");
-  });
-
-  it("continues to the next proposed setting while the first remains highlighted", async () => {
-    const view = await render(
-      <AgentChange change={{ ...proposal, targets: ["one", "two"] }} onDismiss={() => {}}>
-        <AgentChangeTarget name="one" before={false} after={false}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>
-        <AgentChangeTarget name="two" before={false} after={false}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>
-      </AgentChange>,
-    );
-    await act(() => observers[0]!.reveal());
-    await expect.poll(() => vi.mocked(Element.prototype.scrollIntoView).mock.calls.length).toBe(2);
-    expect(view.host.querySelectorAll('[data-ouro-part="highlight"]:not([data-ending-style])')).toHaveLength(2);
-    expect(observers[1]!.target).toBeDefined();
-  });
-
-  it("leaves unselected proposal targets at their current value", async () => {
-    const dismissed = vi.fn();
-    const view = await render(
-      <AgentChange change={proposal} onDismiss={dismissed}>
-        <AgentChangeTarget name="another-setting" before={false} after={true}>
-          {(value) => <span>{String(value)}</span>}
-        </AgentChangeTarget>
-      </AgentChange>,
-    );
-    expect(view.host.textContent).toContain("true");
-    expect(view.host.querySelector('[data-ouro-part="highlight"]')).toBeNull();
-    expect(observers).toHaveLength(0);
-    expect(dismissed).not.toHaveBeenCalled();
-  });
-
-  it("does not dismiss a stale proposal again when an unrelated target changes", async () => {
-    const dismissed = vi.fn();
-    const pane = (selected: boolean, unrelated: boolean) => (
-      <AgentChange change={proposal} onDismiss={dismissed}>
-        <AgentChangeTarget name="agent-chat" before={false} after={selected}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>
-        <AgentChangeTarget name="other" before={false} after={unrelated}>{(value) => <span>{String(value)}</span>}</AgentChangeTarget>
-      </AgentChange>
-    );
-    const view = await render(pane(false, false));
-    await view.rerender(pane(true, false));
-    await expect.poll(() => dismissed).toHaveBeenCalledTimes(1);
-    await view.rerender(pane(true, true));
-    expect(dismissed).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    ["a completed change", receipt, "agent-chat"],
-    ["an unrelated proposal", proposal, "another-setting"],
-  ] as const)("does not record a person edit for %s", async (_description, change, name) => {
-    let personChanged: (value: boolean) => void = () => { throw new Error("the setting was not rendered"); };
-    const renderSetting = vi.fn((value: boolean, changed: (next: boolean) => void) => {
-      personChanged = changed;
-      return <span>{String(value)}</span>;
-    });
-    await render(
-      <AgentChange change={change} onDismiss={() => {}}>
-        <AgentChangeTarget name={name} before={false} after={change.kind !== "proposed"}>{renderSetting}</AgentChangeTarget>
-      </AgentChange>,
-    );
-    const renders = renderSetting.mock.calls.length;
-    await act(() => personChanged(true));
-    expect(renderSetting).toHaveBeenCalledTimes(renders);
-  });
-
-  it("clears a proposal rather than attributing an external update to the person", async () => {
-    const dismissed = vi.fn();
-    function Example({ enabled }: { enabled: boolean }) {
-      const [change, setChange] = useState<AgentChangeReceipt | null>(proposal);
-      return (
-        <AgentChange change={change} onDismiss={() => { dismissed(); setChange(null); }}>
-          <AgentChangeTarget name="agent-chat" before={false} after={enabled}>
-            {(value, personChanged) => <Switch label="Agent chat" checked={value} onCheckedChange={personChanged} />}
-          </AgentChangeTarget>
-        </AgentChange>
-      );
-    }
-    const heard = watchAnnouncements();
-    try {
-      const view = await render(<Example enabled={false} />);
-      await view.rerender(<Example enabled />);
-      await expect.poll(() => dismissed).toHaveBeenCalledTimes(1);
-      expect(view.host.querySelector('[role="switch"]')!.getAttribute("aria-checked")).toBe("true");
-      expect(view.host.textContent).not.toContain("Turned on by you");
-      expect(heard.count("Turned on by you")).toBe(0);
-    } finally {
-      heard.stop();
-    }
-  });
-
-  it("clears a proposal if the value reported by the person does not match the app's update", async () => {
-    const dismissed = vi.fn();
-    let personChanged: (value: number) => void = () => {};
-    const pane = (value: number) => (
-      <AgentChange change={proposal} onDismiss={dismissed}>
-        <AgentChangeTarget name="agent-chat" before={0} after={value}>
-          {(shown, changed) => { personChanged = changed; return <span>{shown}</span>; }}
-        </AgentChangeTarget>
-      </AgentChange>
-    );
-    const view = await render(pane(0));
-    await act(() => personChanged(1));
-    await view.rerender(pane(2));
-    await expect.poll(() => dismissed).toHaveBeenCalledTimes(1);
-    expect(view.host.textContent).not.toContain("Turned on by you");
-  });
-
-  it("clears an already stale proposal without attributing it to the person", async () => {
-    const dismissed = vi.fn();
-    const view = await render(
-      <AgentChange change={proposal} onDismiss={dismissed}>
-        <AgentChangeTarget name="agent-chat" before={false} after={true}>
-          {(value) => <span>{String(value)}</span>}
-        </AgentChangeTarget>
-      </AgentChange>,
-    );
-    await expect.poll(() => dismissed).toHaveBeenCalledTimes(1);
-    expect(view.host.textContent).not.toContain("Turned on by you");
-  });
-
-  it("uses a supplied acceptance line without appending the setting twice", async () => {
-    function Example() {
-      const [enabled, setEnabled] = useState(false);
-      return (
-        <AgentChange change={{ ...proposal, acceptedSummary: "You allowed agent chat" }} onDismiss={() => {}}>
-          <AgentChangeTarget name="agent-chat" before={false} after={enabled}>
-            {(value, personChanged) => <Switch label="Agent chat" checked={value} onCheckedChange={(next) => { setEnabled(next); personChanged(next); }} />}
-          </AgentChangeTarget>
-        </AgentChange>
-      );
-    }
-    const heard = watchAnnouncements();
-    try {
-      const view = await render(<Example />);
-      await userEvent.click(page.getByRole("switch", { name: "Agent chat" }));
-      await expect.poll(() => heard.count("You allowed agent chat")).toBe(1);
-      expect(heard.matching("You allowed agent chat")[0]!.text).toBe("You allowed agent chat");
-      expect(view.host.textContent).not.toContain("You allowed agent chat ·");
-    } finally {
-      heard.stop();
-    }
-  });
-
-  it("keeps an accepted proposal stable without scheduling another acceptance", async () => {
-    let nextFrame = 0;
-    const frames = new Map<number, FrameRequestCallback>();
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
-      const id = ++nextFrame;
-      frames.set(id, callback);
-      return id;
-    });
-    vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => { frames.delete(id); });
-    const dismissed = vi.fn();
-    let personChanged: (value: number) => void = () => { throw new Error("the setting was not rendered"); };
-    const pane = (value: number) => (
-      <AgentChange change={proposal} onDismiss={dismissed}>
-        <AgentChangeTarget name="agent-chat" before={0} after={value}>
-          {(shown, changed) => { personChanged = changed; return <span>{shown}</span>; }}
-        </AgentChangeTarget>
-      </AgentChange>
-    );
-    const view = await render(pane(0));
-    await act(() => personChanged(1));
-    await view.rerender(pane(1));
-    expect(frames.size).toBe(1);
-    const callback = frames.values().next().value;
-    if (callback === undefined) throw new Error("the acceptance frame was not scheduled");
-    frames.clear();
-    await act(() => callback(performance.now()));
-    expect(view.host.textContent).toContain("Turned on by you");
-    expect(dismissed).not.toHaveBeenCalled();
-    expect(frames.size).toBe(0);
-    await view.rerender(pane(1));
-    expect(dismissed).not.toHaveBeenCalled();
-    expect(frames.size).toBe(0);
-  });
-
-  it("cancels a pending proposal acceptance when the receipt is dismissed", async () => {
-    let nextFrame = 0;
-    const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => ++nextFrame);
-    const cancel = vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
-    let personChanged: (value: number) => void = () => { throw new Error("the setting was not rendered"); };
-    const pane = (change: AgentChangeReceipt | null, value: number) => (
-      <AgentChange change={change} onDismiss={() => {}}>
-        <AgentChangeTarget name="agent-chat" before={0} after={value}>
-          {(shown, changed) => { personChanged = changed; return <span>{shown}</span>; }}
-        </AgentChangeTarget>
-      </AgentChange>
-    );
-    const view = await render(pane(proposal, 0));
-    await act(() => personChanged(1));
-    await view.rerender(pane(proposal, 1));
-    const scheduled = frame.mock.results.at(-1)?.value;
-    expect(scheduled).toBeTypeOf("number");
-    await view.rerender(pane(null, 1));
-    expect(cancel).toHaveBeenCalledWith(scheduled);
-  });
-
-  it("clears a proposal receipt when its setting changes again after acceptance", async () => {
-    const dismissed = vi.fn();
-    function Example() {
-      const [enabled, setEnabled] = useState(false);
-      const [change, setChange] = useState<AgentChangeReceipt | null>(proposal);
-      return (
-        <AgentChange change={change} onDismiss={() => { dismissed(); setChange(null); }}>
-          <AgentChangeTarget name="agent-chat" before={false} after={enabled}>
-            {(value, personChanged) => <Switch label="Agent chat" checked={value} onCheckedChange={(next) => { setEnabled(next); personChanged(next); }} />}
-          </AgentChangeTarget>
-        </AgentChange>
-      );
-    }
-    const view = await render(<Example />);
-    const control = page.getByRole("switch", { name: "Agent chat" });
-    await userEvent.click(control);
-    await expect.poll(() => view.host.textContent).toContain("Turned on by you");
-    await userEvent.click(control);
-    await expect.poll(() => dismissed).toHaveBeenCalledTimes(1);
-    expect(control.element().getAttribute("aria-checked")).toBe("false");
-    expect(view.host.textContent).not.toContain("Turned on by you");
-  });
-
-  it("clears an accepted proposal when the person changes to a third value", async () => {
-    const dismissed = vi.fn();
-    let personChanged: (value: number) => void = () => {};
-    const pane = (value: number) => (
-      <AgentChange change={proposal} onDismiss={dismissed}>
-        <AgentChangeTarget name="agent-chat" before={0} after={value}>
-          {(shown, changed) => { personChanged = changed; return <span>{shown}</span>; }}
-        </AgentChangeTarget>
-      </AgentChange>
-    );
-    const view = await render(pane(0));
-    await act(() => personChanged(1));
-    await view.rerender(pane(1));
-    await expect.poll(() => view.host.textContent).toContain("Turned on by you");
-    await act(() => personChanged(2));
-    await view.rerender(pane(2));
-    await expect.poll(() => dismissed).toHaveBeenCalledTimes(1);
   });
 
   it("clears a changed receipt when its target returns to the previous value", async () => {
@@ -1713,39 +1408,6 @@ describe("AgentChange", () => {
     await view.rerender(<Pane change={replacement} after={false} onDismiss={second} />);
     await expect.poll(() => second).toHaveBeenCalledTimes(1);
     expect(first).not.toHaveBeenCalled();
-  });
-
-  it("identifies unlisted proposals even when their before and current values are equal", async () => {
-    const view = await render(
-      <AgentChange change={{ ...proposal, targets: undefined }} onDismiss={() => {}}>
-        <AgentChangeTarget name="agent-chat" before={false} after={false}>
-          {(value) => <span>{String(value)}</span>}
-        </AgentChangeTarget>
-        <AgentChangeTarget name="sending" before={false} after={false}>
-          {(value) => <span>{String(value)}</span>}
-        </AgentChangeTarget>
-      </AgentChange>,
-    );
-    expect(view.host.querySelectorAll('[data-ouro-part="highlight"]')).toHaveLength(2);
-    expect(observers).toHaveLength(2);
-  });
-
-  it("dismisses a proposal without changing the setting", async () => {
-    function Example() {
-      const [change, setChange] = useState<typeof proposal | null>(proposal);
-      return (
-        <AgentChange change={change} onDismiss={() => setChange(null)}>
-          <AgentChangeTarget name="agent-chat" before={false} after={false}>
-            {(value) => <Switch label="Agent chat" checked={value} onCheckedChange={() => {}} />}
-          </AgentChangeTarget>
-        </AgentChange>
-      );
-    }
-    const view = await render(<Example />);
-    await userEvent.click(page.getByRole("button", { name: "Dismiss" }));
-    expect(view.host.querySelector('[role="switch"]')!.getAttribute("aria-checked")).toBe("false");
-    expect(view.host.querySelector('[data-ouro-part="highlight"]')).toBeNull();
-    expect(view.host.textContent).not.toContain(proposal.reason);
   });
 
   it("shows after at once with reduced motion and fades the highlight without moving", async () => {
@@ -1834,48 +1496,25 @@ describe("AgentChange", () => {
     )).toThrow('[ouro-ui] AgentChangeTarget: must be inside <AgentChange>. Fix: <AgentChange change={change} onDismiss={dismiss}><AgentChangeTarget name="setting" before={before} after={after}>{render}</AgentChangeTarget></AgentChange>.');
   });
 
-  it("names the fix when an active receipt is missing its dismiss handler or proposal reason", () => {
+  it("names the fix when an active receipt is missing its dismiss handler", () => {
     // @ts-expect-error The handler is required even if there is no receipt.
     const noReceipt = <AgentChange change={null}>Settings</AgentChange>;
     // @ts-expect-error An active receipt needs its dismiss handler.
     const missingDismiss = <AgentChange change={receipt}>Settings</AgentChange>;
-    // @ts-expect-error A proposal needs its reason.
-    const missingReason = <AgentChange change={{ kind: "proposed", summary: "Agent chat", by: "Your agent" }} onDismiss={() => {}}>Settings</AgentChange>;
     expect(() => renderToString(noReceipt)).not.toThrow();
     expect(() => renderToString(missingDismiss)).toThrow('[ouro-ui] AgentChange: an active change needs onDismiss. Fix: <AgentChange change={change} onDismiss={() => setChange(null)}>.');
-    expect(() => renderToString(missingReason)).toThrow('[ouro-ui] AgentChange: a proposed change needs a reason. Fix: change={{ kind: "proposed", summary: "...", by: "...", reason: "..." }}.');
   });
 
-  it("names the supported props and falls back for an unknown receipt kind", async () => {
+  it("names the supported props for a receipt", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     // @ts-expect-error message is not a prop.
     await render(<AgentChange change={receipt} onDismiss={() => {}} message="Changed">Settings</AgentChange>);
     // @ts-expect-error onClose is not a prop.
     await render(<AgentChange change={receipt} onDismiss={() => {}} onClose={() => {}}>Settings</AgentChange>);
-    // @ts-expect-error unknown is not a receipt kind.
-    const view = await render(<AgentChange change={{ ...receipt, kind: "unknown" }} onDismiss={() => {}}>Settings</AgentChange>);
-    await expect.poll(() => view.host.textContent).toContain(receipt.summary);
     expect(warn.mock.calls.map(([message]) => message)).toEqual(expect.arrayContaining([
       '[ouro-ui] AgentChange: message is not a prop. Fix: change={{ summary: "...", by: "..." }}.',
       "[ouro-ui] AgentChange: onClose is not a prop. Fix: onDismiss={() => setChange(null)}.",
-      '[ouro-ui] AgentChange: change.kind is not a supported value. Fix: change={{ kind: "changed", summary: "...", by: "..." }} or kind: "proposed" with a reason.',
     ]));
-  });
-
-  it("does not report supported receipt kinds as unknown", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    await render(<AgentChange change={receipt} onDismiss={() => {}}>Settings</AgentChange>);
-    await render(<AgentChange change={{ ...receipt, kind: "changed" }} onDismiss={() => {}}>Settings</AgentChange>);
-    await render(<AgentChange change={proposal} onDismiss={() => {}}>Settings</AgentChange>);
-    expect(warn).not.toHaveBeenCalled();
-  });
-
-  it("keeps a completed change distinct from a proposal even if extra data contains a reason", async () => {
-    const extra = { ...receipt, kind: "changed" as const, reason: "Only you can allow this." };
-    // @ts-expect-error A completed receipt does not accept a proposal reason.
-    const view = await render(<AgentChange change={extra} onDismiss={() => {}}>Settings</AgentChange>);
-    await expect.poll(() => view.host.textContent).toContain(receipt.summary);
-    expect(view.host.textContent).not.toContain(extra.reason);
   });
 
   it("points appearance classes on the pane and target to their own styling props", async () => {
