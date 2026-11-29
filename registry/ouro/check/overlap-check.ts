@@ -50,6 +50,18 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     if (!style) { style = window.getComputedStyle(el); styles.set(el, style); }
     return style;
   };
+  let boxes = new WeakMap<Element, DOMRect>();
+  let visibility = new WeakMap<Element, boolean>();
+  let ancestorVisibility = new WeakMap<Element, boolean>();
+  let clips = new WeakMap<Element, { left: number; right: number; top: number; bottom: number }>();
+  let covers = new WeakMap<Element, Element | null>();
+  let blocks = new WeakMap<Element, Element>();
+  let sections = new WeakMap<Element, Element>();
+  const rectOf = (el: Element) => {
+    let box = boxes.get(el);
+    if (!box) { box = el.getBoundingClientRect(); boxes.set(el, box); }
+    return box;
+  };
   const ignored = "[hidden], .visually-hidden, .sr-only, template, details:not([open]) > :not(summary)";
   // Whether an element, or one around it, opts out: data-ouro-allow="overlap" (or "all") with a reason, or
   // data-overlap-ignore with its reason as its value. A reason of spaces is no reason; the page is read, never rewritten.
@@ -70,37 +82,72 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     }
     return false;
   };
-  const sectionOf = (el: Element) => el.closest("main > section, section, footer, [data-ouro-section]") ?? document.body;
-  const visible = (el: Element) => {
-    if (el.closest(ignored) || optedOut(el)) return false;
-    const style = getComputedStyle(el);
-    if (style.visibility === "hidden" || style.display === "none") return false;
-    // Opacity isn't inherited in computed style, so a faded-out ancestor (a hover-only toolbar) hides its text too.
-    for (let node: Element | null = el; node && node !== document.documentElement; node = node.parentElement) {
-      const s = getComputedStyle(node);
-      if (Number(s.opacity) <= 0.05 || /inset\(50%\)/.test(s.clipPath)) return false;
-      if (s.clip !== "auto" || s.clipPath !== "none") {
-        const box = node.getBoundingClientRect();
-        if (box.width <= 1 && box.height <= 1) return false;
-      }
+  const sectionOf = (el: Element) => {
+    let section = sections.get(el);
+    if (!section) {
+      section = el.closest("main > section, section, footer, [data-ouro-section]") ?? document.body;
+      sections.set(el, section);
     }
-    return true;
+    return section;
+  };
+  const ancestorsVisible = (node: Element | null): boolean => {
+    const path: Element[] = [];
+    while (node && node !== document.documentElement && !ancestorVisibility.has(node)) {
+      path.push(node);
+      const style = getComputedStyle(node);
+      let shown = !(Number(style.opacity) <= 0.05) && !/inset\(50%\)/.test(style.clipPath);
+      if (shown && (style.clip !== "auto" || style.clipPath !== "none")) {
+        const box = rectOf(node);
+        shown = !(box.width <= 1 && box.height <= 1);
+      }
+      if (!shown) {
+        ancestorVisibility.set(node, false);
+        break;
+      }
+      node = node.parentElement;
+    }
+    const shown = node && node !== document.documentElement ? ancestorVisibility.get(node)! : true;
+    for (const ancestor of path) ancestorVisibility.set(ancestor, shown);
+    return shown;
+  };
+  const visible = (el: Element) => {
+    const saved = visibility.get(el);
+    if (saved !== undefined) return saved;
+    const style = getComputedStyle(el);
+    // Opacity isn't inherited in computed style, so a faded-out ancestor (a hover-only toolbar) hides its text too.
+    const shown = !el.closest(ignored) && !optedOut(el) && style.visibility !== "hidden" &&
+      style.display !== "none" && ancestorsVisible(el);
+    visibility.set(el, shown);
+    return shown;
   };
   const blockOf = (el: Element) => {
+    const saved = blocks.get(el);
+    if (saved) return saved;
     for (let node: Element | null = el; node && node !== document.body; node = node.parentElement) {
       const display = getComputedStyle(node).display;
-      if (display !== "inline" && display !== "contents") return node;
+      if (display !== "inline" && display !== "contents") { blocks.set(el, node); return node; }
     }
+    blocks.set(el, document.body);
     return document.body;
   };
   const describe = (el: Element) =>
     `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${el.classList.length ? `.${[...el.classList].slice(0, 3).join(".")}` : ""} "${(el.textContent || el.getAttribute("aria-label") || el.getAttribute("alt") || "").trim().replace(/\s+/g, " ").slice(0, 50)}"`;
-  const clipOf = (el: Element) => {
-    const box = { left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity };
-    for (let node: Element | null = el; node && node !== document.documentElement; node = node.parentElement) {
-      const style = getComputedStyle(node);
+  const clipOf = (el: Element): { left: number; right: number; top: number; bottom: number } => {
+    const path: Element[] = [];
+    let node: Element | null = el;
+    while (node && node !== document.documentElement && !clips.has(node)) {
+      path.push(node);
+      node = node.parentElement;
+    }
+    let box = node && node !== document.documentElement
+      ? clips.get(node)!
+      : { left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity };
+    for (let index = path.length - 1; index >= 0; index--) {
+      const ancestor = path[index]!;
+      const style = getComputedStyle(ancestor);
       if (style.overflowX !== "visible" || style.overflowY !== "visible") {
-        const r = node.getBoundingClientRect();
+        const r = rectOf(ancestor);
+        box = { ...box };
         if (style.overflowX !== "visible") {
           box.left = Math.max(box.left, r.left);
           box.right = Math.min(box.right, r.right);
@@ -110,6 +157,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           box.bottom = Math.min(box.bottom, r.bottom);
         }
       }
+      clips.set(ancestor, box);
     }
     return box;
   };
@@ -121,6 +169,9 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   const overlay = "[role=dialog], [role=alertdialog], dialog, [role=menu], [role=listbox], [role=tooltip], [data-ouro=tooltip], [data-ouro-message-time-tooltip], [popover], [data-popover]";
   const partialCovers = new Map<Element, Element>();
   const coverOf = (el: Element) => {
+    const saved = covers.get(el);
+    if (saved !== undefined) return saved;
+    let cover: Element | null = null;
     let opaque = false;
     let opaqueBacking: Element | null = null;
     let floatingToolbar: Element | null = null;
@@ -134,18 +185,20 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       }
       if (node.matches("[role=toolbar]") && filled &&
         (Number(alpha) >= 0.9 || (Number(alpha) >= 0.6 && /blur\(/.test(style.backdropFilter)))) floatingToolbar = node;
-      if ((style.position === "sticky" || style.position === "fixed") && filled) return node;
+      if ((style.position === "sticky" || style.position === "fixed") && filled) { cover = node; break; }
       if (style.position === "sticky" && opaqueBacking) {
         partialCovers.set(opaqueBacking, node);
-        return opaqueBacking;
+        cover = opaqueBacking;
+        break;
       }
-      const box = node.getBoundingClientRect();
+      const box = rectOf(node);
       const floating = (style.position === "absolute" || style.position === "fixed") && box.width >= 120 && box.height >= 48;
       const toolbar = node.matches("[role=toolbar]") && (style.position === "absolute" || style.position === "fixed");
-      if (floatingToolbar && /absolute|fixed/.test(style.position)) return floatingToolbar;
-      if (opaque && (node.matches(overlay) || floating || toolbar)) return node;
+      if (floatingToolbar && /absolute|fixed/.test(style.position)) { cover = floatingToolbar; break; }
+      if (opaque && (node.matches(overlay) || floating || toolbar)) { cover = node; break; }
     }
-    return null;
+    covers.set(el, cover);
+    return cover;
   };
   const svgPaint = (svg: SVGSVGElement) => {
     const boxes: Item["rect"][] = [];
@@ -336,7 +389,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       }
       matrix = part.multiply(matrix);
     }
-    const box = surface.getBoundingClientRect();
+    const box = rectOf(surface);
     const determinant = matrix.a * matrix.d - matrix.b * matrix.c;
     if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-8) return null;
     // The transformed box's extrema recover its screen-space origin, including ancestor transforms.
@@ -394,7 +447,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     if (previous !== undefined) return previous;
     const contains = clipContains(surface);
     const hit = contains ?? ((x: number, y: number) => document.elementsFromPoint(x, y).some((el) => el === surface || surface.contains(el)));
-    const box = surface.getBoundingClientRect();
+    const box = rectOf(surface);
     const clip = clipOf(surface);
     const shown = {
       left: Math.max(box.left, clip.left, 0), right: Math.min(box.right, clip.right, innerWidth),
@@ -419,7 +472,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         stroke: style.stroke !== "none" && Number(style.strokeOpacity) > 0.05 && parseFloat(style.strokeWidth) > 0,
       };
     });
-    const rect = mark.el.getBoundingClientRect();
+    const rect = rectOf(mark.el);
     const markClip = clipOf(mark.el);
     const left = Math.max(box.left, rect.left, clip.left, markClip.left, contains ? -Infinity : 0);
     const right = Math.min(box.right, rect.right, clip.right, markClip.right, contains ? Infinity : innerWidth);
@@ -486,8 +539,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       if (clearance && transparentColor(fill) && style.textShadow === "none" && style.textDecorationLine === "none" &&
         parseFloat(style.getPropertyValue("-webkit-text-stroke-width")) === 0) continue;
       const line = parseFloat(style.lineHeight);
-      const scale = parent instanceof HTMLElement && parent.offsetHeight > 0 ? parent.getBoundingClientRect().height / parent.offsetHeight : 1;
-      const scaleX = parent instanceof HTMLElement && parent.offsetWidth > 0 ? parent.getBoundingClientRect().width / parent.offsetWidth : 1;
+      const scale = parent instanceof HTMLElement && parent.offsetHeight > 0 ? rectOf(parent).height / parent.offsetHeight : 1;
+      const scaleX = parent instanceof HTMLElement && parent.offsetWidth > 0 ? rectOf(parent).width / parent.offsetWidth : 1;
       let ink: { ascent: number; top: number; bottom: number } | undefined;
       let overhangs: { left: number; right: number }[] | undefined;
       if (canvas && !pictograph && style.writingMode === "horizontal-tb" && style.textTransform === "none" &&
@@ -561,7 +614,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     }
     for (const el of document.querySelectorAll("img, svg")) {
       if (el.tagName.toLowerCase() === "svg" && el.parentElement?.closest("svg")) continue;
-      const box = clearance && el instanceof SVGSVGElement ? svgPaint(el) : el.getBoundingClientRect();
+      const box = clearance && el instanceof SVGSVGElement ? svgPaint(el) : rectOf(el);
       if (!box) continue;
       if (!intersects(box) || box.right - box.left < (clearance ? 2 : 40) || box.bottom - box.top < (clearance ? 2 : 40) || !visible(el)) continue;
       // As drawn: what a clipping box around it (a scroller, a collapsed "see more") cuts away doesn't count.
@@ -573,7 +626,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       if (el instanceof SVGElement || el.matches("img, picture")) continue;
       const style = getComputedStyle(el);
       if (style.display === "contents") continue;
-      const bounds = el.getBoundingClientRect();
+      const bounds = rectOf(el);
       const alpha = (color: string) => {
         const [, , , value = "1"] = color.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
         return color === "transparent" ? 0 : Number(value);
@@ -613,7 +666,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           if (!paints) continue;
           let containing: Element | null = part.position === "fixed" ? null : el;
           while (containing && getComputedStyle(containing).position === "static") containing = containing.parentElement;
-          const parent = containing?.getBoundingClientRect() ?? { left: 0, top: 0, width: innerWidth, height: innerHeight };
+          const parent = containing ? rectOf(containing) : { left: 0, top: 0, width: innerWidth, height: innerHeight };
           const width = parseFloat(part.width) + (part.boxSizing === "border-box" ? 0 : parseFloat(part.paddingLeft) + parseFloat(part.paddingRight) + parseFloat(part.borderLeftWidth) + parseFloat(part.borderRightWidth));
           const height = parseFloat(part.height) + (part.boxSizing === "border-box" ? 0 : parseFloat(part.paddingTop) + parseFloat(part.paddingBottom) + parseFloat(part.borderTopWidth) + parseFloat(part.borderBottomWidth));
           if (!Number.isFinite(width) || !Number.isFinite(height)) continue;
@@ -650,7 +703,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         const rect = { left: Math.max(raw.left, clip.left), right: Math.min(raw.right, clip.right), top: Math.max(raw.top, clip.top), bottom: Math.min(raw.bottom, clip.bottom) };
         if (rect.right - rect.left > 0.5 && rect.bottom - rect.top > 0.5) items.push({ kind: "surface", el, block: blockOf(el), section: sectionOf(el), rect, raw, cover: coverOf(el) });
       };
-      for (const box of style.display === "inline" ? el.getClientRects() : [el.getBoundingClientRect()]) {
+      for (const box of style.display === "inline" ? el.getClientRects() : [rectOf(el)]) {
         if (box.width <= 0.5 || box.height <= 0.5) continue;
         const clips = style.backgroundClip.split(",").map((clip) => clip.trim());
         const usedClips = style.backgroundImage === "none" ? clips.slice(-1) : clips;
@@ -765,8 +818,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     const control = foreground.closest('button, a[href], [role="button"]');
     if (!control || control.parentElement !== background.parentElement ||
       !/^(absolute|fixed)$/.test(getComputedStyle(control).position) || !inFront(control, background)) return false;
-    const a = control.getBoundingClientRect();
-    const b = background.getBoundingClientRect();
+    const a = rectOf(control);
+    const b = rectOf(background);
     return a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5;
   };
   const steppedEvents = (a: Item, b: Item) => {
@@ -779,7 +832,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       !(firstRow.style.getPropertyValue("--ouro-time-grid-cover") || secondRow.style.getPropertyValue("--ouro-time-grid-cover"))) return false;
     if (a.kind === "surface" && b.kind === "surface") return a.el === first && b.el === second;
     if (a.kind !== "text" || b.kind !== "surface" || b.el !== second || !inFront(first, second)) return false;
-    const box = first.getBoundingClientRect();
+    const box = rectOf(first);
     return a.rect.left >= box.left && a.rect.right <= box.right && a.rect.top >= box.top && a.rect.bottom <= box.bottom;
   };
   const separateCovers = (a: Item, b: Item, partialOverlap = true) => {
@@ -790,7 +843,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       const sticky = partialCovers.get(cover);
       if (!sticky) return true;
       if (sticky.contains(other.el)) return false;
-      const box = cover.getBoundingClientRect();
+      const box = rectOf(cover);
       const contains = (rect: Item["rect"]) => rect.left >= box.left && rect.right <= box.right && rect.top >= box.top && rect.bottom <= box.bottom;
       const overlaps = item.rect.left < other.rect.right && other.rect.left < item.rect.right &&
         item.rect.top < other.rect.bottom && other.rect.top < item.rect.bottom;
@@ -868,7 +921,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     const under = stack.findIndex((node) => node === picture.el || picture.el.contains(node) || node.contains(picture.el));
     return stack.slice(0, under).some((node) => {
       if (node === text.el || node.contains(text.el) || text.el.contains(node)) return false;
-      const box = node.getBoundingClientRect();
+      const box = rectOf(node);
       return backing(node, translucent) && box.left <= left + slack && box.right >= right - slack && box.top <= top + slack && box.bottom >= bottom - slack;
     });
   };
@@ -884,7 +937,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       const style = getComputedStyle(node);
       if (!/absolute|fixed/.test(style.position) || style.pointerEvents !== "none" || transparentColor(style.backgroundColor) ||
         !inFront(node, picture.el)) continue;
-      const box = node.getBoundingClientRect();
+      const box = rectOf(node);
       if (box.left <= picture.rect.left + 0.5 && box.right >= picture.rect.right - 0.5 &&
         box.top <= picture.rect.top + 0.5 && box.bottom >= picture.rect.bottom - 0.5) return true;
     }
@@ -920,7 +973,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     let layer: Element | null = icon.el;
     while (layer && layer.parentElement !== control.el.parentElement) layer = layer.parentElement;
     if (!layer || !/^(absolute|fixed)$/.test(getComputedStyle(layer).position) || getComputedStyle(icon.el).pointerEvents !== "none") return false;
-    const box = control.el.getBoundingClientRect();
+    const box = rectOf(control.el);
     const style = getComputedStyle(control.el);
     const left = box.left + parseFloat(style.borderLeftWidth);
     const right = box.right - parseFloat(style.borderRightWidth);
@@ -940,8 +993,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
     const layer = mark.el.closest('[data-ouro-highlights-layer][aria-hidden="true"]');
     if (!root?.hasAttribute("data-ouro-highlights") || layer?.parentElement !== root ||
       getComputedStyle(layer).pointerEvents !== "none") return false;
-    const box = control.el.getBoundingClientRect();
-    const overlay = layer.getBoundingClientRect();
+    const box = rectOf(control.el);
+    const overlay = rectOf(layer);
     if (Math.max(Math.abs(box.left - overlay.left), Math.abs(box.right - overlay.right),
       Math.abs(box.top - overlay.top), Math.abs(box.bottom - overlay.bottom)) > 1) return false;
     const style = getComputedStyle(control.el);
@@ -981,9 +1034,9 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       if (style.display !== "flex" || style.flexDirection !== "row" || style.flexWrap !== "wrap" ||
         !/^(hidden|clip)$/.test(style.overflowY) || parent.children.length !== 2 || parent.lastElementChild !== child) continue;
       const first = parent.firstElementChild!;
-      const firstBox = first.getBoundingClientRect();
-      const clip = parent.getBoundingClientRect();
-      const line = child.getBoundingClientRect();
+      const firstBox = rectOf(first);
+      const clip = rectOf(parent);
+      const line = rectOf(child);
       if (!first.textContent?.trim() && firstBox.width <= 0.5 && Math.abs(firstBox.height - clip.height) <= 1 &&
         firstBox.top >= clip.top - 0.5 && firstBox.bottom <= clip.bottom + 0.5 &&
         getComputedStyle(child).whiteSpace === "nowrap" && line.width > clip.width &&
@@ -994,6 +1047,13 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   const original = scrollY;
   for (const y of positions) {
     if (!currentOnly) window.scrollTo({ top: y, behavior: "instant" });
+    boxes = new WeakMap();
+    visibility = new WeakMap();
+    ancestorVisibility = new WeakMap();
+    clips = new WeakMap();
+    covers = new WeakMap();
+    blocks = new WeakMap();
+    sections = new WeakMap();
     const items = (focusOnly ? [] : collect()).filter((item) => {
       const box = clearance && item.kind === "text" ? item.raw : item.rect;
       return currentOnly || (box.bottom > 0 && box.top < innerHeight);
@@ -1002,7 +1062,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       if (!focusOnly) for (const item of items) {
         if (item.kind !== "text" || item.block === document.body) continue;
         const style = getComputedStyle(item.block);
-        const box = item.block.getBoundingClientRect();
+        const box = rectOf(item.block);
         const outerClip = clipOf(item.block.parentElement ?? item.block);
         if (item.el.closest("[inert]") && (box.right <= outerClip.left || box.left >= outerClip.right || box.bottom <= outerClip.top || box.top >= outerClip.bottom)) continue;
         let intentional = false;
@@ -1012,7 +1072,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         let clippedY = 0;
         for (let node: Element | null = item.el; node && node !== document.body; node = node.parentElement) {
           const s = getComputedStyle(node);
-          const box = node.getBoundingClientRect();
+          const box = rectOf(node);
           if (s.overflowX !== "visible") {
             const cut = Math.min(remaining.right - remaining.left, Math.max(box.left - remaining.left, remaining.right - box.right, 0));
             if (!(/auto|scroll/.test(s.overflowX) && node.scrollWidth > node.clientWidth + 1)) clippedX = Math.max(clippedX, cut);
@@ -1083,16 +1143,16 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         const capture = (window as unknown as { __ouroCheckFocusRings?: FocusRingBaseline }).__ouroCheckFocusRings;
         const baseline = capture?.control.contains(active) ? capture.looks : undefined;
         const owners = [active, ...(baseline ? active.querySelectorAll("*") : [])];
-        const activeBox = active.getBoundingClientRect();
+        const activeBox = rectOf(active);
         for (const sibling of baseline ? active.parentElement?.children ?? [] : []) {
           if (sibling === active || !visible(sibling) || !/absolute|fixed/.test(getComputedStyle(sibling).position)) continue;
-          const box = sibling.getBoundingClientRect();
+          const box = rectOf(sibling);
           if (box.left <= activeBox.left + 1 && box.right >= activeBox.right - 1 && box.top <= activeBox.top + 1 && box.bottom >= activeBox.bottom - 1) owners.push(sibling);
         }
         if (baseline) for (let node = active.parentElement; node && node !== document.body; node = node.parentElement) owners.push(node);
         for (const owner of owners) {
           if (!visible(owner)) continue;
-          const ownerBox = owner.getBoundingClientRect();
+          const ownerBox = rectOf(owner);
           const ownerCover = coverOf(owner);
           const checkRing = (inner: Item["rect"], outer: Item["rect"], detail: string, clipFrom: Element, pseudoLevel?: number) => {
             const clip = clipOf(clipFrom);
@@ -1120,7 +1180,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
                 (active.compareDocumentPosition(owner) & Node.DOCUMENT_POSITION_FOLLOWING) && !behind(owner, item.el)) continue;
               if (item.kind === "image" && bands.every((band) => insideSvgHole(item, band, 0))) continue;
               if (item.effect === "shadow" && owner.contains(item.el) && !behind(owner, item.el)) {
-                const box = item.el.getBoundingClientRect();
+                const box = rectOf(item.el);
                 if (box.left >= ownerBox.left - 0.5 && box.right <= ownerBox.right + 0.5 && box.top >= ownerBox.top - 0.5 && box.bottom <= ownerBox.bottom + 0.5) continue;
               }
               if (item.kind === "image" && owner.contains(item.el) && item.rect.left >= ownerBox.left - 0.5 && item.rect.right <= ownerBox.right + 0.5 && item.rect.top >= ownerBox.top - 0.5 && item.rect.bottom <= ownerBox.bottom + 0.5) continue;
@@ -1157,7 +1217,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             let containing: Element | null = owner;
             while (containing && getComputedStyle(containing).position === "static") containing = containing.parentElement;
             if (!containing) continue;
-            const parent = containing.getBoundingClientRect();
+            const parent = rectOf(containing);
             const left = parent.left + containing.clientLeft + (parseFloat(style.left) || 0);
             const top = parent.top + containing.clientTop + (parseFloat(style.top) || 0);
             const extraX = style.boxSizing === "border-box" ? 0 : parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
