@@ -98,6 +98,7 @@ try {
       await pane.getByText("Turned on task alerts").waitFor();
       const measured = await page.evaluate(() => {
         const pane = document.querySelector('[aria-label="Agent settings"]');
+        const conversation = document.querySelector('[data-testid="conversation"]');
         const scroller = pane?.querySelector('[data-testid="settings-scroll"]');
         const dismiss = pane?.querySelector('[data-ouro-part="dismiss"]');
         const receipt = dismiss?.closest(".sticky");
@@ -105,8 +106,9 @@ try {
           const label = document.getElementById(item.getAttribute("aria-labelledby") ?? "");
           return label?.textContent?.trim() === "Task alerts";
         });
-        if (!pane || !scroller || !dismiss || !receipt || !control) throw new Error("The pane, receipt, or setting is missing");
+        if (!pane || !conversation || !scroller || !dismiss || !receipt || !control) throw new Error("The conversation, pane, receipt, or setting is missing");
         const paneBounds = pane.getBoundingClientRect();
+        const conversationBounds = conversation.getBoundingClientRect();
         const viewport = scroller.getBoundingClientRect();
         const line = receipt.getBoundingClientRect();
         const target = control.getBoundingClientRect();
@@ -126,12 +128,15 @@ try {
           receiptVisible: line.top >= paneBounds.top && line.bottom <= paneBounds.bottom,
           targetVisible: target.top >= viewport.top && target.top >= line.bottom && target.bottom <= viewport.bottom,
           focusStayed: document.activeElement?.getAttribute("placeholder") === "Ask your agent",
+          layoutFits: window.innerWidth >= 768
+            ? paneBounds.left >= conversationBounds.right && Math.abs(paneBounds.top - conversationBounds.top) <= 1
+            : paneBounds.top >= conversationBounds.bottom,
           overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
           clippedRows: rows.filter((row) => row.clipped).map((row) => row.label),
           alignedRows: rows.every((row) => Math.abs(row.labelLeft - rows[0].labelLeft) <= 1 && Math.abs(row.controlLeft - rows[0].controlLeft) <= 1),
         };
       });
-      assert.ok(measured.scrollTop > 0 && measured.receiptVisible && measured.targetVisible && measured.focusStayed && measured.alignedRows && measured.overflow <= 1, JSON.stringify(measured));
+      assert.ok(measured.scrollTop > 0 && measured.receiptVisible && measured.targetVisible && measured.focusStayed && measured.layoutFits && measured.alignedRows && measured.overflow <= 1, JSON.stringify(measured));
       assert.deepEqual(measured.clippedRows, [], JSON.stringify(measured));
       measurements.push({ label, theme, ...measured });
       await page.screenshot({ path: `${out}/journey-${label}-${theme}-open.png` });

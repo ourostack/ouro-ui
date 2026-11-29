@@ -44,19 +44,21 @@ export function Journey() {
   }, [turnOnAlerts]);
 
   return (
-    <div className="grid max-w-xl gap-4">
-      <Heading level={1}>Conversation</Heading>
-      <Message role="user" name="You" avatar={false}>Turn task alerts back on.</Message>
-      {failure
-        ? <Message role="assistant" name="Your agent" avatar={false}>
-            I couldn't turn on task alerts because the service didn't respond.{" "}
-            <Button variant="plain" size="inline" onClick={() => {
-              turnOnAlerts();
-              requestAnimationFrame(() => message.current?.focus());
-            }}>Retry</Button>
-          </Message>
-        : enabled && !open && <Message role="assistant" name="Your agent" avatar={false}>Task alerts are on.</Message>}
-      <TextField ref={message} label="Message" placeholder="Ask your agent" />
+    <div className={open ? "grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]" : "grid max-w-xl gap-4"}>
+      <div data-testid="conversation" className="grid content-start gap-4">
+        <Heading level={1}>Conversation</Heading>
+        <Message role="user" name="You" avatar={false}>Turn task alerts back on.</Message>
+        {failure
+          ? <Message role="assistant" name="Your agent" avatar={false}>
+              I couldn't turn on task alerts because the service didn't respond.{" "}
+              <Button variant="plain" size="inline" onClick={() => {
+                turnOnAlerts();
+                requestAnimationFrame(() => message.current?.focus());
+              }}>Retry</Button>
+            </Message>
+          : enabled && !open && <Message role="assistant" name="Your agent" avatar={false}>Task alerts are on.</Message>}
+        <TextField ref={message} label="Message" placeholder="Ask your agent" />
+      </div>
       {open && (
         <section aria-label="Agent settings" className="overflow-hidden rounded-ouro-xl border border-border bg-background">
           <div className="px-4 pt-4">
