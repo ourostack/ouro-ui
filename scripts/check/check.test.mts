@@ -219,6 +219,30 @@ describe("Ouro check", () => {
     assert.ok(waived.findings.some((f) => !f.gated && f.rule === "overlap"));
   });
 
+  test("shards one page's hover and focus states without losing either theme or duplicating rest findings", async () => {
+    const options = {
+      targets: [fixtures], pages: "clearance-fail.html", sizes: [[390, 844]] as [number, number][],
+      themes: ["light", "dark"], config: { walk: false }, measured: false, chromium, log: quiet,
+    };
+    const whole = await check({ ...options, out: dir("state-whole") });
+    const dirs = Array.from({ length: 4 }, () => dir("state-shard"));
+    const parts = [];
+    for (const [index, out] of dirs.entries()) {
+      parts.push(await check({ ...options, out, shard: [index + 1, dirs.length] }));
+    }
+    assert.ok(parts.every((part) => part.shots.length === 2), "each state shard visits the page in both themes");
+    const rows = (findings: Finding[]) => findings.filter(({ rule }) => rule === "clearance")
+      .map(({ theme, state, element, detail }) => JSON.stringify([theme, state, element, detail])).sort();
+    for (const theme of options.themes) for (const state of ["hover", "focus"]) {
+      assert.ok(whole.findings.some((finding) => finding.rule === "clearance" && finding.theme === theme && finding.state?.startsWith(state)));
+    }
+    const merged = await merge({ dirs, out: dir("state-merged"), chromium });
+    assert.deepEqual(rows(merged.findings), rows(whole.findings));
+    assert.equal(merged.shots.length, whole.shots.length);
+    assert.deepEqual(merged.scanned, whole.scanned);
+    await assert.rejects(merge({ dirs: dirs.slice(1), out: dir("state-incomplete"), chromium }), /missing.*state shard/i);
+  });
+
   test("steady drops only dropped-frames, which four racing check() runs can read once more or less on either side (#3836)", () => {
     const base = (rule: string, theme = "light"): Finding => ({ site: "fixtures", page: "/jump-fail.html", width: 1440, height: 900, theme, rule, element: 'pressing button "Lobby": the page', detail: "", gated: true });
     const whole = [base("jump"), base("dropped-frames")];
