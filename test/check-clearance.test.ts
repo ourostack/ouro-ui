@@ -112,6 +112,40 @@ describe("Ouro check clearance", () => {
     ]));
   });
 
+  it("treats a floating glass toolbar and the scene behind it as separate planes", () => {
+    render(`
+      <div style="position:relative;width:240px;height:120px">
+        <div id="scene-tile" style="position:absolute;left:0;top:0;width:120px;height:32px;background:gray"></div>
+        <div style="position:absolute;left:0;top:36px">
+          <div id="glass-tools" role="toolbar" style="display:flex;background:rgba(255,255,255,.75);backdrop-filter:blur(8px)">
+            <button id="tool" style="width:60px;height:32px;background:black;color:white">Action</button>
+          </div>
+        </div>
+        <div id="ordinary-first" style="position:absolute;left:150px;top:0;width:40px;height:32px;background:gray"></div>
+        <div id="ordinary-second" style="position:absolute;left:150px;top:36px;width:40px;height:32px;background:black"></div>
+      </div>`);
+    const near = findLayoutIssues({ clearance: true }).filter((issue) => issue.rule === "near-miss");
+    expect(near.filter((issue) => /scene-tile/.test(issue.element) && /glass-tools|tool/.test(issue.element))).toEqual([]);
+    expect(near).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/ordinary-first.*ordinary-second/) }),
+    ]));
+  });
+
+  it.each([
+    ["a static glass toolbar", "position:static;margin-top:4px", "rgba(255,255,255,.75)", "blur(8px)"],
+    ["a translucent toolbar without blur", "position:absolute;top:36px", "rgba(255,255,255,.75)", "none"],
+    ["a nearly transparent blurred toolbar", "position:absolute;top:36px", "rgba(255,255,255,.2)", "blur(8px)"],
+  ] as const)("still judges the neighboring surface of %s", (_name, position, color, filter) => {
+    render(`
+      <div style="position:relative;width:240px;height:120px">
+        <div id="near-scene" style="width:120px;height:32px;background:gray"></div>
+        <div id="near-toolbar" role="toolbar" style="${position};width:120px;height:32px;background:${color};backdrop-filter:${filter}"></div>
+      </div>`);
+    expect(findLayoutIssues({ clearance: true })).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: "near-miss", element: expect.stringMatching(/near-scene.*near-toolbar/) }),
+    ]));
+  });
+
   it("still judges a sticky header's natural gap before it pins to the page", () => {
     render(`
       <div id="natural-header" style="position:sticky;top:0;width:180px;height:30px;background:black"></div>
@@ -1192,6 +1226,29 @@ i</span>
       expect.objectContaining({ element: expect.stringMatching(/neighbor.*ring-overlay/), detail: expect.stringMatching(/focus ring/) }),
     ]));
   });
+
+  it.each([["round", 54], ["squircle", 52]] as const)(
+    "checks the painted arc of a %s focus ring, not its empty bounding-box corners",
+    (shape, arc) => {
+      const page = render(`
+        <style>#round-focus:focus-visible { outline:2px solid blue; outline-offset:0 }</style>
+        <div style="position:relative;width:140px;height:120px">
+          <button id="round-focus" style="position:absolute;left:50px;top:50px;width:40px;height:40px;padding:0;border:0;border-radius:50%;corner-shape:${shape}">Go</button>
+          <span id="round-empty" style="position:absolute;z-index:2;left:48px;top:48px;width:3px;height:3px;background:red"></span>
+          <span id="round-arc" style="position:absolute;z-index:2;left:${arc}px;top:${arc}px;width:3px;height:3px;background:red"></span>
+        </div>`);
+      const target = markStateTargets().find(({ element }) => element.includes("#round-focus"))!;
+      findThemeIssues({ focusRef: target.ref, captureFocus: true });
+      page.querySelector<HTMLButtonElement>("#round-focus")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+      for (const focusOnly of [false, true]) {
+        const rings = findOverlaps({ clearance: true, currentOnly: true, focusOnly }).filter(({ detail }) => detail.includes("focus ring"));
+        expect(rings.filter(({ element }) => /round-empty.*round-focus/.test(element))).toEqual([]);
+        expect(rings).toEqual(expect.arrayContaining([
+          expect.objectContaining({ element: expect.stringMatching(/round-arc.*round-focus/) }),
+        ]));
+      }
+    },
+  );
 
   it("keeps a scroller's content behind its sibling focus overlay while finding paint above it", () => {
     const page = render(`

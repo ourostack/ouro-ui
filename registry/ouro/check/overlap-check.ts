@@ -1184,6 +1184,50 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             left: Math.max(a.left, b.left), right: Math.min(a.right, b.right),
             top: Math.max(a.top, b.top), bottom: Math.min(a.bottom, b.bottom),
           });
+          type Radius = { x: number; y: number };
+          const normalizeRadii = (radii: Radius[], box: Item["rect"]) => {
+            const [tl, tr, br, bl] = radii;
+            const factor = Math.min(1, ...[
+              [tl!.x + tr!.x, box.right - box.left], [bl!.x + br!.x, box.right - box.left],
+              [tl!.y + bl!.y, box.bottom - box.top], [tr!.y + br!.y, box.bottom - box.top],
+            ].map(([sum = 0, size = 0]) => sum ? Math.max(0, size) / sum : 1));
+            return radii.map(({ x, y }) => ({ x: x * factor, y: y * factor }));
+          };
+          const radiiOf = (style: CSSStyleDeclaration, box: Item["rect"], scaleX = 1, scaleY = 1) => {
+            const radius = (value: string) => {
+              const [x = "0", y = x] = value.match(/calc\([^)]*\)|[^\s]+/g) ?? [];
+              const length = (part: string, size: number, scale: number) => {
+                const terms = [...part.matchAll(/([+-]?)\s*(\d*\.?\d+)(px|%)/g)];
+                return Math.max(0, terms.reduce((total, [, sign, number, unit]) =>
+                  total + (sign === "-" ? -1 : 1) * Number(number) * (unit === "%" ? size / 100 : scale), 0));
+              };
+              return { x: length(x, box.right - box.left, scaleX), y: length(y, box.bottom - box.top, scaleY) };
+            };
+            return normalizeRadii([
+              radius(style.borderTopLeftRadius), radius(style.borderTopRightRadius),
+              radius(style.borderBottomRightRadius), radius(style.borderBottomLeftRadius),
+            ], box);
+          };
+          const cornerShapes = (style: CSSStyleDeclaration) =>
+            ["top-left", "top-right", "bottom-right", "bottom-left"].map((corner) => {
+              const shape = style.getPropertyValue(`corner-${corner}-shape`).trim();
+              const value = /^superellipse\(([-+\d.e]+|[-+]?infinity)\)$/.exec(shape);
+              const exponent = value
+                ? value[1]!.includes("infinity") ? value[1]!.startsWith("-") ? -Infinity : Infinity : Number(value[1])
+                : shape === "squircle" ? 2 : shape === "bevel" ? 0 : shape === "scoop" ? -1 : shape === "square" ? Infinity : shape === "notch" ? -Infinity : 1;
+              return { inverse: exponent < 0, power: 2 ** Math.abs(exponent) };
+            });
+          const withinShape = (x: number, y: number, bounds: Item["rect"], radii: Radius[], shapes: ReturnType<typeof cornerShapes>) => {
+            if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return false;
+            return radii.every(({ x: rx, y: ry }, index) => {
+              if (!rx || !ry) return true;
+              const dx = (index === 0 || index === 3 ? x - bounds.left : bounds.right - x) / rx;
+              const dy = (index < 2 ? y - bounds.top : bounds.bottom - y) / ry;
+              if (dx >= 1 || dy >= 1) return true;
+              const { inverse, power } = shapes[index]!;
+              return inverse ? dx ** power + dy ** power >= 1 : (1 - dx) ** power + (1 - dy) ** power <= 1;
+            });
+          };
           const coveredBy = (area: Item["rect"], masks: Item["rect"][]) => {
             let remaining = [area];
             for (const mask of masks) {
@@ -1199,28 +1243,110 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             }
             return remaining.length === 0;
           };
-          const checkRing = (inner: Item["rect"], outer: Item["rect"], detail: string, clipFrom: Element, pseudoLevel?: number, copyable = false) => {
+          const ancestorBorderCrossing = (ancestor: Element, band: Item["rect"], ringClip: Item["rect"], inRing?: (x: number, y: number) => boolean) => {
+            const style = getComputedStyle(ancestor);
+            const borders = bordersOf(style);
+            if (!borders.some(([, width, color]) => width > 0 && alpha(color) > 0.05)) return 0;
+            const box = rectOf(ancestor);
+            const clip = intersection(ringClip, clipOf(ancestor.parentElement ?? document.documentElement));
+            const area = intersection(intersection(band, box), clip);
+            if (area.right - area.left <= 0.5 || area.bottom - area.top <= 0.5) return 0;
+            const scaleX = ancestor instanceof HTMLElement && ancestor.offsetWidth ? box.width / ancestor.offsetWidth : 1;
+            const scaleY = ancestor instanceof HTMLElement && ancestor.offsetHeight ? box.height / ancestor.offsetHeight : 1;
+            const widths = borders.map(([, width], index) => width * (index % 2 ? scaleX : scaleY));
+            const [top = 0, right = 0, bottom = 0, left = 0] = widths;
+            const outer = radiiOf(style, box, scaleX, scaleY);
+            if (!inRing && outer.every(({ x, y }) => !x || !y)) {
+              return Math.max(0, ...borders.map(([side, , color], index) => {
+                if (widths[index]! <= 0 || alpha(color) <= 0.05) return 0;
+                const part = intersection(area, borderRect(box, side, widths[index]!));
+                return Math.max(0, Math.min(part.right - part.left, part.bottom - part.top));
+              }).filter((crossing) => crossing > 0.5));
+            }
+            const inner = outer.map(({ x, y }, index) => ({
+              x: Math.max(0, x - (index === 0 || index === 3 ? left : right)),
+              y: Math.max(0, y - (index < 2 ? top : bottom)),
+            }));
+            const shapes = cornerShapes(style);
+            const innerBox = { left: box.left + left, top: box.top + top, right: box.right - right, bottom: box.bottom - bottom };
+            const columns = Math.ceil((area.right - area.left) * 2);
+            const rows = Math.ceil((area.bottom - area.top) * 2);
+            const dx = (area.right - area.left) / columns;
+            const dy = (area.bottom - area.top) / rows;
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            for (let column = 0; column < columns; column++) for (let row = 0; row < rows; row++) {
+              const x = area.left + (column + 0.5) * dx;
+              const y = area.top + (row + 0.5) * dy;
+              if ((inRing && !inRing(x, y)) || !withinShape(x, y, box, outer, shapes) ||
+                (innerBox.right > innerBox.left && innerBox.bottom > innerBox.top && withinShape(x, y, innerBox, inner, shapes))) continue;
+              const distance = [
+                top ? (y - box.top) / top : Infinity, right ? (box.right - x) / right : Infinity,
+                bottom ? (box.bottom - y) / bottom : Infinity, left ? (x - box.left) / left : Infinity,
+              ];
+              const side = distance.indexOf(Math.min(...distance));
+              if (alpha(borders[side]![2]) <= 0.05) continue;
+              minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+              minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+            }
+            return minX === Infinity ? 0 : Math.min(maxX - minX + dx, maxY - minY + dy);
+          };
+          const checkRing = (inner: Item["rect"], outer: Item["rect"], detail: string, clipFrom: Element, style: CSSStyleDeclaration, box: Item["rect"], pseudoLevel?: number, copyable = false) => {
             const clip = clipOf(clipFrom);
             const bands = ringBands(inner, outer);
+            const scaleX = style === ownerStyle && owner instanceof HTMLElement && owner.offsetWidth ? (box.right - box.left) / owner.offsetWidth : 1;
+            const scaleY = style === ownerStyle && owner instanceof HTMLElement && owner.offsetHeight ? (box.bottom - box.top) / owner.offsetHeight : 1;
+            const radii = radiiOf(style, box, scaleX, scaleY);
+            const shapes = cornerShapes(style);
+            const curved = radii.some(({ x, y }, index) => x > 0 && y > 0 && (shapes[index]!.inverse || shapes[index]!.power !== Infinity));
+            const adjusted = (bounds: Item["rect"]) => normalizeRadii(radii.map(({ x, y }, index) => ({
+              x: x && y ? Math.max(0, x + (index === 0 || index === 3 ? box.left - bounds.left : bounds.right - box.right)) : 0,
+              y: x && y ? Math.max(0, y + (index < 2 ? box.top - bounds.top : bounds.bottom - box.bottom)) : 0,
+            })), bounds);
+            const innerRadii = adjusted(inner);
+            const outerRadii = adjusted(outer);
+            const inRing = curved ? (x: number, y: number) =>
+              withinShape(x, y, outer, outerRadii, shapes) && !withinShape(x, y, inner, innerRadii, shapes) : undefined;
+            if (inRing) {
+              const [tl, tr, br, bl] = outerRadii;
+              bands.push(
+                { left: outer.left, right: outer.left + tl!.x, top: outer.top, bottom: outer.top + tl!.y },
+                { left: outer.right - tr!.x, right: outer.right, top: outer.top, bottom: outer.top + tr!.y },
+                { left: outer.right - br!.x, right: outer.right, top: outer.bottom - br!.y, bottom: outer.bottom },
+                { left: outer.left, right: outer.left + bl!.x, top: outer.bottom - bl!.y, bottom: outer.bottom },
+              );
+            }
+            const measure = (area: Item["rect"]) => {
+              if (!inRing) return Math.min(area.right - area.left, area.bottom - area.top);
+              const columns = Math.ceil((area.right - area.left) * 2);
+              const rows = Math.ceil((area.bottom - area.top) * 2);
+              const dx = (area.right - area.left) / columns;
+              const dy = (area.bottom - area.top) / rows;
+              let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+              for (let column = 0; column < columns; column++) for (let row = 0; row < rows; row++) {
+                const x = area.left + (column + 0.5) * dx;
+                const y = area.top + (row + 0.5) * dy;
+                if (!inRing(x, y)) continue;
+                minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+                minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+              }
+              return minX === Infinity ? 0 : Math.min(maxX - minX + dx, maxY - minY + dy);
+            };
+            for (let ancestor = owner.parentElement; ancestor; ancestor = ancestor.parentElement) {
+              if (!visible(ancestor)) continue;
+              const crossing = Math.max(0, ...bands.map((band) => ancestorBorderCrossing(ancestor, band, clip, inRing)));
+              if (crossing > 0.5) {
+                addClearance(ancestor, owner, "ring", `paint crosses the focus ring's ${detail} by ${Math.round(crossing * 10) / 10}px; move it clear of the ring`);
+              }
+            }
             for (const item of focusOnly ? collect(outer) : items) {
               if (item.rect.right <= item.rect.left || item.rect.bottom <= item.rect.top) continue;
-              const containingSurface = item.kind === "surface" && item.el !== owner && item.el.contains(owner);
-              let paint = [item.rect];
-              if (containingSurface) {
-                const style = getComputedStyle(item.el);
-                const box = rectOf(item.el);
-                paint = bordersOf(style)
-                  .filter(([, width, color]) => width > 0 && alpha(color) > 0.05)
-                  .map(([side, width]) => intersection(item.rect, borderRect(box, side, width)));
-              }
-              const crossings = bands.flatMap((band) => paint.map((area) => intersection(intersection(band, area), clip)))
-                .filter((area) => area.right - area.left > 0.5 && area.bottom - area.top > 0.5);
-              const crossing = Math.max(0, ...crossings.map((area) => Math.min(area.right - area.left, area.bottom - area.top)));
+              const measured = bands.map((band) => intersection(intersection(band, item.rect), clip))
+                .filter((area) => area.right - area.left > 0.5 && area.bottom - area.top > 0.5)
+                .map((area) => ({ area, crossing: measure(area) }))
+                .filter(({ crossing }) => crossing > 0.5);
+              const crossings = measured.map(({ area }) => area);
+              const crossing = Math.max(0, ...measured.map(({ crossing }) => crossing));
               if (!crossing) continue;
-              if (containingSurface) {
-                addClearance(item.el, owner, "ring", `paint crosses the focus ring's ${detail} by ${Math.round(crossing * 10) / 10}px; move it clear of the ring`);
-                continue;
-              }
               if ((item.el === owner && item.kind !== "text") || (item.kind !== "text" && item.el !== owner && item.el.contains(owner)) ||
                 separateCovers(item, { kind: "surface", el: owner, block: owner, section: sectionOf(owner), rect: ownerBox, raw: ownerBox, cover: ownerCover }, false)) continue;
               if (behind(item.el, owner) || (pseudoLevel !== undefined && behindPseudo(item.el, owner, pseudoLevel)) ||
@@ -1263,7 +1389,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             if (style.outlineStyle !== "none" && width > 0 && visibleColor(style.outlineColor) && (!previous || previous[0] !== outline)) {
               const offset = parseFloat(style.outlineOffset) || 0;
               const inner = { left: box.left - offset, right: box.right + offset, top: box.top - offset, bottom: box.bottom + offset };
-              checkRing(inner, { left: inner.left - width, right: inner.right + width, top: inner.top - width, bottom: inner.bottom + width }, `${width}px outline`, clipFrom, pseudoLevel, !isPseudo);
+              checkRing(inner, { left: inner.left - width, right: inner.right + width, top: inner.top - width, bottom: inner.bottom + width }, `${width}px outline`, clipFrom, style, box, pseudoLevel, !isPseudo);
             }
             const oldShadows = previous?.[1]?.split(/,(?![^()]*\))/).map((shadow) => shadow.trim()) ?? [];
             for (const shadow of style.boxShadow.split(/,(?![^()]*\))/)) {
@@ -1274,7 +1400,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
               const [x = 0, y = 0, blur = 0, spread = 0] = lengths;
               if (spread <= 0 || blur > 0.5) continue;
               const inner = { left: box.left + x, right: box.right + x, top: box.top + y, bottom: box.bottom + y };
-              checkRing(inner, { left: inner.left - spread, right: inner.right + spread, top: inner.top - spread, bottom: inner.bottom + spread }, `${spread}px shadow`, clipFrom, pseudoLevel);
+              checkRing(inner, { left: inner.left - spread, right: inner.right + spread, top: inner.top - spread, bottom: inner.bottom + spread }, `${spread}px shadow`, clipFrom, style, inner, pseudoLevel);
             }
           };
           const before = baseline?.get(owner);
@@ -1287,7 +1413,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             const oldBorder = before?.[index + 1]?.split("|").slice(2, 6).join("|");
             if (borders.every((width) => width > 0) && colors.every(visibleColor) && borderLook !== oldBorder) {
               const [topWidth, rightWidth, bottomWidth, leftWidth] = borders;
-              checkRing({ left: box.left + leftWidth!, right: box.right - rightWidth!, top: box.top + topWidth!, bottom: box.bottom - bottomWidth! }, box, `${Math.min(...borders)}px ${pseudo} border`, owner, level);
+              checkRing({ left: box.left + leftWidth!, right: box.right - rightWidth!, top: box.top + topWidth!, bottom: box.bottom - bottomWidth! }, box, `${Math.min(...borders)}px ${pseudo} border`, owner, style, box, level);
             }
           }
         }

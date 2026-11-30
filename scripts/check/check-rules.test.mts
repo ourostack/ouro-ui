@@ -522,6 +522,49 @@ describe("Ouro check's design rules", () => {
       finding.element.includes("text-frame") && /focus ring/.test(finding.detail)), JSON.stringify(report.findings));
   });
 
+  test("clearance follows the painted curves of a containing border around a focus ring", async () => {
+    const markup = `
+      <style>
+        .round-frame { position:relative; box-sizing:border-box; width:120px; height:120px; margin:16px; border:8px solid black; border-radius:60px }
+        .round-frame button { position:absolute; box-sizing:border-box; width:8px; height:8px; padding:0; border:0; background:white }
+        .round-frame button:focus-visible { outline:2px solid blue; outline-offset:0 }
+        #round-clear { left:-4px; top:-4px }
+        #round-crossing { left:24px; top:8px }
+        #round-transparent { left:24px; top:8px }
+        #round-diagonal { left:-1px; top:-1px }
+        #squircle-crossing { left:24px; top:8px }
+        #square-crossing { left:24px; top:8px }
+        @supports (corner-shape:squircle) {
+          #squircle-frame { corner-shape:squircle }
+          #squircle-crossing { left:-1px; top:-1px }
+          #square-frame { corner-shape:square }
+          #square-crossing { left:-1px; top:-1px }
+        }
+      </style>
+      <div id="round-clear-frame" class="round-frame"><button id="round-clear" aria-label="Clear"></button></div>
+      <div id="round-crossing-frame" class="round-frame"><button id="round-crossing" aria-label="Crossing"></button></div>
+      <div id="round-transparent-frame" class="round-frame" style="border-top-color:transparent"><button id="round-transparent" aria-label="Transparent"></button></div>
+      <div id="round-diagonal-frame" class="round-frame"><button id="round-diagonal" aria-label="Round"></button></div>
+      <div id="squircle-frame" class="round-frame"><button id="squircle-crossing" aria-label="Squircle"></button></div>
+      <div id="square-frame" class="round-frame"><button id="square-crossing" aria-label="Square"></button></div>`;
+    for (const [name, browser] of [["chromium", chromium], ["webkit", webkit]] as const) {
+      const folder = site(`clearance-rounded-frame-${name}`, { "index.html": page(markup) });
+      const report = await check({
+        targets: [folder], out: dir(`clearance-rounded-frame-${name}`), sizes: [[390, 844]], themes: ["light"],
+        config: { walk: false }, measured: false, axe: false, chromium: browser, engine: name, log: quiet,
+      });
+      const rings = report.findings.filter((finding) => finding.rule === "clearance" && /focus ring/.test(finding.detail));
+      const seen = (button: string, frame: string) => rings.some((finding) =>
+        (finding.state ?? "").startsWith(`focus of button#${button}`) && finding.element.includes(frame));
+      assert.equal(seen("round-clear", "round-clear-frame"), false, `${name}: ${JSON.stringify(rings)}`);
+      assert.equal(seen("round-crossing", "round-crossing-frame"), true, `${name}: ${JSON.stringify(rings)}`);
+      assert.equal(seen("round-transparent", "round-transparent-frame"), false, `${name}: ${JSON.stringify(rings)}`);
+      assert.equal(seen("round-diagonal", "round-diagonal-frame"), false, `${name}: ${JSON.stringify(rings)}`);
+      assert.equal(seen("squircle-crossing", "squircle-frame"), true, `${name}: ${JSON.stringify(rings)}`);
+      assert.equal(seen("square-crossing", "square-frame"), true, `${name}: ${JSON.stringify(rings)}`);
+    }
+  });
+
   test("checks hover and focus content mounted on the next frame", async () => {
     const markup = `
       <h1>Messages</h1>

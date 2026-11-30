@@ -46,8 +46,9 @@ import type { FocusRingBaseline } from "./theme-check.ts";
 //                      actually overlaps the scrollport, it is a separate layer on the other axis too: scrolling can
 //                      bring any row beside it. Two that both scroll, or both float, are still judged unless one is
 //                      pinned sticky over the other's scrollport.
-//                      Modal contents and the page behind their backdrop, floating opaque dialogs and popups, and a tooltip
-//                      and its trigger are separate visual planes, not neighbors; gaps within each plane are still judged.
+//                      Modal contents and the page behind their backdrop, floating opaque dialogs and popups, a floating
+//                      glass toolbar, and a tooltip and its trigger are separate visual planes, not neighbors; gaps within
+//                      each plane are still judged.
 //
 // An element opts out of a rule with data-ouro-allow="<rule ids>" and a reason in data-ouro-allow-why, as the other rules
 // do. `element` names the element by its words, the same at every size; `detail` has this size's numbers.
@@ -316,7 +317,8 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     for (let node: Element | null = popup; node && node !== document.body; node = node.parentElement) {
       const style = getComputedStyle(node);
       const [, , , alpha = "1"] = style.backgroundColor.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
-      opaque ||= !clear(style.backgroundColor) && Number(alpha) >= 0.9;
+      opaque ||= !clear(style.backgroundColor) && (Number(alpha) >= 0.9 ||
+        (node === popup && node.matches("[role=toolbar]") && Number(alpha) >= 0.6 && /blur\(/.test(style.backdropFilter)));
       if (/^(absolute|fixed)$/.test(style.position)) {
         const plane = opaque ? popup : null;
         popupPlanes.set(popup, plane);
@@ -330,6 +332,13 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     let base = el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal, [role=tooltip], [data-ouro=tooltip]');
     const popup = el.closest('[role=menu], [role=listbox], [popover], [data-popover], [data-ouro=navigation-menu-popup]');
     if (popup && (!base || base.contains(popup))) base = floatingPopup(popup) ?? base;
+    const toolbar = el.closest("[role=toolbar]");
+    if (toolbar && (!base || base.contains(toolbar))) {
+      const style = getComputedStyle(toolbar);
+      const [, , , alpha = "1"] = style.backgroundColor.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
+      if (!clear(style.backgroundColor) && (Number(alpha) >= 0.9 ||
+        (Number(alpha) >= 0.6 && /blur\(/.test(style.backdropFilter)))) base = floatingPopup(toolbar) ?? base;
+    }
     const dialog = el.closest('[role=dialog], [role=alertdialog], dialog[open]');
     if (!dialog || (base && dialog.contains(base))) return [el, base] as const;
     const style = getComputedStyle(dialog);
