@@ -179,7 +179,7 @@ export function ThreadSummary(props: ThreadSummaryProps): JSX.Element {
       data-ouro="thread-summary"
       // Stryker disable next-line StringLiteral: styles and tests read only whether the attribute is there, never its value.
       data-ouro-thread-summary-unanswered={replied ? undefined : ""}
-      className={cn("box-border flex min-w-0 flex-wrap items-center gap-(--ouro-gap-min) gap-y-1", !replied && !alwaysShown && quietReply, className)}
+      className={cn("box-border flex min-w-0 flex-wrap items-center gap-(--ouro-gap-min)", !replied && !alwaysShown && quietReply, className)}
     >
       {faces && (
         <AvatarGroup label={repliersLabel} size="xs">

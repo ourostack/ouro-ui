@@ -230,6 +230,18 @@ describe("ThreadSummary", () => {
     expect(faceBox.left - buttonBox.right).toBe(12);
   });
 
+  it("keeps wrapped replies clear of the focus ring using the theme's minimum gap", async () => {
+    const { host, summary } = await render(<ThreadSummary count={2} repliers={repliers.slice(0, 2)} lastReply="7:44 AM" onOpen={() => {}} />);
+    host.style.width = "130px";
+    host.style.setProperty("--ouro-gap-min", "12px");
+    const button = summary.querySelector("button")!;
+    const time = summary.querySelector("time")!;
+    button.focus({ focusVisible: true } as FocusOptions);
+    const buttonBox = button.getBoundingClientRect();
+    const timeBox = time.getBoundingClientRect();
+    expect(timeBox.top).toBeGreaterThanOrEqual(buttonBox.bottom + 12);
+  });
+
   it("renders in server HTML and hydrates without a warning", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const node = <ThreadSummary count={2} repliers={repliers} lastReply="7:44 AM" onOpen={() => {}} />;
