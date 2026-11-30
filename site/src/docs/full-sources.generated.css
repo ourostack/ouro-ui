@@ -62,7 +62,6 @@
 @source not "../ax";
 @source not "../components/story-world.tsx";
 @source not "../current";
-@source not "page-index.json";
 @source not "../early-input.ts";
 @source not "../entry-server.tsx";
 @source not "../generated";
