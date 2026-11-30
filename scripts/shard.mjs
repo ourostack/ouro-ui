@@ -14,11 +14,13 @@
 //                                                    the shipped end-to-end spec files of one install
 //                                                    shard, paths in the installed app <app>
 //   node scripts/shard.mjs plan <kind> <count>       every shard of a kind, with its weight
-//   node scripts/shard.mjs refresh <dir>             rewrites scripts/shard-timings.json from the
-//                                                    timing reports under <dir> (any depth)
+//   node scripts/shard.mjs refresh <dir>             rewrites scripts/shard-timings.json and
+//                                                    test/story-costs.json from the timing reports
+//                                                    under <dir> (any depth; several runs average)
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { quarantinedFilesNow } from "./quarantined-files.mjs";
+import { storyCostsFile, writeStoryCosts } from "./story-costs.mjs";
 import { fileURLToPath } from "node:url";
 import { scriptTestFiles } from "./script-tests.mjs";
 import { treeFiles } from "./tree.mjs";
@@ -317,6 +319,8 @@ function main([command, ...args]) {
     const next = Object.fromEntries(["vitest", "scripts", "e2e", "subset"].map((kind) => [kind, sortedObject(Object.keys(found[kind]).length > 0 ? found[kind] : (previous[kind] ?? {}))]));
     writeFileSync(timingsFile, `${JSON.stringify(next, null, 2)}\n`);
     console.log(`Wrote ${relative(root, timingsFile)}: ${counts.join(", ")} timings.`);
+    const items = writeStoryCosts(args[0]);
+    if (items > 0) console.log(`Wrote ${relative(root, storyCostsFile)}: ${items} story and page costs.`);
     return 0;
   }
   console.error("Usage: node scripts/shard.mjs scripts <index>/<count> | scripts-browser [<index>/<count>] | e2e <index>/<count> [<path>...] | install <index>/<count> <app> | install-e2e <index>/<count> <app> | plan <kind> <count> | refresh <dir>");
