@@ -171,7 +171,7 @@ describe("Checklist", () => {
     expect(changes).toEqual([["oats", true]]);
   });
 
-  it("draws the tick, then the strike, and softens the text", async () => {
+  it("draws the tick, then the strike, and softens the text", { repeats: 100 }, async () => {
     const { row } = await render(<Host />);
     const oats = row("rolled oats");
     const [box, tick, strike, label, value] = ["box", "tick", "strike", "label", "value"].map((part) => partOf(oats, part)) as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement];
@@ -207,7 +207,14 @@ describe("Checklist", () => {
       ]);
       if (checking) {
         // WebKit can report a composited property's last sampled value (0.998916) after its transition ended, until its next style update.
-        await expect.poll(() => Number.parseFloat(getComputedStyle(strike).scale) || 1).toBe(1);
+        await expect
+          .poll(() => {
+            // Touching the element's style forces the style update that replaces the stale sample.
+            strike.style.willChange = strike.style.willChange ? "" : "scale";
+            return Number.parseFloat(getComputedStyle(strike).scale) || 1;
+          })
+          .toBe(1);
+        strike.style.willChange = "";
         expect(getComputedStyle(label).color).toBe(themeColor("--muted-foreground"));
         expect(getComputedStyle(value).color).toBe(themeColor("--muted-foreground"));
       } else {
