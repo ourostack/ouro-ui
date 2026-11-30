@@ -3566,13 +3566,14 @@ i</span>
     else expect(() => verifyStateShares(proofs)).toThrow(/reveal.*unsharded/i);
   });
 
-  it("records repeated unchanged shared inventories once without weakening their comparison", async () => {
+  it.each([false, true])("records unchanged shared inventories once with checked restoration=%s", async (checkedRestore) => {
     const rows = Array.from({ length: 64 }, (_, index) => ({
       ref: `row-${index}`, element: `row-${index}`, row: true, focus: false,
     }));
     const proofs: StateProof[] = [];
     for (let index = 0; index < 2; index++) {
       const proof = await walkStates({
+        checkedRestore,
         targets: async () => rows,
         prepare: async () => ({ point: { x: 0, y: 0 }, focused: false }),
         point: async () => ({ x: 0, y: 0 }),
@@ -3590,9 +3591,9 @@ i</span>
       if (proof) proofs.push(proof);
     }
     expect(proofs).toHaveLength(2);
-    expect(proofs[0]!.shared).toHaveLength(rows.length);
+    expect(proofs[0]!.shared).toHaveLength(rows.length * (checkedRestore ? 2 : 1));
     expect(proofs[0]!.shared.every(({ targets }) => targets === null)).toBe(true);
-    expect(JSON.stringify(proofs[0]).length).toBeLessThan(12_000);
+    expect(JSON.stringify(proofs[0]).length).toBeLessThan(12_000 * (checkedRestore ? 2 : 1));
     const expanded = { ...proofs[0]!, shared: proofs[0]!.shared.map((entry) => ({ ...entry, targets: proofs[0]!.targets })) };
     expect(() => verifyStateShares([expanded, proofs[1]!])).not.toThrow();
     const changed = { ...proofs[1]!, shared: proofs[1]!.shared.map((entry, index) => index ? entry : { ...entry, targets: [] }) };
