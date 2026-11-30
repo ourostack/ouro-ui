@@ -168,7 +168,7 @@ describe("Toggle", () => {
 });
 
 describe("Toggle looks", () => {
-  it("paints its hover wash on the toggle itself, so the wash keeps the toggle's own corner shape", async () => {
+  it("paints its hover wash on the toggle itself, so the wash keeps the toggle's own corner shape, and no wash at rest", async () => {
     const { toggle } = await render(<Toggle label="Bold" />);
     const own = getComputedStyle(toggle).getPropertyValue("corner-shape");
     // The theme's control corner shape, which falls back to its corner shape (a squircle unless it sets another).
@@ -177,7 +177,11 @@ describe("Toggle looks", () => {
     expect(own).toBe(getComputedStyle(probe).getPropertyValue("corner-shape"));
     probe.remove();
     expect(getComputedStyle(toggle, "::before").content).toBe("none");
-    expect(getComputedStyle(toggle).backgroundImage).toMatch(/^linear-gradient\(/);
+    // At rest it paints no gradient, so axe can read the label's contrast; hovered, the wash is a top background layer.
+    expect(getComputedStyle(toggle).backgroundImage).toBe("none");
+    await userEvent.hover(toggle);
+    await expect.poll(() => getComputedStyle(toggle).backgroundImage).toMatch(/^linear-gradient\(/);
+    await userEvent.unhover(toggle);
   });
 
   it("tints the pressed toggle with the primary color", async () => {

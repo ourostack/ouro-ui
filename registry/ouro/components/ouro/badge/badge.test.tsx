@@ -168,11 +168,15 @@ describe("Badge", () => {
     }
   });
 
-  it("paints its hover wash on the badge itself, so the wash keeps the badge's own corner shape", async () => {
+  it("paints its hover wash on the badge itself, so the wash keeps the badge's own corner shape, and no wash at rest", async () => {
     const { badge } = await render(<Badge onClick={() => {}}>Vegetarian</Badge>);
     expect(getComputedStyle(badge).getPropertyValue("corner-shape")).toBe("superellipse(2)");
     expect(getComputedStyle(badge, "::before").content).toBe("none");
-    expect(getComputedStyle(badge).backgroundImage).toMatch(/^linear-gradient\(/);
+    // At rest it paints no gradient, so axe can read the label's contrast; hovered, the wash is a top background layer.
+    expect(getComputedStyle(badge).backgroundImage).toBe("none");
+    await userEvent.hover(badge);
+    await expect.poll(() => getComputedStyle(badge).backgroundImage).toMatch(/^linear-gradient\(/);
+    await userEvent.unhover(badge);
   });
 
   it("shows a status dot before its label, in the tone's colour", async () => {
