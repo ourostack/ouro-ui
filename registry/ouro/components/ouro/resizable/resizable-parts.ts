@@ -93,7 +93,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   // Where everything is after each committed render, for the next change to slide from. It is read at the commit as well as after
   // paint: a change that comes within a frame or two of the last one would otherwise slide from places that are already gone.
   useLayoutEffect(() => {
-    if (!leaving) lefts.current = leftsOf(panel.current!.parentElement!);
+    lefts.current = leftsOf(panel.current!.parentElement!);
   });
 
   useEffect(() => {
