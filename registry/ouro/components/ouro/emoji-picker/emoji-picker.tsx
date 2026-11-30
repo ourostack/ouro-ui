@@ -520,7 +520,7 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
         presentation={presentation}
         side={side}
         align={align}
-        className="w-auto p-1"
+        className="w-auto p-[max(var(--spacing),calc(var(--ouro-gap-min)-var(--spacing)))]"
         open={isOpenNow}
         onOpenChange={setOpen}
         anchor={controlled ? anchor! : triggerRef}
