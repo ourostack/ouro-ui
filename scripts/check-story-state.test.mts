@@ -37,7 +37,9 @@ test("story state evidence rejects different inventories, duplicate shares and i
   const changed = reports();
   const changedProof = changed[1]![1]!;
   if (changedProof.kind !== "proof") throw new Error("expected proof");
-  changedProof.proof.shared[0]!.targets.push("other");
+  const targets = changedProof.proof.shared[0]!.targets;
+  if (!targets) throw new Error("expected shared targets");
+  targets.push("other");
   assert.throws(() => verifyStoryStateReports(changed, "ouro", 2), /different targets in a shared reveal/);
 
   const duplicate = reports();

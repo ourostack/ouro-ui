@@ -6,7 +6,7 @@ import type { StatePartition } from "./state-check.ts";
 interface StateProof {
   partition: StatePartition;
   targets: string[];
-  shared: { path: string; targets: string[] }[];
+  shared: { path: string; targets: string[] | null }[];
 }
 
 const stateGroupCount = (count: number) => Math.max(1, Math.floor(count / 2));
@@ -29,7 +29,7 @@ function verifyStateShares(shares: StateProof[]): void {
     seen.add(index);
     if (!Array.isArray(share.targets) || !share.targets.every((target) => typeof target === "string") ||
       !Array.isArray(share.shared) || share.shared.some((entry) => typeof entry?.path !== "string" ||
-        !Array.isArray(entry.targets) || !entry.targets.every((target) => typeof target === "string"))) {
+        (entry.targets !== null && (!Array.isArray(entry.targets) || !entry.targets.every((target) => typeof target === "string"))))) {
       throw new Error("Ouro check: invalid state partition evidence; run the sweep again");
     }
     const targets = targetList(share.targets);
@@ -38,7 +38,10 @@ function verifyStateShares(shares: StateProof[]): void {
     }
     initial = targets;
     const group = index % stateGroupCount(count);
-    const shared = JSON.stringify(share.shared.map(({ path, targets: entries }) => JSON.stringify([path, targetList(entries)])).sort());
+    const shared = JSON.stringify(share.shared.map(({ path, targets: entries }) => {
+      const observed = entries === null ? targets : targetList(entries);
+      return JSON.stringify([path, observed === targets ? null : observed]);
+    }).sort());
     const previous = groups.get(group);
     if (previous !== undefined && previous !== shared) {
       throw new Error("Ouro check: state shares saw different targets in a shared reveal; run this page unsharded to check every state");

@@ -3309,6 +3309,39 @@ i</span>
     else expect(() => verifyStateShares(proofs)).toThrow(/reveal.*unsharded/i);
   });
 
+  it("records repeated unchanged shared inventories once without weakening their comparison", async () => {
+    const rows = Array.from({ length: 64 }, (_, index) => ({
+      ref: `row-${index}`, element: `row-${index}`, row: true, focus: false,
+    }));
+    const proofs: StateProof[] = [];
+    for (let index = 0; index < 2; index++) {
+      const proof = await walkStates({
+        targets: async () => rows,
+        prepare: async () => ({ point: { x: 0, y: 0 }, focused: false }),
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => {},
+        inspect: async () => ({ layout: false, paint: false, ring: false, reach: false, added: false,
+          revealed: false, attributes: false, stylesheets: false, targetsUnchanged: true }),
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => {},
+        restore: async () => {},
+      }, undefined, { index, count: 2 });
+      if (proof) proofs.push(proof);
+    }
+    expect(proofs).toHaveLength(2);
+    expect(proofs[0]!.shared).toHaveLength(rows.length);
+    expect(proofs[0]!.shared.every(({ targets }) => targets === null)).toBe(true);
+    expect(JSON.stringify(proofs[0]).length).toBeLessThan(12_000);
+    const expanded = { ...proofs[0]!, shared: proofs[0]!.shared.map((entry) => ({ ...entry, targets: proofs[0]!.targets })) };
+    expect(() => verifyStateShares([expanded, proofs[1]!])).not.toThrow();
+    const changed = { ...proofs[1]!, shared: proofs[1]!.shared.map((entry, index) => index ? entry : { ...entry, targets: [] }) };
+    expect(() => verifyStateShares([expanded, changed])).toThrow(/shared reveal/i);
+  });
+
   it.each(["id", "row", "sibling"] as const)("judges identical controls once in %s contexts", async (context) => {
     const buttons = Array.from({ length: 12 }, (_, index) => context === "sibling"
       ? "<button>Reply</button>"
