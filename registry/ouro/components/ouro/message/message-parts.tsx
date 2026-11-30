@@ -616,6 +616,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
       }
       // Already showing: a new drag or swipe takes them from where they are.
       if (offset > 0) {
+        // Stryker disable next-line ConditionalExpression: sliding, the times stay open until they hide, so opening them again changes nothing.
         if (still) open(true);
         return;
       }

@@ -199,6 +199,24 @@ describe("MessageList slide to see times", () => {
     await expect.poll(() => times(host)).toEqual([]);
   });
 
+  it("follows a swipe that turns back before it rests, and counts a wheel's lines as lines", async () => {
+    const { scroller, content } = await render(<Chat />);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await wheelX(scroller, 50);
+    await expect.poll(() => slid(content)).toBeCloseTo(-50, 0);
+    // The same swipe, turning back: the bubbles come back with it.
+    await wheelX(scroller, -20);
+    await expect.poll(() => slid(content)).toBeCloseTo(-30, 0);
+    // A mouse wheel that counts in lines moves 16px a line.
+    const [x, y] = gap(scroller);
+    await act(async () => {
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaX: 2, deltaMode: WheelEvent.DOM_DELTA_LINE, clientX: x, clientY: y, bubbles: true }));
+    });
+    await expect.poll(() => slid(content)).toBeCloseTo(-62, 0);
+    await act(async () => vi.advanceTimersByTime(200));
+    await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
+  });
+
   it("catches the bubbles where they are with a new swipe while they spring back, and holds them", async () => {
     const { host, scroller, content } = await render(<Chat />);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
