@@ -845,6 +845,8 @@ export function Command(props: CommandProps): JSX.Element {
       chipAt(to).focus();
     } else if (event.key === "ArrowUp" || event.key === "Escape" || event.key === "ArrowDown") {
       event.preventDefault();
+      // Escape is the way back to the search, so the dialog's own dismiss (a listener on the document) never sees it.
+      event.stopPropagation();
       if (event.key !== "ArrowDown") searchInputRef.current!.focus();
     }
   };
@@ -1065,15 +1067,7 @@ export function Command(props: CommandProps): JSX.Element {
           {palette(true)}
         </SheetFrame>
       ) : (
-        <DialogRoot open={isOpenNow} onOpenChange={(next, details) => {
-            // Escape from a recents chip is the way back to the search, so the dialog's own dismiss lets it go.
-            if (!next && details.reason === "escape-key" && chipsContainer.current?.contains(details.event.target as Node)) {
-              details.cancel();
-              return;
-            }
-            setOpen(next);
-          }}
-          onOpenChangeComplete={emptyOnceClosed}>
+        <DialogRoot open={isOpenNow} onOpenChange={(next) => setOpen(next)} onOpenChangeComplete={emptyOnceClosed}>
           <DialogPortal keepMounted={keepMounted}>
             <DialogBackdrop />
             <DialogViewport>

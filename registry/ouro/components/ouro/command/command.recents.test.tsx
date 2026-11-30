@@ -287,6 +287,23 @@ describe("Command recents Escape in the dialog", () => {
     expect(document.activeElement).toBe(input());
     expect(onOpenChange).not.toHaveBeenCalled();
   });
+
+  it("keeps Escape from a chip off the document, while a key it does not handle still reaches it", async () => {
+    await render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }, { label: "Soup", onSelect: () => {} }]} items={[{ label: "Bread", onSelect: () => {} }]} />);
+    await expect.poll(() => document.activeElement === input()).toBe(true);
+    await userEvent.keyboard("{ArrowDown}");
+    const seen: string[] = [];
+    const listen = (event: KeyboardEvent) => void seen.push(event.key);
+    document.addEventListener("keydown", listen);
+    try {
+      for (const key of ["a", "Escape"]) {
+        await act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+      }
+    } finally {
+      document.removeEventListener("keydown", listen);
+    }
+    expect(seen).toEqual(["a"]);
+  });
 });
 
 describe("Command recents rule", () => {
