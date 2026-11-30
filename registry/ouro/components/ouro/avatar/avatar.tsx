@@ -68,7 +68,7 @@ export interface AvatarOwnProps {
   name: string | null;
   /**
    * Marks that an agent acted, with a small sparkle on the upper end corner, and says which kind after the name
-   * ("Ana Lind, agent acting as the person"): `"as-person"` draws one sparkle, `"own"` two, so the kind is not told by
+   * ("Ana Lind, agent acting as the person"): `"as-person"` and `"own"` draw different marks, so the kind is not told by
    * color alone. Use `shape="agent"` instead when the avatar is the agent itself.
    * @example <Avatar name="Ana Lind" agent="as-person" />
    */
