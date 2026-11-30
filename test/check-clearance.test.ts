@@ -3506,7 +3506,7 @@ i</span>
     expect(scans.filter((scan) => scan.some((entry) => entry.startsWith("focus:late-"))).length).toBeGreaterThan(1);
   });
 
-  it("keeps a scroll reveal with its root when the initial roots are partitioned", async () => {
+  it("judges a scroll reveal once when the initial roots are partitioned", async () => {
     const roots = Array.from({ length: 4 }, (_, index) => ({
       ref: `root-${index}`, element: `root-${index}`, row: false, focus: true,
     }));
@@ -3541,9 +3541,9 @@ i</span>
       }, undefined, { index, count: 3 });
       scans.push(judged);
     }
-    const owner = scans.find((scan) => scan.includes("focus:root-0"))!;
-    expect(owner).toContain("focus:after-scroll");
+    expect(scans.flat().filter((entry) => entry === "focus:root-0")).toHaveLength(1);
     expect(scans.flat().filter((entry) => entry === "focus:after-scroll")).toHaveLength(1);
+    expect(scans.flat().filter((entry) => entry === "hover:after-scroll")).toHaveLength(1);
   });
 
   it("does not chase offscreen rows mounted by a scroll through an unbounded virtual list", async () => {
