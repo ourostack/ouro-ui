@@ -398,7 +398,7 @@ function* focusRings(): Generator<Edges> {
     if (style.outlineStyle !== "none" && width > 0) yield* segments(box, Number.parseFloat(style.outlineOffset), width);
     for (const shadow of style.boxShadow.split(/,(?![^()]*\))/)) {
       if (/\binset\b/.test(shadow)) continue;
-      const lengths = (shadow.replace(/(?:rgba?|oklch|oklab|lab|lch|hsla?|color)\([^)]*\)|#[0-9a-f]+/gi, "").match(/-?(?:\d+\.?\d*|\.\d+)px/g) ?? []).map(Number.parseFloat);
+      const lengths = shadow.split(" ").filter((part) => part.endsWith("px")).map(Number.parseFloat);
       const [x = 0, y = 0, blur = 0, spread = 0] = lengths;
       if (spread > 0 && blur <= 0.5) yield* segments({ left: box.left + x, right: box.right + x, top: box.top + y, bottom: box.bottom + y }, 0, spread);
     }

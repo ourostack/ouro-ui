@@ -513,6 +513,41 @@ describe("Inspector geometry", () => {
     await expect.poll(hits).toEqual([true, true, true, true]);
   });
 
+  it("keeps each sharp shadow ring clear while ignoring inset layers", async () => {
+    const surface = component(100, 200, 200, 100);
+    const button = surface.appendChild(document.createElement("button"));
+    Object.assign(button.style, {
+      position: "absolute", left: "20px", top: "-10px", width: "40px", height: "20px", outline: "none",
+      boxShadow: "inset 0 0 0 16px rgba(2, 20, 200, .5), 12.5px -2.25px 0 3px rgba(20, 40, 60, .5)",
+    });
+    await xray();
+    await drawn(1);
+    const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
+    const hits = () => [10, 30, 75, 90].map((x) => curve.isPointInStroke(new DOMPoint(x, 0.5)));
+    expect(hits()).toEqual([true, true, true, true]);
+    // CSSOM may serialize inset before the color, whose commas are not shadow separators.
+    const computed = window.getComputedStyle.bind(window);
+    let shadow = "inset rgba(2, 20, 200, 0.5) 0px 0px 0px 16px, rgba(20, 40, 60, 0.5) 12.5px -2.25px 0px 3px";
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      const style = computed(element, pseudo);
+      if (element !== button || pseudo) return style;
+      return new Proxy(style, {
+        get(target, property) {
+          if (property === "boxShadow") return shadow;
+          const value = Reflect.get(target, property, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    });
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(hits).toEqual([true, false, false, true]);
+    button.blur();
+    await expect.poll(hits).toEqual([true, true, true, true]);
+    shadow = "rgba(20, 40, 60, 0.5) 12.5px -2.25px 0px 3px, rgba(2, 20, 200, 0.5) 0px 0px 1px 5px";
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(hits).toEqual([true, false, false, true]);
+  });
+
   it("ignores blurred and empty shadows but clears a nearly sharp focus ring", async () => {
     const surface = component(100, 200, 200, 100);
     const button = surface.appendChild(document.createElement("button"));
