@@ -775,6 +775,8 @@ export function Avatar(props: AvatarProps): JSX.Element {
       {agent && (
         <span
           data-ouro-avatar-agent=""
+          data-ouro-allow="nested-frame"
+          data-ouro-allow-why="An overlay mark that overhangs the avatar's upper end corner, not a frame drawn inside it."
           className={cn(
             "pointer-events-none absolute box-border flex items-center justify-center rounded-full bg-primary text-primary-foreground outline-2 outline-(--ouro-avatar-ring,var(--background)) [--corner-shape:round] [corner-shape:round]",
             agentMarkSizes[size],
