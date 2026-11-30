@@ -36,7 +36,7 @@ test("squircle corners: a rounded rule gets a sibling that records its radii and
   assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:calc\(12px \* 0\.55\)/);
   assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{\.card\{corner-shape:squircle\}\}/);
   assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0 var\(--sq-tl\), curve by/);
-  assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\)\}/);
+  assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\);position:relative\}/);
 });
 
 test("squircle corners: pills, circles, half a set height and corner-shape: round stay round, and a mixed rule squares only its squircle corners", async () => {
@@ -87,7 +87,7 @@ test("squircleCornersDedupe: within one chunk, collapses the same selector list 
   assert.equal((out.match(/corner-shape:squircle\}/g) ?? []).length, 1);
   assert.equal((out.match(/--sq-clip:/g) ?? []).length, 1);
   const layer = out.match(/@layer squircle-corners\{(.*?)\}\}(?=@layer squircle-corners;|$)/s)[1];
-  assert.equal((layer.match(/\.a/g) ?? []).length, 2); // once per @supports fallback group, not once per source file
+  assert.equal((layer.match(/\.a/g) ?? []).length, 3); // the squircle group, the clip group and the clip group's ring layer, not once per source file
 });
 
 test("squircleCornersDedupe: a CSS file with no squircle-corners layer, and a non-CSS asset, pass through unchanged", () => {
