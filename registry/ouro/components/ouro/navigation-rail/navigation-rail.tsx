@@ -527,7 +527,7 @@ function itemInside(text: string, icon: ReactNode, count: number, countLabel: st
   return (
     <>
       {/* The bar says it is selected itself: it is the part that moves when its item becomes current. */}
-      <span aria-hidden="true" data-ouro-part="indicator" data-selected={selected ? "true" : undefined} className={cn(indicatorClass, hideLabels && "start-0")} />
+      <span aria-hidden="true" data-ouro-part="indicator" data-selected={selected ? "true" : undefined} className={indicatorClass} />
       <span aria-hidden="true" className={iconClass}>
         {icon}
         {count > 0 && (
@@ -781,7 +781,7 @@ export function NavigationRail(props: NavigationRailProps): JSX.Element {
   return (
     <nav ref={navRef} data-ouro="navigation-rail" aria-label={label} className={cn(railClass[look], className)}>
       {header !== undefined && <div className={headerClass}>{header}</div>}
-      <ul ref={list} className={cn(listClass, hideLabels && "px-0")} onKeyDown={moveAlongRail}>
+      <ul ref={list} className={listClass} onKeyDown={moveAlongRail}>
         {items.map((entry, index) => (
           <RailEntry
             key={index}

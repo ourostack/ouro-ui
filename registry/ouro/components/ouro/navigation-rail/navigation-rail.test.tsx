@@ -229,23 +229,6 @@ describe("NavigationRail", () => {
     for (const link of rail.items) expect(link.getBoundingClientRect().height).toBe(44);
   });
 
-  it("keeps an icon-only item's hover surface flush with the rail and its current bar on the start edge", async () => {
-    for (const dir of ["ltr", "rtl"] as const) {
-      document.documentElement.dir = dir;
-      const { nav, items: links } = await render(<NavigationRail label="Main" items={items} currentPath="/chat" hideLabels />);
-      await userEvent.hover(links[1]!);
-      const rail = nav.getBoundingClientRect();
-      const item = links[1]!.getBoundingClientRect();
-      const bar = links[1]!.querySelector<HTMLElement>('[data-ouro-part="indicator"]')!.getBoundingClientRect();
-      expect(isTransparent(getComputedStyle(links[1]!).backgroundColor)).toBe(false);
-      expect(item.left).toBe(rail.left);
-      expect(item.right).toBe(rail.right);
-      expect(dir === "ltr" ? bar.left : bar.right).toBe(dir === "ltr" ? rail.left : rail.right);
-      await userEvent.unhover(links[1]!);
-      await act(async () => roots.pop()!.unmount());
-    }
-  });
-
   it("keeps the rail's own edge under forced colours, with an item drawing none of its own, and the current item's bar in the highlight colour", async () => {
     const { nav, items: links } = await render(<NavigationRail label="Main" items={items} currentPath="/chat" />);
     expect(parseFloat(getComputedStyle(nav).borderTopWidth)).toBe(0);
