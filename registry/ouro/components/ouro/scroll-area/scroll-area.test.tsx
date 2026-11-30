@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { type ReactNode, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { renderToString } from "react-dom/server";
@@ -198,6 +198,28 @@ describe("ScrollArea", () => {
     const header = viewport.querySelector<HTMLElement>("[style*='sticky']")!;
     const box = header.getBoundingClientRect();
     expect(document.elementFromPoint(box.left + box.width / 2, box.top + 1)).toBe(header);
+  });
+
+  it("starts watching its size in the commit, so the observer's first report comes before the first frame is drawn (#4688)", async () => {
+    const Real = globalThis.ResizeObserver;
+    let made = 0;
+    vi.stubGlobal("ResizeObserver", class extends Real {
+      constructor(callback: ResizeObserverCallback) {
+        super(callback);
+        made++;
+      }
+    });
+    let madeByLayoutEffects = -1;
+    function Probe() {
+      // Runs after the ScrollArea's layout effect in the same commit, and before any passive effect.
+      useLayoutEffect(() => {
+        madeByLayoutEffects = made;
+      }, []);
+      return null;
+    }
+    await render(<><ScrollArea className="h-40">{tall}</ScrollArea><Probe /></>);
+    vi.unstubAllGlobals();
+    expect(madeByLayoutEffects).toBe(1);
   });
 
   it("says how far it is scrolled, from the scroll event", async () => {

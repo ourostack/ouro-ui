@@ -174,6 +174,28 @@ describe("Resizable handle (window splitter)", () => {
     expect(screen.panels[0]!.id).not.toBe("");
   });
 
+  it.each(["horizontal", "vertical"] as const)("keeps the grip clear of the focused %s handle's ring", async (orientation) => {
+    const screen = await render(<Editor orientation={orientation} />);
+    const handle = screen.handles[0]!;
+    const grip = handle.querySelector<HTMLElement>("[data-ouro-resizable-grip]")!;
+    handle.focus({ focusVisible: true } as FocusOptions);
+    for (const size of ["6px", "12px"]) {
+      screen.host.style.setProperty("--ouro-size-1_5", size);
+      const style = getComputedStyle(handle);
+      const line = handle.getBoundingClientRect();
+      const box = grip.getBoundingClientRect();
+      const offset = parseFloat(style.outlineOffset);
+      expect(parseFloat(style.outlineWidth)).toBeGreaterThan(0);
+      if (orientation === "horizontal") {
+        expect(box.left).toBeGreaterThanOrEqual(line.left - offset);
+        expect(box.right).toBeLessThanOrEqual(line.right + offset);
+      } else {
+        expect(box.top).toBeGreaterThanOrEqual(line.top - offset);
+        expect(box.bottom).toBeLessThanOrEqual(line.bottom + offset);
+      }
+    }
+  });
+
   it("names the handles with the handleLabel template", async () => {
     const screen = await render(<Editor handleLabel="Cambiar tamaño de {panel}" />);
     expect(screen.handles[0]!.getAttribute("aria-label")).toBe("Cambiar tamaño de Files");
@@ -1134,9 +1156,8 @@ describe("ResizablePanel", () => {
     context.drawImage(image, 0, 0);
     const scale = image.naturalWidth / body.getBoundingClientRect().width;
     const { width, height } = body.getBoundingClientRect();
-    // One pixel in from the middle of each edge, inside the 2px ring. The handle's grip sits over the middle of the end edge,
-    // so that probe is a quarter of the way down.
-    const edges = { top: [width / 2, 1], bottom: [width / 2, height - 1], start: [1, height / 2], end: [width - 1, height / 4] };
+    // One pixel in from the middle of each edge, inside the 2px ring, including where the handle's grip meets it.
+    const edges = { top: [width / 2, 1], bottom: [width / 2, height - 1], start: [1, height / 2], end: [width - 1, height / 2] };
     const shown = Object.fromEntries(
       Object.entries(edges).map(([edge, [x, y]]) => {
         const pixel = [...context.getImageData(Math.floor(x! * scale), Math.floor(y! * scale), 1, 1).data.slice(0, 3)];

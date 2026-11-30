@@ -206,10 +206,13 @@ export function shardUnits(changed, { read = (path) => readFileSync(join(root, p
   for (const [path, ranges] of Object.entries(changed)) {
     if (!runtimeSource(path)) continue;
     const text = read(path);
-    const body = parse(text, { sourceType: "module", sourceFilename: path, errorRecovery: true, plugins: ["typescript", "jsx"] }).program.body;
+    const ast = parse(text, { sourceType: "module", sourceFilename: path, errorRecovery: true, plugins: ["typescript", "jsx"], tokens: true });
+    const body = ast.program.body;
+    const code = ast.tokens.filter((token) => token.type !== "CommentLine" && token.type !== "CommentBlock" && token.type.label !== "eof");
     const tests = testsFor(path);
     const heavy = tests.own.reduce((sum, file) => sum + (seconds[file] ?? unmeasuredSeconds), 0) >= HEAVY_TEST_SECONDS;
     for (const range of ranges) {
+      if (!code.some(({ loc }) => loc.start.line <= range[1] && loc.end.line >= range[0])) continue;
       const statements = body.filter(({ loc }) => loc.start.line <= range[1] && loc.end.line >= range[0]);
       // Static imports have no Stryker mutants; their empty shards otherwise dry-run the entire component.
       if (statements.length && statements.every((node) => node.type === "ImportDeclaration" && !node.attributes?.length && !node.assertions?.length)) continue;

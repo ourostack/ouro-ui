@@ -325,7 +325,7 @@ export interface MessageListRevealOptions {
  *
  * @example
  * const actions = useRef<MessageListActions>(null);
- * <Message quote={{ author: "Ana", excerpt: "Lunch?", onActivate: () => void actions.current?.reveal("m-41", { focus: true }) }}>Yes</Message>
+ * <Message quote={{ author: "Ana", excerpt: "Lunch?", onActivate: () => void actions.current?.reveal("reply-41", { focus: true }) }}>Yes</Message>
  */
 export interface MessageListActions {
   /**
@@ -478,7 +478,7 @@ function mark(element: Element, name: string, value: string): void {
   if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 }
 
-/** Whether a child's key, as `Children.toArray` writes it (`.$m-41`, `.1:$m-41`, with `=` and `:` escaped), is `key`. */
+/** Whether a child's key, as `Children.toArray` writes it (`.$reply-41`, `.1:$reply-41`, with `=` and `:` escaped), is `key`. */
 function keyIs(childKey: string, key: string): boolean {
   return childKey.endsWith(`$${key.replace(/[=:]/g, (mark) => (mark === "=" ? "=0" : "=2"))}`);
 }
@@ -1226,7 +1226,7 @@ interface Spoken {
  * @claim "Nor does something in a message" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.switching.test.tsx::MessageList switching conversations > stays at its end when a picture in a message shrinks and grows back between frames, as a placeholder swapped for its picture does)
  * @claim "At the bottom it also follows" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > follows its end at the bottom when something in a message reaches past it, though no message changes size)
  * @claim "A conversation of more than 20 children draws" registry/ouro/components/ouro/message/message-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > draws only the messages near the view of a long conversation, in a list as tall as all of them)
- * @claim "A conversation of more than 20 children draws" test/message-list-windowing.bench.test.tsx verify:fileLine(test/message-list-windowing.bench.test.tsx, /expect\(windowed\.redraw, "redraw, ms"\)\.toBeLessThan\(whole\.redraw \/ 2\)/)
+ * @claim "A conversation of more than 20 children draws" test/message-list-windowing.bench.test.tsx verify:fileLine(test/message-list-windowing.bench.test.tsx, /expect\(windowed\.redraw, "message renders when the app draws again"\)\.toBeLessThan\(whole\.redraw \/ 2\)/)
  * @claim "The reader's place holds as the messages above" registry/ouro/components/ouro/message/message-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > keeps the reader's place while messages above are measured, scrolling up through them)
  * @claim "The reader's place holds as the messages above" registry/ouro/components/ouro/message/message-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > keeps the reader's place when a page of older messages loads above, putting it in at once)
  * @claim "The newest message, the one with focus" registry/ouro/components/ouro/message/message-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > keeps the message with focus drawn, and focus on it, as the reader scrolls far away)
@@ -2290,9 +2290,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line EqualityOperator: a list exactly as far from the bottom as counts as at it is at its end either way.
       // Stryker disable next-line all: the guard only keeps a pixel or two of overflow from reading as the end; a list scrolled by the reader or by code leaves its place either way.
       if (placed === null) pinned.current = Math.abs(end - readTop(scroller)) <= AT_BOTTOM || (pinned.current && farthest() < end - AT_BOTTOM);
-      // A scroll of the list's height or more since the anchors were taken (to the top, to a message far off) set its own place: the held message has left the view.
+      // A scroll of the list's height or more since the anchors were taken that ended at the top set its own place: nothing is above it to hold. Elsewhere, the held anchors move with what changed above the view, and the correction reads that.
       // Stryker disable next-line EqualityOperator: a scroll of exactly the list's height leaves the held message at the view's edge either way.
-      const near = Math.abs(readTop(scroller) - taken) < scroller.clientHeight;
+      const near = readTop(scroller) > 0 || taken < scroller.clientHeight;
       // Where an app turned the browser's own anchoring back on, the browser corrects.
       // Stryker disable next-line ConditionalExpression,StringLiteral: Chrome gives up its own anchoring once the list scrolls in that frame, so whether a second correction lands depends on timing a test cannot hold.
       const native = getComputedStyle(scroller).overflowAnchor === "auto";
@@ -2510,6 +2510,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // growing band each time rows already drawn correct the overscan's reach (ourostack/ouro-ui#3753).
   const everOut = useRef(new Set<string>());
   const budget = useRef(0);
+  // Rows a reader's scroll exposed past the view's edges: they draw a view's height a frame, and one the view reaches draws at once.
+  const exposed = useRef(new Set<string>());
   type Drip = { frame: number; timer?: ReturnType<typeof setTimeout>; after: number; waiting?: boolean };
   const dripping = useRef<Drip | null>(null);
   // The band the last sync set, until React draws it. A frame that syncs before then reads the DOM without that band's rows,
@@ -2787,8 +2789,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const drawnFrom = band === null ? NaN : (indexes.get(band.from) ?? NaN);
       const drawnTo = band === null ? NaN : (indexes.get(band.to) ?? NaN);
       // Check the rows actually drawn, including separately kept rows and gaps inside a sparse band.
+      let drewView = false;
       if (moved && band !== null) {
-        let drewView = false;
         for (const key of tops.current.keys()) {
           // A key no longer in the list becomes NaN, which cannot meet the view.
           const index = Number(indexes.get(key));
@@ -2834,6 +2836,16 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (meets && drawnFrom >= keepFrom) from = Math.min(from, drawnFrom);
       if (meets && drawnTo <= keepTo) to = Math.max(to, drawnTo);
       let inBand = keys.slice(from, to + 1);
+      // A reader's scroll that leaves a drawn row in view: the rows it exposes wait to draw by the view's height, not all at once.
+      if (moved && !code && drewView && wide.current && !farJump.current) {
+        for (const key of inBand) {
+          // Only rows whose height is known: drawing one measured later moves the place the reader holds.
+          if (!tops.current.has(key) && cacheRef.current.has(`${key}\0${measured.bucket}`)) {
+            arriving.current.add(key);
+            exposed.current.add(key);
+          }
+        }
+      }
       // Stryker disable next-line ConditionalExpression,EqualityOperator: with none waiting, the rows filtered below are none; this only spares reading which are drawn.
       if (arriving.current.size > 0) {
         // Rows that came with the children (a page of older messages landing among the rows drawn) and that the band reaches
@@ -2844,12 +2856,23 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Under a pixel in view is none of a row: the reader's place, held in WebKit's whole pixels, leaves the row beside it that much in.
         // Stryker disable next-line EqualityOperator,UnaryOperator: a row exactly a pixel in view shows a pixel of its gap, drawn now or a frame later.
         const outOfView = (offset: number) => offset > -1;
-        const later = inBand
+        const candidates = inBand
           .map((key, at) => ({ key, off: off(from + at) }))
-          .filter(({ key, off }) => arriving.current.has(key) && !drawn.has(key) && (everOut.current.has(key) || outOfView(off)))
-          .sort((a, b) => a.off - b.off)
-          .slice(budget.current)
-          .map(({ key }) => key);
+          .filter(({ key, off }) => arriving.current.has(key) && !drawn.has(key) && ((everOut.current.has(key) && !exposed.current.has(key)) || outOfView(off)))
+          .sort((a, b) => a.off - b.off);
+        // A chunk draws OLDER_CHUNK rows, and of those a scroll exposed no more than a view's height, with at least one.
+        let reach = 0;
+        let chunk = 0;
+        for (const { key } of candidates) {
+          if (chunk >= budget.current) break;
+          if (exposed.current.has(key)) {
+            reach += extent(indexes.get(key)!);
+            if (chunk > 0 && reach > scroller.clientHeight) break;
+          }
+          chunk++;
+        }
+        const later = candidates.slice(chunk).map(({ key }) => key);
+        exposed.current = new Set(later.filter((key) => exposed.current.has(key)));
         for (const key of later) everOut.current.add(key);
         arriving.current = new Set(later);
         // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator: with none to wait, the filter takes none out and the frame asked for draws none; a band whose every row waits is one the view shows none of, which a window with rows never has.
@@ -3510,8 +3533,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     sync(true);
     keyboardMark.current = markItems;
     const observer = new MutationObserver((records) => {
-      // A message that changes its variant without the list rendering re-renders its children, which the child list shows, so
-      // no attribute is watched. The mark that moves is the next slot's, the only one that reads this slot.
+      // A message that changes its variant without the list rendering re-renders its children, which the child list shows; one
+      // that joins or leaves a run changes only its own data-continued, so that attribute is watched. The marks that move are
+      // the next slot's, the only one that reads this slot's post, and the previous slot's, the only one that reads its run.
       for (const { target } of records) {
         const slot = (target as Element).closest(`[${SLOT}]`);
         markPostAfter(slot?.nextElementSibling);
@@ -3520,7 +3544,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression,MethodExpression,BooleanLiteral: after only the bar moved, syncing finds and marks the same messages again; skipping it only spares the work.
       if (!records.every(barOnly)) sync(records.some(touchesItems));
     });
-    observer.observe(content, { childList: true, subtree: true });
+    observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-continued"] });
     scroller.addEventListener("focusin", focusIn);
     scroller.addEventListener("focusout", focusOut);
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting for this listener.

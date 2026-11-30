@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
 import { ThreadRail, type ThreadRailProps } from "@/registry/ouro/components/ouro/thread-rail/thread-rail";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
@@ -83,6 +85,25 @@ function Stateful({ returnFocus }: { returnFocus?: RefObject<HTMLElement | null>
 }
 
 describe("ThreadRail", () => {
+  it("keeps the replies surface clear of a bordered composer", async () => {
+    const { rail } = await render(
+      <div style={{ height: 520 }}>
+        <ThreadRail label="Thread" autoFocus={false} onClose={noop}>
+          <MessageList label="Replies" className="min-h-0 flex-1"><div>Reply</div></MessageList>
+          <div data-test-composer="" className="border-t border-border p-2"><Composer label="Reply in thread" onSend={noop} /></div>
+        </ThreadRail>
+      </div>,
+    );
+    const list = rail.querySelector<HTMLElement>('[data-ouro="message-list"]')!;
+    const composer = rail.querySelector<HTMLElement>("[data-test-composer]")!;
+    const step = document.createElement("span");
+    step.style.cssText = "position:absolute;visibility:hidden;width:calc(var(--spacing, 0.25rem) * 0.5)";
+    rail.append(step);
+    const minimum = step.getBoundingClientRect().width;
+    step.remove();
+    expect(composer.getBoundingClientRect().top - list.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(minimum - 0.1);
+  });
+
   it.each(["ltr", "rtl"])("keeps the rail's surface continuous along the conversation edge in %s", async (direction) => {
     const root = document.documentElement;
     const previous = root.dir;
