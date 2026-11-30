@@ -1335,7 +1335,7 @@ export function Composer(props: ComposerProps): JSX.Element {
 
   return (
     <div data-ouro="composer" data-expanded={expanded ? "" : undefined} data-sending={sending ? "" : undefined} data-send-disabled={sendDisabledReason !== undefined ? "" : undefined} className={cn("box-border flex min-w-0 flex-col gap-2", className)}>
-      <div ref={frameRef} data-ouro-composer-frame="" data-ouro-part="frame" className={frameClass}>
+      <div ref={frameRef} data-ouro-composer-frame="" data-ouro-tooltip-boundary="" data-ouro-part="frame" className={frameClass}>
         {resizable && <ComposerEdge label={resizeLabel} read={readEdge} onResize={resizeTo} />}
         {context && (
           <div data-ouro-composer-context="" data-slot="composer-context" className="flex min-w-0 flex-col gap-1 px-3 pt-2 text-sm text-muted-foreground">
@@ -1372,7 +1372,8 @@ export function Composer(props: ComposerProps): JSX.Element {
         <div
           data-ouro-composer-body=""
           className={cn(
-            "flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*11)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
+            "flex min-w-0 flex-wrap items-end [--ouro-composer-action-h:calc(var(--spacing)*9)] [--ouro-composer-lh:1.5rem] [--ouro-composer-action-pad:max(var(--ouro-gap-min),var(--spacing))] [--ouro-composer-py:calc((var(--ouro-composer-action-h)+var(--ouro-composer-action-pad)*2-var(--ouro-composer-lh))/2)] [&_:is(textarea,[data-ouro-composer-editor],[data-ouro-composer-placeholder])]:[--ouro-text-area-py:var(--ouro-composer-py)] sm:[--ouro-composer-action-h:calc(var(--spacing)*8)] sm:pointer-fine:[--ouro-composer-lh:1.25rem]",
+            actions && "[--ouro-composer-action-h:calc(var(--spacing)*11)] sm:[--ouro-composer-action-h:calc(var(--spacing)*9)]",
             canExpand && "[--ouro-composer-action-pad:max(var(--ouro-gap-min),calc(var(--spacing)*2))]",
           )}
         >
@@ -1455,6 +1456,7 @@ export function Composer(props: ComposerProps): JSX.Element {
                 <Button
                   data-ouro-control="composer"
                   data-ouro-part="expand"
+                  size={actions ? "md" : "sm"}
                   variant={expanded ? "outline" : "plain"}
                   tone={expanded ? "primary" : "secondary"}
                   aria-label={expandLabel}
@@ -1474,6 +1476,7 @@ export function Composer(props: ComposerProps): JSX.Element {
               <Button
                 data-ouro-control="composer"
                 data-ouro-part="send"
+                size={actions ? "md" : "sm"}
                 variant="plain"
                 aria-label={sendLabel}
                 aria-describedby={notes[0]}

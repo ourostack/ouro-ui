@@ -96,6 +96,21 @@ function onPlatform(platform: "macOS" | "Windows") {
 }
 
 describe("Composer conversation", () => {
+  it.each(["hover", "focus"] as const)("keeps the send tooltip outside its frame on %s", async (state) => {
+    const view = await render(<Composer label="Reply" defaultValue="Ready" onSend={() => {}} />);
+    if (state === "hover") await userEvent.hover(view.send);
+    else {
+      await userEvent.keyboard("{ArrowRight}");
+      await act(async () => view.send.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    }
+    const tooltip = () => document.querySelector<HTMLElement>('[data-ouro="tooltip"]');
+    await expect.poll(tooltip).not.toBeNull();
+    await settled(tooltip()!);
+    const tip = tooltip()!.getBoundingClientRect();
+    const frame = view.frame.getBoundingClientRect();
+    expect(tip.bottom <= frame.top || tip.top >= frame.bottom || tip.right <= frame.left || tip.left >= frame.right).toBe(true);
+  });
+
   it.each(["ltr", "rtl"] as const)("keeps the send button clear of its frame on hover and focus (%s)", async (direction) => {
     const view = await render(<Composer label="Reply" defaultValue="Ready" quote={{ author: "Ana", excerpt: "Thanks", onRemove: () => {} }} onSend={() => {}} />);
     view.root.dir = direction;
@@ -2239,6 +2254,17 @@ describe("Composer with a catalogue", () => {
 });
 
 describe("Composer text at rest", () => {
+  it.each([["default", 56], ["wide", 64]] as const)("keeps a single-line composer compact with the %s gap on a phone", async (gap, height) => {
+    await page.viewport(390, 844);
+    try {
+      const { host, frame } = await render(<Composer label="Reply" defaultValue="Ready" onSend={() => {}} />, 320);
+      if (gap === "wide") host.style.setProperty("--ouro-gap-min", "12px");
+      expect(frame.getBoundingClientRect().height).toBeLessThanOrEqual(height);
+    } finally {
+      await page.viewport(1280, 800);
+    }
+  });
+
   /** Where the placeholder's capital letters centre: the line's baseline from the font's ascent and descent, less half a cap height. */
   function capCentre(textarea: HTMLTextAreaElement) {
     const style = getComputedStyle(textarea);
