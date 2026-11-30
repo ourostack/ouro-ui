@@ -2756,6 +2756,8 @@ jobs:
             # A shard may get none of a few specs; pnpm test:e2e with no path would run them all.
             [ -n "$specs" ] || { echo "Shard $SHARD has none of the selected spec files."; exit 0; }
           fi
+          # Resolve the site's pinned release before Playwright's Git metadata fetch can hold the shallow lock (#4716).
+          node --input-type=module -e 'import { currentInstall } from "./site/scripts/proof.mts"; currentInstall();'
           # Word splitting is wanted: the paths have no spaces.
           # shellcheck disable=SC2086
           pnpm test:e2e $specs
@@ -2888,6 +2890,8 @@ jobs:
         run: |
           specs=$(node scripts/shard.mjs sweeps "$SHARD")
           [ -n "$specs" ] || { echo "::error::Shard $SHARD has no sweep spec to run."; exit 1; }
+          # Resolve the site's pinned release before Playwright's Git metadata fetch can hold the shallow lock (#4716).
+          node --input-type=module -e 'import { currentInstall } from "./site/scripts/proof.mts"; currentInstall();'
           # Word splitting is wanted: the paths have no spaces.
           # shellcheck disable=SC2086
           pnpm test:e2e $specs
