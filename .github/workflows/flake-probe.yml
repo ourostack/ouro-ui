@@ -1,0 +1,61 @@
+name: Flake probe
+# Probe: runs one flaky WebKit test (4477: the Menu story's opener; 4641: the site's demo-ready flag) repeatedly, once on a
+# quiet runner and once under controlled CPU load (scripts/load.mjs, at most the runner's cores minus two, killed on every
+# exit path), printing each run's result and, on a failure, its last lines. Dispatch by hand only; never a push or a pull
+# request. Remove it once the causes are fixed.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: The issue whose test to run
+        required: true
+        default: "4641"
+        type: choice
+        options: ["4641", "4477"]
+      repeats:
+        description: Repeats in each mode
+        required: false
+        default: "20"
+        type: string
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      max-parallel: 2
+      fail-fast: false
+      matrix:
+        mode: [unloaded, loaded]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Measure
+        env:
+          TARGET: ${{ inputs.target }}
+          MODE: ${{ matrix.mode }}
+          REPEATS: ${{ inputs.repeats }}
+        run: node scripts/probe-flake.mjs "$TARGET" "$MODE" "$REPEATS" 900
+      - name: Traces of a failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: traces-${{ inputs.target }}-${{ matrix.mode }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

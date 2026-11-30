@@ -74,7 +74,7 @@ describe("NavigationRail's hover tokens", () => {
     const link = host.querySelector<HTMLElement>('a[href="/files"]')!;
     await userEvent.hover(link);
     await settled(link);
-    expect(getComputedStyle(link).backgroundColor).toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(link.querySelector("[data-ouro-navigation-rail-hover]")!).backgroundColor).toBe("rgba(0, 0, 0, 0)");
     expect(getComputedStyle(link).color).toBe("rgb(255, 0, 0)");
   });
 });
@@ -101,7 +101,7 @@ describe.each(themes)("rail and menu hover under the %s theme", (_name, apply) =
       const other = host.querySelector<HTMLElement>('a[href="/files"]')!;
       await userEvent.hover(other);
       await settled(other);
-      const hover = getComputedStyle(other).backgroundColor;
+      const hover = getComputedStyle(other.querySelector("[data-ouro-navigation-rail-hover]")!).backgroundColor;
       expect(Math.abs(lightness(hover, backdrop) - lightness(backdrop, backdrop)), "rail hover against the page").toBeGreaterThanOrEqual(0.01);
 
       const host2 = await mount(<Menu trigger={<Button>Open</Button>}><MenuItem onClick={() => {}}>Edit</MenuItem></Menu>);
