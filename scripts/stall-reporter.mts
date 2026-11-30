@@ -267,6 +267,33 @@ interface CallFrame {
   location: { scriptId: string; lineNumber: number; columnNumber: number };
 }
 
+const armedDebuggers = new WeakMap<BrowserPage, Promise<{ session: CdpSession; scripts: Map<string, string> }>>();
+
+function armDebugger(page: BrowserPage, label: string): Promise<{ session: CdpSession; scripts: Map<string, string> }> {
+  const existing = armedDebuggers.get(page);
+  if (existing) return existing;
+  const armed = (async () => {
+    const context = page.context?.();
+    if (!context) throw new Error(`${label} has no browser context`);
+    const session = await context.newCDPSession(page);
+    const scripts = new Map<string, string>();
+    session.on("Debugger.scriptParsed", (event) => {
+      const { scriptId, url } = event as { scriptId: string; url: string };
+      scripts.set(scriptId, url);
+    });
+    try {
+      await session.send("Debugger.enable");
+    } catch (error) {
+      await session.detach();
+      throw error;
+    }
+    process.stderr.write(`[dialog probe] debugger armed before ${label} runs\n`);
+    return { session, scripts };
+  })();
+  armedDebuggers.set(page, armed);
+  return armed;
+}
+
 /** A process as `SystemInfo.getProcessInfo` reports it: its type, its id (the OS process id) and its CPU time so far, in seconds. */
 interface ProcessInfo {
   type: string;
@@ -389,19 +416,27 @@ async function openWithin(opening: Promise<CdpSession>, ms: number): Promise<Cdp
  */
 export async function readStack(page: BrowserPage, deadlineMs = STACK_DEADLINE_MS): Promise<StackReading> {
   let session: CdpSession;
+  let scripts = new Map<string, string>();
+  const armed = armedDebuggers.get(page);
   try {
-    const context = page.context?.();
-    if (!context) return { stackNote: "no stack read: the page has no Chrome DevTools session." };
-    const opened = await openWithin(context.newCDPSession(page), deadlineMs);
-    if (opened === TIMED_OUT) return { stackNote: `no stack read: no Chrome DevTools session in ${threshold(deadlineMs)}.` };
-    session = opened;
+    if (armed) {
+      const opened = await within(armed, deadlineMs);
+      if (opened === TIMED_OUT) return { stackNote: `no stack read: the pre-armed debugger did not answer in ${threshold(deadlineMs)}.` };
+      session = opened.session;
+      scripts = opened.scripts;
+    } else {
+      const context = page.context?.();
+      if (!context) return { stackNote: "no stack read: the page has no Chrome DevTools session." };
+      const opened = await openWithin(context.newCDPSession(page), deadlineMs);
+      if (opened === TIMED_OUT) return { stackNote: `no stack read: no Chrome DevTools session in ${threshold(deadlineMs)}.` };
+      session = opened;
+    }
   } catch (error) {
     return { stackNote: `no stack read: no Chrome DevTools session (${messageOf(error)}).` };
   }
-  const scripts = new Map<string, string>();
   try {
     const paused = new Promise<{ callFrames: CallFrame[] }>((resolve) => {
-      session.on("Debugger.scriptParsed", (event) => {
+      if (!armed) session.on("Debugger.scriptParsed", (event) => {
         const { scriptId, url } = event as { scriptId: string; url: string };
         scripts.set(scriptId, url);
       });
@@ -409,7 +444,7 @@ export async function readStack(page: BrowserPage, deadlineMs = STACK_DEADLINE_M
     });
     const outcome = await within(
       (async () => {
-        await session.send("Debugger.enable");
+        if (!armed) await session.send("Debugger.enable");
         await session.send("Debugger.pause");
         return paused;
       })(),
@@ -708,6 +743,15 @@ export class StallReporter implements Reporter {
     const entry = { project: testCase.module.project.name, file: this.#file(testCase.module.moduleId), name: testCase.fullName, startedAt: Date.now() };
     const timeout = testCase.options.timeout ?? testCase.module.project.config.testTimeout;
     this.#cases.set(testCase.id, { moduleKey: this.#moduleKey(testCase.module), entry, timeout, due: false, named: false });
+    if (entry.project.startsWith("ouro-chromium") && entry.file.endsWith("/dialog/dialog.test.tsx")) {
+      void Promise.resolve(this.#pages(this.#vitest)).then(async (sources) => {
+        await Promise.all(sources.filter((source): source is { label: string; page: BrowserPage } =>
+          "page" in source && source.label.startsWith("ouro-chromium")).map((source) => armDebugger(source.page, source.label)));
+      }).catch((error: unknown) => {
+        process.stderr.write(`[dialog probe] debugger setup failed: ${String(error)}\n`);
+        process.exitCode = 1;
+      });
+    }
   }
 
   onTestCaseResult(testCase: TestCase): void {

@@ -1,31 +1,24 @@
-name: Windowing probe
-# Probe: runs message-list.windowing.test.tsx in ouro-chromium repeatedly, once on a quiet runner and once under controlled CPU
-# load (scripts/load.mjs, at most the runner's cores minus two, killed on every exit path), printing each run's time and, on a
-# hang, the wait that was in flight. Dispatch by hand only; never a push or a pull request. Remove it once the cause is fixed.
+name: Dialog shard diagnostic
 on:
   workflow_dispatch:
-    inputs:
-      runs:
-        description: Runs in each mode
-        required: false
-        default: "30"
-        type: string
 permissions:
   contents: read
 jobs:
-  measure:
+  observe:
+    continue-on-error: true
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 20
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
     strategy:
-      max-parallel: 2
       fail-fast: false
       matrix:
-        mode: [unloaded, loaded]
+        sample: [1, 2, 3, 4]
+    env:
+      OURO_CI_STEP_BUDGET_MS: "900000"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,9 +28,28 @@ jobs:
         with:
           node-version: 24
           cache: ""
-      - run: pnpm i --frozen-lockfile
-      - name: Measure
-        env:
-          MODE: ${{ matrix.mode }}
-          RUNS: ${{ inputs.runs }}
-        run: node scripts/probe-windowing.mjs "$MODE" "$RUNS" 240
+      - id: install
+        continue-on-error: true
+        run: pnpm i --frozen-lockfile
+      - id: tests
+        if: steps.install.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          mkdir -p .tmp/dialog-probe
+          set -o pipefail
+          node scripts/test-impact.mjs vitest card,cover,item,item-group,link,reorderable,section-header,skeleton,swipe-actions,table --shard 3/11 2>&1 | tee .tmp/dialog-probe/test.log
+          grep -qF '[dialog probe] debugger armed' .tmp/dialog-probe/test.log
+      - name: Record the diagnostic verdict
+        if: always()
+        run: |
+          mkdir -p .tmp/dialog-probe
+          printf 'install=%s\ntests=%s\n' '${{ steps.install.outcome }}' '${{ steps.tests.outcome }}' | tee .tmp/dialog-probe/verdict.txt
+          cat .tmp/dialog-probe/verdict.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: dialog-shard-${{ matrix.sample }}
+          path: .tmp/dialog-probe/
+          include-hidden-files: true
+          if-no-files-found: error
