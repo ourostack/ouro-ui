@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, server } from "vitest/browser";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
@@ -19,6 +20,42 @@ afterEach(async () => {
 });
 
 describe("stories pass Ouro check's rules", () => {
+  it.each([
+    ["combined", "all", true],
+    ["separate with a rest baseline", "states", true],
+    ["separate without a rest baseline", "states", false],
+  ] as const)("checks the initial menu before background focus can close it: %s", async (_label, mode, restBaseline) => {
+    await page.viewport(390, 844);
+    setScheme("dark");
+    const Story = () => {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <style>{`
+            #initial-menu-row { display:flex; align-items:center }
+            #initial-menu-time { display:block; width:32px; white-space:nowrap; visibility:hidden; font:12px/20px monospace }
+            #initial-menu-row:hover #initial-menu-time,
+            #initial-menu-action:focus ~ #initial-menu-row #initial-menu-time { visibility:visible }
+            #initial-menu-bubble { width:80px; height:32px; background:gray }
+          `}</style>
+          <button onFocus={() => setOpen(false)}>Outside</button>
+          {open && (
+            <div role="menu" id="initial-menu">
+              <button id="initial-menu-action" role="menuitem">Inspect</button>
+              <div id="initial-menu-row"><span id="initial-menu-time">10:45 am</span><div id="initial-menu-bubble" /></div>
+            </div>
+          )}
+        </>
+      );
+    };
+    const findings = await checkStory(Story, "padded", undefined, mode, undefined, restBaseline);
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    expect(findings).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#initial-menu-action/), element: expect.stringMatching(/initial-menu-time/) }),
+      expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of div#initial-menu-row/), element: expect.stringMatching(/initial-menu-time/) }),
+    ]));
+  }, storyScanTimeout);
+
   it("does not focus controls at rest again in a separate state sweep", async () => {
     if (server.browser !== "chromium") return;
     let unmarkedFocus = 0;
