@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-11-30T03:40:34.488Z",
+  "generatedAt": "2026-11-30T03:57:08.902Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -68,7 +68,7 @@
     },
     {
       "repo": "ourostack/desk",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "plugins/desk/mcp/src/lib/ouro-actions/dist-manifest.json",
@@ -80,22 +80,19 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit d36d411",
+          "current": "commit 3593780",
           "latest": "v1.3.740",
-          "behind": true
+          "behind": false
         },
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit d36d411",
+          "current": "commit 3593780",
           "latest": "v1.3.740",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 2090,
-        "url": "https://github.com/ourostack/desk/pull/2090"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/factory",
@@ -357,7 +354,7 @@
     },
     {
       "repo": "ourostack/shepherd",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -369,15 +366,12 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit d36d411",
+          "current": "commit 3593780",
           "latest": "v1.3.740",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 518,
-        "url": "https://github.com/ourostack/shepherd/pull/518"
-      }
+      "pr": null
     },
     {
       "repo": "spoonjoy/spoonjoy-apple",
