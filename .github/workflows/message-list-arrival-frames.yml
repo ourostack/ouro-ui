@@ -4,6 +4,8 @@ name: MessageList arrival frames
 # ourostack/ouro-ui#4792), which CI's e2e shards do not run. Dispatched by hand only. It ends green: the verdict is in the
 # step summary and the artifact, never in the job's status.
 on:
+  push:
+    branches: [probe/arrival-frames]
   workflow_dispatch:
     inputs:
       runs:
@@ -41,7 +43,7 @@ jobs:
         continue-on-error: true
         env:
           CI: "true"
-          OURO_PROBE_RUNS: ${{ inputs.runs }}
+          OURO_PROBE_RUNS: ${{ inputs.runs || 5 }}
         run: pnpm exec playwright test registry/ouro/e2e/probes/message-list-arrival-frames.spec.ts --config playwright.probes.config.ts --project webkit 2>&1 | tee arrival.log
       - if: always()
         continue-on-error: true
