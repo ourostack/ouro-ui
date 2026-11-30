@@ -73,6 +73,7 @@ describe("Ouro check's command", () => {
       [["a", "--shard", "3/2"], /takes k\/n, such as 1\/4, not "3\/2"/],
       [["a", "--shard", "0/2"], /not "0\/2"/],
       [["a", "--shard", "half"], /not "half"/],
+      [["a", "--shard", "1/9007199254740992"], /not "1\/9007199254740992"/],
       [["a", "--sizes", "390x844,wide"], /not "wide"/],
       [["a", "--sizes", ""], /takes WxH pairs/],
       [["a", "--wat"], /there is no --wat/],
@@ -166,6 +167,15 @@ describe("Ouro check's command", () => {
     assert.equal(outcome.state, "needs-human");
     assert.match(outcome.summary, /\d+ finding\(s\), \d+ gated/);
     assert.match(failing.err, /✗ 390×844/);
+  });
+
+  test("a partial state shard says to merge before judging the full page", async () => {
+    const cwd = dir("partial-state");
+    const result = await run([folder, ...fast, "--pages", "fine.html", "--no-axe", "--no-measured", "--shard", "2/4"], { cwd, env: { BROWSER_EXECUTABLE: browser } });
+    assert.equal(result.code, 0, result.err);
+    assert.match(result.out, /fixed findings decided after merge/);
+    assert.match(result.out, /merge every shard before judging the full sweep/);
+    assert.doesNotMatch(result.out, /Nothing gated is left/);
   });
 
   test("downloads Chromium once when Playwright has none, so a first run checks the pages, and names the download command when it can't", async () => {
