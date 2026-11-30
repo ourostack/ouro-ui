@@ -269,7 +269,7 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
           const point = (x: number, y: number) => document.elementsFromPoint(
             left ? inner.rect.left + x * corner.x : inner.rect.right - x * corner.x,
             top ? inner.rect.top + y * corner.y : inner.rect.bottom - y * corner.y,
-          ).find((node) => root.contains(node)) ?? null;
+          ).find((node) => root.contains(node));
           const outside = point(0.05, 0.05);
           const inside = point(0.5, 0.5);
           if (!outside || !layer.contains(outside) || !inside || layer.contains(inside) || !root.contains(inside)) continue;
