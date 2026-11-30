@@ -2510,6 +2510,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // growing band each time rows already drawn correct the overscan's reach (ourostack/ouro-ui#3753).
   const everOut = useRef(new Set<string>());
   const budget = useRef(0);
+  // Rows a reader's scroll exposed past the view's edges: they draw a view's height a frame, and one the view reaches draws at once.
+  const exposed = useRef(new Set<string>());
   type Drip = { frame: number; timer?: ReturnType<typeof setTimeout>; after: number; waiting?: boolean };
   const dripping = useRef<Drip | null>(null);
   // The band the last sync set, until React draws it. A frame that syncs before then reads the DOM without that band's rows,
@@ -2787,8 +2789,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
       const drawnFrom = band === null ? NaN : (indexes.get(band.from) ?? NaN);
       const drawnTo = band === null ? NaN : (indexes.get(band.to) ?? NaN);
       // Check the rows actually drawn, including separately kept rows and gaps inside a sparse band.
+      let drewView = false;
       if (moved && band !== null) {
-        let drewView = false;
         for (const key of tops.current.keys()) {
           // A key no longer in the list becomes NaN, which cannot meet the view.
           const index = Number(indexes.get(key));
@@ -2834,6 +2836,16 @@ export function MessageList(props: MessageListProps): JSX.Element {
       if (meets && drawnFrom >= keepFrom) from = Math.min(from, drawnFrom);
       if (meets && drawnTo <= keepTo) to = Math.max(to, drawnTo);
       let inBand = keys.slice(from, to + 1);
+      // A reader's scroll that leaves a drawn row in view: the rows it exposes wait to draw by the view's height, not all at once.
+      if (moved && !code && drewView && wide.current && !farJump.current) {
+        for (const key of inBand) {
+          // Only rows whose height is known: drawing one measured later moves the place the reader holds.
+          if (!tops.current.has(key) && cacheRef.current.has(`${key}\0${measured.bucket}`)) {
+            arriving.current.add(key);
+            exposed.current.add(key);
+          }
+        }
+      }
       // Stryker disable next-line ConditionalExpression,EqualityOperator: with none waiting, the rows filtered below are none; this only spares reading which are drawn.
       if (arriving.current.size > 0) {
         // Rows that came with the children (a page of older messages landing among the rows drawn) and that the band reaches
@@ -2844,12 +2856,23 @@ export function MessageList(props: MessageListProps): JSX.Element {
         // Under a pixel in view is none of a row: the reader's place, held in WebKit's whole pixels, leaves the row beside it that much in.
         // Stryker disable next-line EqualityOperator,UnaryOperator: a row exactly a pixel in view shows a pixel of its gap, drawn now or a frame later.
         const outOfView = (offset: number) => offset > -1;
-        const later = inBand
+        const candidates = inBand
           .map((key, at) => ({ key, off: off(from + at) }))
-          .filter(({ key, off }) => arriving.current.has(key) && !drawn.has(key) && (everOut.current.has(key) || outOfView(off)))
-          .sort((a, b) => a.off - b.off)
-          .slice(budget.current)
-          .map(({ key }) => key);
+          .filter(({ key, off }) => arriving.current.has(key) && !drawn.has(key) && ((everOut.current.has(key) && !exposed.current.has(key)) || outOfView(off)))
+          .sort((a, b) => a.off - b.off);
+        // A chunk draws OLDER_CHUNK rows, and of those a scroll exposed no more than a view's height, with at least one.
+        let reach = 0;
+        let chunk = 0;
+        for (const { key } of candidates) {
+          if (chunk >= budget.current) break;
+          if (exposed.current.has(key)) {
+            reach += extent(indexes.get(key)!);
+            if (chunk > 0 && reach > scroller.clientHeight) break;
+          }
+          chunk++;
+        }
+        const later = candidates.slice(chunk).map(({ key }) => key);
+        exposed.current = new Set(later.filter((key) => exposed.current.has(key)));
         for (const key of later) everOut.current.add(key);
         arriving.current = new Set(later);
         // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator: with none to wait, the filter takes none out and the frame asked for draws none; a band whose every row waits is one the view shows none of, which a window with rows never has.
