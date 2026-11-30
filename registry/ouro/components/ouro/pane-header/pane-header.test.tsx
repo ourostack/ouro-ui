@@ -73,5 +73,7 @@ describe("PaneHeader development messages", () => {
   it("warns once about an appearance class", async () => {
     await render(<PaneHeader title="T" className="bg-red-500" />);
     expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('[ouro-ui] PaneHeader: "bg-red-500"'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('remove "bg-red-500"; PaneHeader sets its own look from the theme'));
   });
 });
