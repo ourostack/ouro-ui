@@ -876,7 +876,7 @@ it("checks paint and controls mounted on blur within a hovered row", async () =>
   ]));
 }, storyScanTimeout);
 
-it("checks paint and controls mounted when leaving a child inside a hovered row", async () => {
+it.each(["painted", "unchanged"] as const)("checks paint and controls mounted when leaving a %s child inside a hovered row", async (appearance) => {
   function Row() {
     const [hovered, setHovered] = useState(false);
     const [inside, setInside] = useState(false);
@@ -893,7 +893,7 @@ it("checks paint and controls mounted when leaving a child inside a hovered row"
         {hovered && (
           <div
             id="nested-leave-child"
-            style={{ position: "absolute", top: 0, left: 0, width: 80, height: 30, background: inside ? "gray" : "transparent" }}
+            style={{ position: "absolute", top: 0, left: 0, width: 80, height: 30, background: appearance === "painted" && inside ? "gray" : "transparent" }}
             onMouseEnter={() => setInside(true)}
             onMouseLeave={() => { setInside(false); setLeft(true); }}
           >
@@ -915,6 +915,31 @@ it("checks paint and controls mounted when leaving a child inside a hovered row"
   expect(found).toEqual(expect.arrayContaining([
     expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^after hover of div#nested-leave-child.*while hover of div#nested-leave-row/), element: expect.stringMatching(/nested-leave-time/) }),
     expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#nested-leave-added.*while hover of div#nested-leave-row and after hover of div#nested-leave-child/), element: expect.stringMatching(/nested-leave-added-time/) }),
+  ]));
+}, storyScanTimeout);
+
+it("checks paint and controls mounted when an unchanged hover ends", async () => {
+  function Row() {
+    const [left, setLeft] = useState(false);
+    const [focused, setFocused] = useState(false);
+    return (
+      <>
+        <div id="unchanged-leave-row" style={{ width: 120, height: 40 }} onMouseLeave={() => setLeft(true)}>Row</div>
+        {left && (
+          <>
+            <span id="unchanged-leave-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+            <button id="unchanged-leave-added" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+              {focused ? <span id="unchanged-leave-added-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span> : "Added"}
+            </button>
+          </>
+        )}
+      </>
+    );
+  }
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^after hover of div#unchanged-leave-row/), element: expect.stringMatching(/unchanged-leave-time/) }),
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#unchanged-leave-added.*while after hover of div#unchanged-leave-row/), element: expect.stringMatching(/unchanged-leave-added-time/) }),
   ]));
 }, storyScanTimeout);
 
