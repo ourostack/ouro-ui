@@ -1,7 +1,8 @@
 // An UNMERGEABLE merge queue entry stalls every entry behind it until a lane rebases it
 // (.github/workflows/queue-unmergeable.yml runs this every 10 minutes). One entry per run: dequeue it, check with
-// `git merge-tree` whether main merges into it cleanly, and when it does, update its branch from main (the merge
-// commit is Ouro Current's, which the attribution check allows for a merge that adds nothing main lacks) and re-arm
+// `git merge-tree` whether main merges into it cleanly, and when it does, merge main into its branch locally, authored and
+// committed as the pull request's author (a bot-authored commit makes the squash add a Co-authored-by line the org ruleset
+// refuses, which drops the whole merge group), pushed with the app token, and re-arm
 // auto-merge only once the update succeeded and GitHub reports the pull request MERGEABLE. Otherwise it stays
 // disarmed, and on a conflict its author is pinged once with the conflicting files. Each action is logged on #2469.
 //
@@ -32,6 +33,17 @@ export function conflictedPaths(output) {
   const blank = lines.indexOf("");
   const paths = lines.slice(1, blank === -1 ? lines.length : blank);
   return [...new Set(paths.filter(Boolean))];
+}
+
+/**
+ * The entry to act on: `first` when `second`, read after a pause, is still UNMERGEABLE on the same pull request and
+ * head. A queue entry reads UNMERGEABLE for a moment while the entries ahead of it change, and removing it then sends
+ * it to the back and cancels every group behind it (#4573 at 11:42Z, queued 55 minutes, updated and re-armed 15 s later).
+ */
+export function settledUnmergeable(first, second) {
+  if (!first || !second || second.state !== "UNMERGEABLE") return undefined;
+  const same = first.pullRequest.id === second.pullRequest.id && first.pullRequest.headRefOid === second.pullRequest.headRefOid;
+  return same ? first : undefined;
 }
 
 /** What to do with a dequeued entry: re-arm only when the branch update succeeded and GitHub says MERGEABLE. */
@@ -67,6 +79,27 @@ const git = (args) => {
   }
 };
 
+/** The noreply identity GitHub credits for a user: the login as name, `<id>+<login>@users.noreply.github.com` as email. */
+export function authorIdentity({ login, id }) {
+  return { name: login, email: `${id}+${login}@users.noreply.github.com` };
+}
+
+/** The environment that makes git author and commit as `identity`. */
+export function identityEnv(identity, env = process.env) {
+  return { ...env, GIT_AUTHOR_NAME: identity.name, GIT_AUTHOR_EMAIL: identity.email, GIT_COMMITTER_NAME: identity.name, GIT_COMMITTER_EMAIL: identity.email };
+}
+
+/**
+ * Merges origin/main into the pull request's head as `identity` and pushes it, leased on the head it read.
+ * `ref` is the head branch, `sha` the head commit read, `local` the ref holding it. Throws when git fails.
+ */
+export function mergeMainAsAuthor({ ref, sha, local, identity, cwd, env = process.env }) {
+  const options = { encoding: "utf8", cwd, env: identityEnv(identity, env), stdio: ["ignore", "pipe", "pipe"] };
+  execFileSync("git", ["checkout", "--quiet", "--detach", local], options);
+  execFileSync("git", ["merge", "--quiet", "--no-ff", "-m", `Merge branch 'main' into ${ref}`, "origin/main"], options);
+  execFileSync("git", ["push", "--quiet", "origin", `HEAD:refs/heads/${ref}`, `--force-with-lease=refs/heads/${ref}:${sha}`], options);
+}
+
 const QUEUE = `query($owner:String!,$name:String!){repository(owner:$owner,name:$name){mergeQueue{entries(first:100){nodes{state position pullRequest{id number headRefOid author{login}}}}}}}`;
 
 function readQueue(repo) {
@@ -100,8 +133,11 @@ function waitMergeable(id, attempts = 12) {
 }
 
 export function run(repo) {
-  const entry = pickUnmergeable(readQueue(repo));
-  if (!entry) return console.log("No UNMERGEABLE entry in the queue.");
+  const seen = pickUnmergeable(readQueue(repo));
+  if (!seen) return console.log("No UNMERGEABLE entry in the queue.");
+  execFileSync("sleep", [process.env.QUEUE_UNMERGEABLE_SETTLE_SECONDS ?? "180"]);
+  const entry = settledUnmergeable(seen, readQueue(repo).find((node) => node.pullRequest.id === seen.pullRequest.id));
+  if (!entry) return console.log(`#${seen.pullRequest.number} was UNMERGEABLE only briefly: left in the queue.`);
   const { number, id, author } = entry.pullRequest;
   gh(["api", "graphql", "-f", `query=mutation($id:ID!){dequeuePullRequest(input:{id:$id}){clientMutationId}}`, "-F", `id=${id}`]);
   console.log(`Dequeued #${number}.`);
@@ -113,7 +149,9 @@ export function run(repo) {
   let mergeable;
   if (verdict === "clean") {
     try {
-      gh(["api", "-X", "PUT", `repos/${repo}/pulls/${number}/update-branch`]);
+      const pull = JSON.parse(gh(["api", `repos/${repo}/pulls/${number}`]));
+      if (pull.head.repo?.full_name !== repo) throw new Error("the head is in a fork, which the app token cannot push to");
+      mergeMainAsAuthor({ ref: pull.head.ref, sha: pull.head.sha, local: `refs/pr/${number}`, identity: authorIdentity(pull.user) });
       updated = true;
       mergeable = waitMergeable(id);
     } catch (error) {

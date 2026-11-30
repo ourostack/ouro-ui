@@ -99,7 +99,9 @@ function corners(): Corner[] {
     shapes.forEach((shape, i) => {
       const value = native && !forced ? style.getPropertyValue(shape) : style.getPropertyValue("--corner-shape");
       if (!/squircle|superellipse/.test(value)) return;
-      const radius = Math.min(parseFloat(style.getPropertyValue(radii[i]!)) || 0, rect.width / 2, rect.height / 2);
+      // The fallback draws its corners from the radii squircleCorners() records, and paints a square box under its clip.
+      const drawn = forced ? parseFloat(style.getPropertyValue(`--sq-${names[i]}`)) || parseFloat(style.getPropertyValue(radii[i]!)) : parseFloat(style.getPropertyValue(radii[i]!));
+      const radius = Math.min(drawn || 0, rect.width / 2, rect.height / 2);
       if (radius < 2) return;
       found.push({ element: describe(element), corner: names[i]!, box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }, radius });
     });
@@ -132,7 +134,9 @@ const calls = {
     document.body.style.cssText = "margin: 0; font-family: system-ui, sans-serif";
     const styled = stateCss(css, state);
     sheet.textContent = styled;
-    if (state === "disabled") await calls.mount(story);
+    // Each state's first picture starts from a fresh mount, so a story that changes on a timer (Toolbar's autoHide fades it
+    // after 3 s) looks the same in both pictures of a pair, however long the pictures before them took on a loaded runner.
+    if (state === "disabled" || mode === "own") await calls.mount(story);
     mark(state);
     await painted();
     forced = mode === "fallback";

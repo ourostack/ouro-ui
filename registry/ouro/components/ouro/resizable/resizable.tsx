@@ -23,6 +23,7 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
+import { useSlide } from "@/registry/ouro/components/ouro/resizable/resizable-parts";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import {
   clampSize,
@@ -55,6 +56,8 @@ interface GroupState {
   panels: PanelLimits[];
   labels: string[];
   ids: string[];
+  /** Which panels are giving way because the group is narrower than their `yieldBelow`. */
+  yielded: boolean[];
   /** Shows sizes during a drag, without reporting or saving them. */
   preview: (sizes: number[]) => void;
   /** Sets sizes the user settled on: reports them with `onLayout` and saves them with `autoSaveId`. */
@@ -151,6 +154,8 @@ export function ResizableGroupFrame({
     minSize: props.minSize ?? 10,
     maxSize: props.maxSize ?? 100,
     collapsible: props.collapsible === true,
+    yieldBelow: props.yieldBelow,
+    hidden: props.hidden === true,
   }));
   const defaults = initialSizes(panels);
   const defined = panels.filter((panel) => panel.defaultSize !== undefined);
@@ -203,6 +208,21 @@ export function ResizableGroupFrame({
   const [own, setOwn] = useState<number[] | null>(null);
   const sizes = own?.length === panels.length ? own : (parseSaved(savedText, panels) ?? defaults);
   const [resizing, setResizing] = useState(false);
+  // The group's own length along its axis, so a panel can give way by the room it has, not the window's.
+  const [length, setLength] = useState<number | null>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = frame.current!;
+    // The observer reports once on observe, so the mount reads no layout.
+    const observer = new ResizeObserver((entries) => {
+      for (const { contentRect } of entries) setLength(orientation === "horizontal" ? contentRect.width : contentRect.height);
+    });
+    observer.observe(element);
+    // Stryker disable next-line ArrowFunction: disconnecting only releases the observer on unmount, which no test can observe
+    return () => observer.disconnect();
+  }, [orientation]);
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: an unset yieldBelow compares false and an unmeasured length is null, which compares false too, so each guard only short-circuits
+  const yielded = useByContent(panels.map((panel) => panel.hidden || (panel.yieldBelow !== undefined && length !== null && length < panel.yieldBelow)));
 
   // Compared by content, so a re-render with the same panels hands the context the same objects
   // and a memoized child reading it is not walked again.
@@ -235,11 +255,12 @@ export function ResizableGroupFrame({
       panels: stablePanels,
       labels: stableLabels,
       ids: stableIds,
+      yielded,
       preview: setOwn,
       commit,
       setResizing,
     }),
-    [orientation, handleLabel, stableSizes, stablePanels, stableLabels, stableIds, commit],
+    [orientation, handleLabel, stableSizes, stablePanels, stableLabels, stableIds, yielded, commit],
   );
 
   let panelIndex = -1;
@@ -261,6 +282,7 @@ export function ResizableGroupFrame({
   return (
     <GroupContext.Provider value={state}>
       <div
+        ref={frame}
         data-ouro="resizable"
         data-orientation={orientation}
         data-ouro-resizing={resizing ? "" : undefined}
@@ -325,6 +347,16 @@ export interface ResizablePanelProps {
    * @claim "Below `minSize` it snaps" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable handle (window splitter) > keeps a panel that is not collapsible at its minSize, on either side of a handle)
    */
   collapsible?: boolean | undefined;
+  /**
+   * The group's length in px (its width, or its height when stacked) under which this panel gives way: it is hidden, its handle goes with it, and the other panels share its room.
+   * This panel gives way before another drops under its `minSize`. The panel returns when the group is wide enough again. Leave it out and the panel always shows.
+   */
+  yieldBelow?: number | undefined;
+  /**
+   * Hides the panel, with its handle, and gives its room to the others: a sidebar's toggle. The panel slides out and back
+   * on transforms only (the group lays out once, then the frames are the compositor's), and it stays still under reduced motion.
+   */
+  hidden?: boolean | undefined;
   /** The panel's id, which the handle's `aria-controls` points at. One is made up when you leave it out. */
   id?: string | undefined;
   /** Layout only: padding (`p-4`). Appearance classes warn in development. */
@@ -377,15 +409,22 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   const scrollRef = useKeyboardScrollable<HTMLDivElement>(true);
   // A collapsed panel (size 0) takes no room and is inert, so its content cannot take focus; its scroll box is hidden (panelClass).
   const collapsed = group.sizes[index] === 0;
+  const yielded = group.yielded[index] === true;
+  const hidden = props.hidden === true;
+  const panel = useRef<HTMLDivElement>(null);
+  const slide = useSlide(panel, hidden);
+  const away = yielded && !slide.leaving;
   // The panel is the flex item the group sizes; its scroll box fills it and takes the app's className (padding) and ref.
   // The focus ring is a sibling drawn over the scroll box, so content that sticks to an edge inside it never covers it.
   return (
     <div
+      ref={panel}
       id={group.ids[index]}
       data-ouro="resizable-panel"
       data-collapsed={collapsed ? "" : undefined}
-      inert={collapsed}
-      style={{ flexGrow: group.sizes[index], flexShrink: 1, flexBasis: 0 }}
+      data-yielded={yielded ? "" : undefined}
+      inert={collapsed || yielded}
+      style={{ flexGrow: group.sizes[index], flexShrink: 1, flexBasis: 0, display: away ? "none" : undefined, ...slide.style }}
       className="relative box-border flex min-h-0 min-w-0 flex-col"
     >
       <div
@@ -475,7 +514,7 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
     element.addEventListener("touchmove", take, { passive: false });
     return () => element.removeEventListener("touchmove", take);
   }, []);
-  if (index < 0) return null;
+  if (index < 0 || group.yielded[index] || group.yielded[index + 1]) return null;
 
   const { orientation, sizes, panels, labels, ids, handleLabel, preview, commit, setResizing } = group;
   const horizontal = orientation === "horizontal";

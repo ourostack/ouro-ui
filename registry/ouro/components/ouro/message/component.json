@@ -45,8 +45,29 @@
             "registry/ouro/components/ouro/message/message-list.bar-fade.test.tsx::MessageList bar fade > fades the bar out over the fast duration when the pointer leaves, then unmounts it, with reduced motion false",
             "registry/ouro/components/ouro/message/message-list.bar-fade.test.tsx::MessageList bar fade > fades the bar out over the fast duration when the pointer leaves, then unmounts it, with reduced motion true"
           ]
+        },
+        "data-open": {
+          "kind": "motion",
+          "parts": {
+            "times": {"properties": ["opacity"], "reduced": ["opacity"]}
+          },
+          "tests": [
+            "registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides with a horizontal two-finger swipe, never with a vertical one, and springs back once the swipe rests",
+            "registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > with reduced motion fades the times in beside their bubbles and slides nothing"
+          ]
         }
-      }
+      },
+      "gestures": [
+        {
+          "name": "slide-times",
+          "tests": [
+            "registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides every bubble aside with a drag to show its time in the trailing margin, resists past its width, and springs back",
+            "registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides with a horizontal two-finger swipe, never with a vertical one, and springs back once the swipe rests",
+            "registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides toward the start in a right-to-left list, its times in the left margin",
+            "registry/ouro/components/ouro/message/message-list.slide.touch.test.tsx::MessageList slide to see times, by touch > slides the messages with a finger dragged sideways on a bubble, holding the moves once it has begun, and springs back"
+          ]
+        }
+      ]
     }
   }
 }

@@ -733,7 +733,8 @@ if [ -n "${OURO_DELTA:-}" ] && [ -f "$app/.ouro-added.json" ]; then
   delta_plan=$(node "$root/scripts/install-delta.mjs" plan "$registry/r" "$app/.ouro-added.json")
   delta_mode=$(node -e 'console.log(JSON.parse(process.argv[1]).mode)' "$delta_plan")
   if [ "$delta_mode" = incremental ]; then
-    mapfile -t test_items < <(node -e 'for (const item of JSON.parse(process.argv[1]).items) console.log(process.argv[2] + "/" + item + ".json")' "$delta_plan" "$registry/r")
+    # Each item is added from a copy that depends only on the other items added again (install-delta.mjs prune).
+    mapfile -t test_items < <(node -e 'for (const item of JSON.parse(process.argv[1]).items) console.log(item)' "$delta_plan" | node "$root/scripts/install-delta.mjs" prune "$registry/r" "$registry/delta")
     # Files an item stopped writing (a removed or moved item) go before the add, as a full add would not have them, and so do
     # the files of each item added again, so the add creates them: shadcn resolves an import wrongly when it updates a file (#2757).
     if ! node -e 'console.log(JSON.stringify(JSON.parse(process.argv[1]).remove))' "$delta_plan" | node "$root/scripts/install-delta.mjs" remove "$registry/r" "$app"; then
@@ -769,7 +770,9 @@ add_parts=4
 add_pids=()
 for part in $(seq 0 $((add_parts - 1))); do
   mapfile -t part_items < <(printf '%s\n' "${test_items[@]}" | node "$root/scripts/split-items.mjs" "$registry/r" "$add_parts" "$part")
-  PATH="$registry/serial-npm:$PATH" "${shadcn[@]}" add --yes ${OURO_DELTA:+--overwrite} "${part_items[@]}" > "$registry/add-$part.log" 2>&1 &
+  # Always --overwrite: parts that share the ax items skip a file another part wrote, and a part that skips one leaves the imports of
+  # its tests unmapped (~/components/ax/* instead of ~/lib/ouro/ax/*; #4762).
+  PATH="$registry/serial-npm:$PATH" "${shadcn[@]}" add --yes --overwrite "${part_items[@]}" > "$registry/add-$part.log" 2>&1 &
   add_pids+=($!)
 done
 add_failed=0
@@ -940,7 +943,16 @@ if [ -n "${CI:-}" ] && [ -n "${OURO_SHARD:-}" ] && [ -f "$root/scripts/stall-rep
     echo "Shipped Vitest browser tests: a stall fails within ${vitest_budget_ms}ms (this job's own remaining budget), naming what is in flight."
   fi
 fi
-npx vitest run ${workers[@]+"${workers[@]}"} ${stall[@]+"${stall[@]}"} ${lenient_vitest[@]+"${lenient_vitest[@]}"} ${vitest_shard[@]+"${vitest_shard[@]}"} ${vitest_filters[@]+"${vitest_filters[@]}"}
+# A sharded run in CI also writes how long each shipped file took in this app, which `node scripts/shard.mjs refresh`
+# reads (the install times), so the next split is balanced by the app's own times.
+timings=()
+if [ -n "${OURO_TIMINGS_DIR:-}" ] && [ -n "${OURO_SHARD:-}" ]; then
+  mkdir -p "$OURO_TIMINGS_DIR"
+  [ "${#stall[@]}" -gt 0 ] || timings=(--reporter=default)
+  timings+=(--reporter=json "--outputFile.json=$OURO_TIMINGS_DIR/install-vitest.json")
+  export PLAYWRIGHT_JSON_OUTPUT_FILE="$OURO_TIMINGS_DIR/install-playwright.json"
+fi
+npx vitest run ${workers[@]+"${workers[@]}"} ${stall[@]+"${stall[@]}"} ${timings[@]+"${timings[@]}"} ${lenient_vitest[@]+"${lenient_vitest[@]}"} ${vitest_shard[@]+"${vitest_shard[@]}"} ${vitest_filters[@]+"${vitest_filters[@]}"}
 echo "::endgroup::"
 
 echo "::group::Shipped Playwright specs"
@@ -948,6 +960,7 @@ if [ "${#spec_filters[@]}" -gt 0 ]; then
   # A sharded run lists each test with its time, so the log shows which specs the installed app runs slowly.
   reporter=()
   [ -z "${OURO_SHARD:-}" ] || reporter=(--reporter=list)
+  [ -z "${PLAYWRIGHT_JSON_OUTPUT_FILE:-}" ] || reporter=(--reporter=list,json)
   # Playwright has no reporter of its own that names a hang outside a test body (worker launch, teardown,
   # between specs): a globalTimeout bounds the whole run instead, to what is actually left of the job's
   # budget here, with margin for Playwright's own report to flush and the process to exit before the job's

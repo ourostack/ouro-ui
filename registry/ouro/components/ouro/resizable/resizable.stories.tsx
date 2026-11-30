@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Resizable, ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/registry/ouro/components/ouro/resizable/resizable";
 
 // Layout here uses inline styles and the theme's CSS variables (shadcn's names).
@@ -136,3 +137,45 @@ export const Collapsible: Story = {
     </Frame>
   ),
 };
+
+/** A sidebar that gives way when the group is narrower than `yieldBelow`, so the list and the message keep their width: narrow the canvas to see Folders go. */
+export const YieldBelow: Story = {
+  render: () => (
+    <Frame>
+      <Resizable>
+        <ResizablePanel label="Folders" defaultSize={20} minSize={15} yieldBelow={640}>
+          <Pane title="Folders">Inbox, Drafts, Sent.</Pane>
+        </ResizablePanel>
+        <ResizablePanel label="List" defaultSize={30} minSize={20}>
+          <Pane title="List">Three messages.</Pane>
+        </ResizablePanel>
+        <ResizablePanel label="Message">
+          <Pane title="Message">Soften the peppers, add the tomatoes, then crack in the eggs.</Pane>
+        </ResizablePanel>
+      </Resizable>
+    </Frame>
+  ),
+};
+
+function HideableSidebar() {
+  const [hidden, setHidden] = useState(false);
+  return (
+    <Frame>
+      <Button style={{ margin: 16 }} onClick={() => setHidden(!hidden)}>
+        {hidden ? "Show sidebar" : "Hide sidebar"}
+      </Button>
+      <div style={{ height: 190 }}>
+        <Resizable>
+          <ResizablePanel label="Sidebar" defaultSize={30} minSize={20} hidden={hidden}>
+            <Pane title="Sidebar">Slides out; the stage takes its room.</Pane>
+          </ResizablePanel>
+          <ResizablePanel label="Stage">
+            <Pane title="Stage">Slides after the sidebar, on transforms only.</Pane>
+          </ResizablePanel>
+        </Resizable>
+      </div>
+    </Frame>
+  );
+}
+
+export const HiddenSidebar: Story = { render: () => <HideableSidebar /> };

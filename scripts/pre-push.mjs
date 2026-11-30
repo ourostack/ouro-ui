@@ -75,12 +75,34 @@ export function attributionProblems(input, cwd = root) {
   return result.status === 1 ? result.stdout.trim() : "";
 }
 
+/**
+ * The first pushed commit (`origin/main..<sha>`) that deletes over 200 files and whose subject doesn't start with
+ * "Remove" or "Delete", as `{ sha, count }`, or `null` when none does or git can't read the range.
+ */
+export function massDeletion(input, cwd = root) {
+  const sha = input.split("\n").map((line) => line.trim().split(/\s+/)[1] ?? "").find((value) => /^[0-9a-f]{40}$/.test(value) && !/^0+$/.test(value));
+  if (!sha) return null;
+  const git = (args) => spawnSync("git", args, { cwd, encoding: "utf8" });
+  if (git(["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]).status !== 0) return null;
+  for (const commit of git(["rev-list", "--no-merges", `origin/main..${sha}`]).stdout?.split("\n").filter(Boolean) ?? []) {
+    if (/^(Remove|Delete)/.test(git(["show", "-s", "--format=%s", commit]).stdout)) continue;
+    const count = git(["diff-tree", "-r", "--no-commit-id", "--name-only", "--diff-filter=D", commit]).stdout.split("\n").filter(Boolean).length;
+    if (count > 200) return { sha: commit, count };
+  }
+  return null;
+}
+
 export function main(env = process.env, input = "") {
   if (env.CI) return 0;
   const branch = pushedBranch(input);
   const unattributed = attributionProblems(input);
   if (unattributed) {
     process.stderr.write(`${unattributed}\nThe attribution check would fail this push in CI. git push --no-verify skips this check once.\n`);
+    return 1;
+  }
+  const wiped = massDeletion(input);
+  if (wiped) {
+    process.stderr.write(`Commit ${wiped.sha.slice(0, 9)} deletes ${wiped.count} files, which is how a stale or sparse checkout wipes a branch. If the deletion is meant, start the commit subject with "Remove" or "Delete"; otherwise restore the files (git checkout origin/main -- .) and recommit. git push --no-verify skips this check once.\n`);
     return 1;
   }
   const queued = queuedPullRequest(branch);
