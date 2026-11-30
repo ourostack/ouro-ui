@@ -20,14 +20,16 @@ const rows = [
   { key: "c", text: "a last fox" },
 ];
 
-function Harness({ query, current, reduced = false, tall = false, roomy = false, none = false, stray = false, shortA = false, hideLast = false, fold, locale, reserveJumpRoom = () => {} }: { hideLast?: boolean; stray?: boolean; shortA?: boolean; none?: boolean; fold?: "none" | "case" | "accents" | "all"; locale?: string; query: string; current: number; reduced?: boolean; tall?: boolean; roomy?: boolean; reserveJumpRoom?: (room: boolean) => void }) {
-  const scroller = useRef<HTMLDivElement>(null);
+function Harness({ second = false, query, current, reduced = false, tall = false, roomy = false, none = false, stray = false, shortA = false, hideLast = false, fold, locale, reserveJumpRoom = () => {} }: { second?: boolean; hideLast?: boolean; stray?: boolean; shortA?: boolean; none?: boolean; fold?: "none" | "case" | "accents" | "all"; locale?: string; query: string; current: number; reduced?: boolean; tall?: boolean; roomy?: boolean; reserveJumpRoom?: (room: boolean) => void }) {
+  const first = useRef<HTMLDivElement>(null);
+  const other = useRef<HTMLDivElement>(null);
+  const scroller = second ? other : first;
   const content = useRef<HTMLDivElement>(null);
   const find = { query, ...(fold ? { fold } : {}), ...(locale ? { locale } : {}) };
   const result = findInMessages(rows, find);
   useFindHighlights({ scroller, content, slot: "data-key", find: none ? undefined : find, result, current, reduced, reserveJumpRoom });
   return (
-    <div ref={scroller} data-testid="scroller" style={{ height: roomy ? 300 : 80, overflow: "auto" }}>
+    <div key={second ? "other" : "first"} ref={scroller} data-testid="scroller" style={{ height: roomy ? 300 : 80, overflow: "auto" }}>
       <div ref={content}>
         {rows.filter((row) => !(hideLast && row.key === "c")).map((row, index) => (
           <p key={row.key} data-key={row.key} style={{ margin: 0, height: tall ? 400 : roomy ? 60 : undefined }}>
@@ -239,6 +241,25 @@ describe("useFindHighlights", () => {
     const [options] = scrollTo.mock.calls[0] as unknown as [ScrollToOptions];
     const match = ([...CSS.highlights.get(CURRENT_MATCH)!][0] as Range).getBoundingClientRect();
     expect(options.top).toBeCloseTo(view.scrollTop + match.top - view.getBoundingClientRect().top - 48, 0);
+  });
+
+  it("listens for the reader's own gestures passively, on whichever element the list scrolls in", async () => {
+    const added: { target: EventTarget; type: string; options: unknown }[] = [];
+    const add = HTMLElement.prototype.addEventListener;
+    vi.spyOn(HTMLElement.prototype, "addEventListener").mockImplementation(function (this: HTMLElement, type: string, listener: never, options?: never) {
+      added.push({ target: this, type, options });
+      return add.call(this, type, listener, options);
+    } as typeof add);
+    const { host, root } = await mount({ query: "fox", current: 0 });
+    const gestures = ["wheel", "touchstart", "keydown"];
+    const on = (view: Element) => added.filter((entry) => entry.target === view && gestures.includes(entry.type));
+    const first = host.querySelector("[data-testid=scroller]")!;
+    expect(on(first).map((entry) => entry.type).sort()).toEqual(["keydown", "touchstart", "wheel"]);
+    expect(on(first).every((entry) => (entry.options as AddEventListenerOptions).passive === true)).toBe(true);
+    await act(async () => root.render(<Harness second none query="fox" current={0} />));
+    const next = host.querySelector("[data-testid=scroller]")!;
+    expect(next).not.toBe(first);
+    expect(on(next)).toHaveLength(3);
   });
 
   it("does nothing where the browser has no highlight API", async () => {
