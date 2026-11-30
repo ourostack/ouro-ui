@@ -116,7 +116,8 @@ describe("EmojiPicker surfaces", () => {
       };
       await userEvent.hover(tone);
       expect(clearance()).toBeGreaterThanOrEqual(11.9);
-      await act(async () => tone.focus());
+      await act(async () => tone.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+      expect(tone.matches(":focus-visible")).toBe(true);
       expect(clearance()).toBeGreaterThanOrEqual(11.9);
     } finally {
       if (gap) root.style.setProperty("--ouro-gap-min", gap);
