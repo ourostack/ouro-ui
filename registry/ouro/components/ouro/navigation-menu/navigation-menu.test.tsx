@@ -471,6 +471,18 @@ describe("NavigationMenu panels and easing", () => {
     expect(drafts.left).toBeGreaterThan(browse.right - 1);
   });
 
+  it("gives a short link description in a two-column panel with content room to stay on one line", async () => {
+    const described = [{ ...featured[0]!, links: ["Everything you have saved.", "Recipes you have not finished.", "Bring one in from a link.", "Group them your way."].map((description, position) => ({ label: `Link ${position}`, href: `/l${position}`, description })) }];
+    await render(<NavigationMenu label="Main" items={described} />);
+    await userEvent.click(page.getByRole("button", { name: "Recipes" }));
+    await expect.element(page.getByTestId("featured")).toBeVisible();
+    await settled();
+    for (const link of document.querySelectorAll<HTMLElement>('[data-ouro-part="panel-link"]')) {
+      const line = link.lastElementChild!.getBoundingClientRect();
+      expect(line.height, link.textContent!).toBeLessThanOrEqual(20);
+    }
+  });
+
   it("closes when a link in the content is chosen", async () => {
     await render(<NavigationMenu label="Main" items={featured} />);
     await userEvent.click(page.getByRole("button", { name: "Recipes" }));
