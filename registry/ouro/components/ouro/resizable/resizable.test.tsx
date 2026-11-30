@@ -146,6 +146,11 @@ describe("Resizable layout", () => {
     // Stacked, it is the group's height that counts.
     const tall = await render(tree("vertical"), { width: 900, height: 400 });
     expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(true);
+    // Turning the group over measures the other length.
+    await tall.rerender(tree("horizontal"));
+    await vi.waitFor(() => expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(false));
+    await tall.rerender(tree("vertical"));
+    await vi.waitFor(() => expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(true));
     await tall.unmount();
     const taller = await render(tree("vertical"), { width: 100, height: 600 });
     expect(taller.panels[0]!.hasAttribute("data-yielded")).toBe(false);
