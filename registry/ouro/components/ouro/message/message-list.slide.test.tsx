@@ -59,6 +59,9 @@ function Chat({ dir, count = 6, maxWidth, wide }: { dir?: "rtl"; count?: number;
             <div data-testid="wide" style={{ width: 200, overflowX: "auto" }}>
               <div style={{ width: 600 }}>A table wider than its bubble</div>
             </div>
+            <div data-testid="fits" style={{ overflowX: "auto" }}>
+              A short line
+            </div>
           </Message>
         )}
       </MessageList>
@@ -268,7 +271,7 @@ describe("MessageList slide to see times", () => {
     await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
   });
 
-  it("leaves a swipe inside something that scrolls sideways to it, and slides inside a page that scrolls sideways", async () => {
+  it("leaves a swipe inside something that scrolls sideways to it, and slides on one that could but fits, inside a page that scrolls sideways", async () => {
     const { host, scroller, content } = await render(
       <div style={{ width: 480, overflowX: "auto" }}>
         <div style={{ width: 900 }}>
@@ -280,7 +283,9 @@ describe("MessageList slide to see times", () => {
     await wheelX(scroller, 40, 0, host.querySelector('[data-testid="wide"]')!);
     expect(slid(content)).toBe(0);
     expect(times(host)).toEqual([]);
-    await wheelX(scroller, 40);
+    const fits = host.querySelector<HTMLElement>('[data-testid="fits"]')!;
+    expect(fits.scrollWidth).toBe(fits.clientWidth);
+    await wheelX(scroller, 40, 0, fits);
     await expect.poll(() => slid(content)).toBeCloseTo(-40, 0);
     await act(async () => vi.advanceTimersByTime(200));
     await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
