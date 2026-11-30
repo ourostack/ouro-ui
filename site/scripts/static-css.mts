@@ -73,10 +73,15 @@ export function plainClasses(css: string): { classes: string[]; rest: string } {
 /** The top-level at-rules of ouro-base.css, by name, and the rest of the file without them. */
 export function splitBase(css: string): { inline: string; utilities: string[]; properties: string[]; keyframes: string[]; supports: string[]; classes: string[]; blocks: Block[] } {
   const { classes, rest: unlayered } = plainClasses(css.replace(/\/\*[\s\S]*?\*\//g, ""));
-  const source = unlayered;
+  const parsed = postcss.parse(unlayered);
+  const utilities: string[] = [];
+  parsed.walkAtRules("utility", (utility) => {
+    utilities.push(utility.params);
+    utility.remove();
+  });
+  const source = parsed.toString();
   const inline = /@theme inline\s*\{([^{}]*)\}/.exec(source);
   if (!inline) throw new Error("ouro-base.css has no @theme inline block");
-  const utilities = [...source.matchAll(/@utility\s+([\w-]+)\s*\{[^{}]*\}/g)].map((match) => match[1]!);
   const propertyPattern = /@property\s+--[\w-]+\s*\{[^{}]*\}/g;
   const properties = [...source.matchAll(propertyPattern)].map((match) => {
     const name = /@property\s+(--[\w-]+)/.exec(match[0])![1]!;
@@ -95,7 +100,6 @@ export function splitBase(css: string): { inline: string; utilities: string[]; p
     .replace(inline[0], "")
     .replace(supportsPattern, "")
     .replace(propertyPattern, "")
-    .replace(/@utility\s+[\w-]+\s*\{[^{}]*\}/g, "")
     .replace(/@keyframes\s+[\w-]+\s*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}/g, "");
   return { inline: inline[1]!, utilities, properties, keyframes, supports, classes, blocks: parseBlocks(rest) };
 }
