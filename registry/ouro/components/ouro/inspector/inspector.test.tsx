@@ -425,12 +425,12 @@ describe("Inspector geometry", () => {
     const surface = component(100, 200, 200, 100);
     const acrossTop = surface.appendChild(document.createElement("button"));
     const acrossStart = surface.appendChild(document.createElement("button"));
-    Object.assign(acrossTop.style, { position: "absolute", left: "20px", top: "-10px", width: "40px", height: "20px", outline: "2px solid blue" });
-    Object.assign(acrossStart.style, { position: "absolute", left: "-10px", top: "30px", width: "20px", height: "40px", outline: "2px solid blue" });
+    Object.assign(acrossTop.style, { position: "absolute", left: "20px", top: "-10px", width: "40px", height: "20px", outline: "2px solid blue", outlineOffset: "4px" });
+    Object.assign(acrossStart.style, { position: "absolute", left: "-10px", top: "30px", width: "20px", height: "40px", outline: "2px solid blue", outlineOffset: "4px" });
     await xray();
     await drawn(1);
     const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
-    const hits = () => [[19, 0.5], [61, 0.5], [0.5, 29], [0.5, 71]].map(([x, y]) => curve.isPointInStroke(new DOMPoint(x, y)));
+    const hits = () => [[15, 0.5], [65, 0.5], [0.5, 25], [0.5, 75]].map(([x, y]) => curve.isPointInStroke(new DOMPoint(x, y)));
     expect(hits()).toEqual([true, true, true, true]);
     acrossTop.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
     await expect.poll(hits).toEqual([false, false, true, true]);
@@ -438,6 +438,76 @@ describe("Inspector geometry", () => {
     await expect.poll(hits).toEqual([true, true, false, false]);
     acrossStart.blur();
     await expect.poll(hits).toEqual([true, true, true, true]);
+  });
+
+  it("ignores an invisible focus-ring owner inside a focused control", async () => {
+    const surface = component(100, 200, 200, 100);
+    const button = surface.appendChild(document.createElement("button"));
+    Object.assign(button.style, { position: "absolute", left: "20px", top: "-10px", width: "40px", height: "20px", border: "0", padding: "0", outline: "none" });
+    const ring = button.appendChild(document.createElement("span"));
+    Object.assign(ring.style, { position: "absolute", inset: "0", visibility: "hidden", outline: "2px solid blue" });
+    await xray();
+    await drawn(1);
+    const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
+    const hits = () => [19, 61].map((x) => curve.isPointInStroke(new DOMPoint(x, 0.5)));
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(hits).toEqual([true, true]);
+    ring.style.visibility = "visible";
+    await expect.poll(hits).toEqual([false, false]);
+    ring.style.visibility = "hidden";
+    await expect.poll(hits).toEqual([true, true]);
+  });
+
+  it("leaves an outline intact when pointer focus is not focus-visible", async () => {
+    const surface = component(100, 200, 200, 100);
+    const button = surface.appendChild(document.createElement("button"));
+    Object.assign(button.style, { position: "absolute", left: "0", top: "0", width: "40px", height: "20px", outline: "2px solid blue" });
+    await xray();
+    await drawn(1);
+    const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
+    await userEvent.click(button);
+    if (document.activeElement !== button) button.focus({ preventScroll: true });
+    expect(document.activeElement).toBe(button);
+    expect(button.matches(":focus-visible")).toBe(false);
+    await expect.poll(() => curve.isPointInStroke(new DOMPoint(0.5, 21))).toBe(true);
+    button.blur();
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(() => curve.isPointInStroke(new DOMPoint(0.5, 21))).toBe(false);
+  });
+
+  it("leaves an outline intact when there is no active element", async () => {
+    component(100, 200, 200, 100);
+    const active = vi.spyOn(document, "activeElement", "get").mockReturnValue(null);
+    try {
+      await xray();
+      await drawn(1);
+      expect(outlines()[0]!.querySelector<SVGPathElement>("path")!.isPointInStroke(new DOMPoint(0.5, 50))).toBe(true);
+    } finally {
+      active.mockRestore();
+    }
+  });
+
+  it("does not treat the page body as a focused control", async () => {
+    const body = document.body;
+    const style = body.style.cssText;
+    const tabindex = body.getAttribute("tabindex");
+    try {
+      Object.assign(body.style, { position: "relative", margin: "0", width: "200px", height: "100px", outline: "2px solid blue", outlineOffset: "-1px" });
+      body.tabIndex = -1;
+      component(0, 0, 200, 100);
+      await xray();
+      await drawn(1);
+      body.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+      expect(document.activeElement).toBe(body);
+      expect(body.matches(":focus-visible")).toBe(true);
+      await act(async () => { await frame(); await frame(); });
+      expect(outlines()[0]!.querySelector<SVGPathElement>("path")!.isPointInStroke(new DOMPoint(0.5, 50))).toBe(true);
+    } finally {
+      body.blur();
+      body.style.cssText = style;
+      if (tabindex === null) body.removeAttribute("tabindex");
+      else body.setAttribute("tabindex", tabindex);
+    }
   });
 
   it("keeps a focused X-ray tag in place when its own ring is inset", async () => {
