@@ -129,7 +129,7 @@
     },
     "defineCommand": {
       "commit": "3e785c0dfcfeb2d9cc4463daca369da437b1d426",
-      "at": "2026-11-29T11:14:02.960Z",
+      "at": "2026-11-30T11:15:27.557Z",
       "total": 5,
       "paths": [
         "app/lib/ouro/ax/ax-command.ts",
@@ -141,7 +141,7 @@
     },
     "bindAx": {
       "commit": "3e785c0dfcfeb2d9cc4463daca369da437b1d426",
-      "at": "2026-11-29T11:14:09.423Z",
+      "at": "2026-11-30T11:15:34.129Z",
       "total": 4,
       "paths": [
         "app/lib/ouro/ax/component.ts",
@@ -152,7 +152,7 @@
     },
     "ax-mcp": {
       "commit": "3e785c0dfcfeb2d9cc4463daca369da437b1d426",
-      "at": "2026-11-29T11:14:15.938Z",
+      "at": "2026-11-30T11:15:40.699Z",
       "total": 1,
       "paths": [
         "app/lib/ouro/ax/ax-claims.ts"
@@ -336,8 +336,8 @@
   },
   "ourostack/gatefold": {
     "OuroButton": {
-      "commit": "398d0b2848c5c51f128b8c58d35c69585a04e860",
-      "at": "2026-11-30T10:19:46.311Z",
+      "commit": "23ab9c0258d90ef7c2bc248a8f70d8ee7a36756c",
+      "at": "2026-11-30T11:16:02.811Z",
       "total": 4,
       "paths": [
         "Gatefold/Design/OuroTheme+Gatefold.swift",
@@ -347,8 +347,8 @@
       ]
     },
     "OuroToast": {
-      "commit": "398d0b2848c5c51f128b8c58d35c69585a04e860",
-      "at": "2026-11-30T10:19:52.751Z",
+      "commit": "23ab9c0258d90ef7c2bc248a8f70d8ee7a36756c",
+      "at": "2026-11-30T11:16:09.334Z",
       "total": 2,
       "paths": [
         "Gatefold/App/GatefoldApp.swift",
@@ -356,8 +356,8 @@
       ]
     },
     "OuroBanner": {
-      "commit": "398d0b2848c5c51f128b8c58d35c69585a04e860",
-      "at": "2026-11-30T10:19:59.312Z",
+      "commit": "23ab9c0258d90ef7c2bc248a8f70d8ee7a36756c",
+      "at": "2026-11-30T11:16:15.869Z",
       "total": 4,
       "paths": [
         "Gatefold/Design/OuroTheme+Gatefold.swift",
@@ -367,8 +367,8 @@
       ]
     },
     "OuroSheet": {
-      "commit": "398d0b2848c5c51f128b8c58d35c69585a04e860",
-      "at": "2026-11-30T10:20:05.809Z",
+      "commit": "23ab9c0258d90ef7c2bc248a8f70d8ee7a36756c",
+      "at": "2026-11-30T11:16:22.324Z",
       "total": 2,
       "paths": [
         "Gatefold/Catalogs/CatalogViews.swift",
@@ -376,8 +376,8 @@
       ]
     },
     "OuroEmptyState": {
-      "commit": "398d0b2848c5c51f128b8c58d35c69585a04e860",
-      "at": "2026-11-30T10:20:12.309Z",
+      "commit": "23ab9c0258d90ef7c2bc248a8f70d8ee7a36756c",
+      "at": "2026-11-30T11:16:28.820Z",
       "total": 2,
       "paths": [
         "Gatefold/Catalogs/CatalogViews.swift",
@@ -385,8 +385,8 @@
       ]
     },
     "OuroHX": {
-      "commit": "398d0b2848c5c51f128b8c58d35c69585a04e860",
-      "at": "2026-11-30T10:20:18.880Z",
+      "commit": "23ab9c0258d90ef7c2bc248a8f70d8ee7a36756c",
+      "at": "2026-11-30T11:16:35.367Z",
       "total": 13,
       "paths": [
         "GatefoldTests/OuroThemeTests.swift",
@@ -405,8 +405,8 @@
       ]
     },
     "\"import OuroAX\"": {
-      "commit": "398d0b2848c5c51f128b8c58d35c69585a04e860",
-      "at": "2026-11-30T10:20:25.234Z",
+      "commit": "23ab9c0258d90ef7c2bc248a8f70d8ee7a36756c",
+      "at": "2026-11-30T11:16:41.751Z",
       "total": 0,
       "paths": []
     }
@@ -475,8 +475,8 @@
   },
   "ourostack/desk": {
     "defineCommand": {
-      "commit": "e7389cbb100a5f615d69c3e113cb65ff0f0ad3ce",
-      "at": "2026-11-30T10:21:06.694Z",
+      "commit": "20cf1f47235db6c601cc33db3d75e14842385cd2",
+      "at": "2026-11-30T11:17:24.089Z",
       "total": 26,
       "paths": [
         "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-command.ts",
@@ -508,8 +508,8 @@
       ]
     },
     "bindAx": {
-      "commit": "e7389cbb100a5f615d69c3e113cb65ff0f0ad3ce",
-      "at": "2026-11-30T10:21:12.778Z",
+      "commit": "20cf1f47235db6c601cc33db3d75e14842385cd2",
+      "at": "2026-11-30T11:17:30.540Z",
       "total": 5,
       "paths": [
         "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/component.ts",
@@ -518,6 +518,30 @@
         "plugins/desk/mcp/src/lib/ouro-actions/ouro-actions.mts",
         "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/xray.ts"
       ]
+    },
+    "ax-mcp": {
+      "commit": "20cf1f47235db6c601cc33db3d75e14842385cd2",
+      "at": "2026-11-30T11:17:37.073Z",
+      "total": 3,
+      "paths": [
+        "plugins/desk/mcp/src/lib/ouro-ui/registry/ouro/ax/ax-claims.ts",
+        "xray/report.json",
+        "xray-desk-web/report.json"
+      ]
+    }
+  },
+  "ourostack/factory": {
+    "components/ouro/": {
+      "commit": "7c6fff82cb51f7566c891281e8dd0224fc0d1b78",
+      "at": "2026-11-30T11:17:53.469Z",
+      "total": 0,
+      "paths": []
+    },
+    "\"ouro-ui-core\"": {
+      "commit": "7c6fff82cb51f7566c891281e8dd0224fc0d1b78",
+      "at": "2026-11-30T11:17:59.495Z",
+      "total": 0,
+      "paths": []
     }
   },
   "ourostack/ouroboros-website": {
@@ -601,8 +625,8 @@
   },
   "arimendelow/mendelow.me": {
     "components/ouro/": {
-      "commit": "92eabd91e81d538c88671650f3e90defd6999a19",
-      "at": "2026-11-30T10:27:48.643Z",
+      "commit": "7ac4dcd5704f6aedbbb6ede235c617a466e88ba4",
+      "at": "2026-11-30T11:18:06.067Z",
       "total": 69,
       "paths": [
         "readme.md",
@@ -672,20 +696,21 @@
         "src/lib/ouro/portal-container.ts",
         "src/pages/index.astro",
         "src/components/LostGuess.tsx",
-        "src/components/sections.tsx"
+        "src/components/sections.tsx",
+        ".github/ouro-hx-installed.json"
       ]
     },
     "\"ouro-ui-core\"": {
-      "commit": "92eabd91e81d538c88671650f3e90defd6999a19",
-      "at": "2026-11-30T10:28:01.534Z",
+      "commit": "7ac4dcd5704f6aedbbb6ede235c617a466e88ba4",
+      "at": "2026-11-30T11:18:12.487Z",
       "total": 0,
       "paths": []
     }
   },
   "ourostack/ouro-ui": {
     "registry/ouro/components/ouro path:site": {
-      "commit": "2ee27c1128308ceb20fb12e0d04d3873445e4149",
-      "at": "2026-11-30T10:28:14.725Z",
+      "commit": "75cb68463ee7fc7de3bda73f843ae31f8d777d0c",
+      "at": "2026-11-30T11:18:19.117Z",
       "total": 236,
       "paths": [
         "site/src/copy.ts",
@@ -791,8 +816,8 @@
       ]
     },
     "\"ouro-ui-core\"": {
-      "commit": "2ee27c1128308ceb20fb12e0d04d3873445e4149",
-      "at": "2026-11-30T10:29:51.494Z",
+      "commit": "75cb68463ee7fc7de3bda73f843ae31f8d777d0c",
+      "at": "2026-11-30T11:18:25.604Z",
       "total": 130,
       "paths": [
         "changes/core-0-18-3.md",
@@ -815,6 +840,7 @@
         "site/src/copy.ts",
         "AGENTS.md",
         "docs/platforms/android.md",
+        "README.md",
         "docs/platforms/windows.md",
         "docs/guides/agent-harness.md",
         "scripts/fixtures/agent-types/hero.snippets.tsx",
@@ -897,8 +923,8 @@
       ]
     },
     "defineCommand": {
-      "commit": "2ee27c1128308ceb20fb12e0d04d3873445e4149",
-      "at": "2026-11-30T10:30:16.482Z",
+      "commit": "75cb68463ee7fc7de3bda73f843ae31f8d777d0c",
+      "at": "2026-11-30T11:18:32.009Z",
       "total": 39,
       "paths": [
         "registry/ouro/ax/ax-command.ts",
@@ -943,8 +969,8 @@
       ]
     },
     "bindAx": {
-      "commit": "2ee27c1128308ceb20fb12e0d04d3873445e4149",
-      "at": "2026-11-30T10:30:22.844Z",
+      "commit": "75cb68463ee7fc7de3bda73f843ae31f8d777d0c",
+      "at": "2026-11-30T11:18:38.492Z",
       "total": 30,
       "paths": [
         "registry/ouro/ax/component.ts",
@@ -980,13 +1006,14 @@
       ]
     },
     "ax-mcp": {
-      "commit": "2ee27c1128308ceb20fb12e0d04d3873445e4149",
-      "at": "2026-11-30T10:30:29.330Z",
+      "commit": "75cb68463ee7fc7de3bda73f843ae31f8d777d0c",
+      "at": "2026-11-30T11:18:45.030Z",
       "total": 23,
       "paths": [
         "docs/ax/ax-mcp.md",
         "changes/2295-ax-mcp-2026-07-28.md",
         "docs/guides/ax.md",
+        "README.md",
         "docs/decisions/2026-10-30-ouro-ax/evidence/kit-probe.md",
         "scripts/adoption/README.md",
         "docs/decisions/2026-10-30-ouro-ax.md",
@@ -1004,14 +1031,15 @@
         "scripts/model-reviews/interviews-results/2026-11-19-interviews--run-1/transcripts/gpt-6-1-terra--listed--product-team.json",
         "scripts/model-reviews/interviews-results/2026-11-19-interviews--run-1/transcripts/claude-opus-5-5--listed--product-team.json",
         "scripts/ax-mcp-client.test.mjs",
+        "scripts/registry.test.mjs",
         "test/story-costs.json"
       ]
     }
   },
   "ourostack/housesitter": {
     "defineCommand": {
-      "commit": "fb920d7b02a4294bc918d1c68f06173c45d8dce8",
-      "at": "2026-11-30T10:30:38.464Z",
+      "commit": "f00571f0ae191a712b2f033c19eaf402c5a3f519",
+      "at": "2026-11-30T11:18:54.241Z",
       "total": 12,
       "paths": [
         "lib/ouro-ui/registry/ouro/ax/ax-command.ts",
@@ -1029,8 +1057,8 @@
       ]
     },
     "bindAx": {
-      "commit": "fb920d7b02a4294bc918d1c68f06173c45d8dce8",
-      "at": "2026-11-30T10:30:44.601Z",
+      "commit": "f00571f0ae191a712b2f033c19eaf402c5a3f519",
+      "at": "2026-11-30T11:20:31.073Z",
       "total": 4,
       "paths": [
         "lib/ouro-ui/registry/ouro/ax/component.ts",
@@ -1040,8 +1068,8 @@
       ]
     },
     "ax-mcp": {
-      "commit": "fb920d7b02a4294bc918d1c68f06173c45d8dce8",
-      "at": "2026-11-30T10:30:51.047Z",
+      "commit": "f00571f0ae191a712b2f033c19eaf402c5a3f519",
+      "at": "2026-11-30T11:20:37.541Z",
       "total": 1,
       "paths": [
         "lib/ouro-ui/registry/ouro/ax/ax-claims.ts"
@@ -1086,8 +1114,8 @@
   },
   "ourostack/friends": {
     "defineCommand": {
-      "commit": "6e2acf385c2dc7df961ff7718e1aac95da0c20a8",
-      "at": "2026-11-30T10:31:08.733Z",
+      "commit": "a10f4191424edc67934977e64b380bc154c6e9c1",
+      "at": "2026-11-30T11:20:54.745Z",
       "total": 8,
       "paths": [
         "lib/ouro-ui/registry/ouro/ax/ax-command.ts",
@@ -1101,8 +1129,8 @@
       ]
     },
     "bindAx": {
-      "commit": "6e2acf385c2dc7df961ff7718e1aac95da0c20a8",
-      "at": "2026-11-30T10:31:14.782Z",
+      "commit": "a10f4191424edc67934977e64b380bc154c6e9c1",
+      "at": "2026-11-30T11:21:01.209Z",
       "total": 4,
       "paths": [
         "lib/ouro-ui/registry/ouro/ax/component.ts",
@@ -1112,8 +1140,8 @@
       ]
     },
     "ax-mcp": {
-      "commit": "6e2acf385c2dc7df961ff7718e1aac95da0c20a8",
-      "at": "2026-11-30T10:31:21.265Z",
+      "commit": "a10f4191424edc67934977e64b380bc154c6e9c1",
+      "at": "2026-11-30T11:21:07.733Z",
       "total": 1,
       "paths": [
         "lib/ouro-ui/registry/ouro/ax/ax-claims.ts"
@@ -1122,8 +1150,8 @@
   },
   "ourostack/flow-review": {
     "defineCommand": {
-      "commit": "f4b89ce7c5388b52e00404079a7fe07cddd6f0ab",
-      "at": "2026-11-30T10:31:30.996Z",
+      "commit": "3306b4ed188e42d24f0d1dda9aef2effbf8682bd",
+      "at": "2026-11-30T11:21:17.818Z",
       "total": 10,
       "paths": [
         "lib/ouro-ui/registry/ouro/ax/ax-command.ts",
@@ -1139,8 +1167,8 @@
       ]
     },
     "bindAx": {
-      "commit": "f4b89ce7c5388b52e00404079a7fe07cddd6f0ab",
-      "at": "2026-11-30T10:31:46.915Z",
+      "commit": "3306b4ed188e42d24f0d1dda9aef2effbf8682bd",
+      "at": "2026-11-30T11:21:24.055Z",
       "total": 4,
       "paths": [
         "lib/ouro-ui/registry/ouro/ax/component.ts",
@@ -1150,8 +1178,8 @@
       ]
     },
     "ax-mcp": {
-      "commit": "f4b89ce7c5388b52e00404079a7fe07cddd6f0ab",
-      "at": "2026-11-30T10:32:06.501Z",
+      "commit": "3306b4ed188e42d24f0d1dda9aef2effbf8682bd",
+      "at": "2026-11-30T11:23:00.832Z",
       "total": 1,
       "paths": [
         "lib/ouro-ui/registry/ouro/ax/ax-claims.ts"
@@ -1160,8 +1188,8 @@
   },
   "ourostack/apple-distribution-kit": {
     "defineCommand": {
-      "commit": "fe65ae1777d749a1d06a0e78514345aad27e33e7",
-      "at": "2026-11-30T10:32:15.296Z",
+      "commit": "48e53ff065cb3dbfb2ec94ea51c25b7f7a947e0c",
+      "at": "2026-11-30T11:23:08.984Z",
       "total": 9,
       "paths": [
         "src/ouro-ax/ax-command.ts",
@@ -1176,8 +1204,8 @@
       ]
     },
     "bindAx": {
-      "commit": "fe65ae1777d749a1d06a0e78514345aad27e33e7",
-      "at": "2026-11-30T10:32:21.208Z",
+      "commit": "48e53ff065cb3dbfb2ec94ea51c25b7f7a947e0c",
+      "at": "2026-11-30T11:23:15.398Z",
       "total": 4,
       "paths": [
         "src/ouro-ax/component.ts",
@@ -1187,8 +1215,8 @@
       ]
     },
     "ax-mcp": {
-      "commit": "fe65ae1777d749a1d06a0e78514345aad27e33e7",
-      "at": "2026-11-30T10:32:27.771Z",
+      "commit": "48e53ff065cb3dbfb2ec94ea51c25b7f7a947e0c",
+      "at": "2026-11-30T11:23:21.940Z",
       "total": 1,
       "paths": [
         "src/ouro-ax/ax-claims.ts"
@@ -1197,8 +1225,8 @@
   },
   "ourostack/ouro-work-substrate": {
     "defineCommand": {
-      "commit": "1faa19387a67d1eca5399c5affaa598634fecffa",
-      "at": "2026-11-30T10:32:36.238Z",
+      "commit": "5eba8c4ac8760e02258d0dab9dba2f83fb69e49a",
+      "at": "2026-11-30T11:23:30.307Z",
       "total": 9,
       "paths": [
         "lib/ouro-ui/registry/ouro/ax/ax-command.ts",
@@ -1213,14 +1241,22 @@
       ]
     },
     "bindAx": {
-      "commit": "1faa19387a67d1eca5399c5affaa598634fecffa",
-      "at": "2026-11-30T10:32:42.201Z",
+      "commit": "5eba8c4ac8760e02258d0dab9dba2f83fb69e49a",
+      "at": "2026-11-30T11:23:36.748Z",
       "total": 4,
       "paths": [
         "lib/ouro-ui/registry/ouro/ax/component.ts",
         "actions/generated/web.ts",
         "tools/ouro-actions/ouro-actions.mts",
         "lib/ouro-ui/registry/ouro/ax/xray.ts"
+      ]
+    },
+    "ax-mcp": {
+      "commit": "5eba8c4ac8760e02258d0dab9dba2f83fb69e49a",
+      "at": "2026-11-30T11:23:43.210Z",
+      "total": 1,
+      "paths": [
+        "lib/ouro-ui/registry/ouro/ax/ax-claims.ts"
       ]
     }
   },
@@ -1277,8 +1313,8 @@
   },
   "ourostack/hackamore": {
     "defineCommand": {
-      "commit": "a709b1d3f61f00a3d70e9711977c56a87214a63a",
-      "at": "2026-11-30T10:32:57.945Z",
+      "commit": "2955c12102b4bd850dba2f74a0a8b40d8b708b59",
+      "at": "2026-11-30T11:23:53.113Z",
       "total": 9,
       "paths": [
         "lib/ouro-ui/registry/ouro/ax/ax-command.ts",
@@ -1293,14 +1329,22 @@
       ]
     },
     "bindAx": {
-      "commit": "a709b1d3f61f00a3d70e9711977c56a87214a63a",
-      "at": "2026-11-30T10:33:04.048Z",
+      "commit": "2955c12102b4bd850dba2f74a0a8b40d8b708b59",
+      "at": "2026-11-30T11:23:59.579Z",
       "total": 4,
       "paths": [
         "lib/ouro-ui/registry/ouro/ax/component.ts",
         "actions/generated/web.ts",
         "tools/ouro-actions/ouro-actions.mts",
         "lib/ouro-ui/registry/ouro/ax/xray.ts"
+      ]
+    },
+    "ax-mcp": {
+      "commit": "2955c12102b4bd850dba2f74a0a8b40d8b708b59",
+      "at": "2026-11-30T11:24:06.247Z",
+      "total": 1,
+      "paths": [
+        "lib/ouro-ui/registry/ouro/ax/ax-claims.ts"
       ]
     }
   }
