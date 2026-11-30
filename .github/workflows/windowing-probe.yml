@@ -33,12 +33,17 @@ jobs:
           STATE_PART: ${{ matrix.part }}
       - name: Record the profile verdict
         if: always()
-        run: echo "profile ${{ matrix.part }}: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          mkdir -p .tmp/budget-reports
+          printf 'profile=%s\n' '${{ job.status }}' | tee .tmp/budget-reports/profile-${{ matrix.part }}.txt
+          cat .tmp/budget-reports/profile-${{ matrix.part }}.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: clearance-budget-${{ matrix.part }}
-          path: .tmp/budget-reports/${{ matrix.part }}.json
+          path: |
+            .tmp/budget-reports/${{ matrix.part }}.json
+            .tmp/budget-reports/profile-${{ matrix.part }}.txt
           include-hidden-files: true
           if-no-files-found: error
   verify:
@@ -71,4 +76,14 @@ jobs:
           '
       - name: Record the proof verdict
         if: always()
-        run: echo "proof: ${{ steps.proof.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          mkdir -p .tmp/proof-verdict
+          printf 'proof=%s\n' '${{ steps.proof.outcome }}' | tee .tmp/proof-verdict/verdict.txt
+          cat .tmp/proof-verdict/verdict.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: clearance-proof-verdict
+          path: .tmp/proof-verdict/verdict.txt
+          include-hidden-files: true
+          if-no-files-found: error
