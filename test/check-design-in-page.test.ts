@@ -1830,10 +1830,32 @@ describe("findDesignIssues: doubled-line", () => {
     expect(of("doubled-line")).toEqual([]);
   });
 
+  it("finds a pair of lines a fixed opaque bar paints behind", () => {
+    const grid = `<div style="border-bottom:1px solid #bbb;width:300px;height:20px"></div><div style="border-top:1px solid #bbb;width:300px;height:20px"></div>`;
+    render(`<div style="position:fixed;top:0;left:0;width:320px;height:60px;background:#fff;z-index:-1"></div>${grid}`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
+    host.remove();
+    render(`<div style="position:fixed;top:0;left:0;width:320px;height:60px;background:#fff;z-index:5"></div><div style="position:relative;z-index:9">${grid}</div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
+    host.remove();
+    render(`<div style="position:fixed;top:0;left:0;width:320px;height:60px;background:#fff"></div><div style="position:relative">${grid}</div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
+  });
+
   it("passes a pair of lines an opaque sheet covers, but still finds the same pair under a glass sheet", () => {
     const grid = `<div id="grid" style="border-bottom:1px solid #bbb;width:300px;height:20px"></div><div style="border-top:1px solid #bbb;width:300px;height:20px"></div>`;
     render(`${grid}<div style="position:fixed;inset:0;background:#fff;z-index:5"></div>`);
     expect(of("doubled-line")).toEqual([]);
+    host.remove();
+    const backdrop = `<div style="position:fixed;inset:0;background:#000;opacity:0.4;z-index:4"></div>`;
+    render(`${grid.replaceAll('style="', 'style="pointer-events:none;')}${backdrop.replace('style="', 'style="pointer-events:none;')}<div style="position:fixed;inset:0;background:rgb(255 255 255 / 0.6);pointer-events:none;z-index:5"></div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
+    host.remove();
+    render(`${grid}${backdrop}<div style="position:fixed;inset:0;background:#fff;z-index:5"></div>`);
+    expect(of("doubled-line")).toEqual([]);
+    host.remove();
+    render(`${grid}${backdrop}<div style="position:fixed;inset:0;background:rgb(255 255 255 / 0.6);z-index:5"></div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
     host.remove();
     render(`${grid}<div style="position:fixed;inset:0;background:rgb(255 255 255 / 0.6);backdrop-filter:blur(12px);z-index:5"></div>`);
     expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
@@ -1970,6 +1992,31 @@ describe("findDesignIssues: off-centre-text", () => {
 describe("findDesignIssues: off-centre-ink", () => {
   const BOX = "width:32px;height:32px;padding:0;border:0;background:#eee;display:inline-flex;align-items:center;justify-content:center;font:16px/16px system-ui, sans-serif";
   const DOTS = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>`;
+
+  it("recognises painted pseudo-label words without hiding displaced icons", () => {
+    const icon = '<svg width="24" height="24" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>';
+    const ids = ["after", "before", "escaped", "joined", "hidden", "none", "transparent", "badge", "glyph", "glyph-alt", "newline", "quote", "invalid-codepoint"];
+    render(`<style>
+      button { width: 180px; height: 48px; border: 0; padding: 8px; display: inline-flex; align-items: center; }
+      span { display: inline-flex; align-items: center; gap: 8px; position: relative; }
+      #after span::after, #hidden span::after, #transparent span::after, #badge span::after { content: "Compose"; }
+      #before::before { content: "Compose"; }
+      #escaped span::after { content: "New\\a chat"; white-space: pre; }
+      #joined span::after { content: "New " "chat"; }
+      #hidden span::after { visibility: hidden; }
+      #none span::after { content: "Compose"; display: none; }
+      #transparent span::after { opacity: 0; }
+      #badge span::after { position: absolute; top: 0; left: 0; }
+      #glyph span::after { content: "\\2026"; }
+      #glyph-alt span::after { content: "..." / "Compose"; }
+      #newline span::after { content: "\\a"; }
+      #quote span::after { content: '"'; }
+      #invalid-codepoint span::after { content: "\\110000"; }
+    </style>${ids.map((id) => `<button id="${id}" aria-label="${id}"><span>${icon}</span></button>`).join("")}`);
+    expect(of("off-centre-ink").map((issue) => issue.element.match(/^button#([^\s.]+)/)?.[1]).sort()).toEqual(
+      ["badge", "glyph", "glyph-alt", "hidden", "invalid-codepoint", "newline", "none", "quote", "transparent"],
+    );
+  });
 
   it("finds a typed \"…\" on its baseline, low in a square button, and an icon pushed off its middle", () => {
     // A Latin monospace face, whose "…" rests on the baseline: Linux's generic monospace is a CJK face

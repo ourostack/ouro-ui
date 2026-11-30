@@ -22,7 +22,7 @@ interface Node {
 
 const CLIP = "(clip-path: shape(from 0 0, close))";
 const MISSING = `(not (corner-shape: squircle)) and ${CLIP}`;
-const ENCLOSING_CIRCLE = 0.543;
+const ENCLOSING_CIRCLE = 0.6;
 const KEYS = ["tl", "tr", "br", "bl"] as const;
 const LONGHANDS: Record<string, number> = {
   "border-top-left-radius": 0, "border-start-start-radius": 0,
@@ -64,6 +64,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         if (decl.value?.includes("squircle-stroke()")) decl.value = decl.value.replaceAll("squircle-stroke()", strokePath());
       });
       const selectors = new Set<string>();
+      const lone = new Set<string>();
       // Two rules in the same place (the same @media, @supports or layer) that round to the same radii need the
       // same fallback declarations: grouped by parent and by those declarations, they share one sibling rule
       // instead of each writing its own, which is the only duplication this pass can safely remove (a rule's own
@@ -82,10 +83,14 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         let byBody = groups.get(rule.parent!);
         if (!byBody) groups.set(rule.parent!, (byBody = new Map()));
         const key = `${vars.join(";")}|${radii.join(" ")}`;
-        let group = byBody.get(key);
-        if (!group) byBody.set(key, (group = { vars, radii, selectors: [] }));
-        group.selectors.push(rule.selector!);
-        for (const s of rule.selectors ?? []) selectors.add(s);
+        for (const s of rule.selectors ?? [rule.selector!]) {
+          const own = vendorOnly(s);
+          const groupKey = own ? `${key}|${s}` : key;
+          let group = byBody.get(groupKey);
+          if (!group) byBody.set(groupKey, (group = { vars, radii, selectors: [] }));
+          group.selectors.push(s);
+          (own ? lone : selectors).add(s);
+        }
       });
       for (const [parent, byBody] of groups) {
         for (const group of byBody.values()) {
@@ -96,14 +101,15 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
           parent.append(wrap);
         }
       }
-      if (selectors.size === 0) return;
-      const list = [...selectors].join(",\n");
+      if (selectors.size + lone.size === 0) return;
+      // A selector list is dropped whole by an engine that cannot parse one of its selectors (WebKit on ::-moz-color-swatch), so a vendor pseudo-element gets a rule of its own.
+      const lists = [...(selectors.size ? [[...selectors].join(",\n")] : []), ...lone];
       const layer = {
         name: "layer",
         params: "squircle-corners",
         nodes: [
-          { name: "supports", params: "(corner-shape: squircle)", nodes: [{ selector: list, nodes: [{ prop: "corner-shape", value: "squircle" }] }] },
-          { name: "supports", params: MISSING, nodes: [{ selector: list, nodes: [{ prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" }] }] },
+          { name: "supports", params: "(corner-shape: squircle)", nodes: lists.map((selector) => ({ selector, nodes: [{ prop: "corner-shape", value: "squircle" }] })) },
+          { name: "supports", params: MISSING, nodes: lists.map((selector) => ({ selector, nodes: [{ prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" }] })) },
         ],
       };
       root.append(layer);
@@ -251,6 +257,11 @@ function dedupeSquircleCss(css: string): string {
   });
   out += css.slice(cursor);
   return out;
+}
+
+// A selector that names another engine's pseudo-element (::-moz-color-swatch), which the other engines cannot parse.
+function vendorOnly(selector: string): boolean {
+  return /::-(moz|ms|o)-/.test(selector);
 }
 
 function skipped(rule: Node): boolean {

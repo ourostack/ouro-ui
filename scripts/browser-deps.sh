@@ -22,6 +22,13 @@ fi
 # lock, up to 10 minutes, rather than failing at once.
 echo 'DPkg::Lock::Timeout "600";' | sudo tee /etc/apt/apt.conf.d/90ouro-dpkg-lock > /dev/null
 
+# A mirror that stops answering held jobs in "playwright-browsers" for close to an hour (#174's
+# queue run 39783627653): a download that stalls fails after a minute and apt tries it again, and
+# an install that still hangs is stopped after 15 minutes and run again (scripts/retry.sh). Each
+# try first mends what a stopped one left half unpacked, which dpkg would otherwise refuse to
+# install over.
+printf 'Acquire::http::Timeout "60";\nAcquire::https::Timeout "60";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/90ouro-acquire > /dev/null
+
 shopt -s nullglob
 debs=("$dir"/*.deb)
 if [ "${#debs[@]}" -gt 0 ]; then
@@ -31,20 +38,20 @@ if [ "${#debs[@]}" -gt 0 ]; then
     exit 0
   fi
   echo "The cached system packages did not install (dpkg -i, $dir.log); installing them from the network."
-  # Mend what dpkg left half done, and drop the files, so the network install starts clean.
+  # Mend what dpkg left half done, and drop the files, so the network install starts clean. apt may
+  # not remove anything to do it: when the cached files needed a newer package than the image has
+  # (libasound2t64 over libasound2-data, run 46079895502, #4092), a plain -f install removed 19
+  # packages (Chrome, the JDKs) and began upgrading Firefox's snap, and the install failed. The
+  # network install below brings the newer package in.
   sudo dpkg --configure -a || true
-  sudo apt-get -f install -y || true
+  # Cached packages can be newer than the runner's apt lists (#4539).
+  "$here/retry.sh" sudo apt-get update
+  "$here/retry.sh" sudo apt-get -f install -y --no-remove
   find "$dir" -maxdepth 1 -name '*.deb' -delete
 fi
 
 mkdir -p "$dir/partial"
 printf 'Dir::Cache::Archives "%s/";\nAPT::Keep-Downloaded-Packages "true";\nBinary::apt::APT::Keep-Downloaded-Packages "true";\n' "$dir" | sudo tee /etc/apt/apt.conf.d/90ouro-browser-debs > /dev/null
-# A mirror that stops answering held jobs in "playwright-browsers" for close to an hour (#174's
-# queue run 39783627653): a download that stalls fails after a minute and apt tries it again, and
-# an install that still hangs is stopped after 15 minutes and run again (scripts/retry.sh). Each
-# try first mends what a stopped one left half unpacked, which dpkg would otherwise refuse to
-# install over.
-printf 'Acquire::http::Timeout "60";\nAcquire::https::Timeout "60";\nAcquire::Retries "3";\n' | sudo tee /etc/apt/apt.conf.d/90ouro-acquire > /dev/null
 # timeout stops pnpm but not the apt-get Playwright started under sudo, which went on holding apt's list lock, so every
 # later try failed at once on it (main's run 44663533747). So a try after the first stops what the last one left
 # running; the first leaves alone an apt the runner started itself, which the lock timeout above waits for. The mark

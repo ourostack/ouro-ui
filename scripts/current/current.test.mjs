@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { lintMarkdown, lintPlain } from "../../registry/ouro/lib/ouro/claims-check.mjs";
 import { AGENTS_PATH, BAR, SKILL, SKILL_PATH, withBar } from "./agents.mjs";
-import { BRANCH, body, createSources, keepCurrent, keepRepo, main, publicView, title } from "./current.mjs";
+import { BLOB_SETTLE, BRANCH, body, createSources, keepCurrent, keepRepo, main, publicView, title } from "./current.mjs";
 import { checkRulesSection } from "./known.mjs";
 import { appJwt, createGitHub, retryable } from "./github.mjs";
 import { UPDATERS, appleRequirement, findPins, isBehind, isCandidate, takes } from "./pins.mjs";
@@ -349,6 +349,29 @@ test("an install record already on the release whose stylesheet lacks what that 
   repo.setMain({ "src/index.css": repo.fileAt(BRANCH, "src/index.css") });
   const after = await keepRepo(repo.gh, "o/r", releases, { tarball: app.tarball });
   assert.equal(after.state, "current", "once the stylesheet has it, the repository is current");
+});
+
+test("a pull request GitHub opened but never answered for is carried on with when the retry meets \"already exists\", not reported as a failure", async () => {
+  const app = themeFixture({ tag: "v1.3.248" });
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: "v1.3.248" } };
+  const repo = fakeRepo({ ...app.files, ".github/ouro-current.json": "{}" }, { lostCreate: true });
+  const kept = await keepRepo(repo.gh, "o/r", releases, { tarball: app.tarball });
+  assert.equal(kept.state, "pr");
+  assert.equal(kept.pr.number, 1);
+  assert.equal(repo.pulls.length, 1, "no second pull request is opened");
+  assert.equal(repo.pulls[0].title, "Update the stylesheet to Ouro UI v1.3.248");
+});
+
+test("a 422 that is not \"already exists\" when opening the pull request is still a failure", async () => {
+  const app = themeFixture({ tag: "v1.3.248" });
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: "v1.3.248" } };
+  const repo = fakeRepo({ ...app.files, ".github/ouro-current.json": "{}" });
+  const post = repo.gh.post;
+  repo.gh.post = async (path, input) => {
+    if (path === "repos/o/r/pulls") throw Object.assign(new Error("POST repos/o/r/pulls: 422 No commits between main and ouro-current/update"), { status: 422 });
+    return post(path, input);
+  };
+  await assert.rejects(() => keepRepo(repo.gh, "o/r", releases, { tarball: app.tarball }), /No commits between/);
 });
 
 test("an app on the newest release whose stylesheet lacks a keyframes ouro-base has gets the stylesheet update adding that block alone, and a second run is current", async () => {
@@ -2483,4 +2506,27 @@ test("an update brings the bar into AGENTS.md and the skill it points at, and mo
   await keepRepo(without.gh, "o/r", RELEASES, {});
   assert.equal(without.fileAt(BRANCH, AGENTS_PATH), undefined, "a repository with no AGENTS.md gets none");
   assert.equal(without.fileAt(BRANCH, SKILL_PATH), undefined, "nor the skill");
+});
+
+test("a tree refused for a blob GitHub has not yet read back is tried again, and any other 422 is not (#4719)", async () => {
+  const app = themeFixture({ tag: "v1.3.248" });
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: "v1.3.248" } };
+  const run = async (message) => {
+    const repo = fakeRepo({ ...app.files, ".github/ouro-current.json": "{}" });
+    const post = repo.gh.post;
+    let refused = 0;
+    repo.gh.post = async (path, input) => {
+      if (path === "repos/o/r/git/trees" && refused++ < 2) throw Object.assign(new Error(message), { status: 422 });
+      return post(path, input);
+    };
+    return keepRepo(repo.gh, "o/r", releases, { tarball: app.tarball });
+  };
+  const saved = BLOB_SETTLE.delays;
+  BLOB_SETTLE.delays = [0, 0, 0];
+  try {
+    assert.equal((await run('POST git/trees: 422 {"message":"tree.sha abc is not a valid blob"}')).state, "pr");
+    await assert.rejects(() => run("POST git/trees: 422 Invalid tree"), /Invalid tree/);
+  } finally {
+    BLOB_SETTLE.delays = saved;
+  }
 });

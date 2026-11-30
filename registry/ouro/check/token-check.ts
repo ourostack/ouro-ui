@@ -399,8 +399,8 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
         // A utility on an Ouro component's own element is the component's; a drawing's fills are its picture's.
         let held = "";
         const el = elements.find((e) => {
-          if (e === probe || (layer === "utilities" && e.closest("[data-ouro]")) || (kind.kind === "colour" && e.closest("svg")) || optedOut(e, kind.rule)) return false;
-          held = fixed ? value : throughOwn(value, ownFixed, kind.kind === "radius" ? e : null);
+          if (e === probe || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || (layer === "utilities" && e.closest("[data-ouro]")) || (kind.kind === "colour" && e.closest("svg")) || optedOut(e, kind.rule)) return false;
+          held = fixed ? value : throughOwn(value, ownFixed, e);
           return Boolean(held);
         });
         if (!el) continue;

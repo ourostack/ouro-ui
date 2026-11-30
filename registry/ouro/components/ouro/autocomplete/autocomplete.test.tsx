@@ -110,6 +110,57 @@ describe("Autocomplete", () => {
     expect(Math.abs(box.top - (at.bottom + 4))).toBeLessThan(2);
   });
 
+  for (const gap of [8, 12]) {
+    it(`keeps hovered suggestions at least ${gap}px from the popup edge`, async () => {
+      const root = document.documentElement;
+      const previous = root.style.getPropertyValue("--ouro-gap-min");
+      root.style.setProperty("--ouro-gap-min", `${gap}px`);
+      try {
+        const { control } = await render(
+          <Autocomplete triggers={[peopleTrigger]}>
+            <TextArea label="Message" />
+          </Autocomplete>,
+        );
+        await type(control, "@");
+        await expect.poll(() => options().length).toBe(4);
+        await expect.poll(() => !listbox()!.hasAttribute("data-starting-style") && listbox()!.getAnimations().length === 0).toBe(true);
+        for (const option of [options()[0]!, options().at(-1)!]) {
+          await userEvent.hover(option);
+          await expect.poll(() => option.hasAttribute("data-highlighted")).toBe(true);
+          const popup = listbox()!.getBoundingClientRect();
+          const row = option.getBoundingClientRect();
+          expect(Math.min(row.left - popup.left, popup.right - row.right, row.top - popup.top, popup.bottom - row.bottom)).toBeGreaterThanOrEqual(gap);
+        }
+      } finally {
+        if (previous) root.style.setProperty("--ouro-gap-min", previous);
+        else root.style.removeProperty("--ouro-gap-min");
+      }
+    });
+  }
+
+  it("keeps the active suggestion clear of the popup edge after scrolling", async () => {
+    const root = document.documentElement;
+    const previous = root.style.getPropertyValue("--ouro-gap-min");
+    root.style.setProperty("--ouro-gap-min", "12px");
+    try {
+      const many = Array.from({ length: 20 }, (_, index) => ({ value: `p${index}`, label: `Person ${index + 1}` }));
+      const { control } = await render(
+        <Autocomplete triggers={[{ char: "@", label: "People", items: () => many }]}>
+          <TextArea label="Message" />
+        </Autocomplete>,
+      );
+      await type(control, "@");
+      await expect.poll(() => options().length).toBe(20);
+      await userEvent.keyboard("{ArrowUp}");
+      const last = options().at(-1)!;
+      await expect.poll(() => last.hasAttribute("data-highlighted")).toBe(true);
+      await expect.poll(() => listbox()!.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(12);
+    } finally {
+      if (previous) root.style.setProperty("--ouro-gap-min", previous);
+      else root.style.removeProperty("--ouro-gap-min");
+    }
+  });
+
   it("names a rich composer's editor a combobox that says whether the list is open, and leaves a plain one its textarea role", async () => {
     for (const format of ["plain", "rich"] as const) {
       const { host } = await render(
@@ -117,7 +168,7 @@ describe("Autocomplete", () => {
           <Composer label={`Message ${format}`} format={format} onSend={() => {}} />
         </Autocomplete>,
       );
-      const find = () => host.querySelector<HTMLElement>(format === "rich" ? "[data-ouro-composer-editor]" : "textarea");
+      const find = () => host.querySelector<HTMLElement>(format === "rich" ? "[data-ouro-composer-editor][data-lexical-editor]" : "textarea");
       await expect.poll(find).not.toBeNull();
       const box = find()!;
       if (format === "plain") {

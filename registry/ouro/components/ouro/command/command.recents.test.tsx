@@ -46,6 +46,48 @@ describe("Command recents", () => {
       />,
     );
 
+  it("asks the browser to fit the list once for its rows, not again each time focus walks the chips", async () => {
+    await open();
+    await expect.poll(() => document.activeElement === input()).toBe(true);
+    await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const box = document.querySelector('[role="listbox"]')!.parentElement!;
+    const observed = vi.spyOn(ResizeObserver.prototype, "observe");
+    await userEvent.keyboard("{ArrowDown}{ArrowRight}{ArrowRight}{ArrowLeft}{ArrowUp}");
+    expect(observed.mock.calls.filter(([target]) => target === box)).toEqual([]);
+    await userEvent.keyboard("p");
+    await expect.poll(() => observed.mock.calls.filter(([target]) => target === box).length).toBe(1);
+  });
+
+  it("asks for a fit again when only loading, the number of rows or which rows they are changes, and not when a render brings the same rows", async () => {
+    const bread = { label: "Bread", onSelect: () => {} };
+    const cake = { label: "Cake", onSelect: () => {} };
+    const pie = { label: "Pie", onSelect: () => {} };
+    const show = (items: (typeof bread)[], loading = false) =>
+      act(async () =>
+        roots[roots.length - 1]!.render(
+          <Command title="Go to" open onOpenChange={() => {}} onQueryChange={() => {}} loading={loading} items={items} />,
+        ),
+      );
+    await render(<Command title="Go to" open onOpenChange={() => {}} onQueryChange={() => {}} items={[bread, cake]} />);
+    await expect.poll(() => document.activeElement === input()).toBe(true);
+    await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const box = document.querySelector('[role="listbox"]')!.parentElement!;
+    const observed = vi.spyOn(ResizeObserver.prototype, "observe");
+    const count = () => observed.mock.calls.filter(([target]) => target === box).length;
+    await show([bread, cake]);
+    expect(count()).toBe(0);
+    await show([bread, cake], true);
+    expect(count()).toBe(1);
+    await show([bread, cake], true);
+    expect(count()).toBe(1);
+    await show([bread], true);
+    expect(count()).toBe(2);
+    await show([bread, pie], true);
+    expect(count()).toBe(3);
+    await show([bread, cake], true);
+    expect(count()).toBe(4);
+  });
+
   it("is entered with Down, walked with Left and Right, and left with Up or Escape, which does not close the palette", async () => {
     await open();
     await expect.poll(() => document.activeElement === input()).toBe(true);
@@ -275,3 +317,17 @@ describe("Command recents", () => {
     expect(fairShare([100, 90, 300], 300)).toBe(110);
   });
 });
+
+describe("Command recents rule", () => {
+  const rule = () => parseFloat(getComputedStyle(document.querySelector("[data-ouro-command-recents]")!).borderBottomWidth);
+
+  it("draws its rule only while rows follow it", async () => {
+    await render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[]} />);
+    await expect.poll(chips).toHaveLength(1);
+    expect(rule()).toBe(0);
+    await act(async () => root().render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[{ label: "Bread", onSelect: () => {} }]} />));
+    await expect.poll(rule).toBeGreaterThan(0);
+  });
+});
+
+const root = () => roots[roots.length - 1]!;

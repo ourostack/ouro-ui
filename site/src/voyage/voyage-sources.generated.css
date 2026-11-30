@@ -32,6 +32,7 @@
 @source not "../../../registry/ouro/components/ouro/lightbox";
 @source not "../../../registry/ouro/components/ouro/live-captions";
 @source not "../../../registry/ouro/components/ouro/local-date";
+@source not "../../../registry/ouro/components/ouro/markdown";
 @source not "../../../registry/ouro/components/ouro/mcp-app";
 @source not "../../../registry/ouro/components/ouro/media-tile";
 @source not "../../../registry/ouro/components/ouro/message/attachment.tsx";
@@ -82,6 +83,7 @@
 @source not "../../../registry/ouro/ax/mcp.ts";
 @source not "../../../registry/ouro/ax/probe.ts";
 @source not "../../../registry/ouro/ax/redact.ts";
+@source not "../../../registry/ouro/ax/settings.ts";
 @source not "../../../registry/ouro/ax/surfaces.ts";
 @source not "../../../registry/ouro/ax/work-event.ts";
 @source not "../../../registry/ouro/ax/xray.ts";
@@ -104,6 +106,7 @@
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source-info.ts";
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source-node.d.ts";
 @source not "../../../registry/ouro/lib/ouro/ouro-build-source.ts";
+@source not "../../../registry/ouro/lib/ouro/parse-markdown.ts";
 @source not "../../../registry/ouro/lib/ouro/people-cache.ts";
 @source not "../../../registry/ouro/lib/ouro/porthole-view.ts";
 @source not "../../../registry/ouro/lib/ouro/share.ts";
@@ -149,7 +152,6 @@
 @source not "../docs/demos";
 @source not "../docs/demos.tsx";
 @source not "../docs/markdown.tsx";
-@source not "../docs/pages.json";
 @source not "../docs/pages.ts";
 @source not "../docs/ship-components.json";
 @source not "../docs/ships.ts";

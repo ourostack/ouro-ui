@@ -157,6 +157,24 @@ afterEach(async () => {
   mounted = [];
 });
 
+describe("Avatar agent mark", () => {
+  it("draws a corner mark and says which kind of agent acted after the name", async () => {
+    const { host } = await render(
+      <>
+        <Avatar name="Ana Lind" agent="as-person" />
+        <Avatar name="Ana Lind" agent="own" presence="busy" presenceLabel="Busy" />
+        <Avatar name="Ana Lind" />
+      </>,
+    );
+    const [one, two, none] = Array.from(host.querySelectorAll<HTMLElement>('[data-ouro="avatar"]'));
+    expect(one!.getAttribute("aria-label")).toBe("Ana Lind, agent acting as the person");
+    expect(two!.getAttribute("aria-label")).toBe("Ana Lind, Busy, agent with its own identity");
+    expect(none!.querySelector("[data-ouro-avatar-agent]")).toBeNull();
+    expect(one!.querySelectorAll("[data-ouro-avatar-agent] path")).toHaveLength(1);
+    expect(two!.querySelectorAll("[data-ouro-avatar-agent] path")).toHaveLength(2);
+  });
+});
+
 describe("Avatar", () => {
   it("sets the squircle corner size of its surface by shape", async () => {
     const circle = await render(<Avatar name="Ada Lovelace" />);
@@ -234,6 +252,15 @@ describe("Avatar", () => {
     roots.push(root);
     await act(async () => root.render(<Avatar name="Ana Lind" src={photo} />));
     expect(await inserted).toEqual({ opacity: "1", duration: "0s", animations: 0 });
+  });
+
+  it("clips its loaded picture with the surface's own squircle, not a circle of the picture's own", async () => {
+    const { avatar } = await render(<Avatar name="Ana Lind" src={photo} />);
+    await whenLoaded(avatar);
+    const surface = avatar.querySelector<HTMLElement>("[data-ouro-avatar-surface]")!;
+    const picture = avatar.querySelector<HTMLElement>("img")!;
+    expect(getComputedStyle(surface).overflow).toBe("hidden");
+    expect(getComputedStyle(picture).borderTopLeftRadius).toBe("0px");
   });
 
   it("falls back to initials when the image fails", async () => {
@@ -833,7 +860,8 @@ describe("Avatar shapes and icons", () => {
   it("clips a square's picture to its corners", async () => {
     const { avatar } = await render(<Avatar name="Design reviews" shape="square" src={photo} />);
     await expect.poll(() => avatar.querySelector("img")).not.toBeNull();
-    expect(getComputedStyle(avatar.querySelector("img")!).borderTopLeftRadius).toBe(getComputedStyle(surface(avatar)).borderTopLeftRadius);
+    expect(getComputedStyle(surface(avatar)).overflow).toBe("hidden");
+    expect(getComputedStyle(surface(avatar)).borderTopLeftRadius).not.toBe("0px");
   });
 
   it("shows an icon instead of initials, keeping the name for screen readers", async () => {
@@ -1595,6 +1623,8 @@ describe("Avatar development messages", () => {
   it.each([
     ["shape", { shape: "rounded" }, 'shape="rounded" is not a shape; use "circle", "square", "agent"', '<Avatar shape="square">'],
     ["hexagon shape", { shape: "hexagon" }, 'shape="hexagon" is not a shape; use "circle", "square", "agent"', '<Avatar shape="agent">'],
+    ["agent kind", { agent: "autopilot" }, 'agent="autopilot" is not a kind; use "as-person" or "own"', '<Avatar name="Ana Lind" agent="as-person" />'],
+    ["own agent kind", { agent: "bot" }, 'agent="bot" is not a kind; use "as-person" or "own"', '<Avatar name="Ana Lind" agent="own" />'],
     ["color", { color: "blue" }, 'color="blue" is not a color; use "colorful", "brand", "neutral"', '<Avatar color="colorful">'],
     [
       "presence",

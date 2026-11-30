@@ -12,7 +12,6 @@ export const uncommitted = [
   "site/src/docs/catalog.json",
   "site/src/docs/sources.json",
   "site/src/docs/pages.json",
-  "site/src/docs/page-index.json",
   "test/generated/control-matrix.json",
   "test/generated/motion-matrix.json",
   // The model reviews and interviews pages, rendered from scripts/model-reviews/: several pull requests a day change that

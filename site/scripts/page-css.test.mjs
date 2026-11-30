@@ -1,10 +1,27 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
 import { test } from "node:test";
 import { URL } from "node:url";
+import config from "../vite.config.ts";
 import { generate, generateDocsFull, generateDocsShell, globSpecifiers, specifiers } from "./page-css.mts";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
+
+test("the site minifier preserves inherited direction in a FamilyBar fade selector", () => {
+  const { transform } = createRequire(import.meta.resolve("vite"))("lightningcss");
+  const options = config({ command: "build", mode: "production", isSsrBuild: false, isPreview: false }).css.lightningcss;
+  const { code } = transform({
+    filename: "family.css",
+    // fade-ok: fixture for a scrolling row of links, not a picture.
+    code: Buffer.from(".row:dir(rtl)[data-more] { mask-image: linear-gradient(to left, black, transparent) }"),
+    minify: true,
+    targets: { safari: 16 << 16 | 1024, chrome: 110 << 16 },
+    ...options,
+  });
+  assert.match(code.toString(), /:dir\(rtl\)/);
+});
 
 test("the voyage's CSS sources are current: run node site/scripts/page-css.mts when this fails", () => {
   assert.equal(read("site/src/voyage/voyage-sources.generated.css"), generate());
@@ -94,11 +111,11 @@ test("glob imports find a typed loader's single path and an array of paths", () 
   assert.throws(() => globSpecifiers("import.meta.glob(path)"), /must name literal paths/);
 });
 
-test("a scratch folder .gitignore ignores, made inside a component folder, changes neither generated list", () => {
-  const before = [generate(), generateDocsShell()];
+test("a scratch folder .gitignore ignores, made inside a component folder, changes no generated list", () => {
+  const before = [generate(), generateDocsShell(), generateDocsFull()];
   mkdirSync(new URL("../../registry/ouro/components/ouro/message/.tmp", import.meta.url), { recursive: true });
   try {
-    assert.deepEqual([generate(), generateDocsShell()], before);
+    assert.deepEqual([generate(), generateDocsShell(), generateDocsFull()], before);
   } finally {
     rmSync(new URL("../../registry/ouro/components/ouro/message/.tmp", import.meta.url), { recursive: true, force: true });
   }
