@@ -318,6 +318,36 @@ describe("Menu dropdown", () => {
 });
 
 describe("Menu items", () => {
+  for (const gap of [8, 12]) {
+    it(`keeps focused and highlighted items ${gap}px clear of the popup edge when the theme sets that gap`, async () => {
+      const root = document.documentElement;
+      const previous = root.style.getPropertyValue("--ouro-gap-min");
+      root.style.setProperty("--ouro-gap-min", `${gap}px`);
+      try {
+        await render(<Menu trigger={<Button>Actions</Button>}>{basicItems}</Menu>);
+        trigger().focus();
+        await userEvent.keyboard("{Enter}");
+        const popup = await settled();
+        const first = item("Edit").element();
+        const last = item("Duplicate").element();
+        expect(document.activeElement).toBe(first);
+        const edges = () => {
+          const outer = popup.getBoundingClientRect();
+          const top = first.getBoundingClientRect();
+          const bottom = last.getBoundingClientRect();
+          return [top.top - outer.top, top.left - outer.left, outer.right - top.right, outer.bottom - bottom.bottom];
+        };
+        for (const distance of edges()) expect(distance).toBeGreaterThanOrEqual(gap - 0.1);
+        await userEvent.hover(last);
+        await expect.element(item("Duplicate")).toHaveAttribute("data-highlighted");
+        for (const distance of edges()) expect(distance).toBeGreaterThanOrEqual(gap - 0.1);
+      } finally {
+        if (previous) root.style.setProperty("--ouro-gap-min", previous);
+        else root.style.removeProperty("--ouro-gap-min");
+      }
+    });
+  }
+
   it("shows an entry's icon before its label, at 16px, out of its name", async () => {
     const icon = (
       <svg viewBox="0 0 16 16" data-testid="pencil">

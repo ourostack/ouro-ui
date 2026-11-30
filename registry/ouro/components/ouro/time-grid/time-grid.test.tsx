@@ -3116,6 +3116,26 @@ describe("TimeGrid background events", () => {
     expect(items).toEqual([]);
   });
 
+  it("keeps a week's bar clear of its own focus ring, hovered or current, alone or beside others", async () => {
+    const third: TimeGridEvent = { ...review, id: "third", title: "Other sync" };
+    for (const [behind, selectedId] of [[[hands], "hands"], [[hands, review, third], undefined], [[hands, review, third], "third"]] as const) {
+      const { rerender } = await render({ view: "work-week", events: [forum], backgroundEvents: [...behind], selectedId, className: "h-[30rem] w-[390px]" });
+      for (const bar of events().filter((element) => element.dataset.background !== undefined)) {
+        (document.activeElement as HTMLElement).blur();
+        await userEvent.hover(bar);
+        bar.focus({ focusVisible: true } as FocusOptions);
+        await expect.poll(() => bar.matches(":focus-visible") && bar.matches(":hover")).toBe(true);
+        const fill = bar.querySelector("[data-ouro-time-grid-bar]")!.getBoundingClientRect();
+        const box = bar.getBoundingClientRect();
+        const { outlineOffset } = getComputedStyle(bar);
+        const gap = Number.parseFloat(outlineOffset);
+        expect(fill.left, plain(bar.getAttribute("aria-label"))).toBeGreaterThanOrEqual(box.left - gap);
+        expect(fill.right, plain(bar.getAttribute("aria-label"))).toBeLessThanOrEqual(box.right + gap);
+      }
+      await rerender({ events: [] });
+    }
+  });
+
   it("names a week's thin bars in a tooltip, and labels them in a day", async () => {
     const { rerender } = await render({ events: [forum], backgroundEvents: [hands, { ...review, href: "#review" }] });
     const bar = spokenAs("All hands");
