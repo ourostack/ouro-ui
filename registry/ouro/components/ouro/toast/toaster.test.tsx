@@ -60,13 +60,15 @@ const fakeClock = () => vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clear
 const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 /** Shows a toast inside act, so React commits it. */
-async function show(message: string, options?: ToastOptions) {
+async function show(message: string, options?: ToastOptions, { play = false } = {}) {
   await act(async () => {
     toast(message, options);
   });
   await until(() => showing(message), true);
   const item = toastNamed(message)!;
   // Wait for it to finish sliding in, so a pointer lands where the test measured.
+  // Most tests read the stack once it is in place; one that reads it as it settles passes `play`.
+  if (!play) viewport()?.getAnimations({ subtree: true }).forEach((animation) => animation.finish());
   await until(() => item.getAnimations().length, 0);
   return item;
 }
@@ -1977,7 +1979,7 @@ describe("keyboard focus under the stack", () => {
         <Toaster />
       </>,
     );
-    await show("Recording saved", { duration: Infinity });
+    await show("Recording saved", { duration: Infinity }, { play: true });
     const mid = caseOf("mid");
     expect(covered(mid)).toBe(true);
     caseOf("before").focus();
