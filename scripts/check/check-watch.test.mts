@@ -61,7 +61,9 @@ describe("Ouro check watch", () => {
       server.close();
     }
     assert.match(lines[0]!, /^\+ overlap /);
+    assert.match(lines[0]!, /\n\+ clearance /);
     assert.match(lines[1]!, /^- overlap /);
+    assert.match(lines[1]!, /\n- clearance /);
     assert.equal(lines[2], "· no change, 0 open");
     assert.match(lines.at(-1)!, /0 finding\(s\) open after 3 run\(s\)/);
   });

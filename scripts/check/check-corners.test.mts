@@ -83,6 +83,26 @@ test("corner checks can be enabled without dropping the existing nested-frame co
   assert.ok(window.findings.some((finding) => finding.rule === "squircle-paint"));
 });
 
+test("opted-in corner checks judge hover and focus, not only rest", async () => {
+  const html = page(`
+    <button id="corner-control" type="button" class="outer" aria-label="Corners"><span class="inner"></span></button>
+    <div id="paint-row" class="surface"><div class="fill"></div></div>`, `<style>
+      .outer { box-sizing:border-box; display:block; width:240px; height:180px; padding:4px; border:0;
+        overflow:hidden; border-radius:32px; corner-shape:squircle; background:#dce5ef }
+      .inner { box-sizing:border-box; display:block; width:100%; height:100%; border-radius:28px; corner-shape:squircle; background:#557799 }
+      .outer:hover .inner, .outer:focus-visible .inner { border-bottom-right-radius:8px }
+      .surface { position:relative; margin-top:24px; width:220px; height:140px; border-radius:32px; corner-shape:squircle; background:#557799 }
+      .fill { position:absolute; inset:0; background:#cc6655; opacity:0 }
+      .surface:hover .fill { opacity:1 }
+    </style>`);
+  const report = await scan("corner-interactions", html);
+  const states = report.findings.filter((finding) => finding.rule === "corners-nest" && finding.element.includes("inner"));
+  assert.ok(states.some((finding) => finding.state?.startsWith("hover of button#corner-control")), JSON.stringify(states));
+  assert.ok(states.some((finding) => finding.state?.startsWith("focus of button#corner-control")), JSON.stringify(states));
+  assert.ok(report.findings.some((finding) => finding.rule === "squircle-paint" && finding.state?.startsWith("hover of div#paint-row")), JSON.stringify(report.findings));
+  assert.ok(states.every((finding) => finding.state), "the resting corners nest");
+});
+
 test("corners-nest checks the marked surface in the nested-frame pass fixture", async () => {
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch({ headless: true });

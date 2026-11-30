@@ -84,9 +84,9 @@ test("CI's browser shards: every file runs exactly once, and no shard's total ti
   for (const [index, shard] of shards.entries()) assert.ok(shard.weight <= total / count + tolerance, `shard ${index + 1}: ${shard.weight}ms of a ${Math.round(total / count)}ms share`);
 });
 
-test("CI's 22 browser shards never put a site suite over a minute beside a windowing test, which reads frames and times out on a loaded runner", () => {
+test("CI's 24 browser shards never put a site suite over a minute beside a windowing test, which reads frames and times out on a loaded runner", () => {
   const timings = readTimings("vitest");
-  for (const [index, shard] of browserBalance(22).entries()) {
+  for (const [index, shard] of browserBalance(24).entries()) {
     if (!shard.keys.some((key) => key.includes(".windowing.test"))) continue;
     const heavy = shard.keys.filter((key) => key.startsWith("site ") && timings[key] > 60_000);
     assert.deepEqual(heavy, [], `shard ${index + 1} runs a windowing test beside a heavy site suite`);
@@ -184,6 +184,27 @@ test("a sliced check runs each item exactly once across the shards, in each proj
   }
   // The same check in the same project starts at the same shard on every run.
   assert.equal(offsetOf("webkit stories: axe", 16), offsetOf("webkit stories: axe", 16));
+});
+
+test("slow state scans split into measured parts, each scheduled exactly once across shards", async () => {
+  const { sliceOf, stateWork } = await import("../test/slice-core.ts");
+  const work = stateWork([{ id: "Calendar/Locales" }, { id: "Button/Basic" }], { "Calendar/Locales": [5_900, 6_000, 5_947], "Button/Basic": [500] });
+  assert.deepEqual(work.map(({ id, partition }) => [id, partition.index, partition.count]), [
+    ["Calendar/Locales", 0, 3], ["Calendar/Locales", 1, 3], ["Calendar/Locales", 2, 3], ["Button/Basic", 0, 1],
+  ]);
+  const scheduled = [1, 2, 3].flatMap((shard) => sliceOf(work, shard, 3, "state scans", {}));
+  assert.deepEqual(scheduled.toSorted((a, b) => a.id.localeCompare(b.id) || a.partition.index - b.partition.index),
+    work.toSorted((a, b) => a.id.localeCompare(b.id) || a.partition.index - b.partition.index));
+});
+
+test("state slices balance each measured part by its own cost rather than its story's other tests", async () => {
+  const { sliceOf, stateWork } = await import("../test/slice-core.ts");
+  const costs = { "A/Slow": [6_000, 500], "B/Slow": [5_000, 500], "C/Fast": [500] };
+  const work = stateWork(Object.keys(costs).map((id) => ({ id })), costs);
+  const loads = [1, 2].map((shard) => sliceOf(work, shard, 2, "state scans", {
+    "A/Slow": 500, "B/Slow": 500, "C/Fast": 50_000,
+  }).reduce((sum, item) => sum + costs[item.id][item.partition.index], 0));
+  assert.ok(Math.max(...loads) <= 7_000, `state scans should balance their own costs: ${loads.join(", ")}`);
 });
 
 test("the themes shards scan each story under each fixture and scheme in exactly one shard, and every pair has a file", async () => {

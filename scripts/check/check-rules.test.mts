@@ -7,6 +7,7 @@ import { describe, test } from "node:test";
 
 import { chromium } from "playwright";
 import { blank, BUDGETS, caption, check, goTo, summary, transportIssues, type Report } from "../../registry/ouro/check/run.ts";
+import { walkStates } from "../../registry/ouro/check/state-check.ts";
 
 import { globToRegExp, listPages, serve } from "../../registry/ouro/check/serve.ts";
 import { dir, fixtures, page, quiet, site, two } from "./kit.mts";
@@ -144,7 +145,787 @@ describe("Ouro check's server", () => {
   });
 });
 
+test("shares focused controls beneath a painted hover between a root's partitions", async () => {
+  const rows = Array.from({ length: 12 }, (_, index) => ({ ref: `row-${index}`, element: `row-${index}`, row: true, focus: false }));
+  const actions = rows.flatMap((row) => Array.from({ length: 12 }, (_, index) => ({
+    ref: `${row.ref}-action-${index}`, element: `${row.ref}-action-${index}`, row: false, focus: true, ancestors: [row.ref],
+  })));
+  const scans: string[][] = [];
+  for (let index = 0; index < 9; index++) {
+    const judged: string[] = [];
+    await walkStates({
+      targets: async () => [...rows, ...actions],
+      prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => {},
+      inspect: async (target, state, context, _relative, _fast, judge = true, _discoverBefore, observePaint = false) => {
+        if (judge && context.length) judged.push(`${context[0]}:${state}:${target.ref}`);
+        return { layout: false, paint: (judge || observePaint) && target.row && state === "hover", ring: false, reach: false, added: false,
+          revealed: false, attributes: false, stylesheets: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    }, undefined, { index, count: 9 });
+    scans.push(judged);
+  }
+  for (const row of rows) {
+    const expected = actions.filter((action) => action.ancestors.includes(row.ref))
+      .map((action) => `hover of ${row.element}:focus:${action.ref}`).sort();
+    assert.deepEqual(scans.flat().filter((entry) => expected.includes(entry)).sort(), expected);
+    assert.ok(scans.filter((scan) => scan.some((entry) => expected.includes(entry))).length > 1);
+  }
+});
+
+for (const [rowCount, count] of [[30, 9], [100, 54]] as const) test(`visits each row once when ${rowCount} rows fill ${count} partitions`, async () => {
+  const rows = Array.from({ length: rowCount }, (_, index) => ({ ref: `row-${index}`, element: `row-${index}`, row: true, focus: false }));
+  const actions = rows.map((row) => Array.from({ length: 2 }, (_, index) => ({
+    ref: `${row.ref}-action-${index}`, element: `${row.ref}-action-${index}`, row: false, focus: true, ancestors: [row.ref],
+  })));
+  const visited: string[] = [];
+  const judged: string[] = [];
+  for (let index = 0; index < count; index++) {
+    let active = -1;
+    const saved: number[] = [];
+    await walkStates({
+      targets: async () => active < 0 ? rows : [...rows, ...actions[active]!],
+      prepare: async (target, state) => {
+        saved.push(active);
+        const row = rows.findIndex((candidate) => target.ref === candidate.ref || target.ancestors?.includes(candidate.ref));
+        return { point: { x: row, y: 0 }, focused: state === "focus" };
+      },
+      point: async () => ({ x: active, y: 0 }),
+      hover: async ({ x }) => { active = x; },
+      inspect: async (target, state, context, _relative, _fast, judge = true) => {
+        if (target.row && state === "hover") visited.push(target.ref);
+        if (judge && context.length) judged.push(`${state}:${target.ref}`);
+        return { layout: false, paint: false, ring: false, reach: false, added: false,
+          revealed: target.row && state === "hover", attributes: false, stylesheets: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => { active = -1; },
+      restore: async () => { active = saved.pop()!; },
+    }, undefined, { index, count });
+  }
+  assert.deepEqual(visited.sort(), rows.map(({ ref }) => ref).sort());
+  const expected = actions.flatMap((group) => group.flatMap(({ ref }) => [`focus:${ref}`, `hover:${ref}`]));
+  assert.deepEqual(judged.sort(), expected.sort());
+});
+
+test("shares sparse roots only within their partition group without losing revealed controls", async () => {
+  const rows = Array.from({ length: 12 }, (_, index) => ({ ref: `row-${index}`, element: `row-${index}`, row: true, focus: false }));
+  const actions = rows.map((row) => Array.from({ length: 12 }, (_, index) => ({
+    ref: `${row.ref}-action-${index}`, element: `${row.ref}-action-${index}`, row: false, focus: true, ancestors: [row.ref],
+  })));
+  for (const count of [12, 18]) {
+    const visited: string[] = [];
+    const scans: string[][] = [];
+    for (let index = 0; index < count; index++) {
+      let active = -1;
+      const saved: number[] = [];
+      const judged: string[] = [];
+      await walkStates({
+        targets: async () => active < 0 ? rows : [...rows, ...actions[active]!],
+        prepare: async (target, state) => {
+          saved.push(active);
+          const row = rows.findIndex((candidate) => target.ref === candidate.ref || target.ancestors?.includes(candidate.ref));
+          return { point: { x: row, y: 0 }, focused: state === "focus" };
+        },
+        point: async () => ({ x: active, y: 0 }),
+        hover: async ({ x }) => { active = x; },
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (target.row && state === "hover") visited.push(target.ref);
+          if (judge) judged.push(`${state}:${target.ref}`);
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: target.row && state === "hover", attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => { active = -1; },
+        restore: async () => { active = saved.pop()!; },
+      }, undefined, { index, count });
+      scans.push(judged);
+    }
+    for (const [index, row] of rows.entries()) {
+      assert.equal(visited.filter((ref) => ref === row.ref).length, 3);
+      assert.equal(scans.flat().filter((entry) => entry === `hover:${row.ref}`).length, 1);
+      for (const state of ["focus", "hover"]) {
+        const expected = actions[index]!.map(({ ref }) => `${state}:${ref}`).sort();
+        assert.deepEqual(scans.flat().filter((entry) => expected.includes(entry)).sort(), expected);
+        assert.ok(scans.filter((scan) => scan.some((entry) => expected.includes(entry))).length > 1);
+      }
+    }
+  }
+});
+
+test("does not mistake scrolling to a quiet row for a hover reveal", async () => {
+  const row = { ref: "row", element: "row", row: true, focus: false };
+  const button = { ref: "button", element: "button", row: false, focus: true, ancestors: ["row"] };
+  for (const hoverChanged of [false, true]) {
+    const focused: string[] = [];
+    await walkStates({
+      targets: async () => [row, button],
+      prepare: async (target, state) => ({
+        point: { x: 0, y: 0 }, focused: state === "focus", scrolled: target.ref === row.ref && state === "hover",
+      }),
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => {},
+      inspect: async (target, state, context) => {
+        if (state === "focus") focused.push(context.join());
+        return { layout: state === "hover" && target.ref === row.ref,
+          hoverChanged: hoverChanged && state === "hover" && target.ref === row.ref, paint: false, ring: false,
+          reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    });
+    assert.deepEqual(focused, hoverChanged ? ["", "hover of row"] : [""]);
+  }
+});
+
+test("checks scroll-mounted targets without treating them as the hovered row's reveal", async () => {
+  const row = { ref: "row", element: "row", row: true, focus: false };
+  const mounted = { ref: "mounted", element: "mounted", row: true, focus: true };
+  const inside = { ref: "inside", element: "inside", row: false, focus: true, ancestors: ["row"] };
+  const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };
+  const refs = [row.ref, mounted.ref, inside.ref, action.ref];
+  for (const count of [1, 9]) {
+    const seen: string[] = [];
+    for (let index = 0; index < count; index++) {
+      let scrolled = false;
+      let hovered = "";
+      const saved: boolean[] = [];
+      const targets = () => [
+        row,
+        ...(scrolled ? [mounted, inside] : []),
+        ...(["row", "inside", "action"].includes(hovered) ? [action] : []),
+      ];
+      const changes = (revealed: boolean) => ({
+        layout: false, paint: false, ring: false, reach: false, added: false,
+        revealed, attributes: false, stylesheets: false, targets: targets(),
+      });
+      await walkStates({
+        targets: async () => targets(),
+        prepare: async (target, state) => {
+          saved.push(scrolled);
+          if (target.ref === row.ref && state === "hover" && !scrolled) {
+            scrolled = true;
+            return { point: { x: 0, y: 0 }, focused: false, scrolled: true, changes: changes(true) };
+          }
+          return { point: { x: refs.indexOf(target.ref), y: 0 }, focused: state === "focus" };
+        },
+        point: async (ref) => ({ x: refs.indexOf(ref), y: 0 }),
+        hover: async ({ x }) => { hovered = refs[x]!; },
+        inspect: async (target, state, context, _relative, _fast, judge = true) => {
+          if (judge) seen.push(`${state}:${target.ref}:${context.join()}`);
+          return changes(target.ref === row.ref && state === "hover");
+        },
+        beginFocus: async () => { saved.push(scrolled); },
+        endFocus: async () => { scrolled = saved.pop()!; },
+        beginHover: async () => { saved.push(scrolled); },
+        endHover: async () => { scrolled = saved.pop()!; },
+        settle: async () => {},
+        park: async () => { hovered = ""; },
+        restore: async () => { scrolled = saved.pop()!; },
+      }, undefined, { index, count });
+    }
+    for (const entry of ["focus:mounted:", "hover:mounted:", "focus:inside:", "hover:inside:",
+      "focus:inside:hover of row", "focus:action:hover of row", "hover:action:hover of row"]) {
+      assert.equal(seen.filter((item) => item === entry).length, 1, `${entry} in ${count} partitions`);
+    }
+    assert.ok(!seen.some((entry) => entry.includes(":mounted:hover of row")));
+  }
+});
+
+test("revisits an initial control remounted after another control scrolls it away", async () => {
+  const first = { ref: "first", element: "first", identity: "first", route: "first", row: false, focus: true };
+  const third = { ref: "third", element: "choice", identity: "choice", route: "third", row: false, focus: true };
+  for (const count of [1, 9]) {
+    const seen: string[] = [];
+    for (let index = 0; index < count; index++) {
+      let scrolled = false;
+      let generation = 0;
+      const saved: boolean[] = [];
+      const second = () => ({ ref: `second-${generation}`, element: "choice", identity: "choice", route: "second", row: false, focus: true });
+      const targets = () => [first, ...(!scrolled ? [second()] : []), third];
+      const restore = (keepScroll = false) => {
+        const previous = saved.pop()!;
+        if (!keepScroll && scrolled && !previous) generation++;
+        if (!keepScroll) scrolled = previous;
+      };
+      await walkStates({
+        targets: async () => targets(),
+        available: async (ref) => targets().some((target) => target.ref === ref),
+        prepare: async (target, state) => {
+          saved.push(scrolled);
+          if (target.ref === first.ref) {
+            scrolled = true;
+            return { point: { x: 0, y: 0 }, focused: state === "focus", relative: true, scrolled: true };
+          }
+          const present = targets().some((candidate) => candidate.ref === target.ref);
+          return { point: present ? { x: 1, y: 0 } : null, focused: present && state === "focus" };
+        },
+        point: async (ref) => targets().some((target) => target.ref === ref) ? { x: 1, y: 0 } : null,
+        hover: async () => {},
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (judge && target.identity === "choice") seen.push(`${state}:${target.route}`);
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: false, attributes: false, stylesheets: false };
+        },
+        beginFocus: async () => { saved.push(scrolled); },
+        endFocus: async () => { restore(); },
+        beginHover: async () => { saved.push(scrolled); },
+        endHover: async () => { restore(); },
+        rebase: async () => {},
+        settle: async () => {},
+        park: async () => {},
+        restore: async (keepScroll) => { restore(keepScroll); },
+      }, undefined, { index, count });
+      assert.equal(saved.length, 0);
+    }
+    assert.deepEqual(seen.sort(), ["focus:second", "focus:third", "hover:second", "hover:third"], `${count} partitions`);
+  }
+});
+
 describe("Ouro check's design rules", () => {
+  test("clearance catches the gutter spill, its focus ring and a gap below the theme's smallest step in every state", async (t) => {
+    const folder = site("clearance", Object.fromEntries(
+      ["clearance-fail.html", "clearance-pass.html"].map((file) => [file, readFileSync(join(fixtures, file), "utf8")]),
+    ));
+    const browser = await chromium.launch();
+    try {
+      const tab = await browser.newPage();
+      for (const file of ["clearance-fail.html", "clearance-pass.html"]) {
+        await tab.setContent(readFileSync(join(fixtures, file), "utf8"));
+        const width = await tab.locator("#time").evaluate((element) => {
+          const text = document.createRange();
+          text.selectNodeContents(element);
+          return text.getBoundingClientRect().width;
+        });
+        assert.ok(Math.abs(width - 50) < 0.5, `${file}: time measures ${width}px, not 50px`);
+      }
+    } finally {
+      await browser.close();
+    }
+    const report = await check({
+      targets: [folder], out: dir("clearance"), sizes: two, themes: ["light", "dark"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    const found = report.findings.filter((finding) => finding.rule === "clearance");
+    const visits = ["390 light", "390 dark", "1440 light", "1440 dark"];
+    const failuresAt = (visit: string) => found.filter((finding) => finding.page === "/clearance-fail.html" && `${finding.width} ${finding.theme}` === visit);
+    await t.test("names the gap and the theme's smallest step at rest", () => {
+      for (const visit of visits) assert.ok(failuresAt(visit).some((finding) => /first/.test(finding.element) && /second/.test(finding.element) && /1px/.test(finding.detail) && /4px/.test(finding.detail)), visit);
+    });
+    await t.test("names the row's hover and the time it exposes", () => {
+      for (const visit of visits) assert.ok(failuresAt(visit).some((finding) => /hover/i.test(`${finding.element} ${finding.detail}`) && /row/.test(`${finding.element} ${finding.detail}`) && /time/.test(finding.element)), visit);
+    });
+    await t.test("names the focus state and the ring the time crosses", () => {
+      for (const visit of visits) assert.ok(failuresAt(visit).some((finding) => /focus/i.test(`${finding.element} ${finding.detail}`) && /time/.test(finding.element) && /ring/i.test(finding.detail)), visit);
+    });
+    await t.test("gives a fix and passes the corrected page", () => {
+      assert.ok(found.length > 0);
+      assert.ok(found.every((finding) => /fix|use|leave|move|increase|fit/i.test(finding.detail)));
+      assert.deepEqual(found.filter((finding) => finding.page === "/clearance-pass.html"), []);
+    });
+  });
+
+  test("clearance finds text cut by a clipping box at rest", async () => {
+    const folder = site("clearance-clipping", {
+      "index.html": page('<h1>Cut text</h1><p id="cut" style="width:32px;overflow:hidden;white-space:nowrap">10:45 am</p>'),
+    });
+    const report = await check({
+      targets: [folder], out: dir("clearance-clipping"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /cut/.test(finding.element) && /clip|cut/i.test(finding.detail)));
+  });
+
+  test("checks hover and focus content mounted on the next frame", async () => {
+    const markup = `
+      <h1>Messages</h1>
+      <div id="frame-row" style="width:160px;height:40px"></div>
+      <button id="frame-control" type="button">Message</button>
+      <script>
+        const row = document.querySelector("#frame-row"), control = document.querySelector("#frame-control");
+        const show = (parent, id) => requestAnimationFrame(() => {
+          if (!parent.matches(id === "focus-time" ? ":focus" : ":hover")) return;
+          if (!parent.querySelector("span")) parent.insertAdjacentHTML("beforeend", '<span id="' + id + '" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>');
+        });
+        row.addEventListener("mouseenter", () => show(row, "hover-time"));
+        row.addEventListener("mouseleave", () => row.replaceChildren());
+        control.addEventListener("focus", () => show(control, "focus-time"));
+        control.addEventListener("blur", () => control.querySelector("span")?.remove());
+      </script>`;
+    const folder = site("clearance-next-frame", { "index.html": page(markup) });
+    const out = dir("clearance-next-frame");
+    const report = await check({
+      targets: [folder], out, sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    for (const [state, element] of [["hover of div#frame-row", "hover-time"], ["focus of button#frame-control", "focus-time"]]) {
+      assert.ok(report.findings.some((finding) => finding.rule === "clearance" && finding.state?.startsWith(state!) && finding.element.includes(element!)), `${state}: ${JSON.stringify(report.findings)}`);
+    }
+    const pictured = report.findings.find((finding) => finding.rule === "clearance" && finding.state?.startsWith("hover of div#frame-row") && finding.element.includes("hover-time") && finding.closeUp);
+    assert.ok(pictured?.box && pictured.closeUp, "the hover finding has a close-up");
+    assert.ok(pictured.box.width < pictured.width, "the close-up uses the finding's elements, not the whole viewport");
+    assert.ok(readFileSync(join(out, pictured.closeUp)).length > 0, "the hover close-up was written");
+  });
+
+  test("checks a hidden animation started by hover or focus", async () => {
+    const markup = `
+      <style>
+        @keyframes check-hidden-spin { to { transform:rotate(360deg) } }
+        #animation-row { width:180px; height:60px }
+        #animation-hidden { display:block; width:12px; height:12px; opacity:0; animation:check-hidden-spin 1s linear infinite paused }
+        #animation-row:hover #animation-hidden, #animation-row:focus-within #animation-hidden { animation-play-state:running }
+      </style>
+      <h1>Actions</h1><div id="animation-row"><button>Action</button><span id="animation-hidden"></span></div>`;
+    const folder = site("hidden-animation-states", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("hidden-animation-states"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    for (const state of ["hover of div#animation-row", "focus of button"]) {
+      assert.ok(report.findings.some((finding) => finding.rule === "hidden-animation" && finding.state?.startsWith(state)),
+        `${state}: ${JSON.stringify(report.findings)}`);
+    }
+  });
+
+  test("clearance checks a focused control's ring when hovering a neighboring row moves it", async () => {
+    const markup = `
+      <style>
+        #focus-control:focus-visible { outline:2px solid blue; outline-offset:-2px }
+        #focus-row:hover ~ #focus-control:focus-visible { outline-offset:3px }
+      </style>
+      <div style="display:flex;align-items:center">
+        <div id="focus-row" style="position:relative;width:40px;height:40px">
+          <span id="focus-paint" style="position:absolute;right:2px;top:10px;width:3px;height:12px;background:gray"></span>
+        </div>
+        <input id="focus-control" aria-label="Action" autofocus style="width:100px;height:40px">
+      </div>`;
+    const folder = site("clearance-hover-ring", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-hover-ring"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /hover of div#focus-row/.test(finding.state ?? "") && /focus ring/.test(finding.detail)));
+  });
+
+  test("clearance checks the last of more than sixty matching controls, not just one of each kind", async () => {
+    const buttons = Array.from({ length: 70 }, (_, i) =>
+      `<button class="choice"><span class="time">10:45 am</span><span>Choice ${i + 1}</span></button>`,
+    ).join("");
+    const styles = `<style>
+      .choice { width: 200px; height: 28px; display: block; margin: 8px; }
+      .time { display: none; position: absolute; width: 32px; white-space: nowrap; font: 12px monospace; }
+      .choice:nth-of-type(70):focus-visible .time { display: block; }
+    </style>`;
+    const folder = site("clearance-many", { "index.html": page(`<h1>Choices</h1>${buttons}`, styles) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-many"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /focus/i.test(`${finding.element} ${finding.detail}`) && /Choice 70/.test(`${finding.element} ${finding.detail}`)));
+  });
+
+  test("clearance checks a control remounted after another control scrolls it away", async () => {
+    const markup = `
+      <h1>Messages</h1>
+      <style>
+        #list { height: 100px; overflow: auto; }
+        #space { height: 600px; position: relative; }
+        #first { position: absolute; top: 450px; }
+        #near { position: absolute; top: 0; }
+        #time { display: none; width: 32px; white-space: nowrap; font: 12px monospace; }
+        #second:focus-visible #time { display: block; }
+      </style>
+      <div id="list"><div id="space">
+        <button id="first">Later</button>
+        <div id="near"><button id="second">Earlier<span id="time">10:45 am</span></button></div>
+      </div></div>
+      <script>
+        const list = document.querySelector("#list"), space = document.querySelector("#space");
+        const near = document.querySelector("#near").cloneNode(true);
+        list.addEventListener("scroll", () => {
+          if (list.scrollTop > 100) document.querySelector("#near")?.remove();
+          else if (!document.querySelector("#near")) space.append(near.cloneNode(true));
+        });
+      </script>`;
+    const folder = site("clearance-remounted-control", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-remounted-control"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" &&
+      /focus of button#second/.test(finding.state ?? "") && /time/.test(finding.element)), JSON.stringify(report.findings));
+  });
+
+  test("clearance checks a row whose pointer handler reveals the spilling time", async () => {
+    const markup = `
+      <h1>Messages</h1>
+      <div id="mouse-row" style="display:flex;align-items:center">
+        <span id="time" style="display:none;width:32px;white-space:nowrap;font:12px/20px monospace">10:45 am</span>
+        <button style="margin-left:4px;background:#ddd">A message</button>
+      </div>
+      <script>
+        const row = document.querySelector("#mouse-row"), time = document.querySelector("#time");
+        row.addEventListener("mouseenter", () => { time.style.display = "block"; });
+        row.addEventListener("mouseleave", () => { time.style.display = "none"; });
+      </script>`;
+    const folder = site("clearance-pointer-row", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-pointer-row"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /hover of div#mouse-row/.test(finding.state ?? "") && /time/.test(finding.element)));
+  });
+
+  test("clearance focuses a control revealed by hovering a row", async () => {
+    const markup = `
+      <h1>Messages</h1>
+      <style>
+        #row { width: 220px; height: 60px; background: #ddd; }
+        #action { display: none; position: relative; }
+        #row:hover #action { display: block; }
+        #time { position: absolute; width: 32px; white-space: nowrap; visibility: hidden; font: 12px monospace; }
+        #action:focus-visible #time { visibility: visible; }
+      </style>
+      <div id="row"><button id="action">Message<span id="time">10:45 am</span></button></div>`;
+    const folder = site("clearance-revealed-control", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-revealed-control"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /focus of button#action/.test(finding.state ?? "") && /time/.test(finding.element)));
+  });
+
+  test("clearance visits a nested row revealed by hovering another row", async () => {
+    const markup = `
+      <h1>Messages</h1>
+      <style>#outer { position:relative; width:220px; height:80px } #inner { display:none; position:absolute; left:0; top:0; width:60px; height:20px } #outer:hover #inner { display:block }</style>
+      <div id="outer"><div id="inner"></div></div>
+      <script>
+        const inner = document.querySelector("#inner");
+        inner.addEventListener("mouseenter", () => { inner.innerHTML = '<span id="time" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>'; });
+        inner.addEventListener("mouseleave", () => { inner.textContent = ""; });
+      </script>`;
+    const folder = site("clearance-nested-row", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-nested-row"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /hover of div#inner.*while hover of div#outer/.test(finding.state ?? "") && /time/.test(finding.element)));
+  });
+
+  test("clearance judges a hover transition on a neighboring element at its settled size", async () => {
+    const markup = `
+      <h1>Messages</h1>
+      <style>
+        #row { width: 120px; height: 40px; background: #ddd; }
+        #time { display: block; width: 32px; white-space: nowrap; font: 0 monospace; transition: font-size 60s linear; }
+        #row:hover + #time { font-size: 12px; }
+      </style>
+      <div id="row">Reveal</div><span id="time">10:45 am</span>`;
+    const folder = site("clearance-neighbor-transition", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-neighbor-transition"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /hover of div#row/.test(finding.state ?? "") && /time/.test(finding.element)));
+  });
+
+  test("clearance checks text revealed beyond the viewport without losing the hovered row", async () => {
+    const markup = `
+      <h1>Messages</h1>
+      <style>
+        #row { width: 120px; height: 40px; background: #ddd; }
+        #time { display: block; width: 32px; white-space: nowrap; visibility: hidden; font: 12px monospace; }
+        #row:hover ~ #far #time { visibility: visible; }
+      </style>
+      <div id="row">Reveal</div><div id="far" style="margin-top:1100px"><span id="time">10:45 am</span></div>`;
+    const folder = site("clearance-offscreen-state", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-offscreen-state"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    const finding = report.findings.find((entry) => entry.rule === "clearance" && /hover of div#row/.test(entry.state ?? "") && /time/.test(entry.element));
+    assert.ok(finding);
+    assert.equal(finding.closeUp, undefined);
+  });
+
+  test("checks shadow-scale when only a hover or focus shadow changes", async () => {
+    const shadows = Array.from({ length: 5 }, (_, i) =>
+      `<div style="width:24px;height:24px;margin:12px;box-shadow:0 1px ${i + 1}px #888"></div>`,
+    ).join("");
+    const markup = `
+      <h1>Actions</h1>
+      <style>#action { border: 0; } #action:hover, #action:focus-visible { outline: none; box-shadow: 0 1px 9px #888; }</style>
+      ${shadows}<button id="action">Action</button>`;
+    const folder = site("check-state-shadow", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("check-state-shadow"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    for (const state of ["hover", "focus"]) {
+      assert.ok(report.findings.some((finding) => finding.rule === "shadow-scale" && finding.state?.startsWith(`${state} of button#action`)), state);
+    }
+  });
+
+  test("checks a pointer cursor that appears only on hover", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <style>#fake { width: 120px; height: 40px; } #fake:hover { cursor: pointer; }</style>
+      <div id="fake">Not a control</div>`;
+    const folder = site("check-state-cursor", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("check-state-cursor"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "pointer-not-control" && finding.state?.startsWith("hover of div#fake")));
+  });
+
+  test("checks a control that loses keyboard reach without changing its paint", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <div id="trigger" style="width:120px;height:40px">Hover</div>
+      <div id="fake" tabindex="0" style="width:120px;height:40px;cursor:pointer">Action</div>
+      <script>
+        const trigger = document.querySelector("#trigger"), fake = document.querySelector("#fake");
+        trigger.addEventListener("mouseenter", () => { fake.tabIndex = -1; });
+        trigger.addEventListener("mouseleave", () => { fake.tabIndex = 0; });
+      </script>`;
+    const folder = site("check-state-reach", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("check-state-reach"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "pointer-not-control" &&
+      finding.state?.startsWith("hover of div#trigger") && finding.element.includes("#fake")));
+  });
+
+  test("settles an exiting overlay before judging a hover", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <style>#time:not([hidden]) { display:block;width:32px;white-space:nowrap;font:12px monospace }</style>
+      <div id="trigger" style="width:120px;height:40px">Hover<span id="time" hidden>10:45 am</span></div>
+      <div id="closing" role="menu" style="position:fixed;bottom:0;left:0;width:180px;height:80px;background:white">Closing</div>
+      <script>
+        const trigger = document.querySelector("#trigger"), time = document.querySelector("#time"), closing = document.querySelector("#closing");
+        trigger.addEventListener("mouseenter", () => {
+          time.hidden = false;
+          if (closing.isConnected) {
+            closing.setAttribute("data-ending-style", "");
+            closing.animate([{ transform:"translateY(0)" }, { transform:"translateY(100%)" }], { duration:60000, fill:"forwards" }).finished.then(() => closing.remove());
+          }
+        });
+        trigger.addEventListener("mouseleave", () => { time.hidden = true; });
+      </script>`;
+    const folder = site("check-exit-before-state", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("check-exit-before-state"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" &&
+      finding.state?.startsWith("hover of div#trigger") && finding.element.includes("#time")));
+    assert.ok(!report.findings.some((finding) => finding.rule === "panel-off-screen" && finding.state?.startsWith("hover of div#trigger")));
+  });
+
+  test("reports an exiting overlay that never settles", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <div id="trigger" style="width:120px;height:40px">Hover</div>
+      <div id="closing" role="menu">Closing</div>
+      <script>document.querySelector("#trigger").addEventListener("mouseenter", () => document.querySelector("#closing").setAttribute("data-ending-style", ""));</script>`;
+    const folder = site("check-stuck-exit", { "index.html": page(markup) });
+    await assert.rejects(check({
+      targets: [folder], out: dir("check-stuck-exit"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    }), /an ending overlay did not settle/);
+  });
+
+  test("checks a hover's new linked-card dead zone and mounted off-theme content", async () => {
+    const linked = `
+      <h1>Links</h1>
+      <style>#row { position:relative; width:160px; height:80px } #row a::after { content:""; position:absolute; inset:0 } #cover { display:none; position:absolute; inset:0 } #row:hover #cover { display:block }</style>
+      <div id="row" data-linked><a id="action" data-stretched-link href="#destination">Open</a><span id="cover"></span></div>`;
+    const themed = `
+      <h1>Themes</h1>
+      <style>:root { --primary:blue } .mounted-ink { color:#ff00ff } #theme-row { width:160px; height:40px }</style>
+      <div id="theme-row">Hover</div>
+      <script>
+        const row = document.querySelector("#theme-row");
+        row.addEventListener("mouseenter", () => { const el = document.createElement("span"); el.className = "mounted-ink"; el.textContent = "Ready"; row.append(el); });
+        row.addEventListener("mouseleave", () => row.querySelector(".mounted-ink")?.remove());
+      </script>`;
+    const folder = site("check-state-extra-rules", { "linked.html": page(linked), "theme.html": page(themed) });
+    const report = await check({
+      targets: [folder], out: dir("check-state-extra-rules"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "linked-card-dead-zone" && finding.state?.startsWith("hover of a#action")));
+    assert.ok(report.findings.some((finding) => finding.rule === "off-theme" && finding.state?.startsWith("hover of div#theme-row") && /mounted-ink/.test(finding.detail)));
+  });
+
+  test("checks a decision whose selector matches only on hover, even when no style changes", async () => {
+    const folder = site("hover-decision", { "index.html": page('<h1>Actions</h1><button id="action">Action</button>') });
+    const report = await check({
+      targets: [folder], out: dir("hover-decision"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false, decisions: [{ name: "no hovered action", selector: "#action:hover", count: 0 }] },
+      measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "decision" && finding.state?.startsWith("hover of button#action")));
+  });
+
+  test("checks a stylesheet rule inserted on hover for an existing element", async () => {
+    const markup = `
+      <h1>Styles</h1>
+      <style id="dynamic"></style>
+      <div id="row" style="width:120px;height:40px"><span class="dynamic-ink">Ready</span></div>
+      <script>
+        const row = document.querySelector("#row"), sheet = document.querySelector("#dynamic").sheet;
+        row.addEventListener("mouseenter", () => sheet.insertRule(".dynamic-ink { color: #ff00ff }", 0));
+        row.addEventListener("mouseleave", () => sheet.deleteRule(0));
+      </script>`;
+    const folder = site("hover-stylesheet", { "index.html": page(markup, '<style>:root { --foreground: #111; --background: #fff; }</style>') });
+    const report = await check({
+      targets: [folder], out: dir("hover-stylesheet"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "off-theme" && finding.state?.startsWith("hover of div#row") && /dynamic-ink/.test(finding.detail)));
+  });
+
+  test("checks a fixed theme value selected by a hover inside :has()", async () => {
+    const markup = `
+      <h1>Styles</h1>
+      <style>#group:has(:hover) #ink { color:#ff00ff }</style>
+      <div id="group"><button id="action" type="button">Action</button><span id="ink">Ready</span></div>`;
+    const folder = site("hover-has-theme", { "index.html": page(markup, '<style>:root { --foreground: #111; --background: #fff; }</style>') });
+    const report = await check({
+      targets: [folder], out: dir("hover-has-theme"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "off-theme" && finding.state?.startsWith("hover of button#action") && /:has/.test(finding.detail)));
+  });
+
+  test("checks theme changes revealed only on a dark phone", async () => {
+    const markup = `
+      <h1>Styles</h1>
+      <style>.phone-dark-ink { color: #ff00ff } .static-ink { color: #ae16d0 }</style>
+      <div id="row" style="width:120px;height:40px"><span id="ink">Ready</span><span class="static-ink">Static</span></div>
+      <script>
+        const row = document.querySelector("#row"), ink = document.querySelector("#ink");
+        row.addEventListener("mouseenter", () => {
+          if (innerWidth < 600 && matchMedia("(prefers-color-scheme: dark)").matches) ink.classList.add("phone-dark-ink");
+        });
+        row.addEventListener("mouseleave", () => ink.classList.remove("phone-dark-ink"));
+      </script>`;
+    const folder = site("hover-phone-dark", { "index.html": page(markup, '<style>:root { --foreground: #111; --background: #fff; }</style>') });
+    const report = await check({
+      targets: [folder], out: dir("hover-phone-dark"), sizes: two, themes: ["light", "dark"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "off-theme" && finding.width === 390 && finding.theme === "dark" && finding.state?.startsWith("hover of div#row") && /phone-dark-ink/.test(finding.detail)));
+    assert.ok(!report.findings.some((finding) => finding.rule === "off-theme" && finding.state && /static-ink/.test(finding.detail)));
+  });
+
+  test("checks hover and focus inside a walked popup at both sizes and themes", async () => {
+    const markup = `
+      <h1>Messages</h1>
+      <button id="open" type="button" aria-haspopup="dialog">Open</button>
+      <dialog id="popup" aria-label="Messages">
+        <div tabindex="-1" autofocus>Messages</div>
+        <button id="popup-action" type="button">Message<span id="popup-time">10:45 am</span></button>
+        <span id="popup-hidden"></span>
+      </dialog>
+      <style>
+        @keyframes popup-spin { to { transform:rotate(360deg) } }
+        #popup-time { display:none; width:32px; white-space:nowrap; font:12px monospace }
+        #popup-action:hover #popup-time, #popup-action:focus-visible #popup-time { display:block }
+        #popup-hidden { display:block; width:12px; height:12px; opacity:0; animation:popup-spin 1s linear infinite }
+      </style>
+      <script>document.querySelector("#open").addEventListener("click", () => document.querySelector("#popup").showModal());</script>`;
+    const folder = site("hover-walked-popup", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("hover-walked-popup"), sizes: two, themes: ["light", "dark"],
+      config: { walk: true }, axe: false, chromium, log: quiet,
+    });
+    for (const width of [390, 1440]) for (const theme of ["light", "dark"]) for (const state of ["hover", "focus"]) {
+      assert.ok(report.findings.some((finding) => finding.rule === "clearance" && finding.width === width && finding.theme === theme &&
+        finding.state?.includes(`${state} of button#popup-action`) && /popup-time/.test(finding.element)), `${width} ${theme} ${state}`);
+    }
+    for (const width of [390, 1440]) for (const theme of ["light", "dark"]) {
+      assert.ok(report.findings.some((finding) => finding.rule === "hidden-animation" && finding.width === width &&
+        finding.theme === theme && finding.state?.startsWith("opening button#open")), `${width} ${theme}`);
+    }
+    const unwalked = await check({
+      targets: [folder], out: dir("unwalked-popup"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, axe: false, chromium, log: quiet,
+    });
+    assert.ok(!unwalked.findings.some((finding) => /popup-action/.test(finding.state ?? "")));
+  });
+
+  for (const labelled of [true, false]) test(`keeps a focus-dismissed popup open while checking its controls, ${labelled ? "with" : "without"} aria-controls`, async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <button id="open" type="button" aria-haspopup="menu"${labelled ? ' aria-controls="popup"' : ""}>Open</button>
+      <div id="popup" role="menu" aria-label="Actions" hidden>
+        <button id="popup-action" type="button">Action<span id="popup-time">10:45 am</span></button>
+      </div>
+      <style>
+        #popup-time { display:none; width:32px; white-space:nowrap; font:12px monospace }
+        #popup-action:hover #popup-time, #popup-action:focus-visible #popup-time { display:block }
+      </style>
+      <script>
+        const open = document.querySelector("#open"), popup = document.querySelector("#popup");
+        open.addEventListener("click", () => { popup.hidden = false; });
+        open.addEventListener("blur", (event) => { if (!popup.contains(event.relatedTarget)) popup.hidden = true; });
+      </script>`;
+    const folder = site("focus-dismissed-popup", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("focus-dismissed-popup"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: true }, axe: false, chromium, log: quiet,
+    });
+    for (const state of ["hover", "focus"]) {
+      assert.ok(report.findings.some((finding) => finding.rule === "clearance" &&
+        finding.state?.includes(`${state} of button#popup-action`) && /popup-time/.test(finding.element)), `${state}: ${JSON.stringify(report.findings)}`);
+    }
+  });
+
+  test("checks the focus indicator of a control revealed by hovering a row", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <style>
+        #row { width: 120px; height: 40px; background: #ddd; }
+        #action { display: none; }
+        #row:hover #action { display: inline-block; }
+        #action:focus-visible { outline: none; }
+      </style>
+      <div id="row">Reveal <button id="action">Action</button></div>`;
+    const folder = site("check-revealed-focus", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("check-revealed-focus"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "focus-ring" && /focus of button#action.*while hover of div#row/.test(finding.state ?? "")));
+  });
+
   test("reports an inset framed surface with the surface-token fix at both sizes and themes", async () => {
     const markup = (fixed: boolean) => `
       <div style="width:340px;height:200px;padding:24px;overflow:hidden;border:1px solid var(--line);background:var(--shell)">

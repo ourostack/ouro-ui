@@ -1,16 +1,19 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
+import { markStateTargets } from "@/registry/ouro/check/state-check";
+import { findThemeIssues, type FocusRingBaseline } from "@/registry/ouro/check/theme-check";
 
 // Ouro check's layout rules, off-screen, duplicate-control, stray-scrollbar and near-miss, in a real browser: for each a page that
 // fails it and the near misses that pass, and the opt-outs. scripts/check/check.test.mts runs the whole check on their
 // fixture pages.
 
-const state = window as unknown as { __ouroCheckRef?: number };
+const state = window as unknown as { __ouroCheckRef?: number; __ouroCheckFocusRings?: FocusRingBaseline };
 let host: HTMLDivElement;
 
 afterEach(() => {
   host?.remove();
   delete state.__ouroCheckRef;
+  delete state.__ouroCheckFocusRings;
   window.scrollTo(0, 0);
 });
 
@@ -152,6 +155,21 @@ describe("findLayoutIssues: near-miss", () => {
     `<div id="${id}" style="position:fixed;left:${left}px;top:${top}px;width:${width}px;height:${height}px;box-sizing:border-box;${style}"></div>`;
   const found = () => of("near-miss").map(({ element, detail }) => [element, detail.replace(/ apart.*$/, "")]);
 
+  it("bounds geometry reads when many painted surfaces share a clip", () => {
+    render(`<div id="shared-clip" style="position:relative;width:400px;height:400px;overflow:hidden">
+      ${Array.from({ length: 40 }, (_, index) =>
+        `<div style="position:absolute;left:${(index % 5) * 70}px;top:${Math.floor(index / 5) * 40}px;width:40px;height:30px;background:#cde"></div>`).join("")}
+    </div>`);
+    const clip = host.querySelector<HTMLElement>("#shared-clip")!;
+    const reads = vi.spyOn(clip, "getBoundingClientRect");
+    try {
+      findLayoutIssues({ clearance: true });
+      expect(reads.mock.calls.length).toBeLessThan(12);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
   it.each(["x", "y"])("compares a partially clipped surface's painted %s edge outside its pane, retaining a genuinely small gap", (axis) => {
     for (const overflow of ["auto", "hidden", "clip"]) {
       render(`
@@ -251,6 +269,50 @@ describe("findLayoutIssues: near-miss", () => {
     ]);
   });
 
+  it("measures a fractional container's inner edge without rounding away a real spacing step", () => {
+    render(`<div id="fractional-frame" style="position:fixed;left:10px;top:10px;width:130.3px;height:40px;border:1px solid #444;background:#eee">
+      <div id="fractional-control" style="position:absolute;right:8px;top:0;width:24px;height:40px;background:#888"></div>
+    </div>`);
+    const pair = () => of("near-miss", { clearance: true }).filter(({ element }) => element.includes("fractional-frame") && element.includes("fractional-control"));
+    expect(pair()).toEqual([]);
+    const frame = host.querySelector<HTMLElement>("#fractional-frame")!;
+    const control = host.querySelector<HTMLElement>("#fractional-control")!;
+    control.style.right = "7px";
+    expect(pair()).toHaveLength(1);
+    frame.style.transform = "scale(.75)";
+    control.style.right = "11px";
+    expect(pair()).toEqual([]);
+    control.style.right = "9px";
+    expect(pair()).toHaveLength(1);
+  });
+
+  it("keeps an exact nine-pixel inset at a fractional frame height, but still finds a shorter gap", () => {
+    const root = document.documentElement;
+    const previous = root.style.getPropertyValue("--ouro-gap-min");
+    root.style.setProperty("--ouro-gap-min", "9px");
+    try {
+      render(`<div id="precise-frame" style="position:fixed;left:18px;top:18px;width:380px;height:224.734375px;box-sizing:border-box;border:1px solid #444;background:#eee">
+        <div id="precise-control" style="position:absolute;left:9px;top:9px;width:360px;height:56.234375px;background:#888"></div>
+      </div>`);
+      const pair = () => of("near-miss", { clearance: true }).filter(({ element }) => element.includes("precise-frame") && element.includes("precise-control"));
+      expect(pair()).toEqual([]);
+      const frame = host.querySelector<HTMLElement>("#precise-frame")!;
+      const control = host.querySelector<HTMLElement>("#precise-control")!;
+      control.style.top = "8.984375px";
+      expect(pair()).toHaveLength(1);
+      frame.style.transform = "scale(.75)";
+      control.style.left = "12px";
+      control.style.width = "354px";
+      control.style.top = "12px";
+      expect(pair()).toEqual([]);
+      control.style.top = "11.984375px";
+      expect(pair()).toHaveLength(1);
+    } finally {
+      if (previous) root.style.setProperty("--ouro-gap-min", previous);
+      else root.style.removeProperty("--ouro-gap-min");
+    }
+  });
+
   it("separates a modal plane from its background without hiding gaps within either plane", () => {
     render(`
       ${box("behind", 10, 20, 60, 30)}
@@ -259,7 +321,10 @@ describe("findLayoutIssues: near-miss", () => {
         ${box("front-a", 74, 20, 60, 30)}${box("front-b", 138, 20, 60, 30)}
       </div>`);
     expect(found()).toEqual([["div#back-a and div#back-b", "4px"], ["div#front-a and div#front-b", "4px"]]);
-    host.querySelector('[role="dialog"]')!.removeAttribute("aria-modal");
+    const dialog = host.querySelector<HTMLElement>('[role="dialog"]')!;
+    dialog.removeAttribute("aria-modal");
+    expect(found()).toEqual([["div#back-a and div#back-b", "4px"], ["div#front-a and div#front-b", "4px"]]);
+    dialog.style.backgroundColor = "rgba(0, 0, 0, 0.4)";
     expect(found()).toContainEqual(["div#behind and div#front-a", "4px"]);
   });
 
@@ -273,6 +338,66 @@ describe("findLayoutIssues: near-miss", () => {
     expect(found()).toEqual([]);
     host.querySelector('[role="alertdialog"]')!.removeAttribute("aria-modal");
     expect(found()).toEqual([["div#background and div#inside", "4px"]]);
+  });
+
+  it("keeps floating nonmodal dialogs on their own clearance plane without hiding gaps inside them", () => {
+    render(`
+      ${box("background", 10, 20, 60, 30)}
+      <div id="floating-dialog" role="alertdialog" style="position:fixed;left:71px;top:20px;width:120px;height:60px;background:#eee;z-index:2">
+        <div id="inside-a" style="position:absolute;left:10px;top:10px;width:24px;height:24px;background:#abc"></div>
+        <div id="inside-b" style="position:absolute;left:35px;top:10px;width:24px;height:24px;background:#abc"></div>
+      </div>`);
+    const pair = (first: string, second: string) => of("clearance", { clearance: true }).filter(({ element }) =>
+      element.includes(`#${first}`) && element.includes(`#${second}`));
+    expect(pair("background", "floating-dialog")).toEqual([]);
+    expect(pair("inside-a", "inside-b")).toHaveLength(1);
+    host.querySelector<HTMLElement>("#floating-dialog")!.style.backgroundColor = "rgba(0, 0, 0, 0.4)";
+    expect(pair("background", "floating-dialog")).toHaveLength(1);
+    host.remove();
+    render(`
+      <div style="display:flex;gap:1px">
+        <div id="inline-background" style="width:60px;height:30px;background:#cde"></div>
+        <div id="inline-dialog" role="dialog" style="width:60px;height:30px;background:#eee"></div>
+      </div>`);
+    expect(pair("inline-background", "inline-dialog")).toHaveLength(1);
+  });
+
+  it("keeps a filled floating listbox apart from the page while checking gaps inside it", () => {
+    render(`
+      ${box("behind-list", 10, 20, 60, 30)}
+      <div id="list-positioner" style="position:fixed;left:71px;top:20px;width:120px;height:60px">
+        <div id="floating-list" role="listbox" style="width:120px;height:60px;background:#eee">
+          <div id="list-a" style="position:absolute;left:10px;top:10px;width:24px;height:24px;background:#abc"></div>
+          <div id="list-b" style="position:absolute;left:35px;top:10px;width:24px;height:24px;background:#abc"></div>
+        </div>
+      </div>`);
+    const pair = (rule: string, first: string, second: string) => of(rule, { clearance: true }).filter(({ element }) =>
+      element.includes(`#${first}`) && element.includes(`#${second}`));
+    for (const rule of ["near-miss", "clearance"]) {
+      expect(pair(rule, "behind-list", "floating-list")).toEqual([]);
+      expect(pair(rule, "list-a", "list-b")).toHaveLength(1);
+    }
+    host.querySelector<HTMLElement>("#floating-list")!.style.backgroundColor = "rgba(0, 0, 0, 0.4)";
+    for (const rule of ["near-miss", "clearance"]) expect(pair(rule, "behind-list", "floating-list")).toHaveLength(1);
+  });
+
+  it("keeps a floating navigation popup apart from the page but still checks gaps inside it", () => {
+    render(`
+      ${box("behind-nav", 10, 20, 60, 30)}
+      <div style="position:fixed;left:61px;top:20px;width:120px;height:60px">
+        <nav id="nav-popup" data-ouro="navigation-menu-popup" style="position:relative;width:120px;height:60px;background:#eee">
+          <a id="nav-first" href="#" style="position:absolute;left:10px;top:0;width:24px;height:24px;background:#abc"></a>
+          <a id="nav-second" href="#" style="position:absolute;left:35px;top:0;width:24px;height:24px;background:#abc"></a>
+        </nav>
+      </div>`);
+    const pair = (rule: string, first: string, second: string) => of(rule, { clearance: true }).filter(({ element }) =>
+      element.includes(`#${first}`) && element.includes(`#${second}`));
+    for (const rule of ["near-miss", "clearance"]) {
+      expect(pair(rule, "behind-nav", "nav-first")).toEqual([]);
+      expect(pair(rule, "nav-first", "nav-second")).toHaveLength(1);
+    }
+    host.querySelector<HTMLElement>("#nav-popup")!.style.backgroundColor = "rgba(0, 0, 0, 0.4)";
+    for (const rule of ["near-miss", "clearance"]) expect(pair(rule, "behind-nav", "nav-first")).toHaveLength(1);
   });
 
   it("finds a picture, an outlined box, a ringed one and a framed one as surfaces, and one finding for two cards with parts in them", () => {
@@ -290,6 +415,42 @@ describe("findLayoutIssues: near-miss", () => {
       <div id="x" style="position:fixed;left:10px;top:10px;width:100px;height:80px;background:#eee"><div style="width:50px;height:30px;background:#cde"></div></div>
       <div id="y" style="position:fixed;left:114px;top:10px;width:100px;height:80px;background:#eee"><div style="width:50px;height:30px;background:#cde"></div></div>`;
     expect(found()).toEqual([["div#x and div#y", "4px"]]);
+  });
+
+  it("does not mistake an inset focus-only ring for a surface, but still judges a filled focused control", () => {
+    render(`
+      <style>#tab { outline:none } #tab:focus-visible { outline:2px solid blue; outline-offset:-2px }</style>
+      <div id="bar" style="position:fixed;left:10px;top:10px;width:200px;height:60px;box-sizing:border-box;padding:4px;background:#ddd">
+        <a id="tab" href="#tab" style="display:block;width:80px;height:52px">Tab</a>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#tab"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    const tab = host.querySelector<HTMLElement>("#tab")!;
+    tab.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(getComputedStyle(tab).outlineStyle).toBe("solid");
+    expect(found()).toEqual([]);
+    tab.style.background = "#cde";
+    expect(found()).toEqual([['div#bar "Tab" and a#tab "Tab"', "4px"]]);
+  });
+
+  it("does not treat an already focused container's outer ring as its inner edge", () => {
+    render(`
+      <style>#focused-frame { outline:none } #focused-frame:focus-visible { outline:2px solid blue; outline-offset:2px }</style>
+      <article id="focused-frame" tabindex="0" style="position:fixed;left:10px;top:10px;width:200px;height:60px">
+        <div id="focused-content" tabindex="0" style="position:absolute;left:20px;top:5px;width:80px;height:20px;background:#cde"></div>
+      </article>`);
+    const frame = host.querySelector<HTMLElement>("#focused-frame")!;
+    const target = markStateTargets().find(({ element }) => element.includes("#focused-content"))!;
+    frame.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(found()).toEqual([]);
+    frame.style.outline = "2px solid blue";
+    host.querySelector<HTMLElement>("#focused-content")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(found()).toEqual([["article#focused-frame and div#focused-content", "5px"]]);
+    frame.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    host.querySelector<HTMLElement>("#focused-content")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(found()).toEqual([["article#focused-frame and div#focused-content", "5px"]]);
   });
 
   it("reads the minimum from the page's --ouro-gap-min, and the option's value where the page has none", () => {
@@ -381,6 +542,86 @@ describe("findLayoutIssues: near-miss", () => {
     expect(found()).toEqual([["div#bubble2 and div#jump2", "4px"]]);
   });
 
+  it("recognizes a floating control over a scroller even when the transient gap is across it", () => {
+    render(`
+      <div id="pane" style="position:fixed;left:10px;top:10px;width:200px;height:200px">
+        <div id="scroller" style="width:200px;height:200px;overflow-y:auto">
+          <div style="height:70px"></div>
+          <div id="bubble" style="width:60px;height:30px;background:#cde"></div>
+          <div style="height:300px"></div>
+        </div>
+        <button id="jump" style="position:absolute;left:61px;top:70px;width:60px;height:30px;background:#abc;border:0">Jump</button>
+      </div>`);
+    const pair = (rule: string) => findLayoutIssues({ clearance: true }).filter((issue) =>
+      issue.rule === rule && issue.element.includes("#bubble") && issue.element.includes("#jump"));
+    expect(pair("near-miss")).toEqual([]);
+    expect(pair("clearance")).toEqual([]);
+    const bubble = host.querySelector<HTMLElement>("#bubble")!;
+    const jump = host.querySelector<HTMLElement>("#jump")!;
+    bubble.style.marginLeft = "139px";
+    jump.style.left = "200px";
+    expect(pair("near-miss")).toHaveLength(1);
+    expect(pair("clearance")).toHaveLength(1);
+  });
+
+  it.each(["direct", "wrapped"])("does not mistake a stuck header's %s scrolling content for a design gap", (layout) => {
+    render(`
+      <div id="scrollport" style="position:fixed;left:10px;top:10px;width:160px;height:80px;overflow:auto">
+        ${layout === "wrapped" ? '<div style="display:flow-root">' : ""}
+        <div id="sticky-header" style="position:sticky;top:0;margin-top:10px;width:60px;height:30px;background:#abc"></div>
+        <div id="space" style="height:37px"></div>
+        <div id="scrolling-row" style="width:60px;height:30px;background:#cde"></div>
+        <div style="height:200px"></div>
+        ${layout === "wrapped" ? "</div>" : ""}
+      </div>`);
+    const scrollport = host.querySelector<HTMLElement>("#scrollport")!;
+    const header = host.querySelector<HTMLElement>("#sticky-header")!;
+    const space = host.querySelector<HTMLElement>("#space")!;
+    const row = host.querySelector<HTMLElement>("#scrolling-row")!;
+    const pair = (rule: string) => findLayoutIssues({ clearance: true }).filter((issue) =>
+      issue.rule === rule && issue.element.includes("#sticky-header") && issue.element.includes("#scrolling-row"));
+    scrollport.scrollTop = 46;
+    expect(pair("near-miss")).toEqual([]);
+    expect(pair("clearance")).toEqual([]);
+    row.style.position = "fixed";
+    row.style.left = "10px";
+    row.style.top = "41px";
+    expect(pair("near-miss")).toHaveLength(1);
+    expect(pair("clearance")).toHaveLength(1);
+    row.style.position = "";
+    row.style.left = "";
+    row.style.top = "";
+    scrollport.scrollTop = 0;
+    space.style.height = "1px";
+    expect(pair("near-miss")).toHaveLength(1);
+    expect(pair("clearance")).toHaveLength(1);
+    scrollport.scrollTop = 5;
+    expect(pair("near-miss")).toHaveLength(1);
+    expect(pair("clearance")).toHaveLength(1);
+    scrollport.scrollTop = 0;
+    header.style.position = "static";
+    expect(pair("near-miss")).toHaveLength(1);
+    expect(pair("clearance")).toHaveLength(1);
+  });
+
+  it("still measures a sticky header anchored to a non-scrolling inner clip", () => {
+    render(`
+      <div id="outer-port" style="position:fixed;left:10px;top:10px;width:160px;height:80px;overflow:auto">
+        <div style="height:40px"></div>
+        <div style="height:30px;overflow:hidden">
+          <div id="inner-header" style="position:sticky;top:0;width:60px;height:30px;background:#abc"></div>
+        </div>
+        <div id="outer-row" style="margin-top:1px;width:60px;height:30px;background:#cde"></div>
+        <div style="height:200px"></div>
+      </div>`);
+    host.querySelector<HTMLElement>("#outer-port")!.scrollTop = 40;
+    for (const rule of ["near-miss", "clearance"]) {
+      const pair = findLayoutIssues({ clearance: true }).filter((issue) =>
+        issue.rule === rule && issue.element.includes("#inner-header") && issue.element.includes("#outer-row"));
+      expect(pair).toHaveLength(1);
+    }
+  });
+
   it("finds content that scrolls a few pixels short of a bar that sits in the page after the scroller, since that bar does not float", () => {
     render(`
       <div id="pane" style="position:fixed;left:10px;top:10px;width:200px">
@@ -393,6 +634,23 @@ describe("findLayoutIssues: near-miss", () => {
       </div>`);
     host.querySelector("#scroller")!.scrollTop = 134;
     expect(found()).toContainEqual(["div#bubble and div#bar", "4px"]);
+  });
+
+  it("measures a partially clipped surface against what is drawn outside its scroller", () => {
+    render(`
+      <div style="position:fixed;left:10px;top:10px;width:200px">
+        <div style="height:100px;overflow-y:auto">
+          <div style="height:81px"></div>
+          <div id="clipped-bubble" style="width:60px;height:30px;background:#cde"></div>
+        </div>
+        <div id="outside-bar" style="width:60px;height:30px;margin-top:12px;background:#abc"></div>
+      </div>`);
+    const pair = () => of("near-miss").filter(({ element }) => element.includes("#clipped-bubble") && element.includes("#outside-bar"));
+    expect(pair()).toEqual([]);
+    host.querySelector<HTMLElement>("#outside-bar")!.style.marginTop = "4px";
+    expect(pair()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ detail: expect.stringMatching(/^4px apart/) }),
+    ]));
   });
 
   it("passes a surface a box around it clips wholly away, as one scrolled out of its pane, with what is outside that box, but finds two the box hides, one in a box with no box of its own, and a fixed or absolute one, or one in a fixed box, that escapes it", () => {

@@ -168,6 +168,19 @@ describe("findOffThemeIssues: off-theme", () => {
     expect(mine().map(([, element]) => element)).toEqual(['div.unsafe "Unsafe"']);
   });
 
+  it("re-evaluates a radius alias when its defining ancestor changes", () => {
+    render(`<style>
+      .changing-scope[data-active] { --t-changing-frame: 37px; }
+      .changing-radius { border-radius: var(--t-changing-frame); }
+    </style><div class="changing-scope"><div class="changing-radius">Tile</div></div>`);
+    const scope = host.querySelector(".changing-scope")!;
+    expect(mine()).toEqual([]);
+    scope.setAttribute("data-active", "");
+    expect(mine().map(([, element]) => element)).toEqual(['div.changing-radius "Tile"']);
+    scope.removeAttribute("data-active");
+    expect(mine()).toEqual([]);
+  });
+
   it("judges colour aliases only on the element that defines or inherits them", () => {
     render(`<style>
       .colour-scope { --t-fill: #abcdef; }

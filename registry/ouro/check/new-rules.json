@@ -1,5 +1,9 @@
 [
   {
+    "rule": "clearance",
+    "summary": "Painted elements too close together, text spilling or clipped, or paint crossing a focus ring; findings name the gap and the fix."
+  },
+  {
     "rule": "hidden-animation",
     "summary": "A running endless animation on an invisible element or an element with an empty box; pause or remove it while hidden, and resume it when shown."
   },

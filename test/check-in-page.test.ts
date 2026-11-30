@@ -925,6 +925,19 @@ describe("findOverlaps", () => {
     expect(findOverlaps()).toEqual([]);
   });
 
+  it("keeps text under a short navigation popup separate, but finds it through a translucent popup", () => {
+    const page = render(`
+      <div style="position:relative">
+        <p style="margin:0">Page text under navigation</p>
+        <div style="position:absolute;top:0;left:0;width:240px;height:35px">
+          <nav data-ouro="navigation-menu-popup" style="background:white"><p style="margin:0">Navigation text</p></nav>
+        </div>
+      </div>`);
+    expect(findOverlaps()).toEqual([]);
+    page.querySelector<HTMLElement>("nav")!.style.backgroundColor = "rgba(255,255,255,0.5)";
+    expect(findOverlaps().map((issue) => issue.element)).toContain('p "Page text under navigation" × p "Navigation text"');
+  });
+
   it("finds page text under a see-through overlay, a small badge, or a floating box with no fill", () => {
     render(`
       <div style="position:relative"><p style="margin:0">Under a see-through menu</p><div role="menu" style="position:absolute;top:0;left:0;width:240px;height:60px;background:rgba(255,255,255,0.5)">A see-through menu</div></div>

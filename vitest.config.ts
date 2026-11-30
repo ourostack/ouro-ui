@@ -15,6 +15,7 @@ import { commands } from "./registry/ouro/lib/ouro/testing/commands.ts";
 import { ouroTestProjects } from "./registry/ouro/lib/ouro/testing/vitest.ts";
 import { quarantinedFilesNow } from "./scripts/quarantined-files.mjs";
 import { conformanceCommands } from "./test/conformance/commands.ts";
+import { checkCommands } from "./test/check-commands.ts";
 import { squircleCommands } from "./test/squircle-command.ts";
 
 const quarantinedList = quarantinedFilesNow();
@@ -137,7 +138,7 @@ export default defineConfig({
       // scripts/images.test.mjs. Files vendored from core are core's to cover (scripts/vendored.mjs).
       // ouroBuildSource() needs node:child_process, so it runs in no browser project either: its coverage is its own
       // node --test gate instead, scripts/ouro-build-source.test.mjs.
-      exclude: ["registry/ouro/lib/ouro/a2ui-core.ts", "registry/ouro/lib/ouro/squircle-corners.ts", "registry/ouro/lib/ouro/ouro-build-source.ts", "**/*.stories.tsx", "registry/ouro/lib/ouro/testing/**", "registry/ouro/e2e/**", "registry/ouro/ax/**", "registry/ouro/check/check.ts", "registry/ouro/check/run.ts", "registry/ouro/check/watch.ts", "registry/ouro/check/check-register.ts", "registry/ouro/check/ax-hooks.ts", "registry/ouro/check/serve.ts", "registry/ouro/check/fades.ts", "registry/ouro/check/base-check.ts", "registry/ouro/check/first-run.ts", "registry/ouro/check/first-run-{judges,eyes,machine,network,session,detours,system,windows,sso,sso-serve}.ts", "registry/ouro/images/**", "**/*.test.{ts,tsx}", "**/*.test-d.ts", "**/*.d.ts"],
+      exclude: ["registry/ouro/lib/ouro/a2ui-core.ts", "registry/ouro/lib/ouro/squircle-corners.ts", "registry/ouro/lib/ouro/ouro-build-source.ts", "**/*.stories.tsx", "registry/ouro/lib/ouro/testing/**", "registry/ouro/e2e/**", "registry/ouro/ax/**", "registry/ouro/check/check.ts", "registry/ouro/check/run.ts", "registry/ouro/check/watch.ts", "registry/ouro/check/check-register.ts", "registry/ouro/check/ax-hooks.ts", "registry/ouro/check/pointer.ts", "registry/ouro/check/serve.ts", "registry/ouro/check/fades.ts", "registry/ouro/check/base-check.ts", "registry/ouro/check/first-run.ts", "registry/ouro/check/first-run-{judges,eyes,machine,network,session,detours,system,windows,sso,sso-serve}.ts", "registry/ouro/images/**", "**/*.test.{ts,tsx}", "**/*.test-d.ts", "**/*.d.ts"],
       // A shard writes its share as coverage/coverage-final.json; CI merges the shards' shares and
       // holds them to the same 100% (scripts/coverage-merge.mjs).
       reporter: shard ? ["json"] : ["text", "lcov"],
@@ -148,10 +149,10 @@ export default defineConfig({
         ...project,
         test: {
           ...project.test,
-          browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...squircleCommands, ...(mutation ? mutationCommands : {}) } },
           // A whole-file quarantine entry's file runs only in the one non-blocking job (OURO_QUARANTINED_ONLY=1).
           ...(quarantinedOnly ? { include: quarantinedList } : {}),
           exclude: [...(project.test?.exclude ?? configDefaults.exclude), themeTests, conformanceTests, ...(quarantinedOnly ? [] : quarantinedList)],
+          browser: { ...project.test?.browser, commands: { ...project.test?.browser?.commands, ...checkCommands, ...squircleCommands, ...(mutation ? mutationCommands : {}) } },
           ...(mutation
             ? {
                 // A dry run over a shared file's 100-odd importers runs their touch files side by
@@ -198,7 +199,7 @@ export default defineConfig({
                   headless: true,
                   provider: playwright(),
                   instances: [{ browser: "chromium" as const }],
-                  commands,
+                  commands: { ...commands, ...checkCommands },
                 },
               },
             },

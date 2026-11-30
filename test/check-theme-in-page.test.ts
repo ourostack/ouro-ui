@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 
 // Ouro check's theme rules, focus-ring, dark-miss and hero-dark-art, in a real browser: for each a page that fails it and the near
@@ -28,6 +28,48 @@ const of = (rule: string, options?: Parameters<typeof findThemeIssues>[0]) => fi
 const reset = "<style>.t :focus-visible { outline: none; }</style>";
 
 describe("findThemeIssues: focus-ring", () => {
+  it("stops reading descendants once the focused control already has a visible change", () => {
+    const page = render(`
+      <style>#quick-focus { outline: none } #quick-focus:focus-visible { outline: 2px solid blue }</style>
+      <button id="quick-focus" data-ouro-check-ref="quick"><span id="quick-child">Action</span></button>
+    `);
+    const button = page.querySelector<HTMLButtonElement>("#quick-focus")!;
+    const child = page.querySelector<HTMLElement>("#quick-child")!;
+    findThemeIssues({ focusRef: "quick", captureFocus: true });
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const reads = vi.spyOn(window, "getComputedStyle");
+    try {
+      expect(findThemeIssues({ focusRef: "quick" }).filter((issue) => issue.rule === "focus-ring")).toEqual([]);
+      expect(reads.mock.calls.some(([element]) => element === child)).toBe(false);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
+  it.each([
+    ["frame", "#focus-frame:focus-within", 0],
+    ["sibling", "#state-target:focus-visible + #focus-sibling", 0],
+    ["descendant", "#state-target:focus-visible #focus-child", 0],
+    ["pseudo-element", "#state-target:focus-visible::after", 0],
+    ["no indicator", "#not-present", 1],
+  ])("judges a focused control when its %s changes", (_name, selector, expected) => {
+    const page = render(`
+      <style>
+        #state-target { outline: none }
+        #state-target::after { content: ""; }
+        ${selector} { outline: 2px solid blue }
+      </style>
+      <div id="focus-frame">
+        <button id="state-target" data-ouro-check-ref="state"><span id="focus-child">Action</span></button>
+        <span id="focus-sibling">Overlay</span>
+      </div>
+    `);
+    const button = page.querySelector<HTMLButtonElement>("#state-target")!;
+    findThemeIssues({ focusRef: "state", captureFocus: true });
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(findThemeIssues({ focusRef: "state" }).filter((issue) => issue.rule === "focus-ring")).toHaveLength(expected);
+  });
+
   it("judges a control Ouro marked as pressed-focused as a keyboard user sees it (#2524)", () => {
     // Ouro's last-input tracker marks focus that lands after a press, and the elements around it; this stands in for it.
     const press = (event: FocusEvent) => {

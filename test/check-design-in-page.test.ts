@@ -2,6 +2,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "@/registry/ouro/check/design-check";
 import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion } from "@/registry/ouro/check/motion-check";
+import { focusState, markStateTargets } from "@/registry/ouro/check/state-check";
+import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 
 // Ouro check's design rules and its jank measures, in a real browser: for each rule a page that fails it and one that
 // passes, and the opt-outs. scripts/check/check.test.mts runs the whole check on fixture pages in Chromium.
@@ -100,6 +102,52 @@ describe("findDesignIssues: giant-picture", () => {
 });
 
 describe("findDesignIssues: cramped-heading", () => {
+  it("bounds geometry reads when many drawn boxes share a clip", () => {
+    render(`<div id="shared-clip" style="position:relative;width:400px;height:400px;overflow:hidden">
+      ${Array.from({ length: 40 }, (_, index) =>
+        `<span style="position:absolute;left:${(index % 5) * 70}px;top:${Math.floor(index / 5) * 40}px">Text</span>`).join("")}
+    </div>`);
+    const clip = host.querySelector<HTMLElement>("#shared-clip")!;
+    const reads = vi.spyOn(clip, "getBoundingClientRect");
+    try {
+      findDesignIssues();
+      expect(reads.mock.calls.length).toBeLessThan(12);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
+  it("finishes reading the page before marking design findings", () => {
+    render(`<section><div style="height:60px;background:#357"></div>
+      <h2 style="margin:2px 0 0;font-size:24px">Heading</h2></section>
+      <div style="width:80px;height:40px;border:1px solid"></div>`);
+    const observer = new MutationObserver(() => {});
+    observer.observe(host, { attributes: true, subtree: true });
+    const original = Element.prototype.getBoundingClientRect;
+    let readsAfterMark = 0;
+    const read = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (observer.takeRecords().some((record) => record.attributeName === "data-ouro-check-ref")) readsAfterMark++;
+      return original.call(this);
+    });
+    try {
+      expect(findDesignIssues().some(({ rule }) => rule === "cramped-heading")).toBe(true);
+      expect(readsAfterMark).toBe(0);
+    } finally {
+      read.mockRestore();
+      observer.disconnect();
+    }
+  });
+
+  it("reads a changed surface again on the next state scan", () => {
+    render(`<section><div id="state-surface" style="height:60px"></div><h2 style="margin:2px 0 0;font-size:24px;line-height:30px">Heading</h2></section>`);
+    const surface = host.querySelector<HTMLElement>("#state-surface")!;
+    expect(of("cramped-heading")).toEqual([]);
+    surface.style.backgroundColor = "rgb(30, 120, 80)";
+    expect(of("cramped-heading")).toHaveLength(1);
+    surface.style.backgroundColor = "transparent";
+    expect(of("cramped-heading")).toEqual([]);
+  });
+
   it("finds a heading too close under a picture or a filled or framed box, by half its size, or a quarter in its own item", () => {
     render(`
       <section><div style="height:100px;background:#3a7"></div><h2 id="own" style="margin:4px 0 0;font-size:24px;line-height:30px">Close under its own box</h2></section>
@@ -239,6 +287,64 @@ describe("findDesignIssues: cramped-heading", () => {
 });
 
 describe("findDesignIssues: nested-frame", () => {
+  it("does not mistake a control's focus outline for a nested frame", () => {
+    render(`
+      <style>#chip:focus-visible { outline:2px solid blue; outline-offset:1px }</style>
+      <div id="shell" style="width:300px;height:200px;padding:20px;border:1px solid #888;background:#ddd">
+        <div id="chip" tabindex="0" style="width:100px;height:32px;background:#fff">Tag</div>
+        <div id="card" style="width:160px;height:60px;margin-top:24px;border:1px solid #888;background:#fff">Card</div>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#chip"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(focusState(target.ref)).toBe(true);
+    expect(of("nested-frame").map((issue) => issue.element)).toEqual(["div#card in div#shell"]);
+  });
+
+  it("does not mistake a focus overlay hidden at rest for a nested frame", () => {
+    render(`
+      <style>#focus-overlay { display:none } #viewport:focus-visible + #focus-overlay { display:block; outline:2px solid blue; outline-offset:-2px }</style>
+      <div id="scroll-shell" style="position:relative;box-sizing:border-box;width:220px;height:100px;border:1px solid gray">
+        <div id="viewport" tabindex="0" style="width:100%;height:100%;outline:none">Scrollable content</div>
+        <span id="focus-overlay" style="position:absolute;inset:0;pointer-events:none"></span>
+      </div>
+      <div id="shell" style="width:220px;padding:2px;border:1px solid gray">
+        <div id="card" style="height:60px;border:1px solid gray">A real nested frame</div>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#viewport"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(focusState(target.ref)).toBe(true);
+    expect(of("nested-frame").map((issue) => issue.element)).toEqual(["div#card in div#shell"]);
+  });
+
+  it("still finds a separate framed sibling that appears on focus", () => {
+    render(`
+      <style>#focus-card { display:none } #trigger:focus-visible ~ #focus-card { display:block; border:1px solid gray }</style>
+      <div id="frame" style="position:relative;box-sizing:border-box;margin-left:140px;width:220px;height:100px;border:1px solid gray">
+        <button id="trigger" style="position:absolute;right:100%;width:100px;height:40px">Show card</button>
+        <div id="focus-card" style="width:100%;height:100%">A new card</div>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#trigger"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    expect(focusState(target.ref)).toBe(true);
+    expect(of("nested-frame").map((issue) => issue.element)).toEqual(["div#focus-card in div#frame"]);
+  });
+
+  it("checks a floating status within its own layer, not against the frame behind it", () => {
+    render(`
+      <div id="shell" style="position:relative;width:360px;height:260px;padding:20px;border:1px solid #888;background:#bbb">
+        <div style="position:absolute;top:20px;left:20px">
+          <div id="tooltip" role="status" style="width:160px;height:100px;padding:20px;border:1px solid #888;background:#ddd">
+            <div id="tip-card" style="width:80px;height:40px;border:1px solid #888;background:#fff">Card</div>
+          </div>
+        </div>
+        <div id="inline-status" role="status" style="width:140px;height:60px;margin:160px 0 0 160px;border:1px solid #888;background:#fff">Status</div>
+      </div>`);
+    expect(of("nested-frame").map((issue) => issue.element)).toEqual([
+      "div#inline-status in div#shell",
+      "div#tip-card in div#tooltip",
+    ]);
+  });
+
   it("finds a frame hugging a frame, drawn by a border, an outline or a ring, once each", () => {
     render(`
       <div id="outer" style="border:1px solid #888;padding:4px"><div id="inner" class="a b c d" style="border:1px solid #888;height:40px">Twice framed</div></div>
@@ -489,6 +595,20 @@ describe("findDesignIssues: nested-frame", () => {
       ["div#flat in div#card", "corner radius 4px, 4px inside a 24px corner: the corners nest at 20px"],
       ["div#square in div", "corner radius 0px, 4px inside a 20px corner: the corners nest at 16px"],
     ]);
+  });
+
+  it("compares the corners a filled control actually reaches, including the trailing corner", () => {
+    render(`
+      <div id="good" style="display:flex;box-sizing:border-box;width:200px;height:40px;border:1px solid #888;border-radius:12px;background:#eef">
+        <button style="width:40px;border:0;border-radius:11px 0 0 11px;background:#ddd">-</button>
+        <div style="width:120px;background:#ddd"></div>
+        <button style="width:40px;border:0;border-radius:0 11px 11px 0;background:#ddd">+</button>
+      </div>
+      <div id="bad" style="display:flex;box-sizing:border-box;width:200px;height:40px;border:1px solid #888;border-radius:12px;background:#eef">
+        <div style="width:160px"></div>
+        <button id="square-end" style="width:40px;border:0;border-radius:0;background:#ddd">+</button>
+      </div>`);
+    expect(of("nested-frame").map((issue) => issue.element)).toEqual(["button#square-end in div#bad"]);
   });
 
   it("judges a picture's corner only where the picture runs to it: a video, a canvas, a background photo, or an opaque or JPEG corner", async () => {
@@ -926,6 +1046,31 @@ describe("findDesignIssues: cut-off-edge", () => {
     expect(of("cut-off-edge").map((issue) => issue.element)).toEqual(["div#overlay-list", "div#masked-list"]);
   });
 
+  it("only credits a directional mask at the edge it actually fades", () => {
+    const page = render(`
+      <div style="margin:20px;padding:20px;width:340px;height:80px;background:#eee">
+        <div id="masked-row" style="width:240px;height:40px;overflow:auto;background:#eee;mask-image:linear-gradient(to right,#000 70%,transparent)">
+          <div style="width:480px;height:40px">A long scrolling row</div>
+        </div>
+      </div>`);
+    const row = page.querySelector<HTMLElement>("#masked-row")!;
+    row.scrollLeft = 100;
+    row.style.maskImage = "none";
+    expect(of("cut-off-edge")).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: "div#masked-row", detail: expect.stringMatching(/left/) }),
+    ]));
+    row.style.maskImage = "linear-gradient(to right,#000 70%,transparent)";
+    expect(of("cut-off-edge")).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: "div#masked-row", detail: expect.stringMatching(/left/) }),
+    ]));
+    row.style.maskImage = "linear-gradient(to left,#000 70%,transparent)";
+    expect(of("cut-off-edge")).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: "div#masked-row", detail: expect.stringMatching(/right/) }),
+    ]));
+    row.style.maskImage = "linear-gradient(to right,transparent,#000 30%,#000 70%,transparent)";
+    expect(of("cut-off-edge")).toEqual([]);
+  });
+
   it("passes an outline, ring or enclosing border at the clipped edge", () => {
     render(`
       <div style="width:340px;height:120px;background:#eee">
@@ -1148,6 +1293,23 @@ describe("findDesignIssues: pane-edge", () => {
         </div><div id="small-field-main" style="width:190px;background:#fff"></div>
       </div>`);
     expect(of("pane-edge").map((issue) => issue.element)).toEqual(["div#small-field-side and div#small-field-main"]);
+  });
+
+  it("does not mistake a highlighted link near a pane edge for a notch", () => {
+    render(`
+      <div style="display:flex;width:360px;height:180px">
+        <div id="linked-pane" style="position:relative;width:170px;background:#333">
+          <a href="/page" style="position:absolute;right:8px;top:50px;width:140px;height:48px;background:#111">Page</a>
+        </div><div style="width:190px;background:#111"></div>
+      </div>
+      <div style="display:flex;width:360px;height:180px;margin-top:12px">
+        <div id="notched-pane" style="position:relative;width:170px;background:#333">
+          <div style="position:absolute;right:0;top:50px;width:12px;height:48px;background:#111">
+            <a href="/page" style="display:block;width:4px;height:4px">Page</a>
+          </div>
+        </div><div id="notched-main" style="width:190px;background:#111"></div>
+      </div>`);
+    expect(of("pane-edge").map((issue) => issue.element)).toEqual(["div#notched-pane and div#notched-main"]);
   });
 
   it("compares the surfaces actually painted through translucent panes", () => {
@@ -1784,6 +1946,41 @@ describe("markWalkables", () => {
 describe("findDesignIssues: doubled-line", () => {
   const line = (gap: number, across = "horizontal") => `two ${across} lines ${gap}px apart where one separates: keep one, or space them apart`;
 
+  it("does not compare lines wholly clipped by an off-screen scroller", () => {
+    render(`
+      <div style="position:absolute;top:3000px;left:0;width:300px;height:40px;overflow:hidden">
+        <div style="position:relative;height:100px">
+          <div id="hidden-line-a" style="position:absolute;top:60px;width:300px;height:1px;background:#777"></div>
+          <div id="hidden-line-b" style="position:absolute;top:63px;width:300px;height:1px;background:#777"></div>
+        </div>
+      </div>
+      <div style="position:absolute;top:3200px;left:0;width:300px">
+        <div id="visible-line-a" style="height:1px;background:#777"></div>
+        <div id="visible-line-b" style="height:1px;margin-top:2px;background:#777"></div>
+      </div>`);
+    const issues = of("doubled-line");
+    expect(issues.filter(({ element }) => /hidden-line/.test(element))).toEqual([]);
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/visible-line-a.*visible-line-b/), detail: line(2) }),
+    ]));
+  });
+
+  it("does not pair a tooltip's line with the page behind it, but checks lines inside the tooltip", () => {
+    render(`<div style="position:relative;width:300px">
+      <div id="toolbar" style="border-bottom:1px solid #bbb;height:20px">Toolbar</div>
+      <div data-ouro="tooltip" style="position:absolute;top:24px;left:0;width:300px;background:#fff;z-index:5">
+        <div id="shortcut" style="border-top:1px solid #bbb;height:20px">Shortcut</div>
+      </div>
+    </div>`);
+    expect(of("doubled-line")).toEqual([]);
+    host.remove();
+    render(`<div data-ouro="tooltip" style="width:300px;background:#fff">
+      <div style="border-bottom:1px solid #bbb;height:20px">One</div>
+      <div style="border-top:1px solid #bbb;margin-top:2px;height:20px">Two</div>
+    </div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(2)]);
+  });
+
   it("finds a divider drawn against a frame's edge or another line, across and down, naming both and marking the later", () => {
     render(`<section id="card" style="border:1px solid #bbb;border-radius:12px;overflow:hidden;width:320px"><ul style="margin:0;padding:0;list-style:none"><li style="padding:12px">Rye</li><li id="last" style="padding:12px;border-bottom:2px solid #bbb">Bun</li></ul></section>
 <header id="head" style="border-bottom:1px solid #bbb;width:320px;margin-top:24px;padding:8px">Orders</header><hr id="rule" style="margin:2px 0 0;width:320px"><hr style="margin:2px 0 0;width:320px">
@@ -1825,6 +2022,53 @@ describe("findDesignIssues: doubled-line", () => {
     expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
   });
 
+  it("does not mistake a scrolling line passing a glass sticky header for a permanent double line", () => {
+    render(`<div id="scroller" style="height:120px;overflow:auto;width:320px">
+      <div id="head" style="position:sticky;top:0;box-sizing:border-box;height:30px;background:rgb(255 255 255 / 0.88);backdrop-filter:blur(8px);border-bottom:1px solid #bbb;z-index:1">Monday</div>
+      <div style="height:400px;position:relative"><div id="hour" style="position:absolute;top:70px;width:300px;border-top:1px solid #bbb"></div></div>
+    </div>`);
+    const scroller = document.getElementById("scroller")!;
+    scroller.scrollTop = 68;
+    expect(of("doubled-line")).toEqual([]);
+
+    host.remove();
+    render(`<div id="scroller" style="height:120px;overflow:auto;width:320px">
+      <div style="height:180px"></div>
+      <div id="first" style="height:20px;border-bottom:1px solid #bbb"></div>
+      <div id="second" style="margin-top:2px;height:20px;border-top:1px solid #bbb"></div>
+      <div style="height:180px"></div>
+    </div>`);
+    document.getElementById("scroller")!.scrollTop = 120;
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(2)]);
+
+    host.remove();
+    render(`<div style="height:120px;overflow:auto;width:320px">
+      <div style="position:sticky;top:0;height:30px;box-sizing:border-box;border-bottom:1px solid #bbb">Monday</div>
+      <div style="margin-top:2px;height:20px;border-top:1px solid #bbb"></div>
+      <div style="height:300px"></div>
+    </div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(2)]);
+
+    host.remove();
+    render(`<div id="scroller" style="height:120px;overflow:auto;width:320px">
+      <div style="height:80px"></div>
+      <div style="position:sticky;top:0;height:30px;box-sizing:border-box;border-bottom:1px solid #bbb">Monday</div>
+      <div style="margin-top:2px;height:20px;border-top:1px solid #bbb"></div>
+      <div style="height:300px"></div>
+    </div>`);
+    document.getElementById("scroller")!.scrollTop = 20;
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(2)]);
+
+    host.remove();
+    render(`<div id="scroller" style="height:120px;overflow:auto;width:320px">
+      <div style="position:sticky;top:0;height:30px;box-sizing:border-box;border-bottom:1px solid #bbb">Monday</div>
+      <div style="position:sticky;top:32px;margin-top:2px;height:20px;border-top:1px solid #bbb">Tuesday</div>
+      <div style="height:300px"></div>
+    </div>`);
+    document.getElementById("scroller")!.scrollTop = 20;
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(2)]);
+  });
+
   it("passes a pair of lines a fixed opaque layer hides, not just the one under a sticky bar", () => {
     render(`<div style="position:fixed;top:0;left:0;width:320px;height:60px;background:#fff;z-index:5"></div><div style="border-bottom:1px solid #bbb;width:300px;height:20px"></div><div style="border-top:1px solid #bbb;width:300px;height:20px"></div>`);
     expect(of("doubled-line")).toEqual([]);
@@ -1840,6 +2084,25 @@ describe("findDesignIssues: doubled-line", () => {
     host.remove();
     render(`<div style="position:fixed;top:0;left:0;width:320px;height:60px;background:#fff"></div><div style="position:relative">${grid}</div>`);
     expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
+  });
+
+  it("finds lines revealed by a stacking change without repeating unrelated design findings", () => {
+    render(`<div style="border-bottom:1px solid #bbb;width:300px;height:20px"></div>
+      <div style="border-top:1px solid #bbb;width:300px;height:20px"></div>
+      <section><div style="height:60px;background:#357"></div><h2 style="margin:2px 0 0;font-size:24px">Heading</h2></section>
+      <div id="cover" style="position:absolute;top:0;left:0;width:320px;height:60px;background:#fff;z-index:5"></div>`);
+    const baseline = findDesignIssues({ legacyCorners: false });
+    expect(baseline.some(({ rule }) => rule === "cramped-heading")).toBe(true);
+    expect(baseline.some(({ rule }) => rule === "doubled-line")).toBe(false);
+    host.querySelector<HTMLElement>("#cover")!.style.zIndex = "-1";
+    const full = findDesignIssues({ legacyCorners: false });
+    const stacking = findDesignIssues({ legacyCorners: false, stackingOnly: true });
+    const signature = ({ rule, element, detail }: { rule: string; element: string; detail: string }) =>
+      JSON.stringify([rule, element, detail]);
+    const rest = new Set(baseline.map(signature));
+    expect(full.some(({ rule }) => rule === "doubled-line")).toBe(true);
+    expect(stacking.map(signature).filter((issue) => !rest.has(issue))).toEqual(full.map(signature).filter((issue) => !rest.has(issue)));
+    expect(stacking.some(({ rule }) => rule === "cramped-heading")).toBe(false);
   });
 
   it("passes a pair of lines an opaque sheet covers, but still finds the same pair under a glass sheet", () => {

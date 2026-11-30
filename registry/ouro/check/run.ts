@@ -20,8 +20,10 @@ import { findPopupJumps, watchPopups } from "./popup-check.ts";
 import { beginTrace, findTransitionFaults, stepTrace, TRANSITION_LIMITS } from "./transition-check.ts";
 import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion, type MotionReading } from "./motion-check.ts";
 import { findOverlaps } from "./overlap-check.ts";
+import { movePointer, watchShadowRoots } from "./pointer.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
+import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, walkStates } from "./state-check.ts";
 import { findSquirclePaint, type PaintClip } from "./squircle-paint.ts";
 import { findTextIssues } from "./text-check.ts";
 import { findLayoutIssues } from "./layout-check.ts";
@@ -58,6 +60,7 @@ interface Finding {
   rule: string;
   element: string;
   detail: string;
+  state?: string;
   gated: boolean;
   // A measured rule's number, its budget and their unit ("ms", or "" for a score): the record a later run compares.
   value?: number;
@@ -269,6 +272,7 @@ const SIZES: [number, number][] = [
 const AXE_SIZES = ["390x844", "1440x900"];
 const LABELS: Record<string, string> = {
   overlap: "overlap",
+  clearance: "not enough clearance",
   "sideways-scroll": "sideways scroll",
   "clipped-text": "clipped text",
   "long-lines": "long lines",
@@ -357,6 +361,7 @@ const RULES = Object.keys(LABELS);
 const EXIT = Object.freeze({ ok: 0, error: 1, usage: 2, findings: 3 });
 // What usually causes a finding, for the person who fixes it.
 const HINTS: Record<string, string> = {
+  clearance: "give painted elements the theme's smallest spacing step, fit text within its box, and keep focus rings clear",
   "blurry-image": "often a wrong `sizes` on a cropped, height-driven image",
   "stretched-image": "give it a width and a height in its own ratio (one of them auto), or let object-fit: cover crop it",
   "image-fade": "end the picture on a hard edge, or put it on a solid band",
@@ -486,7 +491,7 @@ const lowerOfTwoLoads = (first: PageIssue, again: PageIssue | undefined): PageIs
   const best = Math.min(first.value!, again.value!);
   return { ...first, value: best, samples: [first.value!, again.value!], detail: `${best} ms to its largest content at best of two loads (${first.value} ms, then ${again.value} ms), over the budget of ${first.budget} ms` };
 };
-const keyOf = (f: Finding) => `${f.site}\u0000${f.page}\u0000${f.rule}\u0000${f.element}`;
+const keyOf = (f: Finding) => `${f.site}\u0000${f.page}\u0000${f.rule}\u0000${f.element}\u0000${f.state ?? ""}`;
 const spotOf = (f: Finding) => `${keyOf(f)}\u0000${f.width}x${f.height}\u0000${f.theme}`;
 const pageOf = (f: { site: string; page: string }) => `${f.site} ${f.page}`;
 // The sweep's order (size, then theme, then page), which a report keeps whichever page of the few checked at once
@@ -513,11 +518,11 @@ const raw = (file: string) => file.replace(/\.png$/, "-raw.png");
 // the box it took. Never a full-page shot: its size is the root scroller's, which a clipped overflow, a scroll lock or
 // an app shell's own scroller makes smaller than the page, and a box outside it fails. An element above or left of the
 // page, or a fix that made the page smaller, gives the nearest part of the screen instead.
-async function shoot(page: Page, path: string, box: Box): Promise<Box> {
+async function shoot(page: Page, path: string, box: Box, current = false): Promise<Box> {
   // The element in the middle of the screen, clear of a bar fixed to its top or side, and at once: a page that scrolls
   // smoothly would still be on its way.
   const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  const at = (await page.evaluate(`scrollTo({ left: ${middle.x} - innerWidth / 2, top: ${middle.y} - innerHeight / 2, behavior: "instant" }), { sx: scrollX, sy: scrollY, vw: innerWidth, vh: innerHeight }`)) as { sx: number; sy: number; vw: number; vh: number };
+  const at = (await page.evaluate(`(${current ? "" : `scrollTo({ left: ${middle.x} - innerWidth / 2, top: ${middle.y} - innerHeight / 2, behavior: "instant" }), `}{ sx: scrollX, sy: scrollY, vw: innerWidth, vh: innerHeight })`)) as { sx: number; sy: number; vw: number; vh: number };
   const x = Math.max(0, Math.min(box.x - at.sx, at.vw - 1));
   const y = Math.max(0, Math.min(box.y - at.sy, at.vh - 1));
   const clip = { x, y, width: Math.max(1, Math.min(box.x + box.width - at.sx, at.vw) - x), height: Math.max(1, Math.min(box.y + box.height - at.sy, at.vh) - y) };
@@ -718,7 +723,7 @@ function listenForRuntime(page: Page, url: string): () => PageIssue[] {
 // fading in would read as low contrast, and a panel sliding in as out of place.
 async function settle(page: Page): Promise<void> {
   await page.evaluate(
-    `Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))), new Promise((done) => setTimeout(done, ${SETTLE_MS}))]).then(() => undefined)`,
+    `Promise.race([Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity && !(typeof ScrollTimeline !== "undefined" && a.timeline instanceof ScrollTimeline)).map((a) => a.finished.catch(() => undefined))), new Promise((done) => setTimeout(done, ${SETTLE_MS}))]).then(() => undefined)`,
   );
 }
 
@@ -783,9 +788,6 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const sizeKeys = sizes.map(([w, h]) => `${w}x${h}`);
   const axeAt = new Set(sizeKeys.some((key) => AXE_SIZES.includes(key)) ? AXE_SIZES : [sizeKeys[0], sizeKeys.at(-1)]);
   const inpAt = `${sizeKeys.includes(INP_SIZE) ? INP_SIZE : sizeKeys.at(-1)} ${themes[0]}`;
-  // The panel rules open the page's popups at the narrowest size too, in the first theme; the walk opens them at inp's.
-  const [narrowest] = [...sizes].sort((a, b) => a[0] - b[0]);
-  const panelsAt = `${narrowest![0]}x${narrowest![1]} ${themes[0]}`;
   for (const dir of ["sheets/shots", "findings", "pairs/raw"]) await mkdir(join(out, dir), { recursive: true });
   // The earlier close-ups, read before this run writes its own, which take the same names when --out is the earlier
   // report's folder.
@@ -826,19 +828,23 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   // A finding, recorded, and photographed with its element outlined unless the page already has one of it or 40.
   const record = async (page: Page, target: Target, issue: PageIssue, width: number, height: number, theme: string) => {
-    const { ref, rule, element, detail, value, budget, unit, samples, image, swap } = issue;
+    const { ref, rule, element, detail, state, value, budget, unit, samples, image, swap } = issue;
     const measured = value === undefined ? {} : { value, budget: budget!, unit: unit!, ...(samples ? { samples } : {}) };
-    const f: Finding = { site: target.site, page: target.page, width, height, theme, rule, element, detail, ...measured, gated: isGated(config, target.page, rule, detail), dpr: dprAt(width), ...(image ? { image: { ...image, ...placeOf(target, image.src) } } : {}), ...(swap ? { swap } : {}) };
+    const f: Finding = { site: target.site, page: target.page, width, height, theme, rule, element, detail, ...(state ? { state } : {}), ...measured, gated: isGated(config, target.page, rule, detail), dpr: dprAt(width), ...(image ? { image: { ...image, ...placeOf(target, image.src) } } : {}), ...(swap ? { swap } : {}) };
     findings.push(f);
     const key = keyOf(f);
     if (pictured.has(key) || closeUps.get(target)! >= MAX_CLOSE_UPS) return;
+    const box = await page.evaluate(boxOf, { ref, width, height, current: Boolean(state) });
+    if (state) {
+      const viewport = await page.evaluate(() => ({ x: scrollX, y: scrollY, width: innerWidth, height: innerHeight }));
+      if (box.x >= viewport.x + viewport.width || box.y >= viewport.y + viewport.height || box.x + box.width <= viewport.x || box.y + box.height <= viewport.y) return;
+    }
     pictured.add(key);
     closeUps.set(target, closeUps.get(target)! + 1);
-    const box = await page.evaluate(boxOf, { ref, width, height });
-    await page.evaluate(outline, { ref, on: true });
+    if (!state) await page.evaluate(outline, { ref, on: true });
     f.closeUp = `findings/${target.name}-${closeUps.get(target)}.png`;
-    f.box = await shoot(page, join(out, raw(f.closeUp)), box);
-    await page.evaluate(outline, { ref, on: false });
+    f.box = await shoot(page, join(out, raw(f.closeUp)), box, Boolean(state));
+    if (!state) await page.evaluate(outline, { ref, on: false });
   };
   // inp: presses each listed control in turn, a few times, and Escape after each press, to close what it opened. A
   // press that starts a navigation counts as leaving the page, even before the address changes: the page opens again
@@ -987,6 +993,165 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   // The panel rules on the panels open now, each finding once a page, size and theme: a panel open at rest is judged as
   // the page loads, not again under each popup the runner opens.
   const panelsSeen = new Set<string>();
+  const signature = (issue: PageIssue) => JSON.stringify([issue.rule, issue.element, issue.detail]);
+  const cornerOptions: CornerOptions = {
+    ...(config.windowRadius === undefined ? {} : { windowRadius: config.windowRadius }),
+    ...(config.windowBounds === undefined ? {} : { windowBounds: config.windowBounds }),
+    ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
+  };
+  const cornerFindings = async (page: Page) => [
+    ...await page.evaluate(findCornerIssues, cornerOptions),
+    ...await page.evaluate(findSquirclePaint),
+  ];
+  const shownRules = async (page: Page, target: Target, width: number) => {
+    const shown: PageIssue[] = [];
+    shown.push(...await page.evaluate(findOverlaps, {}));
+    shown.push(...await page.evaluate(findOverlaps, { clearance: true }));
+    await page.evaluate(decodeImages);
+    shown.push(...await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) }));
+    shown.push(...await page.evaluate(findImageFades));
+    shown.push(...await page.evaluate(findDesignIssues, { legacyCorners: !cornerChecks }));
+    if (cornerChecks) shown.push(...await cornerFindings(page));
+    shown.push(...await page.evaluate(findTextIssues));
+    shown.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
+    // Focus is judged by the state walk; focusing controls here can dismiss a panel before that walk sees it.
+    shown.push(...await page.evaluate(findThemeIssues, { maxControls: 0 }));
+    const tokens = await page.evaluate(findOffThemeIssues, { maxIssues: 100000 });
+    shown.push(...tokens);
+    shown.push(...await page.evaluate(findInteractionIssues));
+    shown.push(...await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width)));
+    shown.push(...await page.evaluate(findWrapIssues, {}));
+    const panels = await page.evaluate(findPanelIssues, { clip: false });
+    shown.push(...panels);
+    shown.push(...await page.evaluate(findFirstRunIssues, config.firstRun ?? {}));
+    shown.push(...await page.evaluate(findDeadZones, {}));
+    return { shown, tokens, panels };
+  };
+  const judgeStates = async (page: Page, target: Target, width: number, height: number, theme: string, atRest: ReadonlySet<string>, opening?: string) => {
+    let found = 0;
+    const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    const restore = async (keepScroll = false) => {
+      if (await page.evaluate(restoreState, keepScroll)) await frame();
+    };
+    const shadow = await watchShadowRoots(page);
+    try {
+      await walkStates({
+      targets: () => page.evaluate(markStateTargets),
+      available: (ref) => page.evaluate(stateTargetAvailable, ref),
+      prepare: async (control, state, visibleOnly) => {
+        await page.evaluate(rememberState);
+        const request = visibleOnly ? { ref: control.ref, visibleOnly: true as const } : control.ref;
+        if (state !== "focus") {
+          let point = await page.evaluate(statePoint, request);
+          const relative = await page.evaluate(stateScrolled, { includeBaseline: true });
+          const scrolled = relative && await page.evaluate(stateScrolled, false);
+          if (scrolled) {
+            await frame();
+            point = await page.evaluate(statePoint, { ref: control.ref, visibleOnly: true as const });
+          }
+          const changes = scrolled || (relative && !point) ? await page.evaluate(stateChanges, { relative: true, fast: await shadow.safe(), captureAfter: Boolean(scrolled && point) }) : undefined;
+          if (changes?.revealed && !changes.targetsUnchanged) changes.targets = await page.evaluate(markStateTargets);
+          return { point, focused: false, relative, scrolled, changes };
+        }
+        await page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true });
+        const focused = await page.evaluate(focusState, request);
+        const relative = await page.evaluate(stateScrolled, { includeBaseline: true });
+        const scrolled = relative && await page.evaluate(stateScrolled, false);
+        return { point: null, focused, relative, scrolled, changes: scrolled && !focused ? await page.evaluate(stateChanges, { relative: true }) : undefined };
+      },
+      beginFocus: async () => {
+        await page.evaluate(rememberState);
+        await page.evaluate(stateChanges, { capture: true, fast: true });
+      },
+      endFocus: restore,
+      beginHover: async () => {
+        await page.evaluate(rememberState);
+        await page.evaluate(stateChanges, { capture: true, fast: true });
+      },
+      endHover: restore,
+      rebase: async () => { await page.evaluate(stateChanges, { capture: true, fast: true }); },
+      point: (ref, visibleOnly) => visibleOnly ? page.evaluate(statePoint, { ref, visibleOnly: true as const }) : page.evaluate(statePoint, ref),
+      hover: ({ x, y }) => movePointer(page, x, y),
+      settle: frame,
+      park: () => page.mouse.move(-1, -1),
+      restore,
+      inspect: async (control, state, context, relative, _fast, judge, _discoverBefore, observePaint, scrolled) => {
+        await frame();
+        const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
+        const request = { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover", discoverOnly };
+        let changes = await page.evaluate(stateChanges, request);
+        for (let frames = 0; changes.awaitingExit; frames++) {
+          if (frames === 20) throw new Error("Ouro check: an ending overlay did not settle");
+          await frame();
+          changes = await page.evaluate(stateChanges, request);
+        }
+        if (scrolled) {
+          if (state === "hover") changes.hoverChanged = changes.layout || changes.paint || changes.ring || changes.stylesheets;
+          changes.layout = true;
+        }
+        if (judge === false) return changes;
+        const current: PageIssue[] = await page.evaluate(findHiddenAnimations);
+        if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
+        if (changes.layout || (changes.paint && !changes.focusStackOnly)) {
+          const stackingOnly = Boolean(changes.focusStackChangeOnly && !changes.layout);
+          current.push(...await page.evaluate(findOverlaps, { currentOnly: true }));
+          current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true }));
+          if (!stackingOnly) current.push(...await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) }));
+          current.push(...await page.evaluate(findImageFades));
+          current.push(...await page.evaluate(findDesignIssues, { legacyCorners: !cornerChecks, stackingOnly }));
+          if (!stackingOnly) {
+            current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
+            current.push(...await page.evaluate(findThemeIssues, { maxControls: 0 }));
+            current.push(...await page.evaluate(findPanelIssues, { clip: false }));
+          }
+          current.push(...await page.evaluate(findDeadZones, { currentOnly: true }));
+          if (changes.layout) {
+            current.push(...await page.evaluate(findTextIssues));
+            current.push(...await page.evaluate(findWrapIssues, {}));
+            current.push(...await page.evaluate(findFirstRunIssues, config.firstRun ?? {}));
+          }
+          if (changes.layout || changes.reach) current.push(...await page.evaluate(findInteractionIssues));
+          if (stackingOnly && changes.reach) current.push(...await page.evaluate(findPanelIssues, { clip: false }));
+        } else if (changes.ring) {
+          current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true, focusOnly: true }));
+          // Both surface finders already exclude a newly drawn focus-only outline.
+          if (!changes.focusOutlineOnly) {
+            current.push(...await page.evaluate(findDesignIssues, { legacyCorners: !cornerChecks }));
+            current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
+          }
+        }
+        if (!changes.layout && !changes.paint && changes.reach) {
+          current.push(...await page.evaluate(findInteractionIssues));
+          current.push(...await page.evaluate(findPanelIssues, { clip: false }));
+          current.push(...await page.evaluate(findDeadZones, { currentOnly: true }));
+        }
+        if (cornerChecks && (changes.layout || changes.paint || changes.ring)) current.push(...await cornerFindings(page));
+        const decisions = decisionsFor(config, target.page, width);
+        if (decisions.length) current.push(...await page.evaluate(findDecisionIssues, decisions));
+        if (changes.added || changes.attributes || changes.stylesheets) current.push(...await page.evaluate(findOffThemeIssues, { maxIssues: 100000 }));
+        if (!current.length) return changes;
+        try {
+          const candidates = current.filter((issue) => !atRest.has(signature(issue)));
+          const refs = [...new Set(candidates.map((issue) => issue.ref))];
+          const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
+          for (const issue of candidates) {
+            if (issue.rule !== "hidden-animation" && hidden.has(issue.ref)) continue;
+            const within = [...(opening ? [`opening ${opening}`] : []), ...context];
+            const label = `${state} of ${control.element}${within.length ? ` (while ${within.join(" and ")})` : ""}`;
+            await record(page, target, { ...issue, state: label, detail: `on ${label}: ${issue.detail}` }, width, height, theme);
+            found++;
+          }
+          return changes;
+        } finally {
+          await page.evaluate(releaseStateFindings, current.map((issue) => issue.ref));
+        }
+      },
+      });
+    } finally {
+      await shadow.close();
+    }
+    return found;
+  };
   const judgePanels = async (page: Page, target: Target, opener: string | null, width: number, height: number, theme: string) => {
     let found = 0;
     for (const issue of await page.evaluate(findPanelIssues, {})) {
@@ -998,18 +1163,34 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     }
     return found;
   };
-  // Opens each popup the walk would, at most WALK_EACH, and judges the panels it opens.
-  const openPanels = async (page: Page, target: Target, width: number, height: number, theme: string) => {
+  // Opens each popup the walk would, at most WALK_EACH, and judges its contents and their states.
+  const openPanels = async (page: Page, target: Target, width: number, height: number, theme: string, pageRest: ReadonlySet<string>) => {
     let found = 0;
     for (const step of (await page.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })).filter((w) => w.kind === "open")) {
       await page.mouse.move(0, 0);
       const point = await aim(page, step.ref);
       if (!point) continue;
       await page.mouse.click(point.x, point.y);
-      await page.waitForTimeout(400);
+      await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
+      await settle(page);
+      await page.mouse.move(-1, -1);
       found += await judgePanels(page, target, step.element, width, height, theme);
+      const { shown, panels } = await shownRules(page, target, width);
+      const allShown = [...shown, ...await page.evaluate(findHiddenAnimations)];
+      const panelFindings = new Set(panels.map(signature));
+      const opened = allShown.filter((issue) => !pageRest.has(signature(issue)) && !panelFindings.has(signature(issue)));
+      const refs = [...new Set(opened.map((issue) => issue.ref))];
+      const hidden = new Set([...(await page.evaluate(behindModal, refs)), ...(await page.evaluate(veiled, refs))]);
+      for (const issue of opened) {
+        if (issue.rule !== "hidden-animation" && hidden.has(issue.ref)) continue;
+        const state = `opening ${step.element}`;
+        await record(page, target, { ...issue, state, detail: `on ${state}: ${issue.detail}` }, width, height, theme);
+        found++;
+      }
+      found += await judgeStates(page, target, width, height, theme, new Set([...pageRest, ...allShown.map(signature)]), step.element);
       await page.keyboard.press("Escape");
-      await page.waitForTimeout(400);
+      await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
+      await settle(page);
     }
     return found;
   };
@@ -1066,7 +1247,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         }));
       }
       if (runs.length < WALK_RUNS) continue;
-      const frame = [...runs.map((r) => r.longestFrameMs)].sort((a, b) => a - b)[Math.floor(runs.length / 2)]!;
+      const frame = runs.map((r) => r.longestFrameMs).sort((a, b) => a - b)[Math.floor(runs.length / 2)]!;
       const forced = Math.min(...runs.map((r) => r.forcedLayouts));
       const shift = Math.min(...runs.map((r) => r.shift));
       const over = [
@@ -1129,21 +1310,24 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     const runtime = listenForRuntime(page, target.url);
     const { failed, ready } = await reach(page, target);
     const issues: PageIssue[] = [];
+    let statesFound = 0;
     // Counted once a rule here, whether or not it finds anything, so scanned.rules says what ran even when
     // scanned.rules * 0 findings looks like an empty report: the always-run rules below, plus the loading budgets
-    // (when measured), axe (at its sizes) and off-theme/fragment-focus (at inp's size and theme).
+    // (when measured), axe (at its sizes) and fragment-focus (at inp's size and theme).
     let rulesRun = 0;
     let elements = 0;
+    let pageRest = new Set<string>();
     if (failed) issues.push({ ref: "", rule: "http-error", element: "the page", detail: failed });
     else {
       // Checked as it is, but never a pass: on a slower machine the same page could draw something else in time.
       if (!ready) issues.push({ ref: "", rule: "not-ready", element: "the page", detail: `no ready signal in ${readyTimeout / 1000} s (ouro:ready, data-app-ready or a drawn h1)` });
       elements = await page.evaluate(`document.querySelectorAll("*").length`);
       // The rules that run at every page, size and theme below: overlap, size, image-fades, design, text, layout,
-      // theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners and hidden-animation (16), plus the
-      // corner checks when enabled and the ones that run only sometimes.
-      rulesRun = 16 + (cornerChecks ? 2 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 2 : 0);
-      issues.push(...await page.evaluate(findHiddenAnimations));
+      // theme, off-theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners,
+      // hidden-animation and clearance (18), plus the corner checks and the ones that run only sometimes.
+      rulesRun = 18 + (cornerChecks ? 2 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 2 : 0);
+      const hiddenAnimations = await page.evaluate(findHiddenAnimations);
+      issues.push(...hiddenAnimations);
       // The loading measures first, before any rule scrolls: a script's scroll doesn't end largest-contentful-paint as a
       // person's does, so a picture far down that a later rule scrolls to would otherwise read as the first content.
       if (measured) {
@@ -1163,45 +1347,25 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       }
       // The layout, text and design rules read what a person sees. While a modal is open, the page behind it is out of
       // reach and laid out for the modal (its scroll locked), so its findings are left to the page's own run.
-      const shown: typeof issues = [];
-      shown.push(...(await page.evaluate(findOverlaps, {})));
-      await page.evaluate(decodeImages);
-      shown.push(...(await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) })));
-      shown.push(...(await page.evaluate(findImageFades)));
-      shown.push(...(await page.evaluate(findDesignIssues, { legacyCorners: !cornerChecks })));
       if (cornerChecks) {
-        shown.push(...(await page.evaluate(findCornerIssues, {
-          ...(config.windowRadius === undefined ? {} : { windowRadius: config.windowRadius }),
-          ...(config.windowBounds === undefined ? {} : { windowBounds: config.windowBounds }),
-          ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
-        })));
         await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
           (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial" })).toString("base64"),
         );
-        shown.push(...(await page.evaluate(findSquirclePaint)));
       }
-      shown.push(...(await page.evaluate(findTextIssues)));
-      shown.push(...(await page.evaluate(findLayoutIssues, {})));
-      shown.push(...(await page.evaluate(findThemeIssues, {})));
-      // off-theme and off-scale read the page's style rules, the same at every size and theme: at one, inp's. Every one
-      // is reported, not the first 40 (close-ups have their own limit), so the findings an update records as known are
-      // all of them, and fixing one never brings an unrecorded one into view.
-      if (inpAt === `${width}x${height} ${theme}`) shown.push(...(await page.evaluate(findOffThemeIssues, { maxIssues: 100000 })));
+      const { shown: allShown, tokens, panels } = await shownRules(page, target, width);
+      // Rest theme findings are reported once, but form a baseline at every size and theme.
+      const tokenFindings = new Set(tokens.map(signature));
+      const shown = inpAt === `${width}x${height} ${theme}` ? allShown : allShown.filter((issue) => !tokenFindings.has(signature(issue)));
       // fragment-focus reads the page's stylesheets and scripts, the same at every size and theme: at one, inp's.
       if (inpAt === `${width}x${height} ${theme}`) issues.push(...(await page.evaluate(findFragmentFocusIssues)));
-      shown.push(...(await page.evaluate(findInteractionIssues)));
-      shown.push(...(await page.evaluate(findDecisionIssues, decisionsFor(config, target.page, width))));
-      shown.push(...(await page.evaluate(findWrapIssues, {})));
-      for (const issue of await page.evaluate(findPanelIssues, { clip: false })) {
+      for (const issue of panels) {
         panelsSeen.add(JSON.stringify([target.site, target.page, width, height, theme, issue.rule, issue.element]));
-        shown.push(issue);
       }
-      shown.push(...(await page.evaluate(findFirstRunIssues, config.firstRun ?? {})));
-      // Last, as it scrolls the window to each linked card to hit-test it, and puts the scroll back.
-      shown.push(...(await page.evaluate(findDeadZones)));
       const shownRefs = [...new Set(shown.map((issue) => issue.ref))];
       const behind = new Set([...(await page.evaluate(behindModal, shownRefs)), ...(await page.evaluate(veiled, shownRefs))]);
       issues.push(...shown.filter((issue) => !behind.has(issue.ref)));
+      pageRest = new Set([...allShown, ...hiddenAnimations].map(signature));
+      statesFound += await judgeStates(page, target, width, height, theme, pageRest);
       // dark-art: light runs before dark at each size, so the dark run compares with the light run's hero art.
       const art = await page.evaluate(readHeroArt, {});
       const artKey = `${target.site}\u0000${target.page}\u0000${width}x${height}`;
@@ -1246,7 +1410,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     }
     let walked = 0;
     // On the page as checked, after its picture: what a press opens there is judged, then put away.
-    if (measured && !failed && config.walk !== false && panelsAt === `${width}x${height} ${theme}` && panelsAt !== inpAt) walked += await openPanels(page, target, width, height, theme);
+    if (measured && !failed && config.walk !== false) walked += await openPanels(page, target, width, height, theme, pageRest);
     if (measured && !failed && config.walk !== false && inpAt === `${width}x${height} ${theme}`) {
       const own = await contextFor(width, height, theme, "no-preference");
       const tab = await own.newPage();
@@ -1254,7 +1418,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       walked += await walk(tab, target, width, height, theme, new Set(issues.filter(({ rule }) => rule === "hidden-animation").map(({ element }) => element)));
       await own.close();
     }
-    const count = issues.length + pressed + walked;
+    const count = issues.length + statesFound + pressed + walked;
     log(`${count ? "✗" : "✓"} ${`${width}×${height}`.padEnd(9)} ${theme.padEnd(5)} ${pageOf(target)}${count ? `: ${count}` : ""}`);
     shots.push({ site: target.site, page: target.page, file, width, height, theme, count, ready, elements, rules: rulesRun });
   };
@@ -1599,7 +1763,7 @@ interface Args {
 
 const ABOUT = [
   "ouro-check: checks every page at every screen size, light and dark, for overlap, sideways scroll, clipped text, broken, blurry and stretched pictures and videos, pictures that fade into the page, pages that fail to load or draw, serious accessibility problems, and design problems: a banner where content belongs, a cramped heading, a frame inside a frame, mismatched nested corners and paint beyond squircle curves, a recording's own corner inside its frame, too many text sizes, weights or shadows, running text drawn too large to read, grey text on colour and a heading larger than the one above it; text that leaks a value (undefined, NaN, [object Object], an id, a translation key, TODO) or shows a time no one should read (Invalid Date, 1 January 1970, a raw timestamp); errors and warnings in the console and requests to the page's own server that fail; content the screen cuts off, the same control twice in view and a region that scrolls by a few pixels; a control that shows no keyboard focus and a light surface left on a dark page; a disabled control with no reason given; a linked card that a click on some spot of opens nothing, and a card whose revealed part moves the page; a first run's dead ends: a blank screen with no progress, a dialog that can be put away onto a blank or signed-out page, and an empty state shown while signed out; text that wraps by accident (a lone last word, a tall h1, a one-word line in big text, a heading broken by hand or held narrow) and hero art with no night twin; long lines only where ouro-check.json declares a measure; and narrow text, prose held by a max-width to under three quarters of a column at least 900px wide.",
-  "It also finds content cut off mid-surface, panes without a surface step, and endless animations running on invisible elements.",
+  "It also finds content cut off mid-surface, panes without a surface step, endless animations running on invisible elements, and insufficient clearance between painted elements or across focus rings. It judges hover and keyboard-focus states as well as rest, naming the state in each finding.",
   "A site on the web must move http:// to https:// and ask for HSTS. It measures layout shift, first content, the presses the app lists and jank as it walks each page (hovering cards, opening popups, scrolling and panning) against their budgets, and finds a control the first frames draw that a later frame swaps for another, with no input. It writes report.json, summary.md (with --handoff, handoff.md too), a contact sheet per page and a captioned close-up per finding. merge joins the out folders of a sharded run into one.",
 ];
 

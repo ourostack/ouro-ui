@@ -18,7 +18,7 @@ import type { PageIssue } from "./size-check.ts";
 // An element opts out with data-ouro-allow="<rule id>" and a reason in data-ouro-allow-why, as the other rules do.
 
 /** A linked card's dead spots, as a grid of points over it: those a click there opens nothing from. */
-function findDeadZones(): PageIssue[] {
+function findDeadZones({ currentOnly = false }: { currentOnly?: boolean } = {}): PageIssue[] {
   const issues: PageIssue[] = [];
   const counter = window as unknown as { __ouroCheckRef?: number };
   const ref = (el: Element) => {
@@ -69,7 +69,8 @@ function findDeadZones(): PageIssue[] {
       if (card.closest("[data-follows-link]") === card) continue;
       // The window alone scrolls, so a carousel or other box the card is in keeps its place.
       // At once, whatever the page's scroll-behavior: a smooth scroll would leave the card off the screen to hit-test.
-      if (box.top < 0 || box.bottom > innerHeight) scrollTo({ left: scrollX, top: scrollY + box.top - Math.max(0, (innerHeight - box.height) / 2), behavior: "instant" });
+      if (currentOnly && (box.bottom <= 0 || box.top >= innerHeight)) continue;
+      if (!currentOnly && (box.top < 0 || box.bottom > innerHeight)) scrollTo({ left: scrollX, top: scrollY + box.top - Math.max(0, (innerHeight - box.height) / 2), behavior: "instant" });
       const r = card.getBoundingClientRect();
       let points = 0;
       let dead = 0;

@@ -1,4 +1,5 @@
 export { findThemeIssues };
+export type { FocusRingBaseline };
 
 import type { PageIssue } from "./size-check.ts";
 
@@ -39,9 +40,16 @@ interface ThemeOptions {
   minHeight?: number;
   light?: number;
   chroma?: number;
+  focusRef?: string;
+  captureFocus?: boolean;
 }
 
-function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, light = 0.6, chroma = 0.15 }: ThemeOptions = {}): PageIssue[] {
+interface FocusRingBaseline {
+  control: Element;
+  looks: Map<Element, [string, string, string]>;
+}
+
+function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, light = 0.6, chroma = 0.15, focusRef, captureFocus = false }: ThemeOptions = {}): PageIssue[] {
   const issues: PageIssue[] = [];
   const counter = window as unknown as { __ouroCheckRef?: number };
   const ref = (el: Element) => {
@@ -75,13 +83,18 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1;
   const paint = canvas.getContext("2d", { willReadFrequently: true })!;
+  const colors = new Map<string, { r: number; g: number; b: number; a: number }>();
   const rgba = (color: string) => {
+    const cached = colors.get(color);
+    if (cached) return cached;
     paint.clearRect(0, 0, 1, 1);
     paint.fillStyle = "#000";
     paint.fillStyle = color;
     paint.fillRect(0, 0, 1, 1);
     const [r, g, b, a] = paint.getImageData(0, 0, 1, 1).data;
-    return { r: r!, g: g!, b: b!, a: a! / 255 };
+    const result = { r: r!, g: g!, b: b!, a: a! / 255 };
+    colors.set(color, result);
+    return result;
   };
   const luminance = ({ r, g, b }: { r: number; g: number; b: number }) => {
     const lin = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
@@ -107,6 +120,14 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
     const fill = visible(s.backgroundColor) ? s.backgroundColor : "none";
     return [outline, shadow, ...borders, fill, s.color, s.textDecorationLine === "none" ? "none" : `${s.textDecorationLine} ${s.textDecorationColor} ${s.textDecorationThickness}`, s.backgroundImage, s.opacity, pseudo ? s.content : ""].join("|");
   };
+  const cache = captureFocus ? new Map<Element, [string, string, string]>() : undefined;
+  const lookAll = (el: Element): [string, string, string] => {
+    const previous = cache?.get(el);
+    if (previous) return previous;
+    const result: [string, string, string] = [look(el), look(el, "::before"), look(el, "::after")];
+    cache?.set(el, result);
+    return result;
+  };
   // Every box around a control: a field's frame, or a card or row that holds a stretched link, often shows its focus
   // (:focus-within, :has(:focus-visible)), however far out it is.
   const around = (el: Element) => {
@@ -114,11 +135,21 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
     for (let n = el.parentElement; n; n = n.parentElement) out.push(n);
     return out;
   };
-  const looks = (el: Element) => {
-    const inside = [...el.querySelectorAll("*")].slice(0, 12);
+  function* lookElements(el: Element) {
+    yield el;
+    yield* around(el);
     // A ring drawn on an overlay beside the control, which paints over it.
     const beside = [...el.parentElement!.children].filter((n) => n !== el).slice(0, 12);
-    return [el, ...around(el), ...beside, ...inside].flatMap((n) => [look(n), look(n, "::before"), look(n, "::after")]).join("\n");
+    yield* beside;
+    yield* [...el.querySelectorAll("*")].slice(0, 12);
+  }
+  const looks = (el: Element) => [...lookElements(el)].flatMap(lookAll).join("\n");
+  const sameLooks = (el: Element, before: string[]) => {
+    let index = 0;
+    for (const element of lookElements(el)) {
+      for (const value of lookAll(element)) if (value !== before[index++]) return false;
+    }
+    return index === before.length;
   };
   const settle = (el: Element) => {
     for (const n of [el, ...around(el)]) {
@@ -132,6 +163,56 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
     }
   };
   const focusable = "button, a[href], input:not([type=hidden]), select, textarea, summary, [tabindex]:not([tabindex='-1']), [contenteditable=''], [contenteditable=true]";
+  if (focusRef) {
+    const el = document.querySelector<HTMLElement | SVGElement>(`[data-ouro-check-ref~="${focusRef}"]`);
+    if (!el) return issues;
+    const saved = window as unknown as { __ouroCheckFocusLooks?: WeakMap<Element, string[]>; __ouroCheckFocusRings?: FocusRingBaseline };
+    saved.__ouroCheckFocusLooks ??= new WeakMap();
+    if (captureFocus) {
+      const active = document.activeElement;
+      const focused = active instanceof HTMLElement || active instanceof SVGElement ? active : null;
+      const wasFocused = focused && el.contains(focused);
+      if (wasFocused) {
+        const ids = `${el.getAttribute("aria-controls") ?? ""} ${el.getAttribute("aria-owns") ?? ""}`.trim().split(/\s+/);
+        const controlled = ids.map((id) => document.getElementById(id)).filter((popup): popup is HTMLElement => popup !== null && drawn(popup));
+        const role = el.getAttribute("aria-haspopup");
+        const selector = role === "true" ? '[role="menu"]'
+          : role === "dialog" ? '[role="dialog"], dialog'
+            : role && ["menu", "listbox", "tree", "grid"].includes(role) ? `[role="${role}"]` : "";
+        const visiblePopups = selector ? [...document.querySelectorAll<HTMLElement>(selector)].filter(drawn) : [];
+        const popups = controlled.length ? controlled : visiblePopups.length === 1 ? visiblePopups : [];
+        const alternate = popups.flatMap((popup) => [popup, ...popup.querySelectorAll<HTMLElement>(focusable)])
+          .find((candidate) => candidate !== focused && candidate.matches(focusable) && !candidate.matches(":disabled") && drawn(candidate));
+        if (alternate) alternate.focus({ preventScroll: true });
+        if (document.activeElement === focused) focused.blur();
+      }
+      settle(el);
+      saved.__ouroCheckFocusLooks.set(el, [...lookElements(el)].flatMap(lookAll));
+      const box = el.getBoundingClientRect();
+      const beside = [...el.parentElement!.children].filter((sibling) => {
+        if (sibling === el) return false;
+        if (getComputedStyle(sibling).display === "none") return true;
+        const r = sibling.getBoundingClientRect();
+        return r.left <= box.left + 1 && r.right >= box.right - 1 && r.top <= box.top + 1 && r.bottom >= box.bottom - 1;
+      });
+      const owners = new Set([el, ...around(el), ...beside, ...el.querySelectorAll("*")]);
+      saved.__ouroCheckFocusRings = {
+        control: el,
+        looks: new Map<Element, [string, string, string]>([...owners].map((owner) => [owner, lookAll(owner)])),
+      };
+      if (wasFocused) focused.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    } else {
+      const before = saved.__ouroCheckFocusLooks.get(el);
+      saved.__ouroCheckFocusLooks.delete(el);
+      if (!el.matches(focusable) || optedOut(el, "focus-ring")) return issues;
+      if (before === undefined) throw new Error("Ouro check: capture the control's unfocused appearance before judging its focus");
+      const active = document.activeElement;
+      if (active && el.contains(active) && active.matches(":focus-visible") && drawn(el) && sameLooks(el, before)) {
+        issues.push({ ref: ref(el), rule: "focus-ring", element: describe(el), detail: "nothing a person can see changes when it gets keyboard focus" });
+      }
+    }
+    return issues;
+  }
   const was = document.activeElement as HTMLElement | null;
   // A screen reached by clicks leaves the page in pointer modality, where Ouro draws no ring; this judges keyboard focus, so it sets keyboard modality and puts it back.
   const modality = document.documentElement.getAttribute("data-ouro-modality");
@@ -230,13 +311,6 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
       else if ("style" in rule) declare((rule as CSSStyleRule).style, dark);
     }
   };
-  for (const sheet of document.styleSheets) {
-    try {
-      walk(sheet.cssRules, false);
-    } catch {
-      // Another origin's stylesheet.
-    }
-  }
   const matching = (el: Element, selector: string) => {
     try {
       return el.matches(selector);
@@ -258,7 +332,18 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
       }
       return darkTokens.has(name) || scopedDark(from, [...(refsOf.get(name) ?? [])], seen);
     });
+  let stylesRead = false;
   const themedFill = (el: Element) => {
+    if (!stylesRead) {
+      stylesRead = true;
+      for (const sheet of document.styleSheets) {
+        try {
+          walk(sheet.cssRules, false);
+        } catch {
+          // Another origin's stylesheet.
+        }
+      }
+    }
     const fills = (style: CSSStyleDeclaration) => varNames(`${style.getPropertyValue("background-color")} ${style.getPropertyValue("background")}`);
     if (scopedDark(el, fills((el as HTMLElement).style))) return true;
     for (const rule of styleRules) {
