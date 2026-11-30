@@ -17,5 +17,5 @@ export const composerOk04 = <Composer label="Reply" formatting editorRef={{ curr
 export const composerOk05 = <Composer label="Message" format="rich" onSend={(text) => void text} />;
 export const composerOk06 = <Composer label="Message" format="rich" offsets="markdown" onSend={(text) => void text} />;
 export const composerOk07 = <Composer label="Reply" resizable resizeLabel="Resize the reply box" defaultHeight={120} onHeightChange={(height) => void height} onSend={(text) => void text} />;
-export const composerOk09 = <Composer label="Reply" resizable tallest={(frame) => frame.getBoundingClientRect().height + 120} context="Out until Monday" onSend={(text) => void text} />;
 export const composerOk08 = <Composer label="Reply" resizable resizeLabel="Resize the reply box" height={null} onHeightChange={(height) => void height} onSend={(text) => void text} />;
+export const composerOk09 = <Composer label="Reply" resizable tallest={(frame) => frame.getBoundingClientRect().height + 120} context="Out until Monday" onSend={(text) => void text} />;
