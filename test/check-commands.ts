@@ -2,8 +2,9 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserCommand } from "vitest/node";
 import { movePointer, parkPointer, pointerSettlement, watchShadowRoots } from "../registry/ouro/check/pointer.ts";
-import { watchStateRequests } from "../registry/ouro/check/state-requests.ts";
+import { settleStateActivity, watchStateRequests } from "../registry/ouro/check/state-requests.ts";
 import { settleStatePaint, walkStates, type StateDriver, type StatePartition } from "../registry/ouro/check/state-check.ts";
+import { pauseStateTimers, startStateTimers, stopStateTimers } from "../registry/ouro/check/state-timers.ts";
 import type { StoryStateEvidence, StoryStatePlan, StoryStateRecord } from "./story-state-evidence.ts";
 
 export type StoryStateDriver = Omit<StateDriver, "hover" | "park" | "available"> & Required<Pick<StateDriver, "available" | "rebase">> & { settle: () => Promise<void>; cancelled: () => boolean };
@@ -110,11 +111,18 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
       controller.signal.throwIfAborted();
       const shadow = await watchShadowRoots(ctx.page);
       const pointer = pointerSettlement();
+      let timers = false;
       try {
+        await frame.evaluate(startStateTimers);
+        timers = true;
         const settle = async () => {
-          await pointer.settle();
-          await driver.evaluate((value) => value.settle());
-          await watcher.settle(() => driver.evaluate((value) => value.settle()), controller.signal);
+          await settleStateActivity(
+            () => driver.evaluate((value) => value.settle()),
+            watcher,
+            () => frame.evaluate(pauseStateTimers),
+            controller.signal,
+            pointer.settle(),
+          );
         };
         const proof = await walkStates({
           batchedTargets: true,
@@ -148,9 +156,13 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
         }
       } finally {
         try {
-          await parkPointer(ctx.page, true);
+          if (timers) await frame.evaluate(stopStateTimers);
         } finally {
-          await shadow.close();
+          try {
+            await parkPointer(ctx.page, true);
+          } finally {
+            await shadow.close();
+          }
         }
       }
     } finally {
@@ -167,6 +179,7 @@ const cancelStoryStates: BrowserCommand<[]> = async (ctx) => {
   storyRequests.get(frame)?.controller.abort();
   const walk = walks.get(frame);
   if (!walk) return;
+  await frame.evaluate(stopStateTimers);
   await walk.done;
 };
 

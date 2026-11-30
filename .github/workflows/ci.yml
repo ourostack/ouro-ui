@@ -45,7 +45,7 @@ env:
 # cache that missed cost 10 more to save.
 jobs:
   yield:
-    # Before the browser shards (14 runners) and the subsets (5) take runners, a pull request waits here, in one cheap
+    # Before the browser shards (16 runners) and the subsets (5) take runners, a pull request waits here, in one cheap
     # job beside the plan, while main's CI in the org's busy repositories has a job without a runner (the org shares
     # about 150 concurrent jobs). It never skips or fails: any API error proceeds at once, it stops waiting after 20
     # minutes, and it is fetched from ourostack/.github's main (tools/yield-to-default-branch). Pushes and merge
@@ -2763,7 +2763,7 @@ jobs:
       fail-fast: false
       matrix:
         # Half as many shards, twice as long each, for a run that is not a pull request's: main has no one waiting on it, and fewer jobs leave runners for the pull requests.
-        shard: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8]' || '[1,2,3]') }}
+        shard: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8,9,10]' || '[1,2,3]') }}
     name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     permissions:
       contents: read

@@ -1114,6 +1114,13 @@ test("Feel corners runs on main pushes too, report-only: a mismatch there leaves
   assert.match(compare, /\[ "\$\{\{ github\.event_name \}\}" = push \] \|\| exit 1\n.*touch \.tmp\/feel\/corners\/mismatch/);
 });
 
+test("the install test's parallel add parts always overwrite, so a part that finds a file another wrote still maps its tests' imports (#4762)", () => {
+  const script = readFileSync("scripts/install-test.sh", "utf8");
+  const add = script.split("\n").filter((line) => line.includes('"${part_items[@]}"'));
+  assert.equal(add.length, 1);
+  assert.match(add[0], /add --yes --overwrite "\$\{part_items\[@\]\}"/);
+});
+
 test("the route profile probe runs by hand only, in WebKit, and no CI shard runs it", () => {
   const profile = workflow("route-profile.yml");
   const on = profile.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
@@ -2292,7 +2299,7 @@ test("the e2e shards run every spec, or the selected components' and the site's,
   const block = jobs["e2e-shard"];
   const count = shardCount(block);
   assert.match(block, /^ {6}SHARD: \$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}$/m);
-  assert.match(block, /fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8\]' \|\| '\[1,2,3\]'\)/);
+  assert.match(block, /fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10\]' \|\| '\[1,2,3\]'\)/);
   const script = stepScript(block, "End-to-end specs");
   // A full run: the spec files the shard's measured share holds (the stand-in for node prints two).
   const full = runStep(script, { FULL: "true", SHARD: "1/3" });

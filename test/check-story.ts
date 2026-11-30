@@ -18,6 +18,7 @@ import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
 import { findWrapIssues } from "@/registry/ouro/check/wrap-check";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { settleStateTimers } from "@/registry/ouro/check/state-timers.ts";
 import { cleanupStories, renderStoryPage, setScheme, settle, type ComposedStory } from "./stories.tsx";
 import type { StoryStateDriver } from "./check-commands.ts";
 import type { StoryStateEvidence } from "./story-state-evidence.ts";
@@ -180,7 +181,12 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       rebase: async () => { stateChanges({ capture: true, fast: true }); },
       point: async (ref, visibleOnly) => statePoint(visibleOnly ? { ref, visibleOnly: true } : ref),
       restore,
-      settle: async () => { await act(settleStatePaint); },
+      settle: async () => {
+        await act(async () => {
+          await settleStateTimers();
+          await settleStatePaint();
+        });
+      },
       inspect: async (control, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled, after) => {
         const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
         const request = { finish: control.ref, relative, fast: Boolean(fast), hover: state === "hover" && !after, discoverOnly, captureAfter: Boolean(after) };

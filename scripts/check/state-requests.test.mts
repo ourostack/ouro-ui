@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium, type Page, type Request, type Response } from "playwright";
-import { watchStateRequests } from "../../registry/ouro/check/state-requests.ts";
+import { settleStateActivity, watchStateRequests } from "../../registry/ouro/check/state-requests.ts";
 
 async function withPage(run: (page: Page) => Promise<void>) {
   const browser = await chromium.launch();
@@ -20,6 +20,56 @@ function response(forRequest: Request, contentType?: string): Response {
   return { request: () => forRequest, headers: () => contentType ? { "content-type": contentType } : {} } as Response;
 }
 
+test("state settlement drains work appearing during paint and stops on cancellation or repeated work", async () => {
+  let frames = 0;
+  let pauses = 0;
+  const requests = { settle: async () => {} };
+  await settleStateActivity(async () => { frames++; }, requests, async () => ++pauses === 2);
+  assert.equal(frames, 2);
+  await assert.rejects(settleStateActivity(async () => {}, requests, async () => false), /state kept starting interaction timers/);
+
+  const controller = new AbortController();
+  await assert.rejects(settleStateActivity(async () => {}, {
+    settle: async () => { controller.abort(new Error("stop state walk")); },
+  }, async () => true, controller.signal), /stop state walk/);
+  await assert.rejects(settleStateActivity(async () => {}, requests, async () => true, controller.signal), /stop state walk/);
+});
+
+test("state settlement paints while the pointer settles and catches work started before it finishes", async () => {
+  let release!: () => void;
+  const pointer = new Promise<void>((resolve) => { release = resolve; });
+  let painted!: () => void;
+  const frameReached = new Promise<void>((resolve) => { painted = resolve; });
+  let firstRequestsSettled!: () => void;
+  const firstRequests = new Promise<void>((resolve) => { firstRequestsSettled = resolve; });
+  let frames = 0;
+  let requests = 0;
+  let pauses = 0;
+  let lateRequest = false;
+  const work = settleStateActivity(async () => {
+    frames++;
+    painted();
+  }, {
+    settle: async () => {
+      requests++;
+      if (lateRequest) lateRequest = false;
+      if (requests === 1) firstRequestsSettled();
+    },
+  }, async () => {
+    assert.equal(lateRequest, false);
+    return ++pauses === 2;
+  }, undefined, pointer);
+  await frameReached;
+  await firstRequests;
+  assert.equal(pauses, 0);
+  lateRequest = true;
+  release();
+  await work;
+  assert.equal(frames, 2);
+  assert.equal(requests, 3);
+  assert.equal(pauses, 2);
+});
+
 test("state requests wait for finite loads and loads started by their next frame", async () => {
   await withPage(async (page) => {
     const watcher = watchStateRequests(page);
@@ -33,7 +83,7 @@ test("state requests wait for finite loads and loads started by their next frame
       let frames = 0;
       const settled = watcher.settle(async () => {
         if (++frames === 1) page.emit("request", second);
-      });
+      }, new AbortController().signal);
       assert.equal(frames, 0);
       page.emit("requestfailed", first);
       assert.equal(frames, 0);

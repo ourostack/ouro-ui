@@ -77,6 +77,88 @@ it("checks story paint committed after hover opening and closing delays", async 
   ]));
 }, storyScanTimeout);
 
+it("checks story previews revealed after hover and focus delays", async () => {
+  let hoverTimer: number;
+  let focusTimer: number;
+  const reveal = (button: HTMLButtonElement, id: string) => {
+    if (!button.querySelector("span")) button.insertAdjacentHTML("beforeend", `<span id="${id}" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>`);
+  };
+  const found = await checkStory(() => (
+    <>
+      <button
+        id="story-preview-hover"
+        onMouseEnter={(event) => {
+          const button = event.currentTarget;
+          hoverTimer = window.setTimeout(() => reveal(button, "story-preview-hover-time"), 600);
+        }}
+        onMouseLeave={(event) => { clearTimeout(hoverTimer); event.currentTarget.querySelector("span")?.remove(); }}
+      >Hover preview</button>
+      <button
+        id="story-preview-focus"
+        onFocus={(event) => {
+          const button = event.currentTarget;
+          focusTimer = window.setTimeout(() => reveal(button, "story-preview-focus-time"), 600);
+        }}
+        onBlur={(event) => { clearTimeout(focusTimer); event.currentTarget.querySelector("span")?.remove(); }}
+      >Focus preview</button>
+    </>
+  ), "centered", undefined, "states", undefined, false);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of button#story-preview-hover/), element: expect.stringMatching(/story-preview-hover-time/) }),
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#story-preview-focus/), element: expect.stringMatching(/story-preview-focus-time/) }),
+  ]));
+}, storyScanTimeout);
+
+it("checks a preview whose interaction schedules its delay in a React effect", async () => {
+  function Story() {
+    const [active, setActive] = useState(false);
+    const [shown, setShown] = useState(false);
+    useEffect(() => {
+      if (!active) {
+        setShown(false);
+        return;
+      }
+      const timer = window.setTimeout(() => setShown(true), 600);
+      return () => window.clearTimeout(timer);
+    }, [active]);
+    return (
+      <>
+        <button id="effect-preview" onFocus={() => setActive(true)} onBlur={() => setActive(false)}>Preview</button>
+        {shown && <span id="effect-preview-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>}
+      </>
+    );
+  }
+  const found = await checkStory(Story, "centered", undefined, "states", undefined, false);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#effect-preview/), element: expect.stringMatching(/effect-preview-time/) }),
+  ]));
+}, storyScanTimeout);
+
+it("stops a story walk while an interaction timer is pending", async () => {
+  let timer: number | undefined;
+  let entered!: () => void;
+  const focused = new Promise<void>((resolve) => { entered = resolve; });
+  const Story = () => (
+    <button
+      id="pending-preview"
+      onFocus={() => {
+        timer = window.setTimeout(() => {}, 30_000);
+        entered();
+      }}
+      onBlur={() => window.clearTimeout(timer)}
+    >Preview</button>
+  );
+  const work = checkStory(Story, "centered", undefined, "states", undefined, false);
+  const result = work.then(() => null, (error: unknown) => error);
+  try {
+    await focused;
+    await stopStoryCheck();
+    expect(String(await result)).toMatch(/abort/i);
+  } finally {
+    window.clearTimeout(timer);
+  }
+}, storyScanTimeout);
+
 it("checks paint loaded by focusing a story control before leaving that state", async () => {
   await commands.delayStoryStateResponse();
   function Story() {
@@ -110,6 +192,43 @@ it("checks paint loaded by focusing a story control before leaving that state", 
   const found = await checkStory(Story, "centered", undefined, "states", undefined, false);
   expect(found).toEqual(expect.arrayContaining([
     expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#loaded-story-control/), element: expect.stringMatching(/loaded-story-time/) }),
+  ]));
+}, storyScanTimeout);
+
+it("checks a focus preview delayed after its request completes", async () => {
+  await commands.delayStoryStateResponse();
+  function Story() {
+    const [loaded, setLoaded] = useState(false);
+    const [focused, setFocused] = useState(false);
+    const started = useRef(false);
+    const timer = useRef<number | undefined>(undefined);
+    return (
+      <>
+        <button
+          id="request-preview-control"
+          onFocus={() => {
+            setFocused(true);
+            if (!started.current) {
+              started.current = true;
+              void fetch("/__ouro-check-story-state")
+                .then((response) => {
+                  if (!response.ok) throw new Error(`Story state request failed: ${response.status}`);
+                  return response.text();
+                })
+                .then(() => { timer.current = window.setTimeout(() => setLoaded(true), 600); });
+            }
+          }}
+          onBlur={() => { setFocused(false); window.clearTimeout(timer.current); }}
+        >Preview</button>
+        {loaded && focused && (
+          <span id="request-preview-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+        )}
+      </>
+    );
+  }
+  const found = await checkStory(Story, "centered", undefined, "states", undefined, false);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#request-preview-control/), element: expect.stringMatching(/request-preview-time/) }),
   ]));
 }, storyScanTimeout);
 

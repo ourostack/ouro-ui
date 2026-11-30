@@ -1,6 +1,28 @@
-export { watchStateRequests };
+export { settleStateActivity, watchStateRequests };
 
 import type { Page, Request, Response } from "playwright";
+
+async function settleStateActivity(
+  frame: () => Promise<void>,
+  requests: Pick<ReturnType<typeof watchStateRequests>, "settle">,
+  pause: () => Promise<boolean>,
+  signal?: AbortSignal,
+  pointer?: Promise<void>,
+): Promise<void> {
+  for (let pass = 0; pass < 32; pass++) {
+    signal?.throwIfAborted();
+    await frame();
+    await requests.settle(frame, signal);
+    if (pointer) {
+      await pointer;
+      pointer = undefined;
+      await requests.settle(frame, signal);
+    }
+    signal?.throwIfAborted();
+    if (await pause()) return;
+  }
+  throw new Error("Ouro check: a state kept starting interaction timers while it was inspected");
+}
 
 function watchStateRequests(page: Page): { settle: (frame: () => Promise<void>, signal?: AbortSignal) => Promise<void>; close: () => void } {
   const pending = new Set<Request>();

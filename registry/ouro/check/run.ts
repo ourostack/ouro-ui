@@ -13,7 +13,7 @@ import { findCornerIssues, type CornerOptions } from "./corner-check.ts";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "./design-check.ts";
 import { findImageFades } from "./fade-check.ts";
 import { findHiddenAnimations } from "./animation-check.ts";
-import { ALIASES, behindModal, boxOf, veiled, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listenForReady, listPersonSignals, outline, runAxe, type Allowance, type Box } from "./in-page.ts";
+import { ALIASES, behindModal, boxOf, veiled, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listenForReady, listPersonSignals, outline, resetScrollers, runAxe, type Allowance, type Box } from "./in-page.ts";
 import { AUTO_PRESS, findLoadingIssues, interactionSince, listenForMeasures, markPressables, NEVER_PRESS, pressPoint } from "./measure.ts";
 import { findPanelIssues } from "./panel-check.ts";
 import { findPopupJumps, watchPopups } from "./popup-check.ts";
@@ -21,7 +21,8 @@ import { beginTrace, findTransitionFaults, stepTrace, TRANSITION_LIMITS } from "
 import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion, type MotionReading } from "./motion-check.ts";
 import { findOverlaps } from "./overlap-check.ts";
 import { movePointer, parkPointer, pointerSettlement, watchShadowRoots } from "./pointer.ts";
-import { watchStateRequests } from "./state-requests.ts";
+import { settleStateActivity, watchStateRequests } from "./state-requests.ts";
+import { pauseStateTimers, settleStateTimers, startStateTimers, stopStateTimers } from "./state-timers.ts";
 import { shardPlan, verifyReportShares, visitOf, type StateVisitProof } from "./report-proof.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
@@ -1033,6 +1034,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     await page.evaluate(decodeImages);
     shown.push(...await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) }));
     shown.push(...await page.evaluate(findImageFades));
+    // Read scroller edges at their start, regardless of earlier interactions.
+    await page.evaluate(resetScrollers);
     shown.push(...await page.evaluate(findDesignIssues, { legacyCorners: !cornerChecks }));
     if (cornerChecks) shown.push(...await cornerFindings(page));
     shown.push(...await page.evaluate(findTextIssues));
@@ -1056,15 +1059,19 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     const painted = () => page.evaluate(settleStatePaint);
     const settleState = async () => {
-      await pointer.settle();
-      await painted();
-      await requests.settle(painted);
+      await settleStateActivity(async () => {
+        await page.evaluate(settleStateTimers);
+        await painted();
+      }, requests, () => page.evaluate(pauseStateTimers), undefined, pointer.settle());
     };
     const restore = async (keepScroll = false) => {
       if (await page.evaluate(restoreState, keepScroll)) await frame();
     };
     const shadow = await watchShadowRoots(page);
+    let timers = false;
     try {
+      await page.evaluate(startStateTimers);
+      timers = true;
       const proof = await walkStates({
       checkedRestore: true,
       targets: () => page.evaluate(markStateTargets),
@@ -1184,9 +1191,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       if (proof) report.stateProofs!.push({ site: target.site, page: target.page, width, height, theme, ...(openingKey ? { opening: openingKey } : {}), proof });
     } finally {
       try {
-        await parkPointer(page, true);
+        if (timers) await page.evaluate(stopStateTimers);
       } finally {
-        await shadow.close();
+        try {
+          await parkPointer(page, true);
+        } finally {
+          await shadow.close();
+        }
       }
     }
     return found;
