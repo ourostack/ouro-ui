@@ -518,8 +518,6 @@
 }
 @utility ouro-item-unframed {
   & [data-ouro="item"] {
-    border-radius: 0;
-    border-width: 0;
     padding-inline: calc(var(--spacing) * 2);
   }
   & [data-ouro="item"]:not([data-linked]) {
