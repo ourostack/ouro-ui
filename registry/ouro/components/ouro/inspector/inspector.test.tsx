@@ -200,7 +200,7 @@ describe("Inspector geometry", () => {
     it(`follows a squircle surface's corner instead of painting a square or a circular arc, ${fallback ? "fallback" : "native"}`, async () => {
       const surface = component(100, 200, 200, 100);
       // The fallback's border radius is only its enclosing circle; --sq-* holds the surface's actual radius.
-      surface.style.borderRadius = `${fallback ? 40 * 0.543 : 40}px`;
+      surface.style.borderRadius = `${fallback ? 40 * 0.6 : 40}px`;
       if (fallback) {
         for (const corner of ["tl", "tr", "br", "bl"]) surface.style.setProperty(`--sq-${corner}`, "40px");
         const points = squircleCorner.map(([x, y]) => `${x * 40} ${y * 40}`);
@@ -393,6 +393,261 @@ describe("Inspector geometry", () => {
     }
     expect(alpha(193, 6)).toBeGreaterThan(0);
     expect(alpha(199, 0)).toBe(0);
+  });
+
+  it("keeps a focused control's ring clear of an enclosing outline and restores it on blur", async () => {
+    const surface = component(100, 200, 200, 100);
+    const button = surface.appendChild(document.createElement("button"));
+    Object.assign(button.style, { position: "absolute", left: "0", top: "0", width: "40px", height: "20px", outline: "2px solid blue" });
+    await xray();
+    await drawn(1);
+    const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
+    expect(curve.isPointInStroke(new DOMPoint(0.5, 21))).toBe(true);
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(() => curve.isPointInStroke(new DOMPoint(0.5, 21))).toBe(false);
+    expect(curve.isPointInStroke(new DOMPoint(0.5, 60))).toBe(true);
+    const tag = tags()[0]!;
+    const target = button.getBoundingClientRect();
+    const label = tag.getBoundingClientRect();
+    expect(!live(tag) || label.right <= target.left - 2 || label.left >= target.right + 2 ||
+      label.bottom <= target.top - 2 || label.top >= target.bottom + 2).toBe(true);
+    button.blur();
+    await expect.poll(() => curve.isPointInStroke(new DOMPoint(0.5, 21))).toBe(true);
+    button.style.outline = "none";
+    button.style.boxShadow = "0 0 0 2px blue";
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(() => curve.isPointInStroke(new DOMPoint(0.5, 21))).toBe(false);
+    button.blur();
+    await expect.poll(() => curve.isPointInStroke(new DOMPoint(0.5, 21))).toBe(true);
+  });
+
+  it("keeps all four sides of a focus ring clear of an X-ray outline", async () => {
+    const surface = component(100, 200, 200, 100);
+    const acrossTop = surface.appendChild(document.createElement("button"));
+    const acrossStart = surface.appendChild(document.createElement("button"));
+    Object.assign(acrossTop.style, { position: "absolute", left: "20px", top: "-10px", width: "40px", height: "20px", outline: "2px solid blue", outlineOffset: "4px" });
+    Object.assign(acrossStart.style, { position: "absolute", left: "-10px", top: "30px", width: "20px", height: "40px", outline: "2px solid blue", outlineOffset: "4px" });
+    await xray();
+    await drawn(1);
+    const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
+    const hits = () => [[15, 0.5], [65, 0.5], [0.5, 25], [0.5, 75]].map(([x, y]) => curve.isPointInStroke(new DOMPoint(x, y)));
+    expect(hits()).toEqual([true, true, true, true]);
+    acrossTop.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(hits).toEqual([false, false, true, true]);
+    acrossStart.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(hits).toEqual([true, true, false, false]);
+    acrossStart.blur();
+    await expect.poll(hits).toEqual([true, true, true, true]);
+  });
+
+  it("ignores an invisible focus-ring owner inside a focused control", async () => {
+    const surface = component(100, 200, 200, 100);
+    const button = surface.appendChild(document.createElement("button"));
+    Object.assign(button.style, { position: "absolute", left: "20px", top: "-10px", width: "40px", height: "20px", border: "0", padding: "0", outline: "none" });
+    const ring = button.appendChild(document.createElement("span"));
+    Object.assign(ring.style, { position: "absolute", inset: "0", visibility: "hidden", outline: "2px solid blue" });
+    await xray();
+    await drawn(1);
+    const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
+    const hits = () => [19, 61].map((x) => curve.isPointInStroke(new DOMPoint(x, 0.5)));
+    await act(async () => {
+      button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+      await frame();
+      await frame();
+    });
+    await settled();
+    expect(hits()).toEqual([true, true]);
+    ring.style.visibility = "visible";
+    await expect.poll(hits).toEqual([false, false]);
+    await act(async () => {
+      ring.style.visibility = "hidden";
+      await frame();
+      await frame();
+    });
+    await settled();
+    expect(ring.checkVisibility({ visibilityProperty: true, opacityProperty: true })).toBe(false);
+    expect(document.activeElement).toBe(button);
+    expect(hits()).toEqual([true, true]);
+  });
+
+  it("keeps a focused ancestor's ring clear without treating the body as a control", async () => {
+    const body = document.body;
+    const style = body.style.cssText;
+    try {
+      Object.assign(body.style, { position: "fixed", left: "100px", top: "200px", width: "200px", height: "100px", margin: "0", outline: "2px solid blue", outlineOffset: "-1px" });
+      const surface = component(100, 200, 200, 100);
+      const group = surface.appendChild(document.createElement("div"));
+      Object.assign(group.style, { position: "absolute", left: "20px", top: "-10px", width: "40px", height: "20px", outline: "2px solid blue" });
+      const button = group.appendChild(document.createElement("button"));
+      Object.assign(button.style, { position: "absolute", inset: "0", border: "0", outline: "none" });
+      await xray();
+      await drawn(1);
+      const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
+      const hits = () => [[19, 0.5], [61, 0.5], [0.5, 50]].map(([x, y]) => curve.isPointInStroke(new DOMPoint(x, y)));
+      expect(hits()).toEqual([true, true, true]);
+      button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+      await expect.poll(hits).toEqual([false, false, true]);
+      button.blur();
+      await expect.poll(hits).toEqual([true, true, true]);
+    } finally {
+      body.style.cssText = style;
+    }
+  });
+
+  it("keeps the shifted sides of a shadow focus ring clear", async () => {
+    const surface = component(100, 200, 200, 100);
+    const acrossTop = surface.appendChild(document.createElement("button"));
+    const acrossStart = surface.appendChild(document.createElement("button"));
+    Object.assign(acrossTop.style, { position: "absolute", left: "20px", top: "-10px", width: "40px", height: "20px", outline: "none", boxShadow: "4px 3px 0 2px blue" });
+    Object.assign(acrossStart.style, { position: "absolute", left: "-10px", top: "30px", width: "20px", height: "40px", outline: "none", boxShadow: "3px 4px 0 2px blue" });
+    await xray();
+    await drawn(1);
+    const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
+    const hits = () => [[23, 0.5], [65, 0.5], [0.5, 33], [0.5, 75]].map(([x, y]) => curve.isPointInStroke(new DOMPoint(x, y)));
+    expect(hits()).toEqual([true, true, true, true]);
+    acrossTop.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(hits).toEqual([false, false, true, true]);
+    acrossStart.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(hits).toEqual([true, true, false, false]);
+    acrossStart.blur();
+    await expect.poll(hits).toEqual([true, true, true, true]);
+  });
+
+  it("keeps each sharp shadow ring clear while ignoring inset layers", async () => {
+    const surface = component(100, 200, 200, 100);
+    const button = surface.appendChild(document.createElement("button"));
+    Object.assign(button.style, {
+      position: "absolute", left: "20px", top: "-10px", width: "40px", height: "20px", outline: "none",
+      boxShadow: "inset 0 0 0 16px rgba(2, 20, 200, .5), 12.5px -2.25px 0 3px rgba(20, 40, 60, .5)",
+    });
+    await xray();
+    await drawn(1);
+    const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
+    const hits = () => [10, 30, 75, 90].map((x) => curve.isPointInStroke(new DOMPoint(x, 0.5)));
+    expect(hits()).toEqual([true, true, true, true]);
+    // CSSOM may serialize inset before the color, whose commas are not shadow separators.
+    const computed = window.getComputedStyle.bind(window);
+    let shadow = "inset rgba(2, 20, 200, 0.5) 0px 0px 0px 16px, rgba(20, 40, 60, 0.5) 12.5px -2.25px 0px 3px";
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+      const style = computed(element, pseudo);
+      if (element !== button || pseudo) return style;
+      return new Proxy(style, {
+        get(target, property) {
+          if (property === "boxShadow") return shadow;
+          const value = Reflect.get(target, property, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
+    });
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(hits).toEqual([true, false, false, true]);
+    button.blur();
+    await expect.poll(hits).toEqual([true, true, true, true]);
+    shadow = "rgba(20, 40, 60, 0.5) 12.5px -2.25px 0px 3px, rgba(2, 20, 200, 0.5) 0px 0px 1px 5px";
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(hits).toEqual([true, false, false, true]);
+  });
+
+  it("ignores blurred and empty shadows but clears a nearly sharp focus ring", async () => {
+    const surface = component(100, 200, 200, 100);
+    const button = surface.appendChild(document.createElement("button"));
+    Object.assign(button.style, { position: "absolute", left: "20px", top: "-10px", width: "40px", height: "20px", outline: "none", boxShadow: "0 0 0.5px 2px blue" });
+    await xray();
+    await drawn(1);
+    const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
+    const hits = () => [20, 60].map((x) => curve.isPointInStroke(new DOMPoint(x, 0.5)));
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(hits).toEqual([false, false]);
+    for (const shadow of ["0 0 1px 2px blue", "0 0 0 0 blue", "0 0 0 -2px blue", "inset 0 0 0 2px blue"]) {
+      await act(async () => {
+        button.style.boxShadow = shadow;
+        await frame();
+        await frame();
+      });
+      await settled();
+      expect(hits()).toEqual([true, true]);
+      button.style.boxShadow = "0 0 0.5px 2px blue";
+      await expect.poll(hits).toEqual([false, false]);
+    }
+    await act(async () => {
+      button.style.boxShadow = "none";
+      button.style.outline = "0 solid blue";
+      await frame();
+      await frame();
+    });
+    await settled();
+    expect(hits()).toEqual([true, true]);
+  });
+
+  it("leaves an outline intact when pointer focus is not focus-visible", async () => {
+    const surface = component(100, 200, 200, 100);
+    const button = surface.appendChild(document.createElement("button"));
+    Object.assign(button.style, { position: "absolute", left: "0", top: "0", width: "40px", height: "20px", outline: "2px solid blue" });
+    await xray();
+    await drawn(1);
+    const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
+    await userEvent.click(button);
+    if (document.activeElement !== button) button.focus({ preventScroll: true });
+    expect(document.activeElement).toBe(button);
+    expect(button.matches(":focus-visible")).toBe(false);
+    await expect.poll(() => curve.isPointInStroke(new DOMPoint(0.5, 21))).toBe(true);
+    button.blur();
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(() => curve.isPointInStroke(new DOMPoint(0.5, 21))).toBe(false);
+  });
+
+  it("leaves an outline intact when there is no active element", async () => {
+    component(100, 200, 200, 100);
+    const active = vi.spyOn(document, "activeElement", "get").mockReturnValue(null);
+    try {
+      await xray();
+      await drawn(1);
+      expect(outlines()[0]!.querySelector<SVGPathElement>("path")!.isPointInStroke(new DOMPoint(0.5, 50))).toBe(true);
+    } finally {
+      active.mockRestore();
+    }
+  });
+
+  it("does not treat the page body as a focused control", async () => {
+    const body = document.body;
+    const style = body.style.cssText;
+    const tabindex = body.getAttribute("tabindex");
+    try {
+      Object.assign(body.style, { position: "relative", margin: "0", width: "200px", height: "100px", outline: "2px solid blue", outlineOffset: "-1px" });
+      body.tabIndex = -1;
+      component(0, 0, 200, 100);
+      await xray();
+      await drawn(1);
+      body.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+      expect(document.activeElement).toBe(body);
+      expect(body.matches(":focus-visible")).toBe(true);
+      await act(async () => { await frame(); await frame(); });
+      expect(outlines()[0]!.querySelector<SVGPathElement>("path")!.isPointInStroke(new DOMPoint(0.5, 50))).toBe(true);
+    } finally {
+      body.blur();
+      body.style.cssText = style;
+      if (tabindex === null) body.removeAttribute("tabindex");
+      else body.setAttribute("tabindex", tabindex);
+    }
+  });
+
+  it("keeps a focused X-ray tag in place when its own ring is inset", async () => {
+    component(100, 200, 200, 100);
+    await xray();
+    await drawn(1);
+    const tag = tags()[0]!;
+    const position = tag.style.transform;
+    tag.style.outline = "2px solid blue";
+    tag.style.outlineOffset = "-2px";
+    await act(async () => {
+      tag.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+      await frame();
+      await frame();
+    });
+    await settled();
+    expect(document.activeElement).toBe(tag);
+    expect(tag.style.transform).toBe(position);
+    expect(live(tag)).toBe(true);
   });
 
   it("breaks each edge of an outline where a line of text crosses it, a pixel wider on each side, and nowhere else", async () => {

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { EVENT_TIMING_STEP, LATENCY, expectPressesWithinBudget, forgetSteadySlowRunner, hostBusy, hostTicks, loaded, manyRemeasured, expectWithinBudget, measure, morePresses, p95Bound, pastCap, runnerFactor, slowRunnerMessage, takeThrottle, throttleApplied, THROTTLE_RETAKES, splitPaint, splitPress, steadySlow, summarise, describeFrame, thinMargin } from "./latency";
+import { EVENT_TIMING_STEP, LATENCY, expectPressesWithinBudget, forgetSteadySlowRunner, hostBusy, hostTicks, loaded, manyRemeasured, expectWithinBudget, measure, morePresses, p95Bound, pastCap, runnerFactor, slowRunnerMessage, takeThrottle, resetThrottleRetakes, throttleApplied, THROTTLE_RETAKES, splitPaint, splitPress, steadySlow, summarise, describeFrame, thinMargin } from "./latency";
 
 // The latency budget's rules (site/e2e/latency.ts), on made-up samples and on a page whose button is slow on purpose:
 // a control is pressed more only when all its presses together could be within budget, every press is judged, and a
@@ -305,6 +305,14 @@ test("a throttle that never applies fails as a harness error naming the throttle
     evaluate: async () => 10,
     context: () => ({ newCDPSession: async () => (sessions += 1, { send: async () => undefined, detach: async () => undefined }) }),
   } as unknown as Page;
-  await expect(takeThrottle(page, 4, "menu on /")).rejects.toThrow(/harness error, not a latency result: the 4× CPU throttle did not apply to menu on \//);
-  expect(sessions).toBe(THROTTLE_RETAKES + 1);
+  // Another spec on this worker may already have spent retakes: a spent budget must not change this test's count.
+  try {
+    await expect(takeThrottle(page, 4, "menu on /")).rejects.toThrow(/harness error/);
+    resetThrottleRetakes();
+    sessions = 0;
+    await expect(takeThrottle(page, 4, "menu on /")).rejects.toThrow(/harness error, not a latency result: the 4× CPU throttle did not apply to menu on \//);
+    expect(sessions).toBe(THROTTLE_RETAKES + 1);
+  } finally {
+    resetThrottleRetakes();
+  }
 });

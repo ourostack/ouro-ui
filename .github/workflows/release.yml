@@ -51,7 +51,7 @@ jobs:
     # the numbers). Pages is a later job with its own.
     timeout-minutes: 30
     outputs:
-      new: ${{ steps.check.outputs.new }}
+      new: ${{ steps.push.outputs.superseded == 'true' && 'false' || steps.check.outputs.new }}
       producers: ${{ steps.check.outputs.producers }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -185,7 +185,8 @@ jobs:
           else
             node scripts/changes.mjs check changes
           fi
-      - if: steps.check.outputs.new == 'true'
+      - id: push
+        if: steps.check.outputs.new == 'true'
         name: Push the release branch
         run: |
           git config user.name "github-actions[bot]"
@@ -203,6 +204,20 @@ jobs:
           git fetch --quiet --no-tags --depth=1 origin main
           touched=$(git diff --name-only "$MAIN_SHA" HEAD -- .github/workflows)
           moved=$(git diff --name-only "$MAIN_SHA" FETCH_HEAD -- .github/workflows)
+          if [ -z "$touched" ] && [ -n "$moved" ]; then
+            # Main moved its workflows after this dispatch, and the release commit touched none: a newer commit of main
+            # is the one to release, and Release auto does that once its runs end. This run ends without a push and without
+            # a red main.
+            {
+              echo "### Release superseded: main moved its workflows"
+              echo "main's \`.github/workflows\` moved past \`$MAIN_SHA\` (main is now \`$(git rev-parse --short FETCH_HEAD)\`), in these files:"
+              printf '%s\n' "$moved" | sed 's/^/- /'
+              echo "Nothing was pushed (ourostack/ouro-ui#1951); Release auto releases the newer commit once its runs end."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=Release superseded::main moved its workflows past $MAIN_SHA to $(git rev-parse --short FETCH_HEAD); nothing was pushed, and Release auto releases the newer commit once its runs end."
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ -n "$touched$moved" ]; then
             names=$(printf '%s\n' "$touched" "$moved" | grep . | sort -u | paste -sd' ' -)
             {
@@ -222,7 +237,7 @@ jobs:
             exit 1
           fi
           git push --force origin "$BRANCH"
-      - if: steps.check.outputs.new == 'true'
+      - if: steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true'
         name: Build and check the @ouro namespace for the release commit
         run: |
           # What Pages will serve at /r/ for this release: the namespace built from this commit
@@ -230,7 +245,7 @@ jobs:
           # byte, every item and no other (scripts/public-registry.mjs), before the tag.
           scripts/namespace.sh "$RUNNER_TEMP/ns" "$TAG"
           node scripts/public-registry.mjs verify-build "$RUNNER_TEMP/ns" HEAD
-      - if: steps.check.outputs.new == 'true'
+      - if: steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true'
         name: Tag and publish the release
         run: |
           # The main runs this release rests on, written by "Check the version, the tag and main's CI":

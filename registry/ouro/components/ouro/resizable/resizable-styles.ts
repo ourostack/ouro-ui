@@ -60,11 +60,11 @@ const handleClass = {
   horizontal:
     "relative z-1 flex w-px shrink-0 cursor-col-resize items-center justify-center bg-border touch-pan-y select-none " +
     "transition-colors duration-(--ouro-duration-fast) ease-[ease] pointer-fine:hover:bg-ring active:bg-ring " +
-    "outline-ring outline-offset-1 focus-visible:bg-ring focus-visible:outline-2 focus-visible:outline-solid",
+    "outline-ring outline-offset-[calc(var(--ouro-size-1_5)*0.5)] focus-visible:bg-ring focus-visible:outline-2 focus-visible:outline-solid",
   vertical:
     "relative z-1 flex h-px w-full shrink-0 cursor-row-resize items-center justify-center bg-border touch-pan-x select-none " +
     "transition-colors duration-(--ouro-duration-fast) ease-[ease] pointer-fine:hover:bg-ring active:bg-ring " +
-    "outline-ring outline-offset-1 focus-visible:bg-ring focus-visible:outline-2 focus-visible:outline-solid",
+    "outline-ring outline-offset-[calc(var(--ouro-size-1_5)*0.5)] focus-visible:bg-ring focus-visible:outline-2 focus-visible:outline-solid",
 } as const;
 
 /**
