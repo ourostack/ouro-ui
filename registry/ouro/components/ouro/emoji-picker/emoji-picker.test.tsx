@@ -169,6 +169,21 @@ describe("EmojiPicker surfaces", () => {
       document.documentElement.classList.remove("dark");
     }
   });
+
+  it("fits a small catalogue without moving the search when its results change", async () => {
+    await open({ categories: [{ label: "People", emoji: people.slice(0, 2) }] });
+    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    const last = cells().at(-1)!.getBoundingClientRect();
+    expect(scroller.getBoundingClientRect().bottom - last.bottom).toBeLessThanOrEqual(4.1);
+    const place = () => ({ height: panel()!.getBoundingClientRect().height, search: search().getBoundingClientRect().y });
+    const before = place();
+    await type("no matches");
+    const message = panel()!.querySelector("p")!.getBoundingClientRect();
+    expect(message.bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom);
+    expect(place()).toEqual(before);
+    await userEvent.clear(search());
+    expect(place()).toEqual(before);
+  });
 });
 
 /** Waits until the open popover has started its entrance, then ends the fade at once. */
@@ -300,7 +315,7 @@ describe("EmojiPicker content", () => {
     expect(panel()!.querySelector('[role="toolbar"]')).toBeNull();
     expect(panel()!.querySelector('[aria-hidden="true"][inert]')).toBeNull();
     const scroller = cells()[0]!.closest(".overflow-y-auto")!;
-    expect(scroller.parentElement!.className).toContain("grid-rows-[18rem]");
+    expect(getComputedStyle(scroller.parentElement!).gridTemplateRows.split(" ")).toHaveLength(1);
     expect(getComputedStyle(scroller).position).not.toBe("absolute");
   });
 

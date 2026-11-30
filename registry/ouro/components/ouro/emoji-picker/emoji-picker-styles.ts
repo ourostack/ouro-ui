@@ -172,8 +172,8 @@ const toneOptionClass =
   "outline-ring outline-offset-1 focus-visible:outline-2 focus-visible:outline-solid";
 
 /**
- * The category bar over the grid, in rows of a fixed height together: while there is a search the grid lies over the
- * bar's row too, which keeps its height unseen, so the panel keeps its size and the search field stays put. @internal
+ * The category bar over the grid: while there is a search the grid lies over the bar's row too,
+ * which keeps its height unseen, so the panel keeps its size and the search field stays put. @internal
  */
 const bodyClass = "relative grid min-h-0 grid-cols-[minmax(0,1fr)] gap-2";
 
