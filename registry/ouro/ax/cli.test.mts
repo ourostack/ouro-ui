@@ -677,4 +677,5 @@ test("a command that needs a switch the person owns is refused while it is off, 
   assert.equal((await go(["archive"])).code, 0);
   assert.equal(ran, 1);
   assert.throws(() => defineCli({ name: "t", about: [], commands: [defineCommand({ name: "x", summary: "X.", effect: "private", needs: "Sending" })] }), /needs "Sending", which is not one of the tool's switches/);
+  assert.throws(() => defineCli({ name: "t", about: [], switches: { Sending: { reason: "r", how: "h", on: () => false } }, commands: [defineCommand({ name: "x", summary: "X.", effect: "private", needs: "Posting" })] }), /needs "Posting", which is not one of the tool's switches. Fix: needs: "Sending"/);
 });
