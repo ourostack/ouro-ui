@@ -1623,6 +1623,8 @@ describe("Avatar development messages", () => {
   it.each([
     ["shape", { shape: "rounded" }, 'shape="rounded" is not a shape; use "circle", "square", "agent"', '<Avatar shape="square">'],
     ["hexagon shape", { shape: "hexagon" }, 'shape="hexagon" is not a shape; use "circle", "square", "agent"', '<Avatar shape="agent">'],
+    ["agent kind", { agent: "autopilot" }, 'agent="autopilot" is not a kind; use "as-person" or "own"', '<Avatar name="Ana Lind" agent="as-person" />'],
+    ["own agent kind", { agent: "bot" }, 'agent="bot" is not a kind; use "as-person" or "own"', '<Avatar name="Ana Lind" agent="own" />'],
     ["color", { color: "blue" }, 'color="blue" is not a color; use "colorful", "brand", "neutral"', '<Avatar color="colorful">'],
     [
       "presence",
