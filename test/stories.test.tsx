@@ -44,7 +44,13 @@ it("keeps the streaming story's growing reply from creating a stray page scroll"
     expect(reply.scrollHeight).toBeGreaterThan(reply.clientHeight);
     reply.scrollTop = reply.scrollHeight;
     expect(reply.scrollTop).toBeGreaterThan(0);
-    expect(getComputedStyle(reply).backgroundColor).not.toBe(getComputedStyle(reply.parentElement!.parentElement!).backgroundColor);
+    const surface = document.createElement("div");
+    surface.style.backgroundColor = "var(--ouro-scroller-surface, var(--muted))";
+    reply.parentElement!.append(surface);
+    const painted = getComputedStyle(surface).backgroundColor;
+    surface.remove();
+    expect(painted).not.toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(reply).backgroundColor).toBe(painted);
   } finally {
     vi.useRealTimers();
     removeTheme();
