@@ -355,14 +355,15 @@ test("checks scroll-mounted targets without treating them as the hovered row's r
 
 test("revisits an initial control remounted after another control scrolls it away", async () => {
   const first = { ref: "first", element: "first", identity: "first", route: "first", row: false, focus: true };
+  const third = { ref: "third", element: "choice", identity: "choice", route: "third", row: false, focus: true };
   for (const count of [1, 9]) {
     const seen: string[] = [];
     for (let index = 0; index < count; index++) {
       let scrolled = false;
       let generation = 0;
       const saved: boolean[] = [];
-      const second = () => ({ ref: `second-${generation}`, element: "second", identity: "second", route: "second", row: false, focus: true });
-      const targets = () => [first, ...(!scrolled ? [second()] : [])];
+      const second = () => ({ ref: `second-${generation}`, element: "choice", identity: "choice", route: "second", row: false, focus: true });
+      const targets = () => [first, ...(!scrolled ? [second()] : []), third];
       const restore = (keepScroll = false) => {
         const previous = saved.pop()!;
         if (!keepScroll && scrolled && !previous) generation++;
@@ -383,7 +384,7 @@ test("revisits an initial control remounted after another control scrolls it awa
         point: async (ref) => targets().some((target) => target.ref === ref) ? { x: 1, y: 0 } : null,
         hover: async () => {},
         inspect: async (target, state, _context, _relative, _fast, judge = true) => {
-          if (judge && target.identity === "second") seen.push(state);
+          if (judge && target.identity === "choice") seen.push(`${state}:${target.route}`);
           return { layout: false, paint: false, ring: false, reach: false, added: false,
             revealed: false, attributes: false, stylesheets: false };
         },
@@ -398,7 +399,7 @@ test("revisits an initial control remounted after another control scrolls it awa
       }, undefined, { index, count });
       assert.equal(saved.length, 0);
     }
-    assert.deepEqual(seen.sort(), ["focus", "hover"], `${count} partitions`);
+    assert.deepEqual(seen.sort(), ["focus:second", "focus:third", "hover:second", "hover:third"], `${count} partitions`);
   }
 });
 

@@ -112,18 +112,24 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   const replacement = (target: StateTarget, state: StateKind, before: readonly StateTarget[], after: readonly StateTarget[]) => {
     const same = (candidate: StateTarget) => (target.identity ?? target.element) === (candidate.identity ?? candidate.element) &&
       (state !== "focus" || candidate.focus);
+    const previousMatches = before.filter(same);
+    const matches = after.filter(same);
+    const routed = target.route && after.filter((candidate) => candidate.route === target.route && same(candidate));
+    if (routed && routed.length === 1 && (previousMatches.length <= 1 || previousMatches.length === matches.length)) return routed[0];
     for (const ancestor of [...(target.ancestors ?? []), ""]) {
       const inScope = (candidate: StateTarget) => !ancestor || candidate.ancestors?.includes(ancestor);
       const previous = before.filter((candidate) => same(candidate) && inScope(candidate));
       const next = after.filter((candidate) => same(candidate) && inScope(candidate));
       const index = previous.findIndex((candidate) => candidate.ref === target.ref);
-      if (index >= 0 && next.length) return next[index];
+      if (index >= 0 && next.length === previous.length) return next[index];
     }
+    if (matches.length === 1 && previousMatches.length <= 1) return matches[0];
     return undefined;
   };
-  const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>, owner?: number, origins?: Map<string, StateTarget>, before: readonly StateTarget[] = [], replayed = false, visibleOnly = false, refreshAfter = false): Promise<{ revealed: boolean; rebase?: boolean; targets?: StateTarget[] }> => {
+  type VisitResult = { revealed: boolean; rebase?: boolean; targets?: StateTarget[]; missing?: boolean };
+  const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>, owner?: number, origins?: Map<string, StateTarget>, before: readonly StateTarget[] = [], replayed = false, visibleOnly = false, refreshAfter = false): Promise<VisitResult> => {
     signal?.throwIfAborted();
-    const outcome: { revealed: boolean; rebase?: boolean; targets?: StateTarget[] } = { revealed: false };
+    const outcome: VisitResult = { revealed: false };
     if (ancestors.has(target.ref) && !(state === "focus" && parentHover?.ref === target.ref)) return outcome;
     if (ancestors.size >= 32) throw new Error(`Ouro check: state traversal exceeded 32 nested reveals at ${target.element}; make the reveal stable while it is inspected`);
     const path = new Set([...ancestors, target.ref]);
@@ -158,9 +164,13 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         visited = true;
       } else if (state === "focus" && focused) visited = true;
       signal?.throwIfAborted();
-      const missing = !visited && parentHover && !replayed && !changes?.revealed
+      const missing = !visited && !replayed && (!parentHover || !changes?.revealed)
         ? !(driver.available ? await driver.available(target.ref) : (await driver.targets()).some((candidate) => candidate.ref === target.ref))
         : false;
+      if (missing && !parentHover) {
+        outcome.missing = true;
+        return outcome;
+      }
       if (missing && parentHover) {
         prepared = false;
         await driver.restore();
@@ -280,15 +290,44 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     if (!focusTargets.length && !hoverTargets.length) return;
     const before = snapshot ?? await driver.targets();
     const visitOwner = splitTargets ? partition?.index : owner;
+    const recover = async (
+      result: VisitResult, target: StateTarget, state: StateKind, previous: readonly StateTarget[],
+      currentOwner: number | undefined, origins: Map<string, StateTarget> | undefined, more: boolean,
+      restart: () => Promise<void>,
+    ) => {
+      if (!result.missing || parentHover) return { result };
+      let current = await driver.targets();
+      let next = replacement(target, state, previous, current);
+      if (!next) {
+        await restart();
+        current = await driver.targets();
+        next = replacement(target, state, previous, current);
+      }
+      const visible = new Map(current.map((candidate) => [candidate.ref, candidate]));
+      if (!next) return { result, visible };
+      return {
+        visible,
+        result: await visit(next, state, parentHover, context, route, ancestors, visible, currentOwner, origins, current, true, visibleOnly, more),
+      };
+    };
     let afterFocus: StateTarget[] | void = undefined;
     if (focusTargets.length) {
       await driver.beginFocus();
+      let active = true;
       try {
         signal?.throwIfAborted();
         let visible = new Map(before.map((candidate) => [candidate.ref, candidate]));
         for (const [index, target] of focusTargets.entries()) {
           const more = index < focusTargets.length - 1;
-          const result = await visit(target, "focus", parentHover, context, route, ancestors, visible, visitOwner, undefined, before, false, visibleOnly, more);
+          let result = await visit(target, "focus", parentHover, context, route, ancestors, visible, visitOwner, undefined, before, false, visibleOnly, more);
+          const retried = await recover(result, target, "focus", before, visitOwner, undefined, more, async () => {
+            active = false;
+            await driver.endFocus();
+            await driver.beginFocus();
+            active = true;
+          });
+          result = retried.result;
+          if (retried.visible) visible = retried.visible;
           if (result.rebase && more && driver.rebase) {
             // The retained scroll was judged; compare the next focus against that position.
             await driver.rebase();
@@ -298,7 +337,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
           }
         }
       } finally {
-        afterFocus = await driver.endFocus(Boolean(driver.batchedTargets && !focusOnly && !signal?.aborted));
+        if (active) afterFocus = await driver.endFocus(Boolean(driver.batchedTargets && !focusOnly && !signal?.aborted));
       }
     }
     signal?.throwIfAborted();
@@ -311,6 +350,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     let visible = new Map(hoverBefore.map((candidate) => [candidate.ref, candidate]));
     const origins = new Map<string, StateTarget>();
     await driver.beginHover();
+    let active = true;
     try {
       signal?.throwIfAborted();
       let rebase = false;
@@ -324,14 +364,25 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
           }
         }
         const more = index < hoverTargets.length - 1;
-        const result = await visit(target, "hover", parentHover, context, route, ancestors, visible, splitTargets && target.row ? owner : visitOwner, origins, hoverBefore, false, visibleOnly, more);
+        const currentOwner = splitTargets && target.row ? owner : visitOwner;
+        let result = await visit(target, "hover", parentHover, context, route, ancestors, visible, currentOwner, origins, hoverBefore, false, visibleOnly, more);
+        const retried = await recover(result, target, "hover", hoverBefore, currentOwner, origins, more, async () => {
+          active = false;
+          await driver.endHover();
+          await driver.park();
+          await driver.settle();
+          await driver.beginHover();
+          active = true;
+        });
+        result = retried.result;
+        if (retried.visible) visible = retried.visible;
         rebase = Boolean(result.rebase);
         if (result.revealed && more && !rebase) {
           visible = new Map((result.targets ?? await driver.targets()).map((candidate) => [candidate.ref, candidate]));
         }
       }
     } finally {
-      await driver.endHover();
+      if (active) await driver.endHover();
       const point = !signal?.aborted && parentHover && await driver.point(parentHover.ref, visibleOnly);
       if (point) await driver.hover(point);
       else await driver.park();
