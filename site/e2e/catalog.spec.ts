@@ -269,7 +269,12 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // beside a label only screen readers hear, and a glass SegmentedControl's hidden label taken out of the row (#3776).
 // Raised docs a KiB (57,461 bytes measured in CI run 46055014798, merged with main at 82e7ea664, 372 more than its base's
 // 57,089 and 117 over) for CodeBlock in a chat bubble (#3593): the in-bubble fill, floating copy button and padding classes.
-const CSS_CEILINGS = { voyage: 56 * 1024, docs: 57 * 1024, docsShell: 28 * 1024, docsPage: 38 * 1024 } as const;
+// Raised voyage and docs two KiB and the docs shell one (home 58,589, docs 59,735, docs shell 28,862 bytes measured by
+// scripts/size-budget.mjs; +953, +961 and +614 over main) for the group-free focus ring layer on the WebKit fallback
+// (#4806), all inside @supports not (corner-shape: squircle), so Chromium paints nothing new. Byte breakdown: the shared
+// ring path --sq-rp about 467, the outline and border mirrors about 535, the ring rule about 123, the per-corner radii
+// about 63. Needed to draw inset rings, pill radii and border widths that meet native ones; the rest was trimmed first.
+const CSS_CEILINGS = { voyage: 58 * 1024, docs: 59 * 1024, docsShell: 29 * 1024, docsPage: 38 * 1024 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,
