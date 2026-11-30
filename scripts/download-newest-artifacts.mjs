@@ -12,6 +12,7 @@ import { Buffer } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 /**
@@ -54,7 +55,7 @@ async function readWithRetry(io, id) {
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     const zip = await io.fetchZip(id).catch(() => null);
     if (zip) return zip;
-    if (attempt < attempts) await (io.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))))(attempt * 2000);
+    if (attempt < attempts) await (io.wait ?? delay)(attempt * 2000);
   }
   return null;
 }
