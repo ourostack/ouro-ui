@@ -152,6 +152,27 @@ describe("CodeBlock", () => {
     expect(copy.getBoundingClientRect().left - pre.getBoundingClientRect().right).toBeGreaterThanOrEqual(12);
   });
 
+  it("shows a message's copy button on hover and focus without hiding a standalone one", async () => {
+    const { host, block } = await render(
+      <>
+        <div data-ouro-message-content="">
+          <CodeBlock code="message" />
+        </div>
+        <CodeBlock code="standalone" />
+      </>,
+    );
+    const copies = [...host.querySelectorAll<HTMLElement>('[data-ouro="copy-button"]')];
+    const messageCopy = copies[0]!;
+    expect(getComputedStyle(messageCopy).opacity).toBe("0");
+    expect(getComputedStyle(copies[1]!).opacity).toBe("1");
+    await userEvent.hover(block);
+    await expect.poll(() => getComputedStyle(messageCopy).opacity).toBe("1");
+    await userEvent.unhover(block);
+    await expect.poll(() => getComputedStyle(messageCopy).opacity).toBe("0");
+    messageCopy.querySelector("button")!.focus();
+    await expect.poll(() => getComputedStyle(messageCopy).opacity).toBe("1");
+  });
+
   it.each(["ltr", "rtl"] as const)("shows both cut-off edges of scrolling code inside a message in %s", async (direction) => {
     const { pre } = await render(
       <div data-ouro-message-content="" dir={direction} style={{ width: 240 }}>
