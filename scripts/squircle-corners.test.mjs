@@ -105,8 +105,9 @@ test("squircleCornersDedupe: within one chunk, collapses the same selector list 
   assert.equal((out.match(/--sq-clip:/g) ?? []).length, 2);
   const layer = out.match(/@layer squircle-corners\{(.*?)\}\}(?=@layer squircle-corners;|$)/s)[1];
   // once per @supports group, once for each of the fallback's two layers, once for an element with no pseudo-elements and
-  // once for its focus ring, not once per source file (it sets no outline, so it keeps its own)
-  assert.equal((layer.match(/\.a/g) ?? []).length, 6);
+  // once for its focus ring, once for its transparent border (the border layer is its only painter), not once per source file
+  // (it sets no outline, so it keeps its own)
+  assert.equal((layer.match(/\.a/g) ?? []).length, 7);
 });
 
 test("squircleCornersDedupe: a CSS file with no squircle-corners layer, and a non-CSS asset, pass through unchanged", () => {

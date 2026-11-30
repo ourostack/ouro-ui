@@ -1,0 +1,1 @@
+- Fixed: in the squircle fallback a border that the border layer finishes is painted by that layer alone, so a translucent border no longer paints twice at the corner seam.

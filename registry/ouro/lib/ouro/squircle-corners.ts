@@ -139,6 +139,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
             // Only an outline the plugin copied is redrawn by the ring's layer, so only a host that one of those rules selects hides
             // its own: an outline set anywhere else (inline, unprocessed CSS, the browser's focus ring) still draws.
             ...(ringed.size ? guarded(lists, "after", ringed.has("") ? "" : `:where(${[...ringed].join(", ")})`, [{ prop: "outline-color", value: "color-mix(in srgb, var(--sq-oc) calc(var(--sq-oi) * 100%), transparent)", important: true }]) : []),
+            ...guarded(lists, "before", `:not(${REPLACED}, ${SCROLLER}, ${CLIPPER})`, [{ prop: "border-color", value: "color-mix(in srgb, var(--sq-bc, currentColor) calc((1 - min(var(--sq-bon), 1)) * 100%), transparent)", important: true }]),
             { name: "container", params: DRAWS_BORDER, nodes: layered(lists, "before", borderLayer()) },
             { name: "container", params: DRAWS_RING, nodes: layered(lists, "after", ringLayer()) },
             ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}, ${CLIPPER})`, nodes: replacedHost() }] : []),
@@ -617,7 +618,7 @@ function borderLayer(): object[] {
     { prop: "content", value: '""' }, { prop: "position", value: "absolute" }, { prop: "z-index", value: "-1" }, { prop: "pointer-events", value: "none" },
     { prop: "inset", value: `calc(-1 * ${t}) calc(-1 * ${r}) calc(-1 * ${b}) calc(-1 * ${l})` },
     { prop: "background", value: "var(--sq-bc, currentColor)" },
-    { prop: "clip-path", value: `shape(evenodd ${paddingBox()}, ${squircle(negate(DRAWN))})` },
+    { prop: "clip-path", value: `shape(evenodd ${squircle(uniform("0px"), "0px", "from")}, ${squircle(negate(DRAWN))})` },
   ];
 }
 
