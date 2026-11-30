@@ -391,7 +391,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
             for (const candidate of result.recovered) visible.set(candidate.ref, candidate);
           }
           const shared = shareGroup && visitOwner === undefined;
-          if (driver.checkedRestore && (result.judged || shared) && (result.revealed || result.rebase)) {
+          if (driver.checkedRestore && result.visited && (result.judged || shared)) {
             visible = await checkRestore(target, "focus", visible, Boolean(result.judged), shared);
           } else if (result.rebase && more && driver.rebase) {
             // The retained scroll was judged; compare the next focus against that position.
