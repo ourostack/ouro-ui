@@ -4526,6 +4526,56 @@ i</span>
     expect(seen).toContain("added:hover of row,after focus of second");
   });
 
+  it("checks new controls after a focus remounts its row without repeating its existing actions", async () => {
+    const row = { ref: "row", element: "row", identity: "row", route: "row", row: true, focus: false };
+    let generation = 0;
+    let hovered = false;
+    let remount = false;
+    const action = (name: string) => ({
+      ref: `${name}-${generation}`, element: name, identity: name, route: name,
+      row: false, focus: true, ancestors: ["row"],
+    });
+    const targets = () => [
+      row,
+      ...(hovered ? [action("first"), action("second"), ...(generation ? [action("added")] : [])] : []),
+    ];
+    const seen: string[] = [];
+    await walkStates({
+      checkedRestore: true,
+      targets: async () => targets(),
+      available: async (ref) => targets().some((candidate) => candidate.ref === ref),
+      prepare: async (target, state) => {
+        const present = targets().some((candidate) => candidate.ref === target.ref);
+        if (present && target.identity === "first" && state === "focus") remount = true;
+        return { point: present ? { x: 0, y: 0 } : null, focused: present && state === "focus" };
+      },
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => { hovered = true; },
+      inspect: async (target, state, _context, _relative, _fast, judge, _discover, _observe, _scrolled, after) => {
+        if (judge && state === "focus" && !after) seen.push(target.identity!);
+        const revealed = !after && target === row && state === "hover";
+        return {
+          layout: revealed, paint: false, ring: false, reach: false, added: false,
+          revealed, attributes: false, stylesheets: false, targets: targets(),
+        };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => { hovered = false; },
+      restore: async () => {
+        if (remount) {
+          remount = false;
+          if (++generation > 6) throw new Error("repeated restored action");
+        }
+      },
+    });
+    expect(seen).toContain("second");
+    expect(seen).toContain("added");
+  });
+
   it("does not refocus the same revealed control for every child of its hovered row", async () => {
     const row = { ref: "row", element: "row", row: true, focus: false };
     const first = { ref: "first", element: "first", row: true, focus: false, ancestors: ["row"] };
