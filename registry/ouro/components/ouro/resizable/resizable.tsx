@@ -400,7 +400,7 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
       <span
         aria-hidden="true"
         data-resizable-focus-ring=""
-        className="pointer-events-none absolute inset-0 hidden rounded-[inherit] outline-ring -outline-offset-2 peer-focus-visible:block peer-focus-visible:outline-2 peer-focus-visible:outline-solid"
+        className="pointer-events-none absolute inset-0 z-2 hidden rounded-[inherit] outline-ring -outline-offset-2 peer-focus-visible:block peer-focus-visible:outline-2 peer-focus-visible:outline-solid"
       />
     </div>
   );

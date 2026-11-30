@@ -35,12 +35,17 @@ async function hello(o: tls.ConnectionOptions): Promise<Buffer> {
   return b;
 }
 
+// Below the OS's ephemeral range (32768 and up on Linux, 49152 on a Mac): a port taken from inside it can be handed to another
+// test file's listen(0) or an outgoing connection between this probe closing and the stand-in listening (#2469).
 const freePort = async () => {
-  const s = net.createServer();
-  await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
-  const port = (s.address() as net.AddressInfo).port;
-  await new Promise((r) => s.close(r));
-  return port;
+  for (;;) {
+    const port = 20_000 + Math.floor(Math.random() * 10_000);
+    const s = net.createServer();
+    const listening = await new Promise<boolean>((r) => s.once("error", () => r(false)).listen(port, "127.0.0.1", () => r(true)));
+    if (!listening) continue;
+    await new Promise((r) => s.close(r));
+    return port;
+  }
 };
 
 /** A ClientHello written byte by byte: its extensions, and a record that can lie about its lengths or carry bytes after it. */
@@ -302,6 +307,10 @@ describe("first-run harness: a managed Mac's SSO extension", () => {
       };
       return { sys, ran };
     };
+
+    test("picks the stand-in's port below the OS's ephemeral range, where no other test's listener lands (#2469)", async () => {
+      for (let i = 0; i < 20; i++) assert.ok(await freePort() < 32_768);
+    });
 
     test("plays the extension until lifted: trusted, pointed at, read through, then all put back and its keys gone", async () => {
       const dir = path.join(scratch, "played");

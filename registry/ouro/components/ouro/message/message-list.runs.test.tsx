@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
@@ -79,6 +79,38 @@ describe("Message runs", () => {
     expect(first["bottom-left"]).toBeLessThan(first["bottom-right"]);
     expect(last["top-left"]).toBeLessThan(last["top-right"]);
     expect(first["top-left"]).toBe(first["top-right"]);
+  });
+
+  it("joins a bubble to the next as soon as that one becomes continued, when only that message renders again", async () => {
+    let setContinued: (continued: boolean) => void = () => undefined;
+    // The user's own chat message shows no name or avatar either way, so when it renders again by its own state the list
+    // draws nothing and only its data-continued changes.
+    function Second() {
+      const [continued, set] = useState(false);
+      setContinued = set;
+      return (
+        <Message variant="chat" role="user" name="Mara" continued={continued}>
+          Message 1
+        </Message>
+      );
+    }
+    const host = await render(
+      <MessageList label="Run" style={{ height: 400 }}>
+        <Message key="a" variant="chat" role="user" name="Mara">
+          Message 0
+        </Message>
+        <Second key="b" />
+      </MessageList>,
+    );
+    const lone = radii(bubbles(host)[0]!);
+    expect(lone["bottom-right"]).toBe(lone["top-right"]);
+    // Read as the change lands, before a frame: a resize the joined spacing causes would find the run later anyway.
+    const joinedAtOnce = async (continued: boolean) => {
+      await act(() => setContinued(continued));
+      return radii(bubbles(host)[0]!)["bottom-right"] < lone["top-right"];
+    };
+    expect(await joinedAtOnce(true)).toBe(true);
+    expect(await joinedAtOnce(false)).toBe(false);
   });
 
   it("keeps its corners squircles", async () => {

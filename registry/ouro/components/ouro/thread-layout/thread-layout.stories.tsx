@@ -51,7 +51,7 @@ function Conversation() {
         ))}
       </MessageList>
       {/* Keep the composer inset like the one in the rail. */}
-      <div className="border-t border-border p-2">
+      <div className="mt-0.5 border-t border-border p-2">
         <Composer label="Message the channel" onSend={() => {}} />
       </div>
     </>
@@ -69,7 +69,7 @@ function Replies() {
           </Message>
         ))}
       </MessageList>
-      <div className="border-t border-border p-2">
+      <div className="mt-0.5 border-t border-border p-2">
         <Composer label="Reply in thread" onSend={() => {}} />
       </div>
     </>

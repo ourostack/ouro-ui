@@ -33,6 +33,12 @@ export type AvatarPresence = "available" | "busy" | "away" | "do-not-disturb" | 
  */
 export type AvatarShape = "circle" | "square" | "agent";
 
+/**
+ * Whether an agent acted, and how: `"as-person"` for an agent working as the person (their own identity is the one
+ * shown), `"own"` for an agent with an identity of its own.
+ */
+export type AvatarAgent = "as-person" | "own";
+
 /** Where the initials' colors come from: a hue picked from the name, the theme's primary, or the neutral surface. */
 export type AvatarColor = "colorful" | "brand" | "neutral";
 
@@ -60,6 +66,13 @@ export interface AvatarOwnProps {
    * @claim "Pass `null` while the name is" registry/ouro/components/ouro/avatar/avatar.test.tsx verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar > shimmers in its own size and shape while the name loads, and says so)
    */
   name: string | null;
+  /**
+   * Marks that an agent acted, with a small sparkle on the upper end corner, and says which kind after the name
+   * ("Ana Lind, agent acting as the person"): `"as-person"` and `"own"` draw different marks, so the kind is not told by
+   * color alone. Use `shape="agent"` instead when the avatar is the agent itself.
+   * @example <Avatar name="Ana Lind" agent="as-person" />
+   */
+  agent?: AvatarAgent | (string & { 'Use "as-person" or "own"; autopilot is "as-person", bot is "own"': never }) | undefined;
   /** What screen readers hear while `name` is `null`, for other languages. @default "Name loading" */
   nameLoadingLabel?: string | undefined;
   /** The image URL. Until it loads, and if it fails, the initials show. */
@@ -280,14 +293,23 @@ const agentTileClass =
 
 // The presence dot: its whole size, the ring (padding in the surface's color) and where its
 // center falls, near the circle's edge at the lower end corner.
-const presenceSizes = {
-  xs: "size-[8px] -end-[2.1px] -bottom-[2.1px]",
-  sm: "size-[9px] -end-[2px] -bottom-[2px]",
-  md: "size-[11px] -end-[2.3px] -bottom-[2.3px]",
-  lg: "size-[13px] -end-[2.7px] -bottom-[2.7px]",
-  xl: "size-[18px] -end-[3.9px] -bottom-[3.9px]",
-  "2xl": "size-[20px] -end-[4.3px] -bottom-[4.3px]",
-  "3xl": "size-[31px] -end-[6.6px] -bottom-[6.6px]",
+const presenceBoxes = {
+  xs: "size-[8px] -end-[2.1px]",
+  sm: "size-[9px] -end-[2px]",
+  md: "size-[11px] -end-[2.3px]",
+  lg: "size-[13px] -end-[2.7px]",
+  xl: "size-[18px] -end-[3.9px]",
+  "2xl": "size-[20px] -end-[4.3px]",
+  "3xl": "size-[31px] -end-[6.6px]",
+} as const;
+const presenceBottoms = {
+  xs: "-bottom-[2.1px]",
+  sm: "-bottom-[2px]",
+  md: "-bottom-[2.3px]",
+  lg: "-bottom-[2.7px]",
+  xl: "-bottom-[3.9px]",
+  "2xl": "-bottom-[4.3px]",
+  "3xl": "-bottom-[6.6px]",
 } as const;
 
 // Where the dot's center falls (--ouro-bite-c, from the lower end corner) and the radius of
@@ -325,6 +347,8 @@ const brand: Tint = ["bg-(--ouro-avatar-tint-brand)", "text-(--ouro-avatar-ink-b
 const neutral: Tint = ["bg-secondary", "text-secondary-foreground"];
 
 const shapes = ["circle", "square", "agent"] as const;
+const agentKinds = ["as-person", "own"] as const;
+const agentWords = { "as-person": "agent acting as the person", own: "agent with its own identity" } as const;
 
 const colors = ["colorful", "brand", "neutral"] as const;
 const presences = ["available", "busy", "away", "do-not-disturb", "offline", "out-of-office", "unknown"] as const;
@@ -578,6 +602,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
     initials,
     icon,
     shape: shapeProp,
+    agent: agentProp,
     color: colorProp,
     idForColor,
     presence: presenceProp,
@@ -603,6 +628,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
   // A size, shape, color or presence that is not one of Ouro UI's (a type error) warns and renders the default.
   const size = groupSize ?? checkSize(sizeProp) ?? "md";
   const shape = group ? "circle" : (oneOf(shapes, shapeProp) ?? "circle");
+  const agent = group ? undefined : oneOf(agentKinds, agentProp);
   const color = oneOf(colors, colorProp);
   // A team has no presence: a square draws no dot and says none; nor does a group.
   const presence = shape === "square" || group ? undefined : oneOf(presences, presenceProp);
@@ -622,6 +648,11 @@ export function Avatar(props: AvatarProps): JSX.Element {
             shapeProp === "group" && [
               'shape="group" is not a shape; a group chat is drawn from its members',
               `<Avatar name="${name}" members={[{ name: "Ana Lind", src: ana }, { name: "Ben Ito" }]} />`,
+            ],
+          agentProp !== undefined &&
+            !oneOf(agentKinds, agentProp) && [
+              `agent="${String(agentProp)}" is not a kind; use "as-person" or "own"`,
+              `<Avatar name="${name}" agent="${/own|bot/i.test(String(agentProp)) ? "own" : "as-person"}" />`,
             ],
           shapeProp !== undefined &&
             shapeProp !== "group" &&
@@ -668,7 +699,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
   const drawn = presence !== undefined && presence !== "unknown";
   const spoken = presence ? presenceLabel || presence.replaceAll("-", " ") : "";
   const groupWords = group ? membersLabel(members!.map((member) => member.name)) : "";
-  const label = [alt ?? (nameLoading ? nameLoadingLabel : [name, groupWords].filter(Boolean).join(", ")), spoken].filter(Boolean).join(", ");
+  const label = [alt ?? (nameLoading ? nameLoadingLabel : [name, groupWords].filter(Boolean).join(", ")), spoken, agent && agentWords[agent]].filter(Boolean).join(", ");
   // Two slices below 40px, three from 40px up: a quarter of a smaller avatar is too small to tell who it is.
   // Stryker disable next-line ArrayDeclaration: the slices are read only for a group, so what a non-group holds here is never drawn.
   const slices = group ? members!.slice(0, plainSizes.includes(size) ? 2 : 3) : [];
@@ -685,13 +716,14 @@ export function Avatar(props: AvatarProps): JSX.Element {
       data-image={image}
       data-shape={group ? "group" : shape}
       data-presence={presence}
+      data-agent={agent}
       data-name-loading={nameLoading ? "" : undefined}
       className={cn(
         // Its surface and dot are placed by their own offsets, so the root aligns nothing: no alignment classes to style.
         "relative box-border inline-flex shrink-0 align-middle",
         "font-medium leading-none select-none",
         // Where the engine draws corner-shape, the box is the surface's own squircle, so the edge and ring follow it. Elsewhere its corner
-        // is a circle at 0.543 of that radius, the largest circle that encloses the squircle, so a shadow follows it.
+        // is a circle at 0.65 of that radius, a circle close to the squircle, so a shadow follows it.
         shape === "circle"
           ? "rounded-[24%] supports-[corner-shape:squircle]:rounded-[44%] supports-[corner-shape:squircle]:[corner-shape:squircle]"
           : "rounded-[13%] supports-[corner-shape:squircle]:rounded-[24%] supports-[corner-shape:squircle]:[corner-shape:squircle]",
@@ -738,10 +770,27 @@ export function Avatar(props: AvatarProps): JSX.Element {
           iconShown && glyph
         )}
       </span>
+      {agent && (
+        <span
+          data-ouro-avatar-agent=""
+          data-slot="avatar-agent"
+          data-ouro-allow="nested-frame"
+          data-ouro-allow-why="An overlay mark that overhangs the avatar's upper end corner, not a frame drawn inside it."
+          className={cn(
+            "pointer-events-none absolute box-border flex items-center justify-center rounded-full bg-primary text-primary-foreground outline-2 outline-(--ouro-avatar-ring,var(--background)) [--corner-shape:round] [corner-shape:round] top-0 -translate-y-[22%]",
+            presenceBoxes[size],
+          )}
+        >
+          <svg data-slot="avatar-agent-glyph" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" width="70%" height="70%">
+            <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z" />
+            {agent === "own" && <path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z" />}
+          </svg>
+        </span>
+      )}
       {presence && (
         <span
           data-ouro-avatar-presence=""
-          className={cn("pointer-events-none absolute box-border flex [--corner-shape:round] [corner-shape:round] rounded-full", presenceSizes[size], !drawn && "invisible")}
+          className={cn("pointer-events-none absolute box-border flex [--corner-shape:round] [corner-shape:round] rounded-full", presenceBoxes[size], presenceBottoms[size], !drawn && "invisible")}
         >
           {drawn && <PresenceGlyph presence={presence} plain={plainSizes.includes(size)} />}
         </span>
