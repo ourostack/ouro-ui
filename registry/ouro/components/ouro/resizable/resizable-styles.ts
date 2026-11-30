@@ -25,6 +25,8 @@ interface PanelLimits {
   minSize: number;
   maxSize: number;
   collapsible: boolean;
+  /** The group width, in px, under which the panel gives way. */
+  yieldBelow: number | undefined;
 }
 
 /** How far one arrow key press moves a handle, in percent of the group. @internal */
