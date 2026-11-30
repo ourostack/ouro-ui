@@ -96,6 +96,25 @@ function onPlatform(platform: "macOS" | "Windows") {
 }
 
 describe("Composer conversation", () => {
+  it.each(["ltr", "rtl"] as const)("keeps the send button clear of its frame on hover and focus (%s)", async (direction) => {
+    const view = await render(<Composer label="Reply" defaultValue="Ready" quote={{ author: "Ana", excerpt: "Thanks", onRemove: () => {} }} onSend={() => {}} />);
+    view.root.dir = direction;
+    view.root.style.setProperty("--ouro-gap-min", "12px");
+    const clearance = () => {
+      const frame = view.frame.getBoundingClientRect();
+      const button = view.send.getBoundingClientRect();
+      const style = getComputedStyle(view.frame);
+      const end = direction === "ltr"
+        ? frame.right - parseFloat(style.borderRightWidth) - button.right
+        : button.left - frame.left - parseFloat(style.borderLeftWidth);
+      return Math.min(end, frame.bottom - parseFloat(style.borderBottomWidth) - button.bottom);
+    };
+    await userEvent.hover(view.send);
+    expect(clearance()).toBeGreaterThanOrEqual(11.9);
+    await act(async () => view.send.focus());
+    expect(clearance()).toBeGreaterThanOrEqual(11.9);
+  });
+
   it("starts an uncontrolled draft over when conversation changes, and keeps it while it stays", async () => {
     const view = await render(<Composer label="Message" conversation="a" onSend={() => {}} />);
     await userEvent.fill(view.textarea, "half a thought");
