@@ -1,7 +1,36 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
 import { chromium, webkit } from "playwright";
-import { movePointer, watchShadowRoots } from "../../registry/ouro/check/pointer.ts";
+import { movePointer, parkPointer, watchShadowRoots } from "../../registry/ouro/check/pointer.ts";
+
+test("parking between states sends a trusted leave without waiting on Playwright's mouse move", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<!doctype html><button style="position:absolute;left:0;top:0;width:100px;height:60px">Action</button>');
+    await page.evaluate(() => {
+      const events: string[] = [];
+      (window as unknown as { events: string[] }).events = events;
+      const button = document.querySelector("button")!;
+      for (const name of ["pointerleave", "mouseleave", "pointerdown", "pointerup", "mousedown", "mouseup"]) {
+        button.addEventListener(name, (event) => events.push(`${name}:${event.isTrusted}`));
+      }
+    });
+    const moves = mock.method(page.mouse, "move");
+    await movePointer(page, 25, 25);
+    await parkPointer(page);
+    await page.waitForFunction(() => !document.querySelector("button")?.matches(":hover"));
+    assert.deepEqual(await page.evaluate(() => (window as unknown as { events: string[] }).events), [
+      "pointerleave:true", "mouseleave:true",
+    ]);
+    assert.equal(moves.mock.callCount(), 0);
+    await parkPointer(page, true);
+    assert.equal(moves.mock.callCount(), 1);
+  } finally {
+    mock.restoreAll();
+    await browser.close();
+  }
+});
 
 test("the pointer reaches hover without sending a press, and tracks shadow roots added before or during a walk", async () => {
   const browser = await chromium.launch();

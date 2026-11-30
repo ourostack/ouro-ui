@@ -1,4 +1,4 @@
-export { movePointer, watchShadowRoots };
+export { movePointer, parkPointer, watchShadowRoots };
 
 import type { CDPSession, Page } from "playwright";
 
@@ -80,4 +80,9 @@ async function movePointer(page: Page, x: number, y: number): Promise<void> {
     cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", button: "none", buttons: 0, x, y }),
     cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", button: "none", buttons: 0, x, y }),
   ]);
+}
+
+async function parkPointer(page: Page, synchronize = false): Promise<void> {
+  if (synchronize) await page.mouse.move(-1, -1);
+  else await movePointer(page, -1, -1);
 }

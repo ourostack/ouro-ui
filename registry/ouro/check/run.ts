@@ -20,7 +20,7 @@ import { findPopupJumps, watchPopups } from "./popup-check.ts";
 import { beginTrace, findTransitionFaults, stepTrace, TRANSITION_LIMITS } from "./transition-check.ts";
 import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion, type MotionReading } from "./motion-check.ts";
 import { findOverlaps } from "./overlap-check.ts";
-import { movePointer, watchShadowRoots } from "./pointer.ts";
+import { movePointer, parkPointer, watchShadowRoots } from "./pointer.ts";
 import { shardPlan, verifyReportShares, visitOf, type StateVisitProof } from "./report-proof.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
@@ -1087,7 +1087,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       point: (ref, visibleOnly) => visibleOnly ? page.evaluate(statePoint, { ref, visibleOnly: true as const }) : page.evaluate(statePoint, ref),
       hover: ({ x, y }) => movePointer(page, x, y),
       settle: frame,
-      park: () => page.mouse.move(-1, -1),
+      park: () => parkPointer(page),
       restore,
       inspect: async (control, state, context, relative, _fast, judge, _discoverBefore, observePaint, scrolled) => {
         await frame();
@@ -1163,7 +1163,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       }, undefined, partition);
       if (proof) report.stateProofs!.push({ site: target.site, page: target.page, width, height, theme, ...(openingKey ? { opening: openingKey } : {}), proof });
     } finally {
-      await shadow.close();
+      try {
+        await parkPointer(page, true);
+      } finally {
+        await shadow.close();
+      }
     }
     return found;
   };

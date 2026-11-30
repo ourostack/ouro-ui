@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserCommand } from "vitest/node";
-import { movePointer, watchShadowRoots } from "../registry/ouro/check/pointer.ts";
+import { movePointer, parkPointer, watchShadowRoots } from "../registry/ouro/check/pointer.ts";
 import { walkStates, type StateDriver, type StatePartition } from "../registry/ouro/check/state-check.ts";
 import type { StoryStateEvidence, StoryStatePlan, StoryStateRecord } from "./story-state-evidence.ts";
 
@@ -82,7 +82,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
               { target, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled },
             );
           },
-          park: () => ctx.page.mouse.move(-1, -1),
+          park: () => parkPointer(ctx.page),
           restore: (keepScroll, refreshTargets) => driver.evaluate((value, args) => value.restore(args.keepScroll, args.refreshTargets), { keepScroll, refreshTargets }),
         }, controller.signal, partition);
         if (evidence) {
@@ -90,7 +90,11 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
           recordStoryState({ kind: "proof", ...evidence, proof });
         }
       } finally {
-        await shadow.close();
+        try {
+          await parkPointer(ctx.page, true);
+        } finally {
+          await shadow.close();
+        }
       }
     } finally {
       await driver.dispose();
