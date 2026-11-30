@@ -142,12 +142,15 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     if (matches.length === 1 && previousMatches.length <= 1) return matches[0];
     return undefined;
   };
+  // A remount may repeat the same restored transition with fresh element refs.
+  const restoredKey = (target: StateTarget, state: StateKind) =>
+    `\0${JSON.stringify([state, target.route ?? keyOf(target), target.identity ?? target.element])}`;
   type VisitResult = { revealed: boolean; rebase?: boolean; targets?: StateTarget[]; recovered?: StateTarget[]; missing?: boolean; visited?: boolean; judged?: boolean };
   const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>, owner?: number, origins?: Map<string, StateTarget>, before: readonly StateTarget[] = [], replayed = false, visibleOnly = false, refreshAfter = false): Promise<VisitResult> => {
     signal?.throwIfAborted();
     const outcome: VisitResult = { revealed: false };
-    if (ancestors.has(target.ref) && !(state === "focus" && parentHover?.ref === target.ref)) return outcome;
-    if (ancestors.size >= 32) throw new Error(`Ouro check: state traversal exceeded 32 nested reveals at ${target.element}; make the reveal stable while it is inspected`);
+    if ((ancestors.has(target.ref) && !(state === "focus" && parentHover?.ref === target.ref)) || ancestors.has(restoredKey(target, state))) return outcome;
+    if ([...ancestors].filter((ancestor) => !ancestor.startsWith("\0")).length >= 32) throw new Error(`Ouro check: state traversal exceeded 32 nested reveals at ${target.element}; make the reveal stable while it is inspected`);
     const path = new Set([...ancestors, target.ref]);
     let keepScroll = false;
     let prepared = true;
@@ -361,14 +364,26 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         if (proof && shared && pass === 0) {
           proof.shared.push({ path: JSON.stringify([...route, `after-${state}`, target.route ?? keyOf(target)]), targets: sharedInventory(current) });
         }
+        // A restored row can remount controls that disappeared during an earlier visit.
+        // The pending visits still reach them; only new targets need another traversal.
+        const known = new Map(before.map((candidate) => [candidate.ref, candidate]));
+        for (const candidate of visible.values()) known.set(candidate.ref, candidate);
+        const previous = [...known.values()];
+        const present = new Set(current.map((candidate) => candidate.ref));
+        const replacements = new Map<string, StateTarget>();
+        for (const candidate of previous) {
+          if (present.has(candidate.ref)) continue;
+          const next = replacement(candidate, "hover", previous, current);
+          if (next && !known.has(next.ref) && !replacements.has(next.ref)) replacements.set(next.ref, candidate);
+        }
         const newlyVisible = current.filter((candidate) => {
-          const before = visible.get(candidate.ref);
-          return !before || (candidate.focus && !before.focus) || (candidate.row && !before.row);
+          const prior = known.get(candidate.ref) ?? replacements.get(candidate.ref);
+          return !prior || (candidate.focus && !prior.focus) || (candidate.row && !prior.row);
         });
         visible = new Map(current.map((candidate) => [candidate.ref, candidate]));
         if (!judge || !newlyVisible.length) return visible;
         await visitAll(newlyVisible, parentHover, [...context, `after ${state} of ${target.element}`],
-          [...route, `after-${state}:${keyOf(target)}`], new Set([...ancestors, target.ref]),
+          [...route, `after-${state}:${keyOf(target)}`], new Set([...ancestors, target.ref, restoredKey(target, state)]),
           visitOwner ?? partition?.index, false, current, visibleOnly);
       }
     };
