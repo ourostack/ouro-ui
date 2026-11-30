@@ -1,11 +1,12 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from "vitest";
 import { commands, page } from "vitest/browser";
 import { knownFindings, knownFor } from "../check-known.ts";
 import { stopStoryCheck } from "../check-story.ts";
 import { sweepStoryCheck } from "../check-sweep.ts";
 import { storyScanTimeout } from "../story-axe.ts";
 import { stateWork } from "../slice-core.ts";
-import { sliced } from "../slice.ts";
+import { slice, sliced } from "../slice.ts";
+import { storyStatePlan, storyStateVisits } from "../story-state-evidence.ts";
 import { cleanupStories, selectedStories } from "../stories.tsx";
 import { applyThemeFixture } from "../theme-fixtures.ts";
 
@@ -20,8 +21,11 @@ describe("nova theme, Ouro check", () => {
   // Two sizes, the second a wider page than the other suites check: twice a story scan's budget, which a loaded runner needs.
   const checkTimeout = 2 * storyScanTimeout;
   let remove: () => void = () => {};
-  beforeAll(() => {
+  const states = stateWork(selectedStories);
+  const plan = storyStatePlan("nova", slice, inject("ouroStories"), states);
+  beforeAll(async () => {
     remove = applyThemeFixture("nova");
+    await commands.recordStoryStatePlan(plan);
   });
   afterAll(() => remove());
   beforeEach(async () => {
@@ -33,6 +37,10 @@ describe("nova theme, Ouro check", () => {
     await cleanupStories();
   });
 
+  it("plans every selected story for the nova state checks", () => {
+    expect(new Set(plan.stories.map(({ id }) => id)).size).toBe(selectedStories.length);
+  });
+
   describe.each(["light", "dark"] as const)("nova %s", (scheme) => {
     it.each(sliced(selectedStories, `nova ${scheme}: check`))(
       `$id passes Ouro check's rules under nova (${scheme}) at 1280 and 2560 px, except its known findings`,
@@ -41,10 +49,10 @@ describe("nova theme, Ouro check", () => {
       },
       checkTimeout,
     );
-    describe.each([{ width: 1280, height: 800 }, { width: 2560, height: 1440 }] as const)("states at $width x $height", ({ width, height }) => {
-      for (const { id, Story, partition, part } of sliced(stateWork(selectedStories), `nova ${scheme}: states ${width}`)) {
+    describe.each(storyStateVisits.nova.filter((visit) => visit.scheme === scheme))("states at $width x $height", ({ width, height }) => {
+      for (const { id, Story, partition, part } of sliced(states, `nova ${scheme}: states ${width}`)) {
         it(`${id} passes Ouro check in hover and focus${part}`, async () => {
-          await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: knownFor(knownFindings, id, "nova"), inherited: knownFor(knownFindings, id), restore: [1280, 800], mode: "states", partition });
+          await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: knownFor(knownFindings, id, "nova"), inherited: knownFor(knownFindings, id), restore: [1280, 800], mode: "states", partition, suite: "nova" });
         }, storyScanTimeout);
       }
     });

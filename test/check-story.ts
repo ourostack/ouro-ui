@@ -20,6 +20,7 @@ import { findWrapIssues } from "@/registry/ouro/check/wrap-check";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { cleanupStories, renderStoryPage, setScheme, settle, type ComposedStory } from "./stories.tsx";
 import type { StoryStateDriver } from "./check-commands.ts";
+import type { StoryStateEvidence } from "./story-state-evidence.ts";
 
 let running: { controller: AbortController; done: Promise<void> } | undefined;
 
@@ -52,8 +53,8 @@ export async function stopStoryCheck(): Promise<void> {
 // page of an app (registry/ouro/check/run.ts, `checkPage`), so a component Ouro check would fail fails here first.
 // The story sits in a page's <main> with the frame Storybook gives it: 1rem of padding, unless its layout is
 // fullscreen. Every finding is returned; a story's known findings are waived by the caller, not here.
-export async function checkStory(Story: ComponentType, layout: string = "centered", signal?: AbortSignal, mode: "all" | "rest" | "states" = "all", partition?: StatePartition, restBaseline = true): Promise<PageIssue[]> {
-  if (!signal) return trackStoryCheck((current) => checkStory(Story, layout, current, mode, partition, restBaseline));
+export async function checkStory(Story: ComponentType, layout: string = "centered", signal?: AbortSignal, mode: "all" | "rest" | "states" = "all", partition?: StatePartition, restBaseline = true, evidence?: StoryStateEvidence): Promise<PageIssue[]> {
+  if (!signal) return trackStoryCheck((current) => checkStory(Story, layout, current, mode, partition, restBaseline, evidence));
   const holdIntervals = (Story as ComposedStory).parameters?.ouroCheck?.holdIntervals === true;
   try {
     if (holdIntervals) vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
@@ -233,7 +234,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     if (page.__ouroCheckStoryDriver) throw new Error("Ouro check: a story state walk is already running");
     page.__ouroCheckStoryDriver = driver;
     try {
-      await commands.walkStoryStates(partition);
+      await commands.walkStoryStates(partition, evidence);
       signal.throwIfAborted();
     } finally {
       delete page.__ouroCheckStoryDriver;

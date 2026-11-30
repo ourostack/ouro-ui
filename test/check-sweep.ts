@@ -6,6 +6,7 @@ import { checkStory, trackStoryCheck } from "./check-story.ts";
 import { judgedOn, sweepVerdict, type KnownFinding } from "./check-known.ts";
 import { parkPointer } from "./story-axe.ts";
 import { cleanupStories, setScheme, type ComposedStory } from "./stories.tsx";
+import type { StoryStateSuite } from "./story-state-evidence.ts";
 
 // Ouro check's rules (registry/ouro/check) at rest and in hover and focus over one story, at each size and scheme, in the browser Ouro check runs
 // in. test/stories.test.tsx sweeps every story under the Ouro theme, and test/themes/nova-check.test.tsx sweeps every story
@@ -43,6 +44,8 @@ export interface SweepOptions {
   mode?: "all" | "rest" | "states";
   /** One deterministic share of the reachable hover and focus states. */
   partition?: StatePartition;
+  /** The story sweep whose state evidence this visit contributes to. */
+  suite?: StoryStateSuite;
 }
 
 /**
@@ -55,7 +58,7 @@ function pageState(): { hovered: string; focused: string } {
 }
 
 /** Sweeps one story and fails on any finding its known list does not waive, or a waived one that no longer shows. */
-export async function sweepStoryCheck({ id, Story, sizes, schemes, known, inherited = [], restore, mode = "all", partition }: SweepOptions): Promise<void> {
+export async function sweepStoryCheck({ id, Story, sizes, schemes, known, inherited = [], restore, mode = "all", partition, suite }: SweepOptions): Promise<void> {
   // Chromium only, the browser Ouro check runs in: the other projects have no page to check here.
   if (server.browser !== "chromium") return;
   return trackStoryCheck(async (signal) => {
@@ -70,7 +73,8 @@ export async function sweepStoryCheck({ id, Story, sizes, schemes, known, inheri
           setScheme(scheme);
           const layout = (Story as ComposedStory).parameters?.layout;
           const restBaseline = mode !== "states" || known.length > 0 || inherited.length > 0;
-          for (const { rule, element, detail, state } of await checkStory(Story, layout, signal, mode, partition, restBaseline)) {
+          const evidence = suite ? { suite, story: id, visit: { width, height, scheme } } : undefined;
+          for (const { rule, element, detail, state } of await checkStory(Story, layout, signal, mode, partition, restBaseline, evidence)) {
             if (judgedOn(rule, platform)) found.push({ story: id, rule, size: `${width}x${height}`, scheme, element, detail, ...(state ? { state } : {}), ...pageState() });
           }
           await cleanupStories();

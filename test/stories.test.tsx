@@ -1,5 +1,5 @@
 import { startTransition, useEffect, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from "vitest";
 import { commands, page, server } from "vitest/browser";
 import { menuItemClass, menuSheetPopupClass, menuSheetPositionerClass } from "@/registry/ouro/components/ouro/menu/menu-styles";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -9,7 +9,8 @@ import { sweepStoryCheck } from "./check-sweep.ts";
 import { describeFindings, parkPointer, scan, scanStory, scanStoryViolations, storyScanTimeout } from "./story-axe.ts";
 import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, renderStoryPage, selectedStories, setScheme, settle, stories, story, storyFiles } from "./stories.tsx";
 import { stateWork } from "./slice-core.ts";
-import { sliced } from "./slice.ts";
+import { slice, sliced } from "./slice.ts";
+import { storyStatePlan, storyStateVisits } from "./story-state-evidence.ts";
 import { applyThemeFixture } from "./theme-fixtures.ts";
 
 it("checks a row already hovered when scrolling brings it under the pointer", async () => {
@@ -1189,15 +1190,13 @@ describe("stories pass Ouro check's rules", () => {
     }, storyScanTimeout);
 
     const states = stateWork(selectedStories);
-    describe.each([
-      { width: 390, height: 844, scheme: "light" },
-      { width: 390, height: 844, scheme: "dark" },
-      { width: 1280, height: 800, scheme: "light" },
-      { width: 1280, height: 800, scheme: "dark" },
-    ] as const)("states at $width x $height in $scheme", ({ width, height, scheme }) => {
+    beforeAll(async () => {
+      await commands.recordStoryStatePlan(storyStatePlan("ouro", slice, inject("ouroStories"), states));
+    });
+    describe.each(storyStateVisits.ouro)("states at $width x $height in $scheme", ({ width, height, scheme }) => {
       for (const { id, Story, partition, part } of sliced(states, `stories: states ${width} ${scheme}`)) {
         it(`${id} passes Ouro check in hover and focus${part}`, async () => {
-          await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: knownFor(knownFindings, id), restore: [390, 844], mode: "states", partition });
+          await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: knownFor(knownFindings, id), restore: [390, 844], mode: "states", partition, suite: "ouro" });
         }, storyScanTimeout);
       }
     });

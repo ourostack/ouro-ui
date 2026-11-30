@@ -1,11 +1,23 @@
+import { appendFileSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
 import type { BrowserCommand } from "vitest/node";
 import { movePointer, watchShadowRoots } from "../registry/ouro/check/pointer.ts";
 import { walkStates, type StateDriver, type StatePartition } from "../registry/ouro/check/state-check.ts";
+import type { StoryStateEvidence, StoryStatePlan, StoryStateRecord } from "./story-state-evidence.ts";
 
 export type StoryStateDriver = Omit<StateDriver, "hover" | "park" | "available"> & Required<Pick<StateDriver, "available" | "rebase">> & { settle: () => Promise<void>; cancelled: () => boolean };
 
 const offsets = new WeakMap<object, { x: number; y: number }>();
 const walks = new WeakMap<object, { controller: AbortController; done: Promise<void> }>();
+
+function recordStoryState(record: StoryStateRecord): void {
+  const dir = process.env["OURO_STORY_STATE_DIR"];
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  appendFileSync(join(dir, "records.jsonl"), `${JSON.stringify(record)}\n`);
+}
+
+const recordStoryStatePlan: BrowserCommand<[StoryStatePlan]> = async (_ctx, plan) => recordStoryState(plan);
 
 const prepareStoryPointer: BrowserCommand<[]> = async (ctx) => {
   const frame = await ctx.frame();
@@ -29,7 +41,7 @@ const parkStoryPointer: BrowserCommand<[]> = async (ctx) => {
   await ctx.page.mouse.move(-1, -1);
 };
 
-const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition) => {
+const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = async (ctx, partition, evidence) => {
   const frame = await ctx.frame();
   if (walks.has(frame)) throw new Error("Ouro check: a story state walk is already running");
   const controller = new AbortController();
@@ -49,7 +61,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
       controller.signal.throwIfAborted();
       const shadow = await watchShadowRoots(ctx.page);
       try {
-        await walkStates({
+        const proof = await walkStates({
           batchedTargets: true,
           targets: () => driver.evaluate((value) => value.targets()),
           available: (ref) => driver.evaluate((value, name) => value.available(name), ref),
@@ -73,6 +85,10 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
           park: () => ctx.page.mouse.move(-1, -1),
           restore: (keepScroll, refreshTargets) => driver.evaluate((value, args) => value.restore(args.keepScroll, args.refreshTargets), { keepScroll, refreshTargets }),
         }, controller.signal, partition);
+        if (evidence) {
+          if (!proof) throw new Error("Ouro check: a story state visit has no partition evidence");
+          recordStoryState({ kind: "proof", ...evidence, proof });
+        }
       } finally {
         await shadow.close();
       }
@@ -92,14 +108,15 @@ const cancelStoryStates: BrowserCommand<[]> = async (ctx) => {
   await walk.done;
 };
 
-export const checkCommands = { prepareStoryPointer, moveStoryPointer, parkStoryPointer, walkStoryStates, cancelStoryStates };
+export const checkCommands = { prepareStoryPointer, moveStoryPointer, parkStoryPointer, walkStoryStates, cancelStoryStates, recordStoryStatePlan };
 
 declare module "vitest/browser" {
   interface BrowserCommands {
     prepareStoryPointer: () => Promise<void>;
     moveStoryPointer: (point: { x: number; y: number }) => Promise<void>;
     parkStoryPointer: () => Promise<void>;
-    walkStoryStates: (partition?: StatePartition) => Promise<void>;
+    walkStoryStates: (partition?: StatePartition, evidence?: StoryStateEvidence) => Promise<void>;
     cancelStoryStates: () => Promise<void>;
+    recordStoryStatePlan: (plan: StoryStatePlan) => Promise<void>;
   }
 }
