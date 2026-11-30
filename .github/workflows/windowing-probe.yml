@@ -47,6 +47,7 @@ jobs:
       - run: pnpm i --frozen-lockfile
       - name: Run the CI shard
         timeout-minutes: 15
+        shell: bash
         env:
           LANE: ${{ matrix.lane }}
           SHARD: ${{ matrix.shard }}
@@ -54,7 +55,8 @@ jobs:
           OURO_CI_STEP_BUDGET_MS: "900000"
         run: |
           if [ "$LANE" = browser ]; then
-            GITHUB_EVENT_NAME=pull_request time pnpm exec vitest run --coverage --shard="$SHARD"
+            export GITHUB_EVENT_NAME=pull_request
+            time pnpm exec vitest run --coverage --shard="$SHARD"
           else
             time pnpm test:themes --shard="$SHARD"
           fi
