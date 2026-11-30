@@ -514,6 +514,31 @@
   padding: calc(8px + var(--spacing) * 0.5);
 }
 
+@utility ouro-rail-hover {
+  inset-inline: max(0px, calc(var(--ouro-gap-min) - var(--spacing)));
+  background-color: var(--ouro-rail-hover, var(--ouro-row-hover, var(--accent)));
+}
+
+@utility ouro-time-grid-pad {
+  padding-block: min(0.125rem, max(0px, calc((var(--ouro-time-grid-piece-height) - 2px) / 2)));
+}
+@utility ouro-time-grid-border {
+  border-block-style: var(--tw-border-style);
+  border-block-width: min(1px, max(0px, calc(var(--ouro-time-grid-piece-height) - 2px)));
+}
+@utility ouro-time-grid-fill {
+  background-color: color-mix(in oklab, var(--ouro-time-grid-tone) calc(var(--ouro-time-grid-tint) + var(--ouro-time-grid-extra, 0%)), var(--background));
+  &:active {
+    --ouro-time-grid-extra: 12%;
+  }
+  &[aria-current="true"] {
+    --ouro-time-grid-extra: 18%;
+  }
+  &[aria-current="true"]:active {
+    --ouro-time-grid-extra: 22%;
+  }
+}
+
 /* Spinner motion, namespaced so it never collides with an app's keyframes. */
 @keyframes ouro-spin {
   to {

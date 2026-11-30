@@ -59,7 +59,7 @@ const itemClass = {
 } as const;
 
 const hoverClass =
-  "pointer-events-none absolute inset-y-0 inset-x-[max(0px,calc(var(--ouro-gap-min)-var(--spacing)))] -z-10 rounded-ouro-md bg-[var(--ouro-rail-hover,var(--ouro-row-hover,var(--accent)))] opacity-0 " +
+  "ouro-rail-hover pointer-events-none absolute inset-y-0 -z-10 rounded-ouro-md opacity-0 " +
   "pointer-fine:group-hover/navigation-rail:opacity-100";
 
 /**
