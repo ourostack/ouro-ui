@@ -6,13 +6,14 @@ export { popoverCloseClass };
 
 /**
  * The popover's close button: always present for screen readers (a phone has no Escape
- * key), hidden from view until it has keyboard focus, then shown at the top corner.
+ * key), hidden from view until it has keyboard focus, then shown below the content.
  *
  * @internal
  * @claim "The popover's close button: always present" registry/ouro/components/ouro/popover/popover.test.tsx verify:testExists(registry/ouro/components/ouro/popover/popover.test.tsx::Popover > has a close button for screen readers, hidden until it has keyboard focus, labelled by closeLabel)
  */
 const popoverCloseClass =
-  "sr-only focus-visible:top-2 focus-visible:end-2 focus-visible:z-1 focus-visible:m-0 focus-visible:size-auto " +
+  "sr-only focus-visible:static focus-visible:z-1 focus-visible:ms-auto focus-visible:me-[max(var(--ouro-gap-min),var(--spacing)*2)] " +
+  "focus-visible:mt-[max(var(--ouro-gap-min),var(--spacing)*2)] focus-visible:mb-[max(var(--ouro-gap-min),var(--spacing)*2)] focus-visible:size-auto " +
   "focus-visible:overflow-visible focus-visible:[clip-path:none] focus-visible:px-2 focus-visible:py-1 " +
   "focus-visible:rounded-ouro-md focus-visible:bg-muted focus-visible:text-foreground focus-visible:text-xs focus-visible:leading-4 focus-visible:font-medium " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid";
