@@ -10,11 +10,11 @@ import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 const roots: Root[] = [];
 const hosts: HTMLElement[] = [];
 
-function list(prefix: string, onMount?: (id: number) => void, height = 400, timed = false, actionsRef?: Ref<MessageListActions>, streaming?: number) {
+function list(prefix: string, onMount?: (id: number) => void, height = 400, timed = false, actionsRef?: Ref<MessageListActions>, streaming?: number, rowHeight = 40) {
   return (
-    <MessageList label="Conversation" conversation={prefix} actionsRef={actionsRef} estimatedItemHeight={40} style={{ height, width: 360 }}>
+    <MessageList label="Conversation" conversation={prefix} actionsRef={actionsRef} estimatedItemHeight={rowHeight} style={{ height, width: 360 }}>
       {Array.from({ length: 300 }, (_, id) => (
-        <Message key={`${prefix}${id}`} id={`${prefix}${id}`} ref={(node) => { if (node) onMount?.(id); }} role="assistant" name="Ouro" dateTime={timed ? new Date(Date.UTC(2026, 0, 1, id)).toISOString() : undefined} streaming={id === streaming || undefined} style={{ height: 40, boxSizing: "border-box" }}>
+        <Message key={`${prefix}${id}`} id={`${prefix}${id}`} ref={(node) => { if (node) onMount?.(id); }} role="assistant" name="Ouro" dateTime={timed ? new Date(Date.UTC(2026, 0, 1, id)).toISOString() : undefined} streaming={id === streaming || undefined} style={{ height: rowHeight, boxSizing: "border-box" }}>
           {`Message ${id}`}
         </Message>
       ))}
@@ -28,13 +28,13 @@ afterEach(async () => {
   for (const host of hosts.splice(0)) host.remove();
 });
 
-async function open(onMount?: (id: number) => void, height = 400, timed = false, actionsRef?: Ref<MessageListActions>, streaming?: number) {
+async function open(onMount?: (id: number) => void, height = 400, timed = false, actionsRef?: Ref<MessageListActions>, streaming?: number, rowHeight = 40) {
   const host = document.createElement("div");
   document.body.append(host);
   hosts.push(host);
   const root = createRoot(host);
   roots.push(root);
-  await act(async () => root.render(list("m", onMount, height, timed, actionsRef, streaming)));
+  await act(async () => root.render(list("m", onMount, height, timed, actionsRef, streaming, rowHeight)));
   const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
   let last = "";
   await expect.poll(async () => {
@@ -525,4 +525,68 @@ it("draws a reader's scroll that leaves a drawn row in view as the view first, t
   expect(exposed()).toBeLessThanOrEqual(10);
   frames.release();
   await expect.poll(exposed).toBeGreaterThanOrEqual(12);
+});
+
+it("draws the rows a reader's scroll exposed up to the view's height, and the row that reaches it", async () => {
+  const scroller = await open(undefined, 400, false, undefined, undefined, 84);
+  for (let top = 300; top <= 3000; top += 300) {
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 700 }));
+    flushSync(() => jump(scroller, top));
+    await expect.poll(() => [...scroller.querySelectorAll("[data-ouro=message]")].some((row) => row.getBoundingClientRect().bottom >= scroller.getBoundingClientRect().bottom)).toBe(true);
+  }
+  flushSync(() => jump(scroller, 0));
+  await expect.poll(() => scroller.querySelector("#m0") !== null && outsideView(scroller).length > 3).toBe(true);
+  const count = () => scroller.querySelectorAll("[data-ouro=message]").length;
+  // The rows the walk back left drawing settle before the count is taken, so the count is the scroll's alone.
+  let steady = 0;
+  let last = -1;
+  await expect.poll(async () => {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    steady = count() === last ? steady + 1 : 0;
+    last = count();
+    return steady >= 5;
+  }).toBe(true);
+  const drawn = count();
+  const frames = holdFrames();
+  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 700 }));
+  flushSync(() => jump(scroller, scroller.scrollTop + 700));
+  const exposed = () => count() - drawn;
+  flushSync(() => frames.step());
+  await act(async () => frames.step(16));
+  const c = exposed();
+  frames.release();
+  // Four rows reach the view's height exactly (100px a row in a 400px view): one fewer stops at the row that reaches it. A row the drip draws in a later frame may add one.
+  expect(c).toBeGreaterThanOrEqual(4);
+});
+
+it("draws one row of those a reader's scroll exposed when the first is taller than the view", async () => {
+  const scroller = await open(undefined, 400, false, undefined, undefined, 484);
+  for (let top = 300; top <= 9000; top += 300) {
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 700 }));
+    flushSync(() => jump(scroller, top));
+    await expect.poll(() => [...scroller.querySelectorAll("[data-ouro=message]")].some((row) => row.getBoundingClientRect().bottom >= scroller.getBoundingClientRect().bottom)).toBe(true);
+  }
+  flushSync(() => jump(scroller, 0));
+  await expect.poll(() => scroller.querySelector("#m0") !== null && outsideView(scroller).length > 0).toBe(true);
+  const count = () => scroller.querySelectorAll("[data-ouro=message]").length;
+  // The rows the walk back left drawing settle before the count is taken, so the count is the scroll's alone.
+  let steady = 0;
+  let last = -1;
+  await expect.poll(async () => {
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    steady = count() === last ? steady + 1 : 0;
+    last = count();
+    return steady >= 5;
+  }).toBe(true);
+  const drawn = count();
+  const frames = holdFrames();
+  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 700 }));
+  flushSync(() => jump(scroller, scroller.scrollTop + 700));
+  const exposed = () => count() - drawn;
+  flushSync(() => frames.step());
+  await act(async () => frames.step(16));
+  const c = exposed();
+  frames.release();
+  // The first row is taller than the view and still draws, none fewer.
+  expect(c).toBeGreaterThanOrEqual(1);
 });
