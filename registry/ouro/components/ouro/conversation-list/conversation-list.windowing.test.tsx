@@ -763,6 +763,27 @@ describe("ConversationList windowing", () => {
     boxes.slice(1).forEach((box, index) => expect(box.top).toBeCloseTo(boxes[index]!.bottom, 0));
   });
 
+  it("leaves the rows in view where they show when a row leaves or joins above the view, and shows a row joining at the top", async () => {
+    const items = many(500);
+    const { pane, rows, rerender } = await render(<ConversationList label="Conversations" items={items} onSelect={() => {}} />);
+    await scrollPane(pane, 15000);
+    const first = () => rows().find((element) => element.getBoundingClientRect().top >= pane.getBoundingClientRect().top - 0.5)!;
+    const id = titleOf(first());
+    const top = () => rows().find((element) => titleOf(element) === id)!.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+    // Within a pixel each time: WebKit scrolls to whole pixels.
+    let before = top();
+    await rerender(<ConversationList label="Conversations" items={items.filter((item) => item.id !== "c3")} onSelect={() => {}} />);
+    expect(Math.abs(top() - before)).toBeLessThan(1);
+    before = top();
+    await rerender(<ConversationList label="Conversations" items={[...items.slice(0, 3), { ...items[0]!, id: "new", title: "new" }, ...items.slice(3)]} onSelect={() => {}} />);
+    expect(Math.abs(top() - before)).toBeLessThan(1);
+    // A list at its top shows the row that joins above its first row.
+    await scrollPane(pane, 0);
+    await rerender(<ConversationList label="Conversations" items={[{ ...items[0]!, id: "newer", title: "newer" }, ...items]} onSelect={() => {}} />);
+    expect(pane.scrollTop).toBe(0);
+    expect(titleOf(rows()[0]!)).toBe("newer");
+  });
+
   it("measures compact rows, which are shorter, when the density changes", async () => {
     const { list, rerender } = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
     const comfortable = list().getBoundingClientRect().height;

@@ -770,6 +770,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   // Whether the list has been scrolled since it mounted.
   const scrolled = useRef(false);
   const seenTop = useRef(0);
+  // Where the view's top was in the list when the pane's scroll was seenTop, so a commit reads no layout to find it.
+  const seenView = useRef(0);
   const viewSize = useRef("");
   const selectionFrame = useRef(0);
   // What every render, scroll and resize runs, from the latest render; set before any scroll or resize can call it.
@@ -909,6 +911,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     // Stryker disable next-line ConditionalExpression: the scroll event, the key path and a size change also set it.
     if (scroller.current!.scrollTop !== seenTop.current) scrolled.current = true;
     seenTop.current = scroller.current!.scrollTop;
+    seenView.current = top;
     let first = at.length;
     let last = 0;
     at.forEach((offset, index) => {
@@ -1035,7 +1038,22 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     };
   }, [windowed]);
   useLayoutEffect(() => {
+    const was = latest.current;
     latest.current = { keys, offsets, total, range: [start, end], heights };
+    // A row that comes or goes above the view leaves the rows in view where they show: the first slot in view that kept
+    // a neighbour, so did not move to another place in the list, keeps its place. A list at its top shows the rows that
+    // come above its first row.
+    if (windowed && was && was.keys !== keys && clips.current) {
+      const top = seenView.current;
+      if (top > 0) {
+        const anchor = was.keys.findIndex((key, at) => {
+          const now = indexes.get(key);
+          return (was.offsets[at + 1] ?? was.total) > top && now !== undefined && (keys[now - 1] === was.keys[at - 1] || keys[now + 1] === was.keys[at + 1]);
+        });
+        const shift = anchor < 0 ? 0 : offsets[indexes.get(was.keys[anchor]!)!]! - was.offsets[anchor]!;
+        if (shift) scroller.current!.scrollTop = seenTop.current + shift;
+      }
+    }
     // The open row is tracked in a short list too, so a list that grows long, or long again, sees no row newly opened.
     const opened = revealed.current;
     revealed.current = current;
