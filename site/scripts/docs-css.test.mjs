@@ -34,9 +34,9 @@ test("keyframes with the same name in different conditions keep their order", ()
 });
 
 test("the page delta drops only adjacent identical declarations from the same block", () => {
-  const css = ".a{-webkit-mask:linear-gradient(red,blue);-webkit-mask:linear-gradient(red,blue);mask:linear-gradient(red,blue);color:red!important;color:red;color:blue;color:red}" +
+  const css = ".a{-webkit-text-decoration-color:red;-webkit-text-decoration-color:red;text-decoration-color:red;color:red!important;color:red;color:blue;color:red}" +
     "@media (hover:hover){.a{color:red;color:red}}.b{color:red}";
-  const expected = ".a{-webkit-mask:linear-gradient(red,blue);mask:linear-gradient(red,blue);color:red!important;color:red;color:blue;color:red}" +
+  const expected = ".a{-webkit-text-decoration-color:red;text-decoration-color:red;color:red!important;color:red;color:blue;color:red}" +
     "@media (hover:hover){.a{color:red}}.b{color:red}";
   assert.equal(dropRepeatedDeclarations(css), expected);
 });
