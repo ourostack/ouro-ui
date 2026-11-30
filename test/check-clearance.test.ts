@@ -3155,11 +3155,14 @@ i</span>
     expect(judged.sort()).toEqual(["focus", "hover"]);
   });
 
-  it("keeps an anonymous control's state owner when a same-tag sibling mounts between renders", async () => {
+  it.each([
+    ["disabled", "<button disabled>More</button>"],
+    ["enabled", "<button>More</button>"],
+  ] as const)("keeps an anonymous control's state owner when a %s same-tag sibling mounts between renders", async (_kind, sibling) => {
     const page = render("");
     const owners: Record<"focus" | "hover", number[]>[] = [];
     for (const extra of [false, true]) {
-      page.innerHTML = `<ul><li>${extra ? "<button disabled>More</button>" : ""}<button aria-label="Reply ${extra}">Reply ${extra}</button></li></ul>`;
+      page.innerHTML = `<ul><li>${extra ? sibling : ""}<button aria-label="Reply ${extra}">Reply ${extra}</button></li></ul>`;
       const button = page.querySelector("button:last-of-type")!;
       const target = markStateTargets().find(({ ref }) => button.getAttribute("data-ouro-check-ref")?.split(" ").includes(ref))!;
       const judged = { focus: [] as number[], hover: [] as number[] };
