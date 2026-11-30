@@ -677,6 +677,7 @@ it("does not focus every control again when reaching a quiet row scrolls the pag
 }, storyScanTimeout);
 
 it("does not treat scroll-driven paint as a row's hover reveal", async () => {
+  (window as unknown as { __scrollTrace: unknown[] }).__scrollTrace = [];
   const focusedWhileHovered: boolean[] = [];
   function Row() {
     const [scrolled, setScrolled] = useState(false);
@@ -691,7 +692,7 @@ it("does not treat scroll-driven paint as a row's hover reveal", async () => {
   }
   await checkStory(Row);
   expect(focusedWhileHovered).toContain(false);
-  expect(focusedWhileHovered).not.toContain(true);
+  expect(focusedWhileHovered, JSON.stringify((window as unknown as { __scrollTrace: unknown[] }).__scrollTrace)).not.toContain(true);
 }, storyScanTimeout);
 
 it("reaches a row that moves when scrolling brings it into view", async () => {
