@@ -1,0 +1,1 @@
+- New: `SnapPiP` takes `corners`, the corners it may rest in, so a layout with room in only some of them can say so.

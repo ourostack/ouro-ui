@@ -197,6 +197,14 @@ v0.1.0 installed each component with its tests, and v0.2.0 moves some shared hel
 
 What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release notes list every change.[^upgrade-releases]
 
+- **After v1.3.721 (TimeGrid):** Back-to-back events have a spacing step between them, the now marker and slot outlines stay clear of each other, and the slot focus ring draws above the grid.[^upgrade-time-grid-clearance] Short events stay inside their slots, including at midnight and in forced colours.[^upgrade-time-grid-short] A crowded day's more chip stays clear of its edge, and an occupied keyboard slot shows its time in the day header instead of over the event.[^upgrade-time-grid-chip][^upgrade-time-grid-occupied]
+
+- **After v1.3.688 (testing):** `measureTextContrast` measures tall text below a sticky header where it can be read, and still reports a line drawn across it.[^upgrade-sticky-contrast]
+
+- **After v1.3.688 (component clearance):** Accordion keeps open panel text clear of its trigger's focus ring.[^upgrade-accordion-clearance] Calendar insets a day's fill and focus ring so they stay clear of neighboring days.[^upgrade-calendar-clearance] Kbd separates adjacent keys.[^upgrade-kbd-clearance] Tooltip leaves shortcuts clear of its edges.[^upgrade-tooltip-clearance]
+
+- **After v1.3.688 (ThreadLayout):** The conversation pane's focus ring stays above its content without taking its pointer.[^upgrade-thread-focus-ring]
+
 - **After v1.3.661 (nested corners):** `rounded-ouro-inner` now clamps the outer radius less its inset at zero instead of the `sm` step.[^upgrade-nested-corners] If your updated stylesheet still has the old `sm` clamp in `@utility rounded-ouro-inner`, replace its declarations with `--corner-shape: inherit`, `border-radius: max(0px, calc(var(--ouro-fr, var(--radius-ouro-md)) - var(--ouro-fi, 0px)))` and `corner-shape: var(--corner-shape, var(--ouro-corner-shape))`. Ouro Current may keep existing utility lines when it cannot move `ouro-base` to its own file.[^upgrade-current-utility] Ouro check also reports a fixed length mixed into a radius formula; replace it with a spacing token.[^upgrade-radius-math]
 
 - **v0.2.0:** each component's tests became an optional `<name>-tests` item, some helpers moved to new files (step 4), and v0.1.0's self-referential theme lines can go (step 2).[^upgrade-v0.2.0]
@@ -427,6 +435,16 @@ Then type check and build your app. CI runs steps 1 to 3 on a v0.1.0 app, with t
 [^upgrade-sidebar-surface]: registry/ouro/components/ouro/sidebar/sidebar.test.tsx verify:testExists(registry/ouro/components/ouro/sidebar/sidebar.test.tsx::Sidebar > uses a surface step, not a line, beside the page and at its scrolling edges)
 [^upgrade-scroller-surface]: registry/ouro/components/ouro/scroll-area/scroll-area.surface.test.tsx; registry/ouro/components/ouro/message/message-list.surface.test.tsx verify:testExists(registry/ouro/components/ouro/scroll-area/scroll-area.surface.test.tsx::ScrollArea surface > paints its viewport with the muted surface, opaque, on the page (%s)) verify:testExists(registry/ouro/components/ouro/scroll-area/scroll-area.surface.test.tsx::ScrollArea surface > follows the token an app sets on the surface behind it) verify:testExists(registry/ouro/components/ouro/scroll-area/scroll-area.surface.test.tsx::ScrollArea surface > uses the nested dark theme's muted surface without overriding an app's surface token) verify:testExists(registry/ouro/components/ouro/message/message-list.surface.test.tsx::MessageList surface > paints its scroller with the muted surface, opaque, on the page (%s))
 [^upgrade-thread-inset]: test:registry/ouro/components/ouro/thread-layout/thread-layout.test.tsx::ThreadLayout > keeps a surface step beside a plain or scrolling conversation (%s) verify:testExists(registry/ouro/components/ouro/thread-layout/thread-layout.test.tsx::ThreadLayout > keeps a surface step beside a plain or scrolling conversation (%s))
+[^upgrade-time-grid-clearance]: registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > keeps back-to-back events a spacing step apart) verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > keeps both slot outlines clear of the now dot in %s) verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > keeps the slots focus ring above the grid lines and events)
+[^upgrade-time-grid-short]: test:registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > keeps a short %s event inside its place when the spacing step is larger than its duration on screen verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > keeps a short %s event inside its place when the spacing step is larger than its duration on screen)
+[^upgrade-time-grid-chip]: test:registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > folding overlapping events a day has no room for > keeps the more chip clear of the day edge (%s) verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > folding overlapping events a day has no room for > keeps the more chip clear of the day edge (%s))
+[^upgrade-time-grid-occupied]: test:registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > keyboard slots > keeps an occupied keyboard slot's time and day visible without covering the event in %s verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > keyboard slots > keeps an occupied keyboard slot's time and day visible without covering the event in %s)
+[^upgrade-sticky-contrast]: registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > measures a tall paragraph below a sticky header where its text can be read) verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > still fails a line drawn over a tall paragraph below a sticky header)
+[^upgrade-thread-focus-ring]: test:registry/ouro/components/ouro/thread-layout/thread-layout.test.tsx::ThreadLayout > keeps the conversation pane's focus ring above its content without taking its pointer verify:testExists(registry/ouro/components/ouro/thread-layout/thread-layout.test.tsx::ThreadLayout > keeps the conversation pane's focus ring above its content without taking its pointer)
+[^upgrade-accordion-clearance]: test:registry/ouro/components/ouro/accordion/accordion.test.tsx::Accordion > keeps open panel text clear of its trigger's focus ring verify:testExists(registry/ouro/components/ouro/accordion/accordion.test.tsx::Accordion > keeps open panel text clear of its trigger's focus ring)
+[^upgrade-calendar-clearance]: test:registry/ouro/components/ouro/calendar/calendar.test.tsx::Calendar > keeps a focused or hovered day clear of its selected neighbor at %s spacing verify:testExists(registry/ouro/components/ouro/calendar/calendar.test.tsx::Calendar > keeps a focused or hovered day clear of its selected neighbor at %s spacing)
+[^upgrade-kbd-clearance]: test:registry/ouro/components/ouro/kbd/kbd.test.tsx::Kbd > keeps adjacent keys at least the theme's smallest spacing step apart verify:testExists(registry/ouro/components/ouro/kbd/kbd.test.tsx::Kbd > keeps adjacent keys at least the theme's smallest spacing step apart)
+[^upgrade-tooltip-clearance]: test:registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip > leaves a shortcut clear of the tooltip's top and bottom edges; test:registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip > leaves a shortcut clear of the tooltip's sides as it opens verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip > leaves a shortcut clear of the tooltip's top and bottom edges) verify:testExists(registry/ouro/components/ouro/tooltip/tooltip.test.tsx::Tooltip > leaves a shortcut clear of the tooltip's sides as it opens)
 [^upgrade-nested-scroll-surface]: registry/ouro/components/ouro/toggle/toggle-group.overflow.test.tsx; registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/toggle/toggle-group.overflow.test.tsx::ToggleGroup overflow scroll > distinguishes a clipped row from the page surface in %s) verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message chat > keeps a wide table's scrolling surface distinct from its bubble in %s)
 [^upgrade-thread-surface]: registry/ouro/components/ouro/thread-layout/thread-layout.test.tsx verify:testExists(registry/ouro/components/ouro/thread-layout/thread-layout.test.tsx::ThreadLayout > separates the rail with a surface step instead of a line at both widths)
 [^upgrade-emoji-surface]: registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker surfaces > steps the scrolling grid away from the surrounding popup (%s))
@@ -511,6 +529,7 @@ Components:
 `link`,
 `live-captions`,
 `local-date`,
+`markdown`,
 `media-tile`,
 `menu`,
 `message`,
@@ -670,6 +689,7 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-ouro-provider`,
 `lib-page-direction`,
 `lib-page-scroll-hold`,
+`lib-parse-markdown`,
 `lib-people-cache`,
 `lib-platform`,
 `lib-portal-container`,
@@ -715,7 +735,8 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-use-sheet-presentation`,
 `lib-use-timer`,
 `lib-use-until-found`,
-`lib-use-view-transition`.
+`lib-use-view-transition`,
+`lib-visible-animation`.
 No component imports `lib-claims`: add it by name to mark your own copy's claims with `claim()`.
 <!-- items:end -->
 
@@ -949,6 +970,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **Emoji** — One emoji from an image catalogue, drawn as an `<img>` the size of the text around it, named by its `alt` (the emoji's name). [Docs](docs/Emoji.md)
 - **EmojiPicker** — An emoji picker for reactions and for putting emoji into text. [Docs](docs/EmojiPicker.md)
 - **EmojiText** — A message's text with its emoji drawn from an image catalogue: each token (`:party:`, an emoji's first shortcode or else its id, as `EmojiPicker` and `Autocomplete` put into a `Composer`) and each emoji's `text` the catalogue lists becomes the emoji's image, which screen readers hear by name. [Docs](docs/EmojiText.md)
+- **Markdown** — An agent's reply, written in Markdown, drawn with Ouro's own parts: headings, paragraphs, lists, quotes, tables and rules, with bold, italic, strikethrough, inline code and links; fenced code is a CodeBlock with Copy. [Docs](docs/Markdown.md)
 - **Message** — One message in a chat: who wrote it, their avatar and what they wrote, with any attachments under it. [Docs](docs/Message.md)
 - **MessageList** — A conversation: `Message`s in a scrolling, labeled region that opens at the newest one. [Docs](docs/MessageList.md)
 - **PermissionPrompt** — An agent asking the person's permission before it acts: what it wants to do, exactly what it would run, why, and how risky it is, with Allow once and Deny. [Docs](docs/PermissionPrompt.md)

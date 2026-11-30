@@ -562,7 +562,7 @@ test("browser-deps.sh installs the cached system packages with dpkg, and otherwi
   writeFileSync(join(bin, "dpkg"), `#!/usr/bin/env bash\nprintf 'dpkg %s\\n' "$*" >> "${log}"\nexit "\${DPKG:-0}"\n`);
   // pnpm fails its first $PNPM_FAILS calls, as an install stopped by timeout does.
   writeFileSync(join(bin, "pnpm"), `#!/usr/bin/env bash\nprintf 'pnpm %s\\n' "$*" >> "${log}"\nn=$(grep -c '^pnpm ' "${log}")\n[ "$n" -gt "\${PNPM_FAILS:-0}" ]\n`);
-  writeFileSync(join(bin, "apt-get"), `#!/usr/bin/env bash\nprintf 'apt-get %s\\n' "$*" >> "${log}"\n`);
+  writeFileSync(join(bin, "apt-get"), `#!/usr/bin/env bash\nprintf 'apt-get %s\\n' "$*" >> "${log}"\nif [ "$1" = update ]; then exit "\${APT_UPDATE:-0}"; fi\nexit "\${APT_REPAIR:-0}"\n`);
   writeFileSync(join(bin, "timeout"), `#!/usr/bin/env bash\nprintf 'timeout %s\\n' "$1" >> "${log}"\nshift\nexec "$@"\n`);
   writeFileSync(join(bin, "pkill"), `#!/usr/bin/env bash\nprintf 'pkill %s\\n' "$*" >> "${log}"\n`);
   writeFileSync(join(bin, "sleep"), `#!/usr/bin/env bash\n`);
@@ -579,13 +579,24 @@ test("browser-deps.sh installs the cached system packages with dpkg, and otherwi
   const hit = run(cached);
   assert.equal(hit.status, 0, hit.stderr);
   assert.match(hit.calls, /^dpkg -i .*libavif16_1\.0\.4_amd64\.deb .*libwoff1_1\.0\.2_amd64\.deb$/m);
-  assert.doesNotMatch(hit.calls, /pnpm/);
+  assert.doesNotMatch(hit.calls, /pnpm|apt-get/);
   // dpkg fails: what it left half done is mended, the cached files go, and Playwright installs them from the network.
   const broken = run(cached, { DPKG: "1" });
   assert.equal(broken.status, 0, broken.stderr);
   assert.match(broken.stdout, /did not install/);
-  assert.match(broken.calls, /^dpkg -i .*\ndpkg --configure -a\napt-get -f install -y --no-remove\n(?:.*\n)*pnpm exec playwright install-deps chromium webkit$/m);
+  assert.match(broken.calls, /^dpkg -i .*\ndpkg --configure -a\napt-get update\napt-get -f install -y --no-remove\n(?:.*\n)*pnpm exec playwright install-deps chromium webkit$/m);
+  assert.ok(broken.calls.indexOf('Acquire::Retries "3";') < broken.calls.indexOf("apt-get update"));
   assert.deepEqual(readdirSync(cached).filter((name) => name.endsWith(".deb")), []);
+  for (const failure of ["APT_UPDATE", "APT_REPAIR"]) {
+    const dir = join(scratch, failure);
+    mkdirSync(dir);
+    writeFileSync(join(dir, "libwoff1_1.0.2_amd64.deb"), "");
+    const failed = run(dir, { DPKG: "1", [failure]: "1", RETRY_DELAYS: "0" });
+    assert.notEqual(failed.status, 0);
+    assert.match(failed.stdout, /::error::/);
+    assert.doesNotMatch(failed.calls, /^pnpm/m);
+    if (failure === "APT_UPDATE") assert.doesNotMatch(failed.calls, /^apt-get -f/m);
+  }
   // A miss: apt keeps the .deb files it downloads in the folder, for the cache to save.
   const empty = join(scratch, "empty");
   const miss = run(empty);
@@ -1475,7 +1486,7 @@ test("a release checks last that Pages serves the tag's @ouro namespace byte for
 });
 
 /** Runs "Deploy Pages and check the namespace it serves" with stand-ins for gh and node: the dispatched Pages run ends as `conclusion`, and a newer Pages run for main exists when `newer`. */
-function runDeployStep(conclusion, newer) {
+function runDeployStep(conclusion, newer, emptyReads = 0) {
   mkdirSync(join(root, ".tmp"), { recursive: true });
   const dir = mkdtempSync(join(root, ".tmp", "ci-pages-"));
   const log = join(dir, "calls.log");
@@ -1484,7 +1495,7 @@ function runDeployStep(conclusion, newer) {
   printf 'gh %s\\n' "$*" >> "$LOG"
   case "$*" in
     "workflow run pages.yml --ref main") : > "$DIR/dispatched" ;;
-    "run view"*) printf '{"conclusion":"%s"}' "$CONCLUSION" | jq -r "\${@: -1}" ;;
+    "run view"*) n=$(( $(cat "$DIR/views" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$DIR/views"; if [ "$n" -le "\${EMPTY_READS:-0}" ]; then exit 1; fi; printf '{"conclusion":"%s"}' "$CONCLUSION" | jq -r "\${@: -1}" ;;
     *"--event workflow_dispatch"*) if [ -f "$DIR/dispatched" ]; then echo '[{"databaseId":100}]'; else echo '[{"databaseId":99}]'; fi | jq -r "\${@: -1}" ;;
     *"--branch main"*) printf '%s' "$RUNS" | jq -r "\${@: -1}" ;;
   esac
@@ -1494,7 +1505,7 @@ node() { printf 'node %s\\n' "$*" >> "$LOG"; }`;
     const result = spawnSync("bash", ["-e", "-o", "pipefail", "-c", `${stub}\n${releaseStep("Deploy Pages and check the namespace it serves")}`], {
       cwd: root,
       encoding: "utf8",
-      env: sandboxEnv({ DIR: dir, LOG: log, CONCLUSION: conclusion, RUNS: runs, TAG: "v9.9.9" }),
+      env: sandboxEnv({ DIR: dir, LOG: log, CONCLUSION: conclusion, RUNS: runs, TAG: "v9.9.9", EMPTY_READS: String(emptyReads), POLL_SECONDS: "0" }),
     });
     return { status: result.status, output: result.stdout + result.stderr, calls: existsSync(log) ? readFileSync(log, "utf8") : "" };
   } finally {
@@ -1510,6 +1521,12 @@ test("a release's Pages step lets the namespace check decide when a newer Pages 
   assert.equal(replaced.status, 0, replaced.output);
   assert.match(replaced.output, /::notice::Pages run 100 was replaced by a newer Pages run for main/);
   assert.match(replaced.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
+});
+
+test("a release's Pages step waits for the conclusion when gh run watch ended early, as when the API answered 502 mid-watch", () => {
+  const result = runDeployStep("success", false, 3);
+  assert.equal(result.status, 0, result.output);
+  assert.match(result.calls, /^node scripts\/public-registry\.mjs verify-live v9\.9\.9 --wait 900$/m);
 });
 
 test("a release's Pages step fails when the dispatched Pages run failed, or was cancelled with no newer run", () => {
@@ -1933,10 +1950,10 @@ test("the design shards run Ouro check on the site at a phone's, a laptop's and 
   const jobs = ciJobs();
   const block = jobs.design;
   assert.match(block, /^ {4}needs: \[plan\]$/m);
-  assert.match(block, /^ {4}name: design \(\$\{\{ matrix\.shard \}\}\/\$\{\{ \(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && 36 \|\| 6 \}\}\)$/m);
-  assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36\]' \|\| '\[1,2,3,4,5,6\]'\) \}\}$/m);
+  assert.match(block, /^ {4}name: design \(\$\{\{ matrix\.shard \}\}\/\$\{\{ needs\.plan\.outputs\.design_shards \}\}\)$/m);
+  assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.design_matrix\) \}\}$/m);
   // The check itself, through the repository's action, on the build, with the waivers file and no way to pass a finding.
-  assert.match(block, /uses: \.\/\.github\/actions\/check\n {8}with:\n {10}targets: site\/dist\n {10}sizes: 390x844,1440x900,3840x2160\n {10}shard: \$\{\{ matrix\.shard \}\}\/\$\{\{ \(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && 36 \|\| 6 \}\}\n {10}script: registry\/ouro\/check\/check\.ts\n {10}config: \.github\/ouro-check\.json\n/);
+  assert.match(block, /uses: \.\/\.github\/actions\/check\n {8}with:\n {10}targets: site\/dist\n {10}sizes: 390x844,1440x900,3840x2160\n {10}pages: \$\{\{ needs\.plan\.outputs\.design_pages \}\}\n {10}shard: \$\{\{ matrix\.shard \}\}\/\$\{\{ needs\.plan\.outputs\.design_shards \}\}\n {10}script: registry\/ouro\/check\/check\.ts\n {10}config: \.github\/ouro-check\.json\n/);
   assert.doesNotMatch(block, /continue-on-error/);
   assert.match(block, /^ {6}- run: pnpm site:build$/m);
   // The plan decides whether its runners start at all (scripts/ci-relevance.mjs screens): off a pull request (the
@@ -2580,7 +2597,7 @@ test("motion coverage runs beside the ci check, over the partitions the browser 
   }
 });
 
-test("a browser shard runs two test files at a time in each Vitest project, and every other run keeps Vitest's default", () => {
+test("browser shards and mutation runs use two test files at a time, and other runs keep Vitest's default", () => {
   // vitest.config.ts reads the shard from its process's arguments and the suite from the environment, so each case loads it afresh.
   const configUrl = new URL("../vitest.config.ts", import.meta.url).href;
   const maxWorkers = (args, env = {}) => {
@@ -2595,7 +2612,8 @@ test("a browser shard runs two test files at a time in each Vitest project, and 
   assert.equal(maxWorkers([]), null);
   assert.equal(maxWorkers(["--shard=1/3"], { OURO_THEMES: "1" }), null);
   assert.equal(maxWorkers(["--shard=1/3"], { OURO_CONFORMANCE: "1" }), null);
-  assert.equal(maxWorkers(["--shard=1/3"], { OURO_MUTATION: "1" }), null);
+  assert.equal(maxWorkers(["--shard=1/3"], { OURO_MUTATION: "1" }), 2);
+  assert.equal(maxWorkers([], { OURO_MUTATION: "1" }), 2);
 });
 
 test("the budget job waits on every other job, reads the run's jobs and nothing else, and its name patterns match every check", async () => {
@@ -3014,6 +3032,7 @@ test("the workflows beside CI cancel only a pull request's superseded run: never
     "first-run-sso.yml": "  group: first-run-sso-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "chromium-floor-smoke.yml": "  group: chromium-floor-smoke-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "lcd-text-windows.yml": "  group: lcd-text-windows-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+    "feel-corners.yml": "  group: feel-corners-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
   };
   for (const { file, text } of workflows) {
     const on = text.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
@@ -3112,6 +3131,17 @@ test("a pull request that changes nothing the browser tests read skips the brows
   assert.equal(runStep(parts, { ...ok, BROWSER_RUN: "true" }).status, 1);
   assert.equal(runStep(parts, { ...ok, BROWSER_RUN: "false", BROWSER: "failure" }).status, 1);
   assert.equal(runStep(parts, { ...ok, BROWSER_RUN: "false", COVERAGE: "failure" }).status, 1);
+});
+
+test("the plan names the design shards' pages and count: every page in a full run's shards off a pull request into main and on a change to ci.yml, a subset only from scripts/design-pages.mjs", () => {
+  const jobs = ciJobs();
+  assert.match(jobs.plan, /^ {6}design_pages: \$\{\{ steps\.design-pages\.outputs\.pages \}\}$/m);
+  assert.match(jobs.plan, /^ {6}design_shards: \$\{\{ steps\.design-pages\.outputs\.shards \}\}$/m);
+  assert.match(jobs.plan, /^ {6}design_matrix: \$\{\{ steps\.design-pages\.outputs\.matrix \}\}$/m);
+  const decide = stepScript(jobs.plan, "Which pages can the change reach?");
+  assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 36\n *else\n +node scripts\/design-pages\.mjs --full 6/);
+  assert.match(decide, /git diff --name-only HEAD\^1 HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 36/);
+  assert.match(decide, /node scripts\/design-pages\.mjs HEAD\^1 HEAD \|\| node scripts\/design-pages\.mjs --full 36/);
 });
 
 test("Screens checks main's screens daily and on demand, never a pull request's: CI's design shards gate a pull request", () => {
@@ -3700,10 +3730,13 @@ test("Docs pin points main's docs at the newest release through one pull request
   assert.match(docsPin, /^on:\n {2}push:\n {4}branches: \[main\]\n {2}workflow_dispatch:\n {4}inputs:\n {6}tag:\n/m);
   assert.match(docsPin, /^concurrency:\n {2}group: docs-pin\n {2}cancel-in-progress: false$/m);
   const pin = docsPin.split("\n  pin:\n")[1];
-  assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write" });
+  assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write", issues: "write" });
   assert.doesNotMatch(docsPin, /required-producers/);
   const pushToken = "${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}";
-  assert.ok(pin.includes(`\n          token: ${pushToken}\n`), "the checkout pushes with the app's token, else DOCS_PIN_TOKEN");
+  assert.ok(
+    pin.includes("\n          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}\n"),
+    "the checkout pushes with DOCS_PIN_TOKEN, so the pin's commit is the token account's push",
+  );
   assert.ok(pin.includes(`\n          GH_TOKEN: ${pushToken}\n`), "the pull request is opened with the same token");
   assert.match(pin, /\n {6}BRANCH: docs\/point-at-release\n/);
   assert.deepEqual(
@@ -3711,10 +3744,14 @@ test("Docs pin points main's docs at the newest release through one pull request
     ['node scripts/docs-pin-release-check.mjs "$TAG"', 'node scripts/latest-release.mjs set "$TAG"', "pnpm run docs"],
   );
   const push = stepScript(pin, "Commit the docs and push their branch");
-  assert.match(push, /git push -q --force origin "\$BRANCH"/);
-  assert.match(push, /name="\$\{APP_SLUG\}\[bot\]"/, "the commit is authored as the app that opens the pull request (#3991)");
-  assert.match(pin, /APP_SLUG: \$\{\{ steps\.app\.outputs\.app-slug \}\}/, "the push step reads the app's slug from the app step");
-  assert.match(push, /41898282\+github-actions\[bot\]@users\.noreply\.github\.com/, "and as github-actions[bot] only when the app is not installed");
+  assert.match(push, /push-pin-branch\.sh "\$BRANCH"/);
+  assert.match(push, /bash scripts\/pin-author\.sh/, "the commit's author comes from the shared script");
+  assert.match(pin, /PIN_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}/, "which reads the token's account from DOCS_PIN_TOKEN");
+  for (const name of ["core-pin.yml", "kit-pin.yml"]) {
+    const text = workflow(name);
+    assert.ok(text.includes("\n          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}\n"), `${name} checks out with DOCS_PIN_TOKEN first`);
+    assert.match(text, /PIN_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}\n[^\n]*\n[^\n]*\n {10}bash scripts\/pin-author\.sh/, `${name} authors its commit through pin-author.sh`);
+  }
   const open = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(open, /gh pr list --head "\$BRANCH" --base main --state open/);
   assert.match(open, /gh pr edit "\$number" --title "\$title"/);
@@ -3728,7 +3765,7 @@ test("Core pin points main's Platforms pages at core's newest release through it
   assert.match(corePin, /^on:\n {2}schedule:\n {4}- cron: "[^"]+"\n {2}push:\n {4}branches: \[main\]\n {4}paths:\n(?: {6}- \S+\n)+ {2}workflow_dispatch:$/m);
   assert.match(corePin, /^concurrency:\n {2}group: core-pin\n {2}cancel-in-progress: false$/m);
   const pin = corePin.split("\n  pin:\n")[1];
-  assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write" });
+  assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write", issues: "write" });
   assert.match(pin, /\n {6}BRANCH: docs\/point-at-core\n/);
   assert.deepEqual(
     stepScript(pin, "Point the Platforms pages at core's newest release").split("\n").filter((line) => /^(node|pnpm) /.test(line.trim())).map((line) => line.trim()),
@@ -3747,7 +3784,7 @@ test("Kit pin runs one job per sibling kit, each on its own branch and concurren
   const pin = kitPin.split("\n  pin:\n")[1];
   assert.match(pin, /^ {4}strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}include:\n {10}- kit: apple\n {12}name: Apple\n {10}- kit: windows\n {12}name: Windows\n {10}- kit: android\n {12}name: Android\n/m);
   assert.deepEqual([...kitPin.matchAll(/^ {10}- kit: (\w+)$/gm)].map((match) => match[1]), Object.keys(KITS), "the matrix names the kits the script knows");
-  assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write" });
+  assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write", issues: "write" });
   assert.match(pin, /\n {4}concurrency:\n {6}group: kit-pin-\$\{\{ matrix\.kit \}\}\n {6}cancel-in-progress: false\n/);
   assert.match(pin, /\n {6}BRANCH: docs\/point-at-\$\{\{ matrix\.kit \}\}\n/);
   assert.match(pin, /\n {6}KIT: \$\{\{ matrix\.kit \}\}\n/);
@@ -3768,7 +3805,7 @@ test("Kit pin pushes a kit's branch only when main has moved since its last push
   const script = stepScript(workflow("kit-pin.yml").split("\n  pin:\n")[1], "Commit the pages and push their branch, unless the branch already holds this pin");
   for (const [unchanged, pushed] of [[true, false], [false, true]]) {
     const dir = scratchDir("ouro-kit-pin-");
-    const git = `git() {\n  printf 'git %s\\n' "$*" >> "$LOG"\n  case "$1" in\n    fetch) return 0 ;;\n    diff) return ${unchanged ? 0 : 1} ;;\n    rev-parse) echo abc123 ;;\n  esac\n}\nnode() { return 1; }`;
+    const git = `git() {\n  printf 'git %s\\n' "$*" >> "$LOG"\n  case "$1" in\n    fetch) return 0 ;;\n    diff) return ${unchanged ? 0 : 1} ;;\n    rev-parse) echo abc123 ;;\n  esac\n}\nnode() { return 1; }\nbash() {\n  case "$1" in *push-pin-branch*) printf 'git push %s\\n' "$*" >> "$LOG" ;; esac\n}`;
     const result = runStep(`${git}\n${script}`, { TAG: "v0.11.0", KIT: "windows", NAME: "Windows", BRANCH: "docs/point-at-windows", LOG: join(dir, "git.log") });
     assert.equal(result.status, 0, result.stdout + result.calls);
     const calls = readFileSync(join(dir, "git.log"), "utf8");
@@ -3794,12 +3831,39 @@ test("Docs pin's pull request body asks no one for anything, since the workflow 
   const script = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   const dir = scratchDir("ouro-docs-pin-");
   const gh = `gh() {\n  printf 'gh %s\\n' "$*" >> "$LOG"\n  case "$*" in\n    "pr list"*) echo 7 ;;\n  esac\n}`;
-  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md") });
+  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), ARM_TOKEN: "person" });
   assert.equal(result.status, 0, result.stdout + result.calls);
   const calls = readFileSync(join(dir, "gh.log"), "utf8");
   assert.match(calls, /Release opened this pull request after it tagged v1\.3\.56/);
   assert.doesNotMatch(calls, /empty commit|DOCS_PIN_TOKEN/);
   assert.equal(result.output.number, "7");
+});
+
+test("Docs pin, Core pin and Kit pin enqueue its pull request with a person's token, and without one leaves it out of the queue and says so in one issue", () => {
+for (const [file, who] of [["docs-pin.yml", "Docs pin"], ["core-pin.yml", "Core pin"], ["kit-pin.yml", "Kit pin"]]) {
+  const pin = workflow(file).split("\n  pin:\n")[1];
+  const script = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
+  assert.match(script, /export GH_TOKEN="\$ARM_TOKEN"/);
+  assert.match(pin, /ARM_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}/);
+  const run = (armToken, openIssue) => {
+    const dir = scratchDir("ouro-docs-pin-arm-");
+    const gh = `gh() {\n  printf 'gh[%s] %s\\n' "$GH_TOKEN" "$*" >> "$LOG"\n  case "$*" in\n    "pr list"*) echo 7 ;;\n    "issue list"*) echo ${openIssue} ;;\n    "pr merge"*) return 0 ;;\n  esac\n}`;
+    const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", NAME: "Apple", KIT: "apple", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), GH_TOKEN: "app", ISSUE_TOKEN: "actions", ARM_TOKEN: armToken });
+    return { ...result, calls: readFileSync(join(dir, "gh.log"), "utf8") };
+  };
+  const armed = run("person", "");
+  assert.equal(armed.status, 0, armed.stdout);
+  assert.match(armed.calls, /^gh\[person\] pr merge 7 --auto --squash/m);
+  assert.doesNotMatch(armed.calls, /^gh\[app\] pr merge|issue create/m);
+  const closed = run("", "");
+  assert.equal(closed.status, 0, closed.stdout);
+  assert.doesNotMatch(closed.calls, /pr merge/);
+  assert.match(closed.calls, new RegExp(`^gh\\[actions\\] issue create --title ${who} needs a person to enqueue it`, "m"));
+  assert.equal(closed.output.number, "7");
+  const again = run("", "12");
+  assert.match(again.calls, /^gh\[actions\] issue edit 12 /m);
+  assert.doesNotMatch(again.calls, /issue create|pr merge/);
+}
 });
 
 test("Core pin re-renders the parity matrix on each push to main that changes its data, so Apple release holds only the pins on main and the whole page on a pull request", () => {
@@ -3834,7 +3898,7 @@ test("Docs pin and Core pin try again to turn auto-merge on after a server error
     "pr view"*autoMergeRequest*) n=$(cat "${dir}/v"); echo $((n + 1)) > "${dir}/v"; set -- ${views.join(" ") || "off"}; shift $(( n < $# ? n : $# - 1 )); echo "$1" ;;
   esac
 }`;
-      const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), MERGE_RETRY_SECONDS: "0" });
+      const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), MERGE_RETRY_SECONDS: "0", ARM_TOKEN: "person" });
       return { ...result, merges: (readFileSync(join(dir, "gh.log"), "utf8").match(/^gh pr merge /gm) ?? []).length };
     };
     const retried = run(["fail", "ok"], ["off"]);
@@ -3957,6 +4021,30 @@ test("Core pin leaves the pull request alone, rather than fail, when it is in th
   assert.equal(pin.split("steps.queued.outputs.queued != 'true'").length - 1, 3, "the push, the pull request and its CI start all wait on the queue check");
 });
 
+test("The pin workflows push through push-pin-branch.sh: a push refused because the branch just entered the merge queue exits green and skips the rest, any other refusal fails", () => {
+  const dir = scratchDir("ouro-push-pin-");
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "git"), `#!/usr/bin/env bash\necho "$GIT_MESSAGE" >&2\nexit "\${GIT_STATUS:-0}"\n`);
+  chmodSync(join(bin, "git"), 0o755);
+  const run = (env) => {
+    const output = join(dir, "output.txt");
+    writeFileSync(output, "");
+    const result = spawnSync("bash", [join(root, "scripts/push-pin-branch.sh"), "docs/point-at-release"], { encoding: "utf8", env: sandboxEnv({ GITHUB_OUTPUT: output, ...env }, [bin]) });
+    return { status: result.status, output: readFileSync(output, "utf8") };
+  };
+  assert.deepEqual(run({}), { status: 0, output: "" });
+  const queued = run({ GIT_STATUS: "1", GIT_MESSAGE: "remote: error: GH006: Protected branch update failed.\nremote:   are queued for merging cannot be updated. To modify this branch, dequeue the" });
+  assert.deepEqual(queued, { status: 0, output: "queued=true\n" });
+  assert.deepEqual(run({ GIT_STATUS: "1", GIT_MESSAGE: "remote: error: GH006: Protected branch update failed.\nremote: Cannot force-push to this branch" }), { status: 1, output: "" });
+  for (const name of ["docs-pin", "core-pin", "kit-pin"]) {
+    const text = workflow(`${name}.yml`);
+    assert.match(text, /bash scripts\/push-pin-branch\.sh "\$BRANCH"/, `${name} pushes through the script`);
+    assert.doesNotMatch(text, /git push -q --force/, `${name} has no bare force-push`);
+    assert.match(text, /steps\.push\.outputs\.queued != 'true'/, `${name} skips its later steps when the push was refused for the queue`);
+  }
+});
+
 test("Docs pin reuses its open pull request and turns auto-merge on for it", () => {
   const pin = workflow("docs-pin.yml").split("\n  pin:\n")[1];
   const script = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
@@ -3967,7 +4055,7 @@ test("Docs pin reuses its open pull request and turns auto-merge on for it", () 
     "pr list"*) echo 7 ;;
   esac
 }`;
-  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md") });
+  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), ARM_TOKEN: "person" });
   assert.equal(result.status, 0, result.stdout + result.calls);
   const calls = readFileSync(join(dir, "gh.log"), "utf8");
   assert.match(calls, /^gh pr edit 7 --title Point the docs at a release /m);
@@ -3988,7 +4076,7 @@ test("Docs pin fails, and names the pull request, when GitHub will not turn auto
     "pr view"*) echo OPEN ;;
   esac
 }`;
-  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), MERGE_RETRY_SECONDS: "0" });
+  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), MERGE_RETRY_SECONDS: "0", ARM_TOKEN: "person" });
   assert.equal(result.status, 1, result.stdout + result.calls);
   assert.match(result.stdout, /::error::Could not turn auto-merge on for #7 after 5 tries\./);
   assert.equal((readFileSync(join(dir, "gh.log"), "utf8").match(/^gh pr merge /gm) ?? []).length, 5);
@@ -4038,7 +4126,7 @@ test("Docs pin's stale job reads the tags and whether the pin pull request is op
   const stale = blockOf("stale");
   assert.match(stale, /^ {4}if: github\.event_name == 'push'$/m);
   assert.deepEqual(permissionsOf(stale), { contents: "read", "pull-requests": "read" });
-  assert.deepEqual(permissionsOf(blockOf("pin")), { actions: "write", contents: "write", "pull-requests": "write" });
+  assert.deepEqual(permissionsOf(blockOf("pin")), { actions: "write", contents: "write", "pull-requests": "write", issues: "write" });
   assert.match(stale, /^ {4}outputs:\n {6}stale: \$\{\{ steps\.check\.outputs\.stale \}\}\n {6}refresh: \$\{\{ steps\.refresh\.outputs\.refresh \}\}\n {6}tag: \$\{\{ steps\.check\.outputs\.tag \}\}$/m);
   assert.match(stale, /tag=\$\(node scripts\/latest-release\.mjs\)\n/);
   assert.match(stale, /if node scripts\/latest-release\.mjs check; then\n\s+echo "stale=false"/);
@@ -4053,7 +4141,9 @@ test("Docs pin's stale job points a refresh at the open pull request's own tag, 
   const dir = scratchDir("ouro-refresh-tag-");
   const gh = `gh() {
   case "$*" in
-    "pr list"*) if [ -n "$PR_NUMBER" ]; then echo "$PR_NUMBER"; fi ;;
+    "pr list"*)
+      if [ -n "$FAIL_LISTS" ] && [ "$(cat "$FAIL_LISTS")" -gt 0 ]; then echo $(($(cat "$FAIL_LISTS") - 1)) > "$FAIL_LISTS"; echo "HTTP 504" >&2; return 1; fi
+      if [ -n "$PR_NUMBER" ]; then echo "$PR_NUMBER"; fi ;;
     "api repos/o/r/contents/package.json?ref=docs/point-at-release --jq .content") printf '%s' "$CONTENT" ;;
     *) echo "unexpected gh $*" >&2; return 1 ;;
   esac
@@ -4078,6 +4168,16 @@ test("Docs pin's stale job points a refresh at the open pull request's own tag, 
   const refreshed = step(check, { REFRESH: "true", PR_TAG: "v9.9.9" });
   assert.equal(refreshed.status, 0, refreshed.stderr);
   assert.equal(refreshed.outputs.tag, "v9.9.9");
+  // A list GitHub answers with a 504 is tried again, so a stale pin pull request is still found; one that never answers fails the job.
+  const failing = join(dir, "fail-lists.txt");
+  writeFileSync(failing, "2");
+  const retried = step(refresh, { PR_NUMBER: "7", CONTENT: pinned, FAIL_LISTS: failing, LIST_RETRY_SECONDS: "0" });
+  assert.equal(retried.status, 0, retried.stderr);
+  assert.deepEqual(retried.outputs, { refresh: "true", tag: "v9.9.9" });
+  writeFileSync(failing, "9");
+  const gaveUp = step(refresh, { PR_NUMBER: "7", CONTENT: pinned, FAIL_LISTS: failing, LIST_RETRY_SECONDS: "0" });
+  assert.notEqual(gaveUp.status, 0);
+  assert.match(gaveUp.stdout, /::error::Could not list the pin pull request\./);
   // No open pull request: main's ouro.latestRelease is the release, as before.
   const none = step(refresh, { PR_NUMBER: "", CONTENT: pinned });
   assert.deepEqual(none.outputs, { refresh: "false" });

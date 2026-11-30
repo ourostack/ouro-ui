@@ -74,6 +74,36 @@ describe("Calendar", () => {
     host.style.setProperty("--spacing", "0.2rem");
     expect([chevron().width, chevron().height]).toEqual(["16px", "16px"]);
   });
+
+  it.each(["4px", "16px"])("keeps a focused or hovered day clear of its selected neighbor at %s spacing", async (spacing) => {
+    const { host } = await render(<Calendar label="Delivery date" defaultValue="2026-10-11" />);
+    host.style.setProperty("--spacing", spacing);
+    const selected = day("2026-10-11");
+    const next = day("2026-10-12");
+    const selectedStyle = getComputedStyle(selected);
+    expect(selectedStyle.backgroundClip).toBe("padding-box");
+    const selectedRight = selected.getBoundingClientRect().right - parseFloat(selectedStyle.borderRightWidth);
+    await userEvent.hover(next);
+    const nextStyle = getComputedStyle(next);
+    expect(nextStyle.backgroundClip).toBe("padding-box");
+    const nextLeft = next.getBoundingClientRect().left + parseFloat(nextStyle.borderLeftWidth);
+    expect(nextLeft - selectedRight).toBeGreaterThanOrEqual(parseFloat(spacing) / 2);
+    await userEvent.hover(selected);
+
+    const modality = document.documentElement.getAttribute("data-ouro-modality");
+    try {
+      document.documentElement.setAttribute("data-ouro-modality", "keyboard");
+      await act(async () => next.focus({ focusVisible: true } as FocusOptions));
+      const style = getComputedStyle(next);
+      expect(style.outlineStyle).not.toBe("none");
+      expect(next.getBoundingClientRect().left - parseFloat(style.outlineOffset) - parseFloat(style.outlineWidth))
+        .toBeGreaterThanOrEqual(selectedRight);
+    } finally {
+      if (modality === null) document.documentElement.removeAttribute("data-ouro-modality");
+      else document.documentElement.setAttribute("data-ouro-modality", modality);
+    }
+  });
+
   it("is a labeled grid of the month, with one Tab stop and each day named in full", async () => {
     await render(<Calendar label="Delivery date" defaultValue="2026-10-11" />);
     const group = page.getByRole("group", { name: "Delivery date" });

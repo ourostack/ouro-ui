@@ -576,6 +576,31 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     }
     return false;
   };
+  // Whether `top` paints above `el`: the z-order of the two branches under their nearest shared ancestor, a later
+  // sibling winning a tie. A bar the line's own layer sits above hides nothing, however its box lies on the page.
+  const paintsAbove = (top: Element, el: Element): boolean => {
+    const chain = (n: Element) => { const up: Element[] = []; for (let c: Element | null = n; c; c = c.parentElement) up.push(c); return up; };
+    const [a, b] = [chain(top), chain(el)];
+    const shared = a.find((n) => b.includes(n));
+    /* istanbul ignore next @preserve -- both are inside body, which they share */
+    if (!shared) return true;
+    const level = (up: Element[]) => {
+      const branch = up.slice(0, up.indexOf(shared));
+      let key = -0.5;
+      for (const n of branch) {
+        const s = getComputedStyle(n);
+        const positioned = s.position !== "static";
+        const z = s.zIndex === "auto" ? NaN : Number(s.zIndex);
+        const context = (positioned && !Number.isNaN(z)) || s.position === "fixed" || s.position === "sticky" || s.opacity !== "1" || s.isolation === "isolate";
+        if (context) key = Number.isNaN(z) ? 0 : z;
+        else if (positioned && key === -0.5) key = 0;
+      }
+      return { key, node: branch[branch.length - 1]! };
+    };
+    const [x, y] = [level(a), level(b)];
+    if (x.key !== y.key) return x.key > y.key;
+    return !!(y.node.compareDocumentPosition(x.node) & Node.DOCUMENT_POSITION_FOLLOWING);
+  };
   // A hairline under 2px is too thin for `visible`, which wants a box a person can see whole, so it is found on its own.
   const thin = all.filter((el) => {
     const r = el.getBoundingClientRect();
@@ -635,15 +660,20 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
             const [x, y] = tries[0]!;
             const under = bars.find((bar) => {
               const r = bar.getBoundingClientRect();
-              return !bar.contains(l.el) && x > r.left && x < r.right && y >= r.top && y < r.bottom;
+              return !bar.contains(l.el) && paintsAbove(bar, l.el) && x > r.left && x < r.right && y >= r.top && y < r.bottom;
             });
-            if (under) return !clippedAway(l.el, x, y) && !opaqueCover(under);
             const offScreen = x < 0 || y < 0 || x >= innerWidth || y >= innerHeight;
+            // A translucent first bar may have an opaque layer above it.
+            if (under && (offScreen || opaqueCover(under))) return !clippedAway(l.el, x, y) && !opaqueCover(under);
             return (
               offScreen ||
               tries.some(([hx, hy]) => {
                 const hit = document.elementFromPoint(hx, hy);
-                return hit !== null && (l.el.contains(hit) || (!clippedAway(l.el, hx, hy) && !opaqueCover(hit)));
+                // A pointer-pass-through line can hit its painted ancestor, not a cover.
+                return hit !== null && (
+                  l.el.contains(hit) ||
+                  (!clippedAway(l.el, hx, hy) && (!opaqueCover(hit) || (under !== undefined && hit.contains(l.el))))
+                );
               })
             );
           });
@@ -1122,6 +1152,20 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         const baseline = line.top + m.fontBoundingBoxAscent * scale;
         add(line.left - m.actualBoundingBoxLeft * scale, baseline - m.actualBoundingBoxAscent * scale, line.left + m.actualBoundingBoxRight * scale, baseline + m.actualBoundingBoxDescent * scale);
       }
+    }
+    if (!hasWords) {
+      hasWords = [el, ...el.querySelectorAll("*")].some((n) => drawn(n) && ["::before", "::after"].some((pseudo) => {
+        const style = getComputedStyle(n, pseudo);
+        if (style.display === "none" || style.visibility !== "visible" || Number(style.opacity) <= 0
+          || /^(absolute|fixed)$/.test(style.position)) return false;
+        const content = style.content.match(/^(?:"(?:[^"\\]|\\.)*"\s*)+/)?.[0];
+        if (!content) return false;
+        // Computed content is CSS text; a slash's alternative label is not painted.
+        const text = content.replace(/\\([0-9a-f]{1,6})\s?|\\(.)/gi, (_escape, hex: string | undefined, char: string | undefined) => {
+          return hex ? String.fromCodePoint(Number.parseInt(hex, 16)) : char!;
+        });
+        return /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(text);
+      }));
     }
     if (hasWords) continue;
     for (const svg of el.querySelectorAll("svg")) {

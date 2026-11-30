@@ -100,7 +100,20 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     s[`border${side}Style`] !== "none" && parseFloat(s[`border${side}Width`]) > 0 && rgba(s[`border${side}Color`])[3]! > 12;
   const paintedOutline = (s: CSSStyleDeclaration) =>
     s.outlineStyle !== "none" && parseFloat(s.outlineWidth) > 0 && rgba(s.outlineColor)[3]! > 12;
-  const paintedEffect = (s: CSSStyleDeclaration) => paintedOutline(s) || s.boxShadow !== "none";
+  const shadowPaint = new Map<string, boolean>();
+  const paintedShadow = ({ boxShadow }: CSSStyleDeclaration) => {
+    const cached = shadowPaint.get(boxShadow);
+    if (cached !== undefined) return cached;
+    const painted = boxShadow.split(/,(?![^()]*\))/).some((shadow) => {
+      const lengths = /-?(?:\d*\.?\d+)px/g;
+      if (!shadow.match(lengths)?.some((length) => parseFloat(length) !== 0)) return false;
+      const colour = shadow.replace(lengths, "").replace(/\binset\b/g, "").trim();
+      return rgba(colour)[3]! > 0;
+    });
+    shadowPaint.set(boxShadow, painted);
+    return painted;
+  };
+  const paintedEffect = (s: CSSStyleDeclaration) => paintedOutline(s) || paintedShadow(s);
   const paintedBox = (el: Element) => {
     const s = getComputedStyle(el);
     return paintedFill(el, s) || (["Top", "Right", "Bottom", "Left"] as const).some((side) => paintedSide(s, side)) || paintedEffect(s);
@@ -218,8 +231,8 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
       const border = s[`border${property}Radius`].trim().split(/\s+/);
       // The fallback's rounded shadow envelope can anchor a descendant's clipping curve.
       const shadowEnvelope = shadowOnly &&
-        Math.abs(length(border[0]!, rect.width, sx) - x * 0.543) < 0.1 &&
-        Math.abs(length(border[1] ?? border[0]!, rect.height, sy) - y * 0.543) < 0.1;
+        Math.abs(length(border[0]!, rect.width, sx) - x * 0.6) < 0.1 &&
+        Math.abs(length(border[1] ?? border[0]!, rect.height, sy) - y * 0.6) < 0.1;
       const squircle = native === "squircle" || native === "superellipse(2)" || (parseFloat(fallback) > 0 && (s.clipPath !== "none" || shadowEnvelope));
       return { name, key, x, y, squircle, round: !native || native === "round" || native === "superellipse(1)" };
     });
@@ -312,7 +325,7 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
     const own = getComputedStyle(inner.el!);
     const horizontalSide = index === 0 || index === 3 ? "Left" : "Right";
     const verticalSide = index < 2 ? "Top" : "Bottom";
-    const shadowCovered = own.boxShadow === "none" || (
+    const shadowCovered = !paintedShadow(own) || (
       !/\binset\b/.test(own.boxShadow) && own.backgroundImage === "none" &&
       rgba(own.backgroundColor)[3] === 255 && Number(own.opacity) === 1
     );

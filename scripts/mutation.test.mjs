@@ -607,6 +607,23 @@ test("splitRange cuts a long range into parts of about the given mutants, only w
   assert.deepEqual(splitRange(call, "f.tsx", [2, 6], 1), [[2, 5], [6, 6]]);
 });
 
+test("shardUnits drops static-import-only ranges but keeps runtime code on the same line and dynamic imports", () => {
+  const file = "registry/ouro/components/ouro/button/button.tsx";
+  const text = [
+    'import {',
+    '  x,',
+    '} from "./x";',
+    'import "./theme";',
+    'import "./other"; export const enabled = true;',
+    'export const load = () => import("./next");',
+  ].join("\n");
+  const units = shardUnits({ [file]: [[1, 4], [5, 5], [6, 6]] }, {
+    read: () => text,
+    testsFor: () => ({ own: ["button.test.tsx"], wider: [] }),
+  });
+  assert.deepEqual(Object.keys(units), [`${file}:5-5`, `${file}:6-6`]);
+});
+
 test("shardUnits makes each changed range of runtime source a unit of its own, with its file's tests, so one large file's mutants can spread across shards", () => {
   const changed = { "registry/ouro/components/ouro/sheet/sheet-parts.tsx": [[216, 216], [438, 439]], "registry/ouro/components/ouro/sheet/sheet.stories.tsx": [[1, 3]] };
   const text = ["const a = 1;", ...Array.from({ length: 440 }, (_, index) => (index === 214 ? "const b = x > 1 && y;" : index === 436 ? 'const c = { on: true, label: "x" };' : ""))].join("\n");
@@ -668,6 +685,46 @@ test("shardUnits cuts a file whose own tests are slow into parts of a few mutant
   const quick = shardUnits({ [file]: [[2, 8]] }, { ...own, seconds: { "heavy.test.tsx": HEAVY_TEST_SECONDS - 1 } });
   assert.ok(Math.max(...Object.values(slow).filter((unit) => !unit.parts).map((unit) => unit.mutants)) <= 4);
   assert.ok(Math.max(...Object.values(quick).filter((unit) => !unit.parts).map((unit) => unit.mutants)) > 4);
+});
+
+test("shardUnits avoids collecting many slow mutants in one spanning unit when finer cuts cross their nodes", () => {
+  const file = "registry/ouro/components/ouro/heavy/heavy.tsx";
+  const lines = [
+    "export function heavy(x) {",
+    ...Array.from({ length: 20 }, (_, index) => [
+      `  if (x > ${index} && x < ${index + 1}) {`,
+      `    x = x + ${index};`,
+      `    x = x + ${index + 1};`,
+      "  }",
+    ]).flat(),
+    "  return x;",
+    "}",
+  ];
+  const text = lines.join("\n");
+  const range = [1, lines.length];
+  const finest = splitRange(text, file, range, 3, 3);
+  const finestSpanning = spanningMutants(text, file, range, finest);
+  const units = shardUnits({ [file]: [range] }, {
+    read: () => text,
+    testsFor: () => ({ own: ["heavy.test.tsx"], wider: [] }),
+    seconds: { "heavy.test.tsx": HEAVY_TEST_SECONDS },
+  });
+  assert.ok(finestSpanning > 30, "the finest cuts collect many spanning mutants");
+  assert.ok(Math.max(...Object.values(units).map((unit) => unit.mutants)) < finestSpanning);
+
+  const mutants = lines.flatMap((line, index) => {
+    const start = index + 1;
+    if (!line.includes("if (") && !line.includes("x =")) return [];
+    const end = line.includes("if (") ? start + 3 : start;
+    return [{ id: String(start), location: { start: { line: start }, end: { line: end } } }];
+  });
+  const report = { files: { [file]: { mutants } } };
+  const seen = new Map(mutants.map(({ id }) => [id, 0]));
+  for (const id of Object.keys(units)) {
+    const scoped = scopeReport(report, unitChanges([id], units), unitExclusions([id], units));
+    for (const mutant of scoped.files[file]?.mutants ?? []) seen.set(mutant.id, seen.get(mutant.id) + 1);
+  }
+  assert.ok([...seen.values()].every((count) => count === 1), "every mutant belongs to exactly one unit");
 });
 
 test("scopeReport and inScope drop the mutants of lines another shard owns, so a spanning unit reports only its own", () => {

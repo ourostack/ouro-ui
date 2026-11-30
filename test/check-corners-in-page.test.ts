@@ -115,6 +115,28 @@ it("distinguishes a clipped table row fill from an exposed painted corner", () =
   expect(findCornerIssues().map((issue) => issue.element)).toContain("tr in div");
 });
 
+it.each([
+  "0 0 0 1.4px transparent",
+  "0 0 0 0 #123",
+  "0 0 0 1.4px transparent, 0 0 0 0 #123",
+])("ignores an unpainted shadow envelope around a clipped fill: %s", (shadow) => {
+  const root = render(`<div id="envelope" style="position:relative;width:32px;height:32px;border-radius:8px;box-shadow:${shadow}">
+    <div id="clip" style="position:absolute;inset:0;overflow:hidden;background:#789;border-radius:14px;corner-shape:squircle">
+      <div id="fill" style="position:absolute;inset:0;background:#456"></div>
+    </div>
+  </div>`);
+  expect(findCornerIssues()).toEqual([]);
+  root.querySelector<HTMLElement>("#envelope")!.style.boxShadow = `${shadow}, 0 0 0 2px #123`;
+  expect(findCornerIssues().map((issue) => issue.element)).toContain("div#clip in div#envelope");
+});
+
+it("keeps a nonpainting child shadow inside its clipping surface", () => {
+  const root = render('<div id="outer" style="position:relative;width:160px;height:120px;overflow:hidden;background:#345;border-radius:24px;corner-shape:squircle"><div id="fill" style="position:absolute;inset:0;background:linear-gradient(#789,#789);box-shadow:0 0 0 2px transparent"></div></div>');
+  expect(findCornerIssues()).toEqual([]);
+  root.querySelector<HTMLElement>("#outer")!.style.overflow = "visible";
+  expect(findCornerIssues().map((issue) => issue.element)).toContain("div#fill in div#outer");
+});
+
 it("judges a one-sided border only at its adjacent corners", () => {
   const root = render('<div id="outer" style="position:relative;width:160px;height:120px;background:#eef4fa;border-radius:24px;corner-shape:squircle"><div id="inner" style="position:absolute;inset:4px;border-radius:8px;corner-shape:squircle"></div></div>');
   const inner = root.querySelector<HTMLElement>("#inner")!;
@@ -459,7 +481,7 @@ it.each([
 }, paintTimeout);
 
 it("keeps explicitly declared fallback corners equal to a parent's tokens", async () => {
-  const root = render('<div id="parent" style="--sq-tl: 28px !important; color: red"><div id="surface" style="position:relative;width:160px;height:120px;background:white;border-radius:15.204px;--sq-tl:28px"><div style="position:absolute;inset:0;background:#f40"></div></div></div>');
+  const root = render('<div id="parent" style="--sq-tl: 28px !important; color: red"><div id="surface" style="position:relative;width:160px;height:120px;background:white;border-radius:16.8px;--sq-tl:28px"><div style="position:absolute;inset:0;background:#f40"></div></div></div>');
   const parent = root.querySelector("#parent")!;
   const original = parent.getAttribute("style");
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div#surface");
@@ -473,7 +495,7 @@ it("distinguishes inherited from declared nested corner tokens without changing 
     @property --sq-br { syntax:"<length-percentage>"; inherits:true; initial-value:0px; }
     @property --sq-bl { syntax:"<length-percentage>"; inherits:true; initial-value:0px; }
     .outer { position:relative; width:200px; height:160px; background:#ddd;
-      border-radius:17.376px; clip-path:inset(0); --sq-tl:32px; --sq-tr:32px; --sq-br:32px; --sq-bl:32px; }
+      border-radius:19.2px; clip-path:inset(0); --sq-tl:32px; --sq-tr:32px; --sq-br:32px; --sq-bl:32px; }
     .wrapper { position:absolute; left:8px; top:8px; width:100px; height:100px;
       --sq-tl:24px; --sq-tr:24px; --sq-br:24px; --sq-bl:24px; }
     .inner { position:absolute; inset:0; background:#579; clip-path:inset(0); }
@@ -753,16 +775,56 @@ it("keeps an independent pill and a hairline inside an unpainted squircle", asyn
 }, paintTimeout);
 
 it.each([
-  ["a same-size shadow", false],
-  ["a smaller shadow", true],
-] as const)("finds a square child beside %s", async (_description, smaller) => {
+  ["light", "clipped", false], ["dark", "clipped", false],
+  ["light", "fill", true], ["dark", "fill", true],
+  ["light", "shadow", true], ["dark", "shadow", true],
+  ["light", "child", true], ["dark", "child", true],
+  ["light", "descendant", false], ["dark", "descendant", false],
+  ["light", "descendant-fill", true], ["dark", "descendant-fill", true],
+  ["light", "descendant-shadow", true], ["dark", "descendant-shadow", true],
+  ["light", "interior", false], ["dark", "interior", false],
+  ["light", "interior-fill", true], ["dark", "interior-fill", true],
+] as const)("separates a fallback glass shadow from square paint: %s, %s", async (theme, paint, broken) => {
+  const background = theme === "light" ? "#fff" : "#1f1f1f";
+  const fill = theme === "light" ? "rgb(255 255 255 / .9)" : "rgb(37 37 37 / .9)";
+  const root = render(`<style>
+    .glass-stage { width:186px; padding:32px; background:${background}; }
+    .glass-surface { position:relative; isolation:isolate; width:186px; height:60px;
+      border-top-left-radius:13.2px; corner-shape:round; --sq-tl:22px;
+      box-shadow:0 0 2px #0000001f, 0 4px 8px #00000024; }
+    .glass-surface::before { content:""; position:absolute; inset:0; z-index:-1;
+      border-radius:inherit; background:${fill}; backdrop-filter:blur(20px) saturate(1.8);
+      clip-path:path("M 0 22 C 0 13.486 -.2024 7.2028 3.5002 3.5002 C 7.2028 -.2024 13.486 0 22 0 H 186 V 60 H 0 Z"); }
+    .glass-surface.fill::before { clip-path:none; border-radius:0; background:#c31; }
+    .glass-surface.shadow { border-radius:0; box-shadow:0 0 2px #c31, 0 4px 8px #c31; }
+    .glass-surface:is(.descendant, .descendant-fill, .descendant-shadow) { box-shadow:none; }
+    .glass-surface > .shadow { position:absolute; inset:0; border-radius:inherit; corner-shape:round;
+      box-shadow:0 0 2px #0000001f, 0 4px 8px #00000024; }
+    .glass-surface.descendant-shadow > .shadow { border-radius:0; box-shadow:0 0 2px #c31, 0 4px 8px #c31; }
+    .glass-surface > .interior { position:absolute; left:64px; top:20px; width:24px; height:24px;
+      border-radius:4px; background:#888; box-shadow:0 1px 2px #0005; }
+    .glass-surface:is(.child, .descendant-fill, .interior-fill) > div { position:absolute; inset:0; background:#c31; }
+  </style><div class="glass-stage"><div class="glass-surface ${paint}">${paint.startsWith("descendant") ? '<i class="shadow"></i>' : ""}${paint.startsWith("interior") ? '<i class="interior"></i>' : ""}${paint === "child" || paint.endsWith("-fill") ? "<div></div>" : ""}</div></div>`);
+  const nodes = [root, ...root.querySelectorAll("*")];
+  const styles = nodes.map((node) => node.getAttribute("style"));
+  expect((await findSquirclePaint()).map((issue) => issue.element)).toEqual(broken ? [`div.glass-surface.${paint}`] : []);
+  expect(nodes.map((node) => node.getAttribute("style"))).toEqual(styles);
+}, paintTimeout);
+
+it.each([
+  ["a same-size shadow", false, false],
+  ["a smaller shadow", true, false],
+  ["a same-size descendant shadow", false, true],
+  ["a smaller descendant shadow", true, true],
+] as const)("finds a square child beside %s", async (_description, smaller, descendant) => {
   const root = render(`<div style="position:relative;width:160px;height:120px">
-    <div class="surface" style="position:absolute;inset:0;background:#fff;border-radius:15.204px;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px">
+    <div class="surface" style="position:absolute;inset:0;background:#fff;border-radius:16.8px;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px">
       <div style="position:absolute;left:0;top:0;width:12px;height:12px;background:#c65"></div>
     </div>
-    <div class="ring" style="position:absolute;inset:0;border-radius:15.204px;corner-shape:round;box-shadow:0 2px 6px #0005"></div>
+    <div class="ring" style="position:absolute;inset:0;border-radius:16.8px;corner-shape:round;box-shadow:0 2px 6px #0005"></div>
   </div>`);
   const ring = root.querySelector<HTMLElement>(".ring")!;
+  if (descendant) root.querySelector(".surface")!.append(ring);
   if (smaller) {
     ring.style.right = "auto";
     ring.style.bottom = "auto";
@@ -809,8 +871,8 @@ it.each([
 ] as const)("detects protruding pseudo paint beside %s", async (_description, changing) => {
   const root = render(`<style>.surface::before { content:""; position:absolute; left:-12px; top:-12px; width:8px; height:8px; background:#c65; }</style>
     <div style="position:relative;width:160px;height:120px">
-      <div class="surface" style="position:absolute;inset:0;background:#fff;border-radius:15.204px;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"></div>
-      <svg class="shadow" style="position:absolute;inset:0;width:160px;height:120px;border-radius:15.204px;box-shadow:0 2px 6px #0005"></svg>
+      <div class="surface" style="position:absolute;inset:0;background:#fff;border-radius:16.8px;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px"></div>
+      <svg class="shadow" style="position:absolute;inset:0;width:160px;height:120px;border-radius:16.8px;box-shadow:0 2px 6px #0005"></svg>
     </div>`);
   const svg = root.querySelector("svg")!;
   const original = svg.getAttribute("style");
@@ -977,13 +1039,13 @@ it("checks a larger painted corner even when its outer frame clips", () => {
 });
 
 it("compares the visible curves through an unpainted clipping layer", () => {
-  const root = render(`<div id="outer" style="position:relative;width:200px;height:160px;box-shadow:0 2px 6px #0002;border-radius:17.376px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px">
+  const root = render(`<div id="outer" style="position:relative;width:200px;height:160px;box-shadow:0 2px 6px #0002;border-radius:19.2px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px">
     <div id="clip" style="position:absolute;left:8px;top:8px;width:100px;height:100px;overflow:hidden"><div id="tile" style="position:absolute;inset:0;background:#789"></div></div>
   </div>`);
   const clip = root.querySelector<HTMLElement>("#clip")!;
   const tile = root.querySelector<HTMLElement>("#tile")!;
   const shape = (element: HTMLElement, radius: number, round = false) => {
-    element.style.borderRadius = `${radius * (round ? 1 : .543)}px`;
+    element.style.borderRadius = `${radius * (round ? 1 : .6)}px`;
     element.style.clipPath = round ? "none" : "inset(0)";
     element.style.setProperty("corner-shape", "round");
     for (const corner of ["tl", "tr", "br", "bl"]) element.style.setProperty(`--sq-${corner}`, round ? "0px" : `${radius}px`);
@@ -1246,7 +1308,7 @@ it("validates and resolves native window geometry at the current viewport size",
 });
 
 it("reads the visible corner of an independently painted inverse cutout", () => {
-  const root = render(`<div style="position:relative;width:160px;height:120px;background:#eef4fa;border-radius:17.376px 0 0 0;--sq-tl:32px;clip-path:inset(0 round 17.376px 0 0 0)">
+  const root = render(`<div style="position:relative;width:160px;height:120px;background:#eef4fa;border-radius:19.2px 0 0 0;--sq-tl:32px;clip-path:inset(0 round 17.376px 0 0 0)">
     <div style="position:absolute;inset:4px;background:#789">
       <div class="cutout" style="position:absolute;inset:0;background:#eef4fa;pointer-events:none;--sq-tl:28px"></div>
     </div>
@@ -1261,7 +1323,7 @@ it("reads the visible corner of an independently painted inverse cutout", () => 
 });
 
 it("does not discard a mismatched cutout behind a smaller transparent clip", () => {
-  render(`<div style="position:relative;width:160px;height:120px;background:#eef4fa;border-radius:17.376px 0 0 0;--sq-tl:32px;clip-path:inset(0)">
+  render(`<div style="position:relative;width:160px;height:120px;background:#eef4fa;border-radius:19.2px 0 0 0;--sq-tl:32px;clip-path:inset(0)">
     <div style="position:absolute;inset:4px;overflow:hidden;border-radius:2.172px 0 0 0;--sq-tl:4px;clip-path:inset(0)">
       <div style="position:absolute;inset:0;background:#789">
         <div class="cutout" style='position:absolute;inset:0;background:#eef4fa;--sq-tl:28px;clip-path:path(evenodd, "M 0 0 H 152 V 112 H 0 Z M 0 28 A 28 28 0 0 1 28 0 H 152 V 112 H 0 Z")'></div>
@@ -1506,7 +1568,7 @@ it("distinguishes a clipped low-contrast fractional corner from a square fill", 
 }, paintTimeout);
 
 it("separates a clipped curve's neighboring edge pixels from an exposed fill", async () => {
-  const root = render('<div id="surface" style="position:relative;width:160px;height:120px;border-top-left-radius:15.204px;--sq-tl:28px;clip-path:inset(0)"><div style="position:absolute;inset:0;background:#111"></div></div>');
+  const root = render('<div id="surface" style="position:relative;width:160px;height:120px;border-top-left-radius:16.8px;--sq-tl:28px;clip-path:inset(0)"><div style="position:absolute;inset:0;background:#111"></div></div>');
   const surface = root.querySelector<HTMLElement>("#surface")!;
   const capture = state.__ouroPaintCapture!;
   let neighboringEdge = true;
@@ -1664,7 +1726,7 @@ it.each([
 ] as const)("checks a round badge against %s", async (_description, scenario) => {
   const shape = "M 0 32 C 0 19.616 -.2944 10.4768 5.0912 5.0912 C 10.4768 -.2944 19.616 0 32 0 H 48 C 60.384 0 69.5232 -.2944 74.9088 5.0912 C 80.2944 10.4768 80 19.616 80 32 V 48 C 80 60.384 80.2944 69.5232 74.9088 74.9088 C 69.5232 80.2944 60.384 80 48 80 H 32 C 19.616 80 10.4768 80.2944 5.0912 74.9088 C -.2944 69.5232 0 60.384 0 48 Z";
   const notch = "M 88 75 A 13 13 0 1 1 62 75 A 13 13 0 1 1 88 75 Z";
-  const radius = "border-radius:17.376px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px";
+  const radius = "border-radius:19.2px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px";
   const root = render(`<div class="frame" style="position:relative;width:80px;height:80px;${radius}">
     <div class="surface" style='position:absolute;inset:0;background:#dce5ef;${radius};clip-path:path(evenodd, "${shape} ${notch}")'></div>
     <div class="badge" style="position:absolute;right:-5px;bottom:-5px;width:20px;height:20px;border-radius:50%;corner-shape:round;background:#149b55"></div>
@@ -2020,7 +2082,7 @@ it("finds paint on a forced fallback and skips invisible or offscreen surfaces",
 
 it("keeps a clipped fallback outline but finds a protruding sibling beside it", async () => {
   const clip = `path(evenodd, "M -1000 -1000 H 1000 V 1000 H -1000 Z M 0 0 H 160 V 120 H 0 Z M 0 28 A 28 28 0 0 1 28 0 H 132 A 28 28 0 0 1 160 28 V 92 A 28 28 0 0 1 132 120 H 28 A 28 28 0 0 1 0 92 Z")`;
-  const root = render(`<div style="position:relative;width:160px;height:120px"><div class="surface" style='position:absolute;inset:0;border-radius:15px;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px;background:#fff;outline:6px solid #c65;clip-path:${clip}'></div><div class="control" style="display:none;position:absolute;left:-8px;top:-8px;width:16px;height:16px;background:#0a5"></div></div>`);
+  const root = render(`<div style="position:relative;width:160px;height:120px"><div class="surface" style='position:absolute;inset:0;border-radius:16.8px;--sq-tl:28px;--sq-tr:28px;--sq-br:28px;--sq-bl:28px;background:#fff;outline:6px solid #c65;clip-path:${clip}'></div><div class="control" style="display:none;position:absolute;left:-8px;top:-8px;width:16px;height:16px;background:#0a5"></div></div>`);
   expect(await findSquirclePaint()).toEqual([]);
   root.querySelector<HTMLElement>(".control")!.style.display = "block";
   expect((await findSquirclePaint()).map((issue) => issue.element)).toContain("div.surface");

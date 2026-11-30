@@ -93,7 +93,7 @@ test("the install command adds a component the latest release has", () => {
   // The same answer as git itself gives at that tag, or, on the release commit for it, whose tag CI
   // there runs before, the commit's own registry.json, released at that version.
   const own = read("registry.json");
-  const expected = `v${JSON.parse(own).version}` === release ? own : execFileSync("git", ["show", `${release}:registry.json`], { encoding: "utf8" });
+  const expected = `v${JSON.parse(own).version}` === release ? own : execFileSync("git", ["show", `${release}:registry.json`], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   assert.equal(registryAt(release), expected);
 });
 

@@ -24,6 +24,7 @@ async function render(format: "plain" | "rich", readOnly = false, defaultValue =
   }
   await act(() => root.render(<Draft format={format} readOnly={readOnly} defaultValue={defaultValue} />));
   if (format === "rich") await expect.element(page.getByRole("textbox", { name: "Reply" })).toHaveAttribute("contenteditable", String(!readOnly));
+  if (format === "rich") await expect.poll(() => host.querySelector("[data-ouro-composer-editor][data-lexical-editor]")).not.toBeNull();
   return host.querySelector<HTMLElement>(format === "rich" ? "[contenteditable]" : "textarea")!;
 }
 afterEach(async () => {
