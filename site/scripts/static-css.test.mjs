@@ -37,7 +37,7 @@ test("the files are plain CSS: no Tailwind at-rules, imports or nested rules", (
 test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :root and leaves out its Tailwind utilities", () => {
   const source = readFileSync(join(repo, "registry/ouro/theme/ouro-base.css"), "utf8");
   const split = splitBase(source);
-  assert.deepEqual(split.utilities, ["rounded-full", "rounded-ouro-control", "rounded-ouro-control-md", "rounded-ouro-inner", "rounded-ouro-picture", "rounded-ouro-check", "press", "ouro-fade-end", "ouro-fade-start", "state-layer", "state-wash", "ouro-composer-clip"]);
+  assert.deepEqual(split.utilities, ["rounded-full", "rounded-ouro-control", "rounded-ouro-control-md", "rounded-ouro-inner", "rounded-ouro-picture", "rounded-ouro-check", "press", "ouro-fade-end", "ouro-fade-start", "ouro-fade-scroll", "ouro-theme-picker-spacing", "state-layer", "state-wash", "ouro-composer-clip"]);
   assert.deepEqual(
     split.keyframes.map((text) => /@keyframes\s+([\w-]+)/.exec(text)[1]),
     ["ouro-spin", "ouro-composer-reveal", "ouro-composer-conceal", "ouro-composer-toolbar-in", "ouro-composer-fade-in", "ouro-pulse", "ouro-progress", "ouro-skeleton-breathe", "ouro-hero-rise", "ouro-hero-fade", "ouro-moment-arrive", "ouro-message-sent", "ouro-message-received", "ouro-message-fade"],
@@ -51,12 +51,20 @@ test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :ro
     assert.ok(rootLines.includes(line), line);
   }
   for (const name of ["ouro-spin", "ouro-pulse", "ouro-progress", "ouro-skeleton-breathe"]) assert.ok(css.includes(`@keyframes ${name} {`), name);
-  assert.ok(css.includes("Tailwind utilities left out: rounded-full, rounded-ouro-control, rounded-ouro-control-md, rounded-ouro-inner, rounded-ouro-picture, rounded-ouro-check, press, ouro-fade-end, ouro-fade-start, state-layer, state-wash, ouro-composer-clip."));
+  assert.ok(css.includes("Tailwind utilities left out: rounded-full, rounded-ouro-control, rounded-ouro-control-md, rounded-ouro-inner, rounded-ouro-picture, rounded-ouro-check, press, ouro-fade-end, ouro-fade-start, ouro-fade-scroll, ouro-theme-picker-spacing, state-layer, state-wash, ouro-composer-clip."));
   assert.equal(split.supports.length, 1);
   assert.match(split.supports[0], /^@supports \(corner-shape: squircle\) and \(clip-path: shape\(from 0 0, close\)\) \{\n {2}\[data-ouro-bite\] \{/);
   assert.ok(css.includes(split.supports[0]));
   assert.throws(() => baseCss(":root { --a: 1; }"), /no @theme inline block/);
   assert.throws(() => baseCss("@theme inline { --a: 1; }\n.dark { --a: 2; }"), /no :root block/);
+});
+
+test("the plain base leaves nested Tailwind utilities out as a whole", () => {
+  const source = "@theme inline { --alias: var(--color); } :root { --color: red; } @utility nested { &[data-on] { color: red; } }";
+  const split = splitBase(source);
+  assert.deepEqual(split.utilities, ["nested"]);
+  assert.deepEqual(split.blocks, [{ selector: ":root", body: " --color: red; " }]);
+  assert.ok(!baseCss(source).includes("[data-on]"));
 });
 
 test("the plain base carries the picture token and floating surface with its preference rules", () => {

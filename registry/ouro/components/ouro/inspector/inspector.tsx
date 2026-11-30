@@ -376,6 +376,35 @@ function textLines(own: Element): Edges[] {
   return lines;
 }
 
+// A focus indicator can be on the active control, a part inside it, or a box around it.
+function* focusRings(): Generator<Edges> {
+  const active = document.activeElement;
+  if (!active || active === document.body || !active.matches(":focus-visible")) return;
+  const owners = [active, ...active.querySelectorAll("*")];
+  for (let parent = active.parentElement; parent && parent !== document.body; parent = parent.parentElement) owners.push(parent);
+  function* segments(box: Edges, offset: number, width: number): Generator<Edges> {
+    const inner = { left: box.left - offset, right: box.right + offset, top: box.top - offset, bottom: box.bottom + offset };
+    const outer = { left: inner.left - width, right: inner.right + width, top: inner.top - width, bottom: inner.bottom + width };
+    yield { left: outer.left, right: outer.right, top: outer.top, bottom: inner.top };
+    yield { left: outer.left, right: outer.right, top: inner.bottom, bottom: outer.bottom };
+    yield { left: outer.left, right: inner.left, top: inner.top, bottom: inner.bottom };
+    yield { left: inner.right, right: outer.right, top: inner.top, bottom: inner.bottom };
+  }
+  for (const owner of owners) {
+    if (!seen(owner)) continue;
+    const style = getComputedStyle(owner);
+    const box = owner.getBoundingClientRect();
+    const width = Number.parseFloat(style.outlineWidth);
+    if (style.outlineStyle !== "none" && width > 0) yield* segments(box, Number.parseFloat(style.outlineOffset), width);
+    for (const shadow of style.boxShadow.split(/,(?![^()]*\))/)) {
+      if (/\binset\b/.test(shadow)) continue;
+      const lengths = shadow.split(" ").filter((part) => part.endsWith("px")).map(Number.parseFloat);
+      const [x = 0, y = 0, blur = 0, spread = 0] = lengths;
+      if (spread > 0 && blur <= 0.5) yield* segments({ left: box.left + x, right: box.right + x, top: box.top + y, bottom: box.bottom + y }, 0, spread);
+    }
+  }
+}
+
 // Whether two boxes share any area.
 const overlap = (a: Edges, b: Edges) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
@@ -624,11 +653,14 @@ function InspectorLayer({
     const parts = components.map((component, index) => visiblePart(component.element, boxes[index]!, ancestors));
     const shown = parts.map((part) => part.right > part.left && part.bottom > part.top);
     const lines = textLines(own);
+    const rings = Array.from(focusRings());
+    const obstructions = [...lines, ...rings];
     const tags = components.map((component) => outlines.get(component.key)!.lastElementChild as HTMLElement);
     const sizes = tags.map((tag): [number, number] => [tag.offsetWidth, tag.offsetHeight]);
-    // Each tag keeps clear of the page's text, of the tags placed before it, and of the bar.
+    // Each tag keeps clear of the page's text and focus ring, of earlier tags, and of the bar.
     const bar = own.querySelector("section")!.getBoundingClientRect();
     const clear: Edges[] = [...lines, { top: bar.top, right: bar.right, bottom: bar.bottom, left: bar.left }];
+    if (!own.contains(document.activeElement)) clear.push(...rings);
     // The spotlit component's tag is placed first, so it takes the best place.
     const chosen = spotlitOf(components, spotlightRef.current);
     const first = components.findIndex((component) => component === chosen);
@@ -647,8 +679,8 @@ function InspectorLayer({
       const spot = places[index];
       return !!spot && covered(component.element, parts[index]!, ancestors.get(component.element)!.rtl, [spot.x + sizes[index]![0] / 2, spot.y + sizes[index]![1] / 2], own);
     });
-    const paths = components.map((component, index) => roundedFrame(boxes[index]!, ancestors.get(component.element)!.style, radiusLength) ?? framePath(boxes[index]!, lines));
-    const gaps = boxes.map((box) => lines.filter((line) => overlap(box, line)).map((line) => {
+    const paths = components.map((component, index) => roundedFrame(boxes[index]!, ancestors.get(component.element)!.style, radiusLength) ?? framePath(boxes[index]!, obstructions));
+    const gaps = boxes.map((box) => obstructions.filter((line) => overlap(box, line)).map((line) => {
       const x = line.left - box.left - 1;
       const y = line.top - box.top - 1;
       return `M${x} ${y}h${line.right - line.left + 2}v${line.bottom - line.top + 2}H${x}Z`;
