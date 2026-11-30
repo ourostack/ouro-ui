@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState, type ReactNode } from "react";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Resizable, ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/registry/ouro/components/ouro/resizable/resizable";
 
 // Layout here uses inline styles and the theme's CSS variables (shadcn's names).
@@ -160,9 +161,9 @@ function HideableSidebar() {
   const [hidden, setHidden] = useState(false);
   return (
     <Frame>
-      <button type="button" style={{ margin: 8 }} onClick={() => setHidden(!hidden)}>
+      <Button style={{ margin: 8 }} onClick={() => setHidden(!hidden)}>
         {hidden ? "Show sidebar" : "Hide sidebar"}
-      </button>
+      </Button>
       <div style={{ height: 190 }}>
         <Resizable>
           <ResizablePanel label="Sidebar" defaultSize={30} minSize={20} hidden={hidden}>
