@@ -203,6 +203,17 @@ describe("FamilyBar", () => {
     const max = row.scrollWidth - row.clientWidth;
     await expect.poll(() => row.hasAttribute("data-more")).toBe(true);
     expect(row.hasAttribute("data-before")).toBe(false);
+    await act(async () => {
+      row.scrollLeft = dir === "rtl" ? -1 : 1;
+      row.dispatchEvent(new Event("scroll"));
+    });
+    expect(Math.abs(row.scrollLeft)).toBe(1);
+    expect(row.hasAttribute("data-before")).toBe(false);
+    await act(async () => {
+      row.scrollLeft = dir === "rtl" ? -2 : 2;
+      row.dispatchEvent(new Event("scroll"));
+    });
+    expect(row.hasAttribute("data-before")).toBe(true);
     row.scrollLeft = (dir === "rtl" ? -1 : 1) * max / 2;
     await expect.poll(() => row.hasAttribute("data-before")).toBe(true);
     expect(row.hasAttribute("data-more")).toBe(true);
