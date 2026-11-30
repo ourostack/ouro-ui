@@ -7,7 +7,7 @@ import { createServer, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { blank, BUDGETS, caption, check, goTo, merge, summary, transportIssues, verifyReportShares, type Report } from "../../registry/ouro/check/run.ts";
 import { walkStates } from "../../registry/ouro/check/state-check.ts";
 
@@ -771,6 +771,36 @@ describe("Ouro check's design rules", () => {
     const missing = [
       ["hover of button#preview-hover", "preview-hover-time"],
       ["focus of button#preview-focus", "preview-focus-time"],
+    ].filter(([state, element]) => !report.findings.some((finding) =>
+      finding.rule === "clearance" && finding.state?.startsWith(state!) && finding.element.includes(element!)));
+    assert.deepEqual(missing, [], JSON.stringify(report.findings.filter((finding) => finding.rule === "clearance")));
+  });
+
+  for (const [name, browser] of [["chromium", chromium], ["webkit", webkit]] as const) test(`checks previews scheduled with a timer saved before the state walk in ${name}`, async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <button id="saved-hover">Hover preview</button>
+      <button id="saved-focus">Focus preview</button>
+      <script>
+        const schedule = window.setTimeout.bind(window);
+        const hover = document.querySelector("#saved-hover"), focus = document.querySelector("#saved-focus");
+        const time = (button, id) => {
+          if (!button.querySelector("span")) button.insertAdjacentHTML("beforeend", '<span id="' + id + '" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>');
+        };
+        let hoverTimer, focusTimer;
+        hover.addEventListener("mouseenter", () => { hoverTimer = schedule(() => time(hover, "saved-hover-time"), 600); });
+        hover.addEventListener("mouseleave", () => { clearTimeout(hoverTimer); hover.querySelector("span")?.remove(); });
+        focus.addEventListener("focus", () => { focusTimer = schedule(() => time(focus, "saved-focus-time"), 600); });
+        focus.addEventListener("blur", () => { clearTimeout(focusTimer); focus.querySelector("span")?.remove(); });
+      </script>`;
+    const folder = site(`clearance-saved-preview-${name}`, { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir(`clearance-saved-preview-${name}`), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium: browser, engine: name, log: quiet,
+    });
+    const missing = [
+      ["hover of button#saved-hover", "saved-hover-time"],
+      ["focus of button#saved-focus", "saved-focus-time"],
     ].filter(([state, element]) => !report.findings.some((finding) =>
       finding.rule === "clearance" && finding.state?.startsWith(state!) && finding.element.includes(element!)));
     assert.deepEqual(missing, [], JSON.stringify(report.findings.filter((finding) => finding.rule === "clearance")));
