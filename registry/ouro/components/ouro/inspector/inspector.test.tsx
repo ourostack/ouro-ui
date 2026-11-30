@@ -458,6 +458,67 @@ describe("Inspector geometry", () => {
     await expect.poll(hits).toEqual([true, true]);
   });
 
+  it("keeps a focused ancestor's ring clear without treating the body as a control", async () => {
+    const body = document.body;
+    const style = body.style.cssText;
+    try {
+      Object.assign(body.style, { position: "fixed", left: "100px", top: "200px", width: "200px", height: "100px", margin: "0", outline: "2px solid blue", outlineOffset: "-1px" });
+      const surface = component(100, 200, 200, 100);
+      const group = surface.appendChild(document.createElement("div"));
+      Object.assign(group.style, { position: "absolute", left: "20px", top: "-10px", width: "40px", height: "20px", outline: "2px solid blue" });
+      const button = group.appendChild(document.createElement("button"));
+      Object.assign(button.style, { position: "absolute", inset: "0", border: "0", outline: "none" });
+      await xray();
+      await drawn(1);
+      const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
+      const hits = () => [[19, 0.5], [61, 0.5], [0.5, 50]].map(([x, y]) => curve.isPointInStroke(new DOMPoint(x, y)));
+      expect(hits()).toEqual([true, true, true]);
+      button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+      await expect.poll(hits).toEqual([false, false, true]);
+      button.blur();
+      await expect.poll(hits).toEqual([true, true, true]);
+    } finally {
+      body.style.cssText = style;
+    }
+  });
+
+  it("keeps the shifted sides of a shadow focus ring clear", async () => {
+    const surface = component(100, 200, 200, 100);
+    const acrossTop = surface.appendChild(document.createElement("button"));
+    const acrossStart = surface.appendChild(document.createElement("button"));
+    Object.assign(acrossTop.style, { position: "absolute", left: "20px", top: "-10px", width: "40px", height: "20px", outline: "none", boxShadow: "4px 3px 0 2px blue" });
+    Object.assign(acrossStart.style, { position: "absolute", left: "-10px", top: "30px", width: "20px", height: "40px", outline: "none", boxShadow: "3px 4px 0 2px blue" });
+    await xray();
+    await drawn(1);
+    const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
+    const hits = () => [[23, 0.5], [65, 0.5], [0.5, 33], [0.5, 75]].map(([x, y]) => curve.isPointInStroke(new DOMPoint(x, y)));
+    expect(hits()).toEqual([true, true, true, true]);
+    acrossTop.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(hits).toEqual([false, false, true, true]);
+    acrossStart.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(hits).toEqual([true, true, false, false]);
+    acrossStart.blur();
+    await expect.poll(hits).toEqual([true, true, true, true]);
+  });
+
+  it("ignores blurred and empty shadows but clears a nearly sharp focus ring", async () => {
+    const surface = component(100, 200, 200, 100);
+    const button = surface.appendChild(document.createElement("button"));
+    Object.assign(button.style, { position: "absolute", left: "20px", top: "-10px", width: "40px", height: "20px", outline: "none", boxShadow: "0 0 0.5px 2px blue" });
+    await xray();
+    await drawn(1);
+    const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
+    const hits = () => [20, 60].map((x) => curve.isPointInStroke(new DOMPoint(x, 0.5)));
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(hits).toEqual([false, false]);
+    button.style.boxShadow = "0 0 1px 2px blue";
+    await expect.poll(hits).toEqual([true, true]);
+    button.style.boxShadow = "0 0 0 0 blue";
+    await expect.poll(hits).toEqual([true, true]);
+    button.style.boxShadow = "0 0 0 -2px blue";
+    await expect.poll(hits).toEqual([true, true]);
+  });
+
   it("leaves an outline intact when pointer focus is not focus-visible", async () => {
     const surface = component(100, 200, 200, 100);
     const button = surface.appendChild(document.createElement("button"));
