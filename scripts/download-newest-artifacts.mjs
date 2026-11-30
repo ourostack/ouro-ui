@@ -2,7 +2,7 @@
 // the newest that exists. actions/download-artifact lists every artifact of the run, and a rerun of
 // the run uploads each shard's artifact again under the same name, so it fetched `coverage-browser-14`
 // twice and failed on the stale copy's 404 (#3933). Here a name's newest copy wins and an older one is
-// the fallback only when the newer cannot be read.
+// the fallback only when the newer cannot be read after a few tries of its own.
 //
 //   node scripts/download-newest-artifacts.mjs <prefix> <dir>
 //
@@ -12,6 +12,7 @@ import { Buffer } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 /**
@@ -47,9 +48,21 @@ export async function listArtifacts(repo, run, token) {
   }
 }
 
+const attempts = 3;
+
+/** One copy's zip, read again after a pause when storage fails once (#4803), before it counts as unreadable. */
+async function readWithRetry(io, id) {
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    const zip = await io.fetchZip(id).catch(() => null);
+    if (zip) return zip;
+    if (attempt < attempts) await (io.wait ?? delay)(attempt * 2000);
+  }
+  return null;
+}
+
 /**
  * Downloads and unzips the newest readable copy of each name into `dir`.
- * @param {{ list: () => Promise<any[]>, fetchZip: (id: number) => Promise<Buffer | null>, unzip: (zip: Buffer, to: string) => void }} io
+ * @param {{ list: () => Promise<any[]>, fetchZip: (id: number) => Promise<Buffer | null>, wait?: (ms: number) => Promise<void>, unzip: (zip: Buffer, to: string) => void }} io
  * @returns {Promise<string[]>} the names downloaded, sorted
  */
 export async function downloadNewest(io, prefix, dir) {
@@ -57,7 +70,7 @@ export async function downloadNewest(io, prefix, dir) {
   for (const [name, copies] of [...names].sort(([a], [b]) => a.localeCompare(b))) {
     let done = false;
     for (const copy of copies) {
-      const zip = await io.fetchZip(copy.id);
+      const zip = await readWithRetry(io, copy.id);
       if (!zip) {
         console.warn(`${name} (artifact ${copy.id}) cannot be read; trying the copy before it`);
         continue;
