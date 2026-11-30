@@ -68,6 +68,22 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   const reasonOf = (el: Element, name: string) => (el.getAttribute(name) ?? "").trim();
   const transparentColor = (color: string) => color === "transparent" || /\/\s*0(?:\.0+)?\s*\)$/.test(color) ||
     /^rgba\([^,]*,[^,]*,[^,]*,\s*0(?:\.0+)?\s*\)$/.test(color);
+  const alpha = (color: string) => {
+    const [, , , value = "1"] = color.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
+    return color === "transparent" ? 0 : Number(value);
+  };
+  const bordersOf = (style: CSSStyleDeclaration) => [
+    ["top", parseFloat(style.borderTopWidth), style.borderTopColor],
+    ["right", parseFloat(style.borderRightWidth), style.borderRightColor],
+    ["bottom", parseFloat(style.borderBottomWidth), style.borderBottomColor],
+    ["left", parseFloat(style.borderLeftWidth), style.borderLeftColor],
+  ] as const;
+  const borderRect = (box: Item["rect"], side: "top" | "right" | "bottom" | "left", width: number) => ({
+    left: side === "right" ? box.right - width : box.left,
+    right: side === "left" ? box.left + width : box.right,
+    top: side === "bottom" ? box.bottom - width : box.top,
+    bottom: side === "top" ? box.top + width : box.bottom,
+  });
   const optedOut = (el: Element) => {
     for (let n: Element | null = el; n; n = n.parentElement) {
       const rules = reasonOf(n, "data-ouro-allow").split(/\s+/);
@@ -627,10 +643,6 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       const style = getComputedStyle(el);
       if (style.display === "contents") continue;
       const bounds = rectOf(el);
-      const alpha = (color: string) => {
-        const [, , , value = "1"] = color.replace(/^color\([-\w]+\s+|^[a-z]+\(|\)$/g, "").split(/[\s,/]+/);
-        return color === "transparent" ? 0 : Number(value);
-      };
       if (focused) {
         let painted: boolean | undefined;
         const addEffect = (raw: Item["rect"], clipFrom: Element, effect: "shadow" | "pseudo") => {
@@ -690,12 +702,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
       if (near && !intersects(bounds)) continue;
       const fill = alpha(style.backgroundColor) > 0.05 && style.backgroundColor !== getComputedStyle(el.parentElement!).backgroundColor;
       const background = fill || style.backgroundImage !== "none";
-      const borders = [
-        ["top", parseFloat(style.borderTopWidth), style.borderTopColor],
-        ["right", parseFloat(style.borderRightWidth), style.borderRightColor],
-        ["bottom", parseFloat(style.borderBottomWidth), style.borderBottomColor],
-        ["left", parseFloat(style.borderLeftWidth), style.borderLeftColor],
-      ] as const;
+      const borders = bordersOf(style);
       if (!background && !borders.some(([, width, color]) => width > 0 && alpha(color) > 0.05)) continue;
       if (!visible(el)) continue;
       const clip = clipOf(el.parentElement!);
@@ -717,12 +724,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         });
         if (!background || paddingBox) for (const [side, width, color] of borders) {
           if (width <= 0 || alpha(color) <= 0.05) continue;
-          add({
-            left: side === "right" ? box.right - width : box.left,
-            right: side === "left" ? box.left + width : box.right,
-            top: side === "bottom" ? box.bottom - width : box.top,
-            bottom: side === "top" ? box.top + width : box.bottom,
-          });
+          add(borderRect(box, side, width));
         }
       }
     }
@@ -1202,11 +1204,24 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             const bands = ringBands(inner, outer);
             for (const item of focusOnly ? collect(outer) : items) {
               if (item.rect.right <= item.rect.left || item.rect.bottom <= item.rect.top) continue;
-              const crossings = bands.map((band) => intersection(intersection(band, item.rect), clip))
+              const containingSurface = item.kind === "surface" && item.el !== owner && item.el.contains(owner);
+              let paint = [item.rect];
+              if (containingSurface) {
+                const style = getComputedStyle(item.el);
+                const box = rectOf(item.el);
+                paint = bordersOf(style)
+                  .filter(([, width, color]) => width > 0 && alpha(color) > 0.05)
+                  .map(([side, width]) => intersection(item.rect, borderRect(box, side, width)));
+              }
+              const crossings = bands.flatMap((band) => paint.map((area) => intersection(intersection(band, area), clip)))
                 .filter((area) => area.right - area.left > 0.5 && area.bottom - area.top > 0.5);
               const crossing = Math.max(0, ...crossings.map((area) => Math.min(area.right - area.left, area.bottom - area.top)));
               if (!crossing) continue;
-              if ((item.el === owner && item.kind !== "text") || (item.el !== owner && item.el.contains(owner)) ||
+              if (containingSurface) {
+                addClearance(item.el, owner, "ring", `paint crosses the focus ring's ${detail} by ${Math.round(crossing * 10) / 10}px; move it clear of the ring`);
+                continue;
+              }
+              if ((item.el === owner && item.kind !== "text") || (item.kind !== "text" && item.el !== owner && item.el.contains(owner)) ||
                 separateCovers(item, { kind: "surface", el: owner, block: owner, section: sectionOf(owner), rect: ownerBox, raw: ownerBox, cover: ownerCover }, false)) continue;
               if (behind(item.el, owner) || (pseudoLevel !== undefined && behindPseudo(item.el, owner, pseudoLevel)) ||
                 ((item.kind === "surface" || item.kind === "image" || item.effect === "shadow") && behindPositioned(item.el, owner)) ||

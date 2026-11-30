@@ -472,6 +472,56 @@ describe("Ouro check's design rules", () => {
     assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /cut/.test(finding.element) && /clip|cut/i.test(finding.detail)));
   });
 
+  test("clearance checks a focused control's ring against its containing frame, not the frame's background", async () => {
+    const markup = `
+      <style>
+        .frame { position:relative; box-sizing:border-box; width:100px; height:40px; margin:16px; border:2px solid black; background:pink }
+        .frame button { position:absolute; box-sizing:border-box; border:0; background:white }
+        .frame button:focus-visible { outline:2px solid blue; outline-offset:0 }
+        #crossing { right:0; top:0; width:36px; height:36px }
+        #border-only-frame { background:transparent }
+        #border-only, #transparent { right:0; top:0; width:36px; height:36px }
+        #transparent-frame { border-color:transparent }
+        #clear { right:4px; top:4px; width:24px; height:24px }
+      </style>
+      <div id="crossing-frame" class="frame"><button id="crossing" aria-label="Crossing"></button></div>
+      <div id="border-only-frame" class="frame"><button id="border-only" aria-label="Border only"></button></div>
+      <div id="transparent-frame" class="frame"><button id="transparent" aria-label="Transparent"></button></div>
+      <div id="clear-frame" class="frame"><button id="clear" aria-label="Clear"></button></div>`;
+    const folder = site("clearance-containing-frame", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-containing-frame"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    const rings = report.findings.filter((finding) => finding.rule === "clearance" && /focus ring/.test(finding.detail));
+    for (const id of ["crossing", "border-only"]) {
+      assert.ok(rings.some((finding) => (finding.state ?? "").startsWith(`focus of button#${id}`) &&
+        finding.element.includes(`${id}-frame`)), `${id}: ${JSON.stringify(rings)}`);
+    }
+    for (const id of ["transparent", "clear"]) {
+      assert.ok(!rings.some((finding) => (finding.state ?? "").startsWith(`focus of button#${id}`) &&
+        finding.element.includes(`${id}-frame`)), `${id}: ${JSON.stringify(rings)}`);
+    }
+  });
+
+  test("clearance checks text directly in a focused control's ancestor against its ring", async () => {
+    const markup = `
+      <style>
+        #text-frame { position:relative; font:20px/40px monospace }
+        #text-action { position:absolute; left:10px; top:0; width:36px; height:36px; border:0 }
+        #text-action:focus-visible { outline:2px solid blue; outline-offset:0 }
+      </style>
+      <div id="text-frame">M<button id="text-action" aria-label="Action"></button></div>`;
+    const folder = site("clearance-containing-text", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-containing-text"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" &&
+      (finding.state ?? "").startsWith("focus of button#text-action") &&
+      finding.element.includes("text-frame") && /focus ring/.test(finding.detail)), JSON.stringify(report.findings));
+  });
+
   test("checks hover and focus content mounted on the next frame", async () => {
     const markup = `
       <h1>Messages</h1>
