@@ -98,8 +98,16 @@ describe("DatePicker", () => {
     };
     await userEvent.hover(button);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
-    await act(async () => button.focus());
+    await act(async () => button.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    expect(button.matches(":focus-visible")).toBe(true);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
+    const box = frame.getBoundingClientRect();
+    const control = button.getBoundingClientRect();
+    const frameStyle = getComputedStyle(frame);
+    const buttonStyle = getComputedStyle(button);
+    const outline = parseFloat(buttonStyle.outlineOffset) + parseFloat(buttonStyle.outlineWidth);
+    expect(control.top - outline - box.top - parseFloat(frameStyle.borderTopWidth)).toBeGreaterThanOrEqual(0.9);
+    expect(box.bottom - parseFloat(frameStyle.borderBottomWidth) - control.bottom - outline).toBeGreaterThanOrEqual(0.9);
   });
 
   it("keeps its calendar icon 16px at a compact --spacing", async () => {

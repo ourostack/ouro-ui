@@ -196,6 +196,35 @@ describe("TextField types", () => {
 });
 
 describe("TextField password toggle", () => {
+  it.each([
+    ["phone sm", 390, "sm", false],
+    ["desktop sm", 1280, "sm", false],
+    ["desktop md", 1280, "md", false],
+    ["desktop lg", 1280, "lg", false],
+    ["compact sm", 1280, "sm", true],
+    ["compact md", 1280, "md", true],
+  ] as const)("keeps the password focus ring inside the frame without crossing the icon (%s)", async (_case, width, size, compact) => {
+    await page.viewport(width, 800);
+    const { host, group, button } = await render(<TextField label="Password" type="password" size={size} defaultValue="secret" />);
+    if (compact) host.style.setProperty("--spacing", "1px");
+    const show = button("Show password")!;
+    show.focus({ focusVisible: true });
+    expect(show.matches(":focus-visible")).toBe(true);
+
+    const frame = group.getBoundingClientRect();
+    const control = show.getBoundingClientRect();
+    const icon = show.querySelector("svg")!.getBoundingClientRect();
+    const style = getComputedStyle(show);
+    const frameStyle = getComputedStyle(group);
+    const outlineWidth = parseFloat(style.outlineWidth);
+    const outlineOffset = parseFloat(style.outlineOffset);
+    expect(outlineWidth).toBeGreaterThan(0);
+    expect(control.top - outlineOffset - outlineWidth - frame.top - parseFloat(frameStyle.borderTopWidth)).toBeGreaterThanOrEqual(0.9);
+    expect(frame.bottom - parseFloat(frameStyle.borderBottomWidth) - (control.bottom + outlineOffset + outlineWidth)).toBeGreaterThanOrEqual(0.9);
+    expect(icon.top - (control.top - outlineOffset)).toBeGreaterThanOrEqual(0);
+    expect(control.bottom + outlineOffset - icon.bottom).toBeGreaterThanOrEqual(0);
+  });
+
   it.each(["ltr", "rtl"] as const)("keeps the hovered and focused password button clear of the frame's end (%s)", async (direction) => {
     const { host, group, button } = await render(<TextField label="Password" type="password" defaultValue="secret" />);
     host.setAttribute("dir", direction);
@@ -211,7 +240,8 @@ describe("TextField password toggle", () => {
     };
     await userEvent.hover(show);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
-    await act(async () => show.focus());
+    await act(async () => show.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    expect(show.matches(":focus-visible")).toBe(true);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
   });
 
@@ -228,7 +258,8 @@ describe("TextField password toggle", () => {
     };
     await userEvent.hover(show);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
-    await act(async () => show.focus());
+    await act(async () => show.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    expect(show.matches(":focus-visible")).toBe(true);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
   });
 
@@ -604,7 +635,7 @@ describe("TextField looks", () => {
 });
 
 describe("TextField variant and size", () => {
-  it("keeps its fixed sizes at a compact --spacing: a 16px clear icon, and a fine pointer's box at least 20px tall for md and 24px for lg", async () => {
+  it("keeps a 16px icon and room for the action's focus ring at a compact --spacing", async () => {
     await page.viewport(1280, 800);
     const md = await render(<TextField label="Search" clearable defaultValue="x" />);
     const lg = await render(<TextField label="Search" size="lg" clearable defaultValue="x" />);
@@ -619,9 +650,9 @@ describe("TextField variant and size", () => {
     md.host.style.setProperty("--spacing", "0.05rem");
     lg.host.style.setProperty("--spacing", "0.05rem");
     sm.host.style.setProperty("--spacing", "0.05rem");
-    expect(measure(md)).toEqual([expect.closeTo(16), expect.closeTo(20)]);
-    expect(measure(lg)).toEqual([expect.closeTo(16), expect.closeTo(24)]);
-    expect(measure(sm)).toEqual([expect.closeTo(16), expect.closeTo(24)]);
+    expect(measure(md)).toEqual([expect.closeTo(16), expect.closeTo(28)]);
+    expect(measure(lg)).toEqual([expect.closeTo(16), expect.closeTo(28)]);
+    expect(measure(sm)).toEqual([expect.closeTo(16), expect.closeTo(28)]);
   });
 
   it("draws no frame of its own with variant plain, and still outlines on keyboard focus", async () => {
