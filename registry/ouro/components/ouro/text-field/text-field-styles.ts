@@ -153,14 +153,16 @@ const adornmentClass = "flex shrink-0 items-center whitespace-nowrap text-muted-
 /**
  * The trailing buttons (clear, show password) sit close to the box's end edge. On a coarse
  * pointer they sit 12px apart, so their 44px touch areas do not overlap. A plain box has no
- * padding to pull them into, so TextField sets `me-0` there.
+ * padding to pull them into, so TextField sets `last:me-0` there.
  *
  * @internal
  * @claim "On a coarse pointer they sit" registry/ouro/components/ouro/text-field/text-field.touch.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.touch.test.tsx::gives the toggle a 44px hit area, though it is smaller than the box)
  * @claim "On a coarse pointer they sit" registry/ouro/components/ouro/text-field/text-field.touch.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.touch.test.tsx::keeps the clear button's and the toggle's touch areas apart)
- * @claim "A plain box has no padding" registry/ouro/components/ouro/text-field/text-field.tsx verify:fileLine(registry/ouro/components/ouro/text-field/text-field.tsx, /variant\s===\s"plain"\s&&\s"me-0"/)
+ * @claim "A plain box has no padding" registry/ouro/components/ouro/text-field/text-field.tsx verify:fileLine(registry/ouro/components/ouro/text-field/text-field.tsx, /variant\s===\s"plain"\s&&\s"last:me-0"/)
  */
-const endSlotClass = "-me-2 flex shrink-0 items-center gap-1 pointer-coarse:gap-3";
+const endSlotClass =
+  "me-[max(0px,calc(var(--ouro-gap-min)_-_var(--spacing)*2))] last:me-[calc(var(--ouro-gap-min)_-_var(--ouro-control-px,calc(var(--spacing)*3)))] " +
+  "flex shrink-0 items-center gap-1 pointer-coarse:gap-3";
 
 /** Types that are another component's job, with why and the fix. */
 const otherComponents: Readonly<Record<string, (label: string) => readonly [string, string]>> = {

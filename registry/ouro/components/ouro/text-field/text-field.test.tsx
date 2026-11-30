@@ -196,6 +196,42 @@ describe("TextField types", () => {
 });
 
 describe("TextField password toggle", () => {
+  it.each(["ltr", "rtl"] as const)("keeps the hovered and focused password button clear of the frame's end (%s)", async (direction) => {
+    const { host, group, button } = await render(<TextField label="Password" type="password" defaultValue="secret" />);
+    host.setAttribute("dir", direction);
+    host.style.setProperty("--ouro-gap-min", "12px");
+    const show = button("Show password")!;
+    const clearance = () => {
+      const frame = group.getBoundingClientRect();
+      const control = show.getBoundingClientRect();
+      const style = getComputedStyle(group);
+      return direction === "ltr"
+        ? frame.right - parseFloat(style.borderRightWidth) - control.right
+        : control.left - frame.left - parseFloat(style.borderLeftWidth);
+    };
+    await userEvent.hover(show);
+    expect(clearance()).toBeGreaterThanOrEqual(11.9);
+    await act(async () => show.focus());
+    expect(clearance()).toBeGreaterThanOrEqual(11.9);
+  });
+
+  it.each(["ltr", "rtl"] as const)("keeps the password button clear of a following adornment (%s)", async (direction) => {
+    const { host, group, button } = await render(<TextField label="Password" type="password" defaultValue="secret" endAdornment="!" />);
+    host.setAttribute("dir", direction);
+    host.style.setProperty("--ouro-gap-min", "12px");
+    const show = button("Show password")!;
+    const adornment = group.querySelector<HTMLElement>('[data-ouro-adornment="end"]')!;
+    const clearance = () => {
+      const control = show.getBoundingClientRect();
+      const end = adornment.getBoundingClientRect();
+      return direction === "ltr" ? end.left - control.right : control.left - end.right;
+    };
+    await userEvent.hover(show);
+    expect(clearance()).toBeGreaterThanOrEqual(11.9);
+    await act(async () => show.focus());
+    expect(clearance()).toBeGreaterThanOrEqual(11.9);
+  });
+
   it("shows and hides the password with a pressed toggle button", async () => {
     const { input, button } = await render(<TextField label="Password" type="password" defaultValue="hunter22" />);
     const show = button("Show password")!;

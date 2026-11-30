@@ -464,7 +464,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
               label text, so a label lookup for the field ("Password") would also find a button
               whose label contains it ("Show password"). */}
           {(showClear || password) && (
-            <span data-slot="text-field-actions" className={cn(endSlotClass, variant === "plain" && "me-0")}>
+            <span data-slot="text-field-actions" className={cn(endSlotClass, variant === "plain" && "last:me-0")}>
               {showClear && (
                 <Button
                   variant="plain"

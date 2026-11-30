@@ -92,6 +92,26 @@ it("gives the toggle a 44px hit area, though it is smaller than the box", async 
   }
 });
 
+it.each(["ltr", "rtl"] as const)("keeps the password toggle's hit area and a wider theme gap (%s)", async (direction) => {
+  const host = await render(<TextField label="Password" type="password" defaultValue="secret" />);
+  host.setAttribute("dir", direction);
+  host.style.setProperty("--ouro-gap-min", "12px");
+  const frame = host.querySelector<HTMLElement>("[data-ouro-input-group]")!;
+  const toggle = host.querySelector<HTMLElement>('button[data-ouro-show-password]')!;
+  const box = frame.getBoundingClientRect();
+  const rect = toggle.getBoundingClientRect();
+  const style = getComputedStyle(frame);
+  const clearance = direction === "ltr"
+    ? box.right - parseFloat(style.borderRightWidth) - rect.right
+    : rect.left - box.left - parseFloat(style.borderLeftWidth);
+  expect(clearance).toBeGreaterThanOrEqual(11.9);
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  for (const x of [cx - 21, cx + 21]) {
+    expect(document.elementFromPoint(x, cy)?.closest("button")).toBe(toggle);
+  }
+});
+
 it("keeps 16px text and a 44px box on a landscape phone, past the sm breakpoint", async () => {
   await rotate(844, 390);
   expect(matchMedia("(min-width: 640px)").matches).toBe(true);

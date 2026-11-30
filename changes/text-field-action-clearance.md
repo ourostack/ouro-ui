@@ -1,0 +1,1 @@
+- Fixed: [TextField keeps its password button clear of its frame and end adornment](registry/ouro/components/ouro/text-field/text-field.test.tsx "verify:fileLine(registry/ouro/components/ouro/text-field/text-field.test.tsx, /keeps the hovered and focused password button clear/)").
