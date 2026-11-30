@@ -3,6 +3,7 @@ import { type AgentCase, notAssignable, hint } from "./shared.ts";
 const sizes = `AvatarSize | (string & { 'Use "xs", "sm", "md", "lg", "xl", "2xl" or "3xl"': never; }) | undefined`;
 const presences = `AvatarPresence | (string & { 'dnd is "do-not-disturb"; ooo is "out-of-office"': never; }) | undefined`;
 const shapes = `AvatarShape | (string & { 'Use "circle", "square" or "agent"; rounded is "square", hexagon is "agent", a group chat is members': never; }) | undefined`;
+const agents = `AvatarAgent | (string & { 'Use "as-person" or "own"; autopilot is "as-person", bot is "own"': never; }) | undefined`;
 const members = '<Avatar name="Crew" members={[{ name: "Ana Lind", src: ana }]} />';
 const initials = '<Avatar name="Ana Lind" initials="AL" />';
 
@@ -63,6 +64,7 @@ export const agentCases: AgentCase[] = [
     names: ["tsc", "dev"],
   },
   { id: "avatar11", habit: "a channel's square on a group chat", tsc: [], dev: '<Avatar name="The whole crew" members={members} />', names: ["dev"] },
+  { id: "avatar12", habit: "autopilot for an agent acting as the person", tsc: [notAssignable('"autopilot"', agents)], dev: '<Avatar name="Ana Lind" agent="as-person" />', names: ["tsc", "dev"] },
 ];
 
 /** Valid avatar snippets: no type error, no development message, and hover on every prop. */

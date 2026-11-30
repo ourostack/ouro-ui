@@ -174,7 +174,7 @@ export interface EmojiPickerBaseProps {
   noResultsLabel?: string | undefined;
   /** The label of the popover's close button, which only screen-reader and keyboard users see. @default "Close" */
   closeLabel?: string | undefined;
-  /** Layout only, applied to the panel inside the popover: width (`w-96`). Appearance classes warn in development. */
+  /** Layout only, applied to the panel inside the popover: width (`w-full`). Appearance classes warn in development. */
   className?: string | undefined;
 
   /** Not a prop. A chosen emoji calls `onSelect`: `<EmojiPicker onSelect={(selection) => insert(selection.emoji)}>`. */
@@ -1139,7 +1139,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const preview = hovered ?? (total ? itemAt(active) : undefined);
 
   return (
-    <div data-ouro="emoji-picker" className={cn(panelClass, asSheet ? "w-full" : "w-[21rem] max-w-full", className)}>
+    <div data-ouro="emoji-picker" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[21rem] max-w-full", className)}>
       <div className="flex min-w-0 shrink-0 items-center gap-1">
         {choosingTone ? (
           <ToneChoice tone={tone} setTone={setTone} label={labels.skinToneLabel} names={labels.skinToneNames} glyph={toneGlyph} onDone={doneChoosingTone} />

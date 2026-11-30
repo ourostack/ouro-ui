@@ -588,7 +588,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     // its corner (under half the radius in) for the two curves to read as one shape.
     if (radii.every((radius) => radius < 6) || /hidden|clip/.test(os.overflow) || !filled(outer) || optedOut(outer, "nested-frame")) continue;
     for (const inner of outer.children) {
-      if (reported.has(inner) || isLayer(inner) || floatingFrom(inner, outer) || !shown(inner) || !edged(inner)) continue;
+      if (reported.has(inner) || isLayer(inner) || floatingFrom(inner, outer) || optedOut(inner, "nested-frame") || !shown(inner) || !edged(inner)) continue;
       const i = inner.getBoundingClientRect();
       const distances: [number, number][] = [
         [i.left - o.left, i.top - o.top],
