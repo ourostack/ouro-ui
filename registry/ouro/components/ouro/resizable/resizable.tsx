@@ -564,7 +564,7 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
     const after = handle.nextElementSibling!.getBoundingClientRect();
     handle.setPointerCapture(event.pointerId);
     stretch.current.settle?.stop();
-    // Stryker disable next-line ExpressionStatement: a press that lands mid-spring finds the handle off its seat, which timing keeps a test from setting up
+    // Stryker disable next-line CallExpression: a press that lands mid-spring finds the handle off its seat, which timing keeps a test from setting up
     write(0);
     // Keep the press from selecting text or starting a native drag.
     event.preventDefault();
