@@ -111,10 +111,9 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     });
     return unchanged ? null : inventory(targets);
   };
-  const hashOf = (target: StateTarget, state: StateKind, route: readonly string[], shared = false) => {
+  const hashOf = (target: StateTarget, state: StateKind, route: readonly string[]) => {
     let hash = 0x811c9dc5;
-    const key = shared ? target.identity ?? keyOf(target) : keyOf(target);
-    for (const character of JSON.stringify([...route, state, key])) {
+    for (const character of JSON.stringify([...route, state, keyOf(target)])) {
       hash = Math.imul(hash ^ character.codePointAt(0)!, 0x01000193) >>> 0;
     }
     hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
@@ -124,8 +123,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   // Dense roots are shared only within their group, so large reveals can be split without every partition walking every root.
   const owns = (target: StateTarget, state: StateKind, route: readonly string[], root: boolean) => {
     if (!partition || partition.count === 1) return true;
-    // Both members of a shared reveal prove the same target inventory before its children are split.
-    const hash = hashOf(target, state, route, shareGroup && !root);
+    const hash = hashOf(target, state, route);
     if (shareGroup) return root
       ? hash % groupCount === group && Math.floor(hash / groupCount) % groupSize === groupPart
       : hash % groupSize === groupPart;

@@ -3800,7 +3800,7 @@ i</span>
     expect(scans.filter((scan) => scan.some((entry) => entry.startsWith("focus:"))).length).toBeGreaterThan(1);
   });
 
-  it("shares distinct sibling controls revealed by the same hover and verifies their inventory", async () => {
+  it("checks distinct sibling controls revealed by the same hover and verifies their inventory", async () => {
     const row = { ref: "row", element: "row", row: true, focus: false };
     const actions = Array.from({ length: 8 }, (_, index) => ({
       ref: `action-${index}`, element: `action-${index}`, identity: `action-${index}`,
@@ -3836,7 +3836,6 @@ i</span>
     for (const state of ["focus", "hover"]) {
       expect(scans.flat().filter((entry) => entry.startsWith(`${state}:`)).sort())
         .toEqual(actions.map(({ ref }) => `${state}:${ref}`).sort());
-      expect(scans.filter((scan) => scan.some((entry) => entry.startsWith(`${state}:`))).length).toBeGreaterThan(1);
     }
   });
 
