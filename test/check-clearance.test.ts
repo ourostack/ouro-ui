@@ -3123,14 +3123,12 @@ i</span>
 
   it("keeps state ownership when a row's words and its control's label change between partitions", async () => {
     const page = render('<ul><li><span>Message 0</span><button aria-label="Reply 0">Reply 0</button></li></ul>');
-    const row = page.querySelector("li")!;
-    const button = page.querySelector("button")!;
     const owners: string[][] = [];
     const judged: string[] = [];
     for (let index = 0; index < 7; index++) {
-      row.querySelector("span")!.textContent = `Message ${index}`;
-      button.textContent = `Reply ${index}`;
-      button.setAttribute("aria-label", `Reply ${index}`);
+      page.innerHTML = `<ul><li><span>Message ${index}</span>${index % 2 ? "<i></i>" : ""}<button aria-label="Reply ${index}">Reply ${index}</button></li></ul>`;
+      const row = page.querySelector("li")!;
+      const button = page.querySelector("button")!;
       const targets = markStateTargets().filter(({ ref }) =>
         [row, button].some((element) => element.getAttribute("data-ouro-check-ref")?.split(" ").includes(ref)));
       owners.push(targets.map(({ ownerKey }) => ownerKey!));

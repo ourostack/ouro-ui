@@ -1083,31 +1083,41 @@ function markStateTargets(): StateTarget[] {
   counter.__ouroCheckTargets ??= new WeakMap();
   const targets: StateTarget[] = [];
   const markers: Array<{ el: Element; ref: string }> = [];
-  const paths = new WeakMap<Element, { anchor: string; path: number[] }>();
-  const positions = new WeakMap<Element, Map<Element, number>>();
-  const contextTexts = new WeakMap<Element, string>();
-  paths.set(document.body, { anchor: "", path: [] });
+  const paths = new WeakMap<Element, { anchor: string; path: number[]; ownerPath: string[] }>();
+  const positions = new WeakMap<Element, Map<Element, { index: number; tagIndex: number }>>();
+  paths.set(document.body, { anchor: "", path: [], ownerPath: [] });
   const routeFor = (element: Element) => {
     const pending: Element[] = [];
     let node: Element | null = element;
     while (node && !paths.has(node)) {
       if (node.id && !/^(_r_[a-z0-9]+_|:r[a-z0-9]+:)$/i.test(node.id)) {
-        paths.set(node, { anchor: node.id, path: [] });
+        paths.set(node, { anchor: node.id, path: [], ownerPath: [] });
         break;
       }
       pending.push(node);
       node = node.parentElement;
     }
-    let route = node ? paths.get(node)! : { anchor: "", path: [] };
+    let route = node ? paths.get(node)! : { anchor: "", path: [], ownerPath: [] };
     for (const child of pending.reverse()) {
       const parent = child.parentElement;
       if (!parent) continue;
       let siblings = positions.get(parent);
       if (!siblings) {
-        siblings = new Map([...parent.children].map((sibling, index) => [sibling, index]));
+        const counts = new Map<string, number>();
+        siblings = new Map([...parent.children].map((sibling, index) => {
+          const tag = sibling.tagName.toLowerCase();
+          const tagIndex = counts.get(tag) ?? 0;
+          counts.set(tag, tagIndex + 1);
+          return [sibling, { index, tagIndex }];
+        }));
         positions.set(parent, siblings);
       }
-      route = { anchor: route.anchor, path: [...route.path, siblings.get(child)!] };
+      const { index, tagIndex } = siblings.get(child)!;
+      route = {
+        anchor: route.anchor,
+        path: [...route.path, index],
+        ownerPath: [...route.ownerPath, `${child.tagName.toLowerCase()}:${tagIndex}`],
+      };
       paths.set(child, route);
     }
     return route;
@@ -1128,20 +1138,10 @@ function markStateTargets(): StateTarget[] {
     const element = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${el.classList.length ? `.${[...el.classList].slice(0, 3).join(".")}` : ""}${words ? ` "${words.slice(0, 60)}${words.length > 60 ? "…" : ""}"` : ""}`;
     const id = el.id && !/^(_r_[a-z0-9]+_|:r[a-z0-9]+:)$/i.test(el.id) ? el.id : "";
     const identity = JSON.stringify([el.tagName.toLowerCase(), el.getAttribute("role"), el.getAttribute("type"), id || words]);
-    const { anchor, path } = routeFor(el);
+    const { anchor, path, ownerPath } = routeFor(el);
     const route = JSON.stringify([anchor, path, el.tagName.toLowerCase(), el.getAttribute("role"), el.getAttribute("type")]);
-    // Paths locate remounted controls; ownership must survive a sibling changing those paths.
-    const context = el.closest("article, li, tr, [role=row], [role=listitem]");
-    let anchoredInContext = false;
-    for (let node: Element | null = el; context && node && node !== context.parentElement; node = node.parentElement) {
-      if (anchor && node.id === anchor) { anchoredInContext = true; break; }
-    }
-    let contextWords = "";
-    if (context && context !== el && !anchoredInContext) {
-      if (!contextTexts.has(context)) contextTexts.set(context, (context.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 160));
-      contextWords = contextTexts.get(context)!;
-    }
-    const ownerKey = JSON.stringify([anchor, contextWords, identity]);
+    // Text and labels can change between partitions; unrelated siblings must not change an owner's path.
+    const ownerKey = JSON.stringify([anchor, ownerPath]);
     const overlay = el.closest(overlays);
     const ancestors: string[] = [];
     for (let parent = el.parentElement; parent; parent = parent.parentElement) {
