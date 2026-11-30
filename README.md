@@ -631,6 +631,7 @@ Ouro AX, for the interfaces agents use ([Ouro AX](#ouro-ax)): the example tool `
 `ax-probe`,
 `ax-problem`,
 `ax-redact`,
+`ax-settings`,
 `ax-surfaces`,
 `ax-terminal`,
 `ax-voice`,
