@@ -807,6 +807,47 @@ describe("ConversationList windowing", () => {
     expect(Math.abs(place(next) - before)).toBeLessThan(1);
   });
 
+  it("holds the first row in view where it shows when the row after it leaves, and holds the first row when one joins above it or it leaves", async () => {
+    const nameOf = (element: Element) => titleOf(element)!;
+    const items = many(500);
+    const { pane, rows, rerender } = await render(<ConversationList label="Conversations" items={items} onSelect={() => {}} />);
+    await scrollPane(pane, 15000);
+    const paneTop = () => pane.getBoundingClientRect().top;
+    const place = (id: string) => rows().find((element) => nameOf(element) === id)!.getBoundingClientRect().top - paneTop();
+    const id = nameOf(rows().find((element) => element.getBoundingClientRect().bottom > paneTop() + 1)!);
+    const at = items.findIndex((item) => item.title === id);
+    // The row after the first row in view leaves: the first row kept the row before it, so it keeps its place, and nothing scrolls.
+    const before = place(id);
+    const scrolled = pane.scrollTop;
+    const rest = items.filter((_, index) => index !== at + 1);
+    await rerender(<ConversationList label="Conversations" items={rest} onSelect={() => {}} />);
+    expect(Math.abs(place(id) - before)).toBeLessThan(1);
+    expect(pane.scrollTop).toBe(scrolled);
+    // Scrolled partly past the first row, a row that joins above it leaves the first row's slot where it shows. The slot,
+    // not the row: a row after the first takes the gap above it inside its slot.
+    await scrollPane(pane, 20);
+    const slot = () => rows().find((element) => nameOf(element) === "c0")!.parentElement!.getBoundingClientRect().top - paneTop();
+    const first = slot();
+    await rerender(<ConversationList label="Conversations" items={[{ ...items[0]!, id: "new", title: "new" }, ...rest]} onSelect={() => {}} />);
+    expect(Math.abs(slot() - first)).toBeLessThan(1);
+    // The first row, scrolled partly out of view, leaves: the list shows from the row after it.
+    await scrollPane(pane, 20);
+    await rerender(<ConversationList label="Conversations" items={rest.slice(1)} onSelect={() => {}} />);
+    expect(pane.scrollTop).toBe(0);
+    expect(nameOf(rows()[0]!)).toBe("c1");
+  });
+
+  it("leaves the scroll where it is when every row moves, so no row in view kept a neighbour", async () => {
+    const items = many(500);
+    const { pane, rows, rerender } = await render(<ConversationList label="Conversations" items={items} onSelect={() => {}} />);
+    await scrollPane(pane, 15000);
+    const scrolled = pane.scrollTop;
+    const row = rows()[0]!.getBoundingClientRect().height;
+    await rerender(<ConversationList label="Conversations" items={items.toReversed()} onSelect={() => {}} />);
+    // Only measuring the rows newly drawn moves it, by less than a row.
+    expect(Math.abs(pane.scrollTop - scrolled)).toBeLessThan(row);
+  });
+
   it("measures compact rows, which are shorter, when the density changes", async () => {
     const { list, rerender } = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
     const comfortable = list().getBoundingClientRect().height;

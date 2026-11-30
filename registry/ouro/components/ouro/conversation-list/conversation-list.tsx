@@ -1048,10 +1048,16 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       if (top > 0) {
         const anchor = was.keys.findIndex((key, at) => {
           const now = indexes.get(key);
-          return (was.offsets[at + 1] ?? was.total) > top && now !== undefined && (keys[now - 1] === was.keys[at - 1] || keys[now + 1] === was.keys[at + 1]);
+          // Stryker disable next-line EqualityOperator: a slot that ends exactly at the view's top keeps the next one where it is too.
+          if ((was.offsets[at + 1] ?? was.total) <= top || now === undefined) return false;
+          if (keys[now - 1] === was.keys[at - 1]) return true;
+          // Stryker disable next-line ConditionalExpression,ArithmeticOperator: the slot after one that kept its next neighbour kept its previous one and moved by the same shift, so it anchors the same; only the last row has no slot after it.
+          return keys[now + 1] === was.keys[at + 1];
         });
+        // Stryker disable next-line ConditionalExpression: with no anchor the shift reads no slot and is NaN, which scrolls nothing, as 0 does.
         const shift = anchor < 0 ? 0 : offsets[indexes.get(was.keys[anchor]!)!]! - was.offsets[anchor]!;
         // To the nearest whole pixel: WebKit drops a scroll's fraction, and a row measured next moves the view by another fraction.
+        // Stryker disable next-line ConditionalExpression: a shift of 0 sets the scroll to where it is.
         if (shift) scroller.current!.scrollTop = Math.round(seenTop.current + shift);
       }
     }
