@@ -136,6 +136,6 @@ test("a receipt's agent kind is checked, and the text says how the agent acted",
   const receipt = { id: "a1", at: "2026-01-01T00:00:00Z", by: "Autopilot", why: "Jo asked" };
   assert.ok(validateOutcome(sent({ receipt: { ...receipt, kind: "own-identity" } })).ok);
   assert.deepEqual(validateOutcome(sent({ receipt: { ...receipt, kind: "robot" as "as-person" } })).errors, ['receipt.kind is "as-person" or "own-identity"']);
-  assert.match(outcomeText(sent({ receipt: { ...receipt, kind: "own-identity" } }), "tool"), /^Receipt: a1 \(Autopilot has its own identity\)$/m);
-  assert.match(outcomeText(sent({ receipt: { ...receipt, by: "inbox-agent", kind: "as-person" } }), "tool"), /^Receipt: a1 \(inbox-agent works as the person\)$/m);
+  assert.match(outcomeText(sent({ receipt: { ...receipt, kind: "own-identity" } }), "tool"), /^Receipt: a1 \(Autopilot has its own identity; seen by everyone in Design sync\)$/m);
+  assert.match(outcomeText(sent({ receipt: { ...receipt, by: "inbox-agent", kind: "as-person" } }), "tool"), /^Receipt: a1 \(inbox-agent works as the person; seen by everyone in Design sync\)$/m);
 });
