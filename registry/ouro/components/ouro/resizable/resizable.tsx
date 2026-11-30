@@ -505,21 +505,19 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
   // The handle's stretch past an end, in px, and the spring bringing it back.
   // Stryker disable next-line ObjectLiteral: `write` sets the offset before `springBack` reads it, so its first value is never read
   const stretch = useRef<{ offset: number; settle?: SpringHandle | undefined }>({ offset: 0 });
-  // Stryker disable ArrayDeclaration: `write` reads only refs, and the spring reads `reduced` when it starts, which a test cannot change between renders
-  const write = useCallback((offset: number) => {
+  const write = (offset: number) => {
     stretch.current.offset = offset;
     const handle = target.current;
     // Stryker disable next-line ConditionalExpression: the handle is set before any pointer move can reach `write`
     if (handle) handle.style.translate = offset === 0 ? "" : handle.getAttribute("aria-orientation") === "vertical" ? `${offset}px 0px` : `0px ${offset}px`;
-  }, []);
-  const springBack = useCallback(() => {
+  };
+  const springBack = () => {
     const now = stretch.current;
     now.settle?.stop();
     // Stryker disable next-line ConditionalExpression: springing from 0 to 0 draws nothing, so the early return only saves the call
     if (now.offset === 0) return;
     now.settle = spring({ from: now.offset, to: 0, element: target.current, reduced, onUpdate: write });
-  }, [reduced, write]);
-  // Stryker restore ArrayDeclaration
+  };
   const hold = useCallback((element: HTMLDivElement) => {
     target.current = element;
     const take = (event: TouchEvent) => {
