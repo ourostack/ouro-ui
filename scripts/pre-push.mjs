@@ -62,9 +62,27 @@ export function pushedBranch(input) {
   return spawnSync("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).stdout?.trim() ?? "";
 }
 
+/**
+ * What the attribution check would say about the commits being pushed (`origin/main..<sha>`), or "" when they pass
+ * or git can't read the range, so a hook never blocks a push it can't judge. A worktree whose git identity is not the
+ * maintainer's noreply address (a merge commit takes it) fails the attribution check in CI; this finds it first.
+ */
+export function attributionProblems(input, cwd = root) {
+  const sha = input.split("\n").map((line) => line.trim().split(/\s+/)[1] ?? "").find((value) => /^[0-9a-f]{40}$/.test(value) && !/^0+$/.test(value));
+  if (!sha) return "";
+  for (const ref of [sha, "origin/main"]) if (spawnSync("git", ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { cwd, encoding: "utf8" }).status !== 0) return "";
+  const result = spawnSync(process.execPath, [join(root, "scripts/attribution.mjs"), "origin/main", sha], { cwd, encoding: "utf8" });
+  return result.status === 1 ? result.stdout.trim() : "";
+}
+
 export function main(env = process.env, input = "") {
   if (env.CI) return 0;
   const branch = pushedBranch(input);
+  const unattributed = attributionProblems(input);
+  if (unattributed) {
+    process.stderr.write(`${unattributed}\nThe attribution check would fail this push in CI. git push --no-verify skips this check once.\n`);
+    return 1;
+  }
   const queued = queuedPullRequest(branch);
   if (queued?.number) {
     process.stderr.write(`Pull request #${queued.number} is in the merge queue, and a push removes it and cancels every group behind it. Take it out first: gh pr merge ${queued.number} --disable-auto --repo ourostack/ouro-ui. Then push, and let auto-merge queue it again once its own checks pass. git push --no-verify skips this check once.\n`);

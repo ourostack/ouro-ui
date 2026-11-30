@@ -1,0 +1,58 @@
+name: Feel corners
+# Ouro Feel's corner measure (feel/corners.mts, feel/README.md#corners) on a pull request that touches styles: every component's
+# first story in Playwright's WebKit, in rest, hover, focus, active and disabled, light and dark, one scale per job, its squircle
+# corners drawn by squircleCorners()' fallback compared pixel by pixel with WebKit's own corner-shape. The report and the crops
+# are in the job summary and the `feel-corners-<scale>x` artifact.
+# Report-only: not a required check (not in .github/required-checks.json), because main's fallback still differs from
+# corner-shape today (the safari-true-squircles lane's fix). Flip to blocking in that fix's pull request: delete the job's
+# `continue-on-error: true`, add "Feel corners (1x)", "(2x)" and "(3x)" to .github/required-checks.json and the main ruleset,
+# and remove this paragraph. The real engine, the system's WKWebView, runs nightly in feel.yml.
+on:
+  pull_request:
+    paths:
+      - "registry/ouro/components/**/*.tsx"
+      - "registry/ouro/lib/ouro/**"
+      - "registry/ouro/theme/**"
+      - "app.css"
+      - "feel/**"
+      - "test/squircle-fallback.ts"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/feel-corners.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: feel-corners-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  corners:
+    name: Feel corners (${{ matrix.scale }}x)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        scale: [1, 2, 3]
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Compare the squircle fallback with corner-shape
+        run: node feel/corners.mts --engine webkit --scale ${{ matrix.scale }} --out .tmp/feel/corners
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feel-corners-${{ matrix.scale }}x
+          path: .tmp/feel/corners
+          if-no-files-found: warn

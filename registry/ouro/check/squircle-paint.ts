@@ -826,8 +826,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                     if (!corner.squircle || corner.native) continue;
                     const raw = computed.getPropertyValue(`--sq-${names[index]!.key}`).trim();
                     const [currentX, currentY = currentX] = computed.getPropertyValue(radii[index]!.property).trim().split(/\s+/);
-                    const x = length(raw, initial.width) * 0.543;
-                    const y = length(raw, initial.height) * 0.543;
+                    const x = length(raw, initial.width) * 0.6;
+                    const y = length(raw, initial.height) * 0.6;
                     if (Math.abs(length(currentX!, initial.width) - x) > 0.5 || Math.abs(length(currentY!, initial.height) - y) > 0.5) {
                       el.style.setProperty(radii[index]!.property, `${x}px ${y}px`, "important");
                     }
@@ -1028,8 +1028,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   if (corner.native) return true;
                   const raw = computed.getPropertyValue(`--sq-${names[index]!.key}`).trim();
                   const [x, y = x] = computed[`border${names[index]!.property}Radius`].split(/\s+/);
-                  return Math.abs(length(x!, initial.width) - length(raw, initial.width) * 0.543) < 0.5 &&
-                    Math.abs(length(y!, initial.height) - length(raw, initial.height) * 0.543) < 0.5;
+                  return Math.abs(length(x!, initial.width) - length(raw, initial.width) * 0.6) < 0.5 &&
+                    Math.abs(length(y!, initial.height) - length(raw, initial.height) * 0.6) < 0.5;
                 }
                 const rect = layer.el.getBoundingClientRect();
                 if (![rect.left - r.left, rect.top - r.top, rect.right - r.right, rect.bottom - r.bottom].every((distance) => Math.abs(distance) < 0.5)) return false;
@@ -1038,8 +1038,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   ? dimensions(layer.el, layerStyle) : { width: parseFloat(layerStyle.width), height: parseFloat(layerStyle.height) };
                 if (!(width > 0 && height > 0)) return false;
                 const [x, y = x] = layerStyle[`border${names[index]!.property}Radius`].split(/\s+/);
-                return length(x!, width) * rect.width / width + 0.5 >= corner.x * scaleX * 0.543 &&
-                  length(y!, height) * rect.height / height + 0.5 >= corner.y * scaleY * 0.543;
+                return length(x!, width) * rect.width / width + 0.5 >= corner.x * scaleX * 0.6 &&
+                  length(y!, height) * rect.height / height + 0.5 >= corner.y * scaleY * 0.6;
               }));
               roundedEffects = initial.corners.map((corner) => corner.squircle && roundedLayers.length > 0);
               const original = el.getAttribute("style");
@@ -1049,7 +1049,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 el.style.setProperty("pointer-events", "auto", "important");
                 // This point lies inside the fallback circle but outside the squircle.
                 const fraction = 0.015;
-                const circle = 0.543 - Math.sqrt(0.543 ** 2 - (0.543 - fraction) ** 2);
+                const circle = 0.6 - Math.sqrt(0.6 ** 2 - (0.6 - fraction) ** 2);
                 const squircle = 1 - (1 - (1 - fraction) ** 4) ** 0.25;
                 clippedEffects = initial.corners.map((corner, index) => {
                   if (!ownEffects || corner.native) return true;
