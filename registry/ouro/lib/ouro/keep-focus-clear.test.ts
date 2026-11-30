@@ -122,7 +122,8 @@ async function frames(count = 2) {
 async function tab(name: string) {
   for (let presses = 0; presses < 10 && document.activeElement?.getAttribute("data-case") !== name; presses++) await pressTab();
   expect(document.activeElement?.getAttribute("data-case")).toBe(name);
-  await frames();
+  // The browser's turn to scroll the control into view: a covered control moves the stack once it has ended.
+  await frames(3);
 }
 
 const advance = (ms: number) => vi.advanceTimersByTime(ms);
@@ -375,7 +376,7 @@ describe("keepFocusClear", () => {
       const bar = setup();
       control("covered", COVERED);
       caseOf("covered").focus();
-      await frames();
+      await frames(3);
       advance(FADE_MS);
       expect(stateOf(bar).moved).toBe("top");
     });
@@ -441,6 +442,19 @@ describe("keepFocusClear", () => {
       expect(stateOf(bar).fading).toBe(true);
       advance(FADE_MS);
       expect(stateOf(bar).moved).toBeNull();
+    });
+
+    it("does not move the stack for a covered control before the browser's scroll on the second frame brings it clear", async () => {
+      const bar = setup();
+      // 790px down the window while the page is scrolled 1000px: under the bottom stack.
+      const low = scrolledAway("low", "the window", 1790);
+      await frames(3);
+      low.node.focus({ preventScroll: true });
+      await frame();
+      // WebKit's scroll to the focused control starts on the second frame and leaves it 290px down the window.
+      scrollTo(0, 1500);
+      await frames(3);
+      expect(stateOf(bar)).toEqual({ moved: null, collapsed: false, fading: false, edge: "bottom" });
     });
 
     it("leaves a scroll that starts after the browser's turn, three frames from the focus change, to the person: the stack stays", async () => {
