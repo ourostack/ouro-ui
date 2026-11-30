@@ -23,7 +23,7 @@ describe.each(bridges)("a bridge $name", ({ css, layered }) => {
     // The layer is declared first in the page, ahead of the app's own layers, so it ranks lowest.
     document.head.prepend(style);
     document.body.append(box);
-    const shape = getComputedStyle(box).cornerShape;
+    const shape = getComputedStyle(box).getPropertyValue("corner-shape");
     if (layered) expect(shape).toMatch(/^(squircle|superellipse\(2\))$/);
     else expect(shape).toMatch(/^(round|superellipse\(1\))$/);
   });
