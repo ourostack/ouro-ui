@@ -9,10 +9,10 @@ interface StateTimerWatch {
 type TimerWindow = Window & { __ouroCheckStateTimers?: StateTimerWatch };
 
 function startStateTimers(): void {
-  const page = window as TimerWindow;
+  const page: TimerWindow = window;
   if (page.__ouroCheckStateTimers) throw new Error("Ouro check: state timers are already being watched");
-  const set = window.setTimeout;
-  const clear = window.clearTimeout;
+  const set = page.setTimeout;
+  const clear = page.clearTimeout;
   const pending = new Map<number, { done: Promise<void>; finish: () => void; sentinel: number }>();
   const events = ["pointerover", "pointerout", "pointerenter", "pointerleave", "pointermove", "mouseover", "mouseout", "mouseenter", "mouseleave", "mousemove", "focus", "blur"];
   let collecting = false;
@@ -24,7 +24,7 @@ function startStateTimers(): void {
     clear.call(window, timer.sentinel);
     timer.finish();
   };
-  const schedule: typeof window.setTimeout = (handler, timeout, ...args) => {
+  const schedule: Window["setTimeout"] = (handler, timeout, ...args) => {
     if (!collecting) return set.call(window, handler, timeout, ...args);
     let resolve!: () => void;
     const done = new Promise<void>((complete) => { resolve = complete; });
@@ -48,16 +48,16 @@ function startStateTimers(): void {
     pending.set(id, { done, finish: resolve, sentinel });
     return id;
   };
-  const cancel: typeof window.clearTimeout = (id) => {
+  const cancel: Window["clearTimeout"] = (id) => {
     if (id !== undefined) finish(id);
     clear.call(window, id);
   };
-  window.setTimeout = schedule;
-  window.clearTimeout = cancel;
+  page.setTimeout = schedule;
+  page.clearTimeout = cancel;
   for (const event of events) window.addEventListener(event, input, true);
   page.__ouroCheckStateTimers = {
     settle: async () => {
-      if (window.setTimeout !== schedule || window.clearTimeout !== cancel) {
+      if (page.setTimeout !== schedule || page.clearTimeout !== cancel) {
         throw new Error("Ouro check: the page replaced its timers while a state was being checked");
       }
       if (!pending.size) return false;
@@ -82,27 +82,29 @@ function startStateTimers(): void {
     },
     close: () => {
       for (const event of events) window.removeEventListener(event, input, true);
-      if (window.setTimeout === schedule) window.setTimeout = set;
-      if (window.clearTimeout === cancel) window.clearTimeout = clear;
+      if (page.setTimeout === schedule) page.setTimeout = set;
+      if (page.clearTimeout === cancel) page.clearTimeout = clear;
       for (const id of pending.keys()) finish(id);
     },
   };
 }
 
 async function settleStateTimers(): Promise<boolean> {
-  const watcher = (window as TimerWindow).__ouroCheckStateTimers;
+  const page: TimerWindow = window;
+  const watcher = page.__ouroCheckStateTimers;
   if (!watcher) throw new Error("Ouro check: state timers are not being watched");
   return watcher.settle();
 }
 
 function pauseStateTimers(): boolean {
-  const watcher = (window as TimerWindow).__ouroCheckStateTimers;
+  const page: TimerWindow = window;
+  const watcher = page.__ouroCheckStateTimers;
   if (!watcher) throw new Error("Ouro check: state timers are not being watched");
   return watcher.pause();
 }
 
 function stopStateTimers(): void {
-  const page = window as TimerWindow;
+  const page: TimerWindow = window;
   page.__ouroCheckStateTimers?.close();
   delete page.__ouroCheckStateTimers;
 }
