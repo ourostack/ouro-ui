@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, URL } from "node:url";
 import { treeFiles } from "./tree.mjs";
 
 // Averages the per-test times the browser shards record (stories-<n>of<m>.json) into the cost of each

@@ -222,7 +222,7 @@ test("install shards run the prepared app's tests without reading the commit by 
   mkdirSync(join(work, "registry/ouro/e2e/ouro"), { recursive: true });
   mkdirSync(join(work, ".github"));
   mkdirSync(bin);
-  for (const file of ["install-test.sh", "shard.mjs", "quarantined-files.mjs", "script-tests.mjs", "tree.mjs", "test-impact.mjs", "ci-paths.mjs", "ts71.mts"]) {
+  for (const file of ["install-test.sh", "shard.mjs", "story-costs.mjs", "quarantined-files.mjs", "script-tests.mjs", "tree.mjs", "test-impact.mjs", "ci-paths.mjs", "ts71.mts"]) {
     copyFileSync(join(root, "scripts", file), join(scripts, file));
   }
   symlinkSync(join(root, "node_modules"), join(work, "node_modules"), "dir");
