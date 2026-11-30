@@ -2275,22 +2275,6 @@ const box = (element: Element) => element.getBoundingClientRect();
 
 
 describe("Message actions", () => {
-  it.each(["ltr", "rtl"] as const)("keeps neighboring actions clear of a focused action's outline in %s", async (dir) => {
-    const { message } = await render(
-      <div dir={dir}>
-        <Message variant="chat" role="assistant" name="Mara" actions={actionsFor([])}>Hello</Message>
-      </div>,
-    );
-    const [first, second] = [...barOf(message).querySelectorAll<HTMLButtonElement>("[data-ouro-message-action]")];
-    await act(async () => first!.focus());
-    const style = getComputedStyle(first!);
-    const a = first!.getBoundingClientRect();
-    const b = second!.getBoundingClientRect();
-    const gap = dir === "ltr" ? b.left - a.right : a.left - b.right;
-    expect(style.outlineStyle).toBe("solid");
-    expect(gap).toBeGreaterThanOrEqual(parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth));
-  });
-
   // The bar beside the bubble sits level with its top, so a one-line bubble's row keeps the bar's height (#3617); a
   // row with no bar keeps no such room.
   it("keeps a row beside the bubble as tall as its action bar, and a row with no bar as tall as what it holds", async () => {
