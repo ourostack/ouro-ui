@@ -61,7 +61,15 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
     OnceExit(input: unknown) {
       const root = input as Node;
       root.walkDecls?.((decl) => {
-        if (decl.value?.includes("squircle-stroke()")) decl.value = decl.value.replaceAll("squircle-stroke()", strokePath());
+        if (!decl.value?.includes("squircle-stroke()")) return;
+        decl.value = decl.value.replaceAll("squircle-stroke()", strokePath());
+        // The hole's radii, one variable each, so the path names them instead of repeating their arithmetic.
+        const inner = (k: string, side: string) => `max(0px, calc(var(--sq-${k}, 0px) - ${strokeWidth(side)}))`;
+        for (const k of KEYS) {
+          const x = k === "tl" || k === "bl" ? "left" : "right", y = k === "tl" || k === "tr" ? "top" : "bottom";
+          decl.cloneBefore({ prop: `--sq-ix-${k}`, value: inner(k, x) });
+          decl.cloneBefore({ prop: `--sq-iy-${k}`, value: inner(k, y) });
+        }
       });
       const selectors = new Set<string>();
       const lone = new Set<string>();
@@ -311,7 +319,7 @@ function squirclePath(insets?: Insets, zeroFallback = false): string[] {
   const radius = (k: string, axis: "x" | "y") => {
     const side = axis === "x" ? (k === "tl" || k === "bl" ? "left" : "right") : (k === "tl" || k === "tr" ? "top" : "bottom");
     const value = `var(--sq-${k}${zeroFallback ? ", 0px" : ""})`;
-    return insets ? `max(0px, calc(${value} - ${insets[side]}))` : value;
+    return insets ? `var(--sq-i${axis}-${k})` : value;
   };
   const n = (x: number, k: string, axis: "x" | "y") => `calc(${radius(k, axis)} * ${Number(x.toFixed(4))})`;
   const curves = KEYS.map((k, i) => {
@@ -352,8 +360,10 @@ function squirclePath(insets?: Insets, zeroFallback = false): string[] {
   ];
 }
 
+const strokeWidth = (side: string) => `clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%)`;
+
 function strokePath(): string {
-  const width = (side: string) => `clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%)`;
+  const width = strokeWidth;
   const insets: Insets = { top: width("top"), right: width("right"), bottom: width("bottom"), left: width("left") };
   return `shape(evenodd ${squirclePath(undefined, true).join(", ").replace(/^move to/, "from")}, ${squirclePath(insets, true).join(", ")})`;
 }
