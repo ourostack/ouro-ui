@@ -20,7 +20,7 @@ function Surface({ children, width = 380 }: { children: ReactNode; width?: numbe
         color: "var(--foreground)",
         border: "1px solid var(--border)",
         borderRadius: "calc(var(--radius) + 4px)",
-        padding: 8,
+        padding: "var(--ouro-gap-min)",
         maxWidth: width,
       }}
     >

@@ -1391,18 +1391,26 @@ describe("Composer expanded motion", () => {
     let before = 0;
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
-    await act(async () => {
-      // The height the press sees is read in the press's own task: a rewrap that lands between a read and the press is the press's to see.
-      before = frame.getBoundingClientRect().height;
-      if (control === "button") expandButton()!.click();
-      else {
-        textarea.focus();
-        textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "X", code: "KeyX", ctrlKey: true, shiftKey: true, bubbles: true }));
-      }
-    });
-    expect(moves).toHaveLength(1);
-    expect(moves[0]!.from).toBeCloseTo(before, 0);
-    expect(frame.getBoundingClientRect().height - clipTop(frame)).toBeCloseTo(before, 0);
+    // The move holds its animation two frames, and a loaded browser can paint those frames before the assertions below read the clip: hold the frames until they have.
+    const held: FrameRequestCallback[] = [];
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => held.push(callback));
+    try {
+      await act(async () => {
+        // The height the press sees is read in the press's own task: a rewrap that lands between a read and the press is the press's to see.
+        before = frame.getBoundingClientRect().height;
+        if (control === "button") expandButton()!.click();
+        else {
+          textarea.focus();
+          textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "X", code: "KeyX", ctrlKey: true, shiftKey: true, bubbles: true }));
+        }
+      });
+      expect(moves).toHaveLength(1);
+      expect(moves[0]!.from).toBeCloseTo(before, 0);
+      expect(frame.getBoundingClientRect().height - clipTop(frame)).toBeCloseTo(before, 0);
+    } finally {
+      frames.mockRestore();
+    }
+    for (const callback of held.splice(0)) requestAnimationFrame(callback);
     await moves[0]!.playing;
   });
 
