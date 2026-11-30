@@ -1,0 +1,1 @@
+- New: ResizablePanel takes hidden, for a sidebar the app toggles: the panel leaves with its handle and the others take its room, sliding on transforms only and not at all under reduced motion.

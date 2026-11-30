@@ -116,6 +116,33 @@ describe("Resizable layout", () => {
     await narrow.unmount();
   });
 
+  it("slides a hidden panel out on transforms, gives its room to the rest, and slides it back", async () => {
+    const tree = (hidden: boolean) => (
+      <Resizable>
+        <ResizablePanel label="Sidebar" defaultSize={25} hidden={hidden}>
+          Sidebar
+        </ResizablePanel>
+        <ResizablePanel label="Stage">Stage</ResizablePanel>
+      </Resizable>
+    );
+    const screen = await render(tree(false), { width: 400 });
+    const stage = screen.panels[1]!;
+    const shown = widths(screen.panels);
+    await screen.rerender(tree(true));
+    // The stage has its new room at once; the panel is still drawn, sliding, until the motion ends.
+    expect(Math.round(stage.getBoundingClientRect().width)).toBe(400);
+    expect(screen.handles).toHaveLength(0);
+    expect(stage.getAnimations().length).toBeGreaterThan(0);
+    expect(screen.panels[0]!.getAnimations().length).toBeGreaterThan(0);
+    await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"));
+    expect(screen.panels[0]!.hasAttribute("inert")).toBe(true);
+    await screen.rerender(tree(false));
+    expect(widths(screen.panels)).toEqual(shown);
+    expect(stage.getAnimations().length).toBeGreaterThan(0);
+    expect(screen.handles).toHaveLength(1);
+    await screen.unmount();
+  });
+
   it("stacks panels with orientation vertical", async () => {
     const screen = await render(<Editor orientation="vertical" />);
     expect(screen.group.getAttribute("data-orientation")).toBe("vertical");
