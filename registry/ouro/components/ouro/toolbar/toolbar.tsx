@@ -572,6 +572,7 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   // A measure held back while the menu was open runs in the commit that closes it, which draws the row without More
   // just as the menu hands focus back to it, so focus would fall to the page. The row gives it back once it has settled.
   const heldForMenu = useRef(false);
+  // Stryker disable next-line BooleanLiteral: equivalent; the first commit always measures, and the measure sets it before it is read.
   const returnToMore = useRef(false);
   useLayoutEffect(() => {
     if (deferred) heldForMenu.current = true;

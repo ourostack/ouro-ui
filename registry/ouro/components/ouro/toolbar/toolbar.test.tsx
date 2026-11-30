@@ -822,7 +822,9 @@ describe("Toolbar overflow", () => {
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
     const { more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
     expect(more).not.toBeNull();
-    (document.activeElement as HTMLElement | null)?.blur();
+    // Mounting measures the row too, and no menu held that measure back: focus stays where it was.
+    await frames();
+    expect(document.activeElement).toBe(document.body);
     await act(async () => {
       document.fonts.dispatchEvent(new Event("loading"));
       await document.fonts.ready;
