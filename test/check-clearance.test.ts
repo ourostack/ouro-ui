@@ -1150,6 +1150,8 @@ i</span>
         #ring-card:focus-within { outline:2px solid blue; outline-offset:-2px }
         #ring-card::after { content:"";position:absolute;inset:0;z-index:20;outline:inherit;outline-offset:inherit;pointer-events:none }
         #ring-card.no-copy::after { outline:none }
+        #ring-card.translucent::after { opacity:0.5 }
+        #ring-card.shifted::after { transform:translateX(10px) }
       </style>
       <div id="ring-card" style="position:relative;isolation:isolate;width:100px;height:100px;border:1px solid gray">
         <a id="ring-link" href="#">Focus</a>
@@ -1164,8 +1166,12 @@ i</span>
     page.querySelector<HTMLElement>("#ring-front")!.style.display = "block";
     expect(rings()).toEqual(expect.arrayContaining([expect.objectContaining({ element: expect.stringMatching(/ring-front.*ring-card/) })]));
     page.querySelector<HTMLElement>("#ring-front")!.style.display = "none";
-    page.querySelector<HTMLElement>("#ring-card")!.classList.add("no-copy");
-    expect(rings()).toEqual(expect.arrayContaining([expect.objectContaining({ element: expect.stringMatching(/ring-glass.*ring-card/) })]));
+    const card = page.querySelector<HTMLElement>("#ring-card")!;
+    for (const change of ["no-copy", "translucent", "shifted"]) {
+      card.classList.add(change);
+      expect(rings()).toEqual(expect.arrayContaining([expect.objectContaining({ element: expect.stringMatching(/ring-glass.*ring-card/) })]));
+      card.classList.remove(change);
+    }
   });
 
   it("finds paint across a focus ring drawn on a sibling overlay", () => {

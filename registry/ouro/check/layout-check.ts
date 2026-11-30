@@ -328,7 +328,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
   };
   const planes = new Map(surfaces.map((el) => {
     let base = el.closest('[role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"], dialog:modal, [role=tooltip], [data-ouro=tooltip]');
-    const popup = el.closest('[role=menu], [role=listbox], [popover], [data-popover]');
+    const popup = el.closest('[role=menu], [role=listbox], [popover], [data-popover], [data-ouro=navigation-menu-popup]');
     if (popup && (!base || base.contains(popup))) base = floatingPopup(popup) ?? base;
     const dialog = el.closest('[role=dialog], [role=alertdialog], dialog[open]');
     if (!dialog || (base && dialog.contains(base))) return [el, base] as const;
