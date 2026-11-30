@@ -923,6 +923,27 @@ it("checks each revealed action after an earlier focus replaces its toolbar", as
   ]));
 }, storyScanTimeout);
 
+it("checks a remounted action at the same address when focus changes its behavior", async () => {
+  function Row() {
+    const [hovered, setHovered] = useState(false);
+    const [version, setVersion] = useState(0);
+    const [focused, setFocused] = useState(false);
+    return (
+      <div id="remounted-action-row" style={{ width: 220, height: 100 }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+        {hovered && (
+          <button key={version} id="remounted-action" onFocus={() => version === 0 ? setVersion(1) : setFocused(true)} onBlur={() => setFocused(false)}>
+            Action{focused && <span id="remounted-action-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>}
+          </button>
+        )}
+      </div>
+    );
+  }
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#remounted-action/), element: expect.stringMatching(/remounted-action-time/) }),
+  ]));
+}, storyScanTimeout);
+
 it("reopens a row's actions after an earlier focus hides them", async () => {
   function Row() {
     const [hovered, setHovered] = useState(false);
