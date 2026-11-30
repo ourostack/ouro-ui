@@ -380,6 +380,23 @@ describe("Resizable handle (window splitter)", () => {
     await expect.poll(() => screen.group.hasAttribute("data-ouro-resizing")).toBe(false);
   });
 
+  it("stretches the handle with resistance past the end of its range, and springs it back on release", async () => {
+    const screen = await render(<Editor />);
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    // The editor's panel is at most 60% of 400px (240px): 150px past it is a drag the panels cannot follow.
+    await commands.drag({ from: [x, y], to: [x + 300, y], steps: 6, durationMs: 120, hold: true });
+    const stretched = Number.parseFloat(handle.style.translate);
+    expect(stretched).toBeGreaterThan(20);
+    expect(stretched).toBeLessThan(150);
+    expect(handle.getAttribute("aria-valuenow")).toBe("60");
+    await commands.pointerPress({ action: "up" });
+    await expect.poll(() => handle.style.translate).toBe("");
+    expect(handle.getAttribute("aria-valuenow")).toBe("60");
+  });
+
   it("follows the pointer that took the handle and ignores a second one", async () => {
     const onLayout = vi.fn();
     const screen = await render(<Editor onLayout={onLayout} />);

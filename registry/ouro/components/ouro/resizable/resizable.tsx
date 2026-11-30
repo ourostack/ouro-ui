@@ -22,8 +22,10 @@ import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
+import { rubberband, spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
+import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import {
   clampSize,
   gripClass,
@@ -453,6 +455,8 @@ export interface ResizableHandleProps {
  * Enter (collapse the panel to its smallest size and back; a `collapsible` panel's smallest
  * is 0). It has a 44px hit area on touch screens.
  *
+ * Dragged past the end of its range, the handle follows with resistance and springs back on release.
+ *
  * Use `Resizable` instead, which places these for you.
  *
  * @group Layout
@@ -461,6 +465,7 @@ export interface ResizableHandleProps {
  * @example
  * <ResizableHandle />
  * <ResizableHandle aria-label="Resize the preview" />
+ * @claim "Dragged past the end of its range" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable handle (window splitter) > stretches the handle with resistance past the end of its range, and springs it back on release)
  * @claim "The draggable line between two panels" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable handle (window splitter) > gives the handle a hit area wider than its line)
  * @claim "It has a 44px hit area on touch screens" registry/ouro/components/ouro/resizable/resizable.tsx verify:fileLine(registry/ouro/components/ouro/resizable/resizable.tsx, /<TouchTarget/)
  * @claim "a `collapsible` panel's smallest is 0" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable handle (window splitter) > lets the keys take a collapsible panel to 0 and back, and Home to 0)
@@ -495,12 +500,31 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
   // none. The moves are taken only once the finger has gone further across the handle than
   // along it: before that the browser may still take the touch for a scroll. The listener
   // must not be passive, which React's are.
-  const hold = useCallback((element: HTMLDivElement) => {
+  const element = useRef<HTMLDivElement | null>(null);
+  const reduced = useReducedMotion();
+  // The handle's stretch past an end, in px, and the spring bringing it back.
+  const stretch = useRef<{ offset: number; settle?: SpringHandle | undefined }>({ offset: 0 });
+  const write = useCallback((offset: number) => {
+    stretch.current.offset = offset;
+    const handle = element.current;
+    if (handle) handle.style.translate = offset === 0 ? "" : handle.getAttribute("aria-orientation") === "vertical" ? `${offset}px 0px` : `0px ${offset}px`;
+  }, []);
+  const springBack = useCallback(() => {
+    const now = stretch.current;
+    now.settle?.stop();
+    if (now.offset === 0) return;
+    now.settle = spring({ from: now.offset, to: 0, element: element.current, reduced, onUpdate: write });
+  }, [reduced, write]);
+  const hold = useCallback((node: HTMLDivElement) => {
+    element.current = node;
     const take = (event: TouchEvent) => {
       if (drag.current?.taken && event.cancelable) event.preventDefault();
     };
-    element.addEventListener("touchmove", take, { passive: false });
-    return () => element.removeEventListener("touchmove", take);
+    node.addEventListener("touchmove", take, { passive: false });
+    return () => {
+      node.removeEventListener("touchmove", take);
+      stretch.current.settle?.stop();
+    };
   }, []);
   if (index < 0 || group.yielded[index] || group.yielded[index + 1]) return null;
 
@@ -539,6 +563,7 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
     const before = handle.previousElementSibling!.getBoundingClientRect();
     const after = handle.nextElementSibling!.getBoundingClientRect();
     handle.setPointerCapture(event.pointerId);
+    stretch.current.settle?.stop();
     // Keep the press from selecting text or starting a native drag.
     event.preventDefault();
     drag.current = {
@@ -561,6 +586,9 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
     const percent = (moved * (current.sizes[index]! + current.sizes[index + 1]!)) / current.pixels;
     current.latest = clampSize(current.sizes, index, current.sizes[index]! + percent, panels);
     preview(current.latest);
+    // Past an end (or with nothing to resize into), the handle follows with resistance, and springs back on release.
+    const over = ((current.sizes[index]! + percent - current.latest[index]!) * current.pixels) / (current.sizes[index]! + current.sizes[index + 1]!);
+    write(rubberband(over * (rtl(event.currentTarget) ? -1 : 1), current.pixels));
   };
 
   /** Ends the drag for the pointer that began it, and returns it. */
@@ -569,6 +597,7 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
     if (!current || event.pointerId !== current.pointerId) return undefined;
     drag.current = undefined;
     setResizing(false);
+    springBack();
     return current;
   };
 
