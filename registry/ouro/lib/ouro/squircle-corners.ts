@@ -22,7 +22,7 @@ interface Node {
 
 const CLIP = "(clip-path: shape(from 0 0, close))";
 const MISSING = `(not (corner-shape: squircle)) and ${CLIP}`;
-const ENCLOSING_CIRCLE = 0.6;
+const ENCLOSING_CIRCLE = 0.55;
 const KEYS = ["tl", "tr", "br", "bl"] as const;
 const LONGHANDS: Record<string, number> = {
   "border-top-left-radius": 0, "border-start-start-radius": 0,

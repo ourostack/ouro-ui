@@ -1,4 +1,4 @@
-export { OLDER_CHUNK, isFlingKick };
+export { OLDER_CHUNK, isFlingKick, readTop, writeTop, pastEnd };
 
 /**
  * How many older messages go into a list in a frame when a page of them comes at once, to keep each frame short. Shared with
@@ -21,3 +21,28 @@ const OLDER_CHUNK = 20;
  * @claim "`going` says a scroll event since the last frame" registry/ouro/components/ouro/message/message-list.springs.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.springs.touch.test.tsx::follows the whole of a fling through a long frame, and settles only once it stops)
  */
 const isFlingKick = (going: boolean, scrolling: boolean, scrolled: number, viewHeight: number) => going || scrolling || Math.abs(scrolled) < viewHeight;
+
+/**
+ * Where a list's reader is, in the scroll position apps know. The one place the list reads it, so the scroller's direction can
+ * change in one place.
+ *
+ * @internal
+ * @claim "The one place the list reads it" registry/ouro/components/ouro/message/message-list-styles.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list-styles.test.tsx::scroll position seam > reads and writes the scroller's own scrollTop, and pastEnd is the scroll range)
+ */
+const readTop = (scroller: HTMLElement) => scroller.scrollTop;
+
+/**
+ * Puts a list's reader at `top`, in the same scroll position `readTop` reads.
+ *
+ * @internal
+ */
+const writeTop = (scroller: HTMLElement, top: number) => {
+  scroller.scrollTop = top;
+};
+
+/**
+ * The scroll position where the list ends: its scroll range.
+ *
+ * @internal
+ */
+const pastEnd = (scroller: HTMLElement) => scroller.scrollHeight - scroller.clientHeight;
