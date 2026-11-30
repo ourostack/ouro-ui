@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands } from "vitest/browser";
+import { Attachment } from "@/registry/ouro/components/ouro/message/attachment";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -229,6 +230,30 @@ describe("MessageList slide to see times", () => {
     expect(times(host)).toEqual([]);
     await wheelX(scroller, 40);
     await expect.poll(() => slid(content)).toBeCloseTo(-40, 0);
+    await act(async () => vi.advanceTimersByTime(200));
+    await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
+  });
+
+  it("slides with a swipe on a message of files alone, and shows its time too", async () => {
+    const { host, scroller, content } = await render(
+      <div style={{ width: 480 }}>
+        <MessageList label="Conversation" style={{ height: 420 }} springy={false}>
+          <Message variant="chat" role="user" name="You" time="9:10 AM" dateTime="2026-05-04T09:10">
+            Send the agenda?
+          </Message>
+          <Message variant="chat" role="assistant" name="Mara Quill" time="9:11 AM" dateTime="2026-05-04T09:11" attachments={<Attachment name="agenda.pdf" />} />
+        </MessageList>
+      </div>,
+    );
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await wheelX(scroller, 40, 0, host.querySelector('[data-ouro="attachment"]')!);
+    await expect.poll(() => slid(content)).toBeCloseTo(-40, 0);
+    expect(times(host).map((time) => time.textContent)).toEqual(["9:10 AM", "9:11 AM"]);
+    // Level with the files, not with the hidden bubble above them.
+    const files = host.querySelector('[data-ouro="attachment"]')!.getBoundingClientRect();
+    const at = times(host)[1]!.getBoundingClientRect();
+    expect(at.top).toBeGreaterThanOrEqual(files.top - at.height);
+    expect(at.bottom).toBeLessThanOrEqual(files.bottom + at.height);
     await act(async () => vi.advanceTimersByTime(200));
     await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
   });

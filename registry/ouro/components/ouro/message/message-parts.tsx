@@ -626,7 +626,8 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
       const times: ShownTime[] = [];
       // Only the messages in view: a long, windowed conversation lays out what the reader can see.
       for (const message of element.querySelectorAll<HTMLElement>(':scope > [data-ouro-message-list-slot] > [data-ouro="message"]')) {
-        const bubble = (message.querySelector<HTMLElement>('[data-ouro-part=bubble]') ?? message).getBoundingClientRect();
+        // A message of pictures or files alone hides its empty bubble: its time sits by the message.
+        const bubble = (message.querySelector<HTMLElement>("[data-ouro-part=bubble]:not([hidden])") ?? message).getBoundingClientRect();
         const text = message.querySelector("[data-ouro-message-header] time")?.textContent;
         if (!text || bubble.bottom < view.top || bubble.top > view.bottom) continue;
         const top = bubble.top + bubble.height / 2 - box.top - HALF_LINE;
