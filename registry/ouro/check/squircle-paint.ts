@@ -754,10 +754,15 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             }
             return blockedHit || document.elementsFromPoint(px, py).some((node) => active.some((layer) => layer.el.contains(node)));
           };
-          const effectLayers = active.filter((layer) => {
-            const computed = getComputedStyle(layer.el);
+          const effectLayers = sources.filter(hasInlineStyle).filter((source) => {
+            const computed = getComputedStyle(source);
             return computed.boxShadow !== "none" || computed.outlineStyle !== "none";
-          });
+          }).map((el) => ({
+            el,
+            originalStyle: el.getAttribute("style"),
+            normalizedStyle: el.style.cssText,
+            saved: new Map(["box-shadow", "outline", "transition"].map((property) => [property, save(el, property)])),
+          }));
           const rectangles = style.display === "inline" ? [...el.getClientRects()].filter((rect) => rect.width >= 2 && rect.height >= 2) : [];
           const fragmented = rectangles.length > 1;
           const horizontal = style.writingMode.startsWith("horizontal");
@@ -821,8 +826,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                     if (!corner.squircle || corner.native) continue;
                     const raw = computed.getPropertyValue(`--sq-${names[index]!.key}`).trim();
                     const [currentX, currentY = currentX] = computed.getPropertyValue(radii[index]!.property).trim().split(/\s+/);
-                    const x = length(raw, initial.width) * 0.543;
-                    const y = length(raw, initial.height) * 0.543;
+                    const x = length(raw, initial.width) * 0.6;
+                    const y = length(raw, initial.height) * 0.6;
                     if (Math.abs(length(currentX!, initial.width) - x) > 0.5 || Math.abs(length(currentY!, initial.height) - y) > 0.5) {
                       el.style.setProperty(radii[index]!.property, `${x}px ${y}px`, "important");
                     }
@@ -1017,13 +1022,14 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             if (differs && effectLayers.length) {
               const computed = getComputedStyle(el);
               const length = (value: string, dimension: number) => value.endsWith("%") ? parseFloat(value) * dimension / 100 : parseFloat(value) || 0;
-              roundedEffects = initial.corners.map((corner, index) => effectLayers.every((layer) => {
+              const roundedLayers = effectLayers.filter((layer) => initial.corners.every((corner, index) => {
+                if (!corner.squircle) return true;
                 if (layer.el === el) {
                   if (corner.native) return true;
                   const raw = computed.getPropertyValue(`--sq-${names[index]!.key}`).trim();
                   const [x, y = x] = computed[`border${names[index]!.property}Radius`].split(/\s+/);
-                  return Math.abs(length(x!, initial.width) - length(raw, initial.width) * 0.543) < 0.5 &&
-                    Math.abs(length(y!, initial.height) - length(raw, initial.height) * 0.543) < 0.5;
+                  return Math.abs(length(x!, initial.width) - length(raw, initial.width) * 0.6) < 0.5 &&
+                    Math.abs(length(y!, initial.height) - length(raw, initial.height) * 0.6) < 0.5;
                 }
                 const rect = layer.el.getBoundingClientRect();
                 if (![rect.left - r.left, rect.top - r.top, rect.right - r.right, rect.bottom - r.bottom].every((distance) => Math.abs(distance) < 0.5)) return false;
@@ -1032,9 +1038,10 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   ? dimensions(layer.el, layerStyle) : { width: parseFloat(layerStyle.width), height: parseFloat(layerStyle.height) };
                 if (!(width > 0 && height > 0)) return false;
                 const [x, y = x] = layerStyle[`border${names[index]!.property}Radius`].split(/\s+/);
-                return length(x!, width) * rect.width / width + 0.5 >= corner.x * scaleX * 0.543 &&
-                  length(y!, height) * rect.height / height + 0.5 >= corner.y * scaleY * 0.543;
+                return length(x!, width) * rect.width / width + 0.5 >= corner.x * scaleX * 0.6 &&
+                  length(y!, height) * rect.height / height + 0.5 >= corner.y * scaleY * 0.6;
               }));
+              roundedEffects = initial.corners.map((corner) => corner.squircle && roundedLayers.length > 0);
               const original = el.getAttribute("style");
               const normalized = el.style.cssText;
               const pointer = save(el, "pointer-events");
@@ -1042,7 +1049,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 el.style.setProperty("pointer-events", "auto", "important");
                 // This point lies inside the fallback circle but outside the squircle.
                 const fraction = 0.015;
-                const circle = 0.543 - Math.sqrt(0.543 ** 2 - (0.543 - fraction) ** 2);
+                const circle = 0.6 - Math.sqrt(0.6 ** 2 - (0.6 - fraction) ** 2);
                 const squircle = 1 - (1 - (1 - fraction) ** 4) ** 0.25;
                 clippedEffects = initial.corners.map((corner, index) => {
                   if (!ownEffects || corner.native) return true;
@@ -1056,22 +1063,28 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 restore(el, "pointer-events", pointer);
                 restoreStyle(el, original, normalized);
               }
-              try {
-                // Repaint the restored surface before removing effects; Chromium can otherwise capture the previous mask.
-                await captureFrame();
-                for (const layer of effectLayers) {
-                  layer.el.style.setProperty("box-shadow", "none", "important");
-                  layer.el.style.setProperty("outline", "none", "important");
+              // Keep unrelated child effects visible so their leaking paint is still checked.
+              if (roundedLayers.length) {
+                try {
+                  // Repaint the restored surface before removing effects; Chromium can otherwise capture the previous mask.
+                  await captureFrame();
+                  for (const layer of roundedLayers) {
+                    layer.el.style.setProperty("transition", "none", "important");
+                    layer.el.style.setProperty("box-shadow", "none", "important");
+                    layer.el.style.setProperty("outline", "none", "important");
+                  }
+                  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                  withoutEffects = await captureFrame();
+                } finally {
+                  for (const layer of roundedLayers) {
+                    restore(layer.el, "box-shadow", layer.saved.get("box-shadow")!);
+                    restore(layer.el, "outline", layer.saved.get("outline")!);
+                    restore(layer.el, "transition", layer.saved.get("transition")!);
+                    restoreStyle(layer.el, layer.originalStyle, layer.normalizedStyle);
+                  }
                 }
-                await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-                withoutEffects = await captureFrame();
-              } finally {
-                for (const layer of effectLayers) {
-                  restore(layer.el, "box-shadow", layer.saved.get("box-shadow")!);
-                  restore(layer.el, "outline", layer.saved.get("outline")!);
-                }
+                differs = await compare(null, [], null, null, withoutEffects, roundedEffects);
               }
-              differs = await compare(null, [], null, null, withoutEffects, roundedEffects);
             }
             let withoutNativePaint: string | null = null;
             if (differs && withoutEffects && initial.native) {

@@ -1,0 +1,1 @@
+- New: Ouro Feel's corner measure (`node feel/corners.mts`) fails when the squircle fallback for engines without `corner-shape` draws a corner differently from the engine's own `corner-shape`, and the probe takes a `call` command that runs a function the page puts in `window.ouroFeelCalls`.

@@ -1,7 +1,7 @@
 "use client";
 
 import { Autocomplete } from "@base-ui/react/autocomplete";
-import { cloneElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactElement, type ReactNode, type Ref } from "react";
+import { cloneElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, startTransition, type JSX, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactElement, type ReactNode, type Ref } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { floatingHint } from "@/registry/ouro/lib/ouro/floating";
@@ -764,6 +764,12 @@ export function Command(props: CommandProps): JSX.Element {
     // Stryker disable next-line OptionalChaining: Base UI mounts the palette in the commit before this microtask; the check only keeps one it mounts later from throwing
     queueMicrotask(() => searchInputRef.current?.focus());
   }, [isOpenNow, sheet]);
+  // Kept mounted and closed, the palette's hundred or so components mount in a transition, so React slices that render
+  // instead of drawing it in one task as the page loads. Opening it first mounts it in that task, as when it is not kept.
+  const [kept, setKept] = useState(false);
+  useEffect(() => {
+    startTransition(() => setKept(true));
+  });
   const emptyOnceClosed = (next: boolean) => {
     if (next || !keepMounted) return;
     setQuery("");
@@ -1067,6 +1073,7 @@ export function Command(props: CommandProps): JSX.Element {
           {palette(true)}
         </SheetFrame>
       ) : (
+        (!keepMounted || kept || isOpenNow) && (
         <DialogRoot open={isOpenNow} onOpenChange={(next) => setOpen(next)} onOpenChangeComplete={emptyOnceClosed}>
           <DialogPortal keepMounted={keepMounted}>
             <DialogBackdrop />
@@ -1095,6 +1102,7 @@ export function Command(props: CommandProps): JSX.Element {
             </DialogViewport>
           </DialogPortal>
         </DialogRoot>
+        )
       )}
     </>
   );
@@ -1303,12 +1311,18 @@ function CommandList({ children, className, after, snap }: { children: (group: G
     // Stryker disable next-line ArrayDeclaration: snap is fixed for a list's life (the dialog and the phone sheet each mount their own list), so [snap] and [] run the same.
     [snap],
   );
-  // Each render asks for a fit once the browser has laid out what it drew: observing the box afresh delivers its size again.
+  const shown = (Autocomplete.useFilteredItems() as readonly Group[]).flatMap((group) => group.items);
+  const fitted = useRef<{ shown: CommandItem[]; loading: boolean } | null>(null);
+  const loading = Boolean(after);
+  // A change in the rows asks for a fit once the browser has laid out what it drew: observing the box afresh delivers its size again.
   // The box is watched, not the list, whose cut the fit changes: a callback that resizes what it watches never settles.
   useLayoutEffect(() => {
     const watch = observer.current;
     // Stryker disable next-line all: a guard; the phone sheet's list has no cut, and command.rows.test.tsx checks the cut after a key.
     if (!watch) return;
+    const last = fitted.current;
+    fitted.current = { shown, loading };
+    if (last && last.loading === loading && last.shown.length === shown.length && last.shown.every((item, at) => item === shown[at])) return;
     const box = list.current!.parentElement!;
     watch.unobserve(box);
     watch.observe(box);

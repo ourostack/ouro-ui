@@ -83,6 +83,7 @@
 @source not "../../../registry/ouro/ax/mcp.ts";
 @source not "../../../registry/ouro/ax/probe.ts";
 @source not "../../../registry/ouro/ax/redact.ts";
+@source not "../../../registry/ouro/ax/settings.ts";
 @source not "../../../registry/ouro/ax/surfaces.ts";
 @source not "../../../registry/ouro/ax/work-event.ts";
 @source not "../../../registry/ouro/ax/xray.ts";
@@ -151,7 +152,6 @@
 @source not "../docs/demos";
 @source not "../docs/demos.tsx";
 @source not "../docs/markdown.tsx";
-@source not "../docs/pages.json";
 @source not "../docs/pages.ts";
 @source not "../docs/ship-components.json";
 @source not "../docs/ships.ts";

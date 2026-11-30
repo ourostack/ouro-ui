@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { closure, designPages, outputsFor, shardsFor } from "./design-pages.mjs";
+import { closure, designPages, outputsFor, shardsFor, voyagePaths } from "./design-pages.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 // A small site: the shell imports `shared`; `leaf` and `twin` are read only by their demos; `leaf` has a docs page.
@@ -56,13 +56,10 @@ test("design-pages: a changed test file beside a component adds no page of its o
   assert.deepEqual(designPages([leaf, "registry/ouro/components/ouro/leaf/leaf.test.tsx"], root).pages, ["leaf"]);
 });
 
-test("design-pages: an import the graph cannot follow, or a component with no docs page, checks every page", () => {
+test("design-pages: an import the graph cannot follow, checks every page", () => {
   assert.equal(designPages([leaf], site({ "site/src/shell.tsx": 'import "./missing.tsx";' })).all, true);
   assert.equal(designPages([leaf], site({ "site/src/shell.tsx": "const m = (n) => import(`./${n}.tsx`);" })).all, true);
   assert.equal(designPages([leaf], site({ "site/src/shell.tsx": 'import.meta.glob("./x/*.tsx");' })).all, true);
-  const root = site();
-  writeFileSync(join(root, "registry/ouro/components/ouro/leaf/component.json"), '{"components":["leaf","nopage"]}');
-  assert.equal(designPages([leaf], root).all, true);
 });
 
 test("design-pages: closure follows imports, import() and a literal glob, and skips comments and the files it is told to", () => {
@@ -73,11 +70,46 @@ test("design-pages: closure follows imports, import() and a literal glob, and sk
 });
 
 test("design-pages: the shards follow the pages, never more than a full run's, and the matrix lists them", () => {
-  assert.deepEqual([0, 1, 4, 5, 9, 1000].map(shardsFor), [1, 1, 1, 2, 3, 36]);
+  assert.deepEqual([0, 1, 4, 5, 9, 1000].map(shardsFor), [1, 1, 1, 2, 3, 33]);
   assert.deepEqual(outputsFor("", 3), ["pages=", "shards=3", "matrix=[1,2,3]"]);
 });
 
 test("design-pages: a glob literal holding /* does not hide the imports after it", () => {
   const root = site({ "site/src/shell.tsx": 'import.meta.glob("./demos/*.tsx");\nimport "./late.tsx";\n/* a comment */', "site/src/late.tsx": 'import "@/registry/ouro/components/ouro/twin/twin";', "site/src/demos/x.tsx": "" });
   assert.equal(designPages(["registry/ouro/components/ouro/twin/twin.tsx"], root).all, true);
+});
+
+test("design-pages: a component only the voyage module imports checks the voyage pages and its own, and the docs shell's own files still check every page", () => {
+  const paths = 'export const APPLE_PATHS = ["/apple/", "/apple/hx/"] as const;\nexport const PLATFORM_PATHS = ["/hx/", "/windows/", "/android/"] as const;\nexport const PART_PATHS = ["/actions/", "/xray/"] as const;\nexport const VOYAGE_PATHS = ["/", "/nautilus/", "/ax/", ...APPLE_PATHS, ...PLATFORM_PATHS, "/adoption/", ...PART_PATHS] as const;';
+  const extra = {
+    "site/src/entry-server.tsx": 'import "./app.tsx";',
+    "site/src/app.tsx": 'import("./pages/voyage.tsx");\nimport("./pages/docs.tsx");',
+    "site/src/pages/voyage.tsx": 'import "@/registry/ouro/components/ouro/twin/twin";',
+    "site/src/pages/docs.tsx": 'import "@/registry/ouro/components/ouro/shared/shared";',
+    "site/src/paths.ts": paths,
+  };
+  const root = site(extra);
+  const twin = designPages(["registry/ouro/components/ouro/twin/twin.tsx"], root);
+  assert.equal(twin.all, false);
+  assert.equal(twin.voyage, true);
+  assert.deepEqual(twin.pages, ["leaf", "twin"]);
+  assert.equal(designPages([leaf], root).voyage, false);
+  assert.equal(designPages(["registry/ouro/components/ouro/shared/shared.tsx"], root).all, true);
+  assert.equal(designPages(["registry/ouro/components/ouro/twin/twin.tsx"], site({ ...extra, "site/src/paths.ts": "export const VOYAGE_PATHS = [];" })).all, true, "voyage pages that cannot be listed");
+  assert.equal(voyagePaths(site({ ...extra, "site/src/paths.ts": paths.replace("...PART_PATHS", "...PART_PATHS, ...NEW_PATHS") })), null, "a spread of a list it does not read");
+  assert.equal(voyagePaths(site({ ...extra, "site/src/paths.ts": paths.replace("PLATFORM_PATHS = [", "PLATFORM_PATHS = [\n") })), null, "a list wrapped onto several lines");
+  assert.equal(voyagePaths(root).includes("/"), true);
+  assert.equal(voyagePaths(root).includes("/apple/hx/"), true);
+});
+
+test("design-pages: a component named in kebab case has its page at /docs/<stem>/ though its docs file is named by its export", () => {
+  const root = site({
+    "registry/ouro/components/ouro/time-grid/time-grid.tsx": "export const TimeGrid = 1;",
+    "registry/ouro/components/ouro/time-grid/component.json": '{"components":["time-grid"]}',
+    "site/src/docs/demos/time-grid.demo.tsx": 'import "@/registry/ouro/components/ouro/time-grid/time-grid";',
+    "docs/TimeGrid.md": "# TimeGrid",
+  });
+  assert.deepEqual(designPages(["registry/ouro/components/ouro/time-grid/time-grid.tsx"], root).pages, ["time-grid"]);
+  const orphan = site({ "site/src/docs/demos/ghost.demo.tsx": 'import "@/registry/ouro/components/ouro/twin/twin";' });
+  assert.equal(designPages(["registry/ouro/components/ouro/twin/twin.tsx"], orphan).all, true, "a demo stem with no docs file and no component has no page to name");
 });
