@@ -1092,6 +1092,7 @@ describe("toast()", () => {
 
   it("tells nothing outside the toasts that a pointer came or went when focus fans the stack out and folds it", async () => {
     const outside = { enter: 0, leave: 0, page: [] as string[] };
+    let area: HTMLDivElement | null = null;
     // What the page hears: the event, and whether it went from one node of the toasts to another.
     const count = (event: Event) => {
       const { target, relatedTarget } = event as MouseEvent;
@@ -1101,7 +1102,7 @@ describe("toast()", () => {
     for (const type of ["mouseover", "mouseout", "mousemove"]) document.addEventListener(type, count);
     try {
       await render(
-        <div onMouseEnter={() => outside.enter++} onMouseLeave={() => outside.leave++}>
+        <div ref={(node) => void (area = node)} onMouseEnter={() => outside.enter++} onMouseLeave={() => outside.leave++}>
           <button type="button">Before</button>
           <Toaster />
         </div>,
@@ -1110,6 +1111,8 @@ describe("toast()", () => {
       await moveMouseAway();
       await show("Older", { duration: Infinity });
       await show("Newer", { duration: Infinity });
+      // The browser reports a pointer that the layout moved under only after a frame, so let that report land before counting.
+      await until(() => area!.matches(":hover"), area!.contains(document.elementFromPoint(4, 4)));
       Object.assign(outside, { enter: 0, leave: 0, page: [] });
       await act(async () => toastNamed("Older")!.querySelector<HTMLElement>('[data-ouro-part="close"]')!.focus());
       await until(() => viewport()!.hasAttribute("data-expanded"), true);
