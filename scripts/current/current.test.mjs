@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { lintMarkdown, lintPlain } from "../../registry/ouro/lib/ouro/claims-check.mjs";
 import { AGENTS_PATH, BAR, SKILL, SKILL_PATH, withBar } from "./agents.mjs";
-import { BRANCH, body, createSources, keepCurrent, keepRepo, main, publicView, title } from "./current.mjs";
+import { BLOB_SETTLE, BRANCH, body, createSources, keepCurrent, keepRepo, main, publicView, title } from "./current.mjs";
 import { checkRulesSection } from "./known.mjs";
 import { appJwt, createGitHub, retryable } from "./github.mjs";
 import { UPDATERS, appleRequirement, findPins, isBehind, isCandidate, takes } from "./pins.mjs";
@@ -2506,4 +2506,27 @@ test("an update brings the bar into AGENTS.md and the skill it points at, and mo
   await keepRepo(without.gh, "o/r", RELEASES, {});
   assert.equal(without.fileAt(BRANCH, AGENTS_PATH), undefined, "a repository with no AGENTS.md gets none");
   assert.equal(without.fileAt(BRANCH, SKILL_PATH), undefined, "nor the skill");
+});
+
+test("a tree refused for a blob GitHub has not yet read back is tried again, and any other 422 is not (#4719)", async () => {
+  const app = themeFixture({ tag: "v1.3.248" });
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: "v1.3.248" } };
+  const run = async (message) => {
+    const repo = fakeRepo({ ...app.files, ".github/ouro-current.json": "{}" });
+    const post = repo.gh.post;
+    let refused = 0;
+    repo.gh.post = async (path, input) => {
+      if (path === "repos/o/r/git/trees" && refused++ < 2) throw Object.assign(new Error(message), { status: 422 });
+      return post(path, input);
+    };
+    return keepRepo(repo.gh, "o/r", releases, { tarball: app.tarball });
+  };
+  const saved = BLOB_SETTLE.delays;
+  BLOB_SETTLE.delays = [0, 0, 0];
+  try {
+    assert.equal((await run('POST git/trees: 422 {"message":"tree.sha abc is not a valid blob"}')).state, "pr");
+    await assert.rejects(() => run("POST git/trees: 422 Invalid tree"), /Invalid tree/);
+  } finally {
+    BLOB_SETTLE.delays = saved;
+  }
 });
