@@ -10,6 +10,7 @@ interface StateTarget {
   ref: string;
   element: string;
   identity?: string;
+  ownerKey?: string;
   route?: string;
   overlay?: string;
   focus: boolean;
@@ -86,7 +87,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   const groupSize = partition ? Math.ceil((partition.count - group) / groupCount) : 1;
   const groupPart = partition ? Math.floor(partition.index / groupCount) : 0;
   const shareGroup = groupSize > 1;
-  const keyOf = (target: StateTarget) => target.route ?? target.identity ?? target.element;
+  const keyOf = (target: StateTarget) => target.ownerKey ?? target.identity ?? target.element;
   const hashOf = (target: StateTarget, state: StateKind, route: readonly string[]) => {
     let hash = 0x811c9dc5;
     for (const character of JSON.stringify([...route, state, keyOf(target)])) {
@@ -1084,6 +1085,7 @@ function markStateTargets(): StateTarget[] {
   const markers: Array<{ el: Element; ref: string }> = [];
   const paths = new WeakMap<Element, { anchor: string; path: number[] }>();
   const positions = new WeakMap<Element, Map<Element, number>>();
+  const contextTexts = new WeakMap<Element, string>();
   paths.set(document.body, { anchor: "", path: [] });
   const routeFor = (element: Element) => {
     const pending: Element[] = [];
@@ -1128,13 +1130,25 @@ function markStateTargets(): StateTarget[] {
     const identity = JSON.stringify([el.tagName.toLowerCase(), el.getAttribute("role"), el.getAttribute("type"), id || words]);
     const { anchor, path } = routeFor(el);
     const route = JSON.stringify([anchor, path, el.tagName.toLowerCase(), el.getAttribute("role"), el.getAttribute("type")]);
+    // Paths locate remounted controls; ownership must survive a sibling changing those paths.
+    const context = el.closest("article, li, tr, [role=row], [role=listitem]");
+    let anchoredInContext = false;
+    for (let node: Element | null = el; context && node && node !== context.parentElement; node = node.parentElement) {
+      if (anchor && node.id === anchor) { anchoredInContext = true; break; }
+    }
+    let contextWords = "";
+    if (context && context !== el && !anchoredInContext) {
+      if (!contextTexts.has(context)) contextTexts.set(context, (context.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 160));
+      contextWords = contextTexts.get(context)!;
+    }
+    const ownerKey = JSON.stringify([anchor, contextWords, identity]);
     const overlay = el.closest(overlays);
     const ancestors: string[] = [];
     for (let parent = el.parentElement; parent; parent = parent.parentElement) {
       const ancestor = counter.__ouroCheckTargets.get(parent);
       if (ancestor) ancestors.push(ancestor);
     }
-    targets.push({ ref, element, identity, route, ...(overlay ? { overlay: JSON.stringify(routeFor(overlay)) } : {}), focus, row, ancestors });
+    targets.push({ ref, element, identity, ownerKey, route, ...(overlay ? { overlay: JSON.stringify(routeFor(overlay)) } : {}), focus, row, ancestors });
   }
   for (const { el, ref } of markers) {
     el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${ref}`.trim());

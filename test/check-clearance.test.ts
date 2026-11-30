@@ -3085,8 +3085,12 @@ i</span>
     },
   );
 
-  it("keeps a control's partition when a sibling mounts before it", async () => {
-    const page = render('<div id="stable-host"><button>Continue</button></div>');
+  it.each([
+    ["an anchored host", '<div id="stable-host"><button>Continue</button></div>'],
+    ["an anchored row", '<ul><li id="stable-row">Message<button>Continue</button></li></ul>'],
+    ["a row without an id", '<ul><li>Message<button>Continue</button></li></ul>'],
+  ] as const)("keeps a control's partition when a sibling mounts in %s", async (_name, markup) => {
+    const page = render(markup);
     const button = page.querySelector<HTMLButtonElement>("button")!;
     const before = markStateTargets().find(({ element }) => element.startsWith("button"))!;
     button.before(document.createElement("span"));
@@ -3115,6 +3119,37 @@ i</span>
       }, undefined, { index, count: 7 });
     }
     expect(judged.sort()).toEqual(["focus", "hover"]);
+  });
+
+  it.each(["id", "row"] as const)("spreads identical controls in distinct %s contexts", async (context) => {
+    render(`<ul>${Array.from({ length: 12 }, (_, index) =>
+      `<li ${context === "id" ? `id="message-${index}"` : ""}><span>Message ${index}</span><button>Reply</button></li>`).join("")}</ul>`);
+    const targets = markStateTargets().filter(({ element }) => element.startsWith("button"));
+    const scans: string[][] = [];
+    for (let index = 0; index < 7; index++) {
+      const judged: string[] = [];
+      await walkStates({
+        targets: async () => targets,
+        prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => {},
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (judge && state === "focus") judged.push(target.ref);
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: false, attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => {},
+        restore: async () => {},
+      }, undefined, { index, count: 7 });
+      scans.push(judged);
+    }
+    expect(scans.flat().sort()).toEqual(targets.map(({ ref }) => ref).sort());
+    expect(scans.filter((scan) => scan.length).length).toBeGreaterThan(1);
   });
 
   it("keeps a row's revealed control when other roots differ between partitions", async () => {
