@@ -318,6 +318,14 @@ export const knownFindings: KnownFinding[] = [
       "Two surfaces in the story sit closer than the minimum gap without touching (a demo's own spacing); the story shows exactly that until the demo's spacing is fixed.",
   },
   {
+    story: "ThemePicker/InPopover",
+    rule: "corners-nest",
+    issue: 4077,
+    theme: "nova",
+    reason:
+      "At 2560px the trigger's wordmark tile touches the button's top and bottom edges, so it takes a horizontal inset but no vertical one; a circular radius cannot match the button's corner on both axes. It stays until the tile's height is set from the button's.",
+  },
+  {
     story: "Attachment/Preview",
     rule: "corners-nest",
     issue: 4077,
