@@ -1,0 +1,1 @@
+- Fixed: ThemePicker draws the chosen look's ring as a squircle stroke that nests with its tile, so no square corner peeks out in Safari.
