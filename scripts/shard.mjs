@@ -133,22 +133,29 @@ const isHeavySite = (timings) => (key) => key.startsWith("site ") && timings[key
 
 /**
  * A windowing test reads frames and times out on a loaded runner, so no shard runs one beside a site suite over a minute:
- * the suite swaps places with the closest-timed file of a shard that has no windowing test.
+ * the suite swaps places with the closest-timed file of a shard that has no windowing test, or, when no file there is
+ * within 10 s of it (a suite of several minutes), the windowing test swaps places with the closest-timed file of a shard
+ * that has neither.
  */
 function apartFromWindowing(shards, timings) {
   const heavy = isHeavySite(timings);
+  const plain = (key) => !heavy(key) && !isWindowing(key);
+  // Swaps `key` in `shard` with the closest-timed plain file of a shard `accepts`, if one is within 10 s of it.
+  const swap = (shard, key, accepts) => {
+    const candidates = shards.filter((other) => other !== shard && accepts(other)).flatMap((other) => other.keys.filter(plain).map((candidate) => ({ other, candidate })));
+    const pick = candidates.sort((a, b) => Math.abs(timings[a.candidate] - timings[key]) - Math.abs(timings[b.candidate] - timings[key]))[0];
+    if (!pick || Math.abs(timings[pick.candidate] - timings[key]) > 10_000) return false;
+    shard.keys.splice(shard.keys.indexOf(key), 1, pick.candidate);
+    pick.other.keys.splice(pick.other.keys.indexOf(pick.candidate), 1, key);
+    shard.weight += timings[pick.candidate] - timings[key];
+    pick.other.weight += timings[key] - timings[pick.candidate];
+    return true;
+  };
   for (const shard of shards) {
     if (!shard.keys.some(isWindowing)) continue;
-    for (const suite of shard.keys.filter(heavy)) {
-      const others = shards.filter((other) => other !== shard && !other.keys.some(isWindowing));
-      const candidates = others.flatMap((other) => other.keys.filter((key) => !heavy(key) && !isWindowing(key)).map((key) => ({ other, key })));
-      const pick = candidates.sort((a, b) => Math.abs(timings[a.key] - timings[suite]) - Math.abs(timings[b.key] - timings[suite]))[0];
-      if (!pick || Math.abs(timings[pick.key] - timings[suite]) > 10_000) continue;
-      shard.keys.splice(shard.keys.indexOf(suite), 1, pick.key);
-      pick.other.keys.splice(pick.other.keys.indexOf(pick.key), 1, suite);
-      shard.weight += timings[pick.key] - timings[suite];
-      pick.other.weight += timings[suite] - timings[pick.key];
-    }
+    for (const suite of shard.keys.filter(heavy)) swap(shard, suite, (other) => !other.keys.some(isWindowing));
+    if (!shard.keys.some(heavy)) continue;
+    for (const windowing of shard.keys.filter(isWindowing)) swap(shard, windowing, (other) => !other.keys.some(isWindowing) && !other.keys.some(heavy));
   }
   for (const shard of shards) shard.keys.sort();
 }

@@ -93,6 +93,25 @@ test("CI's 22 browser shards never put a site suite over a minute beside a windo
   }
 });
 
+test("a site suite too long to swap for any file stays, and the windowing test beside it moves to a shard with neither", () => {
+  const dir = scratch();
+  const file = join(dir, "timings.json");
+  const vitest = {
+    "site (chromium) site/a.test.tsx": 300_000,
+    "ouro-webkit (webkit) w.windowing.test.tsx": 20_000,
+    "ouro-webkit (webkit) x.test.tsx": 280_000,
+    "ouro-chromium (chromium) c.test.tsx": 20_000,
+    "ouro-chromium (chromium) d.test.tsx": 20_000,
+  };
+  writeFileSync(file, JSON.stringify({ vitest }));
+  const shards = browserBalance(2, [], file);
+  assert.deepEqual(shards.flatMap((shard) => shard.keys).sort(), Object.keys(vitest).sort());
+  for (const shard of shards) {
+    if (!shard.keys.some((key) => key.includes(".windowing.test"))) continue;
+    assert.deepEqual(shard.keys.filter((key) => key.startsWith("site ") && vitest[key] > 60_000), []);
+  }
+});
+
 test("a shard is <index>/<count>, as Vitest and Playwright take it", () => {
   assert.deepEqual(parseShard("2/6"), { index: 2, count: 6 });
   for (const bad of ["0/3", "4/3", "3", "a/b", undefined]) assert.throws(() => parseShard(bad), /<index>\/<count>/);
