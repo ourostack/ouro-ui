@@ -129,6 +129,9 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         nodes: [
           { name: "supports", params: "(corner-shape: squircle)", nodes: nativeLists.map((selector) => ({ selector, nodes: [{ prop: "corner-shape", value: "squircle" }] })) },
           ...(lists.length === 0 ? [] : [{ name: "supports", params: MISSING, nodes: [
+            // Opacity 0.9999 makes the host a transparency group, so its clip clips the border and ring layers once, with
+            // no edge anti-aliased twice (a mask would also hide everything outside the border box). WebKit then paints
+            // nothing a positioned descendant of a transformed element draws outside the host; Chromium does.
             ...lists.map((selector) => ({ selector, nodes: [
               { prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" },
               { prop: "position", value: "relative" }, { prop: "isolation", value: "isolate" }, { prop: "opacity", value: "0.9999" },

@@ -656,8 +656,10 @@ it.each([
   ["a zero-size container", "width:0;height:0"],
 ] as const)("does not treat a divider in %s as a detached line", async (_description, style) => {
   const restore = forceSquircleFallback();
-  const { body } = renderDivider();
-  body.classList.add("square");
+  const { body, surface } = renderDivider();
+  // The square paint is the surface's own child, at the spot .square::after takes: WebKit paints nothing a positioned
+  // descendant of a transformed element draws outside an ancestor with opacity below 1, and the fallback's host has 0.9999.
+  surface.insertAdjacentHTML("beforeend", '<i style="position:absolute;left:-12px;top:-12px;width:8px;height:8px;background:#b44939"></i>');
   body.style.cssText = style;
   body.insertAdjacentHTML("beforeend", '<style>.divider-body::before { width:200px; right:auto; }</style>');
   const capture = state.__ouroPaintCapture!;
