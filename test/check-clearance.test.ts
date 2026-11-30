@@ -3154,7 +3154,7 @@ i</span>
       park: async () => {},
       restore: async () => {},
     });
-    expect(seen).toEqual(["first:true", "after:first:true", "later:false"]);
+    expect(seen).toEqual(["first:true", "after:first:true", "later:false", "after:later:false"]);
   });
 
   it("settles once before inspecting a restored hover", async () => {

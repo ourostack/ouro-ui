@@ -69,6 +69,7 @@ interface StateDriver {
   point: (ref: string, visibleOnly?: boolean) => Promise<{ x: number; y: number } | null>;
   hover: (point: { x: number; y: number }) => Promise<void>;
   settle: () => Promise<void>;
+  /** Settles the current state before judging it. */
   inspect: (target: StateTarget, state: StateKind, context: readonly string[], relative?: boolean, fast?: boolean, judge?: boolean, discoverBefore?: boolean, observePaint?: boolean, scrolled?: boolean, after?: boolean) => Promise<StateChanges>;
   park: () => Promise<void>;
   restore: (keepScroll?: boolean, refreshTargets?: boolean) => Promise<StateTarget[] | void>;
@@ -443,12 +444,11 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         if (!parentHover) {
           await driver.park();
           parked = true;
-          await driver.settle();
+          if (!check) await driver.settle();
         } else if (check) {
           const point = await driver.point(parentHover.ref, true);
           if (point) {
             await driver.hover(point);
-            await driver.settle();
             restored = true;
           }
         }

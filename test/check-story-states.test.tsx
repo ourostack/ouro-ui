@@ -954,13 +954,16 @@ it.each(["painted", "plain"] as const)("checks paint and controls mounted when l
   ]));
 }, storyScanTimeout);
 
-it("checks paint and controls mounted when an unchanged hover ends", async () => {
+it.each(["immediately", "on the next frame"] as const)("checks paint and controls mounted %s when an unchanged hover ends", async (when) => {
   function Row() {
     const [left, setLeft] = useState(false);
     const [focused, setFocused] = useState(false);
     return (
       <>
-        <div id="unchanged-leave-row" style={{ width: 120, height: 40 }} onMouseLeave={() => setLeft(true)}>Row</div>
+        <div id="unchanged-leave-row" style={{ width: 120, height: 40 }} onMouseLeave={() => {
+          if (when === "immediately") setLeft(true);
+          else requestAnimationFrame(() => setLeft(true));
+        }}>Row</div>
         {left && (
           <>
             <span id="unchanged-leave-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
