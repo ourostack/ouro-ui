@@ -384,10 +384,10 @@ describe("findLayoutIssues: near-miss", () => {
   it("keeps a floating navigation popup apart from the page but still checks gaps inside it", () => {
     render(`
       ${box("behind-nav", 10, 20, 60, 30)}
-      <div style="position:fixed;left:65px;top:20px;width:120px;height:60px">
+      <div style="position:fixed;left:61px;top:20px;width:120px;height:60px">
         <nav id="nav-popup" data-ouro="navigation-menu-popup" style="position:relative;width:120px;height:60px;background:#eee">
-          <a id="nav-first" href="#" style="position:absolute;left:6px;top:0;width:24px;height:24px;background:#abc"></a>
-          <a id="nav-second" href="#" style="position:absolute;left:31px;top:0;width:24px;height:24px;background:#abc"></a>
+          <a id="nav-first" href="#" style="position:absolute;left:10px;top:0;width:24px;height:24px;background:#abc"></a>
+          <a id="nav-second" href="#" style="position:absolute;left:35px;top:0;width:24px;height:24px;background:#abc"></a>
         </nav>
       </div>`);
     const pair = (rule: string, first: string, second: string) => of(rule, { clearance: true }).filter(({ element }) =>
