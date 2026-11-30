@@ -137,6 +137,7 @@ describe("Resizable layout", () => {
     exact.host.style.width = "499px";
     await vi.waitFor(() => expect(state(exact)[0]).toEqual([true, true, true]));
     expect(state(exact).slice(1)).toEqual([[false, false, false], [false, false, false]]);
+    expect(exact.panels[0]!.getAttribute("data-yielded")).toBe("");
     expect(exact.handles).toHaveLength(1);
     exact.host.style.width = "700px";
     await vi.waitFor(() => expect(state(exact)[0]).toEqual([false, false, false]));
