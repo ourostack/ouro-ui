@@ -2439,7 +2439,7 @@ describe("MessageList windowing", () => {
         </MessageList>
       </Profiler>
     );
-    // The move observer is first; the keyboard is the other child-list observer, and announcements watch aria-busy too.
+    // The move observer is first; the keyboard is the other child-list observer (it watches data-continued too), and announcements watch aria-busy.
     const Mutation = window.MutationObserver;
     type ObserverKind = "moves" | "keyboard" | "announcement";
     const pending: Array<{ kind: ObserverKind; run: () => void }> = [];
@@ -2458,7 +2458,7 @@ describe("MessageList windowing", () => {
       }
       override observe(target: Node, options?: MutationObserverInit) {
         if (target instanceof Element && target.hasAttribute("data-ouro-message-list-content")) {
-          this.state.kind = options?.attributes ? "announcement" : ++childObservers === 1 ? "moves" : "keyboard";
+          this.state.kind = options?.attributeFilter?.includes("aria-busy") ? "announcement" : ++childObservers === 1 ? "moves" : "keyboard";
         }
         super.observe(target, options);
       }
