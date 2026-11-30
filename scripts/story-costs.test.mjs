@@ -40,7 +40,15 @@ test("a slow state partition is split again instead of preserving a timeout", ()
     state("Message/Chat", 26_000, " (part 2/3)"),
     state("Message/Chat", 5_800, " (part 3/3)"),
   );
-  assert.deepEqual(stateCostsOf([measured]), { "Message/Chat": Array(9).fill(8667) });
+  assert.deepEqual(stateCostsOf([measured]), { "Message/Chat": Array(12).fill(6500) });
+});
+
+test("a state partition nearing the stall limit is split with room for slower runners", () => {
+  const measured = report(
+    state("Skeleton/LongScroller", 5_000, " (part 1/2)"),
+    state("Skeleton/LongScroller", 9_000, " (part 2/2)"),
+  );
+  assert.deepEqual(stateCostsOf([measured]), { "Skeleton/LongScroller": Array(4).fill(4500) });
 });
 
 test("state costs reject an incomplete partitioned scenario rather than underestimating it", () => {
