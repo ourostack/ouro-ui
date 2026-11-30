@@ -1,5 +1,5 @@
 ## Ouro Feel corners: fail
-webkit 27.2 on darwin: 29028 squircle corners measured, 14821 differ from its own corner-shape by more than 8/255, 724978 pixels in all.
+webkit 27.2 on darwin: 29028 squircle corners measured, 14821 differ from its own corner-shape by more than 8/255, 714704 pixels in all.
 Over their budget in `/dev/null/none` (a story it does not list has none): fix the corners, or, for a gap the fallback cannot close, raise the budget with the reason in the pull request.
 
 | Story | Scale | Pixels | Budget |
@@ -13,14 +13,14 @@ Over their budget in `/dev/null/none` (a story it does not list has none): fix t
 | attachment/Files | 2x | 15650 | 0 |
 | attention-card/Actions | 2x | 4892 | 0 |
 | auth-layout/InContext | 2x | 5741 | 0 |
-| autocomplete/Composer | 2x | 2660 | 0 |
+| autocomplete/Composer | 2x | 2299 | 0 |
 | avatar/Colors | 2x | 4200 | 0 |
 | build-chip/InContext | 2x | 116 | 0 |
 | button-group/Glass | 2x | 11120 | 0 |
 | button/Disabled | 2x | 4380 | 0 |
 | calendar/Locales | 2x | 80632 | 0 |
 | card/InAChatBubble | 2x | 1204 | 0 |
-| carousel/DrivenByAddress | 2x | 10828 | 0 |
+| carousel/DrivenByAddress | 2x | 6700 | 0 |
 | chart/Areas | 2x | 2674 | 0 |
 | chat-header/Group | 2x | 3615 | 0 |
 | checkbox-group/Children | 2x | 1396 | 0 |
@@ -28,12 +28,12 @@ Over their budget in `/dev/null/none` (a story it does not list has none): fix t
 | choice-card/InContext | 2x | 5214 | 0 |
 | code-block/EmojiInCode | 2x | 1470 | 0 |
 | collapsible/InContext | 2x | 80 | 0 |
-| color-field/Controlled | 2x | 1534 | 0 |
+| color-field/Controlled | 2x | 1522 | 0 |
 | color-scheme-toggle/InContext | 2x | 6817 | 0 |
 | combobox/Highlighted | 2x | 780 | 0 |
 | command/EmojiInLabels | 2x | 2724 | 0 |
 | composed-surface/Fields | 2x | 7148 | 0 |
-| composer/Basic | 2x | 7914 | 0 |
+| composer/Basic | 2x | 7228 | 0 |
 | confirm-dialog/Destructive | 2x | 400 | 0 |
 | conversation-find/LongConversation | 2x | 33455 | 0 |
 | conversation-list/Activity | 2x | 6848 | 0 |
@@ -47,10 +47,10 @@ Over their budget in `/dev/null/none` (a story it does not list has none): fix t
 | empty/InContext | 2x | 5776 | 0 |
 | family-bar/FarAlong | 2x | 2612 | 0 |
 | family-footer/InContext | 2x | 4330 | 0 |
-| field/HiddenLabel | 2x | 1884 | 0 |
-| fieldset/Address | 2x | 10062 | 0 |
+| field/HiddenLabel | 2x | 1648 | 0 |
+| fieldset/Address | 2x | 8852 | 0 |
 | file-field/Limits | 2x | 3950 | 0 |
-| form/ServerErrors | 2x | 5148 | 0 |
+| form/ServerErrors | 2x | 4912 | 0 |
 | freshness/InContext | 2x | 1685 | 0 |
 | hero/Column | 2x | 3488 | 0 |
 | hover-card/InText | 2x | 316 | 0 |
@@ -66,12 +66,12 @@ Over their budget in `/dev/null/none` (a story it does not list has none): fix t
 | menu/Bar | 2x | 1332 | 0 |
 | message-list/Actions | 2x | 33534 | 0 |
 | message/Agent | 2x | 5454 | 0 |
-| native-select/Playground | 2x | 1880 | 0 |
+| native-select/Playground | 2x | 1644 | 0 |
 | navbar/Groups | 2x | 1160 | 0 |
 | navigation-menu/Featured | 2x | 2268 | 0 |
 | navigation-rail/IconsOnly | 2x | 2729 | 0 |
 | number-field/Formats | 2x | 7360 | 0 |
-| otp-field/Playground | 2x | 13960 | 0 |
+| otp-field/Playground | 2x | 11794 | 0 |
 | ouro-mcp-app/InHost | 2x | 3619 | 0 |
 | page-header/InContext | 2x | 7969 | 0 |
 | pagination/Buttons | 2x | 1756 | 0 |
@@ -79,7 +79,7 @@ Over their budget in `/dev/null/none` (a story it does not list has none): fix t
 | plan-approval/Answered | 2x | 792 | 0 |
 | popover/AutoPresentation | 2x | 2724 | 0 |
 | preview-bar/InContext | 2x | 9984 | 0 |
-| queue-dock/InAConversation | 2x | 11288 | 0 |
+| queue-dock/InAConversation | 2x | 10757 | 0 |
 | reaction-bar/Disabled | 2x | 4910 | 0 |
 | read-receipt/InAChat | 2x | 43836 | 0 |
 | reorderable/Disabled | 2x | 40 | 0 |
@@ -100,9 +100,9 @@ Over their budget in `/dev/null/none` (a story it does not list has none): fix t
 | stacked-layout/Document | 2x | 688 | 0 |
 | subagent-thread/InAConversation | 2x | 5056 | 0 |
 | swipe-actions/InContext | 2x | 168 | 0 |
-| sync-status/InContext | 2x | 5060 | 0 |
+| sync-status/InContext | 2x | 4824 | 0 |
 | tabs/InContext | 2x | 1887 | 0 |
-| text-area/AutoGrow | 2x | 1882 | 0 |
+| text-area/AutoGrow | 2x | 1646 | 0 |
 | text-field/Adornments | 2x | 2824 | 0 |
 | theme-picker/Controlled | 2x | 21968 | 0 |
 | thinking-block/InAConversation | 2x | 40 | 0 |
@@ -183,12 +183,12 @@ The worst corner of each story, state and scheme, with its picture (all 14821 ar
 | auth-layout/InContext | `div:0>main[auth-layout]:0>div[card]:0` | tl | disabled | dark | 2x | 47 | 45 | [crop](crops/auth-layout_InContext-disabled-dark-2x-tl.png) |
 | autocomplete/Composer | `div:0>div:0>div[text-area]:0>textarea:1` | tl | rest | light | 2x | 32 | 31 | [crop](crops/autocomplete_Composer-rest-light-2x-tl.png) |
 | autocomplete/Composer | `div:0>div:0>div[text-area]:0>textarea:1` | tl | hover | light | 2x | 32 | 31 | [crop](crops/autocomplete_Composer-hover-light-2x-tl.png) |
-| autocomplete/Composer | `div:0>div:0>div[text-area]:0>textarea:1` | tl | focus | light | 2x | 169 | 255 | [crop](crops/autocomplete_Composer-focus-light-2x-tl.png) |
+| autocomplete/Composer | `div:0>div:0>div[text-area]:0>textarea:1` | tr | focus | light | 2x | 135 | 255 | [crop](crops/autocomplete_Composer-focus-light-2x-tr.png) |
 | autocomplete/Composer | `div:0>div:0>div[text-area]:0>textarea:1` | tl | active | light | 2x | 32 | 31 | [crop](crops/autocomplete_Composer-active-light-2x-tl.png) |
 | autocomplete/Composer | `div:0>div:0` | tl | disabled | light | 2x | 8 | 16 | [crop](crops/autocomplete_Composer-disabled-light-2x-tl.png) |
 | autocomplete/Composer | `div:0>div:0` | tl | rest | dark | 2x | 15 | 26 | [crop](crops/autocomplete_Composer-rest-dark-2x-tl.png) |
 | autocomplete/Composer | `div:0>div:0` | tl | hover | dark | 2x | 15 | 26 | [crop](crops/autocomplete_Composer-hover-dark-2x-tl.png) |
-| autocomplete/Composer | `div:0>div:0>div[text-area]:0>textarea:1` | tl | focus | dark | 2x | 137 | 128 | [crop](crops/autocomplete_Composer-focus-dark-2x-tl.png) |
+| autocomplete/Composer | `div:0>div:0>div[text-area]:0>textarea:1` | tl | focus | dark | 2x | 113 | 128 | [crop](crops/autocomplete_Composer-focus-dark-2x-tl.png) |
 | autocomplete/Composer | `div:0>div:0` | tl | active | dark | 2x | 15 | 26 | [crop](crops/autocomplete_Composer-active-dark-2x-tl.png) |
 | autocomplete/Composer | `div:0>div:0` | tl | disabled | dark | 2x | 15 | 26 | [crop](crops/autocomplete_Composer-disabled-dark-2x-tl.png) |
 | avatar/Colors | `div:0>div:0>div:0>span[avatar]:2` | tl | rest | light | 2x | 23 | 34 | [crop](crops/avatar_Colors-rest-light-2x-tl.png) |
@@ -250,12 +250,12 @@ The worst corner of each story, state and scheme, with its picture (all 14821 ar
 | card/InAChatBubble | `div:0>div:0>div:0` | br | disabled | dark | 2x | 8 | 13 | [crop](crops/card_InAChatBubble-disabled-dark-2x-br.png) |
 | carousel/DrivenByAddress | `div:0>div:0>section[carousel]:0>div:1>button[button:next]:2` | tl | rest | light | 2x | 71 | 162 | [crop](crops/carousel_DrivenByAddress-rest-light-2x-tl.png) |
 | carousel/DrivenByAddress | `div:0>div:0>section[carousel]:0>div:1>button[button:next]:2` | tl | hover | light | 2x | 71 | 162 | [crop](crops/carousel_DrivenByAddress-hover-light-2x-tl.png) |
-| carousel/DrivenByAddress | `div:0>div:0>section[carousel]:0>div:0` | tr | focus | light | 2x | 397 | 255 | [crop](crops/carousel_DrivenByAddress-focus-light-2x-tr.png) |
+| carousel/DrivenByAddress | `div:0>div:0>section[carousel]:0>div:0` | tr | focus | light | 2x | 139 | 255 | [crop](crops/carousel_DrivenByAddress-focus-light-2x-tr.png) |
 | carousel/DrivenByAddress | `div:0>div:0>section[carousel]:0>div:1>button[button:next]:2` | tl | active | light | 2x | 71 | 162 | [crop](crops/carousel_DrivenByAddress-active-light-2x-tl.png) |
 | carousel/DrivenByAddress | `div:0>div:0>section[carousel]:0>div:1>button[button:previous]:1` | tr | disabled | light | 2x | 46 | 80 | [crop](crops/carousel_DrivenByAddress-disabled-light-2x-tr.png) |
 | carousel/DrivenByAddress | `div:0>div:0>section[carousel]:0>div:1>button[button:previous]:1` | tl | rest | dark | 2x | 54 | 88 | [crop](crops/carousel_DrivenByAddress-rest-dark-2x-tl.png) |
 | carousel/DrivenByAddress | `div:0>div:0>section[carousel]:0>div:1>button[button:previous]:1` | tl | hover | dark | 2x | 54 | 88 | [crop](crops/carousel_DrivenByAddress-hover-dark-2x-tl.png) |
-| carousel/DrivenByAddress | `div:0>div:0>section[carousel]:0>div:0` | tr | focus | dark | 2x | 397 | 255 | [crop](crops/carousel_DrivenByAddress-focus-dark-2x-tr.png) |
+| carousel/DrivenByAddress | `div:0>div:0>section[carousel]:0>div:0` | tr | focus | dark | 2x | 139 | 255 | [crop](crops/carousel_DrivenByAddress-focus-dark-2x-tr.png) |
 | carousel/DrivenByAddress | `div:0>div:0>section[carousel]:0>div:1>button[button:previous]:1` | tl | active | dark | 2x | 54 | 88 | [crop](crops/carousel_DrivenByAddress-active-dark-2x-tl.png) |
 | carousel/DrivenByAddress | `div:0>div:0>section[carousel]:0>div:1>button[button:previous]:1` | tl | disabled | dark | 2x | 54 | 88 | [crop](crops/carousel_DrivenByAddress-disabled-dark-2x-tl.png) |
 | chart/Areas | `div:0>div:0>figure[chart]:0>div:1>svg:0` | tr | focus | light | 2x | 335 | 255 | [crop](crops/chart_Areas-focus-light-2x-tr.png) |
@@ -316,7 +316,7 @@ The worst corner of each story, state and scheme, with its picture (all 14821 ar
 | show-more/InContext | `div:0>div:0>div[show-more]:0>button[button:toggle]:1` | tl | focus | dark | 2x | 7 | 23 | [crop](crops/show-more_InContext-focus-dark-2x-tl.png) |
 | color-field/Controlled | `div:0>div:0>div[color-field]:0>div:1` | tl | rest | light | 2x | 32 | 226 | [crop](crops/color-field_Controlled-rest-light-2x-tl.png) |
 | color-field/Controlled | `div:0>div:0>div[color-field]:0>div:1` | tl | hover | light | 2x | 32 | 226 | [crop](crops/color-field_Controlled-hover-light-2x-tl.png) |
-| color-field/Controlled | `div:0>div:0>div[color-field]:0>div:1` | tl | focus | light | 2x | 32 | 226 | [crop](crops/color-field_Controlled-focus-light-2x-tl.png) |
+| color-field/Controlled | `div:0>div:0>div[color-field]:0>div:1` | tl | focus | light | 2x | 30 | 226 | [crop](crops/color-field_Controlled-focus-light-2x-tl.png) |
 | color-field/Controlled | `div:0>div:0>div[color-field]:0>div:1` | tl | active | light | 2x | 32 | 226 | [crop](crops/color-field_Controlled-active-light-2x-tl.png) |
 | color-field/Controlled | `div:0>div:0>div[color-field]:0>div:1` | tl | disabled | light | 2x | 15 | 113 | [crop](crops/color-field_Controlled-disabled-light-2x-tl.png) |
 | color-field/Controlled | `div:0>div:0>div[color-field]:0>div:1` | tl | rest | dark | 2x | 24 | 102 | [crop](crops/color-field_Controlled-rest-dark-2x-tl.png) |
@@ -366,12 +366,12 @@ The worst corner of each story, state and scheme, with its picture (all 14821 ar
 | composed-surface/Fields | `div:0>div:0>div[composed-surface]:0>div[card]:0` | tl | disabled | dark | 2x | 47 | 45 | [crop](crops/composed-surface_Fields-disabled-dark-2x-tl.png) |
 | composer/Basic | `div:0>div:0>div[composer]:0>div:0` | tl | rest | light | 2x | 46 | 38 | [crop](crops/composer_Basic-rest-light-2x-tl.png) |
 | composer/Basic | `div:0>div:0>div[composer]:0>div:0` | tl | hover | light | 2x | 46 | 38 | [crop](crops/composer_Basic-hover-light-2x-tl.png) |
-| composer/Basic | `div:0>div:0>div[composer]:0>div:0` | tl | focus | light | 2x | 183 | 255 | [crop](crops/composer_Basic-focus-light-2x-tl.png) |
+| composer/Basic | `div:0>div:0>div[composer]:0>div:0` | tl | focus | light | 2x | 147 | 255 | [crop](crops/composer_Basic-focus-light-2x-tl.png) |
 | composer/Basic | `div:0>div:0>div[composer]:0>div:0` | tl | active | light | 2x | 46 | 38 | [crop](crops/composer_Basic-active-light-2x-tl.png) |
 | composer/Basic | `div:0>div:0>div[composer]:0>div:0` | tl | disabled | light | 2x | 46 | 38 | [crop](crops/composer_Basic-disabled-light-2x-tl.png) |
 | composer/Basic | `div:0>div:0>div[composer]:0>div:0` | tl | rest | dark | 2x | 57 | 61 | [crop](crops/composer_Basic-rest-dark-2x-tl.png) |
 | composer/Basic | `div:0>div:0>div[composer]:0>div:0` | tl | hover | dark | 2x | 57 | 61 | [crop](crops/composer_Basic-hover-dark-2x-tl.png) |
-| composer/Basic | `div:0>div:0>div[composer]:0>div:0` | tl | focus | dark | 2x | 179 | 128 | [crop](crops/composer_Basic-focus-dark-2x-tl.png) |
+| composer/Basic | `div:0>div:0>div[composer]:0>div:0` | tl | focus | dark | 2x | 146 | 128 | [crop](crops/composer_Basic-focus-dark-2x-tl.png) |
 | composer/Basic | `div:0>div:0>div[composer]:0>div:0` | tl | active | dark | 2x | 57 | 61 | [crop](crops/composer_Basic-active-dark-2x-tl.png) |
 | composer/Basic | `div:0>div:0>div[composer]:0>div:0` | tl | disabled | dark | 2x | 57 | 61 | [crop](crops/composer_Basic-disabled-dark-2x-tl.png) |
 | conversation-find/LongConversation | `div:0>div:0>div[message-list]:1>div:0>div:0>div:1>div:11>article[message:item]:0>div:0>div:1` | tl | rest | light | 2x | 151 | 245 | [crop](crops/conversation-find_LongConversation-rest-light-2x-tl.png) |

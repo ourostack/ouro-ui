@@ -12,13 +12,13 @@ main scroll over16Share 0.575 [0.525-0.65]
 main scroll lateFrames 0 [0-1]
 branch runs 7
 branch idle raf+observers over all runs 0
-branch typing median ms 26 [25-26]
+branch typing median ms 26 [24-26]
 branch typing p95 ms 33 [32-34]
 branch typing observers+timers over all runs 0
 branch mount raf 2 [2-2] mo 1 [1-1]
-branch scroll frames 41 [40-41]
+branch scroll frames 41 [41-41]
 branch scroll forcedLayouts 5 [5-5]
 branch scroll layoutReads 618 [618-618]
-branch scroll longestFrameMs 22 [19-33]
-branch scroll over16Share 0.561 [0.525-0.659]
-branch scroll lateFrames 0 [0-1]
+branch scroll longestFrameMs 23 [22-24]
+branch scroll over16Share 0.585 [0.537-0.634]
+branch scroll lateFrames 0 [0-0]
