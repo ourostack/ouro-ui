@@ -153,6 +153,29 @@ describe("EmojiPicker surfaces", () => {
     }
   });
 
+  it.each(["ltr", "rtl"] as const)("keeps the grid clear of the header and category bar with a wider theme gap (%s)", async (direction) => {
+    const root = document.documentElement;
+    const gap = root.style.getPropertyValue("--ouro-gap-min");
+    const dir = root.getAttribute("dir");
+    root.style.setProperty("--ouro-gap-min", "12px");
+    root.setAttribute("dir", direction);
+    try {
+      await open();
+      const tone = toneButton()!;
+      const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+      const bar = categoryButtons()[0]!.parentElement!;
+      expect(scroller.getBoundingClientRect().top - bar.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(11.9);
+      await type("thumbs");
+      await userEvent.hover(tone);
+      expect(scroller.getBoundingClientRect().top - tone.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(11.9);
+    } finally {
+      if (gap) root.style.setProperty("--ouro-gap-min", gap);
+      else root.style.removeProperty("--ouro-gap-min");
+      if (dir === null) root.removeAttribute("dir");
+      else root.setAttribute("dir", dir);
+    }
+  });
+
   it.each(["light", "dark"] as const)("steps the scrolling grid away from the surrounding popup (%s)", async (scheme) => {
     document.documentElement.classList.toggle("dark", scheme === "dark");
     try {
