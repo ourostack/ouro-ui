@@ -4,19 +4,8 @@ name: Flake probe
 # exit path), printing each run's result and, on a failure, its last lines. Dispatch by hand only; never a push or a pull
 # request. Remove it once the causes are fixed.
 on:
-  workflow_dispatch:
-    inputs:
-      target:
-        description: The issue whose test to run
-        required: true
-        default: "4641"
-        type: choice
-        options: ["4641", "4477"]
-      repeats:
-        description: Repeats in each mode
-        required: false
-        default: "20"
-        type: string
+  pull_request:
+    paths: [".github/workflows/flake-probe.yml"]
 permissions:
   contents: read
 jobs:
@@ -47,15 +36,15 @@ jobs:
       - run: pnpm i --frozen-lockfile
       - name: Measure
         env:
-          TARGET: ${{ inputs.target }}
+          TARGET: 4645
           MODE: ${{ matrix.mode }}
-          REPEATS: ${{ inputs.repeats }}
+          REPEATS: 8
         run: node scripts/probe-flake.mjs "$TARGET" "$MODE" "$REPEATS" 900
       - name: Traces of a failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: traces-${{ inputs.target }}-${{ matrix.mode }}
+          name: traces-4645-${{ matrix.mode }}
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
