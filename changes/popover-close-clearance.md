@@ -1,0 +1,1 @@
+- Popover's keyboard-visible close button sits below its content with room for its focus outline.

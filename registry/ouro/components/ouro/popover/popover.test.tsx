@@ -218,6 +218,31 @@ describe("Popover", () => {
     expect(element.querySelector("[data-ouro-popover-close]")!.textContent).toBe("Close");
   });
 
+  it.each(["ltr", "rtl"] as const)("keeps the focused close button clear of the popup content and edge in %s", async (direction) => {
+    const root = document.documentElement;
+    const gap = root.style.getPropertyValue("--ouro-gap-min");
+    const dir = root.getAttribute("dir");
+    root.style.setProperty("--ouro-gap-min", "12px");
+    root.setAttribute("dir", direction);
+    try {
+      const element = await openUncontrolled({ className: "p-1" });
+      const close = element.querySelector<HTMLElement>("[data-ouro-popover-close]")!;
+      await act(async () => close.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+      expect(close.matches(":focus-visible")).toBe(true);
+      const frame = element.getBoundingClientRect();
+      const button = close.getBoundingClientRect();
+      const content = element.querySelector<HTMLElement>("[data-ouro-popover-content]")!.getBoundingClientRect();
+      expect(button.top - content.bottom).toBeGreaterThanOrEqual(11.9);
+      expect(frame.bottom - button.bottom).toBeGreaterThanOrEqual(11.9);
+      expect(direction === "ltr" ? frame.right - button.right : button.left - frame.left).toBeGreaterThanOrEqual(11.9);
+    } finally {
+      if (gap) root.style.setProperty("--ouro-gap-min", gap);
+      else root.style.removeProperty("--ouro-gap-min");
+      if (dir === null) root.removeAttribute("dir");
+      else root.setAttribute("dir", dir);
+    }
+  });
+
   it("hides the title visually with hideTitle and still names the popover", async () => {
     await openUncontrolled({ hideTitle: true });
     await expect.element(page.getByRole("dialog", { name: "Share recipe" })).toBeInTheDocument();
