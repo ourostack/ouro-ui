@@ -120,17 +120,25 @@ describe("CodeBlock", () => {
     const { host, block } = await render(<CodeBlock dir={direction} language="bash" code="echo hello" />);
     host.style.setProperty("--ouro-gap-min", "12px");
     const copy = block.querySelector<HTMLButtonElement>('[data-ouro-part="copy"]')!;
+    const expectClear = () => {
+      const frame = block.getBoundingClientRect();
+      const button = copy.getBoundingClientRect();
+      const rule = block.querySelector<HTMLElement>('[data-slot="rule"]')!.getBoundingClientRect();
+      const style = getComputedStyle(block);
+      const top = button.top - frame.top - parseFloat(style.borderTopWidth);
+      const end = direction === "rtl"
+        ? button.left - frame.left - parseFloat(style.borderLeftWidth)
+        : frame.right - button.right - parseFloat(style.borderRightWidth);
+      expect(top).toBeGreaterThanOrEqual(12);
+      expect(end).toBeGreaterThanOrEqual(12);
+      expect(rule.top - button.bottom).toBeGreaterThanOrEqual(12);
+    };
     await userEvent.hover(copy);
+    expectClear();
+    await userEvent.unhover(copy);
     copy.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
-    const frame = block.getBoundingClientRect();
-    const button = copy.getBoundingClientRect();
-    const style = getComputedStyle(block);
-    const top = button.top - frame.top - parseFloat(style.borderTopWidth);
-    const end = direction === "rtl"
-      ? button.left - frame.left - parseFloat(style.borderLeftWidth)
-      : frame.right - button.right - parseFloat(style.borderRightWidth);
-    expect(top).toBeGreaterThanOrEqual(12);
-    expect(end).toBeGreaterThanOrEqual(12);
+    expect(copy.matches(":focus-visible")).toBe(true);
+    expectClear();
   });
 
   it.each(["ltr", "rtl"] as const)("keeps a message's code clear of the floating copy button and its focus ring in %s", async (direction) => {
