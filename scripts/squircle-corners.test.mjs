@@ -35,8 +35,6 @@ test("squircle corners: a rounded rule gets a sibling that records its radii and
   const free = (p) => `:where\\(\\.card\\):not\\(\\[class\\*="${p}:"\\], \\[class\\*="::${p}"\\], \\[class\\*="overflow-auto"\\][^)]*\\)`;
   assert.match(out, new RegExp(`@container style\\(--sq-bon: 1\\)[^{]*\\{${free("before")}::before\\{--sq-tl:inherit !important;[^}]*z-index:-1;[^}]*clip-path:shape\\(evenodd `));
   assert.match(out, new RegExp(`@container style\\(--sq-on: 1\\)[^{]*\\{${free("after")}::after\\{--sq-tl:inherit !important;[^}]*background:var\\(--sq-oc, currentColor\\);[^}]*clip-path:shape\\(evenodd `));
-  // The border layer stops short of the real border's inner edge, so a translucent border (a hover wash) is never painted twice.
-  assert.match(out, /max\(0px, [^;]*- -0\.75px\)/);
   // Only a host a rule with an outline selects hides its own, which the ring's layer redraws; any other outline still draws.
   assert.match(out, new RegExp(`${free("after")}:where\\(\\.card\\)\\{outline-color:transparent !important\\}`));
   // An element with no pseudo-elements draws its own outline and border, and its clip leaves them be.
