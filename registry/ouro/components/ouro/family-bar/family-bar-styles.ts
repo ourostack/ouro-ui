@@ -68,24 +68,25 @@ const familyBarClass =
 /**
  * The FamilyBar's row, its heading and links, which scrolls sideways inside itself when it does not fit, with no scroll
  * bar; a swipe comes to rest with a whole link at its start. While more of the row is cut off at its end, the row fades
- * out over its last 3rem there: the right in a left-to-right page, the left in a right-to-left one. On a coarse pointer
- * the row reaches 44px tall, past the strip on both sides, so the links' touch targets are not clipped. Without a brand
+ * out over its last 3rem there: the right in a left-to-right page, the left in a right-to-left one. It also fades at its
+ * start when earlier links are cut off. On a coarse pointer the row reaches 44px tall, past the strip on both sides, so
+ * the links' touch targets are not clipped. Without a brand
  * before it, the row starts a link's padding before the strip's padding, so the first text starts at the padding's edge.
  * A link the keyboard focuses is brought clear of the row's edge, outline and all.
  *
  * @claim "which scrolls sideways inside itself when it does not fit, with no scroll bar" registry/ouro/components/ouro/family-bar/family-bar.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > draws no scroll bar on the row for a mouse either, and does not snap it) verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.touch.test.tsx::FamilyBar and FamilyFooter on a phone > keeps the FamilyBar on a phone as one row that scrolls with no scroll bar, and rests a swipe on a whole link)
  * @claim "On a coarse pointer the row reaches 44px tall, past the strip on both sides, so the links' touch targets are not clipped." registry/ouro/components/ouro/family-bar/family-bar.touch.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.touch.test.tsx::FamilyBar and FamilyFooter on a phone > give every link a 44px target, a two-letter name too, also in landscape, and the page never scrolls sideways)
  * @claim "While more of the row is cut off at its end, the row fades out over its last 3rem there" registry/ouro/components/ouro/family-bar/family-bar.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > fades the row's end edge only while more of it is cut off there, in either direction)
+ * @claim "It also fades at its start when earlier links are cut off." registry/ouro/components/ouro/family-bar/family-bar.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > fades the start as well as the end when links are cut off in %s)
  * @claim "A link the keyboard focuses is brought clear of the row's edge, outline and all." registry/ouro/components/ouro/family-bar/family-bar.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > brings each link the keyboard focuses clear of the row's edge, outline and all)
  *
  * @internal
  */
 const familyScrollerClass =
   "@container box-content flex h-full min-w-0 flex-1 items-stretch gap-3 first:-ms-1 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden " +
-  "pointer-coarse:snap-x pointer-coarse:snap-proximity scroll-px-8 " +
+  "pointer-coarse:snap-x pointer-coarse:snap-proximity " +
   "pointer-coarse:-my-[calc((44px-var(--ouro-family-h))/2)] pointer-coarse:py-[calc((44px-var(--ouro-family-h))/2)] " +
-  // Both read a shared utility (ouro-base.css): its mask-image declaration, and why it's allowed, live there.
-  "data-[more]:ouro-fade-end rtl:data-[more]:ouro-fade-start";
+  "ouro-fade-scroll";
 
 /**
  * A link in a FamilyFooter's list: a FamilyBar link that looks like a link at rest, underlined in the border colour and
