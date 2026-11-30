@@ -108,7 +108,7 @@ describe("Resizable layout", () => {
     expect(wide.panels.map((panel) => panel.hasAttribute("data-yielded"))).toEqual([false, false, false]);
     expect(wide.handles).toHaveLength(2);
     const narrow = await render(tree, { width: 400 });
-    expect(narrow.panels.map((panel) => panel.hasAttribute("data-yielded"))).toEqual([true, false, false]);
+    await vi.waitFor(() => expect(narrow.panels.map((panel) => panel.hasAttribute("data-yielded"))).toEqual([true, false, false]), { timeout: 10_000 });
     expect(narrow.handles).toHaveLength(1);
     expect(narrow.panels[0]!.hasAttribute("inert")).toBe(true);
     // The two that are left share the whole width, 30:50, less the one handle.
@@ -126,6 +126,9 @@ describe("Resizable layout", () => {
       </Resizable>
     );
     const screen = await render(tree(false), { width: 400 });
+    // Where things sit is read after paint, so let two frames pass before each change.
+    const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await settle();
     const stage = screen.panels[1]!;
     const shown = widths(screen.panels);
     await screen.rerender(tree(true));
@@ -136,6 +139,7 @@ describe("Resizable layout", () => {
     expect(screen.panels[0]!.getAnimations().length).toBeGreaterThan(0);
     await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"), { timeout: 10_000 });
     expect(screen.panels[0]!.hasAttribute("inert")).toBe(true);
+    await settle();
     await screen.rerender(tree(false));
     expect(widths(screen.panels)).toEqual(shown);
     expect(stage.getAnimations().length).toBeGreaterThan(0);
@@ -172,7 +176,7 @@ describe("Resizable layout", () => {
     await exact.unmount();
     // Stacked, it is the group's height that counts.
     const tall = await render(tree("vertical"), { width: 900, height: 400 });
-    expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(true);
+    await vi.waitFor(() => expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(true), { timeout: 10_000 });
     // Turning the group over measures the other length.
     await tall.rerender(tree("horizontal"));
     await vi.waitFor(() => expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(false), { timeout: 10_000 });

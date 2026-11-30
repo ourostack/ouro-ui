@@ -215,9 +215,11 @@ export function ResizableGroupFrame({
     const element = frame.current;
     // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: the frame is always mounted and the guard only protects environments without ResizeObserver, which the browser tests never are
     if (!element || typeof ResizeObserver === "undefined") return;
-    const measure = () => setLength(orientation === "horizontal" ? element.clientWidth : element.clientHeight);
-    measure();
-    const observer = new ResizeObserver(measure);
+    // The observer reports once on observe, so the mount reads no layout.
+    const observer = new ResizeObserver((entries) => {
+      const box = entries[entries.length - 1]?.contentRect;
+      if (box) setLength(orientation === "horizontal" ? box.width : box.height);
+    });
     observer.observe(element);
     // Stryker disable next-line ArrowFunction: disconnecting only releases the observer on unmount, which no test can observe
     return () => observer.disconnect();

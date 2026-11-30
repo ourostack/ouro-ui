@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 
 const SLIDE_MS = 240;
 const SLIDE_EASE = "cubic-bezier(0.25, 0.1, 0.25, 1)";
@@ -82,13 +82,16 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false, () => {});
   }, [hidden, leaving, panel]);
 
-  // Where everything is after each settled render, for the next change to slide from.
-  useLayoutEffect(() => {
+  // Where everything is after each settled render, read after paint, for the next change to slide from.
+  useEffect(() => {
     const element = panel.current;
     const row = element?.parentElement;
     if (!element || !row || leaving) return;
-    lefts.current = new Map([...row.children].filter((c) => c.getClientRects().length).map((c) => [c, c.getBoundingClientRect().left]));
     wasHidden.current = hidden;
+    requestAnimationFrame(() => {
+      if (!row.isConnected) return;
+      lefts.current = new Map([...row.children].filter((c) => c.getClientRects().length).map((c) => [c, c.getBoundingClientRect().left]));
+    });
   });
 
   // Where the panel sits while it shows, for the slide out to start from.
@@ -103,7 +106,6 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
       boxRef.current = next;
       setBox(next);
     };
-    measure();
     const observer = new ResizeObserver(measure);
     observer.observe(row);
     return () => observer.disconnect();
