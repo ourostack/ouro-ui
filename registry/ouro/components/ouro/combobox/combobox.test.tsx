@@ -11,6 +11,7 @@ import { Combobox, type ComboboxItem, type ComboboxProps } from "@/registry/ouro
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
 import { Form } from "@/registry/ouro/components/ouro/form/form";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { expectHiddenSpinner } from "@/registry/ouro/lib/ouro/testing/hidden-spinner";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { drawn, expectFirstFramesInPlace, placeFarBelow, recordPopupFrames } from "@/registry/ouro/lib/ouro/testing/popup-frames";
 import { settled as settledBox } from "@/registry/ouro/lib/ouro/testing/settled";
@@ -84,6 +85,15 @@ afterEach(async () => {
 });
 
 describe("Combobox", () => {
+  it("pauses its loading animation while hidden and resumes when shown", async () => {
+    const { input } = await render(<Combobox label="Herb" items={[]} loading />);
+    await userEvent.click(input);
+    await userEvent.type(input, "x");
+    const icon = document.querySelector<SVGElement>("[data-ouro-spinner]")!;
+    const host = icon.parentElement!;
+    host.style.opacity = "0";
+    await expectHiddenSpinner(icon, host);
+  });
   it("is a labeled combobox input built on the Field contract", async () => {
     const { root, input } = await render(<Combobox label="Herb" name="herb" items={herbs} placeholder="Pick a herb" />);
     expect(root.getAttribute("data-ouro")).toBe("combobox");

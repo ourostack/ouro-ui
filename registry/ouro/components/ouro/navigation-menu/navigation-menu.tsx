@@ -163,7 +163,7 @@ const chevron = cn("inline-flex motion-safe:transition-[rotate] motion-safe:dura
 // keeps only the fades: nothing changes size or moves in between.
 const positioner =
   "box-border h-(--positioner-height) w-(--positioner-width) max-w-(--available-width) " +
-  "motion-safe:transition-[left,right] motion-safe:duration-(--ouro-duration-slow) ease-(--ouro-ease-out) data-instant:transition-none";
+  "motion-safe:data-sliding:transition-[left,right] motion-safe:duration-(--ouro-duration-slow) ease-(--ouro-ease-out) data-instant:transition-none";
 const popup = cn(
   "relative box-border h-(--popup-height) w-(--popup-width) origin-(--transform-origin) rounded-ouro-lg bg-popover text-popover-foreground [--ouro-scroller-surface:var(--popover)] [--ouro-message-list-bubble-default:var(--muted)] outline-none " +
   "ring-1 ring-border/60 shadow-(--shadow-lg) " +
@@ -313,6 +313,7 @@ export function NavigationMenuView(props: NavigationMenuViewProps): JSX.Element 
   // Controlled, so a link in a panel's content can close it.
   const [value, setValue] = useState<number | null>(null);
   const [instant, setInstant] = useState(false);
+  const [sliding, setSliding] = useState<boolean>();
 
   // A link's own `current` wins; otherwise the path decides, across the row and the panels.
   const all = items.flatMap((item): ReadonlyArray<{ href: string; current?: boolean | undefined }> =>
@@ -348,6 +349,9 @@ export function NavigationMenuView(props: NavigationMenuViewProps): JSX.Element 
       onValueChange={(next, { event }) => {
         // A key press, or the click a key press makes (detail 0), opens and closes at once.
         setInstant(event.type === "keydown" || (event.type === "click" && (event as MouseEvent).detail === 0));
+        // It slides along the bar only from one open panel to another: opened from closed, its size is measured after it
+        // is drawn, and a slide would show that measuring as a drift.
+        setSliding(value !== null && next !== null);
         setValue(next as number | null);
       }}
       className={cn("min-w-0", className)}
@@ -378,7 +382,7 @@ export function NavigationMenuView(props: NavigationMenuViewProps): JSX.Element 
                 data-fit={item.fit ? "" : undefined}
                 className={panel}
               >
-                <div className={cn("grid gap-2", item.content !== undefined && item.links !== undefined && "sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]")}>
+                <div className={cn("grid gap-2", item.content !== undefined && item.links !== undefined && "sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]")}>
                   {item.content !== undefined && (
                     // A link in the content closes the panel, as the list's links do.
                     <div data-ouro-navigation-menu-content="" onClick={closeOnLink} className="min-w-0">
@@ -428,7 +432,7 @@ export function NavigationMenuView(props: NavigationMenuViewProps): JSX.Element 
           into its panel stepped through a guard far up the page, and the browser scrolled the page back to it. */}
       <BaseNavigationMenu.Portal {...portal} data-ouro="navigation-menu-portal" className={cn(floatingPortalClass, "fixed inset-x-0 top-0")}>
         <PortalScope>
-          <BaseNavigationMenu.Positioner positionMethod={floatingPositionMethod} sideOffset={gapBelowBar} collisionPadding={16} className={positioner}>
+          <BaseNavigationMenu.Positioner data-sliding={sliding ? "" : undefined} positionMethod={floatingPositionMethod} sideOffset={gapBelowBar} collisionPadding={16} className={positioner}>
             <BaseNavigationMenu.Popup data-ouro="navigation-menu-popup" data-ouro-instant={instant ? "" : undefined} className={popup}>
               <BaseNavigationMenu.Viewport className="relative h-full w-full overflow-hidden rounded-[inherit]" />
             </BaseNavigationMenu.Popup>

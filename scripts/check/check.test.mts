@@ -15,6 +15,17 @@ import { axe, browser, dir, fixtures, page, quiet, site, spots, steady, two } fr
 // Part of Ouro check's Node side tests; scripts/check.test.mjs runs every file here under Node's coverage.
 
 describe("Ouro check", () => {
+  test("finds hidden animations in reduced and normal motion without repeating a target", async () => {
+    const result = await check({ targets: [fixtures], pages: "hidden-animation-*.html", out: dir("hidden-animation"), sizes: two, themes: ["light"], chromium, log: quiet });
+    const hidden = result.findings.filter(({ rule }) => rule === "hidden-animation");
+    assert.deepEqual(hidden.map(({ page, width, element }) => [page, width, element]), [
+      ["/hidden-animation-fail.html", 390, "div#hidden > div:nth-child(1)"],
+      ["/hidden-animation-fail.html", 1440, "div#hidden > div:nth-child(1)"],
+      ["/hidden-animation-fail.html", 1440, "div#hidden > div:nth-child(2)"],
+    ]);
+    assert.equal(new Set(hidden.map(({ page, width, theme, element }) => JSON.stringify([page, width, theme, element]))).size, hidden.length);
+    assert.deepEqual(result.findings.filter(({ page }) => page === "/hidden-animation-pass.html"), []);
+  });
   test("judges a carousel's clipped edge by its surface, not by its role", async () => {
     const carousel = (surface: string) => page(
       `<div style="width:200px;overflow:hidden"><div role="region" aria-roledescription="carousel" aria-label="Featured" tabindex="0" style="display:flex;gap:12px;width:200px;overflow-x:auto;background:${surface}">` +

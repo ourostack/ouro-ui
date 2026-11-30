@@ -101,6 +101,9 @@ jobs:
       tested: ${{ steps.tested.outputs.tested }}
       tree: ${{ steps.tree.outputs.tree }}
       design: ${{ steps.design.outputs.run }}
+      design_pages: ${{ steps.design-pages.outputs.pages }}
+      design_shards: ${{ steps.design-pages.outputs.shards }}
+      design_matrix: ${{ steps.design-pages.outputs.matrix }}
       installs: ${{ steps.tiers.outputs.installs }}
       heavy: ${{ steps.tiers.outputs.heavy }}
       browser: ${{ steps.browser.outputs.run }}
@@ -346,6 +349,28 @@ jobs:
           else
             echo "Design check run: $EVENT."
             echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      # Which pages the design shards check (scripts/design-pages.mjs): on a pull request into main, only the docs pages
+      # that a change to one component's own source, a docs demo or a docs page's Markdown can show, in fewer shards;
+      # every page, in a full run's shards, for every other change, a change to ci.yml, a graph it cannot read, the
+      # merge queue and a push to main.
+      - id: design-pages
+        name: Which pages can the change reach?
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
+            if git diff --name-only HEAD^1 HEAD | grep -qx ".github/workflows/ci.yml"; then
+              node scripts/design-pages.mjs --full 36
+            else
+              node scripts/design-pages.mjs HEAD^1 HEAD || node scripts/design-pages.mjs --full 36
+            fi
+          elif [ "$EVENT" = merge_group ] || [ "$EVENT" = pull_request ]; then
+            node scripts/design-pages.mjs --full 36
+          else
+            node scripts/design-pages.mjs --full 6
           fi
       # The screen-reader lane on a pull request into main from this repository runs only when the change touches the lane
       # itself: a spec, its harness, its Playwright configuration, its workflows or its scripts (laneFiles in
@@ -1606,8 +1631,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36]' || '[1,2,3,4,5,6]') }}
-    name: design (${{ matrix.shard }}/${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 36 || 6 }})
+        shard: ${{ fromJSON(needs.plan.outputs.design_matrix) }}
+    name: design (${{ matrix.shard }}/${{ needs.plan.outputs.design_shards }})
     steps:
       # Its checkout needs the base commit (HEAD^1), which a tarball lacks, so it has no last resort: its last try may fail as before (#1765).
       - id: checkout
@@ -1667,7 +1692,8 @@ jobs:
         with:
           targets: site/dist
           sizes: 390x844,1440x900,3840x2160
-          shard: ${{ matrix.shard }}/${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 36 || 6 }}
+          pages: ${{ needs.plan.outputs.design_pages }}
+          shard: ${{ matrix.shard }}/${{ needs.plan.outputs.design_shards }}
           script: registry/ouro/check/check.ts
           config: .github/ouro-check.json
           artifact: design-check
@@ -2728,6 +2754,8 @@ jobs:
             # A shard may get none of a few specs; pnpm test:e2e with no path would run them all.
             [ -n "$specs" ] || { echo "Shard $SHARD has none of the selected spec files."; exit 0; }
           fi
+          # Resolve the site's pinned release before Playwright's Git metadata fetch can hold the shallow lock (#4716).
+          node --input-type=module -e 'import { currentInstall } from "./site/scripts/proof.mts"; currentInstall();'
           # Word splitting is wanted: the paths have no spaces.
           # shellcheck disable=SC2086
           pnpm test:e2e $specs
@@ -2860,6 +2888,8 @@ jobs:
         run: |
           specs=$(node scripts/shard.mjs sweeps "$SHARD")
           [ -n "$specs" ] || { echo "::error::Shard $SHARD has no sweep spec to run."; exit 1; }
+          # Resolve the site's pinned release before Playwright's Git metadata fetch can hold the shallow lock (#4716).
+          node --input-type=module -e 'import { currentInstall } from "./site/scripts/proof.mts"; currentInstall();'
           # Word splitting is wanted: the paths have no spaces.
           # shellcheck disable=SC2086
           pnpm test:e2e $specs

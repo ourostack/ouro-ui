@@ -518,7 +518,7 @@ export const EmojiTokens: Story = {
 /**
  * `format="rich"`: the box formats as you type. ⌘B, ⌘I, ⌘U, ⌘⇧X and ⌘⇧E mark the selection, and
  * `**bold**`, `_italic_`, `++underline++`, `~~strike~~` and a backtick write the same marks. What
- * the app gets is light Markdown. The editor loads on first use; until then a plain box shows.
+ * the app gets is light Markdown. The editor loads on first use; until then its own box shows and takes plain typing.
  */
 export const Rich: Story = {
   render: () => (
@@ -527,8 +527,8 @@ export const Rich: Story = {
     </Surface>
   ),
   play: async ({ canvasElement }) => {
-    // The editor loads after the first render; the story shows it, not the plain box it starts as.
-    while (!canvasElement.querySelector("[data-ouro-composer-editor]")) await new Promise((resolve) => requestAnimationFrame(resolve));
+    // The editor binds to its box after the first render; the story shows it bound, with the marks drawn.
+    while (!canvasElement.querySelector("[data-ouro-composer-editor][data-lexical-editor]")) await new Promise((resolve) => requestAnimationFrame(resolve));
   },
 };
 
@@ -554,6 +554,6 @@ export const RichMentions: Story = {
     </Surface>
   ),
   play: async ({ canvasElement }) => {
-    while (!canvasElement.querySelector("[data-ouro-composer-editor]")) await new Promise((resolve) => requestAnimationFrame(resolve));
+    while (!canvasElement.querySelector("[data-ouro-composer-editor][data-lexical-editor]")) await new Promise((resolve) => requestAnimationFrame(resolve));
   },
 };

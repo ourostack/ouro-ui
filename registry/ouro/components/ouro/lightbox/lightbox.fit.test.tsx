@@ -83,6 +83,8 @@ describe("Lightbox fit", () => {
     const host = await render(true);
     const small = thumbnail(host).getBoundingClientRect().width;
     await userEvent.click(thumbnail(host));
+    // The dialog's code loads on the first press, so the popup mounts after the click returns.
+    await expect.poll(popup).not.toBeNull();
     const scale = Number(popup()!.style.getPropertyValue("--ouro-lightbox-from-scale"));
     expect(scale).toBeGreaterThan(0.05);
     expect(scale).toBeLessThan(0.5);

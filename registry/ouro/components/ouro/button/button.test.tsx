@@ -7,6 +7,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import { OuroProvider, type OuroLinkComponent } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { expectHiddenSpinner } from "@/registry/ouro/lib/ouro/testing/hidden-spinner";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 
@@ -78,6 +79,10 @@ const Star = (props: SVGProps<SVGSVGElement>) => (
 );
 
 describe("button branch", () => {
+  it("pauses its loading animation while hidden and resumes when shown", async () => {
+    const { button } = await render(<div style={{ opacity: 0 }}><Button loading>Save</Button></div>);
+    await expectHiddenSpinner(button.querySelector("svg")!, button.parentElement!);
+  });
   it("renders a native button with type=button and data-ouro", async () => {
     const { button } = await render(<Button>Go</Button>);
     expect(button.tagName).toBe("BUTTON");
@@ -1442,6 +1447,58 @@ describe("Button state layer", () => {
       await expect.poll(wash).toBe(token("--ouro-state-pressed"));
     } finally {
       await commands.pointerPress({ action: "up" });
+    }
+  });
+});
+
+describe("Button outline border contrast (#3954)", () => {
+  /** A color as sRGB 0-255 channels, composited over `under` when it is translucent. */
+  const channels = (color: string, under: string): [number, number, number] => {
+    const context = document.createElement("canvas").getContext("2d")!;
+    context.fillStyle = under;
+    context.fillRect(0, 0, 1, 1);
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+    const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+    return [r!, g!, b!];
+  };
+  const ratio = (a: [number, number, number], b: [number, number, number]) => {
+    const luminance = (rgb: [number, number, number]) => {
+      const [r, g, bl] = rgb.map((channel) => {
+        const c = channel / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!;
+    };
+    const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (light! + 0.05) / (dark! + 0.05);
+  };
+
+  it("draws the border at 3:1 against the page, in light and dark", async () => {
+    for (const scheme of ["light", "dark"] as const) {
+      document.documentElement.classList.toggle("dark", scheme === "dark");
+      try {
+        const { host } = await render(
+          <>
+            <Button variant="outline">Primary</Button>
+            <Button variant="outline" tone="secondary">
+              Secondary
+            </Button>
+          </>,
+        );
+        const probe = document.createElement("div");
+        probe.style.color = "var(--background)";
+        document.body.append(probe);
+        const background = getComputedStyle(probe).color;
+        probe.remove();
+        const page = channels(background, "white");
+        for (const button of host.querySelectorAll<HTMLElement>("[data-ouro]")) {
+          const border = getComputedStyle(button).borderTopColor;
+          expect(ratio(channels(border, `rgb(${page.join(",")})`), page), `${scheme} ${button.textContent}`).toBeGreaterThanOrEqual(3);
+        }
+      } finally {
+        document.documentElement.classList.remove("dark");
+      }
     }
   });
 });

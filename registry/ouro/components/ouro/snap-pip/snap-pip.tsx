@@ -64,6 +64,14 @@ export interface SnapPiPProps {
    */
   corner?: SnapPiPCorner | (string & { 'Use "top-left", "top-right", "bottom-left" or "bottom-right"': never }) | undefined;
   /**
+   * The corners it may rest in, for a layout that leaves room for the picture in only some of them:
+   * `corners={["bottom-right"]}`. A throw lands on the nearest of these, an Option-arrow key moves
+   * only between them, and one corner alone works too. Without it, it may rest in any corner.
+   * Use `keepOut` instead to keep a corner clear of something while it stays available.
+   * @default any corner
+   */
+  corners?: readonly SnapPiPCorner[] | undefined;
+  /**
    * The corner it starts in, uncontrolled.
    * @default "bottom-right"
    */
@@ -117,8 +125,9 @@ export interface SnapPiPProps {
   aspectRatio?: number | undefined;
   /**
    * How to move it from the keyboard, read after its name and corner, and shown beside it as a
-   * tooltip. Translate it with the rest of your interface.
-   * @default "Option-arrow keys to move it"
+   * tooltip. Translate it with the rest of your interface. With a single allowed corner the
+   * default is an empty string, which hides the tooltip.
+   * @default "Option-arrow keys to move it" when several corners are allowed
    */
   hint?: string | undefined;
   /**
@@ -237,6 +246,7 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
     children,
     corner: cornerProp,
     defaultCorner = "bottom-right",
+    corners: cornersProp,
     onCornerChange,
     size: sizeProp,
     defaultSize = "small",
@@ -244,7 +254,7 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
     inset = 16,
     keepOut,
     aspectRatio = 16 / 10,
-    hint = "Option-arrow keys to move it",
+    hint: hintProp,
     cornerLabels = defaultCornerLabels,
     collapsed: collapsedProp,
     defaultCollapsed = false,
@@ -259,7 +269,12 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
     avoid,
   } = props;
   const reduced = useReducedMotion();
-  const [ownCorner, setOwnCorner] = useState<SnapPiPCorner>(isCorner(defaultCorner) ? defaultCorner : "bottom-right");
+  const allowed = (cornersProp ?? corners).filter(isCorner);
+  const allowedCorners = allowed.length > 0 ? allowed : corners;
+  const hint = hintProp ?? (allowedCorners.length > 1 ? "Option-arrow keys to move it" : "");
+  const [ownCorner, setOwnCorner] = useState<SnapPiPCorner>(
+    isCorner(defaultCorner) && allowedCorners.includes(defaultCorner) ? defaultCorner : allowedCorners.includes("bottom-right") ? "bottom-right" : allowedCorners[0]!,
+  );
   const corner = cornerProp === undefined ? ownCorner : isCorner(cornerProp) ? cornerProp : "bottom-right";
   const [ownSize, setOwnSize] = useState<SnapPiPSize>(isSize(defaultSize) ? defaultSize : "small");
   const size = sizeProp === undefined ? ownSize : isSize(sizeProp) ? sizeProp : "small";
@@ -311,7 +326,7 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
             !isCorner(defaultCorner) && [`defaultCorner="${String(defaultCorner)}" is not a corner; use "top-left", "top-right", "bottom-left", "bottom-right"`, '<SnapPiP defaultCorner="bottom-right">'],
             sizeProp !== undefined && !isSize(sizeProp) && [`size="${String(sizeProp)}" is not a size; use "small", "large"`, '<SnapPiP size="small">'],
             !isSize(defaultSize) && [`defaultSize="${String(defaultSize)}" is not a size; use "small", "large"`, '<SnapPiP defaultSize="small">'],
-            cornerProp !== undefined && !onCornerChange && ["corner is controlled without onCornerChange, so a throw comes back to it", "<SnapPiP corner={corner} onCornerChange={setCorner}>"],
+            cornerProp !== undefined && !onCornerChange && allowedCorners.length > 1 && ["corner is controlled without onCornerChange, so a throw comes back to it", "<SnapPiP corner={corner} onCornerChange={setCorner}>"],
             positionProp !== undefined && ["position is not a prop; it rests in a corner", '<SnapPiP corner="bottom-right">'],
             offset !== undefined && ["offset is not a prop", `<SnapPiP inset={${typeof offset === "number" ? offset : 16}}>`],
             avoid !== undefined && ["avoid is not a prop", "<SnapPiP keepOut={[toolbarRef]}>"],
@@ -337,10 +352,11 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
   const stageRef = useRef(stage);
   // The latest props and measurements, for the callbacks that outlive a render.
   // Stryker disable next-line ObjectLiteral: the layout effect below fills it before anything reads it.
-  const latest = useRef({ inset, keepOut, reduced, cornerLabels, collapse: undefined as (() => void) | undefined });
+  const latest = useRef({ allowed: allowedCorners, inset, keepOut, reduced, cornerLabels, collapse: undefined as (() => void) | undefined });
   useLayoutEffect(() => {
     stageRef.current = stage;
     latest.current = {
+      allowed: allowedCorners,
       inset,
       keepOut,
       reduced,
@@ -596,7 +612,7 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
       // Where the throw would coast to, and the corner whose place, clear of the keep-outs, is nearest that.
       const pip = element.current!;
       const coast = { x: project(at.current.x, velocity, DECELERATION), y: project(at.current.y, crossVelocity, DECELERATION) };
-      const next = nearestCorner(coast, stageRef.current!, { width: pip.offsetWidth, height: pip.offsetHeight }, latest.current.inset, keepRects());
+      const next = nearestCorner(coast, stageRef.current!, { width: pip.offsetWidth, height: pip.offsetHeight }, latest.current.inset, keepRects(), latest.current.allowed);
       moved.current = true;
       go(next, { velocity: { x: velocity, y: crossVelocity }, flick: Math.hypot(velocity, crossVelocity) >= FLICK_VELOCITY });
       choose(next);
@@ -633,7 +649,7 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
     // The pointer has it.
     if (drag.current) return;
     dismissHint();
-    const next = cornerToward(target.current, event.key as ArrowKey);
+    const next = cornerToward(target.current, event.key as ArrowKey, allowedCorners);
     // Already on that side: at rest, it says where it is, so the key isn't met with silence.
     if (next === target.current) {
       if (!springs.current) announce(cornerLabels[next]);
@@ -738,21 +754,23 @@ export function SnapPiP(props: SnapPiPProps): JSX.Element {
         </Button>
       )}
       <span id={descriptionId} className="sr-only">
-        {`${cornerLabels[corner]}. ${hint}`}
+        {hint ? `${cornerLabels[corner]}. ${hint}` : cornerLabels[corner]}
       </span>
       {/* The hint beside it, toward the middle of the stage. Pressing it leaves the picture be. */}
-      <span
-        aria-hidden="true"
-        data-ouro="snap-pip-hint"
-        data-side={bottom ? "top" : "bottom"}
-        data-open={hintOpen ? "" : undefined}
-        className={hintClass}
-        style={{ [right ? "right" : "left"]: 0 }}
-        onPointerDown={(event) => event.stopPropagation()}
-        onDoubleClick={(event) => event.stopPropagation()}
-      >
-        <span className={hintTextClass}>{hint}</span>
-      </span>
+      {hint ? (
+        <span
+          aria-hidden="true"
+          data-ouro="snap-pip-hint"
+          data-side={bottom ? "top" : "bottom"}
+          data-open={hintOpen ? "" : undefined}
+          className={hintClass}
+          style={{ [right ? "right" : "left"]: 0 }}
+          onPointerDown={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
+        >
+          <span className={hintTextClass}>{hint}</span>
+        </span>
+      ) : null}
     </div>
   );
 }
