@@ -11,6 +11,9 @@ export { useFindHighlights, ALL_MATCHES, CURRENT_MATCH };
 const ALL_MATCHES = "ouro-find";
 /** The name of the highlight the current match is drawn in, for `::highlight()`. */
 const CURRENT_MATCH = "ouro-find-current";
+/** The frames a scroll must stand still for to have come to rest, and how many times the match is brought back. */
+const REST = 8;
+const RETRIES = 4;
 /** Space kept between the current match and the list's edge when it scrolls to it, in pixels. */
 const MARGIN = 48;
 
@@ -48,14 +51,34 @@ function useFindHighlights(options: {
   const drawn = useRef<Range | undefined>(undefined);
   // Set when the current match's message is not drawn yet, so the scroll is owed once it is.
   const owed = useRef(false);
-  const scrollToCurrent = () => {
+  // Another scroll can land over the find's own, so once it comes to rest the match is checked again.
+  const watching = useRef(0);
+  const tries = useRef(0);
+  const watch = () => {
+    const view = scroller.current!;
+    cancelAnimationFrame(watching.current);
+    let last = view.scrollTop;
+    let still = 0;
+    const tick = () => {
+      still = view.scrollTop === last ? still + 1 : 0;
+      last = view.scrollTop;
+      if (still < REST) {
+        watching.current = requestAnimationFrame(tick);
+        return;
+      }
+      if (drawn.current && ++tries.current <= RETRIES) scrollRef.current(true);
+    };
+    watching.current = requestAnimationFrame(tick);
+  };
+  const scrollToCurrent = (settle = false) => {
     const view = scroller.current!;
     const match = drawn.current!.getBoundingClientRect();
     const edge = view.getBoundingClientRect();
     const move = Math.min(0, match.top - edge.top - MARGIN) || Math.max(0, match.bottom - edge.bottom + MARGIN);
     if (move === 0) return true;
+    watch();
     const top = view.scrollTop + move;
-    view.scrollTo({ top, behavior: latest.current.reduced ? "instant" : "smooth" });
+    view.scrollTo({ top, behavior: settle || latest.current.reduced ? "instant" : "smooth" });
     // A find's own scroll can land anywhere in the conversation, the same as a reveal, with no arrival ahead
     // to earn the jump pill's room the usual way.
     // Stryker disable next-line ConditionalExpression,EqualityOperator,ArithmeticOperator: a landing at the end needs no room, and reserving it there anyway is undone at once: the list's handlers read pinned back from the position and clear the room once pinned, so the pill never shows for it.
@@ -118,6 +141,21 @@ function useFindHighlights(options: {
       observer.disconnect();
     };
   }, [content, slot, query, fold, locale, signature, target?.key, target?.occurrence]);
+
+  useLayoutEffect(() => {
+    const view = scroller.current!;
+    const stop = () => {
+      cancelAnimationFrame(watching.current);
+      tries.current = 0;
+    };
+    // A reader's own gesture owns the scroll from then on.
+    const gestures = ["wheel", "touchstart", "keydown"] as const;
+    for (const name of gestures) view.addEventListener(name, stop, { passive: true });
+    return () => {
+      stop();
+      for (const name of gestures) view.removeEventListener(name, stop);
+    };
+  }, [scroller]);
 
   useLayoutEffect(() => {
     owed.current = drawn.current === undefined && hasTarget;

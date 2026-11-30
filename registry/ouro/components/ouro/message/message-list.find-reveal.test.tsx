@@ -175,6 +175,45 @@ describe("MessageList find in a windowed list", () => {
     }).toBe(true);
   });
 
+  it("scrolls to the match again when another scroll lands over the find's own, once that scroll ends", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const report: MessageListFindReport[] = [];
+    await act(async () => root.render(<Chat tall current={0} report={report} />));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro='message-list']")!.querySelector<HTMLElement>("[data-ouro-message-list-scroller]") ?? host.querySelector<HTMLElement>("[data-ouro='message-list']")!;
+    const scrollTo = scroller.scrollTo.bind(scroller) as (options: ScrollToOptions) => void;
+    let landed = false;
+    let over = false;
+    scroller.scrollTo = ((options: ScrollToOptions) => {
+      scrollTo(options);
+      // Another scroll, such as the list's own reveal, lands once the find's has come to rest.
+      if (!landed && options.behavior === "smooth") {
+        landed = true;
+        void (async () => {
+          let still = 0;
+          for (let last = -1; still < 4; ) {
+            await frame();
+            still = scroller.scrollTop === last ? still + 1 : 0;
+            last = scroller.scrollTop;
+          }
+          scroller.scrollTop -= 150;
+          over = true;
+        })();
+      }
+    }) as typeof scroller.scrollTo;
+    await act(async () => root.render(<Chat tall current={1} report={report} />));
+    await expect.poll(() => over).toBe(true);
+    await expect.poll(async () => {
+      await frame();
+      const match = ([...(CSS.highlights.get("ouro-find-current") ?? [])][0] as Range | undefined)?.getBoundingClientRect();
+      const view = scroller.getBoundingClientRect();
+      return match !== undefined && match.top >= view.top + 46 && match.bottom <= view.bottom - 46;
+    }).toBe(true);
+  });
+
   it("does not scroll back to a match that was in the window, once the reader has moved away", async () => {
     const host = document.createElement("div");
     document.body.append(host);
@@ -185,7 +224,10 @@ describe("MessageList find in a windowed list", () => {
     await act(async () => root.render(<Chat at={398} current={2} report={report} />));
     const scroller = host.querySelector<HTMLElement>("[data-ouro='message-list']")!.querySelector<HTMLElement>("[data-ouro-message-list-scroller]") ?? host.querySelector<HTMLElement>("[data-ouro='message-list']")!;
     await expect.poll(() => [...(CSS.highlights.get("ouro-find-current") ?? [])].map((range) => range.toString())).toEqual(["needle"]);
-    await act(async () => scroller.scrollTo({ top: scroller.scrollTop - 200, behavior: "instant" }));
+    await act(async () => {
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -200 }));
+      scroller.scrollTo({ top: scroller.scrollTop - 200, behavior: "instant" });
+    });
     await frame();
     const top = scroller.scrollTop;
     await act(async () => host.querySelector("[data-ouro-message-list-slot]")!.parentElement!.append(document.createElement("i")));
