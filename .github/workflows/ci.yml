@@ -910,9 +910,20 @@ jobs:
       - *pnpm-install-stalled
       - *pnpm-install-retry
       - name: Coverage of installed subsets
+        # The watchdog ends a hang a little before the step's limit and names what was running
+        # (subsets (4/5), run 46350540824, went silent for most of the step and was cut off with nothing named).
         timeout-minutes: 12
+        shell: bash
         run: |
-          if [ "$FULL" = true ]; then node scripts/subset-coverage.mjs --shard "$SHARD"; else node scripts/subset-coverage.mjs --touching "$COMPONENTS" --shard "$SHARD"; fi
+          if [ "$FULL" = true ]; then args=(--shard "$SHARD"); else args=(--touching "$COMPONENTS" --shard "$SHARD"); fi
+          scripts/watchdog.sh 660 "$RUNNER_TEMP/watchdog/report.txt" node scripts/subset-coverage.mjs "${args[@]}"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: watchdog-subsets-${{ matrix.shard }}
+          path: ${{ runner.temp }}/watchdog/
+          if-no-files-found: ignore
+          retention-days: 7
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
