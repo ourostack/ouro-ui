@@ -106,7 +106,7 @@ describe("ThemePicker", () => {
     expect(focus.display).toBe("block");
     const box = option(el, "abyss").getBoundingClientRect();
     expect(box.left - focus.rect.left).toBeGreaterThanOrEqual(8);
-    expect(getComputedStyle(option(el, "pearl"), "::after").borderTopWidth).toBe("2px");
+    expect(getComputedStyle(option(el, "abyss").querySelector('[data-slot="theme-picker-ring"]')!).display).toBe("none");
   });
 
   it.each([
@@ -151,10 +151,10 @@ describe("ThemePicker", () => {
     const el = await render(<ThemePicker presets={presets} defaultPreset="abyss" />);
     const ink = getComputedStyle(el.querySelector('[role="listbox"]')!).getPropertyValue("--ouro-tp-ink").trim();
     expect(ink).not.toBe("");
-    const ring = getComputedStyle(option(el, "abyss"), "::after");
-    expect(ring.borderTopWidth).toBe("2px");
+    const ring = getComputedStyle(option(el, "abyss").querySelector('[data-slot="theme-picker-ring"]')!);
+    expect([ring.display, ring.borderTopWidth]).toEqual(["block", "2px"]);
     expect(getComputedStyle(option(el, "abyss"), "::before").backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
-    expect(getComputedStyle(option(el, "pearl"), "::after").content).toBe("none");
+    expect(getComputedStyle(option(el, "pearl").querySelector('[data-slot="theme-picker-ring"]')!).display).toBe("none");
     expect(getComputedStyle(option(el, "abyss")).boxShadow).toBe("none");
   });
 

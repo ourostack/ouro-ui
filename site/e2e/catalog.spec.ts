@@ -269,9 +269,10 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // beside a label only screen readers hear, and a glass SegmentedControl's hidden label taken out of the row (#3776).
 // Raised docs a KiB (57,461 bytes measured in CI run 46055014798, merged with main at 82e7ea664, 372 more than its base's
 // 57,089 and 117 over) for CodeBlock in a chat bubble (#3593): the in-bubble fill, floating copy button and padding classes.
-// Raised voyage two KiB, docs two and docsShell two for ThemePicker's chosen ring as a squircle stroke, so its corners nest in
-// WebKit's fallback (#4811): "the pursuit of excellence does not need any justification" (Ari).
-const CSS_CEILINGS = { voyage: 58 * 1024, docs: 59 * 1024, docsShell: 30 * 1024, docsPage: 38 * 1024 } as const;
+// Raised voyage a KiB over its 57,344 floor, docs two and docsShell one for ThemePicker's chosen and focus rings as one shared
+// squircle-stroke rule, so their corners nest in WebKit's fallback (#4811; measured home 59,066, docs 60,161, shell 29,601):
+// Ari, "best experience, smallest bundle ... a dance", so the ceilings sit at what the rule measures and shrink with it.
+const CSS_CEILINGS = { voyage: 58 * 1024, docs: 59 * 1024, docsShell: 29 * 1024, docsPage: 38 * 1024 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,
