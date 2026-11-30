@@ -1341,10 +1341,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // The slide to see times needs no pointer over a message first; a list drawn before its chunk arrived picks it up when it does.
   // Stryker disable next-line ArrowFunction: starting without the loaded slide only defers it a render; the effect below sets it before a press can come.
   const [Slide, setSlide] = useState(() => LoadedSlide);
-  useEffect(() => {
-    void loadLayer().then(() => setSlide(() => LoadedSlide));
+  useEffect(
+    () => void loadLayer().then(() => setSlide(() => LoadedSlide)),
     // Stryker disable next-line ArrayDeclaration: no dependency and a constant one both run the effect once, after the first render.
-  }, []);
+    [],
+  );
   // Whether the view follows new content: whether it was at the bottom before the content changed.
   const pinned = useRef(true);
   const [showJump, setShowJump] = useState(false);
