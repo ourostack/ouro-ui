@@ -9,12 +9,13 @@
 //   node feel/corners.mts --scale 3 --shard 2/3    (the second of three even shares of the stories)
 //
 // It takes each component's first story, or every story with --all. It writes corners-report.json, corners-report.md and a
-// picture of each differing corner (reference, fallback, difference) to --out (.tmp/feel/corners), and exits 1 when any corner
+// picture of each corner with a gap (reference, fallback, difference) to --out (.tmp/feel/corners), and exits 1 when any corner
 // differs or none was measured.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import sharp from "sharp";
+import { gaps } from "./gaps.mts";
 import { buildAll, engineNames, open, work, type EngineName, type Opened } from "./engines.mts";
 import { serveWithProbe, type ProbeService } from "./service.mts";
 import type { Corner, CornerMode, CornerState } from "./fixture/corners.tsx";
@@ -58,8 +59,10 @@ export interface CornerFinding {
   state: CornerState;
   scheme: (typeof schemes)[number];
   scale: number;
-  /** Device pixels in the corner's crop that differ by more than CHANNEL. */
+  /** Device pixels in the corner's crop that differ by more than CHANNEL: the corner's antialiasing, and its gaps. */
   pixels: number;
+  /** Device pixels the other picture cannot explain by an edge one pixel off (feel/gaps.mts): background inside the edge, a seam, an edge two pixels off. */
+  gaps: number;
   /** The largest channel difference in the crop, out of 255. */
   most: number;
   crop?: string;
@@ -109,7 +112,7 @@ function compare(a: Raw, b: Raw, crop: Crop, cropB: Crop) {
       most = Math.max(most, delta);
     }
   }
-  return { pixels, most };
+  return { pixels, most, gaps: gaps(a, b, crop, cropB, CHANNEL) };
 }
 
 /** Writes the reference, the other picture and their difference side by side, enlarged so a person sees each device pixel. */
@@ -211,9 +214,10 @@ async function judgeShot(reference: Shot, test: Shot, scale: number): Promise<vo
     // The other picture's own box for the corner where it reads one, else the same place (in one engine the boxes are the same).
     const cropB = other ? cropOf(other, scale, b) : crop;
     const finding: CornerFinding = { story: reference.story, element: corner.element, corner: corner.corner, state: reference.state, scheme: reference.scheme, scale, ...compare(a, b, crop, cropB) };
-    if (finding.pixels === 0) continue;
+    if (finding.pixels > 0) differing++;
+    if (finding.gaps === 0) continue;
     findings.push(finding);
-    if (!worst || finding.pixels > worst.finding.pixels) worst = { finding, crop, cropB };
+    if (!worst || finding.gaps > worst.finding.gaps) worst = { finding, crop, cropB };
   }
   // One picture for each story, state and scheme: its worst corner.
   if (worst) {
@@ -226,6 +230,8 @@ const probe = await buildAll();
 const service = await serveWithProbe(join(work, "page"), probe);
 const findings: CornerFinding[] = [];
 let measured = 0;
+/** Corners that differ from the reference by any pixel, most of them by antialiasing a person cannot see. */
+let differing = 0;
 let engineVersion = "", os = "", against = "";
 try {
   for (const requested of scales) {
@@ -256,17 +262,17 @@ try {
   service.close();
 }
 
-const line = (f: CornerFinding) => `| ${f.story} | \`${f.element}\` | ${f.corner} | ${f.state} | ${f.scheme} | ${f.scale}x | ${f.pixels} | ${f.most} | ${f.crop ? `[crop](${f.crop})` : ""} |`;
-const table = (rows: CornerFinding[]) => ["| Story | Element | Corner | State | Scheme | Scale | Pixels | Most | Crop |", "| --- | --- | --- | --- | --- | --- | ---: | ---: | --- |", ...rows.map(line)].join("\n");
+const line = (f: CornerFinding) => `| ${f.story} | \`${f.element}\` | ${f.corner} | ${f.state} | ${f.scheme} | ${f.scale}x | ${f.gaps} | ${f.pixels} | ${f.most} | ${f.crop ? `[crop](${f.crop})` : ""} |`;
+const table = (rows: CornerFinding[]) => ["| Story | Element | Corner | State | Scheme | Scale | Gaps | Pixels | Most | Crop |", "| --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | --- |", ...rows.map(line)].join("\n");
 const pass = findings.length === 0;
 const md = [
   `## Ouro Feel corners: ${pass ? "pass" : "fail"}`,
   "",
-  `${engine} ${engineVersion} on ${os}: ${measured} squircle corners measured, ${findings.length} differ from ${against} by more than ${CHANNEL}/255.`,
+  `${engine} ${engineVersion} on ${os}: ${measured} squircle corners measured, ${findings.length} show a gap against ${against} (background inside its edge, a seam, or an edge more than one device pixel off); ${differing} differ by more than ${CHANNEL}/255 in any pixel.`,
   "",
   findings.length ? `The worst corner of each story, state and scheme, with its picture (all ${findings.length} are in corners-report.json):\n\n${table(findings.filter((f) => f.crop).slice(0, 300))}\n` : "",
 ].filter(Boolean).join("\n");
-writeFileSync(join(out, "corners-report.json"), `${JSON.stringify({ engine, engineVersion, os, measured, pass, findings }, null, 2)}\n`);
+writeFileSync(join(out, "corners-report.json"), `${JSON.stringify({ engine, engineVersion, os, measured, differing, pass, findings }, null, 2)}\n`);
 writeFileSync(join(out, "corners-report.md"), md);
 if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, md, { flag: "a" });
 console.log(md);
