@@ -291,6 +291,7 @@ function firstFocus(popup: HTMLElement): HTMLElement {
  * @claim "Testing accessibility: in WebKit, Base UI's" test/axe-exclude.test.tsx verify:testExists(test/axe-exclude.test.tsx::matches the open dialog's focus guards, and with them excluded the accessibility gate finds nothing)
  */
 export function Dialog(props: DialogProps): JSX.Element {
+  // probe: a registry change, so the install takes the incremental path.
   const {
     title,
     hideTitle,
