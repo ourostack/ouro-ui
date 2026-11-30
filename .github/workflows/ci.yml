@@ -657,6 +657,7 @@ jobs:
       COMPONENTS: ${{ needs.plan.outputs.components }}
       SHARD: ${{ matrix.shard }}/24
       HEADROOM_CHANGED: ${{ needs.plan.outputs.changed }}
+      OURO_STORY_STATE_DIR: .tmp/story-state
       # Matches the Browser tests step's own timeout-minutes below, so a late-starting stall still fails with the
       # test's name before this fifteen-minute step hits its own hard timeout (ourostack/ouro-ui, run 45029884851).
       OURO_CI_STEP_BUDGET_MS: "900000"
@@ -728,6 +729,13 @@ jobs:
         with:
           name: motion-browser-${{ matrix.shard }}
           path: .tmp/motion/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: story-state-browser-${{ matrix.shard }}
+          path: .tmp/story-state/records.jsonl
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
@@ -1371,6 +1379,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/download-newest-artifacts.mjs coverage-browser- "$RUNNER_TEMP/coverage"
+      - if: env.BROWSER_RUN == 'true'
+        name: Verify browser story states
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/download-newest-artifacts.mjs story-state-browser- "$RUNNER_TEMP/story-state"
+          node scripts/check-story-state.mts "$RUNNER_TEMP/story-state" story-state-browser- ouro "$BROWSER_SHARDS"
       - id: tests
         if: env.BROWSER_RUN == 'true'
         name: Browser test coverage
@@ -1429,6 +1444,7 @@ jobs:
     env:
       SHARD: ${{ matrix.shard }}/28
       HEADROOM_CHANGED: ${{ needs.plan.outputs.changed }}
+      OURO_STORY_STATE_DIR: .tmp/story-state
       # Matches the Browser tests step's own timeout-minutes below; see the browser job's env for why.
       OURO_CI_STEP_BUDGET_MS: "900000"
     steps:
@@ -1491,6 +1507,13 @@ jobs:
         with:
           name: motion-fallback-${{ matrix.shard }}
           path: .tmp/motion/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: story-state-fallback-${{ matrix.shard }}
+          path: .tmp/story-state/records.jsonl
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
@@ -1890,6 +1913,13 @@ jobs:
         name: Full suite coverage
         run: |
           node scripts/coverage-merge.mjs "$RUNNER_TEMP/coverage" --shards "$FALLBACK_SHARDS"
+      - if: env.FALLBACK == 'true'
+        name: Verify fallback story states
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/download-newest-artifacts.mjs story-state-fallback- "$RUNNER_TEMP/story-state"
+          node scripts/check-story-state.mts "$RUNNER_TEMP/story-state" story-state-fallback- ouro "$FALLBACK_SHARDS"
       # Holds every component.json "motion" map complete against the records the browser tests
       # made (scripts/motion-coverage.mts): each declared property ran, nothing undeclared ran,
       # each named test recorded its state, and each motion state was proved with reduced motion.
@@ -1937,6 +1967,7 @@ jobs:
       # The components whose stories can render differently: not those whose tests alone changed (scripts/test-impact.mjs).
       COMPONENTS: ${{ needs.plan.outputs.rendered }}
       HEAVY: ${{ needs.plan.outputs.heavy }}
+      OURO_STORY_STATE_DIR: .tmp/story-state
     strategy:
       fail-fast: false
       matrix:
@@ -2017,6 +2048,14 @@ jobs:
           fi
           # The shipped contrast tests under cookbook, once, on the first shard.
           if [ "$SHARD" = 1 ]; then pnpm test:themes-contrast; fi
+      - if: steps.affected.outputs.run == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: story-state-themes-${{ matrix.shard }}
+          path: .tmp/story-state/records.jsonl
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
   themes:
     # The one check the rules require for the theme scans: it passes when every shard did, so the
     # shard count can change without touching the ruleset.
@@ -2024,13 +2063,38 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
     env:
       RESULT: ${{ needs.themes-shard.result }}
+      FULL: ${{ needs.plan.outputs.full != 'false' }}
+      COMPONENTS: ${{ needs.plan.outputs.rendered }}
+      HEAVY: ${{ needs.plan.outputs.heavy }}
+      THEME_SHARDS: 24
     steps:
       - name: Every shard passed
         run: |
           echo "The theme scan shards: $RESULT."
           [ "$RESULT" = success ]
+      - if: env.HEAVY != 'skip' && (env.FULL == 'true' || env.COMPONENTS != '')
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - if: env.HEAVY != 'skip' && (env.FULL == 'true' || env.COMPONENTS != '')
+        name: Verify nova story states
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          mkdir -p scripts registry/ouro/check test
+          for path in scripts/download-newest-artifacts.mjs scripts/check-story-state.mts registry/ouro/check/state-proof.ts test/story-state-evidence.ts; do
+            gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/$path?ref=$SHA" > "$path"
+          done
+          node scripts/download-newest-artifacts.mjs story-state-themes- "$RUNNER_TEMP/story-state"
+          node scripts/check-story-state.mts "$RUNNER_TEMP/story-state" story-state-themes- nova "$THEME_SHARDS"
   conformance-shard:
     # The conformance matrix (test/conformance/, docs/guides/conformance.md): every story through
     # the checks that replace recurring review findings (focus after every action, announcements,

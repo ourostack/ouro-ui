@@ -1721,7 +1721,7 @@ test("every job that reads the plan runs whatever happened to it, and runs every
   const jobs = ciJobs();
   // ci-budget reads it too, in its step's env (the budget job's own test).
   const readers = Object.keys(jobs).filter((name) => /^ {6}FULL: \$\{\{ needs\.plan\.outputs\.full/m.test(jobs[name]));
-  assert.deepEqual(readers.sort(), ["browser", "conformance-shard", "coverage", "e2e-shard", "install-shard", "subsets", "themes-shard"]);
+  assert.deepEqual(readers.sort(), ["browser", "conformance-shard", "coverage", "e2e-shard", "install-shard", "subsets", "themes", "themes-shard"]);
   for (const name of readers) {
     // install-shard also waits for the merge queue on a pull request (installs=queue, the install test's own test).
     const condition = name === "install-shard" ? queuedInstalls : name === "browser" || name === "subsets" ? browserRuns : [...heavyJobs.filter((id) => id !== "themes"), "latency-shard", "e2e-shard", "sweep-shard"].includes(name) ? heavyRuns : untested;
@@ -1991,6 +1991,26 @@ test("the ci check verifies the complete design state shares before passing", ()
   assert.match(script, /node scripts\/check-state-shards\.mts "\$RUNNER_TEMP\/design-state" "\$DESIGN_SHARDS"/);
   assert.match(script, /registry\/ouro\/check\/report-proof\.ts/);
   assert.match(script, /registry\/ouro\/check\/state-proof\.ts/);
+});
+
+test("the browser, fallback and nova shards prove every planned story state", () => {
+  const jobs = ciJobs();
+  for (const [job, prefix] of [["browser", "story-state-browser-"], ["browser-fallback", "story-state-fallback-"], ["themes-shard", "story-state-themes-"]]) {
+    assert.match(jobs[job], /^ {6}OURO_STORY_STATE_DIR: \.tmp\/story-state$/m);
+    assert.match(jobs[job], new RegExp(`name: ${prefix}\\$\\{\\{ matrix\\.shard \\}\\}`));
+    assert.match(jobs[job], /path: \.tmp\/story-state\/records\.jsonl/);
+    assert.match(jobs[job], /if-no-files-found: error/);
+  }
+  for (const [job, step, prefix, suite, count] of [
+    ["coverage", "Verify browser story states", "story-state-browser-", "ouro", "BROWSER_SHARDS"],
+    ["ci", "Verify fallback story states", "story-state-fallback-", "ouro", "FALLBACK_SHARDS"],
+    ["themes", "Verify nova story states", "story-state-themes-", "nova", "THEME_SHARDS"],
+  ]) {
+    const script = stepScript(jobs[job], step);
+    assert.ok(script.includes(`node scripts/download-newest-artifacts.mjs ${prefix} "$RUNNER_TEMP/story-state"`));
+    assert.ok(script.includes(`node scripts/check-story-state.mts "$RUNNER_TEMP/story-state" ${prefix} ${suite} "$${count}"`));
+  }
+  assert.equal(jobs.themes.match(/^ {6}THEME_SHARDS: (\d+)$/m)?.[1], String(shardCount(jobs["themes-shard"])));
 });
 
 test("the ci check passes only when its parts passed and the browser shards' merged coverage reaches 100%, or the full suite decides", () => {
