@@ -26,6 +26,18 @@ async function render(node: ReactNode, width?: number) {
   roots.push(root);
   await act(async () => root.render(node));
   await frame();
+  // A frame can pass before the row's first resize report (WebKit under load), and the component draws More only after
+  // it. Its observer was made first, so one made now reports after it in the same delivery.
+  await act(
+    () =>
+      new Promise<void>((done) => {
+        const after = new ResizeObserver(() => {
+          after.disconnect();
+          done();
+        });
+        after.observe(host.querySelector('[data-ouro="toolbar"]')!);
+      }),
+  );
   return {
     host,
     // Only the first measure waits for a frame: later ones are in the commit that asks for them.
