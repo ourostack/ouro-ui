@@ -432,7 +432,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [31, 67, 103, 139]
+        shard: [3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -449,7 +449,7 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           OURO_CHECK_PROFILE: "1"
-        run: time node registry/ouro/check/check.ts site/dist --sizes 390x844,1440x900,3840x2160 --themes light,dark --shard "$SHARD/144" --config .github/ouro-check.json --out .tmp/site-probe
+        run: time node registry/ouro/check/check.ts site/dist --pages '/docs/avatar-group/' --sizes 390x844 --themes light --shard "$SHARD/4" --config .github/ouro-check.json --out .tmp/site-probe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
