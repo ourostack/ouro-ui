@@ -3121,6 +3121,42 @@ i</span>
     expect(judged.sort()).toEqual(["focus", "hover"]);
   });
 
+  it("keeps state ownership when a row's words and its control's label change between partitions", async () => {
+    const page = render('<ul><li><span>Message 0</span><button aria-label="Reply 0">Reply 0</button></li></ul>');
+    const row = page.querySelector("li")!;
+    const button = page.querySelector("button")!;
+    const owners: string[][] = [];
+    const judged: string[] = [];
+    for (let index = 0; index < 7; index++) {
+      row.querySelector("span")!.textContent = `Message ${index}`;
+      button.textContent = `Reply ${index}`;
+      button.setAttribute("aria-label", `Reply ${index}`);
+      const targets = markStateTargets().filter(({ ref }) =>
+        [row, button].some((element) => element.getAttribute("data-ouro-check-ref")?.split(" ").includes(ref)));
+      owners.push(targets.map(({ ownerKey }) => ownerKey!));
+      await walkStates({
+        targets: async () => targets,
+        prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => {},
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (judge && target.ref === targets[1]!.ref) judged.push(state);
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: false, attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => {},
+        restore: async () => {},
+      }, undefined, { index, count: 7 });
+    }
+    expect(owners.every((owner) => JSON.stringify(owner) === JSON.stringify(owners[0]))).toBe(true);
+    expect(judged.sort()).toEqual(["focus", "hover"]);
+  });
+
   it.each(["id", "row"] as const)("spreads identical controls in distinct %s contexts", async (context) => {
     render(`<ul>${Array.from({ length: 12 }, (_, index) =>
       `<li ${context === "id" ? `id="message-${index}"` : ""}><span>Message ${index}</span><button>Reply</button></li>`).join("")}</ul>`);
