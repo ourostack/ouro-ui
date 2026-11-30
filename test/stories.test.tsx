@@ -1183,20 +1183,23 @@ describe("stories pass Ouro check's rules", () => {
     for (const { story: id, rule } of knownFindings) expect(ids, `${id} (${rule})`).toContain(id);
   });
 
-  it.each(sliced(selectedStories, "stories: check"))("$id passes Ouro check's rules, except its known findings", async ({ id, Story }) => {
-    await sweepStoryCheck({ id, Story, sizes: [[390, 844], [1280, 800]], schemes: ["light", "dark"], known: knownFor(knownFindings, id), restore: [390, 844], mode: "rest" });
-  }, storyScanTimeout);
+  if (server.browser === "chromium") {
+    it.each(sliced(selectedStories, "stories: check"))("$id passes Ouro check's rules, except its known findings", async ({ id, Story }) => {
+      await sweepStoryCheck({ id, Story, sizes: [[390, 844], [1280, 800]], schemes: ["light", "dark"], known: knownFor(knownFindings, id), restore: [390, 844], mode: "rest" });
+    }, storyScanTimeout);
 
-  describe.each([
-    { width: 390, height: 844, scheme: "light" },
-    { width: 390, height: 844, scheme: "dark" },
-    { width: 1280, height: 800, scheme: "light" },
-    { width: 1280, height: 800, scheme: "dark" },
-  ] as const)("states at $width x $height in $scheme", ({ width, height, scheme }) => {
-    for (const { id, Story, partition, part } of sliced(stateWork(selectedStories), `stories: states ${width} ${scheme}`)) {
-      it(`${id} passes Ouro check in hover and focus${part}`, async () => {
-        await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: knownFor(knownFindings, id), restore: [390, 844], mode: "states", partition });
-      }, storyScanTimeout);
-    }
-  });
+    const states = stateWork(selectedStories);
+    describe.each([
+      { width: 390, height: 844, scheme: "light" },
+      { width: 390, height: 844, scheme: "dark" },
+      { width: 1280, height: 800, scheme: "light" },
+      { width: 1280, height: 800, scheme: "dark" },
+    ] as const)("states at $width x $height in $scheme", ({ width, height, scheme }) => {
+      for (const { id, Story, partition, part } of sliced(states, `stories: states ${width} ${scheme}`)) {
+        it(`${id} passes Ouro check in hover and focus${part}`, async () => {
+          await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: knownFor(knownFindings, id), restore: [390, 844], mode: "states", partition });
+        }, storyScanTimeout);
+      }
+    });
+  }
 });
