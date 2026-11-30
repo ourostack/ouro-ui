@@ -581,7 +581,17 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
   // The outermost of each nest of near misses: two cards a hair apart are one finding, not one for each part of them.
   const within = (inner: Element, outer: Element) => outer.contains(inner);
   for (const { a, b, gap } of near.filter((n) => !near.some((o) => o !== n && ((within(n.a, o.a) && within(n.b, o.b)) || (within(n.a, o.b) && within(n.b, o.a)))))) {
-    issues.push({ ref: ref(a, b), rule: "near-miss", element: `${describe(a)} and ${describe(b)}`, detail: `${Math.round(gap * 10) / 10}px apart: more than 0 and under the ${Math.round(gapMin * 10) / 10}px minimum gap, so neither touching nor clearly apart` });
+    const ancestry: Element[] = [];
+    for (let n: Element | null = b; n; n = n.parentElement) ancestry.push(n);
+    const trace = a.matches('[data-ouro="navigation-menu-popup"]') ? `; debug ${JSON.stringify({
+      gap, gapMin, inner: innerBox(a), child: rects.get(b),
+      ancestors: ancestry.map((n) => ({
+        tag: n.tagName, part: n.getAttribute("data-ouro"), scale: getComputedStyle(n).scale,
+        transform: getComputedStyle(n).transform, padding: getComputedStyle(n).padding, rect: n.getBoundingClientRect(),
+      })),
+      animations: a.getAnimations({ subtree: true }).map((animation) => ({ currentTime: animation.currentTime, playState: animation.playState, timing: animation.effect?.getComputedTiming() })),
+    })}` : "";
+    issues.push({ ref: ref(a, b), rule: "near-miss", element: `${describe(a)} and ${describe(b)}`, detail: `${Math.round(gap * 10) / 10}px apart: more than 0 and under the ${Math.round(gapMin * 10) / 10}px minimum gap, so neither touching nor clearly apart${trace}` });
   }
   if (clearance) {
     const paintClipRects = new WeakMap<Element, DOMRect>();
