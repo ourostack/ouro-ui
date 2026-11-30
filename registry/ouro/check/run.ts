@@ -24,6 +24,7 @@ import { movePointer, watchShadowRoots } from "./pointer.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
 import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, walkStates, type StatePartition } from "./state-check.ts";
+import { verifyStateShares, type StateProof } from "./state-proof.ts";
 import { findSquirclePaint, type PaintClip } from "./squircle-paint.ts";
 import { findTextIssues } from "./text-check.ts";
 import { findLayoutIssues } from "./layout-check.ts";
@@ -141,6 +142,16 @@ interface PageRef {
   asks?: string[];
 }
 
+interface StateVisitProof {
+  site: string;
+  page: string;
+  width: number;
+  height: number;
+  theme: string;
+  opening?: string;
+  proof: StateProof;
+}
+
 interface Report {
   targets: string[];
   sizes: [number, number][];
@@ -148,6 +159,7 @@ interface Report {
   shard?: string;
   stateShard?: string;
   sweepKey?: string;
+  stateProofs?: StateVisitProof[];
   pages: PageRef[];
   findings: Finding[];
   fixed: Finding[];
@@ -781,7 +793,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       measured, axe: Boolean(axe), readyEvents, readyTimeout, before: before.map((finding) => [spotOf(finding), finding.detail]),
     })).digest("hex"),
   } : {};
-  const report: Report = { targets: options.targets, sizes, themes, cornerChecks, ...(n > 1 ? { shard: `${k}/${n}` } : {}), ...stateShard, pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
+  const report: Report = { targets: options.targets, sizes, themes, cornerChecks, ...(n > 1 ? { shard: `${k}/${n}` } : {}), ...stateShard, ...(partition ? { stateProofs: [] } : {}), pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
   if (!swept.length) {
     await close();
     // A shard with nothing to sweep still writes its report, so a merge of every shard's folder works.
@@ -1051,7 +1063,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     shown.push(...await page.evaluate(findDeadZones, {}));
     return { shown, tokens, panels };
   };
-  const judgeStates = async (page: Page, target: Target, width: number, height: number, theme: string, atRest: ReadonlySet<string>, opening?: string) => {
+  const judgeStates = async (page: Page, target: Target, width: number, height: number, theme: string, atRest: ReadonlySet<string>, opening?: string, openingKey?: string) => {
     let found = 0;
     const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     const restore = async (keepScroll = false) => {
@@ -1059,7 +1071,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     };
     const shadow = await watchShadowRoots(page);
     try {
-      await walkStates({
+      const proof = await walkStates({
       targets: () => page.evaluate(markStateTargets),
       available: (ref) => page.evaluate(stateTargetAvailable, ref),
       prepare: async (control, state, visibleOnly) => {
@@ -1171,6 +1183,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         }
       },
       }, undefined, partition);
+      if (proof) report.stateProofs!.push({ site: target.site, page: target.page, width, height, theme, ...(openingKey ? { opening: openingKey } : {}), proof });
     } finally {
       await shadow.close();
     }
@@ -1190,10 +1203,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   // Opens each popup the walk would, at most WALK_EACH, and judges its contents and their states.
   const openPanels = async (page: Page, target: Target, width: number, height: number, theme: string, pageRest: ReadonlySet<string>) => {
     let found = 0;
-    for (const step of (await page.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })).filter((w) => w.kind === "open")) {
+    const steps = (await page.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })).filter((w) => w.kind === "open");
+    for (const [index, step] of steps.entries()) {
       await page.mouse.move(0, 0);
       const point = await aim(page, step.ref);
-      if (!point) continue;
+      if (!point) throw new Error(`Ouro check: could not reach ${step.element} to check its opened states`);
       await page.mouse.click(point.x, point.y);
       await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
       await settle(page);
@@ -1211,7 +1225,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         await record(page, target, { ...issue, state, detail: `on ${state}: ${issue.detail}` }, width, height, theme);
         found++;
       }
-      found += await judgeStates(page, target, width, height, theme, new Set([...pageRest, ...allShown.map(signature)]), step.element);
+      found += await judgeStates(page, target, width, height, theme, new Set([...pageRest, ...allShown.map(signature)]), step.element, JSON.stringify([index, step.element]));
       await page.keyboard.press("Escape");
       await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
       await settle(page);
@@ -1611,6 +1625,8 @@ async function merge({ dirs, out, config, chromium, executablePath, install }: M
   for (const dir of dirs) reports.push({ ...(JSON.parse(await readFile(join(dir, "report.json"), "utf8")) as Report), dir });
   const first = reports[0]!;
   const { sizes, themes } = first;
+  const visitOf = (s: { site: string; page: string; width: number; height: number; theme: string }) =>
+    JSON.stringify([s.site, s.page, s.width, s.height, s.theme]);
   const stateShards = reports.some((r) => r.stateShard !== undefined);
   if (stateShards) {
     const expected = /^(\d+)\/(\d+)$/.exec(first.shard ?? "");
@@ -1630,6 +1646,32 @@ async function merge({ dirs, out, config, chromium, executablePath, install }: M
       received.add(index);
     }
     if (received.size !== total) throw new Error(`Ouro check: missing state shard: received ${received.size} of ${total}; merge all shards`);
+    const visits = new Map<string, StateProof[]>();
+    for (const report of reports) {
+      if (!Array.isArray(report.stateProofs)) throw new Error("Ouro check: missing state ownership evidence; run and merge every shard again");
+      const part = shardPlan([Number(report.shard!.split("/")[0]), total], sizes.length).partition!;
+      const shots = new Set(report.shots.map(visitOf));
+      if (shots.size !== report.shots.length) throw new Error("Ouro check: repeated state visit; run the sweep again");
+      const seen = new Set<string>();
+      for (const entry of report.stateProofs) {
+        if (!entry || !shots.has(visitOf(entry)) || (entry.opening !== undefined && typeof entry.opening !== "string") ||
+          entry.proof?.partition?.index !== part.index || entry.proof.partition.count !== part.count) {
+          throw new Error("Ouro check: invalid state ownership evidence; run the sweep again");
+        }
+        const key = JSON.stringify([visitOf(entry), entry.opening ?? null]);
+        if (seen.has(key)) throw new Error("Ouro check: repeated state ownership evidence; run the sweep again");
+        seen.add(key);
+        const shares = visits.get(key) ?? [];
+        shares.push(entry.proof);
+        visits.set(key, shares);
+      }
+      for (const shot of report.shots) {
+        if (!seen.has(JSON.stringify([visitOf(shot), null]))) {
+          throw new Error("Ouro check: missing state ownership evidence for a page visit; run the sweep again");
+        }
+      }
+    }
+    for (const shares of visits.values()) verifyStateShares(shares);
   }
   const pages = new Map<string, PageRef>();
   for (const r of reports) for (const p of r.pages) {
@@ -1675,8 +1717,6 @@ async function merge({ dirs, out, config, chromium, executablePath, install }: M
   }
   const candidateKeys = new Set<string>();
   const visits = new Map<string, Shot>();
-  const visitOf = (s: { site: string; page: string; width: number; height: number; theme: string }) =>
-    JSON.stringify([s.site, s.page, s.width, s.height, s.theme]);
   for (const r of reports) {
     for (const c of r.candidates) {
       const key = JSON.stringify([spotOf(c), c.detail]);

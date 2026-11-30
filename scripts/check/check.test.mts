@@ -267,6 +267,18 @@ describe("Ouro check", () => {
     const reportFile = join(dirs[0]!, "report.json");
     const original = readFileSync(reportFile, "utf8");
     const report = JSON.parse(original) as Report;
+    assert.equal(report.stateProofs?.length, 2, "each theme records its state ownership");
+    const proofs = report.stateProofs!;
+    writeFileSync(reportFile, JSON.stringify({ ...report, stateProofs: undefined }));
+    await assert.rejects(merge({ dirs, out: dir("state-no-proof"), chromium }), /missing.*state.*evidence/i);
+    writeFileSync(reportFile, JSON.stringify({ ...report, stateProofs: proofs.slice(1) }));
+    await assert.rejects(merge({ dirs, out: dir("state-no-visit"), chromium }), /missing.*state.*evidence/i);
+    writeFileSync(reportFile, JSON.stringify({ ...report, stateProofs: [...proofs, proofs[0]] }));
+    await assert.rejects(merge({ dirs, out: dir("state-repeat-visit"), chromium }), /repeated.*state.*evidence/i);
+    writeFileSync(reportFile, JSON.stringify({
+      ...report, stateProofs: [{ ...proofs[0], proof: { ...proofs[0]!.proof, targets: ["a different target"] } }, ...proofs.slice(1)],
+    }));
+    await assert.rejects(merge({ dirs, out: dir("state-different-targets"), chromium }), /different initial targets.*unsharded/i);
     writeFileSync(reportFile, JSON.stringify({ ...report, targets: report.targets.map((target) => `/another-runner/${basename(target)}`) }));
     const otherRunner = await merge({ dirs, out: dir("state-other-runner"), chromium });
     assert.deepEqual(rows(otherRunner.findings), rows(whole.findings), "a different checkout path is still the same sweep");
@@ -275,6 +287,31 @@ describe("Ouro check", () => {
     writeFileSync(reportFile, JSON.stringify({ ...report, stateShard: undefined }));
     await assert.rejects(merge({ dirs, out: dir("state-no-metadata"), chromium }), /missing state shard metadata/i);
     writeFileSync(reportFile, original);
+  });
+
+  test("requires every state share of an opened panel before merging", async () => {
+    const folder = site("panel-shares", {
+      "page.html": page(`
+        <h1>Panel shares</h1>
+        <button id="open" aria-haspopup="dialog">Open</button>
+        <div id="panel" role="dialog" aria-label="Panel" hidden><button>Close</button></div>
+        <script>
+          const panel = document.getElementById("panel");
+          document.getElementById("open").onclick = () => { panel.hidden = false };
+          document.addEventListener("keydown", event => { if (event.key === "Escape") panel.hidden = true });
+        </script>
+      `),
+    });
+    const dirs = Array.from({ length: 4 }, () => dir("panel-share"));
+    for (const [index, out] of dirs.entries()) {
+      await check({ targets: [folder], out, sizes: [[390, 844]], themes: ["light"], shard: [index + 1, dirs.length], chromium, log: quiet });
+    }
+    const file = join(dirs[0]!, "report.json");
+    const report = JSON.parse(readFileSync(file, "utf8")) as Report;
+    assert.equal(report.stateProofs?.filter((entry) => entry.opening).length, 1);
+    await merge({ dirs, out: dir("panel-complete"), chromium });
+    writeFileSync(file, JSON.stringify({ ...report, stateProofs: report.stateProofs!.filter((entry) => !entry.opening) }));
+    await assert.rejects(merge({ dirs, out: dir("panel-incomplete"), chromium }), /missing state partition/i);
   });
 
   test("steady drops only dropped-frames, which four racing check() runs can read once more or less on either side (#3836)", () => {
