@@ -114,6 +114,21 @@ describe("MessageList slide to see times, springing back", () => {
     expect(spring.stop).toHaveBeenCalled();
   });
 
+  it("starts no spring for a wheel's slide when the list goes away before the wheel rests", async () => {
+    const [x, y, content] = await render();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const scroller = content.closest<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      await act(async () => void scroller.dispatchEvent(new WheelEvent("wheel", { deltaX: 40, clientX: x, clientY: y, bubbles: true })));
+      expect(getComputedStyle(content).transform).not.toBe("none");
+      await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+      await act(async () => vi.advanceTimersByTime(1000));
+      expect(held.springs).toHaveLength(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("takes a new drag over from where the slide is, never snapping it shut first", async () => {
     const [x, y, content] = await render();
     await fling(x, y, -1);
