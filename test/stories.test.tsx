@@ -9,7 +9,7 @@ import { describeFindings, parkPointer, scan, scanStory, scanStoryViolations, st
 import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, renderStoryPage, selectedStories, setScheme, settle, stories, story, storyFiles } from "./stories.tsx";
 import { stateWork } from "./slice-core.ts";
 import { slice, sliced } from "./slice.ts";
-import { storyStatePlan, storyStateVisits } from "./story-state-evidence.ts";
+import { storyStatePlan } from "./story-state-evidence.ts";
 import { applyThemeFixture } from "./theme-fixtures.ts";
 
 it("keeps the streaming story's growing reply from creating a stray page scroll", async () => {
@@ -249,13 +249,6 @@ describe("stories pass Ouro check's rules", () => {
     const states = stateWork(selectedStories);
     beforeAll(async () => {
       await commands.recordStoryStatePlan(storyStatePlan("ouro", slice, inject("ouroStories"), states));
-    });
-    describe.each(storyStateVisits.ouro)("states at $width x $height in $scheme", ({ width, height, scheme }) => {
-      for (const { id, Story, partition, part } of sliced(states, `stories: states ${width} ${scheme}`)) {
-        it(`${id} passes Ouro check in hover and focus${part}`, async () => {
-          await sweepStoryCheck({ id, Story, sizes: [[width, height]], schemes: [scheme], known: knownFor(knownFindings, id), restore: [390, 844], mode: "states", partition, suite: "ouro" });
-        }, storyScanTimeout);
-      }
     });
   }
 });

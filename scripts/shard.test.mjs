@@ -168,8 +168,10 @@ test("the sliced suites are exactly the browser tests that slice what they itera
   const slicing = sources.filter((file) => /\bsliced\(/.test(readFileSync(join(root, file), "utf8")) && file !== "test/slice.ts");
   // control-suite.tsx is the controls suites' shared body.
   // theme-axe.ts is the theme fixtures' shared body, one file per fixture and scheme.
+  // story-state-suite.ts is the state sweeps' shared body, one file per theme and scheme.
   const themeFiles = ["cookbook", "nova", "vega"].flatMap((name) => ["dark", "light"].map((scheme) => `test/themes/${name}-${scheme}.test.ts`));
-  const suites = slicing.flatMap((file) => (file === "test/control-suite.tsx" ? ["test/controls.test.tsx", "test/controls.touch.test.tsx"] : file === "test/themes/theme-axe.ts" ? themeFiles : [file]));
+  const stateFiles = ["light", "dark"].flatMap((scheme) => [`test/story-states-${scheme}.test.tsx`, `test/themes/nova-states-${scheme}.test.tsx`]);
+  const suites = slicing.flatMap((file) => (file === "test/control-suite.tsx" ? ["test/controls.test.tsx", "test/controls.touch.test.tsx"] : file === "test/themes/theme-axe.ts" ? themeFiles : file === "test/story-state-suite.ts" ? stateFiles : [file]));
   assert.deepEqual([...new Set(suites)].sort(), [...slicedSuites].sort());
   for (const suite of slicedSuites) assert.match(suite, /\.test\.tsx?$/);
 });
