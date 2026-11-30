@@ -936,7 +936,7 @@ const job = (name) => jobIn(scheduled, name, "scheduled-install.yml");
 test("Scheduled install installs GitHub's newest release and checks the site names it", () => {
   const latest = job("latest");
   assert.match(workflow("scheduled-install.yml"), /gh api "repos\/\${{ github\.repository }}\/releases\/latest" --jq \.tag_name/);
-  assert.match(latest, /node scripts\/published-release\.mjs "\${{ needs\.refs\.outputs\.tag }}"/);
+  assert.match(latest, /node scripts\/published-release\.mjs "\${{ needs\.refs\.outputs\.tag }}" --wait 900/);
 });
 
 test("Scheduled install reports any failure in one issue, with issues: write on that job only", () => {
@@ -3479,7 +3479,7 @@ test("Release and its rehearsal retry once only a failure of quarantined tests w
   // A gate that read a skipped job failed on that, which no test explains.
   const skippedShard = retryPlan({ runs: runWith([...dive, job(6, `browser (6/${browserShards})`, "skipped")]), contexts, entries: [diveEntry] });
   assert.equal(skippedShard.retry, false);
-  assert.match(skippedShard.problems.join("\n"), /ci \(run 5\) read browser \(6\/16\), which was skipped/);
+  assert.match(skippedShard.problems.join("\n"), new RegExp(`ci \\(run 5\\) read browser \\(6/${browserShards}\\), which was skipped`));
   // A quarantined failure beside any other failure: not retried.
   assert.equal(retryPlan({ runs: runWith([calendar, ...dive]), contexts, entries: [calendarEntry] }).retry, false);
   const build = job(2, "install (shadcn, nova)", "failure", { failedSteps: ["Every shard passed"], log: "" });

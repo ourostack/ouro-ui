@@ -4,7 +4,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { balance, browserBalance, collectTimings, drivesBrowser, e2eFiles, filesWithin, installFiles, installShare, installSpecs, parseShard, ownJobs, projectOf, readTimings, shardKeys, slicedSuites } from "./shard.mjs";
+import { balance, browserBalance, collectTimings, installPlaywrightTimes, installVitestTimes, drivesBrowser, e2eFiles, filesWithin, installFiles, installShare, installSpecs, parseShard, ownJobs, projectOf, readTimings, shardKeys, slicedSuites } from "./shard.mjs";
 import { quarantinedFiles } from "./quarantined-files.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { scriptTestFiles } from "./script-tests.mjs";
@@ -111,7 +111,7 @@ test("refresh reads every timing report under a folder, keeping the longer time 
   writeFileSync(join(dir, "timings-browser-2/other.json"), JSON.stringify({ ignored: 1 }));
   mkdirSync(join(dir, "timings-e2e-3"), { recursive: true });
   writeFileSync(join(dir, "timings-e2e-3/e2e-3of3.json"), JSON.stringify({ "site/e2e/stage.spec.ts": 2000 }));
-  assert.deepEqual(collectTimings(dir), { vitest: { "ouro-chromium a.test.tsx": 10, "site site.test.tsx": 7 }, scripts: { "scripts/a.test.mjs": 3 }, e2e: { "site/e2e/stage.spec.ts": 2000 }, subset: {} });
+  assert.deepEqual(collectTimings(dir), { vitest: { "ouro-chromium a.test.tsx": 10, "site site.test.tsx": 7 }, scripts: { "scripts/a.test.mjs": 3 }, e2e: { "site/e2e/stage.spec.ts": 2000 }, subset: {}, install: {} });
   const file = join(dir, "timings.json");
   writeFileSync(file, JSON.stringify({ vitest: { x: 1 } }));
   assert.deepEqual(readTimings("vitest", file), { x: 1 });
@@ -228,13 +228,40 @@ test("an install shard takes its share of the app's shipped files and specs in o
   const specs = ["e2e/ouro/a.spec.ts", "e2e/ouro/b.spec.ts", "e2e/ouro/c.spec.ts"];
   // Split by kind, shard 1 took two files and a's spec (220 s) and shard 2 two files and the light specs (160 s).
   // In one split, a's spec goes with one file (180 s), and the other shard runs three (200 s); each gets both kinds.
-  assert.deepEqual(installShare(files, specs, { index: 1, count: 2 }, vitest, e2e), { files: [file("c")], specs: ["e2e/ouro/a.spec.ts", "e2e/ouro/c.spec.ts"] });
-  assert.deepEqual(installShare(files, specs, { index: 2, count: 2 }, vitest, e2e), { files: [file("a"), file("b"), file("d")], specs: ["e2e/ouro/b.spec.ts"] });
+  assert.deepEqual(installShare(files, specs, { index: 1, count: 2 }, vitest, e2e, {}), { files: [file("c")], specs: ["e2e/ouro/a.spec.ts", "e2e/ouro/c.spec.ts"] });
+  assert.deepEqual(installShare(files, specs, { index: 2, count: 2 }, vitest, e2e, {}), { files: [file("a"), file("b"), file("d")], specs: ["e2e/ouro/b.spec.ts"] });
   assert.deepEqual(installFiles(join(root, "no-such-app")), []);
   assert.deepEqual(installSpecs(join(root, "no-such-app")), []);
   // Every shipped spec has a time here.
   const shipped = readdirSync(join(root, "registry/ouro/e2e/ouro")).filter((file) => file.endsWith(".spec.ts"));
   assert.deepEqual(shipped.filter((file) => !(`registry/ouro/e2e/ouro/${file}` in readTimings("e2e"))), []);
+});
+
+test("an install shard's own Vitest and Playwright reports give the install times, which the install split prefers to this repository's", () => {
+  const dir = scratch();
+  mkdirSync(join(dir, "timings-install-ouro-nova-1"), { recursive: true });
+  mkdirSync(join(dir, "timings-install-shadcn-nova-1"), { recursive: true });
+  const app = "/home/runner/work/_temp/app";
+  // The same file in two projects sums; a second variant's longer time wins.
+  writeFileSync(join(dir, "timings-install-ouro-nova-1/install-vitest.json"), JSON.stringify({ testResults: [
+    { name: `${app}/src/components/ouro/a/a.test.tsx`, startTime: 1000, endTime: 4000 },
+    { name: `${app}/src/components/ouro/a/a.test.tsx`, startTime: 2000, endTime: 3000 },
+    { name: `${app}/src/components/ouro/b/b.test.tsx`, startTime: 0, endTime: 500 },
+  ] }));
+  writeFileSync(join(dir, "timings-install-shadcn-nova-1/install-vitest.json"), JSON.stringify({ testResults: [{ name: `${app}/src/components/ouro/b/b.test.tsx`, startTime: 0, endTime: 900 }] }));
+  writeFileSync(join(dir, "timings-install-ouro-nova-1/install-playwright.json"), JSON.stringify({ suites: [
+    { file: "ouro/a.spec.ts", specs: [{ tests: [{ results: [{ duration: 1500 }] }, { results: [{ duration: 500 }, { duration: 250 }] }] }], suites: [{ specs: [{ tests: [{ results: [{ duration: 750 }] }] }] }] },
+  ] }));
+  assert.deepEqual(collectTimings(dir).install, { "src/components/ouro/a/a.test.tsx": 4000, "src/components/ouro/b/b.test.tsx": 900, "e2e/ouro/a.spec.ts": 3000 });
+  assert.deepEqual(installVitestTimes({}), {});
+  assert.deepEqual(installPlaywrightTimes({ suites: [{ file: "elsewhere.spec.ts" }] }), {});
+  // The repository's times would put a and b together; the app's put the heavy file alone.
+  const file = (name) => `src/components/ouro/${name}/${name}.test.tsx`;
+  const vitest = { "ouro-chromium (chromium) registry/ouro/components/ouro/a/a.test.tsx": 1, "ouro-chromium (chromium) registry/ouro/components/ouro/b/b.test.tsx": 1, "ouro-chromium (chromium) registry/ouro/components/ouro/c/c.test.tsx": 100 };
+  const install = { [file("a")]: 100, [file("b")]: 10, [file("c")]: 10 };
+  const files = ["a", "b", "c"].map(file);
+  assert.deepEqual(installShare(files, [], { index: 1, count: 2 }, vitest, {}, install), { files: [file("a")], specs: [] });
+  assert.deepEqual(installShare(files, [], { index: 2, count: 2 }, vitest, {}, install), { files: [file("b"), file("c")], specs: [] });
 });
 
 test("the e2e spec files are the shipped and the site's specs, without the screen-reader and latency specs, each with a time", () => {
