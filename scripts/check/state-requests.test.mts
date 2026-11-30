@@ -43,7 +43,7 @@ test("state requests wait for finite loads and loads started by their next frame
       assert.equal(frames, 1);
       page.emit("requestfinished", second);
       await settled;
-      assert.equal(frames, 2);
+      assert.equal(frames, 3);
     } finally {
       watcher.close();
     }
@@ -62,7 +62,7 @@ test("state requests do not wait for streaming media, event streams or non-HTTP 
       page.emit("requestfinished", eventStream);
       let frames = 0;
       await watcher.settle(async () => { frames++; });
-      assert.equal(frames, 1);
+      assert.equal(frames, 2);
     } finally {
       watcher.close();
     }
@@ -81,6 +81,26 @@ test("state request waits can be cancelled and remove their listeners", async ()
     await assert.rejects(watcher.settle(async () => {}, controller.signal), /stop state walk/);
     watcher.close();
     assert.deepEqual(["request", "response", "requestfinished", "requestfailed"].map((name) => page.listenerCount(name)), initial);
+  });
+});
+
+test("state request commit waits can be cancelled", async () => {
+  await withPage(async (page) => {
+    const watcher = watchStateRequests(page);
+    try {
+      const load = request("fetch");
+      page.emit("request", load);
+      page.emit("requestfinished", load);
+      const controller = new AbortController();
+      let frameReached!: () => void;
+      const frame = new Promise<void>((resolve) => { frameReached = resolve; });
+      const settled = watcher.settle(async () => { frameReached(); }, controller.signal);
+      await frame;
+      controller.abort(new Error("stop commit wait"));
+      await assert.rejects(settled, /stop commit wait/);
+    } finally {
+      watcher.close();
+    }
   });
 });
 

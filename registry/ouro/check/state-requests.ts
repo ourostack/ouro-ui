@@ -38,6 +38,18 @@ function watchStateRequests(page: Page): { settle: (frame: () => Promise<void>, 
     waiters.add(done);
     signal?.addEventListener("abort", abort, { once: true });
   });
+  const settleCommit = (signal?: AbortSignal) => new Promise<void>((resolve, reject) => {
+    signal?.throwIfAborted();
+    const cleanup = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    };
+    const done = () => { cleanup(); resolve(); };
+    const abort = () => { cleanup(); reject(signal?.reason); };
+    // A Suspense retry can commit 300ms after its resources finish, even with no request left in flight.
+    const timer = setTimeout(done, 350);
+    signal?.addEventListener("abort", abort, { once: true });
+  });
   return {
     settle: async (frame, signal) => {
       for (let pass = 0; changed || pending.size; pass++) {
@@ -46,7 +58,12 @@ function watchStateRequests(page: Page): { settle: (frame: () => Promise<void>, 
         changed = false;
         if (pending.size) await wait(signal);
         await frame();
+        if (!changed && !pending.size) {
+          await settleCommit(signal);
+          await frame();
+        }
       }
+      signal?.throwIfAborted();
     },
     close: () => {
       page.off("request", onRequest);

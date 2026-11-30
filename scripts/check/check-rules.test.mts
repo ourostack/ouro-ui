@@ -805,6 +805,61 @@ describe("Ouro check's design rules", () => {
     assert.equal(verifyReportShares(reports), true);
   });
 
+  test("shares a focus-triggered lazy commit delayed after its request", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      ${Array.from({ length: 10 }, (_, index) => `<button id="action-${index}">Action ${index}</button>`).join("")}
+      <script>
+        document.addEventListener("focusin", () => import("/late-control.mjs"), { once: true });
+      </script>`;
+    const server = createServer((request, response) => {
+      if (request.url === "/late-control.mjs") {
+        response.writeHead(200, { "content-type": "text/javascript" });
+        response.end(`
+          setTimeout(() => {
+            const control = document.createElement("button");
+            control.id = "late-control";
+            control.textContent = "Review";
+            control.addEventListener("focus", () => {
+              control.insertAdjacentHTML("beforeend", '<span id="late-time" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>');
+            });
+            control.addEventListener("blur", () => control.querySelector("#late-time")?.remove());
+            document.body.append(control);
+          }, 300);
+        `);
+      } else {
+        response.writeHead(200, { "content-type": "text/html" });
+        response.end(page(markup));
+      }
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const address = server.address();
+      assert.ok(address && typeof address !== "string");
+      const reports: Report[] = [];
+      for (let index = 1; index <= 4; index++) {
+        reports.push(await check({
+          targets: [`http://127.0.0.1:${address.port}/`], out: dir("clearance-delayed-lazy-share"),
+          sizes: [[390, 844]], themes: ["light"], shard: [index, 4], config: { walk: false },
+          measured: false, axe: false, chromium, log: quiet,
+        }));
+      }
+      for (const report of reports) {
+        const proof = report.stateProofs![0]!.proof;
+        const focus = proof.shared.find(({ path }) => JSON.parse(path)[0] === "focus");
+        assert.ok(focus && (focus.targets ?? proof.targets).some((target) => target.includes("late-control")),
+          `the first focus has settled before ${report.stateShard} records its targets`);
+      }
+      assert.equal(verifyReportShares(reports), true);
+      assert.ok(reports.some((report) => report.findings.some((finding) =>
+        finding.rule === "clearance" && finding.element.includes("#late-time") && /focus of button#late-control/.test(finding.state ?? ""))));
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
+  });
+
   for (const state of ["focus", "hover", "opening"] as const) test(`checks content loaded asynchronously by ${state} before leaving that state`, async () => {
     const markup = `
       <h1>Actions</h1>
