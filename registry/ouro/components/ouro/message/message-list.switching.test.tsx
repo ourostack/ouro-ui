@@ -973,6 +973,9 @@ describe("MessageList switching conversations", () => {
     await settle(scroller);
     scroller.scrollTop = scroller.scrollHeight / 2;
     scroller.dispatchEvent(new Event("scroll"));
+    // A far scroll draws the view first and the rows above it a frame and a task later, which a loaded runner can hold past
+    // settle's frames: wait for the first drawn row to leave the view.
+    await expect.poll(() => messagesOf(scroller)[0]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().top);
     await settle(scroller);
     const before = firstVisible(scroller);
     const view = scroller.getBoundingClientRect();

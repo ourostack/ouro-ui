@@ -23,7 +23,7 @@
 // commit signer forces onto branch commits into the squash commit unless the merge passes its own message (gh ouro-pr
 // does, and so does Desk's merge-when-green relay), so the commits' authors and committers are judged, their
 // messages only for the co-author lines the repository's "No AI co-author credit" ruleset refuses, and the pull request's title and body in full, as the message that lands. The merge queue's squash
-// commits, and any run without PR_TITLE, are judged in full.
+// commits, and any run without PR_TITLE, are judged in full. A commit authored by a bot or Copilot fails unless the pull request's own author (PR_AUTHOR) is that bot: the squash credits every other commit author, and the ruleset refuses a bot's credit.
 //
 //   node scripts/attribution.mjs <base> <head>   checks the commits in base..head
 import { execFileSync } from "node:child_process";
@@ -70,6 +70,8 @@ const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}\u2800]|(?![\t\n\r])\p
 const FILLER = INVISIBLE;
 /** The "No AI co-author credit" ruleset's pattern for a commit message, as the ruleset writes it. */
 export const RULESET_CREDIT = /co-authored-by:[^\n]*(\[bot\]|copilot)/i;
+/** What the ruleset's pattern refuses in a credit, read in a commit author's name and email. */
+const AUTHOR_CREDIT = /\[bot\]|copilot/i;
 const GENERATED = /(?<![a-z])generated\s+(?:with|by)(?![a-z])(.*)$/i;
 const ROBOT_FOOTER = /🤖.*(?<![a-z])generated(?![a-z])/iu;
 
@@ -85,7 +87,7 @@ export const UNCREDIT = `remove the line from the pull request's commit messages
  * The problems with these commits (`{ sha, authorName, authorEmail, committerName, committerEmail, message }`),
  * each `{ sha, field, problem, fix }`.
  */
-export function problems(commits, { messages = true } = {}) {
+export function problems(commits, { messages = true, prAuthor } = {}) {
   const found = [];
   for (const commit of commits) {
     const report = (field, problem, fix) => found.push({ sha: commit.sha, field, problem, fix });
@@ -109,6 +111,9 @@ export function problems(commits, { messages = true } = {}) {
         if ((generated && AI_TOOL.test(generated[1])) || ROBOT_FOOTER.test(line)) return report(field, `"${raw.trim()}" says an AI tool wrote it`, REWORD);
       }
     };
+    // GitHub's squash credits every commit author but the pull request's, and the ruleset refuses a bot's credit, which sinks the whole merge group instead of this pull request.
+    const sameAuthor = prAuthor !== undefined && prAuthor !== "" && (commit.authorName.toLowerCase() === prAuthor.toLowerCase() || commit.authorEmail.toLowerCase().includes(`+${prAuthor.toLowerCase()}@`));
+    if (prAuthor !== undefined && AUTHOR_CREDIT.test(`${commit.authorName} <${commit.authorEmail}>`) && !sameAuthor) report("author", `${commit.authorName} <${commit.authorEmail}> is a bot or Copilot and not this pull request's author, so the squash would add a Co-authored-by line the "No AI co-author credit" ruleset refuses and drop the merge group`, REAUTHOR);
     if (!messages) {
       // The repository's "No AI co-author credit" ruleset refuses these lines in a branch commit whatever lands in the squash.
       commit.message.split(LINE_TERMINATOR).forEach((raw, index) => {
@@ -217,7 +222,7 @@ export function main([base, head] = [], { git = runGit, log = console.log, actio
   }
   // A pull request always has a title; the merge queue's event has none, so the workflow's expression leaves it empty.
   const text = Boolean(env.PR_TITLE);
-  const found = problems(commits, { messages: !text });
+  const found = problems(commits, { messages: !text, prAuthor: text ? (env.PR_AUTHOR ?? "") : undefined });
   if (text) found.push(...textProblems(env.PR_TITLE, env.PR_BODY ?? ""));
   for (const { sha, field, problem, fix } of found) log(`${prefix}attribution: commit ${sha.slice(0, 12)}, ${field}: ${problem}. Fix: ${fix}`);
   if (found.length === 0) log(`attribution: ${base}..${head} holds ${commits.length} commit${commits.length === 1 ? "" : "s"}, with no AI attribution, all written by the maintainer, release.yml, Dependabot (dependency files only) or GitHub.`);
