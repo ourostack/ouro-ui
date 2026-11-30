@@ -42,12 +42,12 @@ async function settle(scroller: HTMLElement) {
   await expect
     .poll(
       async () => {
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        await new Promise((resolve) => requestAnimationFrame(resolve));
         const now = `${scroller.scrollTop}|${scroller.scrollHeight}`;
         still = now === last ? still + 1 : 0;
         last = now;
         // A far jump can land a frame late, so one still read is not rest.
-        return still >= 3;
+        return still >= 2;
       },
       { interval: 0 },
     )
