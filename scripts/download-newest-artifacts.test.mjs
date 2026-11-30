@@ -35,10 +35,26 @@ test("a name listed twice by a rerun is downloaded once, from its latest copy", 
 
 test("a copy that cannot be read falls back to the one before it, and a name with none fails", async () => {
   const unzipped = [];
-  const io = (readable) => ({ list: async () => rerun, fetchZip: async (id) => (readable.includes(id) ? Buffer.from(String(id)) : null), unzip: (zip, to) => unzipped.push([String(zip), to]) });
+  const io = (readable) => ({ list: async () => rerun, wait: async () => {}, fetchZip: async (id) => (readable.includes(id) ? Buffer.from(String(id)) : null), unzip: (zip, to) => unzipped.push([String(zip), to]) });
   await downloadNewest(io([1, 2]), "coverage-browser-", "/c");
   assert.deepEqual(unzipped, [["2", "/c/coverage-browser-13"], ["1", "/c/coverage-browser-14"]]);
   await assert.rejects(downloadNewest(io([2]), "coverage-browser-", "/c"), /no copy of coverage-browser-14 can be downloaded/);
+});
+
+test("a copy whose read fails once is read again before the copy is given up on", async () => {
+  const reads = [];
+  const waits = [];
+  const unzipped = [];
+  const flaky = async (id) => {
+    reads.push(id);
+    if (reads.length === 1) throw new Error("storage read error");
+    if (reads.length === 2) return null;
+    return Buffer.from(String(id));
+  };
+  await downloadNewest({ list: async () => [artifact(7, "motion-browser-11", "2026-11-30T10:00:00Z"), artifact(6, "motion-browser-11", "2026-11-30T09:00:00Z")], fetchZip: flaky, wait: async (ms) => void waits.push(ms), unzip: (zip, to) => unzipped.push([String(zip), to]) }, "motion-browser-", "/m");
+  assert.deepEqual(reads, [7, 7, 7]);
+  assert.deepEqual(waits, [2000, 4000]);
+  assert.deepEqual(unzipped, [["7", "/m/motion-browser-11"]]);
 });
 
 test("newestPerName keeps the prefix's names only, newest first, and drops expired copies", () => {
