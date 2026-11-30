@@ -43,10 +43,19 @@ async function render(node: ReactNode) {
 }
 
 let warn: ReturnType<typeof vi.spyOn>;
+let timingStart = 0;
+const timings: Record<string, number> = {};
+const timing = (step: string) => {
+  timings[step] = Math.round(performance.now() - timingStart);
+  timingStart = performance.now();
+};
 beforeEach(async () => {
+  timingStart = performance.now();
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   await commands.emulateMedia({ reducedMotion: "no-preference" });
+  timing("before media");
   await page.viewport(1024, 768);
+  timing("before viewport");
 });
 
 describe("NavigationMenu current-page marks", () => {
@@ -70,27 +79,21 @@ describe("NavigationMenu current-page marks", () => {
   }
 
   it("marks only the page link once a pointer that rested on it has moved to open a panel", async () => {
-    let start = performance.now();
-    const times: Record<string, number> = {};
-    const mark = (step: string) => {
-      times[step] = Math.round(performance.now() - start);
-      start = performance.now();
-    };
+    timingStart = performance.now();
     await render(<NavigationMenu label="Main" items={[{ label: "Pricing", href: "/pricing" }, { label: "Recipes", links: [{ label: "Browse", href: "/recipes" }] }]} currentPath="/pricing" />);
-    mark("render");
+    timing("render");
     const pricing = page.getByRole("link", { name: "Pricing" }).element();
     // Pricing is already visible right after render, so skip Playwright's actionability wait
     // (its default hover polls for a stable, uncovered target over several seconds here; see the
     // `force: true` hover below for the file's other case of a slow, unnecessary hit-test wait).
     await userEvent.hover(pricing, { force: true });
-    mark("hover");
+    timing("hover");
     await userEvent.click(page.getByRole("button", { name: "Recipes" }));
-    mark("click");
+    timing("click");
     await expect.element(page.getByRole("link", { name: "Browse" })).toBeVisible();
-    mark("visible");
+    timing("visible");
     await assertMark(pricing, page.getByRole("button", { name: "Recipes" }).element(), "ltr");
-    mark("assertMark");
-    throw new Error(`Timing probe: ${JSON.stringify(times)}`);
+    timing("assertMark");
   });
   for (const direction of ["ltr", "rtl"] as const) {
     it(`marks only the page link while a ${direction} panel is open`, async () => {
@@ -117,13 +120,19 @@ describe("NavigationMenu current-page marks", () => {
   }
 });
 afterEach(async () => {
+  timingStart = performance.now();
   vi.restoreAllMocks();
   await userEvent.unhover(document.body);
+  timing("after unhover");
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  timing("after unmount");
   for (const node of mounted) node.remove();
   mounted = [];
   await commands.emulateMedia({ reducedMotion: "no-preference" });
+  timing("after media");
   await page.viewport(414, 896);
+  timing("after viewport");
+  throw new Error(`Timing probe: ${JSON.stringify(timings)}`);
 });
 
 const items = [
