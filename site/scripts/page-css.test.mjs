@@ -14,6 +14,7 @@ test("the site minifier preserves inherited direction in a FamilyBar fade select
   const options = config({ command: "build", mode: "production", isSsrBuild: false, isPreview: false }).css.lightningcss;
   const { code } = transform({
     filename: "family.css",
+    // fade-ok: fixture for a scrolling row of links, not a picture.
     code: Buffer.from(".row:dir(rtl)[data-more] { mask-image: linear-gradient(to left, black, transparent) }"),
     minify: true,
     targets: { safari: 16 << 16 | 1024, chrome: 110 << 16 },
