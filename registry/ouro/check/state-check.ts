@@ -98,6 +98,14 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   const inventory = (targets: readonly StateTarget[]) => targets.map((target) => JSON.stringify(fields(target)));
   const initialFields = partition ? initial.map(fields) : [];
   const proof: StateProof | undefined = partition ? { partition, targets: initialFields.map((entry) => JSON.stringify(entry)), shared: [] } : undefined;
+  const sharedInventory = (targets: readonly StateTarget[]) => {
+    const unchanged = targets.length === initialFields.length && targets.every((candidate, index) => {
+      const [route, identity, ownerKey, focus, row, overlay] = initialFields[index]!;
+      return (candidate.route ?? candidate.element) === route && (candidate.identity ?? candidate.element) === identity &&
+        keyOf(candidate) === ownerKey && candidate.focus === focus && candidate.row === row && (candidate.overlay ?? null) === overlay;
+    });
+    return unchanged ? null : inventory(targets);
+  };
   const hashOf = (target: StateTarget, state: StateKind, route: readonly string[]) => {
     let hash = 0x811c9dc5;
     for (const character of JSON.stringify([...route, state, keyOf(target)])) {
@@ -257,12 +265,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         const observed = inspected?.targetsUnchanged && (!changes || changes.targetsUnchanged)
           ? [...visible.values()]
           : discovered ? current ?? await driver.targets() : await driver.targets();
-        const unchanged = observed.length === initialFields.length && observed.every((candidate, index) => {
-          const [route, identity, ownerKey, focus, row, overlay] = initialFields[index]!;
-          return (candidate.route ?? candidate.element) === route && (candidate.identity ?? candidate.element) === identity &&
-            keyOf(candidate) === ownerKey && candidate.focus === focus && candidate.row === row && (candidate.overlay ?? null) === overlay;
-        });
-        proof.shared.push({ path: JSON.stringify([...route, state, target.route ?? keyOf(target)]), targets: unchanged ? null : inventory(observed) });
+        proof.shared.push({ path: JSON.stringify([...route, state, target.route ?? keyOf(target)]), targets: sharedInventory(observed) });
       }
       if (current) {
         const newlyVisible = discovered ? current.filter((candidate) => {
@@ -355,7 +358,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         signal?.throwIfAborted();
         const current = restored.targets ?? (restored.targetsUnchanged ? [...visible.values()] : await driver.targets());
         if (proof && shared && pass === 0) {
-          proof.shared.push({ path: JSON.stringify([...route, `after-${state}`, target.route ?? keyOf(target)]), targets: inventory(current) });
+          proof.shared.push({ path: JSON.stringify([...route, `after-${state}`, target.route ?? keyOf(target)]), targets: sharedInventory(current) });
         }
         const newlyVisible = current.filter((candidate) => {
           const before = visible.get(candidate.ref);
