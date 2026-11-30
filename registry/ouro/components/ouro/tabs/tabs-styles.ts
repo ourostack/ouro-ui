@@ -96,14 +96,14 @@ const stickyListClass = "sticky top-0 z-20 bg-[color:var(--ouro-scroller-surface
  */
 const tabClass =
   "group/tab press relative m-0 box-border inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap " +
-  "h-(--ouro-tab-h) px-[max(calc(var(--spacing)*3),calc(4px_+_var(--spacing,0.25rem)))] [--ouro-tab-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-tab-h:calc(var(--spacing)*9)] pointer-fine:min-h-[calc(1.25rem_+_8px_+_var(--spacing,0.25rem)*2)] " +
+  "h-(--ouro-tab-h) px-[max(calc(var(--spacing)*3),calc(4px_+_var(--spacing)))] [--ouro-tab-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-tab-h:calc(var(--spacing)*9)] pointer-fine:min-h-[calc(1.25rem_+_8px_+_var(--spacing)*2)] " +
   "pointer-coarse:min-h-ouro-11 pointer-coarse:min-w-ouro-11 justify-center data-[orientation=vertical]:justify-start " +
   "rounded-ouro-md border-0 bg-transparent text-base font-medium text-(--ouro-tabs-muted-ink,var(--muted-foreground)) sm:pointer-fine:text-sm " +
   "forced-colors:border forced-colors:border-solid " +
   "select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
   "not-data-disabled:not-data-active:pointer-fine:hover:text-foreground data-active:text-foreground " +
   "forced-colors:data-active:bg-[Highlight] forced-colors:data-active:text-[HighlightText] " +
-  "outline-ring outline-offset-[calc(-4px_-_var(--spacing,0.25rem)*0.5)] focus-visible:outline-2 focus-visible:outline-solid " +
+  "outline-ring outline-offset-[calc(-4px_-_var(--spacing)*0.5)] focus-visible:outline-2 focus-visible:outline-solid " +
   "data-disabled:cursor-not-allowed data-disabled:opacity-50";
 
 /**

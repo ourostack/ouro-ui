@@ -205,7 +205,7 @@ const mosaicCellClass = "relative m-0 min-h-0 min-w-0 p-0 [&:first-child:nth-las
 const mosaicThumbnailClass =
   "group press absolute inset-0 box-border grid grid-cols-1 grid-rows-1 m-0 p-0 overflow-hidden cursor-zoom-in border-0 bg-muted " +
   "[-webkit-tap-highlight-color:transparent] motion-safe:active:scale-(--ouro-press-scale) " +
-  "outline-none after:pointer-events-none after:absolute after:inset-0 after:z-20 after:content-[''] " +
+  "outline-none after:pointer-events-none after:absolute after:inset-0 after:z-1 after:content-[''] " +
   "after:outline-ring after:-outline-offset-2 focus-visible:after:outline-2 focus-visible:after:outline-solid";
 
 /**

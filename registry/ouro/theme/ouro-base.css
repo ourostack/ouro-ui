@@ -510,8 +510,8 @@
 }
 
 @utility ouro-theme-picker-spacing {
-  gap: max(var(--ouro-size-4), calc(12px + var(--spacing, 0.25rem) * 0.5));
-  padding: calc(8px + var(--spacing, 0.25rem) * 0.5);
+  gap: max(var(--ouro-size-4), calc(12px + var(--spacing) * 0.5));
+  padding: calc(8px + var(--spacing) * 0.5);
 }
 
 /* Spinner motion, namespaced so it never collides with an app's keyframes. */
