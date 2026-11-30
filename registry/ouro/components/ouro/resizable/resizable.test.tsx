@@ -397,6 +397,18 @@ describe("Resizable handle (window splitter)", () => {
     expect(handle.getAttribute("aria-valuenow")).toBe("60");
   });
 
+  it("stretches a handle between stacked panels along the stack", async () => {
+    const screen = await render(<Editor orientation="vertical" />, { height: 400 });
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    await commands.drag({ from: [x, y], to: [x, y + 400], steps: 6, durationMs: 120, hold: true });
+    expect(handle.style.translate).toMatch(/^0px [1-9]\d*(\.\d+)?px$/);
+    await commands.pointerPress({ action: "up" });
+    await expect.poll(() => handle.style.translate).toBe("");
+  });
+
   it("stretches the handle the way the pointer went when the layout is right to left", async () => {
     const screen = await render(<Editor />, { dir: "rtl" });
     const handle = screen.handles[0]!;
