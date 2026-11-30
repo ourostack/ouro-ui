@@ -1,0 +1,61 @@
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, expect, it } from "vitest";
+import { Message } from "@/registry/ouro/components/ouro/message/message";
+import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+const roots: Root[] = [];
+const hosts: HTMLElement[] = [];
+
+afterEach(async () => {
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  for (const host of hosts.splice(0)) host.remove();
+});
+
+const frames = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+async function openAndLeaveEnd() {
+  const host = document.createElement("div");
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () =>
+    root.render(
+      <MessageList label="Conversation" estimatedItemHeight={40} style={{ height: 400, width: 360 }}>
+        {Array.from({ length: 300 }, (_, id) => (
+          <Message key={id} id={`m${id}`} role="assistant" name="Ouro" style={{ height: 40, boxSizing: "border-box" }}>
+            {`Message ${id}`}
+          </Message>
+        ))}
+      </MessageList>,
+    ),
+  );
+  const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+  let last = "";
+  await expect.poll(async () => {
+    await frames();
+    const now = `${scroller.scrollTop}|${scroller.scrollHeight}`;
+    const same = now === last;
+    last = now;
+    return same;
+  }).toBe(true);
+  const end = scroller.scrollTop;
+  scroller.scrollTop = end - 1000;
+  scroller.dispatchEvent(new Event("scroll"));
+  await frames();
+  await frames();
+  const jump = () => host.querySelector("button")?.textContent?.includes("Jump to latest") ?? false;
+  expect(jump()).toBe(true);
+  return { scroller, end, last: host.querySelector<HTMLElement>("#m299")!, jump };
+}
+
+it("counts a list back at the end it was last measured at as at the bottom, though the content has grown past it", async () => {
+  const { scroller, end, last, jump } = await openAndLeaveEnd();
+  last.style.height = "240px";
+  scroller.scrollTop = end;
+  flushSync(() => scroller.dispatchEvent(new Event("scroll")));
+  expect(scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop).toBeGreaterThan(100);
+  expect(jump()).toBe(false);
+});
