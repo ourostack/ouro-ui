@@ -1,4 +1,4 @@
-export { blank, BUDGETS, inSweepOrder, goTo, caption, check, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, placeOf, RULES, runScript, SIZES, summary, transportIssues };
+export { blank, BUDGETS, inSweepOrder, goTo, caption, check, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, placeOf, RULES, runScript, shardPlan, SIZES, summary, transportIssues };
 export type { Budgets, CheckOptions, CheckResult, Finding, Gate, ImageEntry, MergeOptions, Report };
 
 import { spawn } from "node:child_process";
@@ -23,7 +23,7 @@ import { findOverlaps } from "./overlap-check.ts";
 import { movePointer, watchShadowRoots } from "./pointer.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
-import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, walkStates } from "./state-check.ts";
+import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, walkStates, type StatePartition } from "./state-check.ts";
 import { findSquirclePaint, type PaintClip } from "./squircle-paint.ts";
 import { findTextIssues } from "./text-check.ts";
 import { findLayoutIssues } from "./layout-check.ts";
@@ -146,6 +146,7 @@ interface Report {
   sizes: [number, number][];
   themes: string[];
   shard?: string;
+  stateShard?: string;
   pages: PageRef[];
   findings: Finding[];
   fixed: Finding[];
@@ -741,6 +742,20 @@ function coverageOf(shots: Shot[], pages: number, sizes: number, themes: number)
   };
 }
 
+function shardPlan([index, count]: [number, number], sizeCount: number): { includes: (size: number, page: number) => boolean; partition?: StatePartition } {
+  if (!Number.isSafeInteger(index) || !Number.isSafeInteger(count) || index < 1 || index > count || !Number.isSafeInteger(sizeCount) || sizeCount < 1)
+    throw new Error("Ouro check: invalid shard or size count");
+  const grouped = count >= 4;
+  const groups = grouped ? Math.ceil(count / 4) : count;
+  const group = (index - 1) % groups;
+  const part = Math.floor((index - 1) / groups);
+  const parts = Math.ceil((count - group) / groups);
+  return {
+    includes: (size, page) => (grouped ? page * sizeCount + size : size + page) % groups === group,
+    ...(grouped ? { partition: { index: part, count: parts } } : {}),
+  };
+}
+
 // An app's WKWebView has no corner-shape, which Playwright's WebKit has: it answers as the app's engine does.
 const HIDE_CORNER_SHAPE = `const supports = CSS.supports.bind(CSS); CSS.supports = (...query) => !/corner-shape/.test(query.join(" ")) && supports(...query);`;
 
@@ -752,12 +767,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const { list: opened, close } = await targetsOf(options.targets, options.pages);
   // Each page, then each state of it, named after the page and the state.
   const list = opened.flatMap((t) => [t, ...Object.entries(config.states?.[t.page] ?? {}).map(([state, steps]) => ({ ...t, page: `${t.page} (${state})`, name: fileName(`${t.name}-${state}`), steps }))]);
-  // --shard k/n: the kth of every n (page, size) pairs, taken along the diagonal so each job gets a share of the pages
-  // at every size and a share of the sizes of every page, whatever the counts.
+  // Both themes of a page and size stay together: dark-art compares the dark run with the light one.
   const [k, n] = shard;
-  const unit = (size: number, page: number) => (size + page) % n === k - 1;
+  const { includes: unit, partition } = shardPlan(shard, sizes.length);
   const swept = list.filter((_, p) => sizes.some((_, s) => unit(s, p)));
-  const report: Report = { targets: options.targets, sizes, themes, cornerChecks, ...(n > 1 ? { shard: `${k}/${n}` } : {}), pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
+  const report: Report = { targets: options.targets, sizes, themes, cornerChecks, ...(n > 1 ? { shard: `${k}/${n}` } : {}), ...(partition ? { stateShard: `${partition.index + 1}/${partition.count}` } : {}), pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
   if (!swept.length) {
     await close();
     // A shard with nothing to sweep still writes its report, so a merge of every shard's folder works.
@@ -1146,7 +1160,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           await page.evaluate(releaseStateFindings, current.map((issue) => issue.ref));
         }
       },
-      });
+      }, undefined, partition);
     } finally {
       await shadow.close();
     }
@@ -1509,7 +1523,7 @@ async function compose(browser: Browser, out: string, report: Report): Promise<F
   const nameOf = (f: { site: string; page: string }) => report.pages.find((p) => p.site === f.site && p.page === f.page)!.name;
   try {
     for (const f of report.findings.filter((f) => f.closeUp)) await render(`<h1>${escape(caption(f))}</h1><img src="${src(raw(f.closeUp!))}">`, f.closeUp!.replace(/\.png$/, ""));
-    for (const c of report.candidates.filter((c) => !now.has(keyOf(c)))) {
+    for (const c of report.candidates.filter((c) => !report.stateShard && !now.has(keyOf(c)))) {
       const { before, after, ...f } = c;
       f.pair = `pairs/${nameOf(f)}-${fixed.length + 1}.png`;
       fixed.push(f);
@@ -1587,8 +1601,31 @@ async function merge({ dirs, out, config, chromium, executablePath, install }: M
   for (const dir of dirs) reports.push({ ...(JSON.parse(await readFile(join(dir, "report.json"), "utf8")) as Report), dir });
   const first = reports[0]!;
   const { sizes, themes } = first;
+  const stateShards = reports.some((r) => r.stateShard !== undefined);
+  if (stateShards) {
+    const expected = /^(\d+)\/(\d+)$/.exec(first.shard ?? "");
+    if (!expected || reports.some((r) => !r.stateShard || !r.shard))
+      throw new Error("Ouro check: missing state shard metadata; merge all shards of the same run");
+    const total = Number(expected[2]);
+    const received = new Set<number>();
+    for (const report of reports) {
+      const match = /^(\d+)\/(\d+)$/.exec(report.shard!);
+      if (!match || Number(match[2]) !== total || JSON.stringify([report.targets, report.sizes, report.themes]) !== JSON.stringify([first.targets, sizes, themes]))
+        throw new Error("Ouro check: state shards must come from the same run");
+      const index = Number(match[1]);
+      const part = shardPlan([index, total], sizes.length).partition;
+      if (!part || report.stateShard !== `${part.index + 1}/${part.count}` || received.has(index))
+        throw new Error(`Ouro check: invalid or repeated state shard ${report.shard}`);
+      received.add(index);
+    }
+    if (received.size !== total) throw new Error(`Ouro check: missing state shard: received ${received.size} of ${total}; merge all shards`);
+  }
   const pages = new Map<string, PageRef>();
-  for (const r of reports) for (const p of r.pages) pages.set(pageOf(p), p);
+  for (const r of reports) for (const p of r.pages) {
+    const previous = pages.get(pageOf(p));
+    const asks = [...new Set([...(previous?.asks ?? []), ...(p.asks ?? [])])];
+    pages.set(pageOf(p), { ...p, ...(asks.length ? { asks } : {}) });
+  }
   const order = [...pages.keys()].sort();
   const merged: Report = { targets: [...new Set(reports.flatMap((r) => r.targets))], sizes, themes, cornerChecks: reports.every((r) => r.cornerChecks === true), pages: order.map((key) => pages.get(key)!), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
   const allowed = new Set<string>();
@@ -1608,7 +1645,12 @@ async function merge({ dirs, out, config, chromium, executablePath, install }: M
   all.sort((a, b) => byRank(a.f, b.f));
   const pictured = new Set<string>();
   const counts = new Map<string, number>();
+  const findingSource = new Map<string, string>();
   for (const { f, dir } of all) {
+    const identity = JSON.stringify([spotOf(f), f.detail]);
+    const source = findingSource.get(identity);
+    if (stateShards && source && source !== dir) continue;
+    findingSource.set(identity, dir);
     const from = f.closeUp;
     delete f.closeUp;
     const count = counts.get(pageOf(f)) ?? 0;
@@ -1620,8 +1662,15 @@ async function merge({ dirs, out, config, chromium, executablePath, install }: M
     } else delete f.box;
     merged.findings.push(f);
   }
+  const candidateKeys = new Set<string>();
+  const visits = new Map<string, Shot>();
+  const visitOf = (s: { site: string; page: string; width: number; height: number; theme: string }) =>
+    JSON.stringify([s.site, s.page, s.width, s.height, s.theme]);
   for (const r of reports) {
     for (const c of r.candidates) {
+      const key = JSON.stringify([spotOf(c), c.detail]);
+      if (stateShards && candidateKeys.has(key)) continue;
+      candidateKeys.add(key);
       const i = merged.candidates.length + 1;
       const moved = { ...c, before: `pairs/raw/${i}-before.png`, after: `pairs/raw/${i}-after.png` };
       await copyFile(join(r.dir, c.before), join(out, moved.before));
@@ -1629,9 +1678,27 @@ async function merge({ dirs, out, config, chromium, executablePath, install }: M
       merged.candidates.push(moved);
     }
     for (const s of r.shots) {
+      const visit = visitOf(s);
+      const existing = visits.get(visit);
+      if (stateShards && existing) {
+        existing.ready &&= s.ready;
+        existing.elements = Math.min(existing.elements, s.elements);
+        existing.rules = Math.min(existing.rules, s.rules);
+        continue;
+      }
       await copyFile(join(r.dir, "sheets/shots", s.file), join(out, "sheets/shots", s.file));
-      merged.shots.push(s);
+      const shot = { ...s };
+      merged.shots.push(shot);
+      visits.set(visit, shot);
     }
+  }
+  if (stateShards) {
+    const visitCounts = new Map<string, number>();
+    for (const finding of merged.findings) {
+      const visit = visitOf(finding);
+      visitCounts.set(visit, (visitCounts.get(visit) ?? 0) + 1);
+    }
+    for (const shot of merged.shots) shot.count = visitCounts.get(visitOf(shot)) ?? 0;
   }
   merged.shots.sort((a, b) => byRank(a as unknown as Finding, b as unknown as Finding));
   const browser = await launch(chromium, executablePath, install);
@@ -1659,14 +1726,15 @@ function group(findings: Finding[]): (Finding & { sizes: string[] })[] {
 }
 
 // The Markdown report: a row per page with each rule's count, then every finding with the sizes it shows at.
-function summary({ findings, fixed, pages, sizes, themes, shard, allowances, cornerChecks }: Report): string {
+function summary({ findings, fixed, pages, sizes, themes, shard, stateShard, allowances, cornerChecks }: Report): string {
   const rows = group(findings);
   const lines = [
-    `### Ouro check: ${pages.length} page${pages.length === 1 ? "" : "s"} at ${sizes.length} size${sizes.length === 1 ? "" : "s"}, ${themes.join(" and ")}, density 2 (1 above 3072px wide)${shard ? `, shard ${shard}` : ""}`,
+    `### Ouro check: ${pages.length} page${pages.length === 1 ? "" : "s"} at ${sizes.length} size${sizes.length === 1 ? "" : "s"}, ${themes.join(" and ")}, density 2 (1 above 3072px wide)${shard ? `, shard ${shard}` : ""}${stateShard ? `, state shard ${stateShard}` : ""}`,
     "",
     `| | Page | ${RULES.map((rule) => LABELS[rule]).join(" | ")} |`,
     `|---|---|${RULES.map(() => "---").join("|")}|`,
   ];
+  if (stateShard) lines.push("", "This is a partial state sweep. Merge every shard before judging the full page or what was fixed.", "");
   for (const ref of pages) {
     const mine = rows.filter((r) => pageOf(r) === pageOf(ref));
     const count = (rule: string) => mine.filter((r) => r.rule === rule).length || "";
@@ -1783,7 +1851,7 @@ const CHECK_FLAGS: Readonly<Record<string, FlagSpec>> = Object.freeze({
   pages: { type: "string", placeholder: "<glob>", description: "Only the pages of the built folder that the glob matches, such as one section's pages." },
   sizes: { type: "list", placeholder: "<WxH,…>", description: "The screen sizes (default: from a phone to a wide desktop, and short landscape screens)." },
   themes: { type: "list", placeholder: "<light,dark>", description: "The colour schemes (default both)." },
-  shard: { type: "string", placeholder: "<k/n>", description: "This job's share, the kth of n parallel jobs; merge their out folders after." },
+  shard: { type: "string", placeholder: "<k/n>", description: "This job's share of pages, sizes and states, the kth of n parallel jobs; merge every out folder after." },
   before: { type: "string", placeholder: "<report.json>", description: "An earlier report, to show a before and after of what was fixed since." },
   engine: { type: "string", placeholder: "<chromium|webkit|wkwebview>", description: "The browser engine (default chromium). wkwebview is Playwright's WebKit answering that it has no corner-shape, as an app's WKWebView does, so squircle-missing judges there." },
   "no-axe": { type: "boolean", description: "Skip axe-core." },
@@ -1845,7 +1913,7 @@ function shardOf(cli: Cli, cmd: CommandDef, input: Input): [number, number] {
   if (text === undefined) return [1, 1];
   const match = /^(\d+)\/(\d+)$/.exec(text);
   const [k, n] = match ? [Number(match[1]), Number(match[2])] : [0, 0];
-  if (!(n >= 1 && k >= 1 && k <= n)) throw refusal("bad-value", "check --shard", `takes k/n, such as 1/4, not "${text}"`, fixFor(cli, cmd, input, { shard: "1/4" }));
+  if (!(Number.isSafeInteger(n) && Number.isSafeInteger(k) && n >= 1 && k >= 1 && k <= n)) throw refusal("bad-value", "check --shard", `takes k/n, such as 1/4, not "${text}"`, fixFor(cli, cmd, input, { shard: "1/4" }));
   return [k, n];
 }
 
@@ -2104,9 +2172,10 @@ async function runCheck(context: Env, cli: Cli, cmd: CommandDef, input: Input, j
       lines.push(`Images report: ${images.length} picture(s) too small for where they are drawn, in ${relative(cwd, file)}`);
     }
     const failing = group(result.gated);
-    lines.push(`\n${group(result.findings).length} finding(s), ${failing.length} gated, ${result.fixed.length} fixed since --before. Report: ${relative(cwd, join(out, "report.json"))}`);
+    lines.push(`\n${group(result.findings).length} finding(s), ${failing.length} gated, ${result.stateShard ? "fixed findings decided after merge" : `${result.fixed.length} fixed since --before`}. Report: ${relative(cwd, join(out, "report.json"))}`);
     // Said when nothing gated is left, the moment someone might call the screen done.
-    if (!failing.length) lines.push("Nothing gated is left: that's the floor, not the bar. Before a person sees it, pass the beauty gate (https://ui.ouroboros.bot/docs/design-craft/#the-beauty-gate).");
+    if (!failing.length && result.stateShard) lines.push("This state shard found nothing gated; merge every shard before judging the full sweep.");
+    else if (!failing.length) lines.push("Nothing gated is left: that's the floor, not the bar. Before a person sees it, pass the beauty gate (https://ui.ouroboros.bot/docs/design-craft/#the-beauty-gate).");
     return outcome({ action: cmd.name, state: failing.length ? "needs-human" : "done", summary: lines.join("\n") });
   } catch (problem) {
     if (isAxError(problem)) throw problem;

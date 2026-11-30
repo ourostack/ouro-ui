@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium, webkit } from "playwright";
-import { BUDGETS, check, knownKey, merge, RULES, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
+import { BUDGETS, check, knownKey, merge, RULES, shardPlan, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
 import { fragmentFocusScript } from "../../registry/ouro/lib/ouro/fragment-focus-script.ts";
 
 
@@ -217,6 +217,20 @@ describe("Ouro check", () => {
     const waived = await merge({ dirs: shards, out: dir("merged"), config: { waive: { "axe-*": { "*": "an axe fixture" }, "/overlap-fail.html": { overlap: "an overlap fixture" } } }, chromium, executablePath: browser });
     assert.ok(waived.gated.length > 0 && waived.gated.every((f) => !f.page.startsWith("/axe-") && !(f.page === "/overlap-fail.html" && f.rule === "overlap")));
     assert.ok(waived.findings.some((f) => !f.gated && f.rule === "overlap"));
+  });
+
+  test("plans every page and size with a complete share of states, including uneven shard counts", () => {
+    for (const count of [1, 2, 3, 4, 5, 7, 9, 12, 24, 256]) {
+      const plans = Array.from({ length: count }, (_, index) => shardPlan([index + 1, count], 3));
+      for (let page = 0; page < 4; page++) for (let size = 0; size < 3; size++) {
+        const parts = plans.filter((plan) => plan.includes(size, page)).map((plan) => plan.partition ?? { index: 0, count: 1 });
+        const expected = parts[0]!.count;
+        assert.ok(parts.every((part) => part.count === expected));
+        assert.deepEqual(parts.map((part) => part.index).sort((a, b) => a - b), Array.from({ length: expected }, (_, index) => index));
+      }
+    }
+    assert.throws(() => shardPlan([3, 2], 1), /invalid shard/);
+    assert.throws(() => shardPlan([1, 1], 0), /invalid shard/);
   });
 
   test("shards one page's hover and focus states without losing either theme or duplicating rest findings", async () => {
