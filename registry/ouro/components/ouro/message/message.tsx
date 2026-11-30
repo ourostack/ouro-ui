@@ -565,6 +565,8 @@ const layouts = {
 
 const bubbleLooks = ["filled", "raised"] as const;
 
+const richBlockGap = "[&>[data-ouro]+[data-ouro]]:ouro-message-gap";
+
 // A post's line after its name line: one each, in order after the name line (and an unanswered post's Reply beside it).
 const postRow = "order-3 basis-full";
 
@@ -972,7 +974,7 @@ export function Message(props: MessageProps): JSX.Element {
     const marked = role === "user" && statusMark !== undefined && statusMark !== null && statusMark !== false;
     const bubble = (
       // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: on a fine pointer the article is text-sm already; the touch tests hold the system note's smaller text.
-      <div data-ouro-message-content="" className={cn("relative max-w-full leading-relaxed [overflow-wrap:anywhere]", bubbles[role], marked && "pb-6", role === "system" && "text-sm")}>
+      <div data-ouro-message-content="" className={cn("relative max-w-full leading-relaxed [overflow-wrap:anywhere]", richBlockGap, bubbles[role], marked && "pb-6", role === "system" && "text-sm")}>
         {contextLine}
         {quoted}
         {body}
@@ -1100,6 +1102,7 @@ export function Message(props: MessageProps): JSX.Element {
       style={surfaceColors}
       className={cn(
         "relative box-border max-w-full min-w-0 leading-relaxed [overflow-wrap:anywhere]",
+        richBlockGap,
         // MessageList marks a message that just arrived; its bubble grows from the corner at its tail, on the bounce tokens.
         end
           ? "[transform-origin:100%_100%] [[data-ouro=message][data-starting-style]_&]:motion-safe:[animation:ouro-message-sent_var(--ouro-duration-bounce)_var(--ouro-ease-bounce)] rtl:[transform-origin:0_100%]"

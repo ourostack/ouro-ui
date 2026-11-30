@@ -516,6 +516,16 @@
 @utility ouro-composer-clip {
   clip-path: inset(var(--ouro-composer-inset) -4px -4px -4px round calc(var(--ouro-composer-radius) + 4px));
 }
+@utility ouro-message-gap {
+  margin-top: max(var(--ouro-gap-min), var(--spacing) * 2);
+}
+@utility ouro-code-clearance {
+  padding-inline-end: calc(max(var(--ouro-size-6), var(--ouro-button-h)) + var(--spacing) + max(var(--ouro-gap-min), 4px + var(--spacing) * 0.5));
+}
+@utility ouro-code-fade {
+  /* gradient-ok: the mask shows code cut off at both edges; fade-ok: fades code, not pictures. */
+  mask-image: linear-gradient(to right, transparent, #000 var(--ouro-size-2), #000 calc(100% - var(--ouro-size-2)), transparent);
+}
 @keyframes ouro-composer-reveal {
   from {
     --ouro-composer-inset: calc(var(--ouro-composer-gap));
