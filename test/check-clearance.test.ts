@@ -3154,7 +3154,79 @@ i</span>
       park: async () => {},
       restore: async () => {},
     });
-    expect(seen).toEqual(["first:true", "after:first:true", "later:false"]);
+    expect(seen).toEqual(["first:true", "after:first:true", "later:false", "after:later:false"]);
+  });
+
+  it("settles once before inspecting a restored hover", async () => {
+    const target = { ref: "row", element: "row", row: true, focus: false };
+    const frames: number[] = [];
+    let parked = false;
+    let elapsed = 0;
+    const settle = async () => { if (parked) elapsed++; };
+    await walkStates({
+      checkedRestore: true,
+      targets: async () => [target],
+      prepare: async () => ({ point: { x: 0, y: 0 }, focused: false }),
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => { parked = false; },
+      inspect: async (_target, _state, _context, _relative, _fast, _judge, _discover, _observe, _scrolled, after) => {
+        await settle();
+        if (after) frames.push(elapsed);
+        return { layout: false, paint: false, ring: false, reach: false, added: false,
+          revealed: false, attributes: false, stylesheets: false, targetsUnchanged: true };
+      },
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      beginHover: async () => {},
+      endHover: async () => {},
+      settle,
+      park: async () => { parked = true; elapsed = 0; },
+      restore: async () => {},
+    });
+    expect(frames).toEqual([1]);
+  });
+
+  it("reuses a checked focus baseline within a hovered reveal", async () => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const first = { ref: "first", element: "first", row: false, focus: true, ancestors: ["row"] };
+    const later = { ref: "later", element: "later", row: false, focus: true, ancestors: ["row"] };
+    let hovered = false;
+    let active = "";
+    let version = 0;
+    let baseline = 0;
+    const seen: string[] = [];
+    await walkStates({
+      checkedRestore: true,
+      targets: async () => hovered ? [row, first, later] : [row],
+      prepare: async (target, state) => {
+        if (state === "focus") {
+          active = target.ref;
+          if (target.ref === "first") version = 1;
+        }
+        return { point: { x: 0, y: 0 }, focused: state === "focus" };
+      },
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => { hovered = true; },
+      inspect: async (target, state, context, _relative, _fast, _judge, _discover, _observe, _scrolled, after) => {
+        const changed = version !== baseline;
+        if (state === "focus" && context.includes("hover of row")) seen.push(`${after ? "after:" : ""}${target.ref}:${changed}`);
+        if (after) baseline = version;
+        return { layout: changed, paint: false, ring: false, reach: false, added: false,
+          revealed: target === row ? state === "hover" : state === "focus" && target === first && !after,
+          attributes: false, stylesheets: false, targetsUnchanged: target !== row || state !== "hover" };
+      },
+      beginFocus: async () => { baseline = version; },
+      endFocus: async () => {},
+      beginHover: async () => {},
+      endHover: async () => {},
+      settle: async () => {},
+      park: async () => { hovered = false; },
+      restore: async () => {
+        if (active === "first") version = 2;
+        active = "";
+      },
+    });
+    expect(seen.slice(0, 3)).toEqual(["first:true", "after:first:true", "later:false"]);
   });
 
   it("reuses a checked focus baseline within a hovered reveal", async () => {
@@ -3566,13 +3638,14 @@ i</span>
     else expect(() => verifyStateShares(proofs)).toThrow(/reveal.*unsharded/i);
   });
 
-  it("records repeated unchanged shared inventories once without weakening their comparison", async () => {
+  it.each([false, true])("records unchanged shared inventories once with checked restoration=%s", async (checkedRestore) => {
     const rows = Array.from({ length: 64 }, (_, index) => ({
       ref: `row-${index}`, element: `row-${index}`, row: true, focus: false,
     }));
     const proofs: StateProof[] = [];
     for (let index = 0; index < 2; index++) {
       const proof = await walkStates({
+        checkedRestore,
         targets: async () => rows,
         prepare: async () => ({ point: { x: 0, y: 0 }, focused: false }),
         point: async () => ({ x: 0, y: 0 }),
@@ -3590,9 +3663,9 @@ i</span>
       if (proof) proofs.push(proof);
     }
     expect(proofs).toHaveLength(2);
-    expect(proofs[0]!.shared).toHaveLength(rows.length);
+    expect(proofs[0]!.shared).toHaveLength(rows.length * (checkedRestore ? 2 : 1));
     expect(proofs[0]!.shared.every(({ targets }) => targets === null)).toBe(true);
-    expect(JSON.stringify(proofs[0]).length).toBeLessThan(12_000);
+    expect(JSON.stringify(proofs[0]).length).toBeLessThan(12_000 * (checkedRestore ? 2 : 1));
     const expanded = { ...proofs[0]!, shared: proofs[0]!.shared.map((entry) => ({ ...entry, targets: proofs[0]!.targets })) };
     expect(() => verifyStateShares([expanded, proofs[1]!])).not.toThrow();
     const changed = { ...proofs[1]!, shared: proofs[1]!.shared.map((entry, index) => index ? entry : { ...entry, targets: [] }) };
