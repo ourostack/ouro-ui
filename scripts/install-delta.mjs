@@ -96,15 +96,30 @@ export function plan(items, manifest, root = "ouro-tests") {
 // An item a delta adds again keeps only the dependencies the same delta adds, pointed at their pruned copies. The plan
 // proved every other item in its closure is installed as a full add leaves it, and shadcn would otherwise resolve and
 // transform that whole closure again for each part only to skip its files as identical (about 500 files, a minute a part).
+// shadcn rewrites an import of an item outside the add by its own default, which lands only these folders where the item's
+// targets do. A file imported from any other folder (registry/ouro/ax/ installs under lib/ouro/ax/) needs its item in the add,
+// or the import points at a file no one wrote (#4818).
+const defaultRewritten = /^(components|lib|hooks|ui)\//;
+const registryImport = /["']@\/registry\/ouro\/([^"']+)["']/g;
+
 export function pruneItems(dir, names, out) {
   const adding = new Set(names);
   mkdirSync(out, { recursive: true });
+  const modulesOf = (dependency) => {
+    const path = join(dir, `${dependency}.json`);
+    if (!existsSync(path)) return [];
+    return (JSON.parse(readFileSync(path, "utf8")).files ?? []).map((file) => file.path.replace(/^registry\/ouro\//, "").replace(/\.[cm]?[jt]sx?$/, ""));
+  };
   return names.map((name) => {
     const item = JSON.parse(readFileSync(join(dir, `${name}.json`), "utf8"));
-    const kept = (item.registryDependencies ?? [])
-      .map((dependency) => basename(dependency).replace(/\.json$/, ""))
-      .filter((dependency) => adding.has(dependency))
-      .map((dependency) => join(out, `${dependency}.json`));
+    const offPathImports = new Set(
+      (item.files ?? []).flatMap((file) => [...(file.content ?? "").matchAll(registryImport)].map((match) => match[1].replace(/\.[cm]?[jt]sx?$/, ""))).filter((module) => !defaultRewritten.test(module)),
+    );
+    const kept = (item.registryDependencies ?? []).flatMap((address) => {
+      const dependency = basename(address).replace(/\.json$/, "");
+      if (adding.has(dependency)) return [join(out, `${dependency}.json`)];
+      return modulesOf(dependency).some((module) => offPathImports.has(module)) ? [address] : [];
+    });
     const path = join(out, `${name}.json`);
     writeFileSync(path, `${JSON.stringify({ ...item, registryDependencies: kept }, null, 2)}\n`);
     return path;
