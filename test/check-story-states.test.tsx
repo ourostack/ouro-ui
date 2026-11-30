@@ -876,6 +876,48 @@ it("checks paint and controls mounted on blur within a hovered row", async () =>
   ]));
 }, storyScanTimeout);
 
+it("checks paint and controls mounted when leaving a child inside a hovered row", async () => {
+  function Row() {
+    const [hovered, setHovered] = useState(false);
+    const [inside, setInside] = useState(false);
+    const [left, setLeft] = useState(false);
+    const [focused, setFocused] = useState(false);
+    return (
+      <div
+        id="nested-leave-row"
+        style={{ position: "relative", width: 220, height: 160 }}
+        onMouseEnter={() => setHovered(true)}
+        onMouseLeave={() => { setHovered(false); setLeft(false); }}
+      >
+        Row
+        {hovered && (
+          <div
+            id="nested-leave-child"
+            style={{ position: "absolute", top: 0, left: 0, width: 80, height: 30, background: inside ? "gray" : "transparent" }}
+            onMouseEnter={() => setInside(true)}
+            onMouseLeave={() => { setInside(false); setLeft(true); }}
+          >
+            Child
+          </div>
+        )}
+        {hovered && left && (
+          <>
+            <span id="nested-leave-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+            <button id="nested-leave-added" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+              {focused ? <span id="nested-leave-added-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span> : "Added"}
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^after hover of div#nested-leave-child.*while hover of div#nested-leave-row/), element: expect.stringMatching(/nested-leave-time/) }),
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#nested-leave-added.*while hover of div#nested-leave-row and after hover of div#nested-leave-child/), element: expect.stringMatching(/nested-leave-added-time/) }),
+  ]));
+}, storyScanTimeout);
+
 it("focuses the same revealed control for each row that reveals it", async () => {
   function Rows() {
     const [active, setActive] = useState(0);
