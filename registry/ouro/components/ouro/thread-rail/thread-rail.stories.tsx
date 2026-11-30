@@ -47,7 +47,7 @@ function Thread() {
           </Message>
         ))}
       </MessageList>
-      <div className="border-t border-border p-2">
+      <div className="mt-0.5 border-t border-border p-2">
         <Composer label="Reply in thread" onSend={() => {}} />
       </div>
     </>
