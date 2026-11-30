@@ -119,7 +119,7 @@ function fillCount(template: string, count: number): string {
 }
 
 /** The panel inside the popover or the sheet. @internal */
-const panelClass = "box-border flex w-full min-w-0 flex-col gap-2 p-1";
+const panelClass = "box-border flex w-full min-w-0 flex-col gap-(--ouro-gap-min) p-1";
 
 /** The category bar: its buttons spread across the panel, or scrolling sideways when they do not fit, over a rule. @internal */
 const barClass =
@@ -175,7 +175,7 @@ const toneOptionClass =
  * The category bar over the grid: while there is a search the grid lies over the bar's row too,
  * which keeps its height unseen, so the panel keeps its size and the search field stays put. @internal
  */
-const bodyClass = "relative grid min-h-0 grid-cols-[minmax(0,1fr)] gap-2";
+const bodyClass = "relative grid min-h-0 grid-cols-[minmax(0,1fr)] gap-(--ouro-gap-min)";
 
 /** The grid's scrolling area, as tall as its rows. @internal */
 const scrollerClass = "relative box-border h-full min-h-0 overflow-y-auto overscroll-contain bg-muted dark:bg-background [scrollbar-gutter:stable]";
