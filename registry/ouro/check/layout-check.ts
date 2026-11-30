@@ -584,6 +584,7 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
     issues.push({ ref: ref(a, b), rule: "near-miss", element: `${describe(a)} and ${describe(b)}`, detail: `${Math.round(gap * 10) / 10}px apart: more than 0 and under the ${Math.round(gapMin * 10) / 10}px minimum gap, so neither touching nor clearly apart` });
   }
   if (clearance) {
+    const paintClipRects = new WeakMap<Element, DOMRect>();
     const painted = new Map(surfaces.map((el) => {
       const box = rects.get(el)!;
       const s = getComputedStyle(el);
@@ -613,14 +614,17 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
           if (position === "fixed") break;
           const ancestor = getComputedStyle(n);
           if (ancestor.display === "contents" || (position === "absolute" && ancestor.position === "static")) continue;
-          const bounds = n.getBoundingClientRect();
-          if (ancestor.overflowX !== "visible") {
-            paint.left = Math.max(paint.left, bounds.left);
-            paint.right = Math.min(paint.right, bounds.right);
-          }
-          if (ancestor.overflowY !== "visible") {
-            paint.top = Math.max(paint.top, bounds.top);
-            paint.bottom = Math.min(paint.bottom, bounds.bottom);
+          if (ancestor.overflowX !== "visible" || ancestor.overflowY !== "visible") {
+            const bounds = rects.get(n) ?? paintClipRects.get(n) ?? n.getBoundingClientRect();
+            paintClipRects.set(n, bounds);
+            if (ancestor.overflowX !== "visible") {
+              paint.left = Math.max(paint.left, bounds.left);
+              paint.right = Math.min(paint.right, bounds.right);
+            }
+            if (ancestor.overflowY !== "visible") {
+              paint.top = Math.max(paint.top, bounds.top);
+              paint.bottom = Math.min(paint.bottom, bounds.bottom);
+            }
           }
           position = ancestor.position;
         }
