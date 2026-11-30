@@ -56,7 +56,10 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
       if (!value) throw new Error("Ouro check: the story state driver is not installed");
       return value;
     });
-    if (profile) await frame.evaluate(() => { (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile = {}; });
+    if (profile) {
+      process.stderr.write(`OURO_CHECK_BASELINE ${JSON.stringify(await frame.evaluate(() => (window as unknown as { __ouroCheckBaselineDiagnostic?: number[] }).__ouroCheckBaselineDiagnostic))}\n`);
+      await frame.evaluate(() => { (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile = {}; });
+    }
     try {
       if (await driver.evaluate((value) => value.cancelled())) controller.abort();
       controller.signal.throwIfAborted();

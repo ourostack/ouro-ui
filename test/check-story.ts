@@ -68,7 +68,8 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     signal.throwIfAborted();
     // The rest sweep already fails unknown findings. A state slice needs the full baseline only
     // when an existing rest finding may need to be distinguished from a new state finding.
-    const rest = mode === "states" && !restBaseline ? findOffThemeIssues({ maxIssues: 100000 }) : [
+    const openMenusBefore = document.querySelectorAll('[data-ouro="menu"][data-open]').length;
+    const rest = [
       ...findHiddenAnimations(),
       ...(await findOverlaps({})),
       ...(await findOverlaps({ clearance: true })),
@@ -85,6 +86,8 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       ...(await findFirstRunIssues()),
       ...(await findDeadZones()),
     ];
+    (window as unknown as { __ouroCheckBaselineDiagnostic?: number[] }).__ouroCheckBaselineDiagnostic =
+      [openMenusBefore, document.querySelectorAll('[data-ouro="menu"][data-open]').length];
     signal.throwIfAborted();
     if (mode === "rest") return rest;
     const signature = (issue: PageIssue) => JSON.stringify([issue.rule, issue.element, issue.detail]);
