@@ -26,6 +26,7 @@ import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
+import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { Popover, type PopoverAlign, type PopoverPresentation, type PopoverSide } from "@/registry/ouro/components/ouro/popover/popover";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { Emoji, type EmojiCatalogue, type EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
@@ -1021,22 +1022,25 @@ function useGridKeys(rows: readonly Row[], sectionCount: number, toSearch: () =>
 
 /** The skin tone button: the hand in the tone in use, named by it. */
 function ToneButton({ tone, labels, glyph, buttonRef, onOpen }: { tone: EmojiSkinTone; labels: PanelLabels; glyph: (tone: EmojiSkinTone) => ReactNode; buttonRef: RefObject<HTMLButtonElement | null>; onOpen: () => void }) {
+  const name = `${labels.skinToneLabel}: ${labels.skinToneNames[tone]}`;
   return (
-    <Button
-      ref={buttonRef}
-      variant="plain"
-      tone="secondary"
-      aria-label={`${labels.skinToneLabel}: ${labels.skinToneNames[tone]}`}
-      aria-expanded={false}
-      data-ouro-control="emoji-picker"
-      data-ouro-part="skin-tone"
-      className="aspect-square shrink-0 px-0"
-      onClick={onOpen}
-    >
-      <span aria-hidden="true" className="text-xl leading-none">
-        {glyph(tone)}
-      </span>
-    </Button>
+    <Tooltip content={name}>
+      <Button
+        ref={buttonRef}
+        variant="plain"
+        tone="secondary"
+        aria-label={name}
+        aria-expanded={false}
+        data-ouro-control="emoji-picker"
+        data-ouro-part="skin-tone"
+        className="aspect-square shrink-0 px-0"
+        onClick={onOpen}
+      >
+        <span aria-hidden="true" className="text-xl leading-none">
+          {glyph(tone)}
+        </span>
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -1089,7 +1093,7 @@ function CategoryBar({ sections, label, active, inView, setActive, onJump }: { s
 /** The name of the emoji under the mouse or in focus, beside its glyph. */
 function Preview({ item, tone, render, play }: { item: EmojiPickerEmoji | undefined; tone: EmojiSkinTone; render: GlyphRender | undefined; play: boolean }) {
   return (
-    <div aria-hidden="true" className={previewClass}>
+    <div aria-hidden="true" className={cn(previewClass, !item && "invisible")}>
       {item && (
         <>
           <span className={previewGlyphClass}>{glyphOf(item, tone, render, play)}</span>
@@ -1147,10 +1151,10 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const onGridKey = useGridKeys(rows, sections.length, () => searchRef.current!.focus(), focusCell);
   const { categoryActive, setCategoryActive, inView, onScroll, jumpTo } = useCategoryScroll(scrollerRef, sectionRefs, (index) => focusCell(sections[index]!.start));
 
-  const preview = hovered ?? (total ? itemAt(active) : undefined);
+  const preview = hovered ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
 
   return (
-    <div data-ouro="emoji-picker" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[21rem] max-w-full", className)}>
+    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[21rem] max-w-full", className)}>
       <div className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
         {choosingTone ? (
           <ToneChoice tone={tone} setTone={setTone} label={labels.skinToneLabel} names={labels.skinToneNames} glyph={toneGlyph} onDone={doneChoosingTone} />

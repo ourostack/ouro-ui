@@ -99,6 +99,18 @@ const trigger = (host: Element) => host.querySelector<HTMLButtonElement>("button
 const focused = () => document.activeElement as HTMLElement;
 
 describe("EmojiPicker surfaces", () => {
+  it("explains the skin tone control without showing an unrelated emoji preview", async () => {
+    await open();
+    expect(preview()).toBe("");
+    await userEvent.keyboard("{ArrowRight}");
+    await act(async () => toneButton()!.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    await expect.poll(() => document.querySelector<HTMLElement>('[data-ouro="tooltip"]')?.textContent).toBe("Skin tone: Default");
+    const tip = document.querySelector<HTMLElement>('[data-ouro="tooltip"]')!.getBoundingClientRect();
+    const frame = popup()!.getBoundingClientRect();
+    expect(tip.bottom <= frame.top || tip.top >= frame.bottom || tip.right <= frame.left || tip.left >= frame.right).toBe(true);
+    expect(preview()).toBe("");
+  });
+
   it.each(["ltr", "rtl"] as const)("keeps its controls and grid clear of the popup edge in %s", async (direction) => {
     const root = document.documentElement;
     const gap = root.style.getPropertyValue("--ouro-gap-min");
@@ -176,20 +188,19 @@ describe("EmojiPicker surfaces", () => {
     }
   });
 
-  it.each(["light", "dark"] as const)("steps the scrolling grid away from the surrounding popup (%s)", async (scheme) => {
-    document.documentElement.classList.toggle("dark", scheme === "dark");
+  it.each(["light", "dark"] as const)("keeps the emoji grid on the picker surface in %s", async (scheme) => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains("dark");
+    root.classList.toggle("dark", scheme === "dark");
     try {
       await open({ categories: many });
       const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
-      const probe = document.createElement("div");
-      probe.style.backgroundColor = scheme === "dark" ? "var(--background)" : "var(--muted)";
-      panel()!.append(probe);
-      expect(getComputedStyle(scroller).backgroundColor).toBe(getComputedStyle(probe).backgroundColor);
+      expect(getComputedStyle(scroller).backgroundColor).toBe(getComputedStyle(popup()!).backgroundColor);
       const grid = scroller.querySelector('[role="grid"]')!;
       const heading = document.getElementById(grid.getAttribute("aria-labelledby")!)!;
       expect(getComputedStyle(heading).backgroundColor).toBe(getComputedStyle(scroller).backgroundColor);
     } finally {
-      document.documentElement.classList.remove("dark");
+      root.classList.toggle("dark", wasDark);
     }
   });
 
@@ -292,17 +303,18 @@ describe("EmojiPicker content", () => {
     expect(art(cell("croissant"))).toBe("croissant/medium");
     expect(cell("croissant").textContent).toBe("");
     expect(art(quickCells()[0]!)).toBe("thumbs up/medium");
-    expect(art(panel()!.lastElementChild!)).toBe("hot beverage/medium");
+    await userEvent.hover(cell("hot beverage"));
+    await expect.poll(() => art(panel()!.lastElementChild!)).toBe("hot beverage/medium");
   });
 
   it("shows the name of the emoji in focus, or under the mouse, large beside its glyph", async () => {
     await open();
-    expect(preview()).toBe("😀grinning face");
+    expect(preview()).toBe("");
     // React draws the preview after the pointer and focus events, so each read waits for the exact text.
     await userEvent.hover(cell("pizza"));
     await expect.poll(preview).toBe("🍕pizza");
     await userEvent.hover(search());
-    await expect.poll(preview).toBe("😀grinning face");
+    await expect.poll(preview).toBe("");
     await userEvent.keyboard("{ArrowDown}");
     await userEvent.keyboard("{ArrowRight}");
     await expect.poll(preview).toBe("😄grinning face with smiling eyes");
@@ -650,7 +662,7 @@ describe("EmojiPicker keyboard", () => {
     await open();
     await act(async () => cell("pizza").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "touch" })));
     await act(async () => cell("pizza").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "pen" })));
-    expect(preview()).toBe("😀grinning face");
+    expect(preview()).toBe("");
     await act(async () => cell("pizza").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })));
     expect(preview()).toBe("🍕pizza");
   });
@@ -705,7 +717,7 @@ describe("EmojiPicker keyboard", () => {
     await act(async () => heading.dispatchEvent(new FocusEvent("focusin", { bubbles: true })));
     await act(async () => heading.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })));
     expect(cells().filter((element) => element.tabIndex === 0)).toEqual([cells()[0]]);
-    expect(preview()).toBe("😀grinning face");
+    expect(preview()).toBe("");
   });
 
   it("swaps Left and Right in a right-to-left page", async () => {

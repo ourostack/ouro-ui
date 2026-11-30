@@ -259,13 +259,13 @@ describe("EmojiPicker with a catalogue", () => {
     await commands.emulateMedia({ reducedMotion: "no-preference" });
     onTestFinished(() => commands.emulateMedia({ reducedMotion: "reduce" }));
     await open();
-    expect(previewArt()).toBe(smile.src);
+    expect(panel().lastElementChild!.querySelector("img")).toBeNull();
     await userEvent.hover(cell("Party popper"));
     await expect.poll(() => art(cell("Party popper"))).toBe(party.animatedSrc);
     await expect.poll(previewArt).toBe(party.animatedSrc);
     await userEvent.hover(search());
     await expect.poll(() => art(cell("Party popper"))).toBe(party.src);
-    await expect.poll(previewArt).toBe(smile.src);
+    await expect.poll(previewArt).toBeUndefined();
     await userEvent.click(search());
     await userEvent.keyboard("{ArrowDown}");
     expect(focused()).toBe(cell("Smiling face"));
@@ -275,11 +275,11 @@ describe("EmojiPicker with a catalogue", () => {
     await expect.poll(() => art(cell("Smiling face"))).toBe(smile.src);
     await expect.poll(() => art(cell("Waving hand"))).toBe(wave.animatedSrc);
     await expect.poll(previewArt).toBe(wave.animatedSrc);
-    // Focus leaves the grid for the search: the preview stops.
+    // Focus leaves the grid for the search: the preview clears.
     await userEvent.keyboard("{ArrowUp}");
     expect(focused()).toBe(search());
     await expect.poll(() => art(cell("Waving hand"))).toBe(wave.src);
-    await expect.poll(previewArt).toBe(wave.src);
+    await expect.poll(previewArt).toBeUndefined();
   });
 
   it("keeps the preview playing, without a still frame, as focus moves from emoji to emoji", async () => {
@@ -359,6 +359,8 @@ describe("EmojiPicker with a catalogue", () => {
     const toneButton = () => panel().querySelector('[data-ouro-part="skin-tone"]')!;
     const everywhere = () => [...cells(), ...quickCells(), ...categoryButtons(), toneButton(), panel().lastElementChild!].map(standIn);
     const { rerender } = await open({ quick: ["party"], placeholder: waiting });
+    await userEvent.hover(cell("Smiling face"));
+    await expect.poll(() => standIn(panel().lastElementChild!)).toBe(waiting);
     expect(everywhere()).toEqual(Array(12).fill(waiting));
     expect(cells().map((element) => picture(element).getAttribute("src"))).toEqual([smile.src, wave.src, heart.src, party.src, fern.src, mug.src]);
     expect(cells().map((element) => picture(element).alt)).toEqual(["Smiling face", "Waving hand", "Red heart", "Party popper", "Fernwood fern", "Team coffee"]);
@@ -369,6 +371,8 @@ describe("EmojiPicker with a catalogue", () => {
     expect([...panel().querySelectorAll('[role="radio"]')].map(standIn)).toEqual(Array(6).fill(waiting));
     await userEvent.keyboard("{Escape}");
     // A new placeholder reaches every emoji, and without one each is its bare image again.
+    await userEvent.hover(cell("Smiling face"));
+    await expect.poll(() => standIn(panel().lastElementChild!)).toBe(waiting);
     await rerender(picker({ quick: ["party"], placeholder: <svg data-testid="dot" viewBox="0 0 1 1" /> }));
     expect(everywhere()).toEqual(Array(12).fill("dot"));
     await rerender(picker({ quick: ["party"] }));
