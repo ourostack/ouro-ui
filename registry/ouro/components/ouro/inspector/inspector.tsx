@@ -377,37 +377,32 @@ function textLines(own: Element): Edges[] {
 }
 
 // A focus indicator can be on the active control, a part inside it, or a box around it.
-function focusRings(): Edges[] {
+function* focusRings(): Generator<Edges> {
   const active = document.activeElement;
-  if (!active || active === document.body || !active.matches(":focus-visible")) return [];
+  if (!active || active === document.body || !active.matches(":focus-visible")) return;
   const owners = [active, ...active.querySelectorAll("*")];
   for (let parent = active.parentElement; parent && parent !== document.body; parent = parent.parentElement) owners.push(parent);
-  // Stryker disable next-line ArrayDeclaration: a string has no edges, so it cannot obstruct a frame or tag.
-  const rings: Edges[] = [];
-  const add = (box: Edges, offset: number, width: number) => {
+  function* segments(box: Edges, offset: number, width: number): Generator<Edges> {
     const inner = { left: box.left - offset, right: box.right + offset, top: box.top - offset, bottom: box.bottom + offset };
     const outer = { left: inner.left - width, right: inner.right + width, top: inner.top - width, bottom: inner.bottom + width };
-    rings.push(
-      { left: outer.left, right: outer.right, top: outer.top, bottom: inner.top },
-      { left: outer.left, right: outer.right, top: inner.bottom, bottom: outer.bottom },
-      { left: outer.left, right: inner.left, top: inner.top, bottom: inner.bottom },
-      { left: inner.right, right: outer.right, top: inner.top, bottom: inner.bottom },
-    );
-  };
+    yield { left: outer.left, right: outer.right, top: outer.top, bottom: inner.top };
+    yield { left: outer.left, right: outer.right, top: inner.bottom, bottom: outer.bottom };
+    yield { left: outer.left, right: inner.left, top: inner.top, bottom: inner.bottom };
+    yield { left: inner.right, right: outer.right, top: inner.top, bottom: inner.bottom };
+  }
   for (const owner of owners) {
     if (!seen(owner)) continue;
     const style = getComputedStyle(owner);
     const box = owner.getBoundingClientRect();
     const width = Number.parseFloat(style.outlineWidth);
-    if (!["none", "hidden"].includes(style.outlineStyle) && width > 0) add(box, Number.parseFloat(style.outlineOffset) || 0, width);
+    if (!["none", "hidden"].includes(style.outlineStyle) && width > 0) yield* segments(box, Number.parseFloat(style.outlineOffset) || 0, width);
     for (const shadow of style.boxShadow.split(/,(?![^()]*\))/)) {
       if (/\binset\b/.test(shadow)) continue;
       const lengths = (shadow.replace(/(?:rgba?|oklch|oklab|lab|lch|hsla?|color)\([^)]*\)|#[0-9a-f]+/gi, "").match(/-?(?:\d+\.?\d*|\.\d+)px/g) ?? []).map(Number.parseFloat);
       const [x = 0, y = 0, blur = 0, spread = 0] = lengths;
-      if (spread > 0 && blur <= 0.5) add({ left: box.left + x, right: box.right + x, top: box.top + y, bottom: box.bottom + y }, 0, spread);
+      if (spread > 0 && blur <= 0.5) yield* segments({ left: box.left + x, right: box.right + x, top: box.top + y, bottom: box.bottom + y }, 0, spread);
     }
   }
-  return rings;
 }
 
 // Whether two boxes share any area.
@@ -658,7 +653,7 @@ function InspectorLayer({
     const parts = components.map((component, index) => visiblePart(component.element, boxes[index]!, ancestors));
     const shown = parts.map((part) => part.right > part.left && part.bottom > part.top);
     const lines = textLines(own);
-    const rings = focusRings();
+    const rings = Array.from(focusRings());
     const obstructions = [...lines, ...rings];
     const tags = components.map((component) => outlines.get(component.key)!.lastElementChild as HTMLElement);
     const sizes = tags.map((tag): [number, number] => [tag.offsetWidth, tag.offsetHeight]);
