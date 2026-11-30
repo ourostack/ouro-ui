@@ -1058,6 +1058,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     const shadow = await watchShadowRoots(page);
     try {
       const proof = await walkStates({
+      checkedRestore: true,
       targets: () => page.evaluate(markStateTargets),
       available: (ref) => page.evaluate(stateTargetAvailable, ref),
       prepare: async (control, state, visibleOnly) => {
@@ -1099,10 +1100,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       settle: frame,
       park: () => parkPointer(page),
       restore,
-      inspect: async (control, state, context, relative, _fast, judge, _discoverBefore, observePaint, scrolled) => {
+      inspect: async (control, state, context, relative, _fast, judge, _discoverBefore, observePaint, scrolled, after) => {
         await frame();
         const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
-        const request = { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover", discoverOnly };
+        const request = { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover" && !after, discoverOnly, captureAfter: Boolean(after) };
         let changes = await page.evaluate(stateChanges, request);
         for (let frames = 0; changes.awaitingExit; frames++) {
           if (frames === 20) throw new Error("Ouro check: an ending overlay did not settle");
@@ -1115,7 +1116,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         }
         if (judge === false) return changes;
         const current: PageIssue[] = await page.evaluate(findHiddenAnimations);
-        if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
+        if (state === "focus" && !after) current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
         if (changes.layout || (changes.paint && !changes.focusStackOnly)) {
           const stackingOnly = Boolean(changes.focusStackChangeOnly && !changes.layout);
           current.push(...await page.evaluate(findOverlaps, { currentOnly: true }));
@@ -1161,7 +1162,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           for (const issue of candidates) {
             if (issue.rule !== "hidden-animation" && hidden.has(issue.ref)) continue;
             const within = [...(opening ? [`opening ${opening}`] : []), ...context];
-            const label = `${state} of ${control.element}${within.length ? ` (while ${within.join(" and ")})` : ""}`;
+            const label = `${after ? "after " : ""}${state} of ${control.element}${within.length ? ` (while ${within.join(" and ")})` : ""}`;
             await record(page, target, { ...issue, state: label, detail: `on ${label}: ${issue.detail}` }, width, height, theme);
             found++;
           }

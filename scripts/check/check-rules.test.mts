@@ -488,6 +488,65 @@ describe("Ouro check's design rules", () => {
     assert.ok(readFileSync(join(out, pictured.closeUp)).length > 0, "the hover close-up was written");
   });
 
+  test("checks paint and controls mounted on blur before reusing a focus baseline", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <button id="blur-first">First</button><button id="blur-later">Later</button>
+      <script>
+        const first = document.querySelector("#blur-first");
+        first.addEventListener("focus", () => {
+          if (!document.querySelector("#opened")) first.insertAdjacentHTML("afterend", '<span id="opened">Opened</span>');
+        });
+        first.addEventListener("blur", () => {
+          if (document.querySelector("#blur-time")) return;
+          first.insertAdjacentHTML("afterend", '<span id="blur-time" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span><button id="blur-added">Added</button>');
+          document.querySelector("#blur-added").addEventListener("focus", (event) => {
+            event.currentTarget.innerHTML = '<span id="blur-added-time" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>';
+          });
+        });
+      </script>`;
+    const folder = site("clearance-after-focus", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-after-focus"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    for (const [state, element] of [
+      ["after focus of button#blur-first", "blur-time"],
+      ["focus of button#blur-added", "blur-added-time"],
+    ]) {
+      assert.ok(report.findings.some((finding) => finding.rule === "clearance" && finding.state?.startsWith(state!) && finding.element.includes(element!)), `${state}: ${JSON.stringify(report.findings)}`);
+    }
+  });
+
+  test("checks paint and controls mounted on pointer leave before reusing a hover baseline", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <style>#leave-row:hover { background:#ddd }</style>
+      <div id="leave-row" style="width:160px;height:40px">Row</div>
+      <div id="leave-later" style="width:160px;height:40px">Later</div>
+      <script>
+        const row = document.querySelector("#leave-row");
+        row.addEventListener("mouseleave", () => {
+          if (document.querySelector("#leave-time")) return;
+          row.insertAdjacentHTML("afterend", '<span id="leave-time" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span><button id="leave-added">Added</button>');
+          document.querySelector("#leave-added").addEventListener("focus", (event) => {
+            event.currentTarget.innerHTML = '<span id="leave-added-time" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>';
+          });
+        });
+      </script>`;
+    const folder = site("clearance-after-hover", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-after-hover"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    for (const [state, element] of [
+      ["after hover of div#leave-row", "leave-time"],
+      ["focus of button#leave-added", "leave-added-time"],
+    ]) {
+      assert.ok(report.findings.some((finding) => finding.rule === "clearance" && finding.state?.startsWith(state!) && finding.element.includes(element!)), `${state}: ${JSON.stringify(report.findings)}`);
+    }
+  });
+
   test("checks a hidden animation started by hover or focus", async () => {
     const markup = `
       <style>

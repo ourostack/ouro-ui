@@ -3094,6 +3094,130 @@ i</span>
     expect(seen).toEqual(["first:", "action:hover of first", "second:"]);
   });
 
+  it("checks a restored focus state before using it as the next focus baseline", async () => {
+    const targets = ["first", "later"].map((ref) => ({ ref, element: ref, row: false, focus: true }));
+    const seen: string[] = [];
+    let version = 0;
+    let baseline = 0;
+    await walkStates({
+      checkedRestore: true,
+      targets: async () => targets,
+      prepare: async ({ ref }, state) => {
+        if (state === "focus" && ref === "first") version = 1;
+        return { point: null, focused: state === "focus" };
+      },
+      point: async () => null,
+      hover: async () => {},
+      inspect: async ({ ref }, _state, _context, _relative, _fast, _judge, _discover, _observe, _scrolled, after) => {
+        const changed = version !== baseline;
+        seen.push(`${after ? "after:" : ""}${ref}:${changed}`);
+        if (after) baseline = version;
+        return { layout: changed, paint: false, ring: false, reach: false, added: false,
+          revealed: changed && !after, attributes: false, stylesheets: false, targetsUnchanged: true };
+      },
+      beginFocus: async () => { baseline = version; },
+      endFocus: async () => {},
+      beginHover: async () => {},
+      endHover: async () => {},
+      settle: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    });
+    expect(seen).toEqual(["first:true", "after:first:true", "later:false"]);
+  });
+
+  it.each([["the same", true], ["different", false]] as const)(
+    "requires %s controls after blur across shared state partitions",
+    async (_description, same) => {
+      const first = { ref: "first", element: "first", row: false, focus: true };
+      const added = { ref: "added", element: "added", row: false, focus: true };
+      const proofs: StateProof[] = [];
+      const checked: number[] = [];
+      for (let index = 0; index < 2; index++) {
+        let focused = false;
+        let blurred = false;
+        const snapshot = () => blurred && (same || index === 0) ? [first, added] : [first];
+        const proof = await walkStates({
+          checkedRestore: true,
+          targets: async () => snapshot(),
+          prepare: async (target, state) => {
+            if (target.ref === "first" && state === "focus") focused = true;
+            return { point: null, focused: state === "focus" };
+          },
+          point: async () => null,
+          hover: async () => {},
+          inspect: async (target, state, _context, _relative, _fast, judge, _discover, _observe, _scrolled, after) => {
+            if (target.ref === "added" && state === "focus" && judge && !after) checked.push(index);
+            return { layout: focused, paint: false, ring: false, reach: false, added: false,
+              revealed: focused && !after, attributes: false, stylesheets: false,
+              targetsUnchanged: !after, ...(after ? { targets: snapshot() } : {}) };
+          },
+          beginHover: async () => {},
+          endHover: async () => {},
+          beginFocus: async () => {},
+          endFocus: async () => {},
+          settle: async () => {},
+          park: async () => {},
+          restore: async () => {
+            if (focused) { focused = false; blurred = true; }
+          },
+        }, undefined, { index, count: 2 });
+        if (proof) proofs.push(proof);
+      }
+      if (same) {
+        expect(() => verifyStateShares(proofs)).not.toThrow();
+        expect(checked).toHaveLength(1);
+      } else {
+        expect(() => verifyStateShares(proofs)).toThrow(/shared reveal/i);
+      }
+    },
+  );
+
+  it.each([["the same", true], ["different", false]] as const)(
+    "requires %s controls after pointer leave across shared state partitions",
+    async (_description, same) => {
+      const row = { ref: "row", element: "row", row: true, focus: false };
+      const added = { ref: "added", element: "added", row: false, focus: true };
+      const proofs: StateProof[] = [];
+      const checked: number[] = [];
+      for (let index = 0; index < 2; index++) {
+        let hovered = false;
+        let left = false;
+        const snapshot = () => left && (same || index === 0) ? [row, added] : [row];
+        const proof = await walkStates({
+          checkedRestore: true,
+          targets: async () => snapshot(),
+          prepare: async (target, state) => ({
+            point: state === "hover" ? { x: target.ref === "row" ? 0 : 1, y: 0 } : null,
+            focused: state === "focus",
+          }),
+          point: async (ref) => ({ x: ref === "row" ? 0 : 1, y: 0 }),
+          hover: async ({ x }) => { hovered = x === 0; },
+          inspect: async (target, state, _context, _relative, _fast, judge, _discover, _observe, _scrolled, after) => {
+            if (target.ref === "added" && state === "focus" && judge && !after) checked.push(index);
+            return { layout: false, paint: hovered, ring: false, reach: false, added: false,
+              revealed: false, attributes: false, stylesheets: false,
+              targetsUnchanged: !after, ...(after ? { targets: snapshot() } : {}) };
+          },
+          beginHover: async () => {},
+          endHover: async () => {},
+          beginFocus: async () => {},
+          endFocus: async () => {},
+          settle: async () => {},
+          park: async () => { if (hovered) { hovered = false; left = true; } },
+          restore: async () => {},
+        }, undefined, { index, count: 2 });
+        if (proof) proofs.push(proof);
+      }
+      if (same) {
+        expect(() => verifyStateShares(proofs)).not.toThrow();
+        expect(checked).toHaveLength(1);
+      } else {
+        expect(() => verifyStateShares(proofs)).toThrow(/shared reveal/i);
+      }
+    },
+  );
+
   it("reuses an identical revealed hover state without skipping its targets or a different reveal", async () => {
     const rows = ["first", "second", "third"].map((ref) => ({ ref, element: ref, row: true, focus: false }));
     const action = { ref: "action", element: "action", row: false, focus: true };

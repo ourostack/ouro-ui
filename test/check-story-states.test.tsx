@@ -183,6 +183,42 @@ it("keeps a painted hover's scroll for the next row without losing either reveal
   expect(vi.mocked(scroller!.scrollTo).mock.calls.length).toBeLessThanOrEqual(3);
 }, storyScanTimeout);
 
+it("checks paint and controls mounted on pointer leave before retaining a hovered scroll", async () => {
+  function Rows() {
+    const [left, setLeft] = useState(false);
+    const [focused, setFocused] = useState(false);
+    return (
+      <>
+        <style>{".leave-scroll-row:hover { background:#ddd }"}</style>
+        <div style={{ width: 180, height: 80, overflow: "auto" }}>
+          {Array.from({ length: 8 }, (_, index) => (
+            <div
+              className="leave-scroll-row"
+              id={`leave-scroll-row-${index}`}
+              key={index}
+              onMouseLeave={index === 6 ? () => setLeft(true) : undefined}
+              style={{ height: 40 }}
+            >Row {index}</div>
+          ))}
+        </div>
+        {left && (
+          <>
+            <span id="leave-scroll-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+            <button id="leave-scroll-added" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+              {focused ? <span id="leave-scroll-added-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span> : "Added"}
+            </button>
+          </>
+        )}
+      </>
+    );
+  }
+  const found = await checkStory(Rows);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^after hover of div#leave-scroll-row-6/), element: expect.stringMatching(/leave-scroll-time/) }),
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#leave-scroll-added.*while after hover of div#leave-scroll-row-6/), element: expect.stringMatching(/leave-scroll-added-time/) }),
+  ]));
+}, storyScanTimeout);
+
 it("does not recheck an unchanged scrolled page for each later focus", async () => {
   const reads = { first: 0, later: 0 };
   await checkStory(() => (
@@ -776,6 +812,34 @@ it("checks a later focus after an earlier focus changes the page without scrolli
   const found = await checkStory(Controls);
   expect(found).toEqual(expect.arrayContaining([
     expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#later-persistent-focus/), element: expect.stringMatching(/later-persistent-time/) }),
+  ]));
+}, storyScanTimeout);
+
+it("checks paint and controls mounted on blur before comparing later focus states", async () => {
+  function Controls() {
+    const [opened, setOpened] = useState(false);
+    const [blurred, setBlurred] = useState(false);
+    const [focused, setFocused] = useState(false);
+    return (
+      <div>
+        <button id="blur-first" onFocus={() => setOpened(true)} onBlur={() => setBlurred(true)}>First</button>
+        {opened && <span>Opened</span>}
+        <button id="blur-later">Later</button>
+        {blurred && (
+          <>
+            <span id="blur-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+            <button id="blur-added" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+              {focused ? <span id="blur-added-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span> : "Added"}
+            </button>
+          </>
+        )}
+      </div>
+    );
+  }
+  const found = await checkStory(Controls);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^after focus of button#blur-first/), element: expect.stringMatching(/blur-time/) }),
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#blur-added.*while after focus of button#blur-first/), element: expect.stringMatching(/blur-added-time/) }),
   ]));
 }, storyScanTimeout);
 

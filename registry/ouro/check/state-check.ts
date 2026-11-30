@@ -57,6 +57,7 @@ interface StatePreparation {
 
 interface StateDriver {
   batchedTargets?: boolean;
+  checkedRestore?: boolean;
   targets: () => Promise<StateTarget[]>;
   available?: (ref: string) => Promise<boolean>;
   prepare: (target: StateTarget, state: StateKind, visibleOnly?: boolean) => Promise<StatePreparation>;
@@ -68,7 +69,7 @@ interface StateDriver {
   point: (ref: string, visibleOnly?: boolean) => Promise<{ x: number; y: number } | null>;
   hover: (point: { x: number; y: number }) => Promise<void>;
   settle: () => Promise<void>;
-  inspect: (target: StateTarget, state: StateKind, context: readonly string[], relative?: boolean, fast?: boolean, judge?: boolean, discoverBefore?: boolean, observePaint?: boolean, scrolled?: boolean) => Promise<StateChanges>;
+  inspect: (target: StateTarget, state: StateKind, context: readonly string[], relative?: boolean, fast?: boolean, judge?: boolean, discoverBefore?: boolean, observePaint?: boolean, scrolled?: boolean, after?: boolean) => Promise<StateChanges>;
   park: () => Promise<void>;
   restore: (keepScroll?: boolean, refreshTargets?: boolean) => Promise<StateTarget[] | void>;
 }
@@ -132,7 +133,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     if (matches.length === 1 && previousMatches.length <= 1) return matches[0];
     return undefined;
   };
-  type VisitResult = { revealed: boolean; rebase?: boolean; targets?: StateTarget[]; missing?: boolean };
+  type VisitResult = { revealed: boolean; rebase?: boolean; targets?: StateTarget[]; missing?: boolean; judged?: boolean; changed?: boolean };
   const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>, owner?: number, origins?: Map<string, StateTarget>, before: readonly StateTarget[] = [], replayed = false, visibleOnly = false, refreshAfter = false): Promise<VisitResult> => {
     signal?.throwIfAborted();
     const outcome: VisitResult = { revealed: false };
@@ -212,6 +213,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       const shareHover = Boolean(partition && partition.count > 1 && owner === undefined && state === "hover");
       const splitHover = shareHover && shareGroup;
       const inspected = visited ? await driver.inspect(target, state, context, relative, undefined, judge, revealed || Boolean(changes?.revealed), splitHover, scrolled) : changes;
+      outcome.judged = visited && judge;
       const changed = Boolean(visited && inspected?.revealed);
       signal?.throwIfAborted();
       const sameReveal = state === "hover" && inspected?.equivalent && !revealed && !changes?.revealed;
@@ -231,13 +233,18 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         (inspected.hoverChanged ?? inspected.layout) || inspected.paint || inspected.ring || inspected.reach ||
         inspected.added || inspected.revealed || inspected.attributes || inspected.stylesheets
       ));
+      outcome.changed = visited && hoverChanged;
       keepScroll = (state === "focus" && Boolean(relative)) ||
         (stableHoverScroll && (!hoverChanged || Boolean(driver.rebase)));
-      outcome.rebase = state === "focus" ? Boolean(judge && visited && scrolled && keepScroll && driver.rebase) : stableHoverScroll && keepScroll && hoverChanged;
+      outcome.rebase = state === "focus" ? Boolean(visited && scrolled && keepScroll && driver.rebase) : stableHoverScroll && keepScroll && hoverChanged;
       const discovered = revealed || Boolean(changes?.revealed) || changed;
-      const needsCurrent = discovered || ((paintedHover || scrolledHover) && discover);
+      const persistentControls = state === "hover" && target.row && Boolean(origins?.size) && [...visible.values()].some((candidate) => {
+        const origin = origins?.get(candidate.ref);
+        return candidate.focus && origin && origin.ref !== target.ref && !target.ancestors?.includes(origin.ref);
+      });
+      const needsCurrent = discovered || ((paintedHover || scrolledHover || persistentControls) && discover);
       const current = needsCurrent
-        ? !discovered ? before
+        ? !discovered ? persistentControls ? [...visible.values()] : before
           : inspected?.targets ?? (inspected?.targetsUnchanged ? changes?.targets : undefined)
             ?? (inspected?.targetsUnchanged && (!changes || changes.targetsUnchanged) ? before : await driver.targets())
         : undefined;
@@ -278,7 +285,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
             splitHover,
           );
         }
-        if (visited && state === "hover" && descend && (changed || paintedHover || scrolledHover || scrolledControls)) {
+        if (visited && state === "hover" && descend && (changed || paintedHover || scrolledHover || scrolledControls || persistentControls)) {
           const existingControls = current.filter((candidate) => {
             const origin = origins?.get(candidate.ref);
             return candidate.focus && (!discovered || beforeHover.get(candidate.ref)?.focus) && (
@@ -335,6 +342,27 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         result: await visit(next, state, parentHover, context, route, ancestors, visible, currentOwner, origins, current, true, visibleOnly, more),
       };
     };
+    const checkRestore = async (target: StateTarget, state: StateKind, previous: Map<string, StateTarget>, judge: boolean, shared: boolean) => {
+      let visible = previous;
+      for (let pass = 0; ; pass++) {
+        if (pass === 32) throw new Error(`Ouro check: restored ${state} kept revealing controls at ${target.element}; make the reveal stable while it is inspected`);
+        const restored = await driver.inspect(target, state, context, false, undefined, judge, true, true, false, true);
+        signal?.throwIfAborted();
+        const current = restored.targets ?? (restored.targetsUnchanged ? [...visible.values()] : await driver.targets());
+        if (proof && shared && pass === 0) {
+          proof.shared.push({ path: JSON.stringify([...route, `after-${state}`, target.route ?? keyOf(target)]), targets: inventory(current) });
+        }
+        const newlyVisible = current.filter((candidate) => {
+          const before = visible.get(candidate.ref);
+          return !before || (candidate.focus && !before.focus) || (candidate.row && !before.row);
+        });
+        visible = new Map(current.map((candidate) => [candidate.ref, candidate]));
+        if (!judge || !newlyVisible.length) return visible;
+        await visitAll(newlyVisible, parentHover, [...context, `after ${state} of ${target.element}`],
+          [...route, `after-${state}:${keyOf(target)}`], new Set([...ancestors, target.ref]),
+          visitOwner ?? partition?.index, false, current, visibleOnly);
+      }
+    };
     let afterFocus: StateTarget[] | void = undefined;
     if (focusTargets.length) {
       await driver.beginFocus();
@@ -353,7 +381,10 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
           });
           result = retried.result;
           if (retried.visible) visible = retried.visible;
-          if (result.rebase && more && driver.rebase) {
+          const shared = shareGroup && visitOwner === undefined;
+          if (driver.checkedRestore && !parentHover && (result.judged || shared) && (result.revealed || result.rebase)) {
+            visible = await checkRestore(target, "focus", visible, Boolean(result.judged), shared);
+          } else if (result.rebase && more && driver.rebase && (!driver.checkedRestore || !parentHover)) {
             // The retained scroll was judged; compare the next focus against that position.
             await driver.rebase();
             visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
@@ -376,20 +407,13 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     const origins = new Map<string, StateTarget>();
     await driver.beginHover();
     let active = true;
+    let parked = !parentHover;
     try {
       signal?.throwIfAborted();
-      let rebase = false;
       for (const [index, target] of hoverTargets.entries()) {
-        if (index && !parentHover) {
-          await driver.park();
-          await driver.settle();
-          if (rebase && driver.rebase) {
-            await driver.rebase();
-            visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
-          }
-        }
         const more = index < hoverTargets.length - 1;
         const currentOwner = splitTargets && target.row ? owner : visitOwner;
+        parked = false;
         let result = await visit(target, "hover", parentHover, context, route, ancestors, visible, currentOwner, origins, hoverBefore, false, visibleOnly, more);
         const retried = await recover(result, target, "hover", hoverBefore, currentOwner, origins, more, async () => {
           active = false;
@@ -401,8 +425,18 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         });
         result = retried.result;
         if (retried.visible) visible = retried.visible;
-        rebase = Boolean(result.rebase);
-        if (result.revealed && more && !rebase) {
+        if (!parentHover) {
+          await driver.park();
+          parked = true;
+          await driver.settle();
+        }
+        const shared = shareGroup && currentOwner === undefined;
+        if (driver.checkedRestore && !parentHover && (result.judged || shared) && (result.changed || result.revealed || result.rebase)) {
+          visible = await checkRestore(target, "hover", visible, Boolean(result.judged), shared);
+        } else if (result.rebase && more && driver.rebase) {
+          await driver.rebase();
+          visible = new Map((await driver.targets()).map((candidate) => [candidate.ref, candidate]));
+        } else if (result.revealed && more) {
           visible = new Map((result.targets ?? await driver.targets()).map((candidate) => [candidate.ref, candidate]));
         }
       }
@@ -410,7 +444,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       if (active) await driver.endHover();
       const point = !signal?.aborted && parentHover && await driver.point(parentHover.ref, visibleOnly);
       if (point) await driver.hover(point);
-      else await driver.park();
+      else if (!parked) await driver.park();
     }
   };
   const overlays = [...new Set(initial.map((target) => target.overlay).filter((overlay): overlay is string => overlay !== undefined))].reverse();
@@ -563,7 +597,7 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
     const box = element.getBoundingClientRect();
     boxes.set(element, box);
     const parent = element.parentElement;
-    const relative = capture || (typeof request !== "boolean" && request.relative) ? relativeBox(element, box, boxes) : undefined;
+    const relative = capture || captureAfter || (typeof request !== "boolean" && request.relative) ? relativeBox(element, box, boxes) : undefined;
     const attributes = [...element.attributes].filter(({ name }) => name !== "data-ouro-check-ref" &&
       !(ignoreModality && element === document.documentElement && name === "data-ouro-modality")).map(({ name, value }) => [name, value]);
     const text = [...element.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent);

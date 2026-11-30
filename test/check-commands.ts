@@ -63,6 +63,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
       try {
         const proof = await walkStates({
           batchedTargets: true,
+          checkedRestore: true,
           targets: () => driver.evaluate((value) => value.targets()),
           available: (ref) => driver.evaluate((value, name) => value.available(name), ref),
           prepare: (target, state, visibleOnly) => driver.evaluate((value, args) => value.prepare(args.target, args.state, args.visibleOnly), { target, state, visibleOnly }),
@@ -74,12 +75,12 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
           point: (ref, visibleOnly) => driver.evaluate((value, args) => value.point(args.ref, args.visibleOnly), { ref, visibleOnly }),
           hover: ({ x, y }) => movePointer(ctx.page, offset.x + x, offset.y + y),
           settle: () => driver.evaluate((value) => value.settle()),
-          inspect: async (target, state, context, relative, _fast, judge, discoverBefore, observePaint, scrolled) => {
+          inspect: async (target, state, context, relative, _fast, judge, discoverBefore, observePaint, scrolled, after) => {
             await driver.evaluate((value) => value.settle());
             const fast = await shadow.safe();
             return driver.evaluate(
-              (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast, args.judge, args.discoverBefore, args.observePaint, args.scrolled),
-              { target, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled },
+              (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast, args.judge, args.discoverBefore, args.observePaint, args.scrolled, args.after),
+              { target, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled, after },
             );
           },
           park: () => parkPointer(ctx.page),

@@ -176,9 +176,9 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       point: async (ref, visibleOnly) => statePoint(visibleOnly ? { ref, visibleOnly: true } : ref),
       restore,
       settle: async () => { await act(nextFrame); },
-      inspect: async (control, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled) => {
+      inspect: async (control, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled, after) => {
         const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
-        const request = { finish: control.ref, relative, fast: Boolean(fast), hover: state === "hover", discoverOnly };
+        const request = { finish: control.ref, relative, fast: Boolean(fast), hover: state === "hover" && !after, discoverOnly, captureAfter: Boolean(after) };
         let changes = stateChanges(request);
         for (let frames = 0; changes.awaitingExit; frames++) {
           if (frames === 20) throw new Error("Ouro check: an ending overlay did not settle");
@@ -219,8 +219,8 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
             if (changes.reach) current.push(...findInteractionIssues(), ...findPanelIssues({ clip: false }), ...findDeadZones({ currentOnly: true }));
           }
           if (changes.added || changes.attributes || changes.stylesheets) current.push(...findOffThemeIssues({ maxIssues: 100000 }));
-          if (state === "focus") current.push(...findThemeIssues({ focusRef: control.ref }));
-          const label = `${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
+          if (state === "focus" && !after) current.push(...findThemeIssues({ focusRef: control.ref }));
+          const label = `${after ? "after " : ""}${state} of ${control.element}${context.length ? ` (while ${context.join(" and ")})` : ""}`;
           states.push(...current.filter((issue) => !atRest.has(signature(issue))).map((issue) => ({
             ...issue,
             state: label,
