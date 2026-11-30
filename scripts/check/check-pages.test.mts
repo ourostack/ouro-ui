@@ -167,6 +167,12 @@ describe("Ouro check", () => {
     assert.deepEqual(dark(result.findings), [["/same.html", "dark", 'img "A meadow"', "the dark theme shows the light theme's picture, art.png"]]);
     const darkFirst = await check({ targets: [folder], out: dir("night"), sizes: [[1440, 900]], themes: ["dark", "light"], config: { walk: false }, chromium, log: quiet });
     assert.deepEqual(dark(darkFirst.findings), []);
+    const shards = Array.from({ length: 4 }, () => dir("night-state-shard"));
+    for (const [index, out] of shards.entries()) {
+      await check({ targets: [folder], pages: "same.html", out, sizes: [[1440, 900]], themes: ["light", "dark"], shard: [index + 1, shards.length], config: { walk: false }, chromium, log: quiet });
+    }
+    const merged = await merge({ dirs: shards, out: dir("night-state-merged"), chromium });
+    assert.deepEqual(dark(merged.findings), dark(result.findings));
   });
 
   test("judges a page once its animations have run, as a person sees it after a moment", async () => {

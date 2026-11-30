@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { copyFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium, webkit } from "playwright";
@@ -231,6 +231,7 @@ describe("Ouro check", () => {
     }
     assert.throws(() => shardPlan([3, 2], 1), /invalid shard/);
     assert.throws(() => shardPlan([1, 1], 0), /invalid shard/);
+    assert.throws(() => shardPlan([1, Number.MAX_SAFE_INTEGER + 1], 1), /invalid shard/);
   });
 
   test("shards one page's hover and focus states without losing either theme or duplicating rest findings", async () => {
@@ -238,13 +239,18 @@ describe("Ouro check", () => {
       targets: [fixtures], pages: "clearance-fail.html", sizes: [[390, 844]] as [number, number][],
       themes: ["light", "dark"], config: { walk: false }, measured: false, chromium, log: quiet,
     };
-    const whole = await check({ ...options, out: dir("state-whole") });
+    const wholeOut = dir("state-whole");
+    const whole = await check({ ...options, out: wholeOut });
+    const earlier = whole.findings.find((finding) => finding.rule === "clearance" && finding.state && finding.closeUp);
+    assert.ok(earlier, "a state finding has a before picture");
     const dirs = Array.from({ length: 4 }, () => dir("state-shard"));
     const parts = [];
     for (const [index, out] of dirs.entries()) {
-      parts.push(await check({ ...options, out, shard: [index + 1, dirs.length] }));
+      parts.push(await check({ ...options, out, shard: [index + 1, dirs.length], before: [earlier], beforeDir: wholeOut }));
     }
     assert.ok(parts.every((part) => part.shots.length === 2), "each state shard visits the page in both themes");
+    assert.ok(parts.every((part) => part.fixed.length === 0), "a partial state sweep does not say a finding is fixed");
+    assert.match(readFileSync(join(dirs[0]!, "summary.md"), "utf8"), /partial state sweep/);
     const rows = (findings: Finding[]) => findings.filter(({ rule }) => rule === "clearance")
       .map(({ theme, state, element, detail }) => JSON.stringify([theme, state, element, detail])).sort();
     for (const theme of options.themes) for (const state of ["hover", "focus"]) {
@@ -252,9 +258,23 @@ describe("Ouro check", () => {
     }
     const merged = await merge({ dirs, out: dir("state-merged"), chromium });
     assert.deepEqual(rows(merged.findings), rows(whole.findings));
+    assert.deepEqual(merged.fixed, [], "a finding owned by another state shard is not fixed");
     assert.equal(merged.shots.length, whole.shots.length);
     assert.deepEqual(merged.scanned, whole.scanned);
     await assert.rejects(merge({ dirs: dirs.slice(1), out: dir("state-incomplete"), chromium }), /missing.*state shard/i);
+    await assert.rejects(merge({ dirs: [...dirs.slice(0, 3), dirs[0]!], out: dir("state-duplicate"), chromium }), /repeated state shard/i);
+
+    const reportFile = join(dirs[0]!, "report.json");
+    const original = readFileSync(reportFile, "utf8");
+    const report = JSON.parse(original) as Report;
+    writeFileSync(reportFile, JSON.stringify({ ...report, targets: report.targets.map((target) => `/another-runner/${basename(target)}`) }));
+    const otherRunner = await merge({ dirs, out: dir("state-other-runner"), chromium });
+    assert.deepEqual(rows(otherRunner.findings), rows(whole.findings), "a different checkout path is still the same sweep");
+    writeFileSync(reportFile, JSON.stringify({ ...report, sweepKey: "different" }));
+    await assert.rejects(merge({ dirs, out: dir("state-different"), chromium }), /same run/i);
+    writeFileSync(reportFile, JSON.stringify({ ...report, stateShard: undefined }));
+    await assert.rejects(merge({ dirs, out: dir("state-no-metadata"), chromium }), /missing state shard metadata/i);
+    writeFileSync(reportFile, original);
   });
 
   test("steady drops only dropped-frames, which four racing check() runs can read once more or less on either side (#3836)", () => {
