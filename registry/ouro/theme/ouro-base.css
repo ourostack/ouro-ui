@@ -477,7 +477,16 @@
   transition:
     scale var(--ouro-duration-press) var(--ouro-ease-out),
     opacity var(--ouro-duration-fast) ease,
-    --ouro-state var(--ouro-duration-fast) ease;
+    --ouro-state var(--ouro-state-duration, var(--ouro-duration-fast)) ease;
+}
+
+/* With reduced motion only opacity and colour properties transition, so the state layer's wash (press) changes at once. */
+@layer base {
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --ouro-state-duration: 0s;
+    }
+  }
 }
 
 /* The fade a row that scrolls sideways draws over its cut-off end, in a left-to-right page (FamilyBar's row). An
