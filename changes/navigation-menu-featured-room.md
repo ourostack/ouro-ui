@@ -1,0 +1,1 @@
+- Fixed: a navigation menu panel with content beside two columns of links narrows the content column, so short link descriptions stay on one line.
