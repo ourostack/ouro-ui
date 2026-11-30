@@ -76,7 +76,8 @@ describe("NavigationMenu current-page marks", () => {
     // (its default hover polls for a stable, uncovered target over several seconds here; see the
     // `force: true` hover below for the file's other case of a slow, unnecessary hit-test wait).
     await userEvent.hover(pricing, { force: true });
-    await userEvent.click(page.getByRole("button", { name: "Recipes" }));
+    // Recipes is just as visible, and its default click would poll its hit target through the fade the hover started.
+    await userEvent.click(page.getByRole("button", { name: "Recipes" }), { force: true });
     await expect.element(page.getByRole("link", { name: "Browse" })).toBeVisible();
     await assertMark(pricing, page.getByRole("button", { name: "Recipes" }).element(), "ltr");
   });
