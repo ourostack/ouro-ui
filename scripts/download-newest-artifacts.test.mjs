@@ -3,8 +3,8 @@ import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { downloadNewest, newestPerName } from "./download-newest-artifacts.mjs";
+import { fileURLToPath, URL } from "node:url";
+import { downloadNewest, listArtifacts, newestPerName } from "./download-newest-artifacts.mjs";
 
 // A rerun of a run uploads each shard's artifact again under the same name, so the run lists
 // `coverage-browser-14` twice (#3933).
@@ -54,4 +54,24 @@ test("the coverage job reads the browser shards' coverage and motion through it,
     assert.match(job, new RegExp(`node scripts/download-newest-artifacts\\.mjs ${prefix} "\\$RUNNER_TEMP/`));
   }
   assert.doesNotMatch(job, /pattern: (coverage|motion)-browser-/);
+});
+
+test("a listing whose pages skip a row or repeat one is read again until it holds every distinct artifact", async () => {
+  const listed = (ids) => ids.map((id) => artifact(id, `motion-browser-${id}`, "2026-11-29T15:24:19Z"));
+  const pages = [
+    [listed([1, 2]), listed([2, 3])],
+    [listed([1, 2]), listed([3, 4])],
+  ];
+  const asked = [];
+  const waits = [];
+  const get = async (path) => {
+    asked.push(path);
+    const page = Number(new URL(path, "https://x/").searchParams.get("page"));
+    const listing = pages[Math.min(waits.length, pages.length - 1)];
+    return { ok: true, json: async () => ({ total_count: 4, artifacts: listing[page - 1] ?? [] }) };
+  };
+  const found = await listArtifacts("o/r", 7, "t", { get, wait: async (ms) => waits.push(ms) });
+  assert.deepEqual(found.map((a) => a.id), [1, 2, 3, 4]);
+  assert.deepEqual(waits, [5000]);
+  assert.equal(asked.length, 5);
 });

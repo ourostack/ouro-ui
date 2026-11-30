@@ -12,6 +12,7 @@ import { Buffer } from "node:buffer";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
 /**
@@ -35,15 +36,29 @@ export function newestPerName(artifacts, prefix) {
 const api = (path, token) =>
   globalThis.fetch(`https://api.github.com/${path}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" } });
 
-/** Every artifact of a run, following the pages. */
-export async function listArtifacts(repo, run, token) {
-  const artifacts = [];
-  for (let page = 1; ; page += 1) {
-    const response = await api(`repos/${repo}/actions/runs/${run}/artifacts?per_page=100&page=${page}`, token);
-    if (!response.ok) throw new Error(`listing the artifacts of run ${run} failed: ${response.status}`);
-    const body = await response.json();
-    artifacts.push(...body.artifacts);
-    if (artifacts.length >= body.total_count || body.artifacts.length === 0) return artifacts;
+/**
+ * Every artifact of a run, following the pages. The pages are offsets into a list that grows while other
+ * jobs upload, so a row can slip past them or show up twice; a listing whose distinct ids fall short of
+ * the total is read again from the first page, after a pause (#4810).
+ * @param {{ get?: (path: string) => Promise<Response>, wait?: (ms: number) => Promise<unknown>, attempts?: number }} [io]
+ */
+export async function listArtifacts(repo, run, token, { get = (path) => api(path, token), wait = delay, attempts = 4 } = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    const byId = new Map();
+    let total;
+    for (let page = 1; ; page += 1) {
+      const response = await get(`repos/${repo}/actions/runs/${run}/artifacts?per_page=100&page=${page}`);
+      if (!response.ok) throw new Error(`listing the artifacts of run ${run} failed: ${response.status}`);
+      const body = await response.json();
+      for (const artifact of body.artifacts) byId.set(artifact.id, artifact);
+      total = body.total_count;
+      if (byId.size >= total || body.artifacts.length === 0) break;
+    }
+    if (byId.size >= total || attempt === attempts) {
+      if (byId.size < total) console.warn(`run ${run} lists ${total} artifacts, but its pages held ${byId.size}`);
+      return [...byId.values()];
+    }
+    await wait(5000 * attempt);
   }
 }
 
