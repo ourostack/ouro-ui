@@ -41,6 +41,28 @@ test("a copy that cannot be read falls back to the one before it, and a name wit
   await assert.rejects(downloadNewest(io([2]), "coverage-browser-", "/c"), /no copy of coverage-browser-14 can be downloaded/);
 });
 
+test("downloads different artifact names concurrently with a bounded number in flight", async () => {
+  const artifacts = Array.from({ length: 20 }, (_, index) => artifact(index + 1, `report-${index + 1}`, "2026-11-26T10:00:00Z"));
+  let active = 0;
+  let peak = 0;
+  const unzipped = [];
+  const names = await downloadNewest({
+    list: async () => artifacts,
+    fetchZip: async (id) => {
+      active++;
+      peak = Math.max(peak, active);
+      await Promise.resolve();
+      active--;
+      return Buffer.from(String(id));
+    },
+    unzip: (zip, to) => unzipped.push([String(zip), to]),
+  }, "report-", "/c");
+  assert.ok(peak > 1 && peak <= 8, `in-flight downloads: ${peak}`);
+  assert.equal(names.length, 20);
+  assert.equal(unzipped.length, 20);
+  assert.deepEqual(new Set(unzipped.map(([, to]) => to)), new Set(names.map((name) => `/c/${name}`)));
+});
+
 test("newestPerName keeps the prefix's names only, newest first, and drops expired copies", () => {
   const found = newestPerName(rerun, "coverage-browser-");
   assert.deepEqual([...found.keys()], ["coverage-browser-14", "coverage-browser-13"]);

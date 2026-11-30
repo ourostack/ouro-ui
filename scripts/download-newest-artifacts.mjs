@@ -54,7 +54,10 @@ export async function listArtifacts(repo, run, token) {
  */
 export async function downloadNewest(io, prefix, dir) {
   const names = newestPerName(await io.list(), prefix);
-  for (const [name, copies] of [...names].sort(([a], [b]) => a.localeCompare(b))) {
+  const pending = [...names].sort(([a], [b]) => a.localeCompare(b));
+  let next = 0;
+  let failed = false;
+  const download = async ([name, copies]) => {
     let done = false;
     for (const copy of copies) {
       const zip = await io.fetchZip(copy.id);
@@ -67,7 +70,18 @@ export async function downloadNewest(io, prefix, dir) {
       break;
     }
     if (!done) throw new Error(`no copy of ${name} can be downloaded`);
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(8, pending.length) }, async () => {
+    while (!failed && next < pending.length) {
+      const entry = pending[next++];
+      try {
+        await download(entry);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  }));
   return [...names.keys()].sort();
 }
 
