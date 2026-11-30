@@ -1307,7 +1307,7 @@ export function Composer(props: ComposerProps): JSX.Element {
       <div ref={frameRef} data-ouro-composer-frame="" data-ouro-part="frame" className={frameClass}>
         {resizable && <ComposerEdge label={resizeLabel} read={readEdge} onResize={resizeTo} />}
         {context && (
-          <div data-ouro-composer-context="" data-ouro-part="context" className="flex min-w-0 flex-col gap-1 px-3 pt-2 text-sm text-muted-foreground">
+          <div data-ouro-composer-context="" className="flex min-w-0 flex-col gap-1 px-3 pt-2 text-sm text-muted-foreground">
             {context}
           </div>
         )}
