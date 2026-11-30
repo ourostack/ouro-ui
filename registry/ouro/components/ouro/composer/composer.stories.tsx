@@ -468,6 +468,18 @@ export const Resizable: Story = {
   ),
 };
 
+/**
+ * `context` is a quiet line inside the box, above the text: what to know before writing, such as the status message of the person
+ * a reply goes to. `tallest` caps how far a drag or End may take the frame, for an app whose room around the box is its own.
+ */
+export const WithContext: Story = {
+  render: () => (
+    <Surface>
+      <Composer label="Reply to Mia" resizable resizeLabel="Resize the reply box" tallest={(frame) => frame.getBoundingClientRect().height + 160} context="Mia: Out until Monday" rows={2} maxRows={8} defaultValue="See you Saturday" onSend={() => {}} />
+    </Surface>
+  ),
+};
+
 /** Sending is off and says why; the person can still write. Enter says the reason again. */
 export const SendingOff: Story = {
   render: () => (

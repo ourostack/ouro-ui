@@ -194,6 +194,11 @@ export interface ComposerOwnProps {
   /** A quiet line under the box, read as the text's description: what the marks mean, a character count. */
   description?: ReactNode;
   /**
+   * A quiet line inside the box, above the text and the `toolbar`: what to know before writing, such as the status
+   * messages of the people it goes to. It is part of the box, so a person's drag taller and an expand take it with them.
+   */
+  context?: ReactNode;
+  /**
    * An image emoji catalogue. With it, an emoji typed into the box (from the system's emoji
    * panel, say) or pasted goes in as its `:shortcode:` token, the token `Autocomplete` and
    * `EmojiPicker` insert, so the text holds the catalogue's emoji only as tokens, which
@@ -263,6 +268,11 @@ export interface ComposerOwnProps {
   resizable?: boolean | undefined;
   /** The resize edge's name, read aloud. Use it with `resizable`. @default "Resize the message box" */
   resizeLabel?: string | undefined;
+  /**
+   * The most the frame may be made, in px, read as a drag or a key starts. Use it with `resizable` where the room around the box
+   * is the app's, such as a reply box that must leave a message showing above it. @default the larger of `maxRows`' height and 60% of the window
+   */
+  tallest?: ((frame: HTMLElement) => number) | undefined;
   /**
    * The text's height in px, for a composer whose app keeps it; pair it with `onHeightChange`. `null` is the `rows` height.
    * It lands on the nearest whole line.
@@ -889,6 +899,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     expandedMaxRows = 20,
     resizable = false,
     resizeLabel = "Resize the message box",
+    tallest,
+    context,
     height: heightProp,
     defaultHeight,
     onHeightChange,
@@ -1033,7 +1045,8 @@ export function Composer(props: ComposerProps): JSX.Element {
   const readEdge = (): ResizeRange => {
     const m = edgeMetrics();
     const least = Math.round(baseRows * m.line + m.offset);
-    const most = Math.max(Math.round(baseMaxRows * m.line + m.offset), Math.floor(window.innerHeight * 0.6));
+    const room = tallest && frameRef.current ? tallest(frameRef.current) : null;
+    const most = room !== null ? Math.max(least, Math.floor(m.now + room - frameRef.current!.getBoundingClientRect().height)) : Math.max(Math.round(baseMaxRows * m.line + m.offset), Math.floor(window.innerHeight * 0.6));
     return { least, most, step: m.line, offset: m.offset, now: Math.round(m.now) };
   };
   const resizeTo = (px: number, settled: boolean) => {
@@ -1294,6 +1307,11 @@ export function Composer(props: ComposerProps): JSX.Element {
     <div data-ouro="composer" data-expanded={expanded ? "" : undefined} data-sending={sending ? "" : undefined} data-send-disabled={sendDisabledReason !== undefined ? "" : undefined} className={cn("box-border flex min-w-0 flex-col gap-2", className)}>
       <div ref={frameRef} data-ouro-composer-frame="" data-ouro-part="frame" className={frameClass}>
         {resizable && <ComposerEdge label={resizeLabel} read={readEdge} onResize={resizeTo} />}
+        {context && (
+          <div data-ouro-composer-context="" data-ouro-part="context" className="flex min-w-0 flex-col gap-1 px-3 pt-2 text-sm text-muted-foreground">
+            {context}
+          </div>
+        )}
         {toolbar && (
           <div data-ouro-composer-toolbar="" data-ouro-part="toolbar" className={toolbarClass}>
             {toolbar}
