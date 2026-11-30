@@ -83,6 +83,7 @@
 @source not "../../../registry/ouro/ax/mcp.ts";
 @source not "../../../registry/ouro/ax/probe.ts";
 @source not "../../../registry/ouro/ax/redact.ts";
+@source not "../../../registry/ouro/ax/settings.ts";
 @source not "../../../registry/ouro/ax/surfaces.ts";
 @source not "../../../registry/ouro/ax/work-event.ts";
 @source not "../../../registry/ouro/ax/xray.ts";
