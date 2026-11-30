@@ -395,8 +395,7 @@ function* focusRings(): Generator<Edges> {
     const style = getComputedStyle(owner);
     const box = owner.getBoundingClientRect();
     const width = Number.parseFloat(style.outlineWidth);
-    // A computed outline width is zero when its style draws no outline.
-    if (width > 0) yield* segments(box, Number.parseFloat(style.outlineOffset), width);
+    if (style.outlineStyle !== "none" && width > 0) yield* segments(box, Number.parseFloat(style.outlineOffset), width);
     for (const shadow of style.boxShadow.split(/,(?![^()]*\))/)) {
       if (/\binset\b/.test(shadow)) continue;
       const lengths = (shadow.replace(/(?:rgba?|oklch|oklab|lab|lch|hsla?|color)\([^)]*\)|#[0-9a-f]+/gi, "").match(/-?(?:\d+\.?\d*|\.\d+)px/g) ?? []).map(Number.parseFloat);
