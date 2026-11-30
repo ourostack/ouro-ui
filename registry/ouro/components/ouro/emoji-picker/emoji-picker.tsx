@@ -174,7 +174,7 @@ export interface EmojiPickerBaseProps {
   noResultsLabel?: string | undefined;
   /** The label of the popover's close button, which only screen-reader and keyboard users see. @default "Close" */
   closeLabel?: string | undefined;
-  /** Layout only, applied to the panel inside the popover: width (`w-96`). Appearance classes warn in development. */
+  /** Layout only, applied to the panel inside the popover: width (`w-full`). Appearance classes warn in development. */
   className?: string | undefined;
 
   /** Not a prop. A chosen emoji calls `onSelect`: `<EmojiPicker onSelect={(selection) => insert(selection.emoji)}>`. */
