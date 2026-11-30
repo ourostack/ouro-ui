@@ -56,7 +56,11 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
       if (!value) throw new Error("Ouro check: the story state driver is not installed");
       return value;
     });
-    if (profile) await frame.evaluate(() => { (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile = {}; });
+    if (profile) await frame.evaluate(() => {
+      const state = window as unknown as { __ouroCheckProfile?: Record<string, number>; __ouroCheckLayoutExamples?: unknown[] };
+      state.__ouroCheckProfile = {};
+      state.__ouroCheckLayoutExamples = [];
+    });
     try {
       if (await driver.evaluate((value) => value.cancelled())) controller.abort();
       controller.signal.throwIfAborted();
@@ -92,6 +96,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
     } finally {
       await driver.dispose();
       if (profile) process.stderr.write(`OURO_CHECK_IN_PAGE ${JSON.stringify(await frame.evaluate(() => (window as unknown as { __ouroCheckProfile?: Record<string, number> }).__ouroCheckProfile))}\n`);
+      if (profile) process.stderr.write(`OURO_CHECK_LAYOUT ${JSON.stringify(await frame.evaluate(() => (window as unknown as { __ouroCheckLayoutExamples?: unknown[] }).__ouroCheckLayoutExamples))}\n`);
     }
   } finally {
     if (profile) process.stderr.write(`OURO_CHECK_PROFILE ${JSON.stringify(Object.fromEntries(timings))}\n`);

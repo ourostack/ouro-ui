@@ -350,6 +350,7 @@ interface StateLook {
   tabIndex: string | null;
   visible: boolean;
   target: string;
+  debug?: Record<string, string>;
 }
 
 interface FastState {
@@ -377,6 +378,7 @@ type TargetKind = (el: Element, style?: CSSStyleDeclaration, rect?: DOMRect, can
 
 function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boolean; discoverOnly?: boolean; fast?: boolean; finish?: string; hover?: boolean; relative?: boolean | undefined }): StateChanges {
   const saved = window as unknown as { __ouroCheckLooks?: Map<Element, StateLook>; __ouroCheckAnimations?: Set<Animation>; __ouroCheckEnding?: Set<Element>; __ouroCheckSheets?: string; __ouroCheckFast?: FastState; __ouroCheckThemeAttributes?: Set<string>; __ouroCheckFocusRings?: FocusRingBaseline; __ouroCheckSelectorCache?: SelectorCache; __ouroCheckTargetKind?: TargetKind };
+  const diagnostic = (window as unknown as { __ouroCheckLayoutExamples?: unknown[] }).__ouroCheckLayoutExamples;
   if (typeof request !== "boolean" && request.finish) {
     const el = document.querySelector(`[data-ouro-check-ref~="${request.finish}"]`);
     const marked = [...document.querySelectorAll("[data-ending-style]")];
@@ -854,6 +856,10 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
       tabIndex: el.getAttribute("tabindex"),
       visible: rect.width > 1 && rect.height > 1 && Number(style.opacity) > 0.05 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
       target: targetOf(el, style, rect),
+      ...(diagnostic ? { debug: {
+        geometry: [rect.x, rect.y, rect.width, rect.height, relative.x, relative.y].join(","),
+        text, ink, relativeInk, value, semantic, layoutStyle, pseudoLayout: pseudoLayout.join("|"),
+      } } : {}),
     });
   }
   if (capture) {
@@ -877,7 +883,13 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
     if (!was || now.target !== was.target || (affected && el.textContent?.trim())) targetsUnchanged = false;
     if (!was) changed.added = true;
     const layout = typeof request !== "boolean" && request.relative ? "scrollLayout" : "layout";
-    if (!was || now[layout] !== was[layout] || now.visible !== was.visible) changed.layout = true;
+    if (!was || now[layout] !== was[layout] || now.visible !== was.visible) {
+      changed.layout = true;
+      if (diagnostic && diagnostic.length < 20) {
+        const differences = Object.keys(now.debug ?? {}).filter((key) => was?.debug?.[key] !== now.debug?.[key]);
+        diagnostic.push({ element: el.outerHTML.slice(0, 160), differences, before: differences.map((key) => was?.debug?.[key]?.slice(0, 180)), after: differences.map((key) => now.debug?.[key]?.slice(0, 180)) });
+      }
+    }
     if (!was || now.paint !== was.paint) {
       changed.paint = true;
       if (!was || now.paintWithoutStack !== was.paintWithoutStack || el !== document.activeElement) stackOnly = false;
