@@ -382,6 +382,7 @@ function focusRings(): Edges[] {
   if (!active || active === document.body || !active.matches(":focus-visible")) return [];
   const owners = [active, ...active.querySelectorAll("*")];
   for (let parent = active.parentElement; parent && parent !== document.body; parent = parent.parentElement) owners.push(parent);
+  // Stryker disable next-line ArrayDeclaration: a string has no edges, so it cannot obstruct a frame or tag.
   const rings: Edges[] = [];
   const add = (box: Edges, offset: number, width: number) => {
     const inner = { left: box.left - offset, right: box.right + offset, top: box.top - offset, bottom: box.bottom + offset };
@@ -663,7 +664,8 @@ function InspectorLayer({
     const sizes = tags.map((tag): [number, number] => [tag.offsetWidth, tag.offsetHeight]);
     // Each tag keeps clear of the page's text and focus ring, of earlier tags, and of the bar.
     const bar = own.querySelector("section")!.getBoundingClientRect();
-    const clear: Edges[] = [...lines, ...(own.contains(document.activeElement) ? [] : rings), { top: bar.top, right: bar.right, bottom: bar.bottom, left: bar.left }];
+    const clear: Edges[] = [...lines, { top: bar.top, right: bar.right, bottom: bar.bottom, left: bar.left }];
+    if (!own.contains(document.activeElement)) clear.push(...rings);
     // The spotlit component's tag is placed first, so it takes the best place.
     const chosen = spotlitOf(components, spotlightRef.current);
     const first = components.findIndex((component) => component === chosen);

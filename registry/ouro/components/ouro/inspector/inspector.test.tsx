@@ -421,6 +421,25 @@ describe("Inspector geometry", () => {
     await expect.poll(() => curve.isPointInStroke(new DOMPoint(0.5, 21))).toBe(true);
   });
 
+  it("keeps a focused X-ray tag in place when its own ring is inset", async () => {
+    component(100, 200, 200, 100);
+    await xray();
+    await drawn(1);
+    const tag = tags()[0]!;
+    const position = tag.style.transform;
+    tag.style.outline = "2px solid blue";
+    tag.style.outlineOffset = "-2px";
+    await act(async () => {
+      tag.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+      await frame();
+      await frame();
+    });
+    await settled();
+    expect(document.activeElement).toBe(tag);
+    expect(tag.style.transform).toBe(position);
+    expect(live(tag)).toBe(true);
+  });
+
   it("breaks each edge of an outline where a line of text crosses it, a pixel wider on each side, and nowhere else", async () => {
     component(100, 200, 200, 100);
     // Across the top edge: a short line inside a long one, before it in the page; a line that
