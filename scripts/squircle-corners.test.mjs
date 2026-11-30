@@ -38,10 +38,10 @@ test("squircle corners: a rounded rule gets a sibling that records its radii and
   // Only a host a rule with an outline selects hides its own, which the ring's layer redraws; any other outline still draws.
   assert.match(out, new RegExp(`${free("after")}:where\\(\\.card\\)\\{outline-color:transparent !important\\}`));
   // An element with no pseudo-elements draws its own outline and border, and its clip leaves them be.
-  assert.match(out, /:is\(\.card\):is\(input, textarea, select, img, video, iframe, canvas, svg, \[class\*="overflow-auto"\][^)]*\[class\*="overflow-y-scroll"\]\)\{outline-color:var\(--sq-oc, currentColor\) !important;--sq-clip:shape/);
+  assert.match(out, /:is\(\.card\):is\(input, textarea, select, img, video, iframe, canvas, svg, \[class\*="overflow-auto"\][^)]*\[class\*="overflow-y-scroll"\], \[class\*="overflow-hidden"\][^)]*\[class\*="line-clamp-"\]\)\{outline-color:var\(--sq-oc, currentColor\) !important;--sq-clip:shape/);
   // A scroll container's pseudo-elements would scroll with its content, so it is drawn as a replaced element is, and while
   // focused its radius narrows to the circle that best follows a squircle ring, still inside the squircle's clip.
-  assert.match(out, /\[class\*="overflow-y-scroll"\]\):focus-visible\{border-top-left-radius:calc\(0\.5 \* min\(var\(--sq-tl\), 50%\)\) !important;/);
+  assert.match(out, /\[class\*="overflow-y-scroll"\], \[class\*="overflow-hidden"\][^)]*\[class\*="line-clamp-"\]\):focus-visible\{border-top-left-radius:calc\(0\.5 \* min\(var\(--sq-tl\), 50%\)\) !important;/);
 });
 
 test("squircle corners: pills, circles, half a set height and corner-shape: round stay round, and a mixed rule squares only its squircle corners", async () => {
@@ -136,13 +136,15 @@ test("squircle corners: in the fallback only a host whose rules set an outline h
     button{border-radius:16px;border:0;width:120px;height:40px;margin:24px}
     .outline-offset-2{outline-offset:2px}
     .outline-none{--tw-outline-style:none;outline-style:none}
+    .overflow-hidden{overflow:hidden}
+    .truncate{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .focus-visible\\:outline-2:focus-visible{outline-style:var(--tw-outline-style);outline-width:2px;outline-color:rgb(0, 0, 255)}
   `)).replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
   for (const engine of [chromium, webkit]) {
     const browser = await engine.launch({ headless: true });
     try {
       const page = await browser.newPage();
-      await page.setContent(`<style>${css}</style><button id="plain">a</button><button id="offset" class="outline-offset-2">b</button><button id="none" class="outline-none">c</button><button id="ring" class="focus-visible:outline-2 outline-offset-2">d</button><button id="inline" class="outline-offset-2" style="outline:3px solid rgb(255, 0, 0)">e</button>`);
+      await page.setContent(`<style>${css}</style><button id="plain">a</button><button id="offset" class="outline-offset-2">b</button><button id="none" class="outline-none">c</button><button id="ring" class="focus-visible:outline-2 outline-offset-2">d</button><button id="inline" class="outline-offset-2" style="outline:3px solid rgb(255, 0, 0)">e</button><button id="clipped" class="focus-visible:outline-2 outline-offset-2 overflow-hidden">f</button><button id="truncated" class="focus-visible:outline-2 outline-offset-2 truncate">g</button>`);
       const read = (id) => page.evaluate((id) => {
         const { document, getComputedStyle } = globalThis;
         const el = document.getElementById(id);
@@ -165,6 +167,12 @@ test("squircle corners: in the fallback only a host whose rules set an outline h
       assert.equal(ring.layer, '""', `${engine.name()}: and its layer draws it as a squircle`);
       const inline = await read("inline");
       assert.equal(inline.color, "rgb(255, 0, 0)", `${engine.name()}: an outline the plugin never saw still draws`);
+      // A host that clips its overflow would cut off a ring layer outside its box, so it keeps its own outline.
+      for (const id of ["clipped", "truncated"]) {
+        const got = await read(id);
+        assert.equal(got.color, "rgb(0, 0, 255)", `${engine.name()}: #${id} keeps its own ring, which its overflow would clip as a layer`);
+        assert.equal(got.layer, "none", `${engine.name()}: #${id} draws no ring layer`);
+      }
     } finally {
       await browser.close();
     }

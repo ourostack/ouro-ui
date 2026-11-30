@@ -128,8 +128,8 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
             ...(ringed.size ? guarded(lists, "after", ringed.has("") ? "" : `:where(${[...ringed].join(", ")})`, [{ prop: "outline-color", value: "transparent", important: true }]) : []),
             { name: "container", params: DRAWS_BORDER, nodes: layered(lists, "before", borderLayer()) },
             { name: "container", params: DRAWS_RING, nodes: layered(lists, "after", ringLayer()) },
-            ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER})`, nodes: replacedHost() }] : []),
-            ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}):focus-visible`, nodes: ringHost() }] : []),
+            ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}, ${CLIPPER})`, nodes: replacedHost() }] : []),
+            ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}, ${CLIPPER}):focus-visible`, nodes: ringHost() }] : []),
           ] },
         ],
       };
@@ -232,7 +232,9 @@ function guarded(lists: string[], pseudo: "before" | "after", suffix: string, no
   return lists.flatMap((list) => {
     const own = splitSelectors(list).filter((s) => !/::|:(before|after|first-line|first-letter|marker|placeholder|selection|backdrop)\b/.test(s));
     // One guard for the whole list, not one a selector, keeps the layer's size close to the list's own.
-    return own.length ? [{ selector: `:where(${own.join(", ")}):not([class*="${pseudo}:"], [class*="::${pseudo}"], ${SCROLLER})${suffix}`, nodes }] : [];
+    // The ring's layer reaches outside the box, where a host that clips its overflow would cut it off.
+    const away = pseudo === "after" ? `${SCROLLER}, ${CLIPPER}` : SCROLLER;
+    return own.length ? [{ selector: `:where(${own.join(", ")}):not([class*="${pseudo}:"], [class*="::${pseudo}"], ${away})${suffix}`, nodes }] : [];
   });
 }
 
@@ -443,7 +445,7 @@ function cornersOf(rule: Node): (string | null)[] {
 
 const px = (v: string) => (/px$/.test(v) ? parseFloat(v) : /rem$/.test(v) ? parseFloat(v) * 16 : NaN);
 
-/** A radius of zero in any unit. */
+/** Whether a radius squares its corner: `0`, `0px`, `0em`, `0rem` or `0%`. */
 const isSquare = (value: string) => /^0(?:px|r?em|%)?$/.test(value.trim());
 
 // Round by intent: a pill, a circle, half the box, half a height or width the same rule sets, or corner-shape: round.
@@ -539,6 +541,11 @@ const REPLACED = "input, textarea, select, img, video, iframe, canvas, svg";
  */
 const SCROLLER = ["", "-x", "-y"].flatMap((axis) => ["auto", "scroll"].map((v) => `[class*="overflow${axis}-${v}"]`)).join(", ");
 /**
+ * A host that clips its overflow (Tailwind's hidden and clip overflow, truncate, line-clamp) would cut off a ring layer outside
+ * its box, so it keeps its own outline, as a scroll container does; its border's layer sits inside the box and stays.
+ */
+const CLIPPER = [...["", "-x", "-y"].flatMap((axis) => ["hidden", "clip"].map((v) => `[class*="overflow${axis}-${v}"]`)), '[class*="truncate"]', '[class*="line-clamp-"]'].join(", ");
+/**
  * How much of a squircle's radius a circle needs to hold it. A host is rounded by that circle and clipped to the squircle, so
  * its fill is exact and what follows its radius (a shadow, an inset shadow, a box-shadow ring) stays close to the squircle.
  */
@@ -557,7 +564,7 @@ function replacedHost(): object[] {
 }
 
 /**
- * A focused scroll container's native outline follows its radius, so the radius becomes half the squircle's: of the factors
+ * A focused scroll container's, or clipping host's, native outline follows its radius, so the radius becomes half the squircle's: of the factors
  * measured, the circle whose ring sits closest to a squircle ring.
  */
 function ringHost(): object[] {
