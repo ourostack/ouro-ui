@@ -774,11 +774,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const [k, n] = shard;
   const { includes: unit, partition } = shardPlan(shard, sizes.length);
   const swept = list.filter((_, p) => sizes.some((_, s) => unit(s, p)));
-  const sweepKey = partition ? createHash("sha256").update(JSON.stringify({
-    targets: targetNames(options.targets), pages: list.map(({ site, page }) => [site, page]), sizes, themes, config, engine,
-    measured, axe: Boolean(axe), readyEvents, readyTimeout, before: before.map((finding) => [spotOf(finding), finding.detail]),
-  })).digest("hex") : undefined;
-  const report: Report = { targets: options.targets, sizes, themes, cornerChecks, ...(n > 1 ? { shard: `${k}/${n}` } : {}), ...(partition ? { stateShard: `${partition.index + 1}/${partition.count}`, sweepKey } : {}), pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
+  const stateShard = partition ? {
+    stateShard: `${partition.index + 1}/${partition.count}`,
+    sweepKey: createHash("sha256").update(JSON.stringify({
+      targets: targetNames(options.targets), pages: list.map(({ site, page }) => [site, page]), sizes, themes, config, engine,
+      measured, axe: Boolean(axe), readyEvents, readyTimeout, before: before.map((finding) => [spotOf(finding), finding.detail]),
+    })).digest("hex"),
+  } : {};
+  const report: Report = { targets: options.targets, sizes, themes, cornerChecks, ...(n > 1 ? { shard: `${k}/${n}` } : {}), ...stateShard, pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
   if (!swept.length) {
     await close();
     // A shard with nothing to sweep still writes its report, so a merge of every shard's folder works.

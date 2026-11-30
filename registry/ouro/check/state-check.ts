@@ -250,7 +250,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
             splitHover,
           );
         }
-        if (visited && state === "hover" && descend && (changed || paintedHover)) {
+        if (visited && state === "hover" && descend && (discovered || paintedHover)) {
           const existingControls = current.filter((candidate) => {
             const origin = origins?.get(candidate.ref);
             return candidate.focus && (!discovered || beforeHover.get(candidate.ref)?.focus) && (
@@ -424,10 +424,11 @@ interface StateLook {
 
 interface FastState {
   nodes: { element: Element; parent: Element | null; stable: string; value: string; relative: string }[];
-  selectors: { query: string; matches: Element[] }[];
+  selectors: { query: string; matches: Element[]; hoverSubjects?: Set<Element> | undefined }[];
   media: { query: string; matches: boolean }[];
   animations: { animation: Animation; effect: KeyframeEffect; target: Element; timeline: AnimationTimeline | null; value: string }[];
   active: Element | null;
+  hovered: Element[];
   ignoreModality: boolean;
   selection: { anchor: Node | null; anchorOffset: number; focus: Node | null; focusOffset: number } | null;
   location: string;
@@ -438,7 +439,7 @@ interface FastState {
 interface SelectorCache {
   sheets: string;
   mentionsModality: boolean;
-  selectors: { query: string; possible: string | null }[];
+  selectors: { query: string; possible: string | null; hoverSubject: string | null }[];
   media: string[];
   usable: boolean;
 }
@@ -640,6 +641,32 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
         }
         return parts.length ? parts.join("") + selector.slice(start) : null;
       };
+      const hoverSubject = (selector: string): string | null => {
+        let bracket = 0, depth = 0, quote = "", escaped = false, hover = -1;
+        for (let i = 0; i < selector.length; i++) {
+          const char = selector[i]!;
+          if (escaped) { escaped = false; continue; }
+          if (char === "\\") { escaped = true; continue; }
+          if (quote) { if (char === quote) quote = ""; continue; }
+          if (char === '"' || char === "'") { quote = char; continue; }
+          if (char === "[") bracket++;
+          else if (char === "]") bracket--;
+          else if (!bracket && char === "(") depth++;
+          else if (!bracket && char === ")") depth--;
+          else if (!bracket && char === ":" && selector[i - 1] !== ":" && selector[i + 1] !== ":") {
+            const name = /^[\w-]+/.exec(selector.slice(i + 1))?.[0]?.toLowerCase();
+            if (!name || name === "scope") return null;
+            if (!structural.has(name)) {
+              if (name !== "hover" || depth || hover !== -1 || selector[i + name.length + 1] === "(") return null;
+              hover = i;
+            }
+          }
+        }
+        if (hover < 0) return null;
+        let subject = selector.slice(0, hover);
+        if (!subject || /[\s>+~]$/.test(subject)) subject += "*";
+        return subject;
+      };
       const split = (selector: string) => {
         const parts: string[] = [];
         let start = 0, depth = 0, bracket = 0, quote = "", escaped = false;
@@ -714,12 +741,22 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
       saved.__ouroCheckSelectorCache = {
         sheets: stylesheetLook,
         mentionsModality,
-        selectors: [...new Set(queries)].map((query) => ({ query, possible: withoutState!(query) })),
+        selectors: [...new Set(queries)].map((query) => ({ query, possible: withoutState!(query), hoverSubject: hoverSubject(query) })),
         media: [...new Set(media.map(({ query }) => query))],
         usable: true,
       };
     }
     const selectors: FastState["selectors"] = [];
+    const subjects = new Map(saved.__ouroCheckSelectorCache?.selectors.map(({ query, hoverSubject }) => [query, hoverSubject]));
+    const subjectElements = new Map<string, Set<Element>>();
+    const hovered = [...document.querySelectorAll(":hover")];
+    const changedHover = baseline && [
+      ...hovered.filter((element) => !baseline.hovered.includes(element)),
+      ...baseline.hovered.filter((element) => !hovered.includes(element)),
+    ];
+    const stableNodes = baseline && nodes.length === baseline.nodes.length &&
+      nodes.every((node, index) => node.element === baseline.nodes[index]!.element &&
+        node.parent === baseline.nodes[index]!.parent && node.stable === baseline.nodes[index]!.stable);
     for (const query of new Set(queries)) {
       try {
         if (withoutState) {
@@ -732,7 +769,23 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
             }
           }
         }
-        selectors.push({ query, matches: [...document.querySelectorAll(query)] });
+        const previous = baseline?.selectors[selectors.length];
+        let hoverSubjects = previous?.hoverSubjects;
+        const subject = subjects.get(query);
+        if (!baseline && subject) {
+          hoverSubjects = subjectElements.get(subject);
+          if (!hoverSubjects) {
+            try {
+              hoverSubjects = new Set(document.querySelectorAll(subject));
+              subjectElements.set(subject, hoverSubjects);
+            } catch (error) {
+              if (!(error instanceof DOMException) || error.name !== "SyntaxError") throw error;
+            }
+          }
+        }
+        const unchanged = stableNodes && previous && hoverSubjects && changedHover &&
+          changedHover.every((element) => !hoverSubjects!.has(element));
+        selectors.push({ query, matches: unchanged ? previous.matches : [...document.querySelectorAll(query)], hoverSubjects });
       } catch (error) {
         if (error instanceof DOMException && error.name === "SyntaxError") return undefined;
         throw error;
@@ -740,7 +793,7 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
     }
     const selection = document.getSelection();
     return {
-      nodes, selectors, media, animations, active: document.activeElement, ignoreModality,
+      nodes, selectors, media, animations, active: document.activeElement, hovered, ignoreModality,
       selection: selection ? { anchor: selection.anchorNode, anchorOffset: selection.anchorOffset, focus: selection.focusNode, focusOffset: selection.focusOffset } : null,
       location: location.href, fonts: document.fonts.status,
     };

@@ -2436,6 +2436,15 @@ i</span>
     }
   });
 
+  it("rechecks a hover selector when a control changes its ancestor's hover", async () => {
+    render(`
+      <style>#hover-parent:hover + #ancestor-dependent { color:red }</style>
+      <div id="hover-parent"><button id="hover-child">Child</button></div>
+      <div id="ancestor-dependent">Dependent</div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#hover-child"))!;
+    expect((await changesOnHover(target.ref, true)).paint).toBe(true);
+  });
+
   it("rechecks a hover that mounts a previously absent selector subject", async () => {
     const page = render(`
       <style>#new-hover-scope:hover + #new-hover-target { color:red }</style>
