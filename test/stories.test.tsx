@@ -137,6 +137,13 @@ it("does not scan a sheet before its deferred starting style leaves", async () =
   expect(popup.hasAttribute("data-starting-style")).toBe(false);
 });
 
+it("settles a story only once its streaming reply has ended, so a scan never reads a page still growing (#4683)", async () => {
+  const host = await renderStoryPage(story("Markdown/Streaming"));
+  expect(host.querySelector('[data-ouro="markdown"][aria-busy="true"]')).not.toBeNull();
+  await settle();
+  expect(host.querySelector('[data-ouro="markdown"][aria-busy="true"]')).toBeNull();
+});
+
 it("waits out a fade that starts after settle's first check (#1303)", async () => {
   // The first check finds nothing; the fade starts only once it has read the page, as a late React commit's does.
   const fade = document.createElement("div");

@@ -409,6 +409,11 @@ export async function settle(): Promise<void> {
     const menus = [...document.querySelectorAll("[data-ouro-navbar-menu]")].filter((menu) => menu.getClientRects().length > 0).length;
     if (document.querySelectorAll('[data-ouro="sheet"]').length < menus) throw new Error("a Navbar's sheet is not built yet");
   }, waitOptions);
+  // A reply that types itself in (Markdown/Streaming) changes the page on a timer, so a scan that reads it part way finds
+  // the heading list changing under it (heading-order undecided, #4683): the page is settled once the reply has ended.
+  await vi.waitFor(() => {
+    if (document.querySelector('[data-ouro="markdown"][aria-busy="true"]')) throw new Error("a reply is still streaming in");
+  }, waitOptions);
   // One quiet check is not enough: a fade that begins a frame after it was scanned mid-way (#1303), so
   // the page must read as quiet twice in a row.
   let quiet = 0;
