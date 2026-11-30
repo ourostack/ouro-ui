@@ -215,6 +215,29 @@ describe("Ouro check", () => {
     assert.deepEqual(overlaps("/plain.html").map((f) => f.rule), ["overlap"]);
   });
 
+  test("checks an initially open menu before focusing the page behind it", async () => {
+    const app = site("initial-menu", {
+      "page.html": page(
+        '<h1>Menu</h1><button id="outside" onfocus="document.getElementById(\'initial-menu\')?.remove()">Outside</button>' +
+        '<div role="menu" id="initial-menu"><button role="menuitem" id="initial-menu-action">Inspect</button>' +
+        '<div id="initial-menu-row"><span id="initial-menu-time">10:45 am</span><div id="initial-menu-bubble"></div></div></div>',
+        `<style>
+          #initial-menu-row { display:flex; align-items:center }
+          #initial-menu-time { display:block; width:32px; white-space:nowrap; visibility:hidden; font:12px/20px monospace }
+          #initial-menu-row:hover #initial-menu-time,
+          #initial-menu-action:focus ~ #initial-menu-row #initial-menu-time { visibility:visible }
+          #initial-menu-bubble { width:80px; height:32px; background:gray }
+        </style>`,
+      ),
+    });
+    const result = await check({ targets: [app], out: dir("initial-menu"), sizes: [[390, 844]], themes: ["light", "dark"], config: { walk: false }, measured: false, chromium, log: quiet });
+    for (const theme of ["light", "dark"]) {
+      const clearance = result.findings.filter((finding) => finding.theme === theme && finding.rule === "clearance" && finding.element.includes("initial-menu-time"));
+      assert.ok(clearance.some((finding) => finding.state?.startsWith("focus of button#initial-menu-action")), JSON.stringify(clearance));
+      assert.ok(clearance.some((finding) => finding.state?.startsWith("hover of div#initial-menu-row")), JSON.stringify(clearance));
+    }
+  });
+
   test("checks a state a page reaches by presses as a page of its own, and fails one whose press finds nothing", async () => {
     // A view with no address: the cut-off text is there only once Open is pressed.
     const app = site("states", {
