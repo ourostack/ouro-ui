@@ -80,16 +80,12 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   await driver.settle();
   const initial = await driver.targets();
   signal?.throwIfAborted();
-  const shareRoots = Boolean(partition && partition.count > 1 && partition.count < 6 && initial.length <= partition.count);
-  const manyRows = Boolean(partition && partition.count >= 9 &&
-    initial.filter((target) => target.row).length * 2 >= partition.count * 3);
-  const groupCount = partition && !shareRoots && !manyRows && partition.count >= 6
-    ? Math.min(Math.max(initial.length, 1), Math.ceil(partition.count / 3))
-    : partition?.count ?? 1;
+  // Every render must assign the same target to the same group, even when other targets mount later.
+  const groupCount = partition ? Math.max(1, Math.floor(partition.count / 2)) : 1;
   const group = partition ? partition.index % groupCount : 0;
   const groupSize = partition ? Math.ceil((partition.count - group) / groupCount) : 1;
   const groupPart = partition ? Math.floor(partition.index / groupCount) : 0;
-  const shareGroup = !shareRoots && groupSize > 1;
+  const shareGroup = groupSize > 1;
   const keyOf = (target: StateTarget) => target.route ?? target.identity ?? target.element;
   const hashOf = (target: StateTarget, state: StateKind, route: readonly string[]) => {
     let hash = 0x811c9dc5;
@@ -153,7 +149,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         })
         : [];
       if (scrollTargets.length) {
-        const splitScroll = Boolean(partition && partition.count > 1 && owner === undefined && (shareRoots || shareGroup));
+        const splitScroll = Boolean(partition && partition.count > 1 && owner === undefined && shareGroup);
         await visitAll(scrollTargets, parentHover, context, route, ancestors,
           splitScroll ? undefined : owner ?? partition?.index, false, [...beforeHover.values()], true, splitScroll);
         point = await driver.point(target.ref, true);
@@ -204,7 +200,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         return outcome;
       }
       const shareHover = Boolean(partition && partition.count > 1 && owner === undefined && state === "hover");
-      const splitHover = shareHover && (shareRoots || shareGroup);
+      const splitHover = shareHover && shareGroup;
       const inspected = visited ? await driver.inspect(target, state, context, relative, undefined, judge, revealed || Boolean(changes?.revealed), splitHover, scrolled) : changes;
       const changed = Boolean(visited && inspected?.revealed);
       signal?.throwIfAborted();
@@ -232,7 +228,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
           const previous = (state === "hover" ? beforeHover : visible).get(candidate.ref);
           return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
         }) : [];
-        const splitScroll = shareScroll && (shareRoots || shareGroup);
+        const splitScroll = shareScroll && shareGroup;
         const descend = judge || splitScroll || splitHover;
         if (visited && state === "hover") for (const candidate of newlyVisible) {
           if (candidate.focus && !beforeHover.get(candidate.ref)?.focus) origins?.set(candidate.ref, target);
@@ -278,7 +274,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   };
   const visitAll = async (targets: readonly StateTarget[], parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, owner?: number, focusOnly = false, snapshot?: readonly StateTarget[], visibleOnly = false, splitTargets = false) => {
     signal?.throwIfAborted();
-    const partitionRoots = Boolean(partition && partition.count > 1 && !shareRoots && !ancestors.size && owner === undefined);
+    const partitionRoots = Boolean(partition && partition.count > 1 && !ancestors.size && owner === undefined);
     const belongs = (candidate: StateTarget, state: StateKind) => partitionRoots && shareGroup && !splitTargets
       ? hashOf(candidate, state, route) % groupCount === group
       : owns(candidate, state, route, !ancestors.size);
