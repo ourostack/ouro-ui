@@ -39,6 +39,8 @@ let clicked: { trigger: HTMLElement; view: Window } | undefined;
  * attach at load and call the open hold's own handler.
  */
 let scrolled: (() => void) | undefined;
+/* istanbul ignore else @preserve -- the else path is server rendering, which has no document */
+// Stryker disable next-line ConditionalExpression,StringLiteral: on a server there is no page to listen to, and every browser the tests run in has a document, so the server branch cannot be reached.
 if (typeof document !== "undefined") {
   const capture = { capture: true, passive: true };
   document.addEventListener("wheel", () => scrolled?.(), capture);
