@@ -12,7 +12,7 @@ import { findPanelIssues } from "@/registry/ouro/check/panel-check";
 import { findDeadZones } from "@/registry/ouro/check/reach-check";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSizeIssues, type PageIssue } from "@/registry/ouro/check/size-check";
-import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, type StatePartition } from "@/registry/ouro/check/state-check";
+import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, stateTargetHovered, type StatePartition } from "@/registry/ouro/check/state-check";
 import { findTextIssues } from "@/registry/ouro/check/text-check";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
@@ -149,7 +149,9 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           }
           const changes = scrolled || (relative && !point) ? stateChanges({ relative: true, captureAfter: Boolean(scrolled && point) }) : undefined;
           if (changes?.revealed && !changes.targetsUnchanged) changes.targets = markStateTargets();
-          return { point, focused: false, relative, scrolled, changes };
+          const hoveredBeforeMove = Boolean(scrolled && point && changes &&
+            (changes.revealed || changes.layout || changes.paint || changes.ring || changes.stylesheets) && stateTargetHovered(control.ref));
+          return { point, focused: false, relative, scrolled, changes, hoveredBeforeMove };
         }
         findThemeIssues({ focusRef: control.ref, captureFocus: true });
         let focused = false;

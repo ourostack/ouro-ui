@@ -1,4 +1,4 @@
-export { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, walkStates };
+export { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, stateTargetHovered, walkStates };
 export type { StateChanges, StateDriver, StateKind, StatePartition, StateTarget };
 
 import type { FocusRingBaseline } from "./theme-check.ts";
@@ -52,6 +52,7 @@ interface StatePreparation {
   changes?: StateChanges | undefined;
   relative?: boolean | undefined;
   scrolled?: boolean | undefined;
+  hoveredBeforeMove?: boolean | undefined;
 }
 
 interface StateDriver {
@@ -216,6 +217,11 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       const sameReveal = state === "hover" && inspected?.equivalent && !revealed && !changes?.revealed;
       const paintedHover = visited && state === "hover" && Boolean(inspected &&
         (inspected.hoverChanged ?? (inspected.layout || inspected.paint || inspected.ring || inspected.stylesheets)));
+      const scrolledHover = visited && state === "hover" && preparation.hoveredBeforeMove && Boolean(
+        revealed || changes?.revealed || changes?.layout || changes?.paint || changes?.ring || changes?.stylesheets,
+      );
+      const scrolledControls = state === "hover" && scrollTargets.some((candidate) =>
+        candidate.focus && (candidate.ref === target.ref || candidate.ancestors?.includes(target.ref)));
       // Scrolling may reveal a whole virtual list, so its targets need their own shares.
       const shareScroll = Boolean(partition && partition.count > 1 && owner === undefined && state === "focus" && (scrolled ?? relative));
       const discover = judge || shareScroll || shareHover;
@@ -229,7 +235,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         (stableHoverScroll && (!hoverChanged || Boolean(driver.rebase)));
       outcome.rebase = state === "focus" ? Boolean(judge && visited && scrolled && keepScroll && driver.rebase) : stableHoverScroll && keepScroll && hoverChanged;
       const discovered = revealed || Boolean(changes?.revealed) || changed;
-      const needsCurrent = discovered || (paintedHover && discover);
+      const needsCurrent = discovered || ((paintedHover || scrolledHover) && discover);
       const current = needsCurrent
         ? !discovered ? before
           : inspected?.targets ?? (inspected?.targetsUnchanged ? changes?.targets : undefined)
@@ -272,7 +278,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
             splitHover,
           );
         }
-        if (visited && state === "hover" && descend && (discovered || paintedHover)) {
+        if (visited && state === "hover" && descend && (changed || paintedHover || scrolledHover || scrolledControls)) {
           const existingControls = current.filter((candidate) => {
             const origin = origins?.get(candidate.ref);
             return candidate.focus && (!discovered || beforeHover.get(candidate.ref)?.focus) && (
@@ -1261,6 +1267,10 @@ function stateTargetAvailable(ref: string): boolean {
   if (!kind) throw new Error("Ouro check: discover state targets before checking one");
   const el = document.querySelector(`[data-ouro-check-ref~="${ref}"]`);
   return Boolean(el && kind(el));
+}
+
+function stateTargetHovered(ref: string): boolean {
+  return document.querySelector(`[data-ouro-check-ref~="${ref}"]`)?.matches(":hover") ?? false;
 }
 
 function rememberState(): void {

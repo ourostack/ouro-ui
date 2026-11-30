@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, page as browserPage, userEvent } from "vitest/browser";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
-import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, walkStates } from "@/registry/ouro/check/state-check";
+import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, stateTargetHovered, walkStates } from "@/registry/ouro/check/state-check";
 import { verifyStateShares, type StateProof } from "@/registry/ouro/check/state-proof";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
@@ -3011,6 +3011,20 @@ i</span>
     expect(stateTargetAvailable(target.ref)).toBe(false);
   });
 
+  it("recognizes whether a reached target is already under the pointer", async () => {
+    const page = render('<div id="hovered-row" style="width:100px;height:40px">Row</div>');
+    const row = page.querySelector<HTMLElement>("#hovered-row")!;
+    const target = markStateTargets().find(({ element }) => element.startsWith("div#hovered-row"))!;
+    await commands.prepareStoryPointer();
+    await commands.parkStoryPointer();
+    expect(stateTargetHovered(target.ref)).toBe(false);
+    await commands.moveStoryPointer(statePoint(target.ref)!);
+    expect(stateTargetHovered(target.ref)).toBe(true);
+    row.remove();
+    expect(stateTargetHovered(target.ref)).toBe(false);
+    await commands.parkStoryPointer();
+  });
+
   it("visits only targets newly revealed by the current state", async () => {
     const targets = ["first", "second", "action"].map((ref) => ({ ref, element: ref, row: true, focus: false }));
     const seen: string[] = [];
@@ -3934,6 +3948,38 @@ i</span>
     expect(judged).not.toContain("focus:scrolled-control:hover of first");
     expect(judged).not.toContain("focus:scrolled-control:hover of second");
     expect(judged).toContain("focus:hover-control:hover of second");
+  });
+
+  it.each([false, true])("focuses a scrolled row's controls only when its hover was already active: %s", async (hoveredBeforeMove) => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };
+    const contexts: string[] = [];
+    await walkStates({
+      targets: async () => [row, action],
+      prepare: async (target, state) => {
+        const scrolled = target.ref === "row" && state === "hover";
+        const changes = scrolled ? {
+          layout: true, paint: true, ring: false, reach: false, added: false,
+          revealed: true, attributes: true, stylesheets: false, targets: [row, action],
+        } : undefined;
+        return { point: { x: 0, y: 0 }, focused: state === "focus", relative: scrolled, scrolled, hoveredBeforeMove, changes };
+      },
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => {},
+      inspect: async (target, state, context) => {
+        if (target.ref === "action" && state === "focus") contexts.push(context.join());
+        return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false, hoverChanged: false };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => {},
+      restore: async () => {},
+    });
+    expect(contexts).toContain("");
+    expect(contexts.includes("hover of row")).toBe(hoveredBeforeMove);
   });
 
   it("reuses the discovered target snapshot while checking a revealed action", async () => {

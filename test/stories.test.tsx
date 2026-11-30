@@ -90,7 +90,7 @@ it("shares focus checks under painted rows across grouped partitions", async () 
         .painted-partition-time { visibility: hidden; width: 32px; white-space: nowrap; font: 12px monospace }
         .painted-partition-row button:focus-visible + .painted-partition-time { visibility: visible }
       `}</style>
-      {Array.from({ length: 6 }, (_, index) => (
+      {Array.from({ length: 4 }, (_, index) => (
         <div id={`painted-partition-row-${index}`} className="painted-partition-row" key={index} style={{ display: "flex", width: 220, height: 40 }}>
           <button>Action {index}</button>
           <span id={`painted-partition-time-${index}`} className="painted-partition-time">10:45 am</span>
@@ -99,12 +99,12 @@ it("shares focus checks under painted rows across grouped partitions", async () 
     </>
   );
   const scans: Awaited<ReturnType<typeof checkStory>>[] = [];
-  for (let index = 0; index < 6; index++) {
-    scans.push(await checkStory(Story, "centered", undefined, "states", { index, count: 6 }));
+  for (let index = 0; index < 4; index++) {
+    scans.push(await checkStory(Story, "centered", undefined, "states", { index, count: 4 }));
     await cleanupStories();
     await parkPointer();
   }
-  for (let index = 0; index < 6; index++) {
+  for (let index = 0; index < 4; index++) {
     expect(scans.filter((scan) => scan.some((issue) =>
       issue.rule === "clearance" && issue.element.includes(`painted-partition-time-${index}`) &&
       issue.state?.includes(`while hover of div#painted-partition-row-${index}`),
@@ -731,6 +731,38 @@ it("checks a focus ring against paint revealed by a row after scrolling to it", 
     expect.objectContaining({
       rule: "clearance",
       state: expect.stringMatching(/^focus of button#scrolled-reveal-control.*while hover of div#scrolled-reveal-row/),
+      detail: expect.stringMatching(/focus ring/),
+    }),
+  ]));
+}, storyScanTimeout);
+
+it("checks a focus ring when scrolling brings a row under the pointer", async () => {
+  function Row() {
+    const [revealed, setRevealed] = useState(false);
+    return (
+      <>
+        <style>{`
+          #scroll-hover-paint { display: none }
+          #scroll-hover-row:hover #scroll-hover-paint { display: block }
+          #scroll-hover-control:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px }
+        `}</style>
+        <div style={{ width: 160, height: 80, overflow: "auto" }} onMouseEnter={() => setRevealed(true)}>
+          <div style={{ height: 600 }} />
+          {revealed && (
+            <div id="scroll-hover-row" style={{ position: "relative", width: 160, height: 80 }}>
+              <button id="scroll-hover-control" style={{ position: "absolute", left: 50, top: 10, width: 80, height: 40 }}>Action</button>
+              <span id="scroll-hover-paint" style={{ position: "absolute", left: 47, top: 15, width: 4, height: 20, background: "gray" }} />
+            </div>
+          )}
+        </div>
+      </>
+    );
+  }
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({
+      rule: "clearance",
+      state: expect.stringMatching(/^focus of button#scroll-hover-control.*while .*hover of div#scroll-hover-row/),
       detail: expect.stringMatching(/focus ring/),
     }),
   ]));

@@ -24,7 +24,7 @@ import { movePointer, parkPointer, watchShadowRoots } from "./pointer.ts";
 import { shardPlan, verifyReportShares, visitOf, type StateVisitProof } from "./report-proof.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
-import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, walkStates } from "./state-check.ts";
+import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, stateTargetHovered, walkStates } from "./state-check.ts";
 import { findSquirclePaint, type PaintClip } from "./squircle-paint.ts";
 import { findTextIssues } from "./text-check.ts";
 import { findLayoutIssues } from "./layout-check.ts";
@@ -1065,7 +1065,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           }
           const changes = scrolled || (relative && !point) ? await page.evaluate(stateChanges, { relative: true, fast: await shadow.safe(), captureAfter: Boolean(scrolled && point) }) : undefined;
           if (changes?.revealed && !changes.targetsUnchanged) changes.targets = await page.evaluate(markStateTargets);
-          return { point, focused: false, relative, scrolled, changes };
+          const hoveredBeforeMove = Boolean(scrolled && point && changes &&
+            (changes.revealed || changes.layout || changes.paint || changes.ring || changes.stylesheets) && await page.evaluate(stateTargetHovered, control.ref));
+          return { point, focused: false, relative, scrolled, changes, hoveredBeforeMove };
         }
         await page.evaluate(findThemeIssues, { focusRef: control.ref, captureFocus: true });
         const focused = await page.evaluate(focusState, request);
