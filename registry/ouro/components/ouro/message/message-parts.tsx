@@ -576,6 +576,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
     let offset = 0;
     let base = 0;
     let sign = 1;
+    // Stryker disable next-line BooleanLiteral: show() sets it from reduced() before anything reads it.
     let still = false;
     let running: SpringHandle | null = null;
     let wheelTotal = 0;
