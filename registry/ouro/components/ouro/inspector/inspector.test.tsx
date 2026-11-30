@@ -450,11 +450,23 @@ describe("Inspector geometry", () => {
     await drawn(1);
     const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
     const hits = () => [19, 61].map((x) => curve.isPointInStroke(new DOMPoint(x, 0.5)));
-    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
-    await expect.poll(hits).toEqual([true, true]);
+    await act(async () => {
+      button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+      await frame();
+      await frame();
+    });
+    await settled();
+    expect(hits()).toEqual([true, true]);
     ring.style.visibility = "visible";
     await expect.poll(hits).toEqual([false, false]);
-    ring.style.visibility = "hidden";
+    await act(async () => {
+      ring.style.visibility = "hidden";
+      await frame();
+      await frame();
+    });
+    await settled();
+    expect(ring.checkVisibility({ visibilityProperty: true, opacityProperty: true })).toBe(false);
+    expect(document.activeElement).toBe(button);
     await expect.poll(hits).toEqual([true, true]);
   });
 
@@ -511,12 +523,17 @@ describe("Inspector geometry", () => {
     const hits = () => [20, 60].map((x) => curve.isPointInStroke(new DOMPoint(x, 0.5)));
     button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
     await expect.poll(hits).toEqual([false, false]);
-    button.style.boxShadow = "0 0 1px 2px blue";
-    await expect.poll(hits).toEqual([true, true]);
-    button.style.boxShadow = "0 0 0 0 blue";
-    await expect.poll(hits).toEqual([true, true]);
-    button.style.boxShadow = "0 0 0 -2px blue";
-    await expect.poll(hits).toEqual([true, true]);
+    for (const shadow of ["0 0 1px 2px blue", "0 0 0 0 blue", "0 0 0 -2px blue"]) {
+      await act(async () => {
+        button.style.boxShadow = shadow;
+        await frame();
+        await frame();
+      });
+      await settled();
+      await expect.poll(hits).toEqual([true, true]);
+      button.style.boxShadow = "0 0 0.5px 2px blue";
+      await expect.poll(hits).toEqual([false, false]);
+    }
   });
 
   it("leaves an outline intact when pointer focus is not focus-visible", async () => {
