@@ -566,7 +566,7 @@ const CLIPPER = [...["", "-x", "-y"].flatMap((axis) => ["hidden", "clip"].map((v
  * How much of a squircle's radius a circle needs to hold it. A host is rounded by that circle and clipped to the squircle, so
  * its fill is exact and what follows its radius (a shadow, an inset shadow, a box-shadow ring) stays close to the squircle.
  */
-const HOLDING = 0.6;
+const HOLDING = 0.55;
 const held = (radius: string) => `calc(${HOLDING} * min(${radius}, 50%))`;
 
 /**

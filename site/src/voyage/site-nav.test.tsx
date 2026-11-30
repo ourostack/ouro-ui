@@ -13,6 +13,20 @@ afterEach(async () => {
 });
 
 describe("NavLink", () => {
+  it("uses the site's small text size for a navigation hint", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    hosts.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => root.render(<NavLink page={{ path: "/proof/", label: "Proof", hint: "See the evidence" }} current="/" />));
+    const hint = host.querySelector<HTMLElement>("[aria-hidden='true'][id]")!;
+    const reference = document.createElement("span");
+    reference.className = "text-sm";
+    host.append(reference);
+    expect(getComputedStyle(hint).fontSize).toBe(getComputedStyle(reference).fontSize);
+  });
+
   it("balances a name that wraps, so a column never ends its last line on one word", async () => {
     const host = document.createElement("div");
     host.style.width = "170px";
