@@ -2,6 +2,7 @@
 
 import { useRef, useState, type JSX, type ReactElement, type ReactNode, type RefObject } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
+import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { floatingAlign, floatingHint, floatingPlacementWarnings, floatingSide, type FloatingAlign, type FloatingSide } from "@/registry/ouro/lib/ouro/floating";
 import { lastInput } from "@/registry/ouro/lib/ouro/last-input";
@@ -10,6 +11,7 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
 import { SheetFrame } from "@/registry/ouro/components/ouro/sheet/sheet";
+import { popoverCloseClass } from "@/registry/ouro/components/ouro/popover/popover-styles";
 import {
   PopoverClose,
   PopoverDescription,
@@ -319,7 +321,11 @@ export function Popover(props: PopoverProps): JSX.Element {
         <PopoverPositionerUnchecked side={side} align={align} {...(anchor ? { anchor } : {})}>
           <PopoverPopupUnchecked
             ref={popupRef}
-            className={className}
+            className={cn(
+              "grid grid-cols-1 has-[[data-ouro-popover-close]:focus-visible]:grid-cols-[minmax(0,1fr)_fit-content(45%)] has-[[data-ouro-popover-close]:focus-visible]:pt-[calc(max(var(--ouro-gap-min),var(--spacing)*2)+var(--spacing))]",
+              description !== undefined ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]",
+              className,
+            )}
             data-ouro-presentation="popover"
             {...(modal ? { "data-ouro-modal": "" } : {})}
             {...(controlled
@@ -331,15 +337,13 @@ export function Popover(props: PopoverProps): JSX.Element {
                 }
               : {})}
           >
-            {(!hideTitle || description !== undefined) ? (
-              <div data-slot="popover-header" data-ouro-popover-header="" className="grid shrink-0 gap-1">
+            <div data-slot="popover-header" data-ouro-popover-header="" className="contents">
+              <div className="col-start-1 row-start-1 min-w-0 self-center [overflow-wrap:anywhere]">
                 <PopoverTitle visuallyHidden={hideTitle}>{title}</PopoverTitle>
-                {description !== undefined && <PopoverDescription>{description}</PopoverDescription>}
               </div>
-            ) : (
-              <PopoverTitle visuallyHidden>{title}</PopoverTitle>
-            )}
-            <div data-slot="popover-body" className="relative box-border flex min-h-0 flex-auto flex-col">
+              {description !== undefined && <div className="col-span-full row-start-2"><PopoverDescription>{description}</PopoverDescription></div>}
+            </div>
+            <div data-slot="popover-body" className={cn("relative col-span-full box-border flex min-h-0 flex-col", description !== undefined ? "row-start-3" : "row-start-2")}>
               <div
                 data-slot="popover-scroller"
                 ref={bodyRef}
@@ -357,7 +361,10 @@ export function Popover(props: PopoverProps): JSX.Element {
                 className="pointer-events-none absolute inset-0 hidden rounded-[inherit] outline-ring -outline-offset-2 peer-focus-visible:block peer-focus-visible:outline-2 peer-focus-visible:outline-solid"
               />
             </div>
-            <PopoverClose data-ouro-popover-close="">{closeLabel}</PopoverClose>
+            <PopoverClose
+              data-ouro-popover-close=""
+              className={cn(popoverCloseClass, "focus-visible:col-start-2 focus-visible:row-start-1 focus-visible:min-w-0 focus-visible:self-center focus-visible:mt-0 focus-visible:mb-0 focus-visible:whitespace-normal focus-visible:[overflow-wrap:anywhere]")}
+            >{closeLabel}</PopoverClose>
           </PopoverPopupUnchecked>
         </PopoverPositionerUnchecked>
       </PopoverPortal>

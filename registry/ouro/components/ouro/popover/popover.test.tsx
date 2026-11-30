@@ -218,28 +218,61 @@ describe("Popover", () => {
     expect(element.querySelector("[data-ouro-popover-close]")!.textContent).toBe("Close");
   });
 
-  it.each(["ltr", "rtl"] as const)("keeps the focused close button clear of the popup content and edge in %s", async (direction) => {
+  it.each(["ltr", "rtl"] as const)("keeps the focused close button beside the title and clear of the popup in %s", async (direction) => {
     const root = document.documentElement;
     const gap = root.style.getPropertyValue("--ouro-gap-min");
     const dir = root.getAttribute("dir");
     root.style.setProperty("--ouro-gap-min", "12px");
     root.setAttribute("dir", direction);
     try {
-      const element = await openUncontrolled({ className: "p-1" });
+      const element = await openUncontrolled({ className: "p-1", title: "Share a recipe with everyone" });
+      const restHeight = element.getBoundingClientRect().height;
       const close = element.querySelector<HTMLElement>("[data-ouro-popover-close]")!;
+      await userEvent.keyboard("{ArrowRight}");
       await act(async () => close.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
       expect(close.matches(":focus-visible")).toBe(true);
+      expect(getComputedStyle(close).outlineStyle).toBe("solid");
       const frame = element.getBoundingClientRect();
       const button = close.getBoundingClientRect();
+      const title = element.querySelector<HTMLElement>("[data-ouro-popover-title]")!.getBoundingClientRect();
       const content = element.querySelector<HTMLElement>("[data-ouro-popover-content]")!.getBoundingClientRect();
-      expect(button.top - content.bottom).toBeGreaterThanOrEqual(11.9);
-      expect(frame.bottom - button.bottom).toBeGreaterThanOrEqual(11.9);
+      expect(button.top - frame.top).toBeGreaterThanOrEqual(11.9);
       expect(direction === "ltr" ? frame.right - button.right : button.left - frame.left).toBeGreaterThanOrEqual(11.9);
+      expect(direction === "ltr" ? button.left - title.right : title.left - button.right).toBeGreaterThanOrEqual(4);
+      expect(Math.abs((button.top + button.bottom - title.top - title.bottom) / 2)).toBeLessThanOrEqual(1);
+      expect(content.top - button.bottom).toBeGreaterThanOrEqual(4);
+      expect(frame.height - restHeight).toBeLessThanOrEqual(24);
     } finally {
       if (gap) root.style.setProperty("--ouro-gap-min", gap);
       else root.style.removeProperty("--ouro-gap-min");
       if (dir === null) root.removeAttribute("dir");
       else root.setAttribute("dir", dir);
+    }
+  });
+
+  it.each([false, true])("keeps a long close label in a narrow popup after the content, hidden title %s", async (hideTitle) => {
+    const element = await openUncontrolled({
+      className: "p-1",
+      hideTitle,
+      title: "AnExceptionallyLongUnbrokenPopoverTitle",
+      closeLabel: "Close this detailed panel and return to the previous screen",
+    });
+    element.style.width = "192px";
+    const input = element.querySelector<HTMLInputElement>("input")!;
+    const close = element.querySelector<HTMLElement>("[data-ouro-popover-close]")!;
+    await act(async () => input.focus());
+    await pressTab();
+    expect(document.activeElement).toBe(close);
+    const frame = element.getBoundingClientRect();
+    const button = close.getBoundingClientRect();
+    const content = element.querySelector<HTMLElement>("[data-ouro-popover-content]")!.getBoundingClientRect();
+    expect(button.left).toBeGreaterThanOrEqual(frame.left);
+    expect(button.right).toBeLessThanOrEqual(frame.right);
+    expect(button.bottom).toBeLessThan(content.top);
+    expect(close.scrollWidth).toBeLessThanOrEqual(close.clientWidth);
+    if (!hideTitle) {
+      const title = element.querySelector<HTMLElement>("[data-ouro-popover-title]")!;
+      expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth);
     }
   });
 

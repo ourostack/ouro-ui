@@ -1,1 +1,1 @@
-- Popover's keyboard-visible close button sits below its content with room for its focus outline.
+- Fixed: [Popover keeps its keyboard-visible Close beside the title and clear of the popup](registry/ouro/components/ouro/popover/popover.test.tsx "verify:fileLine(registry/ouro/components/ouro/popover/popover.test.tsx, /keeps the focused close button beside the title/)").
