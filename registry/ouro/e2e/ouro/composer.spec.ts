@@ -305,27 +305,33 @@ test("the focus ring stays painted while the box shrinks, so it does not pop in 
   const frame = page.locator('[data-ouro-part="frame"]');
   const expand = page.getByRole("button", { name: "Expand" });
   await expect.poll(() => frame.getAttribute("data-ouro-moving")).toBeNull();
+  await frame.evaluate((el) => {
+    el.addEventListener("ouro-composer-move", () => {
+      const running = el.getAnimations().flatMap((animation) => {
+        const timing = animation.effect?.getComputedTiming();
+        return typeof timing?.activeDuration === "number" && timing.activeDuration > 0 && typeof timing.endTime === "number" && Number.isFinite(timing.endTime)
+          ? [{ animation, end: timing.endTime }]
+          : [];
+      });
+      if (el.getAttribute("data-ouro-moving") === "shrink" && running.length > 0) {
+        for (const { animation, end } of running) {
+          animation.pause();
+          animation.currentTime = end * 0.9;
+        }
+        el.setAttribute("data-test-animation", "held");
+      } else {
+        el.setAttribute("data-test-animation", "missing");
+      }
+    }, { once: true });
+  });
   await expand.click();
-  await frame.evaluate(
-    (el) =>
-      new Promise<void>((resolve) => {
-        const hold = () => {
-          const running = el.getAnimations().flatMap((animation) => {
-            const timing = animation.effect?.getComputedTiming();
-            return typeof timing?.activeDuration === "number" && timing.activeDuration > 0 && typeof timing.endTime === "number" && Number.isFinite(timing.endTime)
-              ? [{ animation, end: timing.endTime }]
-              : [];
-          });
-          if (el.getAttribute("data-ouro-moving") !== "shrink" || running.length === 0) return requestAnimationFrame(hold);
-          for (const { animation, end } of running) {
-            animation.pause();
-            animation.currentTime = end * 0.9;
-          }
-          resolve();
-        };
-        hold();
-      }),
-  );
+  await expect(frame).toHaveAttribute("data-test-animation", "held");
+  const held = await frame.evaluate((el) => el.getAnimations().map((animation) => ({
+    state: animation.playState,
+    current: animation.currentTime,
+    end: animation.effect?.getComputedTiming().endTime,
+  })));
+  expect(held.some(({ state, current, end }) => state === "paused" && typeof current === "number" && typeof end === "number" && Math.abs(current - end * 0.9) < 1)).toBe(true);
   const now = (await frame.boundingBox())!;
   const shot = (await page.screenshot()).toString("base64");
   const painted = await page.evaluate(

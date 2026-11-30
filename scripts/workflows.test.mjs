@@ -222,7 +222,7 @@ test("install shards run the prepared app's tests without reading the commit by 
   mkdirSync(join(work, "registry/ouro/e2e/ouro"), { recursive: true });
   mkdirSync(join(work, ".github"));
   mkdirSync(bin);
-  for (const file of ["install-test.sh", "shard.mjs", "quarantined-files.mjs", "script-tests.mjs", "tree.mjs", "test-impact.mjs", "ci-paths.mjs", "ts71.mts"]) {
+  for (const file of ["install-test.sh", "shard.mjs", "story-costs.mjs", "quarantined-files.mjs", "script-tests.mjs", "tree.mjs", "test-impact.mjs", "ci-paths.mjs", "ts71.mts"]) {
     copyFileSync(join(root, "scripts", file), join(scripts, file));
   }
   symlinkSync(join(root, "node_modules"), join(work, "node_modules"), "dir");
@@ -584,7 +584,7 @@ test("browser-deps.sh installs the cached system packages with dpkg, and otherwi
   const broken = run(cached, { DPKG: "1" });
   assert.equal(broken.status, 0, broken.stderr);
   assert.match(broken.stdout, /did not install/);
-  assert.match(broken.calls, /^dpkg -i .*\ndpkg --configure -a\napt-get update\napt-get -f install -y\n(?:.*\n)*pnpm exec playwright install-deps chromium webkit$/m);
+  assert.match(broken.calls, /^dpkg -i .*\ndpkg --configure -a\napt-get update\napt-get -f install -y --no-remove\n(?:.*\n)*pnpm exec playwright install-deps chromium webkit$/m);
   assert.ok(broken.calls.indexOf('Acquire::Retries "3";') < broken.calls.indexOf("apt-get update"));
   assert.deepEqual(readdirSync(cached).filter((name) => name.endsWith(".deb")), []);
   for (const failure of ["APT_UPDATE", "APT_REPAIR"]) {
@@ -1099,6 +1099,17 @@ const workflow = (file) => workflows.find((entry) => entry.file === file).text;
 
 const probe = workflow("skeleton-frames.yml");
 const probeOn = probe.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
+
+test("Feel corners runs on main pushes too, report-only: a failure there opens or comments on one issue, and the merge queue never runs it", () => {
+  const corners = workflow("feel-corners.yml");
+  const on = corners.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
+  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["push", "pull_request", "workflow_dispatch"]);
+  assert.match(on, /^ {2}push:\n {4}branches: \[main\]$/m);
+  assert.match(corners, /^ {4}continue-on-error: \$\{\{ github\.event_name != 'push' \}\}$/m);
+  const report = corners.split(/^ {2}report:\n/m)[1];
+  assert.match(report, /^ {4}if: failure\(\) && github\.event_name == 'push'$/m);
+  assert.match(report, /scripts\/scheduled-failure\.sh .* "Feel corners failed on main"/);
+});
 
 test("the route profile probe runs by hand only, in WebKit, and no CI shard runs it", () => {
   const profile = workflow("route-profile.yml");
@@ -1901,7 +1912,8 @@ test("each browser shard runs its share of every browser test, or of the reduced
   assert.equal(shardCount(sub), 5);
   assert.match(sub, /^ {4}name: subsets \(\$\{\{ matrix\.shard \}\}\/5\)$/m);
   assert.match(sub, /^ {6}SHARD: \$\{\{ matrix\.shard \}\}\/5$/m);
-  const subsets = stepScript(sub, "Coverage of installed subsets");
+  assert.match(stepScript(sub, "Coverage of installed subsets"), /scripts\/watchdog\.sh 660 "\$RUNNER_TEMP\/watchdog\/report\.txt" node scripts\/subset-coverage\.mjs/);
+  const subsets = stepScript(sub, "Coverage of installed subsets").replace(/scripts\/watchdog\.sh 660 \S+ /, "");
   assert.match(runStep(subsets, { FULL: "true", SHARD: "2/5" }).calls, /^CALL node scripts\/subset-coverage\.mjs --shard 2\/5$/m);
   assert.match(runStep(subsets, { FULL: "false", COMPONENTS: "checkbox", SHARD: "2/5" }).calls, /^CALL node scripts\/subset-coverage\.mjs --touching checkbox --shard 2\/5$/m);
   // Its coverage and timings go up for the ci job and the next split.

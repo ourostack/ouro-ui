@@ -7,24 +7,23 @@ import { MessageList } from "@/registry/ouro/components/ouro/message/message-lis
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 
 // What windowing saves MessageList in a long conversation: 2,000 messages drawn whole (windowing={false}, as every
-// MessageList was before) and windowed. Each arm reports how many messages and elements are in the page, how long the
-// first draw takes (render to the frame after), how long the app drawing the list again takes (as when someone types in
-// the composer), and the longest frame while a page of 100 older messages goes in above a reader scrolled up. The redraw and
-// the page each run three times, and the fastest of the three counts: a shared runner's load only ever adds time, so the
-// fastest is the closest to the work itself, and a windowed arm that met a busy moment the whole arm missed no longer
-// reads as half its cost (#2217).
-//
-// Timings are this runner's, with React's development build, not a person's device or an app's production build: they
-// vary from run to run, so the test holds windowed to a share of whole rather than to a number, and reports the numbers
-// as annotations (on GitHub, as notices on the run).
+// MessageList was before) and windowed. Each arm reports how many messages and elements are in the page, and how many
+// message components React renders in three commits: the first draw, the app drawing the list again (as when someone
+// types in the composer), and a page of 100 older messages going in above a reader scrolled up. Renders are counted, not
+// timed: a count is the work itself, so a busy runner cannot move it, where a time only ever grows with load (#2217, #2469,
+// #4665). The counts are the cause of the milliseconds a reader waits for, whatever the runner.
 
 const COUNT = 2000;
 const PAGE = 100;
-/** How many times the redraw and the page of older messages run, for the fastest of their timings. */
-const SAMPLES = 3;
-const fastest = (samples: number[]) => Math.min(...samples);
 const roots: Root[] = [];
 let mounted: Element[] = [];
+/** How many times a message component rendered since the count was last taken. */
+let rendered = 0;
+const takeRendered = () => {
+  const count = rendered;
+  rendered = 0;
+  return count;
+};
 
 afterEach(async () => {
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
@@ -34,125 +33,86 @@ afterEach(async () => {
 
 const frame = () => new Promise<number>((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 
+function Entry({ id }: { id: number }) {
+  rendered++;
+  const lines = ((id % 4) + 4) % 4;
+  return (
+    <Message
+      id={`m${id}`}
+      role={id % 3 === 0 ? "user" : "assistant"}
+      name={id % 3 === 0 ? "Ana" : "Ouro"}
+      quote={id % 17 === 0 ? { author: "Ana", excerpt: `Message ${id - 3}` } : undefined}
+    >
+      {`Message ${id}.${" A few more words, as people write.".repeat(lines * 3)}`}
+    </Message>
+  );
+}
+
 /** A conversation's worth of messages: a few lengths, both sides, with a quote now and then. */
 function Chat({ from, count, windowing }: { from: number; count: number; windowing: boolean }) {
   return (
     <MessageList label="Conversation" style={{ height: 700, width: 420 }} windowing={windowing}>
-      {Array.from({ length: count }, (_, offset) => {
-        const id = from + offset;
-        const lines = ((id % 4) + 4) % 4;
-        return (
-          <Message
-            key={id}
-            id={`m${id}`}
-            role={id % 3 === 0 ? "user" : "assistant"}
-            name={id % 3 === 0 ? "Ana" : "Ouro"}
-            quote={id % 17 === 0 ? { author: "Ana", excerpt: `Message ${id - 3}` } : undefined}
-          >
-            {`Message ${id}.${" A few more words, as people write.".repeat(lines * 3)}`}
-          </Message>
-        );
-      })}
+      {Array.from({ length: count }, (_, offset) => (
+        <Entry key={from + offset} id={from + offset} />
+      ))}
     </MessageList>
   );
 }
 
-/** The longest frame, in milliseconds, from now until `done` settles and the frames after it run steadily. */
-async function longestFrame(work: () => Promise<void>): Promise<number> {
-  let longest = 0;
-  let last = performance.now();
-  let watching = true;
-  const tick = (now: number) => {
-    longest = Math.max(longest, now - last);
-    last = now;
-    if (watching) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
-  await work();
-  for (let wait = 0; wait < 10; wait++) await frame();
-  watching = false;
-  return longest;
-}
-
-interface Numbers {
+interface Counts {
   messages: number;
   elements: number;
   firstDraw: number;
   redraw: number;
-  prependFrame: number;
+  prepend: number;
 }
 
-async function measure(windowing: boolean): Promise<Numbers> {
+async function measure(windowing: boolean): Promise<Counts> {
   const host = document.createElement("div");
   document.body.append(host);
   mounted.push(host);
   const root = createRoot(host);
   roots.push(root);
-  const start = performance.now();
+  takeRendered();
   await act(async () => root.render(<Chat from={0} count={COUNT} windowing={windowing} />));
-  await frame();
-  const firstDraw = performance.now() - start;
-  for (let wait = 0; wait < 5; wait++) await frame();
+  for (let wait = 0; wait < 6; wait++) await frame();
+  const firstDraw = takeRendered();
   const list = host.querySelector<HTMLElement>('[data-ouro="message-list"]')!;
   const messages = list.querySelectorAll('[data-ouro="message"]').length;
   const elements = list.querySelectorAll("*").length;
-  // The app draws again with the same messages, three times, and the fastest of the three: one draw is one sample of a shared
-  // runner, which a slow moment (a garbage collection) can double in either arm.
-  const redraws: number[] = [];
-  for (let draw = 0; draw < SAMPLES; draw++) {
-    const redrawStart = performance.now();
-    await act(async () => root.render(<Chat from={0} count={COUNT} windowing={windowing} />));
-    redraws.push(performance.now() - redrawStart);
-    await frame();
-  }
-  const redraw = fastest(redraws);
+  await act(async () => root.render(<Chat from={0} count={COUNT} windowing={windowing} />));
+  for (let wait = 0; wait < 3; wait++) await frame();
+  const redraw = takeRendered();
   // Up the conversation, a page of older messages loads above.
   const scroller = list.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
   await act(async () => void (scroller.scrollTop = scroller.scrollHeight / 2));
   for (let wait = 0; wait < 5; wait++) await frame();
-  // Three pages in turn, and the fastest of their longest frames, for the same reason.
-  const prependFrames: number[] = [];
-  for (let page = 1; page <= SAMPLES; page++) {
-    prependFrames.push(await longestFrame(() => act(async () => root.render(<Chat from={-PAGE * page} count={COUNT + PAGE * page} windowing={windowing} />))));
-  }
-  const prependFrame = fastest(prependFrames);
+  takeRendered();
+  await act(async () => root.render(<Chat from={-PAGE} count={COUNT + PAGE} windowing={windowing} />));
+  for (let wait = 0; wait < 5; wait++) await frame();
+  const prepend = takeRendered();
   await act(async () => root.unmount());
   roots.splice(roots.indexOf(root), 1);
-  return { messages, elements, firstDraw, redraw, prependFrame };
+  return { messages, elements, firstDraw, redraw, prepend };
 }
 
-const round = (value: number) => Math.round(value);
-const report = (name: string, numbers: Numbers) =>
-  `${name}: ${numbers.messages} messages and ${numbers.elements} elements in the page; first draw ${round(numbers.firstDraw)} ms; redraw ${round(numbers.redraw)} ms; longest frame as a page of ${PAGE} older messages goes in ${round(numbers.prependFrame)} ms (the first draw the fastest of the arm's runs, the others of every sample in them) (this runner and React's development build, not a person's device)`;
+const report = (name: string, counts: Counts) =>
+  `${name}: ${counts.messages} messages and ${counts.elements} elements in the page; ${counts.firstDraw} message renders in the first draw, ${counts.redraw} when the app draws again, ${counts.prepend} as a page of ${PAGE} older messages goes in (counted, so the same on any runner)`;
 
-// One browser and a fine pointer: the timings compare like with like, and the touch project would only repeat them. Drawing
-// 2000 messages whole, more than once, takes longer than a test's usual 15 seconds on a slow runner.
+// One browser and a fine pointer: the counts compare like with like, and the touch project would only repeat them.
 describe("MessageList windowing benchmark", () => {
-  it.runIf(server.browser === "chromium" && matchMedia("(pointer: fine)").matches)("draws a conversation of 2000 messages in a fraction of the elements and time it takes drawn whole", { timeout: 60_000 }, async ({ annotate }) => {
-    // The arms in turn, twice, and each number the fastest of its arm's runs: one arm timed whole before the other saw a
-    // different runner when load changed between them (#2469).
-    const runs: { whole: Numbers[]; windowed: Numbers[] } = { whole: [], windowed: [] };
-    for (let round = 0; round < 2; round++) {
-      runs.whole.push(await measure(false));
-      runs.windowed.push(await measure(true));
-    }
-    const best = (list: Numbers[]): Numbers => ({
-      messages: list[0]!.messages,
-      elements: list[0]!.elements,
-      firstDraw: fastest(list.map((numbers) => numbers.firstDraw)),
-      redraw: fastest(list.map((numbers) => numbers.redraw)),
-      prependFrame: fastest(list.map((numbers) => numbers.prependFrame)),
-    });
-    const whole = best(runs.whole);
-    const windowed = best(runs.windowed);
+  it.runIf(server.browser === "chromium" && matchMedia("(pointer: fine)").matches)("draws a conversation of 2000 messages in a fraction of the elements and renders it takes drawn whole", async ({ annotate }) => {
+    const whole = await measure(false);
+    const windowed = await measure(true);
     await annotate(report("whole (windowing={false})", whole), "benchmark");
     await annotate(report("windowed", windowed), "benchmark");
     expect(whole.messages).toBe(COUNT);
     expect(windowed.messages).toBeLessThan(60);
     expect(windowed.elements).toBeLessThan(whole.elements / 20);
-    expect(windowed.firstDraw, "first draw, ms").toBeLessThan(whole.firstDraw / 2);
-    expect(windowed.redraw, "redraw, ms").toBeLessThan(whole.redraw / 2);
-    expect(windowed.prependFrame, "longest frame as an older page goes in, ms").toBeLessThan(whole.prependFrame / 2);
+    expect(whole.firstDraw).toBeGreaterThanOrEqual(COUNT);
+    expect(windowed.firstDraw, "message renders in the first draw").toBeLessThan(whole.firstDraw / 2);
+    expect(windowed.redraw, "message renders when the app draws again").toBeLessThan(whole.redraw / 2);
+    expect(windowed.prepend, "message renders as an older page goes in").toBeLessThan(whole.prepend / 2);
   });
 });
 

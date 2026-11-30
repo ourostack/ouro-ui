@@ -196,6 +196,16 @@ export const Colors: Story = {
   ),
 };
 
+/** `agent` marks that an agent acted: one sparkle for an agent acting as the person, two for one with its own identity. */
+export const AgentMark: Story = {
+  render: () => (
+    <div style={{ display: "flex", gap: 16 }}>
+      <Avatar name="Ana Lind" agent="as-person" />
+      <Avatar name="Ana Lind" agent="own" size="lg" />
+    </div>
+  ),
+};
+
 /** `shape="square"` for what is not a person (a team, a channel, an app, a bot) and `shape="agent"` for an AI agent, with initials or a picture. */
 export const Shapes: Story = {
   parameters: { screenshot: { name: "avatar-shapes" } },
