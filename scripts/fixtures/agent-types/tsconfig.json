@@ -1,9 +1,0 @@
-{
-  "extends": "../../../tsconfig.json",
-  "compilerOptions": {
-    "types": [],
-    "noEmit": true,
-    "paths": { "@/*": ["../../../*"] }
-  },
-  "include": ["*.snippets.tsx", "../../../registry/ouro/lib/ouro/env.d.ts"]
-}
