@@ -2677,6 +2677,26 @@ i</span>
     expect(stateChanges(false)).toMatchObject({ layout: false, ring: true, reach: true });
   });
 
+  it("does not mistake stored tabindex metadata for a layout change", () => {
+    const page = render('<a id="stored-tabindex" href="/" tabindex="-1" data-tabindex="">Action</a>');
+    const link = page.querySelector<HTMLAnchorElement>("#stored-tabindex")!;
+    markStateTargets();
+    stateChanges(true);
+    link.removeAttribute("data-tabindex");
+    link.removeAttribute("tabindex");
+    expect(stateChanges(false)).toMatchObject({ layout: false, reach: true });
+  });
+
+  it("still detects paint and geometry changed by stored tabindex metadata", () => {
+    const page = render(`
+      <style>#styled-tabindex { display:block; width:40px; background:blue } #styled-tabindex[data-tabindex] { width:80px; background:red }</style>
+      <a id="styled-tabindex" href="/" data-tabindex="">Action</a>`);
+    const link = page.querySelector<HTMLAnchorElement>("#styled-tabindex")!;
+    stateChanges(true);
+    link.removeAttribute("data-tabindex");
+    expect(stateChanges(false)).toMatchObject({ layout: true, paint: true });
+  });
+
   it("does not rediscover targets for focus markers alone", () => {
     const page = render('<button id="focus-marker">Action</button>');
     page.querySelector<HTMLButtonElement>("#focus-marker")!.addEventListener("focus", (event) => {
@@ -4423,6 +4443,46 @@ i</span>
       restore: async () => {},
     });
     expect(seen).toContain("focus:new-action:hover of row");
+  });
+
+  it("visits a new control found while reopening a row", async () => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const first = { ref: "first", element: "first", identity: "first", route: "first", row: false, focus: true, ancestors: ["row"] };
+    const second = { ref: "second", element: "second", identity: "second", route: "second", row: false, focus: true, ancestors: ["row"] };
+    const nextFirst = { ...first, ref: "new-first" };
+    const nextSecond = { ...second, ref: "new-second" };
+    const added = { ref: "added", element: "added", identity: "added", route: "added", row: false, focus: true, ancestors: ["row"] };
+    let phase = 0;
+    let opened = false;
+    const targets = () => phase === 0 ? [row] : phase === 1 ? [row, first, second] : [row, nextFirst, nextSecond, added];
+    const seen: string[] = [];
+    await walkStates({
+      checkedRestore: true,
+      targets: async () => targets(),
+      available: async (ref) => targets().some((candidate) => candidate.ref === ref),
+      prepare: async (target, state) => {
+        const present = targets().some((candidate) => candidate.ref === target.ref);
+        if (target === first && state === "focus") phase = 0;
+        return { point: present ? { x: 0, y: 0 } : null, focused: state === "focus" && present };
+      },
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => { if (!phase) { phase = opened ? 2 : 1; opened = true; } },
+      inspect: async (target, state, context, _relative, _fast, judge, _discover, _observe, _scrolled, after) => {
+        if (judge && state === "focus") seen.push(`${target.ref}:${context.join()}`);
+        const revealed = !after && ((target === row && state === "hover") ||
+          ((target === first || target === nextSecond) && state === "focus"));
+        return { layout: revealed, paint: false, ring: false, reach: false, added: false,
+          revealed, attributes: false, stylesheets: false, targetsUnchanged: !revealed && !after };
+      },
+      beginHover: async () => {},
+      endHover: async () => {},
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      settle: async () => {},
+      park: async () => { phase = 0; },
+      restore: async () => {},
+    });
+    expect(seen).toContain("added:hover of row,after focus of second");
   });
 
   it("does not refocus the same revealed control for every child of its hovered row", async () => {
