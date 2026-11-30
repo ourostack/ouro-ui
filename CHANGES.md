@@ -1,0 +1,3 @@
+# Changes in this release
+
+- Fix: [NavigationRail keeps counts clear of focus rings](registry/ouro/components/ouro/navigation-rail/navigation-rail.test.tsx "verify:testExists(registry/ouro/components/ouro/navigation-rail/navigation-rail.test.tsx::NavigationRail counts > keeps item and More counts clear of their focus rings with hideLabels=%s)") and [insets hovered items from its surface](registry/ouro/components/ouro/navigation-rail/navigation-rail.test.tsx "verify:testExists(registry/ouro/components/ouro/navigation-rail/navigation-rail.test.tsx::NavigationRail > keeps hovered items clear of the rail's surface with hideLabels=%s)").
