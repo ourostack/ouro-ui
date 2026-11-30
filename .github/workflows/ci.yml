@@ -3481,7 +3481,7 @@ jobs:
       - name: Pack the app
         if: steps.prepared.outputs.cache-hit != 'true'
         run: tar -I zstd -cf "$RUNNER_TEMP/app.tar.zst" -C "$(dirname "$OURO_APP")" "$(basename "$OURO_APP")" && ls -l "$RUNNER_TEMP/app.tar.zst"
-      - if: steps.prepared.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+      - if: steps.prepared.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' && github.event_name != 'pull_request' || github.head_ref == 'loop-ten/install-add-timing')
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/app.tar.zst
