@@ -1112,6 +1112,13 @@ test("Feel corners gates a pull request, skips a merge group its pull request ch
   assert.match(report, /scripts\/scheduled-failure\.sh .* "Feel corners failed on main"/);
 });
 
+test("the install test's parallel add parts always overwrite, so a part that finds a file another wrote still maps its tests' imports (#4762)", () => {
+  const script = readFileSync("scripts/install-test.sh", "utf8");
+  const add = script.split("\n").filter((line) => line.includes('"${part_items[@]}"'));
+  assert.equal(add.length, 1);
+  assert.match(add[0], /add --yes --overwrite "\$\{part_items\[@\]\}"/);
+});
+
 test("the route profile probe runs by hand only, in WebKit, and no CI shard runs it", () => {
   const profile = workflow("route-profile.yml");
   const on = profile.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
@@ -2257,7 +2264,7 @@ test("the e2e shards run every spec, or the selected components' and the site's,
   const block = jobs["e2e-shard"];
   const count = shardCount(block);
   assert.match(block, /^ {6}SHARD: \$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}$/m);
-  assert.match(block, /fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8\]' \|\| '\[1,2,3\]'\)/);
+  assert.match(block, /fromJSON\(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4,5,6,7,8,9,10\]' \|\| '\[1,2,3\]'\)/);
   const script = stepScript(block, "End-to-end specs");
   // A full run: the spec files the shard's measured share holds (the stand-in for node prints two).
   const full = runStep(script, { FULL: "true", SHARD: "1/3" });
@@ -3181,9 +3188,9 @@ test("the plan names the design shards' pages and count: every page in a full ru
   assert.match(jobs.plan, /^ {6}design_shards: \$\{\{ steps\.design-pages\.outputs\.shards \}\}$/m);
   assert.match(jobs.plan, /^ {6}design_matrix: \$\{\{ steps\.design-pages\.outputs\.matrix \}\}$/m);
   const decide = stepScript(jobs.plan, "Which pages can the change reach?");
-  assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 33\n *else\n +node scripts\/design-pages\.mjs --full 6/);
-  assert.match(decide, /git diff --name-only HEAD\^1 HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 33/);
-  assert.match(decide, /node scripts\/design-pages\.mjs HEAD\^1 HEAD \|\| node scripts\/design-pages\.mjs --full 33/);
+  assert.match(decide, /elif \[ "\$EVENT" = merge_group \] \|\| \[ "\$EVENT" = pull_request \]; then\n +node scripts\/design-pages\.mjs --full 29\n *else\n +node scripts\/design-pages\.mjs --full 6/);
+  assert.match(decide, /git diff --name-only HEAD\^1 HEAD \| grep -qx "\.github\/workflows\/ci\.yml"; then\n +node scripts\/design-pages\.mjs --full 29/);
+  assert.match(decide, /node scripts\/design-pages\.mjs HEAD\^1 HEAD \|\| node scripts\/design-pages\.mjs --full 29/);
 });
 
 test("Screens checks main's screens daily and on demand, never a pull request's: CI's design shards gate a pull request", () => {
@@ -3460,7 +3467,7 @@ test("Release and its rehearsal retry once only a failure of quarantined tests w
   // A gate that read a skipped job failed on that, which no test explains.
   const skippedShard = retryPlan({ runs: runWith([...dive, job(6, `browser (6/${browserShards})`, "skipped")]), contexts, entries: [diveEntry] });
   assert.equal(skippedShard.retry, false);
-  assert.match(skippedShard.problems.join("\n"), /ci \(run 5\) read browser \(6\/14\), which was skipped/);
+  assert.match(skippedShard.problems.join("\n"), /ci \(run 5\) read browser \(6\/16\), which was skipped/);
   // A quarantined failure beside any other failure: not retried.
   assert.equal(retryPlan({ runs: runWith([calendar, ...dive]), contexts, entries: [calendarEntry] }).retry, false);
   const build = job(2, "install (shadcn, nova)", "failure", { failedSteps: ["Every shard passed"], log: "" });

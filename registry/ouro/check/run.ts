@@ -13,7 +13,7 @@ import { findCornerIssues, type CornerOptions } from "./corner-check.ts";
 import { findDesignIssues, listCornerMedia, mediaDrawn, readCorners, shownCorners, type CornerReading } from "./design-check.ts";
 import { findImageFades } from "./fade-check.ts";
 import { findHiddenAnimations } from "./animation-check.ts";
-import { ALIASES, behindModal, boxOf, veiled, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listenForReady, listPersonSignals, outline, runAxe, type Allowance, type Box } from "./in-page.ts";
+import { ALIASES, behindModal, boxOf, veiled, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listenForReady, listPersonSignals, outline, resetScrollers, runAxe, type Allowance, type Box } from "./in-page.ts";
 import { AUTO_PRESS, findLoadingIssues, interactionSince, listenForMeasures, markPressables, NEVER_PRESS, pressPoint } from "./measure.ts";
 import { findPanelIssues } from "./panel-check.ts";
 import { findPopupJumps, watchPopups } from "./popup-check.ts";
@@ -1168,6 +1168,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await page.evaluate(decodeImages);
       shown.push(...(await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) })));
       shown.push(...(await page.evaluate(findImageFades)));
+      // A scrolled list shows other rows at its edges, so the edge rule reads every scroller at its start, however far
+      // a script or an earlier step left it.
+      await page.evaluate(resetScrollers);
       shown.push(...(await page.evaluate(findDesignIssues, { legacyCorners: !cornerChecks })));
       if (cornerChecks) {
         shown.push(...(await page.evaluate(findCornerIssues, {

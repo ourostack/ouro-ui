@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { webkit } from "playwright";
 import { judge, readKnown, totals, writeKnown } from "../feel/corners-known.mts";
+import { gaps } from "../feel/gaps.mts";
 import { stateCss } from "../feel/fixture/states.ts";
 import { fallbackCss } from "../test/squircle-fallback.ts";
 import { scratchDir } from "./scratch.mjs";
@@ -60,19 +61,19 @@ test("Ouro Feel's corner measure names each differing corner's story, element, s
     assert.equal(finding.story, "button/Playground");
     assert.ok(["tl", "tr", "br", "bl"].includes(finding.corner));
     assert.ok(["rest", "hover", "focus", "active", "disabled"].includes(finding.state));
-    assert.ok(finding.pixels > 0 && finding.element && finding.scheme && finding.scale === 1);
+    assert.ok(finding.gaps > 0 && finding.pixels >= finding.gaps / 2 && finding.element && finding.scheme && finding.scale === 1);
     if (finding.crop) assert.ok(existsSync(join(out, finding.crop)), finding.crop);
   }
   assert.equal(status, report.findings.length > 0 ? 1 : 0, output);
 });
 
-test("Ouro Feel's corner budgets fail a story over its budget or unlisted with differences, name one under, and judge only what was measured", () => {
-  const found = totals([{ story: "a/S", scale: 2, pixels: 30 }, { story: "a/S", scale: 2, pixels: 20 }, { story: "b/S", scale: 2, pixels: 5 }, { story: "c/S", scale: 2, pixels: 1 }]);
+test("Ouro Feel's corner budgets fail a story over its budget in gap pixels or unlisted with gaps, name one under, and judge only what was measured", () => {
+  const found = totals([{ story: "a/S", scale: 2, gaps: 30 }, { story: "a/S", scale: 2, gaps: 20 }, { story: "b/S", scale: 2, gaps: 5 }, { story: "c/S", scale: 2, gaps: 1 }]);
   assert.deepEqual(found.get(2), { "a/S": 50, "b/S": 5, "c/S": 1 });
   const known = { reason: "r", issue: 1, budgets: { webkit: { 2: { "a/S": 50, "b/S": 9, "d/S": 7 } } } };
   const measured = new Map([[2, new Set(["a/S", "b/S", "c/S", "d/S"])]]);
   const verdict = judge(known, "webkit", measured, found);
-  assert.deepEqual(verdict.over, [{ story: "c/S", scale: 2, pixels: 1, budget: 0 }]);
+  assert.deepEqual(verdict.over, [{ story: "c/S", scale: 2, gaps: 1, budget: 0 }]);
   assert.deepEqual(verdict.under.map((r) => r.story), ["b/S", "d/S"]);
   // Another engine's budgets, or a scale that was not measured, are not this run's.
   assert.equal(judge(known, "wkwebview", measured, found).over.length, 3);
@@ -85,4 +86,29 @@ test("Ouro Feel's corner budgets fail a story over its budget or unlisted with d
   assert.equal(written.reason, "r");
   assert.deepEqual(written.budgets.webkit, { 1: { "x/S": 3 }, 2: { "a/S": 50, "b/S": 5, "c/S": 1 } });
   assert.deepEqual(judge(written, "webkit", measured, found), { over: [], under: [] });
+});
+
+test("Ouro Feel's gap count ignores an edge one pixel off and the antialiasing along a curve, and counts a line a pixel wide, background inside the edge and an edge two pixels off", () => {
+  const size = 12;
+  // A blue fill whose right edge sits at `edge`, with `ramp` a half-blue column at the edge, like an antialiased curve.
+  const picture = ({ edge, ramp = false, seam = -1, hole = false }) => {
+    const data = new Uint8Array(size * size * 4).fill(255);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const o = (y * size + x) * 4;
+        const blue = x < edge && x !== seam && !(hole && x > 3 && x < 7 && y > 3 && y < 7);
+        const half = ramp && x === edge;
+        if (blue || half) data.set(half ? [128, 128, 255] : [0, 0, 255], o);
+      }
+    }
+    return { data, width: size, height: size };
+  };
+  const box = { x: 0, y: 0, width: size, height: size };
+  const count = (a, b) => gaps(a, b, box, box, 8);
+  assert.equal(count(picture({ edge: 8 }), picture({ edge: 8 })), 0, "the same picture");
+  assert.equal(count(picture({ edge: 8 }), picture({ edge: 9 })), 0, "an edge one pixel off");
+  assert.equal(count(picture({ edge: 8 }), picture({ edge: 8, ramp: true })), 0, "antialiasing at the edge");
+  assert.ok(count(picture({ edge: 8 }), picture({ edge: 8, seam: 4 })) > 0, "a line one pixel wide across the fill");
+  assert.ok(count(picture({ edge: 8 }), picture({ edge: 8, hole: true })) > 0, "background inside the edge");
+  assert.ok(count(picture({ edge: 8 }), picture({ edge: 10 })) > 0, "an edge two pixels off");
 });
