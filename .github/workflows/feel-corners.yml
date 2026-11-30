@@ -6,7 +6,8 @@ name: Feel corners
 # `feel-corners-<scale>x` artifact. The `Feel corners` job passes when every scale passed, or when the plan found nothing the
 # measure reads in the change. It goes required the way a check goes workflow-first (contributing/ci.md): once main's runs
 # show it quiet, the main ruleset and .github/required-checks.json name `Feel corners`. The real engine, the system's
-# WKWebView, runs nightly in feel.yml.
+# WKWebView, runs nightly in feel.yml. On a push to main a failure opens or comments on one "Feel corners failed on main"
+# issue (scripts/scheduled-failure.sh), so a regression that landed between pull requests shows.
 on:
   pull_request:
   merge_group:
@@ -97,3 +98,20 @@ jobs:
           if [ "$PLAN" != success ]; then echo "::error::The plan did not pass ($PLAN)."; exit 1; fi
           if [ "$RUN" = false ] && [ "$CORNERS" = skipped ]; then echo "Nothing the corner measure reads changed."; exit 0; fi
           if [ "$CORNERS" != success ]; then echo "::error::A scale's corners did not pass ($CORNERS): see the Feel corners (n x) jobs."; exit 1; fi
+  report:
+    needs: [gate]
+    if: failure() && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: scripts/scheduled-failure.sh "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "Feel corners failed on main" "Feel corners (feel-corners.yml) failed on a push to main"

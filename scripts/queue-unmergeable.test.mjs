@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { URL } from "node:url";
-import { commentEnv, conflictComment, conflictedPaths, logLine, mergeVerdict, pickUnmergeable } from "./queue-unmergeable.mjs";
+import { commentEnv, conflictComment, conflictedPaths, logLine, mergeVerdict, outcome, pickUnmergeable } from "./queue-unmergeable.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 test("pickUnmergeable takes the first UNMERGEABLE entry in queue order, and nothing when none is", () => {
@@ -47,11 +47,21 @@ test("a real conflict is a conflict with its file named, and a disjoint change m
   assert.equal(readFileSync(join(dir, "b.txt"), "utf8"), "main\n");
 });
 
+test("auto-merge is re-armed only when the branch update succeeded and GitHub reports MERGEABLE", () => {
+  assert.equal(outcome({ verdict: "clean", updated: true, mergeable: "MERGEABLE" }), "rearmed");
+  assert.equal(outcome({ verdict: "clean", updated: true, mergeable: "CONFLICTING" }), "not-mergeable");
+  assert.equal(outcome({ verdict: "clean", updated: true, mergeable: "UNKNOWN" }), "not-mergeable");
+  assert.equal(outcome({ verdict: "clean", updated: false }), "update-failed");
+  assert.equal(outcome({ verdict: "conflict", updated: false }), "conflict");
+  assert.equal(outcome({ verdict: "unknown", updated: false }), "unchecked");
+});
+
 test("the log line and the ping say what was done and name the conflicting files", () => {
-  assert.match(logLine({ number: 7, position: 1, verdict: "clean" }), /#7 \(queue position 1\).*re-armed/);
-  assert.match(logLine({ number: 7, position: 1, verdict: "conflict", paths: ["a.txt"] }), /1 file\(s\): `a\.txt`/);
-  assert.match(logLine({ number: 7, position: 1, verdict: "unknown" }), /could not run/);
-  assert.match(conflictComment({ author: "me", paths: ["a.txt", "b.txt"] }), /^@me .*\n\n- `a\.txt`\n- `b\.txt`$/s);
+  assert.match(logLine({ number: 7, position: 2, result: "rearmed" }), /updated from main.*MERGEABLE/);
+  const conflict = logLine({ number: 7, position: 2, result: "conflict", paths: ["a.txt"] });
+  assert.match(conflict, /left disarmed.*`a\.txt`/);
+  assert.match(logLine({ number: 7, position: 2, result: "update-failed" }), /left disarmed/);
+  assert.match(conflictComment({ author: "x", paths: ["a.txt"] }), /@x .*`a\.txt`/s);
 });
 
 test("the workflow runs every 10 minutes by hand or schedule, one run at a time, through the script", () => {
@@ -71,7 +81,9 @@ test("comments are posted with COMMENT_TOKEN when it is set, since the pushing a
   assert.equal(commentEnv({ GH_TOKEN: "app" }).GH_TOKEN, "app");
 });
 
-test("the fix never updates a pull request's branch, whose merge commit would take the app's identity", () => {
+test("the fix updates the branch before it re-arms, and re-arms only on a MERGEABLE read", () => {
   const source = readFileSync(new URL("./queue-unmergeable.mjs", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /update-branch["`]?\s*,|\/update-branch`/);
+  assert.match(source, /update-branch/);
+  assert.ok(source.indexOf("update-branch") < source.indexOf("enablePullRequestAutoMerge"));
+  assert.match(source, /result === "rearmed"/);
 });
