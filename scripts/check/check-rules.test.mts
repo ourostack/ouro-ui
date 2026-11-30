@@ -283,7 +283,8 @@ test("does not mistake scrolling to a quiet row for a hover reveal", async () =>
       hover: async () => {},
       inspect: async (target, state, context) => {
         if (state === "focus") focused.push(context.join());
-        return { layout: state === "hover" && target.ref === row.ref, hoverChanged, paint: false, ring: false,
+        return { layout: state === "hover" && target.ref === row.ref,
+          hoverChanged: hoverChanged && state === "hover" && target.ref === row.ref, paint: false, ring: false,
           reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
       },
       beginHover: async () => {},
