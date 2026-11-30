@@ -1070,7 +1070,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
         eventClass,
         eventHitClass,
         bar ? backgroundBarClass : [status === "away" ? awayBarClass : toneBarClass[tone], background ? backgroundFillClass : status === "away" ? awayFillClass : status === "busy" ? toneFillClass[tone] : plainFillClass, statusClass[status]],
-        placed ? (bar ? timedBarClass : timedClass) : allDayClass,
+        placed ? (bar ? timedBarClass : timedClass) : [allDayClass, "py-0.5"],
         placed && !bar && (status === "free" || status === "unanswered") && timedBorderClass,
         // Under the person's own events, so a background event's touch target never covers them.
         background && "z-[9]",
