@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
+import { URL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { StallReporter, browserPageSources, browserStateText, effectiveStallOptions, holdText, pageStateText, readPageStates, readStack, slowTestText, stackText, stallReport } from "./stall-reporter.mts";
 
