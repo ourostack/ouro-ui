@@ -1605,6 +1605,36 @@ describe("TimeGrid", () => {
     expect([look(titled("Focus time")).outline, look(titled("Focus time")).offset, look(titled("Focus time")).shadow]).toEqual(["solid", "2px", "none"]);
   });
 
+  it("keeps a busy event's theme tint in its rest, hover and selected states", async () => {
+    const busy = { ...forum, status: "busy" as const, tone: "success" as const };
+    const { host, rerender } = await render({ view: "day", events: [busy] });
+    const event = titled("Architecture forum");
+    const probe = document.createElement("span");
+    probe.style.display = "none";
+    host.append(probe);
+    const expected = (extra: number) => {
+      const style = getComputedStyle(event);
+      probe.style.setProperty("--ouro-time-grid-tone", style.getPropertyValue("--ouro-time-grid-tone"));
+      probe.style.setProperty("--ouro-time-grid-tint", style.getPropertyValue("--ouro-time-grid-tint"));
+      probe.style.backgroundColor = `color-mix(in oklab, var(--ouro-time-grid-tone) calc(var(--ouro-time-grid-tint) + ${extra}%), var(--background))`;
+      return getComputedStyle(probe).backgroundColor;
+    };
+    const fill = () => getComputedStyle(event).backgroundColor;
+    for (const dark of [false, true]) {
+      host.classList.toggle("dark", dark);
+      await userEvent.unhover(event);
+      await rerender({ view: "day", events: [busy] });
+      await expect.poll(fill).toBe(expected(0));
+      await userEvent.hover(event);
+      await expect.poll(fill).toBe(expected(8));
+      await rerender({ view: "day", events: [busy], selectedId: busy.id });
+      await expect.poll(fill).toBe(expected(22));
+      await userEvent.unhover(event);
+      await expect.poll(fill).toBe(expected(18));
+    }
+    probe.remove();
+  });
+
   it("calls onEventSelect with the event pressed, or opened with Enter, and moves the Tab stop there", async () => {
     const select = vi.fn();
     await render({ events: [forum, focus], onEventSelect: select, view: "day" });

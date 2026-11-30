@@ -325,7 +325,7 @@ export interface MessageListRevealOptions {
  *
  * @example
  * const actions = useRef<MessageListActions>(null);
- * <Message quote={{ author: "Ana", excerpt: "Lunch?", onActivate: () => void actions.current?.reveal("m-41", { focus: true }) }}>Yes</Message>
+ * <Message quote={{ author: "Ana", excerpt: "Lunch?", onActivate: () => void actions.current?.reveal("reply-41", { focus: true }) }}>Yes</Message>
  */
 export interface MessageListActions {
   /**
@@ -478,7 +478,7 @@ function mark(element: Element, name: string, value: string): void {
   if (element.getAttribute(name) !== value) element.setAttribute(name, value);
 }
 
-/** Whether a child's key, as `Children.toArray` writes it (`.$m-41`, `.1:$m-41`, with `=` and `:` escaped), is `key`. */
+/** Whether a child's key, as `Children.toArray` writes it (`.$reply-41`, `.1:$reply-41`, with `=` and `:` escaped), is `key`. */
 function keyIs(childKey: string, key: string): boolean {
   return childKey.endsWith(`$${key.replace(/[=:]/g, (mark) => (mark === "=" ? "=0" : "=2"))}`);
 }
@@ -1159,7 +1159,7 @@ interface Spoken {
  * @see https://ui.ouroboros.bot/docs/message-list
  *
  * @example
- * <MessageList label="Conversation with Ouro" className="h-[60dvh]">
+ * <MessageList label="Conversation with Ouro" className="h-96">
  *   {messages.map((message) => (
  *     <Message key={message.id} role={message.role} name={message.author} streaming={message.streaming}>
  *       {message.text}

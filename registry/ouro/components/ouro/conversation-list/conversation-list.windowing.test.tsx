@@ -380,6 +380,33 @@ describe("ConversationList windowing", () => {
     expect(reads).toHaveBeenCalledTimes(2);
   });
 
+  it("observes each row's slot once, so a selection change re-measures none of them", async () => {
+    const list = (selectedId: string) => <ConversationList label="Conversations" items={many(200)} selectedId={selectedId} onSelect={() => {}} />;
+    const view = await render(list("c0"));
+    const observed = vi.spyOn(ResizeObserver.prototype, "observe");
+    for (const selectedId of ["c1", "c2", "c3"]) await view.rerender(list(selectedId));
+    await frames();
+    expect(observed.mock.calls.filter(([target]) => view.pane.contains(target as Element) && target !== view.pane)).toEqual([]);
+    observed.mockRestore();
+  });
+
+  it("observes the slot of each row it renders, and places the rows below one that is resized outside a render", async () => {
+    const observed = vi.spyOn(ResizeObserver.prototype, "observe");
+    const view = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
+    const frames = () => act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await frames();
+    const targets = observed.mock.calls.map(([target]) => target);
+    observed.mockRestore();
+    const slots = view.rows().map((row) => row.parentElement!);
+    expect(slots.length).toBeGreaterThan(0);
+    for (const slot of slots) expect(targets.filter((target) => target === slot)).toHaveLength(1);
+    const second = () => slots[1]!.getBoundingClientRect().top;
+    const before = second();
+    slots[0]!.style.minHeight = `${slots[0]!.getBoundingClientRect().height + 40}px`;
+    await frames();
+    expect(second()).toBeGreaterThan(before);
+  });
+
   it("renders only the rows near the view of a long list, in a list as tall as all of them", async () => {
     const { list, rows, ids, pane } = await render(<ConversationList label="Conversations" items={many(500)} onSelect={() => {}} />);
     await scrollPane(pane, 0);

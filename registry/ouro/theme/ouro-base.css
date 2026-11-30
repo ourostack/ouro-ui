@@ -493,6 +493,52 @@
   mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent);
 }
 
+@utility ouro-fade-scroll {
+  scroll-padding-inline: 3rem;
+  &[data-before], &:dir(rtl)[data-more] {
+    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
+    mask-image: linear-gradient(to left, #000 calc(100% - 3rem), transparent);
+  }
+  &[data-more], &:dir(rtl)[data-before] {
+    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows which edge is cut off. */
+    mask-image: linear-gradient(to right, #000 calc(100% - 3rem), transparent);
+  }
+  &[data-before][data-more] {
+    /* fade-ok: fades scrolling links, not a picture; gradient-ok: shows both cut-off edges. */
+    mask-image: linear-gradient(to right, transparent, #000 3rem, #000 calc(100% - 3rem), transparent);
+  }
+}
+
+@utility ouro-theme-picker-spacing {
+  gap: max(var(--ouro-size-4), calc(12px + var(--spacing) * 0.5));
+  padding: calc(8px + var(--spacing) * 0.5);
+}
+
+@utility ouro-rail-hover {
+  inset-inline: max(0px, calc(var(--ouro-gap-min) - var(--spacing)));
+  background-color: var(--ouro-rail-hover, var(--ouro-row-hover, var(--accent)));
+}
+
+@utility ouro-time-grid-pad {
+  padding-block: min(0.125rem, max(0px, calc((var(--ouro-time-grid-piece-height) - 2px) / 2)));
+}
+@utility ouro-time-grid-border {
+  border-block-style: var(--tw-border-style);
+  border-block-width: min(1px, max(0px, calc(var(--ouro-time-grid-piece-height) - 2px)));
+}
+@utility ouro-time-grid-fill {
+  background-color: color-mix(in oklab, var(--ouro-time-grid-tone) calc(var(--ouro-time-grid-tint) + var(--ouro-time-grid-extra, 0%)), var(--background));
+  &:active {
+    --ouro-time-grid-extra: 12%;
+  }
+  &[aria-current="true"] {
+    --ouro-time-grid-extra: 18%;
+  }
+  &[aria-current="true"]:active {
+    --ouro-time-grid-extra: 22%;
+  }
+}
+
 /* Spinner motion, namespaced so it never collides with an app's keyframes. */
 @keyframes ouro-spin {
   to {
@@ -515,6 +561,22 @@
    every page that links it; a shared utility writes it once (ouro-fade-end's comment above). */
 @utility ouro-composer-clip {
   clip-path: inset(var(--ouro-composer-inset) -4px -4px -4px round calc(var(--ouro-composer-radius) + 4px));
+}
+@utility ouro-message-gap {
+  & > [data-ouro] + [data-ouro] {
+    margin-top: max(var(--ouro-gap-min), var(--spacing) * 2);
+  }
+}
+@utility ouro-code-clearance {
+  [data-ouro-message-content] & {
+    padding-inline-end: calc(max(var(--ouro-size-6), var(--ouro-button-h)) + var(--spacing) + max(var(--ouro-gap-min), 4px + var(--spacing) * 0.5));
+  }
+}
+@utility ouro-code-fade {
+  [data-ouro-message-content] & {
+    /* gradient-ok: the mask shows code cut off at both edges; fade-ok: fades code, not pictures. */
+    mask-image: linear-gradient(to right, transparent, #000 var(--ouro-size-2), #000 calc(100% - var(--ouro-size-2)), transparent);
+  }
 }
 @keyframes ouro-composer-reveal {
   from {

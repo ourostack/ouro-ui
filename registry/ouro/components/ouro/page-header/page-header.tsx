@@ -38,7 +38,7 @@ export interface PageHeaderOwnProps {
   size?: "md" | "lg" | (string & { 'Use "md" or "lg"': never }) | undefined;
   /** A line under the header, between it and the page's content. */
   divider?: boolean | undefined;
-  /** Layout only: margins, width (`mb-8`, `max-w-5xl`). Appearance classes warn in development. */
+  /** Layout only: margins, width (`mb-8`, `max-w-2xl`). Appearance classes warn in development. */
   className?: string | undefined;
   ref?: Ref<HTMLDivElement> | undefined;
 

@@ -372,7 +372,7 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
       onFocus={stop.follow}
       onKeyDown={onKeys}
       className={cn(
-        "box-border flex min-w-0 flex-nowrap items-center gap-[max(var(--ouro-size-2),calc(4px_+_var(--spacing,0.25rem)))]",
+        "box-border flex min-w-0 flex-nowrap items-center gap-[calc(4px_+_var(--spacing))]",
         toolbarToneClass,
         floating && floatingClass,
         hidden && faded && "backdrop-blur-none",
@@ -385,7 +385,7 @@ export function Toolbar(props: ToolbarProps): JSX.Element {
         if (entry.type === "separator") return <div key={index} role="separator" aria-orientation="vertical" data-ouro-toolbar-entry={index} className={separatorClass} />;
         if (entry.type === "group") {
           return (
-            <div key={index} role="group" aria-label={entry.label} data-ouro-toolbar-entry={index} className="flex items-center gap-[max(var(--ouro-size-2),calc(4px_+_var(--spacing,0.25rem)))]">
+            <div key={index} role="group" aria-label={entry.label} data-ouro-toolbar-entry={index} className="flex items-center gap-[calc(4px_+_var(--spacing))]">
               {entry.items.map((item) => control(item, context, item.label))}
             </div>
           );

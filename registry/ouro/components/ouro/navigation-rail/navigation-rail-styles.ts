@@ -59,8 +59,8 @@ const itemClass = {
 } as const;
 
 const hoverClass =
-  "pointer-events-none absolute inset-y-0 inset-x-[max(0px,calc(var(--ouro-gap-min)-var(--spacing)))] -z-10 rounded-ouro-md bg-transparent " +
-  "pointer-fine:group-hover/navigation-rail:bg-[var(--ouro-rail-hover,var(--ouro-row-hover,var(--accent)))]";
+  "ouro-rail-hover pointer-events-none absolute inset-y-0 -z-10 rounded-ouro-md opacity-0 " +
+  "pointer-fine:group-hover/navigation-rail:opacity-100";
 
 /**
  * The current item's bar on the rail's start edge. It grows from its middle when the item

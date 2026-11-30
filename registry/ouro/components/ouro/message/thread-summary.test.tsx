@@ -224,6 +224,10 @@ describe("ThreadSummary", () => {
         expect(gap - ring).toBeGreaterThanOrEqual(parseFloat(spacing) * parseFloat(getComputedStyle(document.documentElement).fontSize) / 2);
       }
     }
+    host.style.setProperty("--ouro-gap-min", "12px");
+    const faceBox = faces.getBoundingClientRect();
+    const buttonBox = button.getBoundingClientRect();
+    expect(faceBox.left - buttonBox.right).toBe(12);
   });
 
   it("renders in server HTML and hydrates without a warning", async () => {

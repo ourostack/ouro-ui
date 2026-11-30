@@ -390,9 +390,9 @@ const eventClass =
  * @claim "doubled-line rule's line-gap threshold" registry/ouro/check/design-check.ts verify:fileLine(registry/ouro/check/design-check.ts, /lineGapPx = 6/)
  */
 // A piece at midnight can be shorter than its padding and borders; fit them without clipping its focus ring or hit area.
-const timedClass = "absolute inset-y-0 start-2 end-2 z-10 scroll-mt-(--ouro-time-grid-head) @container/event py-[min(0.125rem,max(0px,calc((var(--ouro-time-grid-piece-height)_-_2px)/2)))] forced-colors:border-y-[length:min(1px,max(0px,calc(var(--ouro-time-grid-piece-height)_-_2px)))] [padding-inline-end:calc(0.375rem+var(--ouro-time-grid-cover,0px))]";
+const timedClass = "absolute inset-y-0 start-2 end-2 z-10 scroll-mt-(--ouro-time-grid-head) @container/event ouro-time-grid-pad forced-colors:ouro-time-grid-border [padding-inline-end:calc(0.375rem+var(--ouro-time-grid-cover,0px))]";
 
-const timedBorderClass = "border-y-[length:min(1px,max(0px,calc(var(--ouro-time-grid-piece-height)_-_2px)))]";
+const timedBorderClass = "ouro-time-grid-border";
 
 /**
  * A background event too narrow to label draws as a thin bar at its day's start, in a lane too
@@ -402,7 +402,7 @@ const timedBorderClass = "border-y-[length:min(1px,max(0px,calc(var(--ouro-time-
  *
  * @claim "a narrower gap from the column's own line" registry/ouro/components/ouro/time-grid/time-grid-styles.ts verify:fileLine(registry/ouro/components/ouro/time-grid/time-grid-styles.ts, /inset-y-0 start-0\.5 z-10/)
  */
-const timedBarClass = "absolute inset-y-0 start-0.5 z-10 scroll-mt-(--ouro-time-grid-head) @container/event forced-colors:border-y-[length:min(1px,max(0px,calc(var(--ouro-time-grid-piece-height)_-_2px)))]";
+const timedBarClass = "absolute inset-y-0 start-0.5 z-10 scroll-mt-(--ouro-time-grid-head) @container/event forced-colors:ouro-time-grid-border";
 
 /**
  * An all-day event: one line in the all-day row.
@@ -435,7 +435,7 @@ const toneBarClass: Record<TimeGridTone, string> = {
  * @claim "A busy event's fill" registry/ouro/components/ouro/time-grid/time-grid.tsx verify:fileLine(registry/ouro/components/ouro/time-grid/time-grid.tsx, /\[--ouro-time-grid-tint:14%\].*dark:\[--ouro-time-grid-tint:24%\]/)
  */
 const toneMixedFillClass =
-  "bg-[color-mix(in_oklab,var(--ouro-time-grid-tone)_var(--ouro-time-grid-tint),var(--background))] pointer-fine:hover:bg-[color-mix(in_oklab,var(--ouro-time-grid-tone)_calc(var(--ouro-time-grid-tint)+8%),var(--background))] active:bg-[color-mix(in_oklab,var(--ouro-time-grid-tone)_calc(var(--ouro-time-grid-tint)+12%),var(--background))] aria-[current=true]:bg-[color-mix(in_oklab,var(--ouro-time-grid-tone)_calc(var(--ouro-time-grid-tint)+18%),var(--background))] aria-[current=true]:pointer-fine:hover:bg-[color-mix(in_oklab,var(--ouro-time-grid-tone)_calc(var(--ouro-time-grid-tint)+22%),var(--background))] aria-[current=true]:active:bg-[color-mix(in_oklab,var(--ouro-time-grid-tone)_calc(var(--ouro-time-grid-tint)+22%),var(--background))]";
+  "ouro-time-grid-fill pointer-fine:hover:[--ouro-time-grid-extra:8%] aria-[current=true]:pointer-fine:hover:[--ouro-time-grid-extra:22%]";
 
 const toneFillClass: Record<TimeGridTone, string> = {
   primary: `${toneMixedFillClass} [--ouro-time-grid-tone:var(--primary)]`,
