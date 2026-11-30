@@ -4,7 +4,7 @@ on:
     inputs:
       scope:
         type: choice
-        options: [budget, sweep, full-budget, node-budget]
+        options: [budget, sweep, full-budget, node-budget, message-budget]
         default: budget
 permissions:
   contents: read
@@ -311,3 +311,37 @@ jobs:
           path: .tmp/node-budget/verdict.txt
           include-hidden-files: true
           if-no-files-found: error
+  message-budget:
+    if: inputs.scope == 'message-budget'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Measure the stalled story partition
+        env:
+          GITHUB_EVENT_NAME: pull_request
+          HEADROOM_CHANGED: test/stories.test.tsx
+          OURO_CI_STEP_BUDGET_MS: "900000"
+        run: |
+          pnpm exec vitest run test/stories.test.tsx --project ouro-chromium --coverage --shard=1/24 \
+            -t 'states at 390 x 844 in dark.*Message/Thread passes Ouro check in hover and focus \(part 3/4\)' \
+            --reporter=default --reporter=json --outputFile.json=message-result.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: message-budget-result
+          path: message-result.json
+          if-no-files-found: warn
