@@ -1,0 +1,1 @@
+- New: Ouro AX lists the tool's own global flags (such as `--agent`) in the help of a command, under "Also takes", so an agent learns a shared flag from the command it is reading.
