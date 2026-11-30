@@ -534,6 +534,22 @@ export const Rich: Story = {
 };
 
 /**
+ * Pictures in a rich box: paste or drop an image and it goes in at the caret, drawn at its own
+ * proportions and written as `![alt](src)`. `acceptPicture` can refuse or upload it, and
+ * `onPicturesChange` hands the app the files.
+ */
+export const RichPictures: Story = {
+  render: () => (
+    <Surface>
+      <Composer label="Write a message" format="rich" defaultValue="Here is the plan ![a grey plan](data:image/svg+xml,%3Csvg%20xmlns=%27http://www.w3.org/2000/svg%27%20width=%27160%27%20height=%2790%27%3E%3Crect%20width=%27160%27%20height=%2790%27%20fill=%27%23888%27%2F%3E%3C/svg%3E) as drawn" onSend={() => {}} />
+    </Surface>
+  ),
+  play: async ({ canvasElement }) => {
+    while (!canvasElement.querySelector("[data-ouro-picture]")) await new Promise((resolve) => requestAnimationFrame(resolve));
+  },
+};
+
+/**
  * `format="rich"` inside `Autocomplete`: type `@` and a name for a mention, or `:` and two letters
  * for an emoji. The editor answers as a textarea does, so the same list works as on the plain box.
  */
