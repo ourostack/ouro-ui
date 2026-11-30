@@ -3126,6 +3126,49 @@ i</span>
     expect(seen).toEqual(["first:true", "after:first:true", "later:false"]);
   });
 
+  it("reuses a checked focus baseline within a hovered reveal", async () => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const first = { ref: "first", element: "first", row: false, focus: true, ancestors: ["row"] };
+    const later = { ref: "later", element: "later", row: false, focus: true, ancestors: ["row"] };
+    let hovered = false;
+    let active = "";
+    let version = 0;
+    let baseline = 0;
+    const seen: string[] = [];
+    await walkStates({
+      checkedRestore: true,
+      targets: async () => hovered ? [row, first, later] : [row],
+      prepare: async (target, state) => {
+        if (state === "focus") {
+          active = target.ref;
+          if (target.ref === "first") version = 1;
+        }
+        return { point: { x: 0, y: 0 }, focused: state === "focus" };
+      },
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => { hovered = true; },
+      inspect: async (target, state, context, _relative, _fast, _judge, _discover, _observe, _scrolled, after) => {
+        const changed = version !== baseline;
+        if (state === "focus" && context.includes("hover of row")) seen.push(`${after ? "after:" : ""}${target.ref}:${changed}`);
+        if (after) baseline = version;
+        return { layout: changed, paint: false, ring: false, reach: false, added: false,
+          revealed: target === row ? state === "hover" : state === "focus" && target === first && !after,
+          attributes: false, stylesheets: false, targetsUnchanged: target !== row || state !== "hover" };
+      },
+      beginFocus: async () => { baseline = version; },
+      endFocus: async () => {},
+      beginHover: async () => {},
+      endHover: async () => {},
+      settle: async () => {},
+      park: async () => { hovered = false; },
+      restore: async () => {
+        if (active === "first") version = 2;
+        active = "";
+      },
+    });
+    expect(seen.slice(0, 3)).toEqual(["first:true", "after:first:true", "later:false"]);
+  });
+
   it.each([["the same", true], ["different", false]] as const)(
     "requires %s controls after blur across shared state partitions",
     async (_description, same) => {
