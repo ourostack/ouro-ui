@@ -1051,7 +1051,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
           return (was.offsets[at + 1] ?? was.total) > top && now !== undefined && (keys[now - 1] === was.keys[at - 1] || keys[now + 1] === was.keys[at + 1]);
         });
         const shift = anchor < 0 ? 0 : offsets[indexes.get(was.keys[anchor]!)!]! - was.offsets[anchor]!;
-        if (shift) scroller.current!.scrollTop = seenTop.current + shift;
+        // To the nearest whole pixel: WebKit drops a scroll's fraction, and a row measured next moves the view by another fraction.
+        if (shift) scroller.current!.scrollTop = Math.round(seenTop.current + shift);
       }
     }
     // The open row is tracked in a short list too, so a list that grows long, or long again, sees no row newly opened.
