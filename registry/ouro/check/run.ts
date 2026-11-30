@@ -147,6 +147,7 @@ interface Report {
   themes: string[];
   shard?: string;
   stateShard?: string;
+  sweepKey?: string;
   pages: PageRef[];
   findings: Finding[];
   fixed: Finding[];
@@ -756,6 +757,8 @@ function shardPlan([index, count]: [number, number], sizeCount: number): { inclu
   };
 }
 
+const targetNames = (targets: string[]) => targets.map((target) => /^https?:\/\//.test(target) ? target : basename(resolve(target)));
+
 // An app's WKWebView has no corner-shape, which Playwright's WebKit has: it answers as the app's engine does.
 const HIDE_CORNER_SHAPE = `const supports = CSS.supports.bind(CSS); CSS.supports = (...query) => !/corner-shape/.test(query.join(" ")) && supports(...query);`;
 
@@ -771,7 +774,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const [k, n] = shard;
   const { includes: unit, partition } = shardPlan(shard, sizes.length);
   const swept = list.filter((_, p) => sizes.some((_, s) => unit(s, p)));
-  const report: Report = { targets: options.targets, sizes, themes, cornerChecks, ...(n > 1 ? { shard: `${k}/${n}` } : {}), ...(partition ? { stateShard: `${partition.index + 1}/${partition.count}` } : {}), pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
+  const sweepKey = partition ? createHash("sha256").update(JSON.stringify({
+    targets: targetNames(options.targets), pages: list.map(({ site, page }) => [site, page]), sizes, themes, config, engine,
+    measured, axe: Boolean(axe), readyEvents, readyTimeout, before: before.map((finding) => [spotOf(finding), finding.detail]),
+  })).digest("hex") : undefined;
+  const report: Report = { targets: options.targets, sizes, themes, cornerChecks, ...(n > 1 ? { shard: `${k}/${n}` } : {}), ...(partition ? { stateShard: `${partition.index + 1}/${partition.count}`, sweepKey } : {}), pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
   if (!swept.length) {
     await close();
     // A shard with nothing to sweep still writes its report, so a merge of every shard's folder works.
@@ -1604,13 +1611,14 @@ async function merge({ dirs, out, config, chromium, executablePath, install }: M
   const stateShards = reports.some((r) => r.stateShard !== undefined);
   if (stateShards) {
     const expected = /^(\d+)\/(\d+)$/.exec(first.shard ?? "");
-    if (!expected || reports.some((r) => !r.stateShard || !r.shard))
+    if (!expected || reports.some((r) => !r.stateShard || !r.shard || !r.sweepKey))
       throw new Error("Ouro check: missing state shard metadata; merge all shards of the same run");
     const total = Number(expected[2]);
     const received = new Set<number>();
     for (const report of reports) {
       const match = /^(\d+)\/(\d+)$/.exec(report.shard!);
-      if (!match || Number(match[2]) !== total || JSON.stringify([report.targets, report.sizes, report.themes]) !== JSON.stringify([first.targets, sizes, themes]))
+      if (!match || Number(match[2]) !== total || report.sweepKey !== first.sweepKey ||
+        JSON.stringify([targetNames(report.targets), report.sizes, report.themes]) !== JSON.stringify([targetNames(first.targets), sizes, themes]))
         throw new Error("Ouro check: state shards must come from the same run");
       const index = Number(match[1]);
       const part = shardPlan([index, total], sizes.length).partition;
@@ -1627,7 +1635,7 @@ async function merge({ dirs, out, config, chromium, executablePath, install }: M
     pages.set(pageOf(p), { ...p, ...(asks.length ? { asks } : {}) });
   }
   const order = [...pages.keys()].sort();
-  const merged: Report = { targets: [...new Set(reports.flatMap((r) => r.targets))], sizes, themes, cornerChecks: reports.every((r) => r.cornerChecks === true), pages: order.map((key) => pages.get(key)!), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
+  const merged: Report = { targets: stateShards ? first.targets : [...new Set(reports.flatMap((r) => r.targets))], sizes, themes, cornerChecks: reports.every((r) => r.cornerChecks === true), pages: order.map((key) => pages.get(key)!), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
   const allowed = new Set<string>();
   for (const a of reports.flatMap((r) => r.allowances)) {
     const key = JSON.stringify([a.site, a.page, a.rules, a.element, a.reason]);
