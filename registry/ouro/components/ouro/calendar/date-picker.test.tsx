@@ -82,6 +82,26 @@ function submitted(form: HTMLFormElement): Record<string, FormDataEntryValue> {
 }
 
 describe("DatePicker", () => {
+  it.each(["ltr", "rtl"] as const)("keeps its hovered and focused calendar button clear of the field frame (%s)", async (direction) => {
+    const { host } = await render(<DatePicker label="Delivery date" name="delivery" />);
+    host.setAttribute("dir", direction);
+    host.style.setProperty("--ouro-gap-min", "12px");
+    const frame = host.querySelector<HTMLElement>("[data-ouro-input-group]")!;
+    const button = trigger();
+    const clearance = () => {
+      const box = frame.getBoundingClientRect();
+      const control = button.getBoundingClientRect();
+      const style = getComputedStyle(frame);
+      return direction === "ltr"
+        ? box.right - parseFloat(style.borderRightWidth) - control.right
+        : control.left - box.left - parseFloat(style.borderLeftWidth);
+    };
+    await userEvent.hover(button);
+    expect(clearance()).toBeGreaterThanOrEqual(11.9);
+    await act(async () => button.focus());
+    expect(clearance()).toBeGreaterThanOrEqual(11.9);
+  });
+
   it("keeps its calendar icon 16px at a compact --spacing", async () => {
     const { host } = await render(<DatePicker label="Delivery date" name="delivery" />);
     const icon = () => getComputedStyle(trigger().querySelector<SVGElement>("svg")!);
