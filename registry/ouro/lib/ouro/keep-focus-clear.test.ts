@@ -367,7 +367,8 @@ describe("keepFocusClear", () => {
       await frames(3);
       await pressTab({ shift: true });
       expect(document.activeElement).toBe(caseOf("covered"));
-      await frames();
+      // The browser's turn to scroll the control into view: the stack moves once it has ended.
+      await frames(3);
       advance(FADE_MS);
       expect(stateOf(bar).moved).toBe("top");
     });
