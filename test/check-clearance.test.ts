@@ -2726,6 +2726,16 @@ i</span>
     expect(changes.targetsUnchanged).toBe(true);
   });
 
+  it("reuses target names when a text-bearing hover changes only opacity", async () => {
+    render(`
+      <style>#opacity-row span { opacity: 0 } #opacity-row:hover span { opacity: 1 }</style>
+      <div id="opacity-row" style="width:120px;height:40px"><span>Action</span></div>`);
+    const row = markStateTargets().find(({ element }) => element.startsWith("div#opacity-row"))!;
+    const changes = await changesOnHover(row.ref, true);
+    expect(changes.revealed).toBe(true);
+    expect(changes.targetsUnchanged).toBe(true);
+  });
+
   it("does not reuse targets when hover reveals an interactive element", async () => {
     render(`
       <style>#new-row button { visibility: hidden } #new-row:hover button { visibility: visible }</style>

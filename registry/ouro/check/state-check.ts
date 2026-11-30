@@ -420,6 +420,7 @@ interface StateLook {
   tabIndex: string | null;
   visible: boolean;
   target: string;
+  targetName: string;
 }
 
 interface FastState {
@@ -887,6 +888,19 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
     const target = saved.__ouroCheckTargetKind?.(el, style, rect);
     return target ? `${Number(target.focus)}${Number(target.row)}` : "";
   };
+  const targetName = (el: Element) =>
+    (el.getAttribute("aria-label") || (el instanceof HTMLElement ? el.innerText : el.textContent) || "").trim().replace(/\s+/g, " ");
+  const names = new Map<Element, string>();
+  const targetNameChanged = (el: Element, before: Map<Element, StateLook>) => {
+    if (!el.textContent?.trim()) return false;
+    for (let node: Element | null = el; node; node = node.parentElement) {
+      const previous = before.get(node);
+      if (!previous?.target) continue;
+      if (!names.has(node)) names.set(node, targetName(node));
+      if (previous.targetName !== names.get(node)) return true;
+    }
+    return false;
+  };
   if (!capture && typeof request !== "boolean" && request.discoverOnly) {
     const before = saved.__ouroCheckLooks;
     const elements = affected ? [...affected] : [document.documentElement, document.body, ...document.body.querySelectorAll("*")];
@@ -898,7 +912,7 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
       const rect = el.getBoundingClientRect();
       const attributes = [style.display, ...[...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref" && (name === "tabindex" || !transient.has(name))).map(({ name, value }) => `${name}=${value}`)].sort().join("|");
       const visible = rect.width > 1 && rect.height > 1 && Number(style.opacity) > 0.05 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-      if (!previous || targetOf(el, style, rect) !== previous.target || el.textContent?.trim()) targetsUnchanged = false;
+      if (!previous || targetOf(el, style, rect) !== previous.target || (before && targetNameChanged(el, before))) targetsUnchanged = false;
       if (!previous || visible !== previous.visible || (visible && attributes !== previous.attributes)) {
         revealed = true;
         if (!targetsUnchanged) break;
@@ -963,6 +977,7 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
     const layoutStyle = values(style, layoutProperties);
     const pseudoLayout = pseudos.map((pseudo) => pseudo.layout);
     const paintWithoutStack = [values(style, paintProperties), el instanceof SVGElement ? values(style, vectorProperties) : "", ...pseudos.map((pseudo) => pseudo.paint)].join("|");
+    const target = targetOf(el, style, rect);
     looks.set(el, {
       layout: [rect.x, rect.y, rect.width, rect.height, text, ink, value, semantic, layoutStyle, ...pseudoLayout].join("|"),
       scrollLayout: [relative.x, relative.y, rect.width, rect.height, text, relativeInk, value, semantic, layoutStyle, ...pseudoLayout].join("|"),
@@ -976,7 +991,8 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
       themeAttributes: themeAttributes.join("|"),
       tabIndex: el.getAttribute("tabindex"),
       visible: rect.width > 1 && rect.height > 1 && Number(style.opacity) > 0.05 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
-      target: targetOf(el, style, rect),
+      target,
+      targetName: target ? targetName(el) : "",
     });
   }
   if (capture) {
@@ -997,7 +1013,7 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
   let stackOnly = Boolean(focusBaseline && document.activeElement);
   for (const [el, now] of looks) {
     const was = before?.get(el);
-    if (!was || now.target !== was.target || (affected && el.textContent?.trim())) targetsUnchanged = false;
+    if (!was || now.target !== was.target || (affected && before && targetNameChanged(el, before))) targetsUnchanged = false;
     if (!was) changed.added = true;
     const layout = typeof request !== "boolean" && request.relative ? "scrollLayout" : "layout";
     if (!was || now[layout] !== was[layout] || now.visible !== was.visible) changed.layout = true;
