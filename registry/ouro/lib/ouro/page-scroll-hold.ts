@@ -35,8 +35,8 @@ let pressedBy: Event | undefined;
 let clicked: { trigger: HTMLElement; view: Window } | undefined;
 /**
  * What a hold does when the person's wheel or touch starts a scroll. WebKit rebuilds the page's event regions when the
- * first touch listener is added, which stalls a popup's press if the listener comes with the hold, so these two listen from
- * load and call the open hold's own handler.
+ * first touch listener is added, which stalls a popup's press if the listener comes with the hold, so the wheel and touch listeners
+ * attach at load and call the open hold's own handler.
  */
 let scrolled: (() => void) | undefined;
 if (typeof document !== "undefined") {
