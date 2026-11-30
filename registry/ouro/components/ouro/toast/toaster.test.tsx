@@ -25,9 +25,15 @@ async function render(node: ReactNode) {
   mounted.push(host);
   const root = createRoot(host);
   roots.push(root);
+  // A Toaster's live regions take their first text 100ms after they appear (Safari drops it sooner),
+  // so its settle timer runs on a clock the test moves on, unless the test already holds one.
+  const own = !vi.isFakeTimers();
+  if (own) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   await act(async () => root.render(node));
-  // A Toaster's live regions take their first text 100ms after they appear (Safari drops it sooner).
-  if (viewport()) await elapse(150);
+  if (viewport()) await act(async () => void (await vi.advanceTimersByTimeAsync(150)));
+  if (own) vi.useRealTimers();
+  // The Toaster reads its edge on the page's next frame.
+  if (viewport()) await until(() => viewport()!.hasAttribute("data-edge"), true);
   return { host, root, unmount: () => act(async () => root.unmount()) };
 }
 
@@ -77,7 +83,12 @@ async function show(message: string, options?: ToastOptions, { play = false } = 
 const titles = () => toasts().map((item) => item.querySelector("[data-ouro-toast-title]")!.textContent);
 
 /** Waits until the toast is gone from the page. */
-const gone = (message: string) => until(() => toastNamed(message) === undefined, true);
+const gone = async (message: string) => {
+  // Let the exit animation end now instead of waiting it out.
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  viewport()?.getAnimations({ subtree: true }).forEach((animation) => animation.finish());
+  await until(() => toastNamed(message) === undefined, true);
+};
 
 /** Waits on real frames until `ms` milliseconds have passed, leaving a fake clock where it is. */
 async function elapse(ms: number) {
