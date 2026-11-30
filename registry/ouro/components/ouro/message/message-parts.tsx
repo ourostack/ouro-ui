@@ -693,7 +693,6 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
   });
   const drag = useDrag({
     axis: "x",
-    crossAxis: "scroll",
     onStart: ({ delta, event }) => {
       if (!slide.begin(delta)) return false;
       if (event.pointerType === "mouse") {

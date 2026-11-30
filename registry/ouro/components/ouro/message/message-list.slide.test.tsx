@@ -163,9 +163,12 @@ describe("MessageList slide to see times", () => {
     // that WebKit keeps going after this file, so its next files see a hover nothing made.
     getSelection()?.removeAllRanges();
     const [x] = gap(scroller);
-    await commands.drag({ from: [x, y], to: [x + 80, y], steps: 8, durationMs: 300 });
-    expect(slid(content)).toBe(0);
+    await commands.drag({ from: [x, y], to: [x + 80, y], steps: 8, durationMs: 300, hold: true });
+    // Refused at its start, the drag never takes the list, even to hold it where it is.
+    expect(content.style.transform).toBe("");
     expect(times(host)).toEqual([]);
+    await commands.pointerPress({ action: "up" });
+    expect(slid(content)).toBe(0);
     getSelection()?.removeAllRanges();
   });
 

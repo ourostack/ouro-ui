@@ -73,6 +73,8 @@ describe("MessageList slide to see times, by touch", () => {
     for (const dx of [16, 48]) await commands.touchStep({ type: "touchMove", x: x - dx, y });
     await expect.poll(() => slid(content)).toBeLessThan(-20);
     expect(times(host)).toBeGreaterThan(0);
+    // A finger selects no text as it drags, so the slide leaves selection alone.
+    expect(content.style.userSelect).toBe("");
     // The first press adds the listener that keeps a begun drag's moves from the browser.
     expect(held()).toBe(1);
     // Frames held from the release, so the spring back is still running when it is checked, however slow the machine,
