@@ -1,0 +1,1 @@
+- Fixed: [Composer keeps its send button clear of the frame on hover and focus](registry/ouro/components/ouro/composer/composer.test.tsx "verify:fileLine(registry/ouro/components/ouro/composer/composer.test.tsx, /keeps the send button clear of its frame/)").

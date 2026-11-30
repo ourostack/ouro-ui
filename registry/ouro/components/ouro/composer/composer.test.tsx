@@ -96,6 +96,25 @@ function onPlatform(platform: "macOS" | "Windows") {
 }
 
 describe("Composer conversation", () => {
+  it.each(["ltr", "rtl"] as const)("keeps the send button clear of its frame on hover and focus (%s)", async (direction) => {
+    const view = await render(<Composer label="Reply" defaultValue="Ready" quote={{ author: "Ana", excerpt: "Thanks", onRemove: () => {} }} onSend={() => {}} />);
+    view.root.dir = direction;
+    view.root.style.setProperty("--ouro-gap-min", "12px");
+    const clearance = () => {
+      const frame = view.frame.getBoundingClientRect();
+      const button = view.send.getBoundingClientRect();
+      const style = getComputedStyle(view.frame);
+      const end = direction === "ltr"
+        ? frame.right - parseFloat(style.borderRightWidth) - button.right
+        : button.left - frame.left - parseFloat(style.borderLeftWidth);
+      return Math.min(end, frame.bottom - parseFloat(style.borderBottomWidth) - button.bottom);
+    };
+    await userEvent.hover(view.send);
+    expect(clearance()).toBeGreaterThanOrEqual(11.9);
+    await act(async () => view.send.focus());
+    expect(clearance()).toBeGreaterThanOrEqual(11.9);
+  });
+
   it("starts an uncontrolled draft over when conversation changes, and keeps it while it stays", async () => {
     const view = await render(<Composer label="Message" conversation="a" onSend={() => {}} />);
     await userEvent.fill(view.textarea, "half a thought");
@@ -460,8 +479,9 @@ describe("Composer presses around the text", () => {
     expect(textarea.selectionStart).toBe(text.length);
   });
 
-  it("puts the caret at the end of a line on a press between the line and the send button", async () => {
-    const { frame, textarea, send } = await render(<Composer label="Reply" defaultValue={text} onSend={() => {}} />);
+  it.each(["default", "wide"] as const)("puts the caret at the end of a line on a press between the line and the send button (%s gap)", async (gap) => {
+    const { host, frame, textarea, send } = await render(<Composer label="Reply" defaultValue={text} onSend={() => {}} />);
+    if (gap === "wide") host.style.setProperty("--ouro-gap-min", "12px");
     const box = frame.getBoundingClientRect();
     const firstLine = textarea.getBoundingClientRect().top + parseFloat(getComputedStyle(textarea).paddingTop) + parseFloat(getComputedStyle(textarea).lineHeight) / 2;
     await press(frame, send.getBoundingClientRect().left - box.left - 6, firstLine - box.top);
@@ -2236,6 +2256,13 @@ describe("Composer text at rest", () => {
 
   it("centres the placeholder on its cap height in the box, level with the send button", async () => {
     const { frame, textarea, send } = await render(<Composer label="Reply" placeholder="Message Mia" onSend={() => {}} />);
+    expect(Math.abs(capCentre(textarea) - middle(frame))).toBeLessThanOrEqual(0.75);
+    expect(Math.abs(middle(send) - middle(frame))).toBeLessThanOrEqual(0.75);
+  });
+
+  it.each([false, true])("centres text and actions with a wider theme gap, expandable %s", async (expandable) => {
+    const { host, frame, textarea, send } = await render(<Composer label="Reply" placeholder="Message Mia" expandable={expandable} onSend={() => {}} />);
+    host.style.setProperty("--ouro-gap-min", "12px");
     expect(Math.abs(capCentre(textarea) - middle(frame))).toBeLessThanOrEqual(0.75);
     expect(Math.abs(middle(send) - middle(frame))).toBeLessThanOrEqual(0.75);
   });
