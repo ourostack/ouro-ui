@@ -2,6 +2,7 @@ export { focusState, markStateTargets, releaseStateFindings, rememberState, rest
 export type { StateChanges, StateDriver, StateKind, StatePartition, StateTarget };
 
 import type { FocusRingBaseline } from "./theme-check.ts";
+import { stateGroupCount, type StateProof } from "./state-proof.ts";
 
 // These functions run in the page after it has loaded. They share no module state because Playwright serializes each
 // one separately; the saved focus and scroll positions stay on the page until the current state has been judged.
@@ -71,7 +72,7 @@ interface StateDriver {
   restore: (keepScroll?: boolean, refreshTargets?: boolean) => Promise<StateTarget[] | void>;
 }
 
-async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?: StatePartition): Promise<void> {
+async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?: StatePartition): Promise<StateProof | undefined> {
   signal?.throwIfAborted();
   if (partition && (!Number.isInteger(partition.index) || !Number.isInteger(partition.count) ||
     partition.index < 0 || partition.count < 1 || partition.index >= partition.count)) {
@@ -82,12 +83,17 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   const initial = await driver.targets();
   signal?.throwIfAborted();
   // Every render must assign the same target to the same group, even when other targets mount later.
-  const groupCount = partition ? Math.max(1, Math.floor(partition.count / 2)) : 1;
+  const groupCount = partition ? stateGroupCount(partition.count) : 1;
   const group = partition ? partition.index % groupCount : 0;
   const groupSize = partition ? Math.ceil((partition.count - group) / groupCount) : 1;
   const groupPart = partition ? Math.floor(partition.index / groupCount) : 0;
   const shareGroup = groupSize > 1;
   const keyOf = (target: StateTarget) => target.ownerKey ?? target.identity ?? target.element;
+  const inventory = (targets: readonly StateTarget[]) => targets.map((target) => JSON.stringify([
+    target.route ?? target.element, target.identity ?? target.element, keyOf(target),
+    target.focus, target.row, target.overlay ?? null,
+  ]));
+  const proof: StateProof | undefined = partition ? { partition, targets: inventory(initial), shared: [] } : undefined;
   const hashOf = (target: StateTarget, state: StateKind, route: readonly string[]) => {
     let hash = 0x811c9dc5;
     for (const character of JSON.stringify([...route, state, keyOf(target)])) {
@@ -220,11 +226,20 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       keepScroll = (state === "focus" && Boolean(relative)) ||
         (stableHoverScroll && (!hoverChanged || Boolean(driver.rebase)));
       outcome.rebase = state === "focus" ? Boolean(judge && visited && scrolled && keepScroll && driver.rebase) : stableHoverScroll && keepScroll && hoverChanged;
-      if (revealed || changes?.revealed || changed || (paintedHover && discover)) {
-        const discovered = revealed || Boolean(changes?.revealed) || changed;
-        const current = !discovered ? before
+      const discovered = revealed || Boolean(changes?.revealed) || changed;
+      const needsCurrent = discovered || (paintedHover && discover);
+      const current = needsCurrent
+        ? !discovered ? before
           : inspected?.targets ?? (inspected?.targetsUnchanged ? changes?.targets : undefined)
-            ?? (inspected?.targetsUnchanged && (!changes || changes.targetsUnchanged) ? before : await driver.targets());
+            ?? (inspected?.targetsUnchanged && (!changes || changes.targetsUnchanged) ? before : await driver.targets())
+        : undefined;
+      if (proof && shareGroup && owner === undefined && visited) {
+        const observed = inspected?.targetsUnchanged && (!changes || changes.targetsUnchanged)
+          ? [...visible.values()]
+          : discovered ? current ?? await driver.targets() : await driver.targets();
+        proof.shared.push({ path: JSON.stringify([...route, state, target.route ?? keyOf(target)]), targets: inventory(observed) });
+      }
+      if (current) {
         const newlyVisible = discovered ? current.filter((candidate) => {
           const previous = (state === "hover" ? beforeHover : visible).get(candidate.ref);
           return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
@@ -391,6 +406,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   }
   const page = initial.filter((target) => target.overlay === undefined);
   if (page.length) await visitAll(page, null, [], [], new Set(), undefined, false, initial);
+  return proof;
 }
 
 interface SavedState {

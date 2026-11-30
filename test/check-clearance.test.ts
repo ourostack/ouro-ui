@@ -3,6 +3,7 @@ import { commands, page as browserPage, userEvent } from "vitest/browser";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
 import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, walkStates } from "@/registry/ouro/check/state-check";
+import { verifyStateShares, type StateProof } from "@/registry/ouro/check/state-proof";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
 
@@ -3243,6 +3244,64 @@ i</span>
     expect(owners[1]).toEqual(owners[0]);
   });
 
+  it("fails closed when an anonymous row changes ownership between independent renders", async () => {
+    const page = render("");
+    const proofs: StateProof[] = [];
+    for (let index = 0; index < 4; index++) {
+      page.innerHTML = `<ul>${index % 2 ? "<li><button>Other</button></li>" : ""}<li><button>Reply</button></li></ul>`;
+      const targets = markStateTargets();
+      const proof = await walkStates({
+        targets: async () => targets,
+        prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => {},
+        inspect: async () => ({ layout: false, paint: false, ring: false, reach: false, added: false,
+          revealed: false, attributes: false, stylesheets: false, targetsUnchanged: true }),
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => {},
+        restore: async () => {},
+      }, undefined, { index, count: 4 });
+      if (proof) proofs.push(proof);
+    }
+    expect(proofs).toHaveLength(4);
+    expect(() => verifyStateShares(proofs)).toThrow(/initial targets.*unsharded/i);
+  });
+
+  it.each([
+    ["the same", true],
+    ["a different", false],
+  ] as const)("checks %s shared row reveal across independent runners", async (_description, same) => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };
+    const proofs: StateProof[] = [];
+    for (let index = 0; index < 4; index++) {
+      let revealed = false;
+      const proof = await walkStates({
+        targets: async () => revealed ? [row, action] : [row],
+        prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => { revealed = same || index < 2; },
+        inspect: async (target, state) => ({ layout: false, paint: false, ring: false, reach: false, added: false,
+          revealed: target.ref === "row" && state === "hover" && revealed, attributes: false, stylesheets: false }),
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => { revealed = false; },
+        restore: async () => {},
+      }, undefined, { index, count: 4 });
+      if (proof) proofs.push(proof);
+    }
+    expect(proofs).toHaveLength(4);
+    if (same) expect(() => verifyStateShares(proofs)).not.toThrow();
+    else expect(() => verifyStateShares(proofs)).toThrow(/reveal.*unsharded/i);
+  });
+
   it.each(["id", "row", "sibling"] as const)("judges identical controls once in %s contexts", async (context) => {
     const buttons = Array.from({ length: 12 }, (_, index) => context === "sibling"
       ? "<button>Reply</button>"
@@ -3946,6 +4005,7 @@ i</span>
           return {
             layout: false, paint: (judge || observePaint) && target.ref === "row" && state === "hover",
             ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false,
+            targetsUnchanged: true,
           };
         },
         beginHover: async () => {},
