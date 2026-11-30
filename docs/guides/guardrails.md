@@ -225,7 +225,7 @@ The budgets are the thresholds browsers' own field data calls good.[^check-budge
 
 The check also holds pages to design rules that measurement can decide, after Refactoring UI (Wathan and Schoger). Each came from a page a person found wrong, and each has a fixture that fails and one that passes:[^check-design] They judge only what is drawn: a box counts as the part of it its clipping boxes leave, and one scrolled out of its scroller, such as a card past the edge of a map, isn't there at all.[^check-drawn]
 
-To run `corners-nest` and `squircle-paint`, set `"cornerChecks": true` in `ouro-check.json`; setting `windowRadius` enables them too. Until then, the existing `nested-frame` corner check stays on.[^check-corner-opt-in]
+To run `corners-nest` and `squircle-paint`, set `"cornerChecks": true` in `ouro-check.json`; setting `windowRadius` enables them too. Until then, the existing `nested-frame` corner check stays on.[^check-corner-opt-in] It reports a popover whose footer paints square corners outside its rounded shape, and a frame whose inner corner is not its outer radius less the inset.
 
 | Rule | What it finds |
 | --- | --- |

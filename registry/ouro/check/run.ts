@@ -1178,7 +1178,15 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
           (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial" })).toString("base64"),
         );
-        shown.push(...(await page.evaluate(findSquirclePaint)));
+        // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
+        try {
+          shown.push(...(await page.evaluate(findSquirclePaint)));
+        } catch (error) {
+          shown.push({
+            ref: "", rule: "squircle-paint", element: "html",
+            detail: `the paint check could not run on this page: ${(error as Error).message.split("\n")[0]}`,
+          });
+        }
       }
       shown.push(...(await page.evaluate(findTextIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));

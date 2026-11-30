@@ -108,9 +108,9 @@ const squareClass =
   "bg-(--ouro-bg) [--ouro-bg:var(--primary)]";
 
 /** A look's wordmark: its name in its heading face and ink, on its paper, ending in a square of its primary. */
-function Wordmark({ preset, size }: { preset: ThemePreset; size: keyof typeof tileSizes }): JSX.Element {
+function Wordmark({ preset, size, inset }: { preset: ThemePreset; size: keyof typeof tileSizes; inset?: boolean }): JSX.Element {
   return (
-    <span aria-hidden="true" data-slot="theme-picker-wordmark" data-theme={preset.theme ?? preset.name} data-preset={preset.name} className={cn(tileClass, tileSizes[size])}>
+    <span aria-hidden="true" data-slot="theme-picker-wordmark" data-theme={preset.theme ?? preset.name} data-preset={preset.name} className={cn(tileClass, tileSizes[size], inset && "rounded-[max(0px,calc(var(--ouro-control-r)-4.5px))]")}>
       <span data-slot="theme-picker-name" className={nameClass}>{preset.label}</span>
       <span data-slot="theme-picker-square" className={squareClass} />
     </span>
@@ -265,7 +265,7 @@ function ThemePickerView(
               {/* Every look's wordmark and name, the chosen one shown, so a page's own head script can show the kept one before hydration (data-shows). */}
               {presets.map((item) => (
                 <span key={item.name} data-shows={item.name} hidden={item !== current}>
-                  <Wordmark preset={item} size="sm" />
+                  <Wordmark preset={item} size="sm" inset />
                   <span data-slot="theme-picker-trigger-label" className="sr-only">
                     {label}: {item.label}
                   </span>
