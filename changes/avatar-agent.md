@@ -1,0 +1,1 @@
+- New: `Avatar` takes `agent` ("as-person" or "own"), a corner sparkle that shows an agent acted and says which kind after the name.

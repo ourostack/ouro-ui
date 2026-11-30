@@ -1,0 +1,47 @@
+name: Mirror Playwright image
+# Copies the Playwright image that ci.yml pins from mcr.microsoft.com to ghcr.io/ourostack/ouro-ui-playwright, by digest,
+# so a job's container pull can come from GitHub's own network (#3923). The runner pulls a job container before any step
+# runs, so a step cannot retry that pull; only a nearer source helps. Runs when the pin changes, daily, and by hand.
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/ci.yml
+      - .github/workflows/mirror-playwright-image.yml
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mirror-playwright-image
+  cancel-in-progress: false
+jobs:
+  mirror:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Copy the pinned image by digest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          line=$(grep -m1 -E '^ +image: mcr\.microsoft\.com/playwright@sha256:' .github/workflows/ci.yml)
+          digest=$(sed -E 's/.*@(sha256:[0-9a-f]{64}).*/\1/' <<<"$line")
+          tag=$(sed -E 's/.*# (v[^ ]+).*/\1/' <<<"$line")
+          target=ghcr.io/ourostack/ouro-ui-playwright
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for attempt in 1 2 3 4 5; do
+            if docker buildx imagetools create --tag "$target:$tag" "mcr.microsoft.com/playwright@$digest"; then break; fi
+            [ "$attempt" = 5 ] && exit 1
+            sleep $((attempt * 20))
+          done
+          got=$(docker buildx imagetools inspect "$target:$tag" --format '{{.Manifest.Digest}}')
+          echo "mirrored $tag: $got (pinned $digest)" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ "$got" = "$digest" ]
