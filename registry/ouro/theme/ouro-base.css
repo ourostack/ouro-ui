@@ -506,6 +506,132 @@
   padding: max(var(--spacing),4px);
 }
 
+@utility ouro-tnav {
+  transition:
+    opacity var(--ouro-duration-base) var(--ouro-ease-out),
+    scale var(--ouro-duration-base) var(--ouro-ease-out),
+    width var(--ouro-duration-slow) var(--ouro-ease-out),
+    height var(--ouro-duration-slow) var(--ouro-ease-out);
+}
+
+@utility ouro-tseg {
+  transition:
+    inset-inline-start var(--ouro-duration-base) var(--ouro-ease-in-out),
+    inset-inline-end var(--ouro-duration-base) var(--ouro-ease-in-out),
+    opacity var(--ouro-duration-fast) ease;
+}
+
+@utility ouro-tchk {
+  transition:
+    scale var(--ouro-duration-press) var(--ouro-ease-out),
+    background-color var(--ouro-duration-fast) ease,
+    border-color var(--ouro-duration-fast) ease,
+    color var(--ouro-duration-fast) ease,
+    opacity var(--ouro-duration-fast) ease;
+}
+
+@utility ouro-tfloat {
+  transition:
+    transform var(--ouro-floating-duration, var(--ouro-duration-base)) var(--ouro-ease-out),
+    opacity var(--ouro-floating-duration, var(--ouro-duration-base)) var(--ouro-ease-out);
+}
+
+@utility ouro-tr1 {
+  transition:
+    translate var(--ouro-duration-sheet) var(--ouro-ease-drawer),
+    opacity var(--ouro-duration-fast) var(--ouro-ease-out);
+}
+
+@utility ouro-tr2 {
+  transition:
+    opacity var(--ouro-duration-base) var(--ouro-ease-out),
+    grid-template-rows var(--ouro-duration-base) var(--ouro-ease-out);
+}
+
+@utility ouro-tr3 {
+  transition:
+    transform var(--ouro-duration-slow) var(--ouro-ease-out),
+    opacity var(--ouro-duration-base) var(--ouro-ease-out);
+}
+
+@utility ouro-tr4 {
+  transition:
+    translate var(--ouro-duration-press) var(--ouro-ease-out),
+    scale var(--ouro-duration-press) var(--ouro-ease-out);
+}
+
+@utility ouro-tr5 {
+  transition:
+    opacity var(--ouro-duration-slow) var(--ouro-ease-out),
+    transform var(--ouro-duration-slow) var(--ouro-ease-out);
+}
+
+@utility ouro-tr6 {
+  transition:
+    transform var(--ouro-duration-sheet) var(--ouro-ease-out),
+    opacity var(--ouro-duration-slow) ease var(--ouro-duration-slow);
+}
+
+@utility ouro-tr7 {
+  transition:
+    scale var(--ouro-duration-fast) var(--ouro-ease-out),
+    opacity var(--ouro-duration-fast) var(--ouro-ease-out);
+}
+
+@utility ouro-tr8 {
+  transition:
+    transform var(--ouro-duration-sheet) var(--ouro-ease-drawer),
+    opacity var(--ouro-duration-fast) var(--ouro-ease-out);
+}
+
+@utility ouro-tx1 {
+  transition:
+    clip-path calc(var(--ouro-duration-slow)*2) var(--ouro-ease-in-out),
+    translate calc(var(--ouro-duration-slow)*2) var(--ouro-ease-in-out);
+}
+
+@utility ouro-tx2 {
+  transition:
+    transform var(--ouro-duration-sheet) var(--ouro-ease-out),
+    opacity var(--ouro-duration-slow) ease var(--ouro-duration-base);
+}
+
+@utility ouro-tx3 {
+  transition:
+    transform var(--ouro-dialog-duration) var(--ouro-dialog-ease),
+    opacity var(--ouro-dialog-duration) var(--ouro-dialog-ease);
+}
+
+@utility ouro-tx4 {
+  transition:
+    transform var(--ouro-duration-sheet) var(--ouro-ease-out),
+    opacity var(--ouro-duration-sheet) var(--ouro-ease-out);
+}
+
+@utility ouro-tx5 {
+  transition:
+    transform var(--ouro-duration-fast) var(--ouro-ease-out),
+    opacity var(--ouro-duration-fast) var(--ouro-ease-out);
+}
+
+@utility ouro-tx6 {
+  transition:
+    opacity var(--ouro-duration-base) var(--ouro-ease-out),
+    translate var(--ouro-duration-base) var(--ouro-ease-out);
+}
+
+@utility ouro-tx7 {
+  transition:
+    opacity var(--ouro-duration-fast) var(--ouro-ease-out),
+    scale var(--ouro-duration-fast) var(--ouro-ease-out);
+}
+
+@utility ouro-tx8 {
+  transition:
+    opacity var(--ouro-duration-base) var(--ouro-ease-out),
+    scale var(--ouro-duration-base) var(--ouro-ease-out);
+}
+
 @utility press {
   transition:
     scale var(--ouro-duration-press) var(--ouro-ease-out),

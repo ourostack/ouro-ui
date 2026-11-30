@@ -62,7 +62,7 @@ const emptyClass = "py-2 text-sm leading-5 text-muted-foreground";
  */
 const rowClass =
   "group/row grid grid-rows-[1fr] opacity-100 " +
-  "motion-safe:[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out),grid-template-rows_var(--ouro-duration-base)_var(--ouro-ease-out)] " +
+  "motion-safe:ouro-tr2 " +
   "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_ease] " +
   "data-ending-style:opacity-0 motion-safe:data-ending-style:grid-rows-[0fr] " +
   "starting:data-starting-style:opacity-0 motion-safe:starting:data-starting-style:grid-rows-[0fr]";

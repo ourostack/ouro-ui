@@ -74,7 +74,7 @@ const layerClass =
  */
 // It covers the layer, so the outlines keep the layer's corner as their origin and the clip has a box to cut.
 const outlinesClass =
-  "absolute inset-0 [clip-path:inset(0)] motion-safe:[transition:clip-path_calc(var(--ouro-duration-slow)*2)_var(--ouro-ease-in-out),translate_calc(var(--ouro-duration-slow)*2)_var(--ouro-ease-in-out)] " +
+  "absolute inset-0 [clip-path:inset(0)] motion-safe:ouro-tx1 " +
   "starting:in-data-starting-style:[clip-path:inset(0_0_100%_0)]";
 
 /**
@@ -87,7 +87,7 @@ const outlinesClass =
 const scanClass =
   "absolute inset-x-0 top-0 h-ouro-16 [translate:0_100vh] border-b-2 border-primary bg-primary/5 " +
   // The outlines' transition, the one class for both: each part changes only its own property.
-  "motion-safe:[transition:clip-path_calc(var(--ouro-duration-slow)*2)_var(--ouro-ease-in-out),translate_calc(var(--ouro-duration-slow)*2)_var(--ouro-ease-in-out)] " +
+  "motion-safe:ouro-tx1 " +
   "starting:in-data-starting-style:[translate:0_-100%] motion-reduce:hidden";
 
 /**

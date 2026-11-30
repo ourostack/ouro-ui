@@ -84,7 +84,7 @@ const rootClass =
   "data-starting-style:opacity-0 data-ending-style:opacity-0 data-limited:opacity-0 " +
   "motion-safe:data-starting-style:[transform:translateY(calc(var(--ouro-toast-dir)*-150%))] motion-safe:data-expanded:data-starting-style:[transform:translateY(calc(var(--ouro-toast-dir)*-150%))] " +
   "motion-safe:[&[data-ending-style]:not([data-limited]):not([data-ouro-swiped])]:[--leave:0.96] " +
-  "motion-safe:[transition:transform_var(--ouro-duration-slow)_var(--ouro-ease-out),opacity_var(--ouro-duration-base)_var(--ouro-ease-out)] " +
+  "motion-safe:ouro-tr3 " +
   "motion-reduce:[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out)]";
 
 /**

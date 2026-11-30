@@ -255,7 +255,7 @@ export type HeroProps = Omit<HTMLAttributes<HTMLElement>, keyof HeroOwnProps> & 
 // The rise is a transition from @starting-style, in the hero's own classes, so it needs no keyframes
 // and no script. Its durations and easing are ouro-base's tokens, which every app loads.
 const riseMotion =
-  "starting:opacity-0 motion-safe:[transition:opacity_var(--ouro-duration-slow)_var(--ouro-ease-out),transform_var(--ouro-duration-slow)_var(--ouro-ease-out)] motion-safe:starting:[transform:translateY(1rem)] motion-reduce:[transition:opacity_var(--ouro-duration-fast)_var(--ouro-ease-out)]";
+  "starting:opacity-0 motion-safe:ouro-tr5 motion-safe:starting:[transform:translateY(1rem)] motion-reduce:[transition:opacity_var(--ouro-duration-fast)_var(--ouro-ease-out)]";
 
 const layoutRoot: Record<HeroLayout, string> = {
   stage:

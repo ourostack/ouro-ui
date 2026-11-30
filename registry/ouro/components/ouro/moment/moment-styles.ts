@@ -207,7 +207,7 @@ const artArriveClass = "motion-safe:[animation:ouro-moment-arrive_var(--ouro-dur
  */
 const haloClass =
   "pointer-events-none absolute inset-0 m-auto size-(--ouro-moment-art) max-w-full rounded-full bg-current opacity-0 " +
-  "[transition:transform_var(--ouro-duration-sheet)_var(--ouro-ease-out),opacity_var(--ouro-duration-sheet)_var(--ouro-ease-out)] " +
+  "ouro-tx4 " +
   "starting:opacity-20 motion-safe:starting:[transform:scale(0.5)]";
 
 /**
@@ -220,7 +220,7 @@ const haloClass =
  */
 const sparkleClass =
   "pointer-events-none absolute size-ouro-3 opacity-0 motion-reduce:hidden " +
-  "[transition:transform_var(--ouro-duration-sheet)_var(--ouro-ease-out),opacity_var(--ouro-duration-slow)_ease_var(--ouro-duration-slow)] " +
+  "ouro-tr6 " +
   "starting:[transform:scale(0)] starting:opacity-100";
 
 /** Where the sparks sit in the art's frame, and their tones. @internal */
