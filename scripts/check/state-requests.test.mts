@@ -1,0 +1,118 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chromium, type Page, type Request, type Response } from "playwright";
+import { watchStateRequests } from "../../registry/ouro/check/state-requests.ts";
+
+async function withPage(run: (page: Page) => Promise<void>) {
+  const browser = await chromium.launch();
+  try {
+    await run(await browser.newPage());
+  } finally {
+    await browser.close();
+  }
+}
+
+function request(resourceType: string, url = "https://example.test/data"): Request {
+  return { resourceType: () => resourceType, url: () => url, method: () => "GET" } as Request;
+}
+
+function response(forRequest: Request, contentType?: string): Response {
+  return { request: () => forRequest, headers: () => contentType ? { "content-type": contentType } : {} } as Response;
+}
+
+test("state requests wait for finite loads and loads started by their next frame", async () => {
+  await withPage(async (page) => {
+    const watcher = watchStateRequests(page);
+    try {
+      const first = request("fetch");
+      const parallel = request("fetch");
+      const second = request("script");
+      page.emit("request", first);
+      page.emit("request", parallel);
+      page.emit("response", response(first));
+      let frames = 0;
+      const settled = watcher.settle(async () => {
+        if (++frames === 1) page.emit("request", second);
+      });
+      assert.equal(frames, 0);
+      page.emit("requestfailed", first);
+      assert.equal(frames, 0);
+      page.emit("requestfinished", parallel);
+      await Promise.resolve();
+      await Promise.resolve();
+      assert.equal(frames, 1);
+      page.emit("requestfinished", second);
+      await settled;
+      assert.equal(frames, 2);
+    } finally {
+      watcher.close();
+    }
+  });
+});
+
+test("state requests do not wait for streaming media, event streams or non-HTTP resources", async () => {
+  await withPage(async (page) => {
+    const watcher = watchStateRequests(page);
+    try {
+      for (const kind of ["eventsource", "websocket", "media"]) page.emit("request", request(kind));
+      page.emit("request", request("fetch", "data:text/plain,ready"));
+      const eventStream = request("fetch");
+      page.emit("request", eventStream);
+      page.emit("response", response(eventStream, "text/event-stream; charset=utf-8"));
+      page.emit("requestfinished", eventStream);
+      let frames = 0;
+      await watcher.settle(async () => { frames++; });
+      assert.equal(frames, 1);
+    } finally {
+      watcher.close();
+    }
+  });
+});
+
+test("state request waits can be cancelled and remove their listeners", async () => {
+  await withPage(async (page) => {
+    const initial = ["request", "response", "requestfinished", "requestfailed"].map((name) => page.listenerCount(name));
+    const watcher = watchStateRequests(page);
+    const controller = new AbortController();
+    page.emit("request", request("fetch"));
+    const cancelled = assert.rejects(watcher.settle(async () => {}, controller.signal), /stop state walk/);
+    controller.abort(new Error("stop state walk"));
+    await cancelled;
+    await assert.rejects(watcher.settle(async () => {}, controller.signal), /stop state walk/);
+    watcher.close();
+    assert.deepEqual(["request", "response", "requestfinished", "requestfailed"].map((name) => page.listenerCount(name)), initial);
+  });
+});
+
+test("state request waits fail when a finite load never completes", async (t) => {
+  await withPage(async (page) => {
+    const watcher = watchStateRequests(page);
+    try {
+      page.emit("request", request("fetch"));
+      t.mock.timers.enable({ apis: ["setTimeout"] });
+      const timedOut = assert.rejects(watcher.settle(async () => {}), /requests did not settle.*GET \/data/);
+      t.mock.timers.tick(10_000);
+      await timedOut;
+    } finally {
+      t.mock.timers.reset();
+      watcher.close();
+    }
+  });
+});
+
+test("state request waits fail when every frame starts another load", async () => {
+  await withPage(async (page) => {
+    const watcher = watchStateRequests(page);
+    try {
+      const load = request("fetch");
+      page.emit("request", load);
+      page.emit("requestfinished", load);
+      await assert.rejects(watcher.settle(async () => {
+        page.emit("request", load);
+        page.emit("requestfinished", load);
+      }), /state kept starting requests/);
+    } finally {
+      watcher.close();
+    }
+  });
+});

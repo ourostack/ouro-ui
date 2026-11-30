@@ -32,7 +32,8 @@ test("merge holds the groups' raw coverage to 100%: a run that leaves included f
   writeFileSync(join(dir, "check/coverage-1-1-1.json"), JSON.stringify({ result: [{ scriptId: "1", url: pathToFileURL(join(root, included[0])).href, functions: [] }] }));
   const merged = spawnSync(process.execPath, [tool, "merge", dir], { encoding: "utf8" });
   assert.equal(merged.status, 1);
-  assert.match(merged.stdout, /no test loaded registry\/ouro\/check\/serve\.ts/);
+  assert.match(merged.stdout, /no test loaded [^\n]*registry\/ouro\/check\/serve\.ts/);
+  assert.match(merged.stdout, /no test loaded [^\n]*registry\/ouro\/check\/state-requests\.ts/);
 });
 
 test("the groups run every file scripts/check.test.mjs runs, and every check-pages test falls in exactly one of the two page groups", () => {
@@ -45,6 +46,12 @@ test("the groups run every file scripts/check.test.mjs runs, and every check-pag
   const inB = (title) => !new RegExp(groups["pages-b"].skip).test(`Ouro check > ${title}`);
   for (const title of titles) assert.notEqual(inA(title), inB(title), title);
   assert.equal(titles.filter(inA).length, pagesA.length);
+});
+
+test("the sharded coverage holds the single run's checker files to the same gate", () => {
+  const single = readFileSync(new URL("./check.test.mjs", import.meta.url), "utf8");
+  const files = [...single.matchAll(/--test-coverage-include=(registry\/ouro\/check\/[\w-]+\.ts)/g)].map((match) => match[1]).sort();
+  assert.deepEqual(included.filter((file) => !file.includes("/first-run-")).sort(), files);
 });
 
 test("every check.test.mts test falls in exactly one of its three groups", () => {

@@ -21,6 +21,7 @@ import { beginTrace, findTransitionFaults, stepTrace, TRANSITION_LIMITS } from "
 import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion, type MotionReading } from "./motion-check.ts";
 import { findOverlaps } from "./overlap-check.ts";
 import { movePointer, parkPointer, watchShadowRoots } from "./pointer.ts";
+import { watchStateRequests } from "./state-requests.ts";
 import { shardPlan, verifyReportShares, visitOf, type StateVisitProof } from "./report-proof.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
@@ -1056,6 +1057,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       if (await page.evaluate(restoreState, keepScroll)) await frame();
     };
     const shadow = await watchShadowRoots(page);
+    const requests = watchStateRequests(page);
     try {
       const proof = await walkStates({
       checkedRestore: true,
@@ -1070,6 +1072,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           const scrolled = relative && await page.evaluate(stateScrolled, false);
           if (scrolled) {
             await frame();
+            await requests.settle(frame);
             point = await page.evaluate(statePoint, { ref: control.ref, visibleOnly: true as const });
           }
           const changes = scrolled || (relative && !point) ? await page.evaluate(stateChanges, { relative: true, fast: await shadow.safe(), captureAfter: Boolean(scrolled && point) }) : undefined;
@@ -1177,6 +1180,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       try {
         await parkPointer(page, true);
       } finally {
+        requests.close();
         await shadow.close();
       }
     }

@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserCommand } from "vitest/node";
 import { movePointer, parkPointer, watchShadowRoots } from "../registry/ouro/check/pointer.ts";
+import { watchStateRequests } from "../registry/ouro/check/state-requests.ts";
 import { walkStates, type StateDriver, type StatePartition } from "../registry/ouro/check/state-check.ts";
 import type { StoryStateEvidence, StoryStatePlan, StoryStateRecord } from "./story-state-evidence.ts";
 
@@ -60,6 +61,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
       if (await driver.evaluate((value) => value.cancelled())) controller.abort();
       controller.signal.throwIfAborted();
       const shadow = await watchShadowRoots(ctx.page);
+      const requests = watchStateRequests(ctx.page);
       try {
         const proof = await walkStates({
           batchedTargets: true,
@@ -77,6 +79,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
           settle: () => driver.evaluate((value) => value.settle()),
           inspect: async (target, state, context, relative, _fast, judge, discoverBefore, observePaint, scrolled, after) => {
             await driver.evaluate((value) => value.settle());
+            await requests.settle(() => driver.evaluate((value) => value.settle()), controller.signal);
             const fast = await shadow.safe();
             return driver.evaluate(
               (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast, args.judge, args.discoverBefore, args.observePaint, args.scrolled, args.after),
@@ -94,6 +97,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
         try {
           await parkPointer(ctx.page, true);
         } finally {
+          requests.close();
           await shadow.close();
         }
       }
