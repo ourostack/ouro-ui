@@ -316,6 +316,8 @@ test("cssToItem converts rules and rejects what shadcn's format can't carry", ()
   assert.deepEqual(cssToItem("@utility fade { color: red; @media (forced-colors: active) { color: CanvasText !important; } }").css, {
     "@utility fade": { color: "red", "@media (forced-colors: active)": { color: "CanvasText !important" } },
   });
+  assert.throws(() => cssToItem("@utility tap { @apply rounded-ouro-lg; }"), /@utility tap: unsupported.*@apply/);
+  assert.throws(() => cssToItem("@utility tap { @supports (display: grid) { display: grid; } }"), /@utility tap: unsupported.*@supports/);
   assert.deepEqual(cssToItem("@container style(--corner-shape: round) { [data-x] > [data-y] { clip-path: inset(0); } }").css, {
     "@container style(--corner-shape: round)": { "[data-x] > [data-y]": { "clip-path": "inset(0)" } },
   });
@@ -332,6 +334,49 @@ test("cssToItem converts rules and rejects what shadcn's format can't carry", ()
   });
   assert.throws(() => cssToItem(":root { color: red; }"), /:root.*only custom properties/);
   assert.throws(() => cssToItem("@import 'x.css';"), /@import/);
+});
+
+test("installed code utilities keep the radius and reveal the copy control on hover, focus and touch", async () => {
+  const { applyItem } = await import("./current/stylesheet.mjs");
+  const { compile } = await import("tailwindcss");
+  const base = item("ouro-base").css;
+  const css = applyItem(
+    "@theme { --spacing: 4px; --radius-ouro-lg: 15px; --leading-relaxed: 1.625; }\n@tailwind utilities;\n",
+    { css: { "@utility ouro-code-copy": base["@utility ouro-code-copy"], "@utility ouro-code-text": base["@utility ouro-code-text"] } },
+  );
+  assert.deepEqual(css.skipped, []);
+  const copy = "[[data-ouro-message-content]_&]:ouro-code-copy";
+  const hover = "[[data-ouro-message-content]_&]:pointer-fine:group-hover/code:opacity-100";
+  const text = "[[data-ouro-message-content]_&]:ouro-code-text";
+  const output = (await compile(css.text)).build([copy, hover, text]);
+  const browser = await chromium.launch();
+  try {
+    for (const touch of [false, true]) {
+      const context = await browser.newContext(touch ? { isMobile: true, hasTouch: true } : {});
+      try {
+        const page = await context.newPage();
+        await page.setContent(`<style>${output}</style><div data-ouro-message-content><figure class="group/code" style="position:relative;width:200px;height:80px"><pre class="${text}">code</pre><button class="${copy} ${hover}">copy</button></figure></div><button id="outside">outside</button>`);
+        assert.equal(await page.evaluate(() => matchMedia("(pointer: fine)").matches), !touch);
+        const button = page.locator("figure button");
+        const opacity = () => button.evaluate((element) => getComputedStyle(element).opacity);
+        assert.equal(await page.locator("pre").evaluate((element) => getComputedStyle(element).borderTopLeftRadius), "15px");
+        assert.equal(await opacity(), touch ? "1" : "0");
+        if (!touch) {
+          await page.locator("figure").hover();
+          assert.equal(await opacity(), "1");
+          await page.mouse.move(0, 0);
+          assert.equal(await opacity(), "0");
+        }
+        await button.focus();
+        assert.equal(await opacity(), "1");
+        assert.equal(await page.locator("#outside").evaluate((element) => getComputedStyle(element).opacity), "1");
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
 });
 
 test("components ship as registry:ui, tests and stories as registry:component, specs as registry:file", () => {

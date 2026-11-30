@@ -554,10 +554,15 @@
   top: var(--spacing);
   margin-inline-end: 0;
   transition: opacity var(--ouro-duration-fast) ease;
-  @apply pointer-fine:opacity-0 pointer-fine:group-hover/code:opacity-100 group-focus-within/code:opacity-100;
+  @media (pointer: fine) {
+    opacity: 0;
+  }
+  &:is(:where(.group\/code):focus-within *) {
+    opacity: 1;
+  }
 }
 @utility ouro-code-text {
-  @apply rounded-ouro-lg;
+  border-radius: var(--radius-ouro-lg);
   padding: calc(var(--spacing) * 3);
   font-size: inherit;
   line-height: var(--leading-relaxed);
