@@ -843,6 +843,39 @@ it("checks paint and controls mounted on blur before comparing later focus state
   ]));
 }, storyScanTimeout);
 
+it("checks paint and controls mounted on blur within a hovered row", async () => {
+  function Row() {
+    const [hovered, setHovered] = useState(false);
+    const [opened, setOpened] = useState(false);
+    const [blurred, setBlurred] = useState(false);
+    const [focused, setFocused] = useState(false);
+    return (
+      <div id="nested-blur-row" style={{ width: 220, height: 160 }} onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
+        {hovered && (
+          <>
+            <button id="nested-blur-first" onFocus={() => setOpened(true)} onBlur={() => setBlurred(true)}>First</button>
+            {opened && <span>Opened</span>}
+            <button id="nested-blur-later">Later</button>
+            {blurred && (
+              <>
+                <span id="nested-blur-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+                <button id="nested-blur-added" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+                  {focused ? <span id="nested-blur-added-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span> : "Added"}
+                </button>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
+  const found = await checkStory(Row);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^after focus of button#nested-blur-first.*while hover of div#nested-blur-row/), element: expect.stringMatching(/nested-blur-time/) }),
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#nested-blur-added.*while hover of div#nested-blur-row and after focus of button#nested-blur-first/), element: expect.stringMatching(/nested-blur-added-time/) }),
+  ]));
+}, storyScanTimeout);
+
 it("focuses the same revealed control for each row that reveals it", async () => {
   function Rows() {
     const [active, setActive] = useState(0);
