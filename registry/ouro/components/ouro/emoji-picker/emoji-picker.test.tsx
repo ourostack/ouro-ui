@@ -99,6 +99,32 @@ const trigger = (host: Element) => host.querySelector<HTMLButtonElement>("button
 const focused = () => document.activeElement as HTMLElement;
 
 describe("EmojiPicker surfaces", () => {
+  it.each(["ltr", "rtl"] as const)("keeps its controls and grid clear of the popup edge in %s", async (direction) => {
+    const root = document.documentElement;
+    const gap = root.style.getPropertyValue("--ouro-gap-min");
+    const dir = root.getAttribute("dir");
+    root.style.setProperty("--ouro-gap-min", "12px");
+    root.setAttribute("dir", direction);
+    try {
+      await open();
+      const frame = popup()!.getBoundingClientRect();
+      const field = search().closest<HTMLElement>("[data-ouro-input-group]")!.getBoundingClientRect();
+      const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!.getBoundingClientRect();
+      const tone = toneButton()!;
+      await userEvent.hover(tone);
+      const button = tone.getBoundingClientRect();
+      expect(field.top - frame.top).toBeGreaterThanOrEqual(11.9);
+      expect(scroller.left - frame.left).toBeGreaterThanOrEqual(11.9);
+      expect(frame.right - scroller.right).toBeGreaterThanOrEqual(11.9);
+      expect(direction === "ltr" ? frame.right - button.right : button.left - frame.left).toBeGreaterThanOrEqual(11.9);
+    } finally {
+      if (gap) root.style.setProperty("--ouro-gap-min", gap);
+      else root.style.removeProperty("--ouro-gap-min");
+      if (dir === null) root.removeAttribute("dir");
+      else root.setAttribute("dir", dir);
+    }
+  });
+
   it.each(["ltr", "rtl"] as const)("keeps the skin tone button clear of the search field on hover and focus (%s)", async (direction) => {
     const root = document.documentElement;
     const gap = root.style.getPropertyValue("--ouro-gap-min");
