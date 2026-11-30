@@ -286,8 +286,9 @@ async function probePage(): Promise<PageReading> {
       resolve(true);
     });
   });
+  // Searches start at the root element, not the document: a test that counts the document's own searches (Combobox) must not see this probe.
   const documents: Document[] = [document];
-  for (const frame of Array.from(document.querySelectorAll("iframe"))) {
+  for (const frame of Array.from(document.documentElement.querySelectorAll("iframe"))) {
     try {
       if (frame.contentDocument) documents.push(frame.contentDocument);
     } catch {
@@ -296,7 +297,7 @@ async function probePage(): Promise<PageReading> {
   }
   const scene = documents
     .map((doc, index) => {
-      const open = Array.from(doc.querySelectorAll('[role="dialog"], [data-ouro="dialog"], [data-ouro="sheet"]')).map((element) => {
+      const open = Array.from(doc.documentElement.querySelectorAll('[role="dialog"], [data-ouro="dialog"], [data-ouro="sheet"]')).map((element) => {
         const box = element.getBoundingClientRect();
         return `${element.getAttribute("data-ouro") ?? "dialog"}/${element.getAttribute("data-ouro-presentation") ?? "?"}/${element.getAttribute("data-open") === null ? "no data-open" : "open"} ${Math.round(box.width)}x${Math.round(box.height)}`;
       });

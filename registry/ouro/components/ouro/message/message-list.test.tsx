@@ -795,7 +795,11 @@ describe("MessageList", () => {
   chromiumOnly("puts a stray back to the place a message moving to the end held, once, and lets the next stray there be, its hold spent", async () => {
     const items = history(20, 10);
     const { scroller, rerender } = await render(<Chat items={items} />);
-    await wheel(scroller, -400);
+    // Scrolled by a write, not a wheel: a stray within INPUT_MS of the reader's input is theirs and stays, and a fast runner
+    // can reach the stray within that second of a wheel.
+    scroller.scrollTop -= 400;
+    scroller.dispatchEvent(new Event("scroll"));
+    await settle(scroller);
     const heldAt = await armHeld(scroller, items, rerender);
     await act(async () => {
       Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop")!.set!.call(scroller, heldAt - 4);

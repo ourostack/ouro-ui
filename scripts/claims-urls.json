@@ -211,6 +211,10 @@
     "status": 200,
     "checked": "2026-11-18"
   },
+  "https://github.com/WebKit/WebKit/blob/5b391e6d3b14d549908dad2c6695999291313f30/Source/WebCore/platform/graphics/CornerShapeUtilities.cpp": {
+    "status": 200,
+    "checked": "2026-11-30"
+  },
   "https://github.com/actions/setup-node/blob/949feb2413d6458794dcd2491c4babbbce0c15c1/action.yml#L21": {
     "status": 200,
     "checked": "2026-11-18"

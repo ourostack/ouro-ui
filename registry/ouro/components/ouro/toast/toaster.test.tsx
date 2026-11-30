@@ -1118,8 +1118,9 @@ describe("toast()", () => {
       await moveMouseAway();
       await show("Older", { duration: Infinity });
       await show("Newer", { duration: Infinity });
-      // The browser reports a pointer that the layout moved under only after a frame, so let that report land before counting.
-      await until(() => area!.matches(":hover"), area!.contains(document.elementFromPoint(4, 4)));
+      // Rest the pointer on Before with a real move, so the page has heard where it is before counting: a pointer the
+      // layout moved under, as the corner's removal leaves it, is reported only a frame or a timer later.
+      await userEvent.hover(page.getByRole("button", { name: "Before" }));
       Object.assign(outside, { enter: 0, leave: 0, page: [] });
       await act(async () => toastNamed("Older")!.querySelector<HTMLElement>('[data-ouro-part="close"]')!.focus());
       await until(() => viewport()!.hasAttribute("data-expanded"), true);

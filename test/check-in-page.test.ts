@@ -1,6 +1,6 @@
 import axe from "axe-core";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { ALIASES, behindModal, veiled, boxOf, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listPersonSignals, listenForReady, outline, runAxe } from "@/registry/ouro/check/in-page";
+import { ALIASES, behindModal, veiled, boxOf, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listPersonSignals, listenForReady, outline, resetScrollers, runAxe } from "@/registry/ouro/check/in-page";
 import { findImageFades } from "@/registry/ouro/check/fade-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
 import { findSizeIssues } from "@/registry/ouro/check/size-check";
@@ -50,6 +50,16 @@ async function picture(width: number, height: number): Promise<string> {
 
 const rules = (issues: { rule: string }[]) => issues.map((issue) => issue.rule);
 const LONG = "Prose that runs the whole width of a wide screen is hard to read, because the eye loses its place on the way back to the start of the next line.";
+
+describe("resetScrollers", () => {
+  it("scrolls every scroller back to its start and leaves a scroller already at its start alone", () => {
+    const page = render('<div id="a" style="height:40px;width:40px;overflow:auto"><div style="height:200px;width:200px"></div></div><div id="b" style="height:40px;overflow:auto"><div style="height:200px"></div></div>');
+    const [a, b] = [page.querySelector<HTMLElement>("#a")!, page.querySelector<HTMLElement>("#b")!];
+    a.scrollTo({ left: 30, top: 50, behavior: "instant" });
+    resetScrollers();
+    expect([a.scrollTop, a.scrollLeft, b.scrollTop]).toEqual([0, 0, 0]);
+  });
+});
 
 describe("veiled", () => {
   it("names the refs whose every element sits inside a [data-ouro-veil] layer, and none that mark nothing", () => {

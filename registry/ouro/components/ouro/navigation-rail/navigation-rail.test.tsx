@@ -309,6 +309,8 @@ describe("NavigationRail counts", () => {
       expect(rail.nav.contains(document.activeElement)).toBe(true);
       for (const dir of ["ltr", "rtl"]) {
         rail.host.setAttribute("dir", dir);
+        // A new direction measures the rail again, and that commit may move the roving stop, so let it finish before focusing.
+        await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
         for (const item of [...rail.shown.filter((link) => link.querySelector("[data-ouro-navigation-rail-count]"))]) {
           await act(async () => item.focus());
           const badge = item.querySelector<HTMLElement>("[data-ouro-navigation-rail-count]")!.getBoundingClientRect();

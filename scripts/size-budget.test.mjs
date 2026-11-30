@@ -2,12 +2,18 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inlineStyles, linkedStyles, pages, readCeilings, readMargin } from "./size-budget.mjs";
 
-test("the CSS ceilings are read in bytes for every kind of page", () => {
+test("the CSS ceilings are read in bytes for every kind of page, written in KiB or in bytes", () => {
   assert.deepEqual(readCeilings("const CSS_CEILINGS = { voyage: 47 * 1024, docs: 50 * 1024, docsShell: 26 * 1024, docsPage: 36 * 1024 } as const;"), {
     voyage: 47 * 1024,
     docs: 50 * 1024,
     docsShell: 26 * 1024,
     docsPage: 36 * 1024,
+  });
+  assert.deepEqual(readCeilings("const CSS_CEILINGS = { voyage: 61598, docs: 62710, docsShell: 31386, docsPage: 38 * 1024 } as const;"), {
+    voyage: 61598,
+    docs: 62710,
+    docsShell: 31386,
+    docsPage: 38 * 1024,
   });
   assert.throws(() => readCeilings("const other = 1;"), /no CSS_CEILINGS/);
 });

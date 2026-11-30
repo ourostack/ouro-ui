@@ -172,6 +172,7 @@ test("the motion matrix is plain data a browser test can import, one row per ste
       "chart data-highlighted dot",
       "message data-starting-style bubble",
       "message data-ending-style bar",
+      "message data-open times",
       "checklist data-checked tick",
       "checklist data-checked box",
       "checklist data-checked strike",
