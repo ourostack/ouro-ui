@@ -24,6 +24,7 @@ import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { rubberband, spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
+import { useSlide } from "@/registry/ouro/components/ouro/resizable/resizable-parts";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import {
@@ -156,6 +157,7 @@ export function ResizableGroupFrame({
     maxSize: props.maxSize ?? 100,
     collapsible: props.collapsible === true,
     yieldBelow: props.yieldBelow,
+    hidden: props.hidden === true,
   }));
   const defaults = initialSizes(panels);
   const defined = panels.filter((panel) => panel.defaultSize !== undefined);
@@ -222,7 +224,7 @@ export function ResizableGroupFrame({
     return () => observer.disconnect();
   }, [orientation]);
   // Stryker disable next-line ConditionalExpression,LogicalOperator: an unset yieldBelow compares false and an unmeasured length is null, which compares false too, so each guard only short-circuits
-  const yielded = useByContent(panels.map((panel) => panel.yieldBelow !== undefined && length !== null && length < panel.yieldBelow));
+  const yielded = useByContent(panels.map((panel) => panel.hidden || (panel.yieldBelow !== undefined && length !== null && length < panel.yieldBelow)));
 
   // Compared by content, so a re-render with the same panels hands the context the same objects
   // and a memoized child reading it is not walked again.
@@ -352,6 +354,11 @@ export interface ResizablePanelProps {
    * This panel gives way before another drops under its `minSize`. The panel returns when the group is wide enough again. Leave it out and the panel always shows.
    */
   yieldBelow?: number | undefined;
+  /**
+   * Hides the panel, with its handle, and gives its room to the others: a sidebar's toggle. The panel slides out and back
+   * on transforms only (the group lays out once, then the frames are the compositor's), and it stays still under reduced motion.
+   */
+  hidden?: boolean | undefined;
   /** The panel's id, which the handle's `aria-controls` points at. One is made up when you leave it out. */
   id?: string | undefined;
   /** Layout only: padding (`p-4`). Appearance classes warn in development. */
@@ -405,16 +412,21 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   // A collapsed panel (size 0) takes no room and is inert, so its content cannot take focus; its scroll box is hidden (panelClass).
   const collapsed = group.sizes[index] === 0;
   const yielded = group.yielded[index] === true;
+  const hidden = props.hidden === true;
+  const panel = useRef<HTMLDivElement>(null);
+  const slide = useSlide(panel, hidden);
+  const away = yielded && !slide.leaving;
   // The panel is the flex item the group sizes; its scroll box fills it and takes the app's className (padding) and ref.
   // The focus ring is a sibling drawn over the scroll box, so content that sticks to an edge inside it never covers it.
   return (
     <div
+      ref={panel}
       id={group.ids[index]}
       data-ouro="resizable-panel"
       data-collapsed={collapsed ? "" : undefined}
       data-yielded={yielded ? "" : undefined}
       inert={collapsed || yielded}
-      style={{ flexGrow: group.sizes[index], flexShrink: 1, flexBasis: 0, display: yielded ? "none" : undefined }}
+      style={{ flexGrow: group.sizes[index], flexShrink: 1, flexBasis: 0, display: away ? "none" : undefined, ...slide.style }}
       className="relative box-border flex min-h-0 min-w-0 flex-col"
     >
       <div
