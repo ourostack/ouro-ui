@@ -7,6 +7,7 @@ import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
+import { rubberband } from "@/registry/ouro/lib/ouro/spring";
 import { expectGestureSettle, expectMotion } from "@/registry/ouro/lib/ouro/testing/motion";
 
 // How far the messages slide before they resist, in px: the time column's width.
@@ -183,6 +184,9 @@ describe("MessageList slide to see times", () => {
     await expect.poll(() => slid(content)).toBeCloseTo(-50, 0);
     expect(times(host).length).toBeGreaterThan(0);
     expect(scroller.scrollTop).toBe(top);
+    // Past the times' column it resists by only as much as the swipe went past it.
+    await wheelX(scroller, 50, 0);
+    await expect.poll(() => -slid(content)).toBeCloseTo(SLIDE + rubberband(100 - SLIDE, scroller.clientWidth), 0);
     // A moment short of resting, it holds; once the swipe has rested, the bubbles spring back.
     await act(async () => vi.advanceTimersByTime(100));
     expect(content.hasAttribute("data-ouro-settling")).toBe(false);

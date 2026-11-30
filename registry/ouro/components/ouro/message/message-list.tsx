@@ -1343,6 +1343,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   const [Slide, setSlide] = useState(() => LoadedSlide);
   useEffect(() => {
     void loadLayer().then(() => setSlide(() => LoadedSlide));
+    // Stryker disable next-line ArrayDeclaration: no dependency and a constant one both run the effect once, after the first render.
   }, []);
   // Whether the view follows new content: whether it was at the bottom before the content changed.
   const pinned = useRef(true);

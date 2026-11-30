@@ -598,6 +598,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
       // Stryker disable next-line ArithmeticOperator: sign is 1 or -1, so dividing by it is multiplying by it.
       if (!still) list().style.transform = `translateX(${-to * sign}px)`;
     };
+    // Stryker disable next-line EqualityOperator: at SLIDE both branches give SLIDE, as rubberband(0) is 0.
     const shape = (pulled: number) => (pulled <= SLIDE ? pulled : SLIDE + rubberband(pulled - SLIDE, scroller.current!.clientWidth));
     const hide = () => {
       offset = 0;
@@ -719,6 +720,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
       wheel: slide.wheel,
     };
   });
+  // Stryker disable next-line ArrayDeclaration: slide is made once, in useState, so the effect runs once either way.
   useEffect(() => slide.stop, [slide]);
   useLayoutEffect(() => {
     if (!shown) return;
