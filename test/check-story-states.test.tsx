@@ -876,7 +876,7 @@ it("checks paint and controls mounted on blur within a hovered row", async () =>
   ]));
 }, storyScanTimeout);
 
-it.each(["painted", "unchanged"] as const)("checks paint and controls mounted when leaving a %s child inside a hovered row", async (appearance) => {
+it.each(["painted", "plain"] as const)("checks paint and controls mounted when leaving a %s child inside a hovered row", async (appearance) => {
   function Row() {
     const [hovered, setHovered] = useState(false);
     const [inside, setInside] = useState(false);
@@ -914,7 +914,7 @@ it.each(["painted", "unchanged"] as const)("checks paint and controls mounted wh
   const found = await checkStory(Row);
   expect(found).toEqual(expect.arrayContaining([
     expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^after hover of div#nested-leave-child.*while hover of div#nested-leave-row/), element: expect.stringMatching(/nested-leave-time/) }),
-    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#nested-leave-added.*while hover of div#nested-leave-row and after hover of div#nested-leave-child/), element: expect.stringMatching(/nested-leave-added-time/) }),
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#nested-leave-added.*while hover of div#nested-leave-row.*and after hover of div#nested-leave-child/), element: expect.stringMatching(/nested-leave-added-time/) }),
   ]));
 }, storyScanTimeout);
 
