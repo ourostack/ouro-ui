@@ -254,25 +254,9 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // wordmark ThemePicker (#2987): its tiles, page-token ring and squircle square, and the phone menu's and the theming guide's rows.
 // Raised docs a KiB (53,258 bytes measured in CI run 45251076301, merged with main at 5b21e7c48, 10 over) for Porthole's
 // floating look (#3236): contrast-more, forced-colors and reduced-transparency fallback classes on its live demo page.
-// Raised voyage a KiB (50,246 bytes measured in CI run 45286452756, 70 over) for the bubble run corners: the joined-corner
-// classes on the chat bubbles the home page's chat shows.
-// Raised voyage a KiB (51,651 bytes measured by scripts/size-budget.mjs on a build merged with main at 90edc5624, 1,475 over) for the Composed UI page's live card
-// (/composed-ui/): ComposedSurface draws Card, Alert, DescriptionList, NumberField and the other composed components,
-// which no voyage page rendered before, and the voyage's pages share one stylesheet. A build of the card's own failed:
-// a second Tailwind build repeats utilities the shared one has, and its later copies override responsive classes.
-// Raised voyage and docs a KiB, docsPage two and docsShell two (CI run 45526629206, merged with main at c89526998: home 56,142,
-// docs 57,155, badge 33,138 and the docs shell 27,693 bytes, each about 1,150 more than its base, and the Composed UI
-// docs page 37,939 measured by catalog.spec.ts) for the Compass nav
-// (#3534): the panels, the platform marks and the phone menu's switch in every page's header, beside the slim family strip.
-// Raised voyage a KiB (home and nautilus 56,327 bytes measured by scripts/size-budget.mjs in CI run 46064401007, merged with
-// main at da2dcac50, 7 over, 26 more than their base) for off-centre-ink's fixes: a Badge's lone icon kept in its middle
-// beside a label only screen readers hear, and a glass SegmentedControl's hidden label taken out of the row (#3776).
-// Raised docs a KiB (57,461 bytes measured in CI run 46055014798, merged with main at 82e7ea664, 372 more than its base's
-// 57,089 and 117 over) for CodeBlock in a chat bubble (#3593): the in-bubble fill, floating copy button and padding classes.
-// Raised voyage a KiB over its 57,344 floor, docs two and docsShell one for ThemePicker's chosen and focus rings as one shared
-// squircle-stroke rule, so their corners nest in WebKit's fallback (#4811; measured home 59,066, docs 60,161, shell 29,601):
-// Ari, "best experience, smallest bundle ... a dance", so the ceilings sit at what the rule measures and shrink with it.
-const CSS_CEILINGS = { voyage: 58 * 1024, docs: 59 * 1024, docsShell: 29 * 1024, docsPage: 38 * 1024 } as const;
+// Raised to what #4811's build measures (home and nautilus 63,225, docs 64,110, docs shell 32,692 gzip bytes) plus CSS_MARGIN:
+// the squircle fallback of #4692 plus ThemePicker's chosen and focus rings and the floating hairline as squircle strokes.
+const CSS_CEILINGS = { voyage: 63737, docs: 64622, docsShell: 33204, docsPage: 42416 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,
