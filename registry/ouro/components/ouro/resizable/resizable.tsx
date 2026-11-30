@@ -23,7 +23,7 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
-import { useSlide } from "@/registry/ouro/components/ouro/resizable/resizable-slide";
+import { useSlide } from "@/registry/ouro/components/ouro/resizable/resizable-parts";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import {
   clampSize,
