@@ -335,6 +335,18 @@ async function clickExactly(element: HTMLElement): Promise<void> {
   const own = element.getAttribute("data-testid");
   element.setAttribute("data-testid", id);
   try {
+    // The click lands at a point measured now: a late font or layout shift would move the trigger from under it,
+    // and the press would open nothing. Press only once the box has held still across two frames.
+    await document.fonts.ready;
+    let last = "";
+    await vi.waitFor(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const { left, top, width, height } = element.getBoundingClientRect();
+      const now = [left, top, width, height].join();
+      const held = now === last;
+      last = now;
+      if (!held) throw new Error("the opener is still moving");
+    }, waitOptions);
     const box = element.getBoundingClientRect();
     const reaches = (point: { x: number; y: number }) => {
       const hit = element.ownerDocument.elementFromPoint(box.left + point.x, box.top + point.y);
