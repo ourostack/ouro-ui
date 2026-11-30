@@ -397,8 +397,7 @@ const frameClass =
   // No data-[ouro-moving] guard needed on the clip-path itself: idle, --ouro-composer-radius is
   // unset, so the declaration is invalid at computed-value time and clip-path falls back to its
   // own initial none; a move sets both properties inline, so this only ever clips while one runs.
-  // ouro-composer-clip (ouro-base.css) is a shared @utility, not an arbitrary-value class: the
-  // latter would repeat this clip-path as its own escaped selector.
+  // A shared @utility avoids repeating this clip-path as an escaped selector.
   "motion-safe:ouro-composer-clip " +
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
