@@ -26,6 +26,13 @@ test("Ouro Feel's corner page draws hover, focus and active as classes, so a hos
   assert.equal(stateCss(css, "disabled"), css);
 });
 
+test("Ouro Feel's corner page rewrites a state's pseudo-class and leaves a Tailwind variant's escaped class name and the hover media feature alone, so its rule still matches", () => {
+  const css = String.raw`.not-data-disabled\:active\:x:not([data-disabled]):active{a:1}.pointer-fine\:hover\:y:hover{b:1}.focus-visible\:z:focus-visible{c:1}`;
+  assert.equal(stateCss(css, "active"), String.raw`.not-data-disabled\:active\:x:not([data-disabled]).ouro-feel-active{a:1}.pointer-fine\:hover\:y.ouro-feel-hover{b:1}.focus-visible\:z:focus-visible{c:1}`);
+  assert.equal(stateCss(css, "focus"), String.raw`.not-data-disabled\:active\:x:not([data-disabled]):active{a:1}.pointer-fine\:hover\:y:hover{b:1}.focus-visible\:z.ouro-feel-focus{c:1}`);
+  assert.equal(stateCss("@media (hover:hover){.h\\:w:hover{d:1}}@media (any-hover: hover){.v:hover{e:1}}", "hover"), "@media (hover:hover){.h\\:w.ouro-feel-hover{d:1}}@media (any-hover: hover){.v.ouro-feel-hover{e:1}}");
+});
+
 test("Ouro Feel's corner page forces the squircle fallback as an engine without corner-shape reads the stylesheet", () => {
   const css = fallbackCss("@supports (corner-shape: squircle){.a{x:1}}@supports not (corner-shape:squircle){.a{y:1}}");
   assert.match(css, /@supports \(ouro-native-corner-shape: squircle\)\{\.a\{x:1\}\}@supports not \(ouro-native-corner-shape: squircle\)/);

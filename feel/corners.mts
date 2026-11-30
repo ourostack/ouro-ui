@@ -21,6 +21,12 @@ import { buildAll, engineNames, open, work, type EngineName, type Opened } from 
 import { serveWithProbe, type ProbeService } from "./service.mts";
 import type { Corner, CornerMode, CornerState } from "./fixture/corners.tsx";
 
+/**
+ * Stories measured beside each component's first one, because the first leaves a state out: Button's first story is
+ * Disabled, so without TonesAndVariants no pressed, enabled button is measured.
+ */
+const alsoMeasured = ["button/TonesAndVariants"];
+
 const states: CornerState[] = ["rest", "hover", "focus", "active", "disabled"];
 const schemes = ["light", "dark"] as const;
 /** How far past the box a corner's crop reaches, in CSS pixels: a focus ring's offset and width, and most of a shadow. */
@@ -173,7 +179,7 @@ async function sweep(name: EngineName, requested: number, modes: CornerMode[], o
   try {
     await hello;
     const info = await call<{ stories: string[]; native: boolean; dpr: number }>(service, "info");
-    const firsts = info.stories.filter((story, i) => values.all || story.split("/")[0] !== info.stories[i - 1]?.split("/")[0]);
+    const firsts = info.stories.filter((story, i) => values.all || story.split("/")[0] !== info.stories[i - 1]?.split("/")[0] || alsoMeasured.includes(story));
     // --story takes a story (`button/Playground`) or a component's stories file (`button`).
     const named = values.story?.length ? info.stories.filter((story) => values.story!.some((part) => story === part || (firsts.includes(story) && story.split("/")[0] === part))) : firsts;
     const chosen = named.filter((_, i) => i % shardCount === shardIndex - 1);
