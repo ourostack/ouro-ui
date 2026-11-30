@@ -1235,7 +1235,7 @@ describe("MessageList windowing", () => {
   });
 
   /**
-   * Turns the wheel up from the end of a conversation whose 60 newest rows are tall and whose 240 older ones are short, 300px a
+   * Turns the wheel up from the end of a conversation whose 60 newest rows are tall and whose 120 older ones are short, 300px a
    * step, as a slowed page hands a wheel's scroll over, with the wheel never resting: the rows above come in far shorter than the
    * estimate the tall ones set, and what that moves is carried, never paid, until the reader nears the top. The step that brings
    * them within reach of it lands 100px short of what is carried, whatever the rows' heights and the runner's timing: past what the
@@ -1243,7 +1243,7 @@ describe("MessageList windowing", () => {
    * scroll, in the worst step; also returns what was carried as that step began.
    */
   async function wheelToTheTop({ height = 400, trackRows = false } = {}) {
-    const items = conversation(300).map((item) => ({ ...item, tall: item.id >= 240 ? 160 : 20 }));
+    const items = conversation(180).map((item) => ({ ...item, tall: item.id >= 120 ? 160 : 20 }));
     const style = { height, width: 360 };
     const { scroller, root, rerender } = await render(<Chat items={items} springy={false} style={style} />);
     const clock = { now: 1_000_000 };
@@ -1258,7 +1258,7 @@ describe("MessageList windowing", () => {
     const carried = () => Number(/(-?[\d.]+)px$/.exec(content.style.translate)?.[1] ?? 0);
     let worst = 0;
     let past = 0;
-    // About 90 steps reach the top; a list that never lets the reader get there fails here, not at the test's timeout.
+    // About 55 steps reach the top; a list that never lets the reader get there fails here, not at the test's timeout.
     for (let step = 0; step < 150 && scroller.scrollTop > 0; step++) {
       const row = trackRows ? middle() : null;
       const before = row?.getBoundingClientRect().top;
@@ -1278,9 +1278,10 @@ describe("MessageList windowing", () => {
     return { scroller, content, clock, worst, past, items, root, style, rerender };
   }
 
-  it("holds the reader's place for a message deleted above them in the frame the space above the first message goes, before the list's own scroll is reported", async () => {
+  // At 80px the space is taller than the view, so the wheel's scroll is a view's height or more from where the anchors were taken.
+  it.each([120, 80])("holds the reader's place for a message deleted above them in the frame the space above the first message goes, before the list's own scroll is reported, in a view of %ipx", async (height) => {
     // A short view, so the space is more than half of it.
-    const { scroller, content, clock, items, root, style } = await wheelToTheTop({ height: 120 });
+    const { scroller, content, clock, items, root, style } = await wheelToTheTop({ height });
     await frame();
     const space = content.offsetTop;
     expect(space).toBeGreaterThan(60);
@@ -1290,6 +1291,14 @@ describe("MessageList windowing", () => {
     await frame();
     await settle(scroller);
     const reading = firstVisible(scroller);
+    // Each frame's state, so a failure names where the place went (scroll, space above, the reader's own top) rather than only how far.
+    const trace: string[] = [];
+    let tracing = true;
+    const trail = () => {
+      trace.push(`${Math.round(performance.now())}ms top=${scroller.scrollTop} space=${content.offsetTop} reader=${Math.round(reading.message.getBoundingClientRect().top)}`);
+      if (tracing && trace.length < 60) requestAnimationFrame(trail);
+    };
+    requestAnimationFrame(trail);
     const gone = Number(reading.message.id.slice(1)) - 1;
     // As the space goes, once the wheel rests, the message just above the reader is deleted, in the same task.
     let went = false;
@@ -1304,7 +1313,9 @@ describe("MessageList windowing", () => {
     await expect.poll(() => went).toBe(true);
     await settle(scroller);
     expect(document.getElementById(`m${gone}`)).toBeNull();
-    expect(Math.abs(reading.message.getBoundingClientRect().top - reading.top)).toBeLessThanOrEqual(1);
+    tracing = false;
+    const drift = Math.abs(reading.message.getBoundingClientRect().top - reading.top);
+    expect(drift, `reader started at ${reading.top}; space ${space}; frames: ${trace.join(" | ")}`).toBeLessThanOrEqual(1);
   });
 
   it("holds the reader's place at once when something above the view that is no message changes size, as an animation frame's callbacks read it (#702)", async () => {
