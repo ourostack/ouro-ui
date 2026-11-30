@@ -28,7 +28,7 @@ export function costsOf(files) {
   return Object.fromEntries(Object.entries(totals).sort(([a], [b]) => (a < b ? -1 : 1)).map(([item, ms]) => [item, Math.round(ms)]));
 }
 
-/** Slowest time of each state partition, treating a timeout as a lower bound. */
+/** Slowest measured time of each state partition, treating a timeout as a lower bound. */
 export function stateCostsOf(reports) {
   const scenarios = new Map();
   for (const report of reports) {
@@ -64,17 +64,15 @@ export function stateCostsOf(reports) {
   const costs = [];
   for (const [story, measured] of candidates) {
     const partitioned = measured.filter(({ total }) => total > 1);
+    // Every share repeats setup and discovery, so its time cannot be divided to estimate more shares.
     if (partitioned.length) {
       const count = partitioned[0].total;
       if (partitioned.some(({ total }) => total !== count)) throw new Error(`${story}: state timings have different partition counts`);
       const times = Array.from({ length: count }, (_, index) => Math.round(Math.max(...partitioned.map(({ times }) => times[index]))));
-      const slowest = Math.max(...times);
-      const split = Math.max(1, Math.ceil(slowest / 7000));
-      costs.push([story, split === 1 ? times : Array(count * split).fill(Math.round(slowest / split))]);
+      costs.push([story, times]);
     } else {
       const duration = Math.max(...measured.map(({ times }) => times[0]));
-      const count = Math.max(1, Math.ceil(duration / 7000));
-      costs.push([story, Array(count).fill(Math.round(duration / count))]);
+      costs.push([story, [Math.round(duration)]]);
     }
   }
   return Object.fromEntries(costs.sort(([a], [b]) => (a < b ? -1 : 1)));

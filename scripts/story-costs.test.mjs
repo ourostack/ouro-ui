@@ -21,7 +21,7 @@ test("state costs keep each partition's slowest time and treat an unpartitioned 
   assert.deepEqual(stateCostsOf([first, second]), {
     "Button/Basic": [500],
     "Calendar/Locales": [4200, 4700],
-    "Message/Chat": Array(9).fill(6667),
+    "Message/Chat": [60000],
   });
 });
 
@@ -34,21 +34,29 @@ test("refreshing partitioned state costs does not count repeated discovery as ne
   assert.deepEqual(stateCostsOf([measured]), { "Calendar/Locales": [6000, 6200, 5800] });
 });
 
-test("a slow state partition is split again instead of preserving a timeout", () => {
+test("state costs keep measured work instead of dividing repeated setup and discovery", () => {
+  const measured = report(
+    state("Message/Chat", 14_000, " (part 1/2)"),
+    state("Message/Chat", 14_600, " (part 2/2)"),
+  );
+  assert.deepEqual(stateCostsOf([measured]), { "Message/Chat": [14000, 14600] });
+});
+
+test("a slow state partition keeps its own measured cost", () => {
   const measured = report(
     state("Message/Chat", 6_000, " (part 1/3)"),
     state("Message/Chat", 26_000, " (part 2/3)"),
     state("Message/Chat", 5_800, " (part 3/3)"),
   );
-  assert.deepEqual(stateCostsOf([measured]), { "Message/Chat": Array(12).fill(6500) });
+  assert.deepEqual(stateCostsOf([measured]), { "Message/Chat": [6000, 26000, 5800] });
 });
 
-test("a state partition nearing the stall limit is split with room for slower runners", () => {
+test("a state partition nearing the stall limit keeps its measured cost", () => {
   const measured = report(
     state("Skeleton/LongScroller", 5_000, " (part 1/2)"),
     state("Skeleton/LongScroller", 9_000, " (part 2/2)"),
   );
-  assert.deepEqual(stateCostsOf([measured]), { "Skeleton/LongScroller": Array(4).fill(4500) });
+  assert.deepEqual(stateCostsOf([measured]), { "Skeleton/LongScroller": [5000, 9000] });
 });
 
 test("state costs reject an incomplete partitioned scenario rather than underestimating it", () => {
