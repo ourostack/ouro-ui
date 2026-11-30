@@ -272,8 +272,10 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // Raised voyage to 61,598, docs to 62,710 and docsShell to 31,386 (home and nautilus 61,086, docs 62,198 and the docs shell
 // 30,874 bytes measured by scripts/size-budget.mjs on #4692's build, each plus CSS_MARGIN) for the squircle fallback
 // (#4692): the border and ring layers and the --sq-* copies WebKit needs to draw a true squircle without corner-shape.
+// docsPage, which its measurement (badge 36,457 in CI, base 33,427: 3,030 more) left under, rises by the 2,518 that growth
+// is over CSS_MARGIN, to 41,430, since a pull request may add only CSS_MARGIN plus what it raises a ceiling by.
 // #4698 moves the fallback out of the stylesheets of browsers that draw squircles natively.
-const CSS_CEILINGS = { voyage: 61598, docs: 62710, docsShell: 31386, docsPage: 38 * 1024 } as const;
+const CSS_CEILINGS = { voyage: 61598, docs: 62710, docsShell: 31386, docsPage: 41430 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,
