@@ -70,12 +70,14 @@ const typeDefaults: Readonly<Record<TextFieldType, TypeDefaults>> = {
 /**
  * The box around the input and its adornments, whatever its variant and size: the focus
  * outline is on the box while the input has keyboard focus. Its height is one unprefixed
- * class that reads a variable the size sets.
+ * class that reads a variable the size sets. With an action, its minimum leaves room for
+ * the action's inset focus ring even at a compact spacing.
  *
  * @internal
  */
 const groupBaseClass =
   "relative m-0 box-border flex w-full min-w-0 items-center gap-2 h-(--ouro-control-h) py-0 cursor-text " +
+  "pointer-fine:has-[button]:min-h-[calc(var(--ouro-size-6)_+_4px)] " +
   "rounded-ouro-control-md text-foreground " +
   "ouro-field-cue outline-ring outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid " +
   "has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-50";
@@ -152,8 +154,9 @@ const adornmentClass = "flex shrink-0 items-center whitespace-nowrap text-muted-
 
 /**
  * The trailing buttons (clear, show password) sit close to the box's end edge. On a coarse
- * pointer they sit 12px apart, so their 44px touch areas do not overlap. A plain box has no
- * padding to pull them into, so TextField sets `last:me-0` there.
+ * pointer they sit 12px apart, so their 44px touch areas do not overlap. Their inset focus ring
+ * stays clear of the field frame. A plain box has no padding to pull them into, so TextField
+ * sets `last:me-0` there.
  *
  * @internal
  * @claim "On a coarse pointer they sit" registry/ouro/components/ouro/text-field/text-field.touch.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.touch.test.tsx::gives the toggle a 44px hit area, though it is smaller than the box)
@@ -162,7 +165,8 @@ const adornmentClass = "flex shrink-0 items-center whitespace-nowrap text-muted-
  */
 const endSlotClass =
   "me-[max(0px,calc(var(--ouro-gap-min)_-_var(--spacing)*2))] last:me-[calc(var(--ouro-gap-min)_-_var(--ouro-control-px,calc(var(--spacing)*3)))] " +
-  "flex shrink-0 items-center gap-1 pointer-coarse:gap-3";
+  "flex shrink-0 items-center gap-1 pointer-coarse:gap-3 " +
+  "[&>button]:h-[min(max(var(--ouro-button-h),var(--ouro-size-6)),max(calc(var(--ouro-control-h)_-_4px),var(--ouro-size-6)))] [&>button]:-outline-offset-2";
 
 /** Types that are another component's job, with why and the fix. */
 const otherComponents: Readonly<Record<string, (label: string) => readonly [string, string]>> = {
