@@ -292,26 +292,15 @@ const agentTileClass =
   "bg-white dark:bg-[color-mix(in_oklab,white_14%,var(--background))] after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-black/7 after:content-[''] dark:after:border-white/12 forced-colors:after:border-[CanvasText]";
 
 // The presence dot: its whole size, the ring (padding in the surface's color) and where its
-// center falls, near the circle's edge at the lower end corner.
+// center falls (`--ouro-mark-edge`), near the circle's edge. The agent mark shares it on the upper end corner.
 const presenceSizes = {
-  xs: "size-[8px] -end-[2.1px] -bottom-[2.1px]",
-  sm: "size-[9px] -end-[2px] -bottom-[2px]",
-  md: "size-[11px] -end-[2.3px] -bottom-[2.3px]",
-  lg: "size-[13px] -end-[2.7px] -bottom-[2.7px]",
-  xl: "size-[18px] -end-[3.9px] -bottom-[3.9px]",
-  "2xl": "size-[20px] -end-[4.3px] -bottom-[4.3px]",
-  "3xl": "size-[31px] -end-[6.6px] -bottom-[6.6px]",
-} as const;
-
-// The agent mark sits on the upper end corner, the presence dot's size and offset mirrored, so the two never meet.
-const agentMarkSizes = {
-  xs: "size-[8px] -end-[2.1px] -top-[2.1px]",
-  sm: "size-[9px] -end-[2px] -top-[2px]",
-  md: "size-[11px] -end-[2.3px] -top-[2.3px]",
-  lg: "size-[13px] -end-[2.7px] -top-[2.7px]",
-  xl: "size-[18px] -end-[3.9px] -top-[3.9px]",
-  "2xl": "size-[20px] -end-[4.3px] -top-[4.3px]",
-  "3xl": "size-[31px] -end-[6.6px] -top-[6.6px]",
+  xs: "size-[8px] [--ouro-mark-edge:-2.1px]",
+  sm: "size-[9px] [--ouro-mark-edge:-2px]",
+  md: "size-[11px] [--ouro-mark-edge:-2.3px]",
+  lg: "size-[13px] [--ouro-mark-edge:-2.7px]",
+  xl: "size-[18px] [--ouro-mark-edge:-3.9px]",
+  "2xl": "size-[20px] [--ouro-mark-edge:-4.3px]",
+  "3xl": "size-[31px] [--ouro-mark-edge:-6.6px]",
 } as const;
 
 // Where the dot's center falls (--ouro-bite-c, from the lower end corner) and the radius of
@@ -779,8 +768,8 @@ export function Avatar(props: AvatarProps): JSX.Element {
           data-ouro-allow="nested-frame"
           data-ouro-allow-why="An overlay mark that overhangs the avatar's upper end corner, not a frame drawn inside it."
           className={cn(
-            "pointer-events-none absolute box-border flex items-center justify-center rounded-full bg-primary text-primary-foreground outline-2 outline-(--ouro-avatar-ring,var(--background)) [--corner-shape:round] [corner-shape:round]",
-            agentMarkSizes[size],
+            "pointer-events-none absolute box-border flex items-center justify-center rounded-full bg-primary text-primary-foreground outline-2 outline-(--ouro-avatar-ring,var(--background)) [--corner-shape:round] [corner-shape:round] end-(--ouro-mark-edge) top-(--ouro-mark-edge)",
+            presenceSizes[size],
           )}
         >
           <svg data-slot="avatar-agent-glyph" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" className="size-[70%]">
@@ -792,7 +781,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
       {presence && (
         <span
           data-ouro-avatar-presence=""
-          className={cn("pointer-events-none absolute box-border flex [--corner-shape:round] [corner-shape:round] rounded-full", presenceSizes[size], !drawn && "invisible")}
+          className={cn("pointer-events-none absolute box-border flex [--corner-shape:round] [corner-shape:round] rounded-full end-(--ouro-mark-edge) bottom-(--ouro-mark-edge)", presenceSizes[size], !drawn && "invisible")}
         >
           {drawn && <PresenceGlyph presence={presence} plain={plainSizes.includes(size)} />}
         </span>
