@@ -221,7 +221,7 @@ export function ResizableGroupFrame({
     observer.observe(element);
     // Stryker disable next-line ArrowFunction: disconnecting only releases the observer on unmount, which no test can observe
     return () => observer.disconnect();
-  }, [orientation]); // Stryker disable-line ArrayDeclaration: a group never changes orientation after mount in practice
+  }, [orientation]);
   // Stryker disable next-line ConditionalExpression,LogicalOperator: an unset yieldBelow compares false and an unmeasured length is null, which compares false too, so each guard only short-circuits
   const yielded = useByContent(panels.map((panel) => panel.hidden || (panel.yieldBelow !== undefined && length !== null && length < panel.yieldBelow)));
 
