@@ -21,4 +21,4 @@ export const ringCardAx = defineComponentAx({
 export const arrival =
   "starting:opacity-0 motion-safe:starting:[translate:0_-0.75rem] " +
   "ouro-tx6 " +
-  "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_var(--ouro-ease-out)]";
+  "motion-reduce:ouro-tr9";

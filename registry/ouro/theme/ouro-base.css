@@ -506,21 +506,6 @@
   padding: max(var(--spacing),4px);
 }
 
-@utility ouro-tnav {
-  transition:
-    opacity var(--ouro-duration-base) var(--ouro-ease-out),
-    scale var(--ouro-duration-base) var(--ouro-ease-out),
-    width var(--ouro-duration-slow) var(--ouro-ease-out),
-    height var(--ouro-duration-slow) var(--ouro-ease-out);
-}
-
-@utility ouro-tseg {
-  transition:
-    inset-inline-start var(--ouro-duration-base) var(--ouro-ease-in-out),
-    inset-inline-end var(--ouro-duration-base) var(--ouro-ease-in-out),
-    opacity var(--ouro-duration-fast) ease;
-}
-
 @utility ouro-tchk {
   transition:
     scale var(--ouro-duration-press) var(--ouro-ease-out),
@@ -540,12 +525,6 @@
   transition:
     translate var(--ouro-duration-sheet) var(--ouro-ease-drawer),
     opacity var(--ouro-duration-fast) var(--ouro-ease-out);
-}
-
-@utility ouro-tr2 {
-  transition:
-    opacity var(--ouro-duration-base) var(--ouro-ease-out),
-    grid-template-rows var(--ouro-duration-base) var(--ouro-ease-out);
 }
 
 @utility ouro-tr3 {
@@ -630,6 +609,18 @@
   transition:
     opacity var(--ouro-duration-base) var(--ouro-ease-out),
     scale var(--ouro-duration-base) var(--ouro-ease-out);
+}
+
+@utility ouro-tr9 {
+  transition: opacity var(--ouro-duration-fast) var(--ouro-ease-out);
+}
+
+@utility ouro-tr10 {
+  transition: opacity var(--ouro-duration-base) var(--ouro-ease-out);
+}
+
+@utility ouro-tr11 {
+  transition: opacity var(--ouro-duration-fast) ease;
 }
 
 @utility press {

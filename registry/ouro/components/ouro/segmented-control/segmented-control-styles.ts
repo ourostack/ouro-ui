@@ -66,8 +66,8 @@ const thumbClass =
   "forced-colors:bg-[Highlight] forced-colors:dark:bg-[Highlight] " +
   // The transition lives here, not in the inset utility, whose [&] variant would out-rank the two overrides below.
   // WebKit needs both inset longhands to animate the thumb's edges.
-  "ouro-tseg " +
-  "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_ease] in-data-ouro-keyboard:[transition:none]";
+  "[transition:inset-inline-start_var(--ouro-duration-base)_var(--ouro-ease-in-out),inset-inline-end_var(--ouro-duration-base)_var(--ouro-ease-in-out),opacity_var(--ouro-duration-fast)_ease] " +
+  "motion-reduce:ouro-tr11 in-data-ouro-keyboard:[transition:none]";
 
 /**
  * A segment: muted text, the foreground when pressed. The muted text is mixed 20% toward the

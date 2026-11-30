@@ -63,7 +63,7 @@ function isPartOf(name: string, around: Element | null | undefined): boolean {
  */
 const layerClass =
   "pointer-events-none fixed inset-0 z-[calc(var(--ouro-layer)+1)] opacity-100 " +
-  "motion-safe:[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out)] starting:data-starting-style:opacity-0 " +
+  "motion-safe:ouro-tr10 starting:data-starting-style:opacity-0 " +
   "[body:has([data-ouro-inspector-list])_&]:invisible";
 
 /**

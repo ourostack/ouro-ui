@@ -51,7 +51,7 @@ const menuPopupClass =
   "origin-(--transform-origin) " +
   "ouro-tx5 " +
   "data-ending-style:[transform:scale(0.96)] data-ending-style:opacity-0 " +
-  "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_var(--ouro-ease-out)] motion-reduce:data-ending-style:[transform:none] " +
+  "motion-reduce:ouro-tr9 motion-reduce:data-ending-style:[transform:none] " +
   "data-instant:[transition:none]";
 
 /**
@@ -72,7 +72,7 @@ const menuSheetPopupClass =
   "ouro-tr8 " +
   "data-starting-style:[transform:translateY(100%)] data-ending-style:[transform:translateY(100%)] " +
   "data-ending-style:duration-(--ouro-duration-base) " +
-  "motion-reduce:[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out)] " +
+  "motion-reduce:ouro-tr10 " +
   "motion-reduce:data-starting-style:[transform:none] motion-reduce:data-ending-style:[transform:none] " +
   "motion-reduce:data-starting-style:opacity-0 motion-reduce:data-ending-style:opacity-0";
 

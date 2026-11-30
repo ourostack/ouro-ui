@@ -37,7 +37,7 @@ test("the files are plain CSS: no Tailwind at-rules, imports or nested rules", (
 test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :root and leaves out its Tailwind utilities", () => {
   const source = readFileSync(join(repo, "registry/ouro/theme/ouro-base.css"), "utf8");
   const split = splitBase(source);
-  assert.deepEqual(split.utilities, ["rounded-full", "rounded-ouro-control", "rounded-ouro-control-md", "rounded-ouro-inner", "rounded-ouro-picture", "rounded-ouro-check", "ouro-key", "ouro-att", "press", "ouro-thumb", "ouro-tbr", "ouro-act", "ouro-fade-end", "ouro-fade-start", "ouro-composer-clip"]);
+  assert.deepEqual(split.utilities, ["rounded-full", "rounded-ouro-control", "rounded-ouro-control-md", "rounded-ouro-inner", "rounded-ouro-picture", "rounded-ouro-check", "ouro-key", "ouro-att", "ouro-tpw", "ouro-tpt", "ouro-pad", "ouro-tchk", "ouro-tfloat", "ouro-tr1", "ouro-tr3", "ouro-tr4", "ouro-tr5", "ouro-tr6", "ouro-tr7", "ouro-tr8", "ouro-tx1", "ouro-tx2", "ouro-tx3", "ouro-tx4", "ouro-tx5", "ouro-tx6", "ouro-tx7", "ouro-tx8", "ouro-tr9", "ouro-tr10", "ouro-tr11", "press", "ouro-thumb", "ouro-tbr", "ouro-act", "ouro-fade-end", "ouro-fade-start", "ouro-composer-clip"]);
   assert.deepEqual(
     split.keyframes.map((text) => /@keyframes\s+([\w-]+)/.exec(text)[1]),
     ["ouro-spin", "ouro-composer-reveal", "ouro-composer-conceal", "ouro-composer-toolbar-in", "ouro-composer-fade-in", "ouro-pulse", "ouro-progress", "ouro-skeleton-breathe", "ouro-hero-rise", "ouro-hero-fade", "ouro-moment-arrive", "ouro-message-sent", "ouro-message-received", "ouro-message-fade"],
@@ -51,7 +51,7 @@ test("ouro-base keeps every value of ouro-base.css, turns @theme inline into :ro
     assert.ok(rootLines.includes(line), line);
   }
   for (const name of ["ouro-spin", "ouro-pulse", "ouro-progress", "ouro-skeleton-breathe"]) assert.ok(css.includes(`@keyframes ${name} {`), name);
-  assert.ok(css.includes("Tailwind utilities left out: rounded-full, rounded-ouro-control, rounded-ouro-control-md, rounded-ouro-inner, rounded-ouro-picture, rounded-ouro-check, ouro-key, ouro-att, press, ouro-thumb, ouro-tbr, ouro-act, ouro-fade-end, ouro-fade-start, ouro-composer-clip."));
+  assert.ok(css.includes("Tailwind utilities left out: rounded-full, rounded-ouro-control, rounded-ouro-control-md, rounded-ouro-inner, rounded-ouro-picture, rounded-ouro-check, ouro-key, ouro-att, ouro-tpw, ouro-tpt, ouro-pad, ouro-tchk, ouro-tfloat, ouro-tr1, ouro-tr3, ouro-tr4, ouro-tr5, ouro-tr6, ouro-tr7, ouro-tr8, ouro-tx1, ouro-tx2, ouro-tx3, ouro-tx4, ouro-tx5, ouro-tx6, ouro-tx7, ouro-tx8, ouro-tr9, ouro-tr10, ouro-tr11, press, ouro-thumb, ouro-tbr, ouro-act, ouro-fade-end, ouro-fade-start, ouro-composer-clip."));
   assert.equal(split.supports.length, 2);
   assert.match(split.supports[0], /^@supports \(corner-shape: squircle\) and \(clip-path: shape\(from 0 0, close\)\) \{\n {2}\[data-ouro-bite\] \{/);
   assert.match(split.supports[1], /^@supports not \(corner-shape: squircle\) \{\n {2}\[data-ouro-bite\] \{/);

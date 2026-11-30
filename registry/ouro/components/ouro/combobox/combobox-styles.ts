@@ -87,7 +87,7 @@ const popupClass =
   "shadow-(--shadow-lg) outline-none " +
   "ouro-tx7 " +
   "data-starting-style:transition-none data-ending-style:opacity-0 data-ending-style:scale-95 " +
-  "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_var(--ouro-ease-out)] motion-reduce:data-ending-style:scale-100";
+  "motion-reduce:ouro-tr9 motion-reduce:data-ending-style:scale-100";
 
 /**
  * The list of items: it scrolls inside the popup.

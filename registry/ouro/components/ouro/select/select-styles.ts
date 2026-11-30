@@ -156,7 +156,7 @@ const popupClass =
   "data-[ouro-presentation=sheet]:data-starting-style:opacity-100 data-[ouro-presentation=sheet]:data-ending-style:opacity-100 " +
   "data-[ouro-presentation=sheet]:data-starting-style:translate-y-full data-[ouro-presentation=sheet]:data-ending-style:translate-y-full " +
   "data-[ouro-presentation=sheet]:data-ending-style:duration-(--ouro-duration-base) " +
-  "motion-reduce:data-[ouro-presentation=sheet]:[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out)] " +
+  "motion-reduce:data-[ouro-presentation=sheet]:ouro-tr10 " +
   "motion-reduce:data-[ouro-presentation=sheet]:data-starting-style:translate-y-0 motion-reduce:data-[ouro-presentation=sheet]:data-ending-style:translate-y-0 " +
   "motion-reduce:data-[ouro-presentation=sheet]:data-starting-style:opacity-0 motion-reduce:data-[ouro-presentation=sheet]:data-ending-style:opacity-0";
 
@@ -167,7 +167,7 @@ const popupClass =
  */
 const backdropClass =
   "fixed inset-0 bg-(--ouro-backdrop-color) opacity-(--ouro-backdrop-max) " +
-  "[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out)] data-starting-style:opacity-0 data-ending-style:opacity-0";
+  "ouro-tr10 data-starting-style:opacity-0 data-ending-style:opacity-0";
 
 /**
  * The sheet's heading: the field's label, so the user sees what they are choosing.

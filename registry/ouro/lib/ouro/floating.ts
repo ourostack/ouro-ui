@@ -130,7 +130,7 @@ const floatingMotionClass =
   "data-starting-style:[transform:scale(0.96)] data-starting-style:opacity-0 " +
   "data-ending-style:[transform:scale(0.96)] data-ending-style:opacity-0 " +
   "data-ending-style:duration-(--ouro-duration-fast) " +
-  "motion-reduce:[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out)] " +
+  "motion-reduce:ouro-tr10 " +
   "motion-reduce:data-starting-style:[transform:none] motion-reduce:data-ending-style:[transform:none]";
 
 /**
