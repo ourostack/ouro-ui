@@ -2872,7 +2872,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
           chunk++;
         }
         const later = candidates.slice(chunk).map(({ key }) => key);
-        for (const key of exposed.current) if (!later.includes(key)) exposed.current.delete(key);
+        exposed.current = new Set(later.filter((key) => exposed.current.has(key)));
         for (const key of later) everOut.current.add(key);
         arriving.current = new Set(later);
         // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator: with none to wait, the filter takes none out and the frame asked for draws none; a band whose every row waits is one the view shows none of, which a window with rows never has.
