@@ -456,15 +456,7 @@ describe("Inspector geometry", () => {
       await frame();
     });
     await settled();
-    expect(hits(), JSON.stringify({
-      active: document.activeElement?.outerHTML,
-      owners: [button, ring, surface].map((owner) => ({
-        visible: owner.checkVisibility({ visibilityProperty: true, opacityProperty: true }),
-        outline: getComputedStyle(owner).outline,
-        shadow: getComputedStyle(owner).boxShadow,
-      })),
-      path: curve.getAttribute("d"),
-    })).toEqual([true, true]);
+    expect(hits()).toEqual([true, true]);
     ring.style.visibility = "visible";
     await expect.poll(hits).toEqual([false, false]);
     await act(async () => {
@@ -475,11 +467,7 @@ describe("Inspector geometry", () => {
     await settled();
     expect(ring.checkVisibility({ visibilityProperty: true, opacityProperty: true })).toBe(false);
     expect(document.activeElement).toBe(button);
-    expect(hits(), JSON.stringify({
-      shadow: getComputedStyle(button).boxShadow,
-      outline: getComputedStyle(button).outline,
-      path: curve.getAttribute("d"),
-    })).toEqual([true, true]);
+    expect(hits()).toEqual([true, true]);
   });
 
   it("keeps a focused ancestor's ring clear without treating the body as a control", async () => {
@@ -542,14 +530,18 @@ describe("Inspector geometry", () => {
         await frame();
       });
       await settled();
-      expect(hits(), JSON.stringify({
-        shadow: getComputedStyle(button).boxShadow,
-        outline: getComputedStyle(button).outline,
-        path: curve.getAttribute("d"),
-      })).toEqual([true, true]);
+      expect(hits()).toEqual([true, true]);
       button.style.boxShadow = "0 0 0.5px 2px blue";
       await expect.poll(hits).toEqual([false, false]);
     }
+    await act(async () => {
+      button.style.boxShadow = "none";
+      button.style.outline = "0 solid blue";
+      await frame();
+      await frame();
+    });
+    await settled();
+    expect(hits()).toEqual([true, true]);
   });
 
   it("leaves an outline intact when pointer focus is not focus-visible", async () => {
