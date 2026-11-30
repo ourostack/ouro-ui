@@ -103,6 +103,7 @@ jobs:
       actions: write # approve the pull request's held runs
       contents: write # push the docs branch, and delete it when main already names the release
       pull-requests: write # open, retitle, close and auto-merge the pull request
+      issues: write # say so when the pin has no human enqueuer
     timeout-minutes: 30
     env:
       GH_REPO: ${{ github.repository }}
@@ -122,7 +123,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          token: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}
+          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}
       - id: pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         continue-on-error: true
@@ -217,15 +218,10 @@ jobs:
         env:
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
           APP_TOKEN: ${{ steps.app.outputs.token }}
+          PIN_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
         run: |
-          # Author the commit as the app that opens the pull request, so the ruleset's attribution rule sees one identity
-          # (#3991); without the app, as before.
-          name="github-actions[bot]"; email="41898282+github-actions[bot]@users.noreply.github.com"
-          if [ -n "$APP_SLUG" ] && uid=$(GH_TOKEN="$APP_TOKEN" gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id); then
-            name="${APP_SLUG}[bot]"; email="${uid}+${APP_SLUG}[bot]@users.noreply.github.com"
-          fi
-          git config user.name "$name"
-          git config user.email "$email"
+          # Author the commit as the DOCS_PIN_TOKEN account, so the queue's squash credits a person (see scripts/pin-author.sh).
+          bash scripts/pin-author.sh
           git switch -q -c "$BRANCH"
           git add -A
           git commit -q -m "Point docs at $TAG"
@@ -242,18 +238,36 @@ jobs:
         name: Open or update the pull request, and turn auto-merge on
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}
+          ARM_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
+          ISSUE_TOKEN: ${{ github.token }}
         run: |
           title="Point the docs at a release"
           body=$(printf '%s\n\n%s\n' "Release opened this pull request after it tagged $TAG, to point the docs at that tag with \`node scripts/latest-release.mjs set $TAG\` and \`pnpm run docs\`.[^latest]" "[^latest]: package.json verify:equals(package.json#ouro.latestRelease)=$TAG")
           number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
           if [ -n "$number" ]; then
             gh pr edit "$number" --title "$title" --body "$body"
-            # A pull request pushed again was dropped from the queue, so its jump (Docs pin jump) is spent.
-            gh pr edit "$number" --remove-label pin-jumped || true
           else
             gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
             number=$(gh pr view "$BRANCH" --json number --jq .number)
           fi
+          # GitHub's squash credits whoever last enqueued the pull request, and the ruleset refuses a bot credit, so the
+          # pin is enqueued with a person's token (DOCS_PIN_TOKEN), never the app's. Without it the pull request stays out of
+          # the queue, and one issue says so.
+          if [ -z "$ARM_TOKEN" ]; then
+            issue_title="Docs pin needs a person to enqueue it"
+            issue_body="The Docs pin pull request #$number is not in the merge queue: the queue credits whoever enqueues a pull request, and the no-ai-credit-trailer ruleset refuses a bot's credit. Add the DOCS_PIN_TOKEN secret (a token of a person's account with Pull requests read and write on this repository), or enqueue #$number by hand."
+            issue=$(GH_TOKEN="$ISSUE_TOKEN" gh issue list --state open --search "\"$issue_title\" in:title" --json number --jq '.[0].number // empty') || issue=""
+            if [ -n "$issue" ]; then
+              GH_TOKEN="$ISSUE_TOKEN" gh issue edit "$issue" --body "$issue_body" || true
+            else
+              GH_TOKEN="$ISSUE_TOKEN" gh issue create --title "$issue_title" --body "$issue_body" || true
+            fi
+            echo "::warning::DOCS_PIN_TOKEN is not set, so #$number is not enqueued: a bot's enqueue is refused by the ruleset."
+            echo "#$number is not in the merge queue: DOCS_PIN_TOKEN is not set." >> "$GITHUB_STEP_SUMMARY"
+            echo "number=$number" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          export GH_TOKEN="$ARM_TOKEN"
           # Merge with an explicit message: GitHub's default appends bot Co-authored-by lines, which the ruleset rejects.
           subject=$(gh pr view "$number" --json title,number --jq '"\(.title) (#\(.number))"')
           message=$(gh pr view "$number" --json body --jq .body | tr -d '\r' | grep -v -i -E '^[[:space:]]*[A-Za-z-]+-by[[:space:]]*:.*(\[bot\]|(^|[^A-Za-z0-9])(copilot|claude|anthropic|openai|chatgpt|gpt|codex|gemini|cursor|devin|aider)([^A-Za-z]|$))' || true)

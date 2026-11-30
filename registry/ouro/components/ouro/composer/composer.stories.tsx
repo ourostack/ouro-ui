@@ -354,6 +354,7 @@ function QuotedReply() {
     <Surface>
       <Message
         id={asked.id}
+        className="mt-1"
         variant="chat"
         role="assistant"
         name={asked.author}

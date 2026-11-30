@@ -154,6 +154,36 @@ describe("MediaTile", () => {
     expect(tile.querySelector("[data-ouro-media-tile-muted] svg")).not.toBeNull();
   });
 
+  it("keeps a video drawn under the photo, so it still reports frames to requestVideoFrameCallback", async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 48;
+    const context = canvas.getContext("2d")!;
+    const timer = setInterval(() => {
+      context.fillStyle = `hsl(${Date.now() % 360} 70% 50%)`;
+      context.fillRect(0, 0, 64, 48);
+    }, 30);
+    const video = document.createElement("video");
+    video.muted = true;
+    video.srcObject = canvas.captureStream(30);
+    try {
+      await render(
+        <MediaTile name="Mara Lind" avatar={{ initials: "ML" }} cameraOn={false}>
+          <div data-test-harness="" ref={(node) => node?.append(video)} />
+        </MediaTile>,
+      );
+      await video.play();
+      const frame = await new Promise<boolean>((resolve) => {
+        video.requestVideoFrameCallback(() => resolve(true));
+        setTimeout(() => resolve(false), 5000);
+      });
+      expect(frame).toBe(true);
+    } finally {
+      clearInterval(timer);
+      video.srcObject = null;
+    }
+  });
+
   it("shows the app's media while the camera is on, and the photo while it is off or paused, keeping the media mounted", async () => {
     const { tile, media, rerender } = await render(
       <MediaTile name="Mara Lind" avatar={{ initials: "ML" }}>
@@ -170,7 +200,8 @@ describe("MediaTile", () => {
       </MediaTile>,
     );
     expect(media.querySelector("[data-test-camera]")).toBe(camera);
-    expect(getComputedStyle(media).visibility).toBe("hidden");
+    expect(getComputedStyle(media).visibility).toBe("visible");
+    expect(getComputedStyle(media).opacity).toBe("0");
     expect(tile.hasAttribute("data-picture")).toBe(false);
     expect(tile.querySelector('[data-ouro="avatar"] [data-ouro-avatar-initials]')!.getAttribute("data-ouro-avatar-initials")).toBe("ML");
     expect(tile.querySelector("[data-ouro-media-tile-paused]")).toBeNull();
@@ -180,7 +211,8 @@ describe("MediaTile", () => {
       </MediaTile>,
     );
     expect(media.querySelector("[data-test-camera]")).toBe(camera);
-    expect(getComputedStyle(media).visibility).toBe("hidden");
+    expect(getComputedStyle(media).visibility).toBe("visible");
+    expect(getComputedStyle(media).opacity).toBe("0");
     expect(tile.getAttribute("aria-label")).toBe("Mara Lind, video paused");
     expect(tile.querySelector("[data-ouro-media-tile-paused]")!.getAttribute("title")).toBe("Video paused");
     expect(tile.querySelector("[data-ouro-media-tile-paused] svg")).not.toBeNull();

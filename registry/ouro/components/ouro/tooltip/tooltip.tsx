@@ -64,7 +64,7 @@ const LABEL_LENGTH = 80;
 
 const popupClass =
   floatingMotionClass +
-  " box-border max-w-xs rounded-ouro-md bg-foreground px-2 py-1 text-xs leading-4 text-balance text-background [--ouro-floating-duration:var(--ouro-duration-fast)] data-instant:duration-0";
+  " box-border max-w-xs rounded-ouro-md bg-foreground px-2 py-1 has-[kbd]:p-2.5 text-xs leading-4 text-balance text-background [--ouro-floating-duration:var(--ouro-duration-fast)] data-instant:duration-0";
 
 // Base UI's delay before a tooltip opens under a resting pointer, and how long after one closes a neighbour inside
 // OuroProvider still opens at once.
@@ -95,7 +95,7 @@ function essential(detail: string): readonly [string, string] {
 // Base UI's Menu and Popover triggers set aria-haspopup and aria-expanded while their popup is open. A disclosure (an
 // accordion's toggle) sets aria-expanded alone, and an expanded one holds nothing a tooltip would cover.
 function popupOpen(expanded: unknown, haspopup: unknown): boolean {
-  return (expanded === true || expanded === "true") && haspopup !== undefined && haspopup !== null && haspopup !== false && haspopup !== "false";
+  return (expanded === true || expanded === "true") && haspopup != null && haspopup !== false && haspopup !== "false";
 }
 
 /**
@@ -237,11 +237,12 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   const [armed, setArmed] = useState(false);
   const [open, setOpen] = useState<false | "delay" | "focus" | "now">(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const hasContent = content != null && content !== "";
   const show = (how: "delay" | "focus" | "now") => {
     // Never after a touch: a tap that focuses the trigger would otherwise show it, and a phone has no way to hover it away.
     // Nor while the trigger's own menu or popover is open: the person is using that, so the tooltip waits until it closes.
     const element = triggerRef.current;
-    if (content === undefined || content === null || content === "") return;
+    if (!hasContent) return;
     if (lastInput() !== "touch" && !popupOpen(element?.getAttribute("aria-expanded"), element?.getAttribute("aria-haspopup"))) setOpen(how);
   };
   const after = (delay: number, act: () => void) => {
@@ -297,7 +298,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       ...(open ? { "data-popup-open": "" } : {}),
       // Marks the trigger as Base UI's own tooltip trigger did, so a nested trigger and tests still find it.
       // Stryker disable next-line StringLiteral: read by the attribute alone.
-      ...(content === undefined || content === null || content === "" ? {} : { "data-base-ui-tooltip-trigger": "" }),
+      ...(hasContent ? { "data-base-ui-tooltip-trigger": "" } : {}),
       onPointerEnter: (event: { pointerType: string; timeStamp: number }) => {
         if (event.pointerType === "touch") return;
         setArmed(true);

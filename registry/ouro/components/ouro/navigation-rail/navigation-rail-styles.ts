@@ -1,4 +1,4 @@
-export { countClass, footerClass, headerClass, iconClass, indicatorClass, itemClass, labelClass, listClass, menuCountClass, railClass, separatorClass, shownCount, spokenCountClass };
+export { countClass, footerClass, headerClass, hoverClass, iconClass, indicatorClass, itemClass, labelClass, listClass, menuCountClass, railClass, separatorClass, shownCount, spokenCountClass };
 
 // Class strings are literal so the app's Tailwind finds them when it compiles.
 
@@ -45,18 +45,22 @@ const separatorClass = "mx-auto block h-px w-8 bg-border forced-colors:bg-[Canva
  */
 const itemClass = {
   labels:
-    "press group/navigation-rail relative m-0 box-border flex min-h-14 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-ouro-md border-0 bg-transparent px-0.5 py-1.5 " +
+    "press group/navigation-rail relative isolate m-0 box-border flex min-h-14 w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-ouro-md border-0 bg-transparent px-0.5 py-1.5 " +
     "font-[inherit] no-underline select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
     // Stryker disable next-line StringLiteral: a class string in a class position; test/state-hovers.test.tsx reads its tokens, outside this file's tests
-    "text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] pointer-fine:hover:bg-[var(--ouro-rail-hover,var(--ouro-row-hover,var(--accent)))] pointer-fine:hover:text-[var(--ouro-rail-hover-foreground,var(--foreground))] data-selected:text-foreground " +
+    "text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] pointer-fine:hover:text-[var(--ouro-rail-hover-foreground,var(--foreground))] data-selected:text-foreground " +
     "motion-safe:active:scale-(--ouro-press-scale) outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid",
   icons:
-    "press group/navigation-rail relative m-0 box-border flex min-h-ouro-11 w-full cursor-pointer flex-col items-center justify-center rounded-ouro-md border-0 bg-transparent p-0 " +
+    "press group/navigation-rail relative isolate m-0 box-border flex min-h-ouro-11 w-full cursor-pointer flex-col items-center justify-center rounded-ouro-md border-0 bg-transparent p-0 " +
     "font-[inherit] no-underline select-none touch-manipulation [-webkit-tap-highlight-color:transparent] " +
     // Stryker disable next-line StringLiteral: a class string in a class position; test/state-hovers.test.tsx reads its tokens, outside this file's tests
-    "text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] pointer-fine:hover:bg-[var(--ouro-rail-hover,var(--ouro-row-hover,var(--accent)))] pointer-fine:hover:text-[var(--ouro-rail-hover-foreground,var(--foreground))] data-selected:text-foreground " +
+    "text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] pointer-fine:hover:text-[var(--ouro-rail-hover-foreground,var(--foreground))] data-selected:text-foreground " +
     "motion-safe:active:scale-(--ouro-press-scale) outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid",
 } as const;
+
+const hoverClass =
+  "pointer-events-none absolute inset-y-0 [inset-inline:max(0px,calc(var(--ouro-gap-min)-var(--spacing)))] -z-10 rounded-ouro-md bg-[var(--ouro-rail-hover,var(--ouro-row-hover,var(--accent)))] opacity-0 " +
+  "pointer-fine:group-hover/navigation-rail:opacity-100";
 
 /**
  * The current item's bar on the rail's start edge. It grows from its middle when the item
@@ -93,7 +97,7 @@ const labelClass = {
  * off from the pill's middle by whatever the font leaves above its cap, different font to font.
  */
 const countClass =
-  "absolute -end-ouro-2_5 -top-ouro-1_5 box-border flex h-ouro-4 min-w-ouro-4 items-center justify-center rounded-full bg-destructive px-1 text-center text-[0.625rem] leading-none font-semibold text-destructive-foreground tabular-nums " +
+  "absolute -end-ouro-2_5 -top-ouro-1 box-border flex h-ouro-4 min-w-ouro-4 items-center justify-center rounded-full bg-destructive px-1 text-center text-[0.625rem] leading-none font-semibold text-destructive-foreground tabular-nums " +
   "forced-colors:border forced-colors:border-solid";
 
 /**

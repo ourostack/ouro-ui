@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
 import { ThreadLayout, type ThreadLayoutProps } from "@/registry/ouro/components/ouro/thread-layout/thread-layout";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
@@ -263,6 +264,37 @@ describe("ThreadLayout", () => {
     // Out of the tab order: only a script takes focus there.
     expect(pane.tabIndex).toBe(-1);
     expect(pane.contains(host.querySelector("button"))).toBe(true);
+  });
+
+  it("keeps the conversation pane's focus ring above its content without taking its pointer", async () => {
+    const { host } = await render(
+      <ThreadLayout conversation={<div data-pane-content="" style={{ position: "relative", height: "100%", background: "red" }} />} thread={null} />,
+      320,
+    );
+    host.style.height = "160px";
+    const pane = host.querySelector<HTMLElement>("[data-ouro-thread-layout-conversation]")!;
+    const content = host.querySelector<HTMLElement>("[data-pane-content]")!;
+    pane.focus();
+    expect(pane.matches(":focus-visible")).toBe(true);
+    const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    probe.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--ring");
+    probe.fillRect(0, 0, 1, 1);
+    const ring = [...probe.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+    const image = new Image();
+    image.src = `data:image/png;base64,${await page.screenshot({ save: false, element: pane, animations: "disabled" })}`;
+    await image.decode();
+    const shot = document.createElement("canvas");
+    shot.width = image.naturalWidth;
+    shot.height = image.naturalHeight;
+    const pixels = shot.getContext("2d", { willReadFrequently: true })!;
+    pixels.drawImage(image, 0, 0);
+    const scale = shot.width / pane.getBoundingClientRect().width;
+    for (const [x, y] of [[shot.width / 2, scale], [shot.width / 2, shot.height - scale], [scale, shot.height / 2], [shot.width - scale, shot.height / 2]]) {
+      const pixel = [...pixels.getImageData(Math.floor(x!), Math.floor(y!), 1, 1).data.slice(0, 3)];
+      expect(pixel.every((value, index) => Math.abs(value - ring[index]!) <= 24), `${x},${y}: ${pixel} versus ${ring}`).toBe(true);
+    }
+    const box = content.getBoundingClientRect();
+    expect(document.elementFromPoint(box.left + box.width / 2, box.top + 1)).toBe(content);
   });
 
   it.each([

@@ -16,6 +16,7 @@ import type { TextAreaHighlight } from "@/registry/ouro/components/ouro/text-fie
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { expectMotion, expectNoMotion, parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
+import { settled } from "@/registry/ouro/lib/ouro/testing/settled";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
@@ -1386,19 +1387,50 @@ describe("Composer expanded motion", () => {
     const initial = frame.getBoundingClientRect().height;
     host.style.width = "240px";
     await expect.poll(() => frame.getBoundingClientRect().height).toBeGreaterThan(initial + 10);
-    const before = frame.getBoundingClientRect().height;
+    await settled(frame);
+    let before = 0;
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    // The move holds its animation two frames, and a loaded browser can paint those frames before the assertions below read the clip: hold the frames until they have.
+    const held: FrameRequestCallback[] = [];
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => held.push(callback));
+    try {
+      await act(async () => {
+        // The height the press sees is read in the press's own task: a rewrap that lands between a read and the press is the press's to see.
+        before = frame.getBoundingClientRect().height;
+        if (control === "button") expandButton()!.click();
+        else {
+          textarea.focus();
+          textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "X", code: "KeyX", ctrlKey: true, shiftKey: true, bubbles: true }));
+        }
+      });
+      expect(moves).toHaveLength(1);
+      expect(moves[0]!.from).toBeCloseTo(before, 0);
+      expect(frame.getBoundingClientRect().height - clipTop(frame)).toBeCloseTo(before, 0);
+    } finally {
+      frames.mockRestore();
+    }
+    for (const callback of held.splice(0)) requestAnimationFrame(callback);
+    await moves[0]!.playing;
+  });
+
+  it("starts an expansion at the height after a rewrap that lands between a baseline read and the press", async () => {
+    const text = "A long draft that rewraps when its container gets narrower. ".repeat(5);
+    const { host, frame } = await render(<Composer label="Reply" defaultExpanded={false} defaultValue={text} onSend={() => {}} />, 240);
+    await settled(frame);
+    const stale = frame.getBoundingClientRect().height;
+    host.style.width = "600px";
+    await expect.poll(() => frame.getBoundingClientRect().height).toBeLessThan(stale - 10);
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    let live = 0;
     await act(async () => {
-      if (control === "button") expandButton()!.click();
-      else {
-        textarea.focus();
-        textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "X", code: "KeyX", ctrlKey: true, shiftKey: true, bubbles: true }));
-      }
+      live = frame.getBoundingClientRect().height;
+      expandButton()!.click();
     });
     expect(moves).toHaveLength(1);
-    expect(moves[0]!.from).toBeCloseTo(before, 0);
-    expect(frame.getBoundingClientRect().height - clipTop(frame)).toBeCloseTo(before, 0);
+    expect(Math.abs(stale - live)).toBeGreaterThan(10);
+    expect(moves[0]!.from).toBeCloseTo(live, 0);
     await moves[0]!.playing;
   });
 

@@ -119,6 +119,18 @@ export function dropDeclarations(css: string, known: KnownRules): string {
   return kept.join("\n");
 }
 
+/** Remove identical adjacent declarations emitted by the CSS optimiser. */
+export function dropRepeatedDeclarations(css: string): string {
+  const root = postcss.parse(css);
+  root.walkDecls((declaration) => {
+    const previous = declaration.prev();
+    if (previous?.type === "decl" && previous.prop === declaration.prop && previous.value === declaration.value && previous.important === declaration.important) {
+      declaration.remove();
+    }
+  });
+  return root.toString();
+}
+
 let shell: Promise<{ candidates: Set<string>; declarations: KnownRules }> | undefined;
 
 /** What shell.css builds: its candidates, and the declarations of its whole build, which a page's delta leaves out. */
@@ -147,7 +159,7 @@ export async function docsDelta(demo: string | undefined): Promise<string> {
   if (added.length === 0) return "";
   // Tailwind's licence banner is the shell's too.
   const css = dropDeclarations(compiled.build(added).replace(/\/\*![\s\S]*?\*\//g, ""), declarations);
-  const minified = dropColorMixFallbacks(tailwind.optimize(css, { minify: true }).code.toString()).trim();
+  const minified = dropRepeatedDeclarations(dropColorMixFallbacks(tailwind.optimize(css, { minify: true }).code.toString())).trim();
   if (minified.includes("</style")) throw new Error(`The inline CSS for ${relative(repo, demo)} would end its <style> element.`);
   return minified;
 }

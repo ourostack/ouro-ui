@@ -173,6 +173,25 @@ describe("Accordion", () => {
     expect(triggers[0]!.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("keeps open panel text clear of its trigger's focus ring", async () => {
+    const { host, triggers } = await render(
+      <Accordion
+        defaultValue="open"
+        items={[{ value: "open", title: "Question", content: <p style={{ margin: 0, font: "16px/20px sans-serif" }}>Answer</p> }]}
+      />,
+    );
+    const trigger = triggers[0]!;
+    await act(async () => trigger.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    const range = document.createRange();
+    range.selectNodeContents(host.querySelector("p")!);
+    for (const spacing of ["0.25rem", "0.1rem"]) {
+      host.style.setProperty("--spacing", spacing);
+      const outline = getComputedStyle(trigger);
+      const ringBottom = trigger.getBoundingClientRect().bottom + parseFloat(outline.outlineOffset) + parseFloat(outline.outlineWidth);
+      expect(range.getBoundingClientRect().top).toBeGreaterThanOrEqual(ringBottom);
+    }
+  });
+
   it("reads no style or layout when closed items mount, however many there are", async () => {
     // The development theme check reads once per page; let it happen first.
     await render(<Accordion items={items} />);
