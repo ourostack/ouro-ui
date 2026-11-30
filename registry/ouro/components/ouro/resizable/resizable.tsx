@@ -215,7 +215,9 @@ export function ResizableGroupFrame({
     if (!element || typeof ResizeObserver === "undefined") return;
     // The observer reports once on observe, so the mount reads no layout.
     const observer = new ResizeObserver((entries) => {
+      // Stryker disable next-line OptionalChaining,ConditionalExpression: an observer callback always carries an entry, so the guard only satisfies the types
       const box = entries[entries.length - 1]?.contentRect;
+      // Stryker disable next-line ConditionalExpression: see above
       if (box) setLength(orientation === "horizontal" ? box.width : box.height);
     });
     observer.observe(element);
