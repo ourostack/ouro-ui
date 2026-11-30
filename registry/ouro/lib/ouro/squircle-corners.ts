@@ -118,15 +118,17 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         nodes: [
           { name: "supports", params: "(corner-shape: squircle)", nodes: lists.map((selector) => ({ selector, nodes: [{ prop: "corner-shape", value: "squircle" }] })) },
           { name: "supports", params: MISSING, nodes: [
-            ...lists.map((selector) => ({ selector, nodes: [{ prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" }, { prop: "position", value: "relative" }] })),
+            ...lists.map((selector) => ({ selector, nodes: [{ prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" }, { prop: "position", value: "relative" }, { prop: "--sq-host", value: "1" }, { prop: "--sq-ro", value: "calc(var(--sq-oo) + var(--sq-ow) * var(--sq-on))" }] })),
             // Only an outline the plugin copied is redrawn by the ring's layer, so only a host that one of those rules selects hides its own.
             ...(ringed.size ? guarded(lists, "after", ringed.has("") ? "" : `:where(${[...ringed].join(", ")})`, [{ prop: "outline-color", value: "transparent", important: true }]) : []),
-            { name: "container", params: DRAWS_RING, nodes: layered(lists, "after", ringLayer()) },
+            // A host the ring's layer must leave alone is marked off here, once, so the layer's rule need not repeat the host selectors.
+            { selector: `:where(${AWAY}, [class*="after:"], [class*="::after"])`, nodes: [{ prop: "--sq-host", value: "0", important: true }] },
+            { name: "container", params: DRAWS_RING, nodes: [{ selector: "::after", nodes: [...["--sq-tl", "--sq-tr", "--sq-br", "--sq-bl", ...PROPERTIES.map(([name]) => name)].map((prop) => ({ prop, value: "inherit", important: true })), ...ringLayer()] }] },
           ] },
         ],
       };
       root.append(layer);
-      for (const [name, syntax, initial] of PROPERTIES) root.prepend({ name: "property", params: name, nodes: [{ prop: "syntax", value: syntax }, { prop: "inherits", value: "false" }, ...(initial ? [{ prop: "initial-value", value: initial }] : [])] });
+      for (const [name, syntax, initial] of [...PROPERTIES, ["--sq-host", '"<number>"', "0"] as const]) root.prepend({ name: "property", params: name, nodes: [{ prop: "syntax", value: syntax }, { prop: "inherits", value: "false" }, ...(initial ? [{ prop: "initial-value", value: initial }] : [])] });
       for (const k of KEYS) root.prepend({ name: "property", params: `--sq-${k}`, nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0px" }] });
       root.prepend({ name: "property", params: "--sq-notch", nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }] });
       root.prepend({ name: "layer", params: "squircle-corners" });
@@ -399,12 +401,13 @@ function mirrored(prop: string, value: string): [string, string][] {
   return out;
 }
 
-const DRAWS_RING = "style(--sq-on: 1) and (not style(--sq-ow: 0px))";
+const DRAWS_RING = "style(--sq-host: 1) and style(--sq-on: 1) and (not style(--sq-ow: 0px))";
 /** A scroll container's pseudo-elements scroll with its content, and its overflow clips a ring outside its box, so it keeps its own outline. */
 const SCROLLER = ["", "-x", "-y"].flatMap((axis) => ["auto", "scroll"].map((v) => `[class*="overflow${axis}-${v}"]`)).join(", ");
 /** A host that clips its overflow would cut off a ring outside its box, so it keeps its own outline. */
 const CLIPPER = [...["", "-x", "-y"].flatMap((axis) => ["hidden", "clip"].map((v) => `[class*="overflow${axis}-${v}"]`)), '[class*="truncate"]', '[class*="line-clamp-"]'].join(", ");
-const RING_OUTER = "(var(--sq-oo) + (var(--sq-ow) * var(--sq-on)))";
+const AWAY = `${SCROLLER}, ${CLIPPER}`;
+const RING_OUTER = "var(--sq-ro)";
 /** How far the ring's layer reaches outside the host's border box: room for any ring Ouro draws. */
 const REACH = "16px";
 
@@ -421,15 +424,6 @@ function ringLayer(): object[] {
 }
 
 /**
- * A layer's rule on the host selectors' pseudo-element. Its copies of the host's values are important, because this plugin's
- * cascade layer comes first, and Tailwind's preflight, which resets the pseudo-elements' borders, would otherwise win.
- */
-function layered(lists: string[], pseudo: "after", layer: object[]): object[] {
-  const nodes = [...["--sq-tl", "--sq-tr", "--sq-br", "--sq-bl", ...PROPERTIES.map(([name]) => name)].map((prop) => ({ prop, value: "inherit", important: true })), ...layer];
-  return guarded(lists, pseudo, `::${pseudo}`, nodes);
-}
-
-/**
  * A rule on the host selectors whose element leaves `pseudo` to the plugin. An element whose own classes style that
  * pseudo-element (an avatar's initials, a current-page bar, a hit area) keeps it, and keeps its own border or outline too.
  * @claim "An element whose own classes style that pseudo-element (an avatar's initials, a current-page bar, a hit area) keeps it, and keeps its own border or outline too." scripts/squircle-corners.test.mjs verify:testExists(scripts/squircle-corners.test.mjs::squircle corners: a rounded rule gets a sibling that records its radii and shrinks its own, and one --sq-clip shape in the lowest layer, which and the fallback clip)
@@ -439,7 +433,7 @@ function guarded(lists: string[], pseudo: "after", suffix: string, nodes: object
     const own = splitSelectors(list).filter((s) => !/::|:(before|after|first-line|first-letter|marker|placeholder|selection|backdrop)\b/.test(s));
     // One guard for the whole list, not one a selector, keeps the layer's size close to the list's own.
     // The ring's layer reaches outside the box, where a host that clips its overflow would cut it off.
-    const away = `${SCROLLER}, ${CLIPPER}`;
+    const away = AWAY;
     return own.length ? [{ selector: `:where(${own.join(", ")}):not([class*="${pseudo}:"], [class*="::${pseudo}"], ${away})${suffix}`, nodes }] : [];
   });
 }
