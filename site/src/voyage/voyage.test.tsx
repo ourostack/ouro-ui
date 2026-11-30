@@ -249,7 +249,7 @@ describe("the header and the theme section", () => {
     expect(paper("live")).not.toBe(paper("pearl"));
     for (const name of ["Sky", "Abyss"]) {
       await userEvent.click(heroLooks().getByRole("option", { name, exact: true }), { force: true });
-      await expect.poll(() => looks().filter((look) => getComputedStyle(look).boxShadow !== "none").map((look) => look.textContent)).toEqual([name]);
+      await expect.poll(() => looks().filter((look) => getComputedStyle(look.querySelector("[data-slot=theme-picker-ring]")!).display !== "none").map((look) => look.textContent)).toEqual([name]);
     }
   });
 

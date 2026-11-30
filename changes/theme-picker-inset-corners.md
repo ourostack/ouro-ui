@@ -1,0 +1,1 @@
+- Fixed: the theme picker trigger's inset wordmark tile rounds to the average of its horizontal and vertical insets, so its corners nest in the button at every screen size.
