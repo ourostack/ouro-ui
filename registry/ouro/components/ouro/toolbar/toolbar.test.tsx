@@ -669,12 +669,31 @@ describe("Toolbar overflow", () => {
   it("measures its entries again when a font loads that is narrower, so a control that was in More comes back into the row", async () => {
     const face = fontFace("OuroToolbarNarrow", "40%");
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
-    const view = await render(
-      <div lang="zxx" style={{ fontFamily: "OuroToolbarNarrow, sans-serif" }}>
+    const row = (family: string) => (
+      <div lang="zxx" style={{ fontFamily: `${family}, sans-serif` }}>
         <Toolbar label="Formatting" size="sm" items={items} />
-      </div>,
-      230,
+      </div>
     );
+    // The room is the row as the same face sets it, so it does not depend on how wide an app's buttons and gaps are.
+    const probe = fontFace("OuroToolbarNarrowProbe", "40%");
+    document.fonts.add(probe);
+    let room: number;
+    try {
+      await act(async () => {
+        await probe.load();
+        await document.fonts.ready;
+      });
+      const roomy = await render(row("OuroToolbarNarrowProbe"), 900);
+      const first = roomy.buttons[0]!.getBoundingClientRect();
+      const last = roomy.buttons.at(-1)!.getBoundingClientRect();
+      const style = getComputedStyle(roomy.toolbar);
+      const edges = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((sum, key) => sum + parseFloat(style[key as "paddingLeft"]), 0);
+      // The host adds its own 24px of padding on each side to the width it is given.
+      room = Math.ceil(last.right - first.left + edges) + 4 + 48;
+    } finally {
+      document.fonts.delete(probe);
+    }
+    const view = await render(row("OuroToolbarNarrow"), room);
     expect(view.more).not.toBeNull();
     await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     document.fonts.add(face);
