@@ -140,6 +140,18 @@ test("a browser shard runs its share of the files, by measured time, and every s
   assert.deepEqual(rest.sort(), ["a", "b", "c", "d", "e"].map((name) => `registry/${name}.test.tsx`));
 });
 
+test("each shard can run the light and dark story state sweeps in separate browser sessions", async () => {
+  const files = [
+    spec("ouro-chromium", "test/story-states-light.test.tsx"),
+    spec("ouro-chromium", "test/story-states-dark.test.tsx"),
+    spec("themes", "test/themes/nova-states-light.test.tsx"),
+    spec("themes", "test/themes/nova-states-dark.test.tsx"),
+  ];
+  const shards = await Promise.all([1, 2, 3].map((index) =>
+    new TimedSequencer({ config: { root, shard: { index, count: 3 } } }).shard(files)));
+  for (const shard of shards) assert.deepEqual(shard.map((entry) => entry.moduleId).sort(), files.map((entry) => entry.moduleId).sort());
+});
+
 test("files with no recorded time spread over the shards by name, each in exactly one", async () => {
   const files = ["a", "b", "c", "d", "e", "f"].map((name) => spec("themes (chromium)", `test/themes/${name}.test.ts`));
   const shards = await Promise.all([1, 2, 3].map((index) => new TimedSequencer({ config: { root, shard: { index, count: 3 } } }).shard(files)));
@@ -156,8 +168,10 @@ test("the sliced suites are exactly the browser tests that slice what they itera
   const slicing = sources.filter((file) => /\bsliced\(/.test(readFileSync(join(root, file), "utf8")) && file !== "test/slice.ts");
   // control-suite.tsx is the controls suites' shared body.
   // theme-axe.ts is the theme fixtures' shared body, one file per fixture and scheme.
+  // story-state-suite.ts is the state sweeps' shared body, one file per theme and scheme.
   const themeFiles = ["cookbook", "nova", "vega"].flatMap((name) => ["dark", "light"].map((scheme) => `test/themes/${name}-${scheme}.test.ts`));
-  const suites = slicing.flatMap((file) => (file === "test/control-suite.tsx" ? ["test/controls.test.tsx", "test/controls.touch.test.tsx"] : file === "test/themes/theme-axe.ts" ? themeFiles : [file]));
+  const stateFiles = ["light", "dark"].flatMap((scheme) => [`test/story-states-${scheme}.test.tsx`, `test/themes/nova-states-${scheme}.test.tsx`]);
+  const suites = slicing.flatMap((file) => (file === "test/control-suite.tsx" ? ["test/controls.test.tsx", "test/controls.touch.test.tsx"] : file === "test/themes/theme-axe.ts" ? themeFiles : file === "test/story-state-suite.ts" ? stateFiles : [file]));
   assert.deepEqual([...new Set(suites)].sort(), [...slicedSuites].sort());
   for (const suite of slicedSuites) assert.match(suite, /\.test\.tsx?$/);
 });

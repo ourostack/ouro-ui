@@ -1331,10 +1331,13 @@ function markStateTargets(): StateTarget[] {
     const identity = JSON.stringify([el.tagName.toLowerCase(), el.getAttribute("role"), el.getAttribute("type"), id || words]);
     const { anchor, path, ownerPath } = routeFor(el);
     const route = JSON.stringify([anchor, path, el.tagName.toLowerCase(), el.getAttribute("role"), el.getAttribute("type")]);
-    // Text and labels can change between partitions; same-kind controls under one parent share an owner.
+    // Text and labels can change between partitions; same-kind controls under one parent share an owner unless their declared parts differ.
+    const control = el.getAttribute("data-ouro-control");
+    const part = el.getAttribute("data-ouro-part");
+    const ownerLeaf = control && part ? JSON.stringify([el.tagName.toLowerCase(), control, part]) : `${el.tagName.toLowerCase()}:*`;
     const ownerKey = JSON.stringify([
       anchor,
-      focus && ownerPath.length ? [...ownerPath.slice(0, -1), `${el.tagName.toLowerCase()}:*`] : ownerPath,
+      focus && ownerPath.length ? [...ownerPath.slice(0, -1), ownerLeaf] : ownerPath,
     ]);
     const overlay = el.closest(overlays);
     const ancestors: string[] = [];
