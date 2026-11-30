@@ -356,10 +356,10 @@ test("installed code utilities keep the radius and reveal the copy control on ho
       try {
         const page = await context.newPage();
         await page.setContent(`<style>${output}</style><div data-ouro-message-content><figure class="group/code" style="position:relative;width:200px;height:80px"><pre class="${text}">code</pre><button class="${copy} ${hover}">copy</button></figure></div><button id="outside">outside</button>`);
-        assert.equal(await page.evaluate(() => matchMedia("(pointer: fine)").matches), !touch);
+        assert.equal(await page.evaluate(() => globalThis.matchMedia("(pointer: fine)").matches), !touch);
         const button = page.locator("figure button");
-        const opacity = () => button.evaluate((element) => getComputedStyle(element).opacity);
-        assert.equal(await page.locator("pre").evaluate((element) => getComputedStyle(element).borderTopLeftRadius), "15px");
+        const opacity = () => button.evaluate((element) => globalThis.getComputedStyle(element).opacity);
+        assert.equal(await page.locator("pre").evaluate((element) => globalThis.getComputedStyle(element).borderTopLeftRadius), "15px");
         assert.equal(await opacity(), touch ? "1" : "0");
         if (!touch) {
           await page.locator("figure").hover();
@@ -369,7 +369,7 @@ test("installed code utilities keep the radius and reveal the copy control on ho
         }
         await button.focus();
         assert.equal(await opacity(), "1");
-        assert.equal(await page.locator("#outside").evaluate((element) => getComputedStyle(element).opacity), "1");
+        assert.equal(await page.locator("#outside").evaluate((element) => globalThis.getComputedStyle(element).opacity), "1");
       } finally {
         await context.close();
       }
