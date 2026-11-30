@@ -659,11 +659,14 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     rootRef.current!.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-more]")!.focus();
   }, [shown]);
   useLayoutEffect(() => {
-    if (measuring || probe || !returnToMore.current) return;
-    returnToMore.current = false;
-    // Only focus that fell to the page: a click outside the menu has put it where the person pressed.
-    const active = rootRef.current!.ownerDocument.activeElement;
-    if (active === null || active === rootRef.current!.ownerDocument.body) rootRef.current!.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-more]")?.focus();
+    // The next measure sets returnToMore again before this reads it, so it needs no reset here. While a measure
+    // runs More is not drawn, and while it is drawn to be measured it stays, so focusing it then ends the same way.
+    if (!returnToMore.current) return;
+    // Only focus that fell to the page, so this never takes focus from where something else put it. More is gone
+    // when the row fits once the menu has closed, and then focus stays where it fell.
+    const doc = rootRef.current!.ownerDocument;
+    // Stryker disable next-line ConditionalExpression: equivalent while the menu is modal; closing it leaves focus on the page or on More, as a click elsewhere lands on its backdrop and Base UI hands focus an item moved at once back to More.
+    if (doc.activeElement === doc.body) rootRef.current!.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-more]")?.focus();
   }, [measuring, probe]);
 
   // Made in the mounting commit, as the first measure's is: made in a passive effect, it could start during the
