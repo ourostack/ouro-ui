@@ -1,0 +1,1 @@
+- New: a rich Composer takes a picture pasted or dropped at the caret, draws it inline and writes it as `![alt](src)`, with `acceptPicture` to refuse or upload it and `onPicturesChange` to hand over the files.
