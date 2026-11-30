@@ -157,6 +157,24 @@ afterEach(async () => {
   mounted = [];
 });
 
+describe("Avatar agent mark", () => {
+  it("draws a corner mark and says which kind of agent acted after the name", async () => {
+    const { host } = await render(
+      <>
+        <Avatar name="Ana Lind" agent="as-person" />
+        <Avatar name="Ana Lind" agent="own" presence="busy" presenceLabel="Busy" />
+        <Avatar name="Ana Lind" />
+      </>,
+    );
+    const [one, two, none] = Array.from(host.querySelectorAll<HTMLElement>('[data-ouro="avatar"]'));
+    expect(one!.getAttribute("aria-label")).toBe("Ana Lind, agent acting as the person");
+    expect(two!.getAttribute("aria-label")).toBe("Ana Lind, Busy, agent with its own identity");
+    expect(none!.querySelector("[data-ouro-avatar-agent]")).toBeNull();
+    expect(one!.querySelectorAll("[data-ouro-avatar-agent] path")).toHaveLength(1);
+    expect(two!.querySelectorAll("[data-ouro-avatar-agent] path")).toHaveLength(2);
+  });
+});
+
 describe("Avatar", () => {
   it("sets the squircle corner size of its surface by shape", async () => {
     const circle = await render(<Avatar name="Ada Lovelace" />);
@@ -1605,6 +1623,8 @@ describe("Avatar development messages", () => {
   it.each([
     ["shape", { shape: "rounded" }, 'shape="rounded" is not a shape; use "circle", "square", "agent"', '<Avatar shape="square">'],
     ["hexagon shape", { shape: "hexagon" }, 'shape="hexagon" is not a shape; use "circle", "square", "agent"', '<Avatar shape="agent">'],
+    ["agent kind", { agent: "autopilot" }, 'agent="autopilot" is not a kind; use "as-person" or "own"', '<Avatar name="Ana Lind" agent="as-person" />'],
+    ["own agent kind", { agent: "bot" }, 'agent="bot" is not a kind; use "as-person" or "own"', '<Avatar name="Ana Lind" agent="own" />'],
     ["color", { color: "blue" }, 'color="blue" is not a color; use "colorful", "brand", "neutral"', '<Avatar color="colorful">'],
     [
       "presence",
