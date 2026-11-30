@@ -497,6 +497,14 @@ const lowerOfTwoLoads = (first: PageIssue, again: PageIssue | undefined): PageIs
   return { ...first, value: best, samples: [first.value!, again.value!], detail: `${best} ms to its largest content at best of two loads (${first.value} ms, then ${again.value} ms), over the budget of ${first.budget} ms` };
 };
 const keyOf = (f: Finding) => `${f.site}\u0000${f.page}\u0000${f.rule}\u0000${f.element}\u0000${f.state ?? ""}`;
+// A page-wide scale finding can recur in many states with exactly the same measured values. Keep every state in the
+// report, but photograph each distinct measurement once rather than filling the page's close-up budget with copies.
+const pictureKeyOf = (f: Finding) => {
+  const prefix = `on ${f.state}: `;
+  return f.state && (f.rule === "type-scale" || f.rule === "shadow-scale") && f.detail.startsWith(prefix)
+    ? `${f.site}\u0000${f.page}\u0000${f.rule}\u0000${f.element}\u0000scale\u0000${f.detail.slice(prefix.length)}`
+    : keyOf(f);
+};
 const spotOf = (f: Finding) => `${keyOf(f)}\u0000${f.width}x${f.height}\u0000${f.theme}`;
 const pageOf = (f: { site: string; page: string }) => `${f.site} ${f.page}`;
 // The sweep's order (size, then theme, then page), which a report keeps whichever page of the few checked at once
@@ -846,7 +854,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     const measured = value === undefined ? {} : { value, budget: budget!, unit: unit!, ...(samples ? { samples } : {}) };
     const f: Finding = { site: target.site, page: target.page, width, height, theme, rule, element, detail, ...(state ? { state } : {}), ...measured, gated: isGated(config, target.page, rule, detail), dpr: dprAt(width), ...(image ? { image: { ...image, ...placeOf(target, image.src) } } : {}), ...(swap ? { swap } : {}) };
     findings.push(f);
-    const key = keyOf(f);
+    const key = pictureKeyOf(f);
     if (pictured.has(key) || closeUps.get(target)! >= MAX_CLOSE_UPS) return;
     const box = await page.evaluate(boxOf, { ref, width, height, current: Boolean(state) });
     if (state) {
@@ -1644,8 +1652,8 @@ async function merge({ dirs, out, config, chromium, executablePath, install }: M
     const from = f.closeUp;
     delete f.closeUp;
     const count = counts.get(pageOf(f)) ?? 0;
-    if (from && !pictured.has(keyOf(f)) && count < MAX_CLOSE_UPS) {
-      pictured.add(keyOf(f));
+    if (from && !pictured.has(pictureKeyOf(f)) && count < MAX_CLOSE_UPS) {
+      pictured.add(pictureKeyOf(f));
       counts.set(pageOf(f), count + 1);
       f.closeUp = `findings/${pages.get(pageOf(f))!.name}-${count + 1}.png`;
       await copyFile(join(dir, raw(from)), join(out, raw(f.closeUp)));

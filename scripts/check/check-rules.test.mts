@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium } from "playwright";
-import { blank, BUDGETS, caption, check, goTo, summary, transportIssues, type Report } from "../../registry/ouro/check/run.ts";
+import { blank, BUDGETS, caption, check, goTo, merge, summary, transportIssues, type Report } from "../../registry/ouro/check/run.ts";
 import { walkStates } from "../../registry/ouro/check/state-check.ts";
 
 import { globToRegExp, listPages, serve } from "../../registry/ouro/check/serve.ts";
@@ -686,6 +686,37 @@ describe("Ouro check's design rules", () => {
     for (const state of ["hover", "focus"]) {
       assert.ok(report.findings.some((finding) => finding.rule === "shadow-scale" && finding.state?.startsWith(`${state} of button#action`)), state);
     }
+  });
+
+  test("keeps every state of the same type-scale finding with one representative close-up", async () => {
+    const sizes = Array.from({ length: 10 }, (_, index) =>
+      `<span style="display:block;font-size:${12 + index}px">Size ${index}</span>`,
+    ).join("");
+    const markup = `
+      <style>
+        h1, button { font-size:12px }
+        #extra-size, #other-size { display:none; position:absolute; top:0; right:0 }
+        #extra-size { font-size:30px } #other-size { font-size:32px }
+        body:has(#first:hover, #second:hover) #extra-size,
+        body:has(#third:hover) #other-size { display:block }
+      </style>
+      <h1>Actions</h1>${sizes}<span id="extra-size">Extra size</span><span id="other-size">Other size</span>
+      <button id="first">First</button><button id="second">Second</button><button id="third">Third</button>`;
+    const folder = site("check-state-scale-pictures", { "index.html": page(markup) });
+    const out = dir("check-state-scale-pictures");
+    const report = await check({
+      targets: [folder], out, sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    const findings = report.findings.filter((finding) => finding.rule === "type-scale" && finding.state);
+    for (const id of ["first", "second", "third"]) {
+      assert.ok(findings.some((finding) => finding.state?.startsWith(`hover of button#${id}`)), `${id}: ${JSON.stringify(findings)}`);
+    }
+    assert.equal(findings.filter((finding) => finding.closeUp).length, 2);
+    const combined = await merge({ dirs: [out], out: dir("check-state-scale-merged"), chromium });
+    const merged = combined.findings.filter((finding) => finding.rule === "type-scale" && finding.state);
+    assert.equal(merged.length, findings.length);
+    assert.equal(merged.filter((finding) => finding.closeUp).length, 2);
   });
 
   test("checks a pointer cursor that appears only on hover", async () => {
