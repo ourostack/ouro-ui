@@ -247,6 +247,27 @@ describe("MessageList slide to see times", () => {
     await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
   });
 
+  it("catches the bubbles with a drag toward the end while they spring back, though with nothing showing such a drag does nothing", async () => {
+    const { host, scroller, content } = await render(<Chat />);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const frames = holdFrames();
+    await wheelX(scroller, 60);
+    await act(async () => vi.advanceTimersByTime(200));
+    await act(async () => frames.step(50));
+    const caught = -slid(content);
+    expect(caught).toBeGreaterThan(20);
+    const [x, y] = gap(scroller);
+    await commands.drag({ from: [x, y], to: [x + 10, y], steps: 4, durationMs: 100, hold: true });
+    // The drag holds them, toward where they rest by what it moved: the spring it caught never runs again.
+    await act(async () => frames.step(2000));
+    expect(-slid(content)).toBeGreaterThan(0);
+    expect(-slid(content)).toBeLessThan(caught);
+    expect(times(host).length).toBeGreaterThan(0);
+    await commands.pointerPress({ action: "up" });
+    frames.release();
+    await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
+  });
+
   it("leaves a swipe inside something that scrolls sideways to it, and slides inside a page that scrolls sideways", async () => {
     const { host, scroller, content } = await render(
       <div style={{ width: 480, overflowX: "auto" }}>

@@ -662,6 +662,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
     // A drag that starts toward the list's end, with nothing showing, is not this gesture.
     const begin = (delta: number) => {
       sign = direction();
+      // Stryker disable next-line EqualityOperator,ArithmeticOperator: useDrag starts a drag only once it has moved its threshold along the axis, so delta is never 0, and sign is 1 or -1, so multiplying by it is dividing by it.
       if (delta * sign >= 0 && offset === 0) return false;
       show();
       base = offset;
