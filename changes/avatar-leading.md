@@ -1,1 +1,1 @@
-- Fix: Avatar drops the leading-none class on its root, because its size text class sets the line height.
+- Fix: Avatar's root takes its line height from its size's text class, which the root's own fixed line height used to override.
