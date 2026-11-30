@@ -3051,6 +3051,76 @@ i</span>
     expect(walked.filter((entry) => entry === "hover:action:hover of row")).toHaveLength(1);
   });
 
+  it.each([[7, "stable-3"], [9, "stable-1"]] as const)(
+    "judges a stable control once across %i partitions when other targets differ",
+    async (count, name) => {
+      const target = { ref: "target", element: name, row: false, focus: true };
+      const spare = { ref: "spare", element: "spare", row: false, focus: true };
+      const extra = Array.from({ length: 18 }, (_, index) => ({
+        ref: `extra-${index}`, element: `extra-${index}`, row: true, focus: false,
+      }));
+      const judged: string[] = [];
+      for (let index = 0; index < count; index++) {
+        const targets = index % 2 ? [target, spare, ...extra] : [target, spare];
+        await walkStates({
+          targets: async () => targets,
+          prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
+          point: async () => ({ x: 0, y: 0 }),
+          hover: async () => {},
+          inspect: async (current, state, _context, _relative, _fast, judge = true) => {
+            if (judge && current.ref === target.ref) judged.push(state);
+            return { layout: false, paint: false, ring: false, reach: false, added: false,
+              revealed: false, attributes: false, stylesheets: false };
+          },
+          beginHover: async () => {},
+          endHover: async () => {},
+          beginFocus: async () => {},
+          endFocus: async () => {},
+          settle: async () => {},
+          park: async () => {},
+          restore: async () => {},
+        }, undefined, { index, count });
+      }
+      expect(judged.sort()).toEqual(["focus", "hover"]);
+    },
+  );
+
+  it("keeps a row's revealed control when other roots differ between partitions", async () => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const action = { ref: "action-0", element: "action-0", row: false, focus: true, ancestors: ["row"] };
+    const extra = Array.from({ length: 3 }, (_, index) => ({
+      ref: `extra-row-${index}`, element: `extra-row-${index}`, row: true, focus: false,
+    }));
+    const judged: string[] = [];
+    for (let index = 0; index < 3; index++) {
+      const roots = index === 1 ? [row, ...extra] : [row];
+      let revealed = false;
+      const saved: boolean[] = [];
+      await walkStates({
+        targets: async () => revealed ? [...roots, action] : roots,
+        prepare: async (target, state) => {
+          saved.push(revealed);
+          return { point: { x: target.ref === row.ref || target.ref === action.ref ? 0 : 1, y: 0 }, focused: state === "focus" };
+        },
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async ({ x }) => { revealed = x === 0; },
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (judge && target.ref === action.ref) judged.push(state);
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: target.ref === row.ref && state === "hover", attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => { revealed = false; },
+        restore: async () => { revealed = saved.pop()!; },
+      }, undefined, { index, count: 3 });
+    }
+    expect(judged.sort()).toEqual(["focus", "hover"]);
+  });
+
   it("spreads patterned top-level state walks across partitions", async () => {
     const rows = Array.from({ length: 30 }, (_, index) => ({
       ref: `row-${index}`, element: `row-${index}`, row: true, focus: false,
