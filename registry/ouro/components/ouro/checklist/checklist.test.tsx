@@ -171,7 +171,7 @@ describe("Checklist", () => {
     expect(changes).toEqual([["oats", true]]);
   });
 
-  it("draws the tick, then the strike, and softens the text", async () => {
+  it("draws the tick, then the strike, and softens the text", { repeats: 100 }, async () => {
     const { row } = await render(<Host />);
     const oats = row("rolled oats");
     const [box, tick, strike, label, value] = ["box", "tick", "strike", "label", "value"].map((part) => partOf(oats, part)) as [HTMLElement, HTMLElement, HTMLElement, HTMLElement, HTMLElement];
