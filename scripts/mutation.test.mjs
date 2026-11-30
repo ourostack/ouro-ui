@@ -624,6 +624,28 @@ test("shardUnits drops static-import-only ranges but keeps runtime code on the s
   assert.deepEqual(Object.keys(units), [`${file}:5-5`, `${file}:6-6`]);
 });
 
+test("shardUnits skips comment-only changes without mistaking multiline strings for comments", () => {
+  const file = "registry/ouro/lib/ouro/cn.ts";
+  const text = [
+    "// An example-only change",
+    "/* Another example",
+    "   continued */",
+    "const enabled = true; // also changed",
+    "const example = `first",
+    "// this is text, not a comment",
+    "last`;",
+    "function f() {",
+    "  // A comment inside a function",
+    "  return false;",
+    "}",
+  ].join("\n");
+  const units = shardUnits({ [file]: [[1, 1], [2, 3], [4, 4], [6, 6], [9, 9], [10, 10]] }, {
+    read: () => text,
+    testsFor: () => ({ own: ["cn.test.ts"], wider: ["button.test.tsx"] }),
+  });
+  assert.deepEqual(Object.keys(units), [`${file}:4-4`, `${file}:6-6`, `${file}:10-10`]);
+});
+
 test("shardUnits makes each changed range of runtime source a unit of its own, with its file's tests, so one large file's mutants can spread across shards", () => {
   const changed = { "registry/ouro/components/ouro/sheet/sheet-parts.tsx": [[216, 216], [438, 439]], "registry/ouro/components/ouro/sheet/sheet.stories.tsx": [[1, 3]] };
   const text = ["const a = 1;", ...Array.from({ length: 440 }, (_, index) => (index === 214 ? "const b = x > 1 && y;" : index === 436 ? 'const c = { on: true, label: "x" };' : ""))].join("\n");
