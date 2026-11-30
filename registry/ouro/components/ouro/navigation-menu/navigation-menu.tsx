@@ -382,7 +382,7 @@ export function NavigationMenuView(props: NavigationMenuViewProps): JSX.Element 
                 data-fit={item.fit ? "" : undefined}
                 className={panel}
               >
-                <div className={cn("grid gap-2", item.content !== undefined && item.links !== undefined && "sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]")}>
+                <div className={cn("grid gap-2", item.content !== undefined && item.links !== undefined && "sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]")}>
                   {item.content !== undefined && (
                     // A link in the content closes the panel, as the list's links do.
                     <div data-ouro-navigation-menu-content="" onClick={closeOnLink} className="min-w-0">
