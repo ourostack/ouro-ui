@@ -500,31 +500,28 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
   // none. The moves are taken only once the finger has gone further across the handle than
   // along it: before that the browser may still take the touch for a scroll. The listener
   // must not be passive, which React's are.
-  const element = useRef<HTMLDivElement | null>(null);
+  const target = useRef<HTMLDivElement | null>(null);
   const reduced = useReducedMotion();
   // The handle's stretch past an end, in px, and the spring bringing it back.
   const stretch = useRef<{ offset: number; settle?: SpringHandle | undefined }>({ offset: 0 });
   const write = useCallback((offset: number) => {
     stretch.current.offset = offset;
-    const handle = element.current;
+    const handle = target.current;
     if (handle) handle.style.translate = offset === 0 ? "" : handle.getAttribute("aria-orientation") === "vertical" ? `${offset}px 0px` : `0px ${offset}px`;
   }, []);
   const springBack = useCallback(() => {
     const now = stretch.current;
     now.settle?.stop();
     if (now.offset === 0) return;
-    now.settle = spring({ from: now.offset, to: 0, element: element.current, reduced, onUpdate: write });
+    now.settle = spring({ from: now.offset, to: 0, element: target.current, reduced, onUpdate: write });
   }, [reduced, write]);
-  const hold = useCallback((node: HTMLDivElement) => {
-    element.current = node;
+  const hold = useCallback((element: HTMLDivElement) => {
+    target.current = element;
     const take = (event: TouchEvent) => {
       if (drag.current?.taken && event.cancelable) event.preventDefault();
     };
-    node.addEventListener("touchmove", take, { passive: false });
-    return () => {
-      node.removeEventListener("touchmove", take);
-      stretch.current.settle?.stop();
-    };
+    element.addEventListener("touchmove", take, { passive: false });
+    return () => element.removeEventListener("touchmove", take);
   }, []);
   if (index < 0 || group.yielded[index] || group.yielded[index + 1]) return null;
 
