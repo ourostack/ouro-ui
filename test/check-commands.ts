@@ -42,6 +42,21 @@ const parkStoryPointer: BrowserCommand<[]> = async (ctx) => {
   await ctx.page.mouse.move(-1, -1);
 };
 
+const delayStoryStateResponse: BrowserCommand<[]> = async (ctx) => {
+  const frame = await ctx.frame();
+  await ctx.page.route("**/__ouro-check-story-state", async (route) => {
+    await frame.evaluate(() => new Promise<void>((resolve) => {
+      let remaining = 6;
+      const advance = () => {
+        if (--remaining === 0) resolve();
+        else requestAnimationFrame(advance);
+      };
+      requestAnimationFrame(advance);
+    }));
+    await route.fulfill({ body: "ready" });
+  }, { times: 1 });
+};
+
 const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = async (ctx, partition, evidence) => {
   const frame = await ctx.frame();
   if (walks.has(frame)) throw new Error("Ouro check: a story state walk is already running");
@@ -117,13 +132,14 @@ const cancelStoryStates: BrowserCommand<[]> = async (ctx) => {
   await walk.done;
 };
 
-export const checkCommands = { prepareStoryPointer, moveStoryPointer, parkStoryPointer, walkStoryStates, cancelStoryStates, recordStoryStatePlan };
+export const checkCommands = { prepareStoryPointer, moveStoryPointer, parkStoryPointer, delayStoryStateResponse, walkStoryStates, cancelStoryStates, recordStoryStatePlan };
 
 declare module "vitest/browser" {
   interface BrowserCommands {
     prepareStoryPointer: () => Promise<void>;
     moveStoryPointer: (point: { x: number; y: number }) => Promise<void>;
     parkStoryPointer: () => Promise<void>;
+    delayStoryStateResponse: () => Promise<void>;
     walkStoryStates: (partition?: StatePartition, evidence?: StoryStateEvidence) => Promise<void>;
     cancelStoryStates: () => Promise<void>;
     recordStoryStatePlan: (plan: StoryStatePlan) => Promise<void>;

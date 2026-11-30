@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useState } from "react";
+import { startTransition, useEffect, useRef, useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { commands, server } from "vitest/browser";
 import { checkStory, stopStoryCheck } from "./check-story.ts";
@@ -55,6 +55,42 @@ it("checks hover and focus reveals across separate state partitions", async () =
   const matching = (id: string) => scans.filter((scan) => scan.some((issue) => issue.rule === "clearance" && issue.element.includes(id)));
   expect(matching("partition-hover-time")).toHaveLength(1);
   expect(matching("partition-focus-time")).toHaveLength(1);
+}, storyScanTimeout);
+
+it("checks paint loaded by focusing a story control before leaving that state", async () => {
+  await commands.delayStoryStateResponse();
+  function Story() {
+    const [loaded, setLoaded] = useState(false);
+    const [focused, setFocused] = useState(false);
+    const started = useRef(false);
+    return (
+      <>
+        <button
+          id="loaded-story-control"
+          onFocus={() => {
+            setFocused(true);
+            if (!started.current) {
+              started.current = true;
+              void fetch("/__ouro-check-story-state")
+                .then((response) => {
+                  if (!response.ok) throw new Error(`Story state request failed: ${response.status}`);
+                  return response.text();
+                })
+                .then(() => setLoaded(true));
+            }
+          }}
+          onBlur={() => setFocused(false)}
+        >Load</button>
+        {loaded && focused && (
+          <span id="loaded-story-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+        )}
+      </>
+    );
+  }
+  const found = await checkStory(Story, "centered", undefined, "states", undefined, false);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#loaded-story-control/), element: expect.stringMatching(/loaded-story-time/) }),
+  ]));
 }, storyScanTimeout);
 
 it("checks dynamically revealed controls across separate state partitions", async () => {
