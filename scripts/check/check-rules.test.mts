@@ -10,6 +10,7 @@ import { describe, test } from "node:test";
 import { chromium, webkit } from "playwright";
 import { blank, BUDGETS, caption, check, goTo, merge, summary, transportIssues, verifyReportShares, type Report } from "../../registry/ouro/check/run.ts";
 import { walkStates } from "../../registry/ouro/check/state-check.ts";
+import { stateGroupCount } from "../../registry/ouro/check/state-proof.ts";
 
 import { globToRegExp, listPages, serve } from "../../registry/ouro/check/serve.ts";
 import { dir, fixtures, page, quiet, site, two } from "./kit.mts";
@@ -150,8 +151,9 @@ describe("Ouro check's server", () => {
 function assertSharedRoot(visits: { ref: string; partition: number }[], ref: string, count: number) {
   const actual = visits.filter((visit) => visit.ref === ref).map((visit) => visit.partition).sort((a, b) => a - b);
   assert.ok(actual.length, ref);
-  const groups = Math.max(1, Math.floor(count / 2));
+  const groups = stateGroupCount(count);
   const group = actual[0]! % groups;
+  assert.ok(actual.length <= 3 && actual.length < count, ref);
   assert.deepEqual(actual, Array.from({ length: count }, (_, index) => index).filter((index) => index % groups === group), ref);
 }
 

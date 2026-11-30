@@ -139,9 +139,12 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     if (!partition || partition.count === 1) return true;
     const hash = hashOf(target, state, route);
     const member = distinctSibling(target);
-    const part = member ? hashOf(target, state, route, member) % groupSize : Math.floor(hash / groupCount) % groupSize;
+    const memberHash = member ? hashOf(target, state, route, member) : undefined;
+    const groupHash = root ? memberHash ?? hash : hash;
+    const part = memberHash === undefined ? Math.floor(hash / groupCount) % groupSize
+      : root ? Math.floor(memberHash / groupCount) % groupSize : memberHash % groupSize;
     if (shareGroup) return root
-      ? hash % groupCount === group && part === groupPart
+      ? groupHash % groupCount === group && part === groupPart
       : (member ? part : hash % groupSize) === groupPart;
     return hash % partition.count === partition.index;
   };
@@ -345,7 +348,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     const partitionRoots = Boolean(partition && partition.count > 1 && !ancestors.size && owner === undefined);
     const localRoot = splitTargets && !ancestors.size;
     const belongs = (candidate: StateTarget, state: StateKind) => partitionRoots && shareGroup && !splitTargets
-      ? hashOf(candidate, state, route) % groupCount === group
+      ? hashOf(candidate, state, route, distinctSibling(candidate)) % groupCount === group
       : owns(candidate, state, route, !ancestors.size && !localRoot);
     const focusTargets = targets.filter((candidate) => candidate.focus &&
       (!(splitTargets || partitionRoots) || belongs(candidate, "focus")));

@@ -3,7 +3,7 @@ import { commands, page as browserPage, userEvent } from "vitest/browser";
 import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
 import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, stateTargetHovered, walkStates } from "@/registry/ouro/check/state-check";
-import { verifyStateShares, type StateProof } from "@/registry/ouro/check/state-proof";
+import { stateGroupCount, verifyStateShares, type StateProof } from "@/registry/ouro/check/state-proof";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
 
@@ -3640,6 +3640,7 @@ i</span>
       focus: true,
     }));
     const scans: { ref: string; state: string; part: number }[] = [];
+    const visits: { ref: string; state: string; group: number }[] = [];
     const proofs = [];
     for (let index = 0; index < 8; index++) {
       const proof = await walkStates({
@@ -3648,6 +3649,7 @@ i</span>
         point: async () => ({ x: 0, y: 0 }),
         hover: async () => {},
         inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          visits.push({ ref: target.ref, state, group: index % stateGroupCount(8) });
           if (judge) scans.push({ ref: target.ref, state, part: index });
           return { layout: false, paint: false, ring: false, reach: false, added: false,
             revealed: false, attributes: false, stylesheets: false };
@@ -3665,9 +3667,12 @@ i</span>
     verifyStateShares(proofs);
     for (const target of targets) for (const state of ["focus", "hover"]) {
       expect(scans.filter((scan) => scan.ref === target.ref && scan.state === state)).toHaveLength(1);
+      expect(new Set(visits.filter((visit) => visit.ref === target.ref && visit.state === state).map((visit) => visit.group)).size).toBe(1);
     }
-    expect(new Set(scans.filter((scan) => scan.state === "focus").map((scan) => scan.part)).size).toBeGreaterThan(1);
-    expect(new Set(scans.filter((scan) => scan.state === "hover").map((scan) => scan.part)).size).toBeGreaterThan(1);
+    expect(new Set(visits.filter((visit) => visit.state === "focus").map((visit) => visit.group)).size).toBeGreaterThan(1);
+    expect(new Set(visits.filter((visit) => visit.state === "hover").map((visit) => visit.group)).size).toBeGreaterThan(1);
+    expect(new Set(scans.filter((scan) => scan.state === "focus").map((scan) => scan.part)).size).toBeGreaterThan(2);
+    expect(new Set(scans.filter((scan) => scan.state === "hover").map((scan) => scan.part)).size).toBeGreaterThan(2);
   });
 
   it("fails closed when an anonymous row changes ownership between independent renders", async () => {
@@ -4028,6 +4033,7 @@ i</span>
       const visits = walked.flat().filter((ref) => ref === row.ref).length;
       expect(visits).toBeGreaterThanOrEqual(2);
       expect(visits).toBeLessThanOrEqual(3);
+      expect(visits).toBeLessThan(count);
       expect(scans.flat().filter((entry) => entry === `hover:${row.ref}`)).toHaveLength(1);
       const focus = actions[index]!.map(({ ref }) => `focus:${ref}`);
       expect(scans.flat().filter((entry) => focus.includes(entry)).sort()).toEqual(focus.sort());
