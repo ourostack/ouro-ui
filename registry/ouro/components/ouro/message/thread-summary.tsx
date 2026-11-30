@@ -179,7 +179,7 @@ export function ThreadSummary(props: ThreadSummaryProps): JSX.Element {
       data-ouro="thread-summary"
       // Stryker disable next-line StringLiteral: styles and tests read only whether the attribute is there, never its value.
       data-ouro-thread-summary-unanswered={replied ? undefined : ""}
-      className={cn("box-border flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1", !replied && !alwaysShown && quietReply, className)}
+      className={cn("box-border flex min-w-0 flex-wrap items-center gap-(--ouro-gap-min) gap-y-1", !replied && !alwaysShown && quietReply, className)}
     >
       {faces && (
         <AvatarGroup label={repliersLabel} size="xs">
@@ -206,7 +206,7 @@ export function ThreadSummary(props: ThreadSummaryProps): JSX.Element {
         // The label lines up with the text above it, or sits just after the avatars; where a mouse points, the row is
         // a line of small type rather than a button's height, so a post keeps little room under it.
         className={cn(
-          faces ? "-ms-ouro-1" : "-ms-(--ouro-button-px)",
+          !faces && "-ms-(--ouro-button-px)",
           replied ? "pointer-fine:h-ouro-6" : "[:where([data-ouro=message])_&]:-ms-1 [:where([data-ouro=message])_&]:h-ouro-5 [:where([data-ouro=message])_&]:px-1.5 [:where([data-ouro=message])_&_svg]:size-ouro-4",
         )}
       >
