@@ -3085,6 +3085,38 @@ i</span>
     },
   );
 
+  it("keeps a control's partition when a sibling mounts before it", async () => {
+    const page = render('<div id="stable-host"><button>Continue</button></div>');
+    const button = page.querySelector<HTMLButtonElement>("button")!;
+    const before = markStateTargets().find(({ element }) => element.startsWith("button"))!;
+    button.before(document.createElement("span"));
+    const after = markStateTargets().find(({ ref }) => ref === before.ref)!;
+    expect(after.identity).toBe(before.identity);
+    expect(after.route).not.toBe(before.route);
+    const judged: string[] = [];
+    for (let index = 0; index < 7; index++) {
+      await walkStates({
+        targets: async () => [index % 2 ? before : after],
+        prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => {},
+        inspect: async (_target, state, _context, _relative, _fast, judge = true) => {
+          if (judge) judged.push(state);
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: false, attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => {},
+        restore: async () => {},
+      }, undefined, { index, count: 7 });
+    }
+    expect(judged.sort()).toEqual(["focus", "hover"]);
+  });
+
   it("keeps a row's revealed control when other roots differ between partitions", async () => {
     const row = { ref: "row", element: "row", row: true, focus: false };
     const action = { ref: "action-0", element: "action-0", row: false, focus: true, ancestors: ["row"] };
