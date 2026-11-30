@@ -1,4 +1,4 @@
-1x webkit: total 263963 -> 261103; 0 up, 12 down, 105 same
+1x webkit: total 263963 -> 261104; 0 up, 11 down, 106 same
   down autocomplete/Composer 1010 -> 871
   down carousel/DrivenByAddress 3714 -> 2826
   down composer/Basic 2400 -> 2187
@@ -7,7 +7,6 @@
   down form/ServerErrors 2040 -> 1964
   down native-select/Playground 687 -> 609
   down otp-field/Playground 5081 -> 4464
-  down preview-bar/InContext 4194 -> 4193
   down queue-dock/InAConversation 3157 -> 2989
   down sync-status/InContext 1625 -> 1553
   down text-area/AutoGrow 683 -> 608
