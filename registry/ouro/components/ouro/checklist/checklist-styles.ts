@@ -63,7 +63,7 @@ const emptyClass = "py-2 text-sm leading-5 text-muted-foreground";
 const rowClass =
   "group/row grid grid-rows-[1fr] opacity-100 " +
   "motion-safe:[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out),grid-template-rows_var(--ouro-duration-base)_var(--ouro-ease-out)] " +
-  "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_ease] " +
+  "motion-reduce:ouro-tr11 " +
   "data-ending-style:opacity-0 motion-safe:data-ending-style:grid-rows-[0fr] " +
   "starting:data-starting-style:opacity-0 motion-safe:starting:data-starting-style:grid-rows-[0fr]";
 
@@ -148,7 +148,7 @@ const textClass = "flex min-w-0 flex-1 flex-col gap-0.5";
 const softens =
   "text-foreground group-data-checked/row:text-muted-foreground " +
   "motion-safe:[transition:color_var(--ouro-duration-fast)_ease] " +
-  "motion-safe:group-data-checked/row:[transition:color_var(--ouro-duration-draw)_ease_calc(var(--ouro-duration-fast)*2)] " +
+  "motion-safe:group-data-checked/row:ouro-ta8 " +
   "motion-reduce:[transition:color_var(--ouro-duration-fast)_ease]";
 
 /** The label's text, as wide as its words so the strike ends where they do. @internal */
@@ -166,9 +166,9 @@ const strikeClass =
   "pointer-events-none absolute inset-0 " +
   "[background-image:linear-gradient(transparent_calc(50%_-_0.75px),currentColor_calc(50%_-_0.75px)_calc(50%_+_0.75px),transparent_calc(50%_+_0.75px))] [background-size:100%_1lh] [background-repeat:repeat-y] " + // gradient-ok: a hard-stop line the strike draws, no blend
   "[transform-origin:left_center] rtl:[transform-origin:right_center] [scale:0_1] group-data-checked/row:[scale:1] " +
-  "motion-safe:[transition:scale_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
-  "motion-safe:group-data-checked/row:[transition:scale_var(--ouro-duration-draw)_var(--ouro-ease-out)_calc(var(--ouro-duration-fast)*2)] " +
-  "motion-reduce:[scale:none] motion-reduce:opacity-0 motion-reduce:group-data-checked/row:opacity-100 motion-reduce:[transition:opacity_var(--ouro-duration-fast)_ease]";
+  "motion-safe:ouro-ta9 " +
+  "motion-safe:group-data-checked/row:ouro-ta3 " +
+  "motion-reduce:[scale:none] motion-reduce:opacity-0 motion-reduce:group-data-checked/row:opacity-100 motion-reduce:ouro-tr11";
 
 /**
  * The box of a row ticked out of order (`Checklist`'s `ordered`): the warning tone in place of
@@ -190,7 +190,7 @@ const outOfOrderBoxClass =
  * @claim "the warning tone mixed 20% toward" registry/ouro/components/ouro/checklist/checklist.test.tsx verify:testExists(registry/ouro/components/ouro/checklist/checklist.test.tsx::Checklist ordered > keeps 4.5:1 for the out-of-order note in light and dark)
  */
 const noteClass =
-  "text-sm leading-5 font-medium text-[color-mix(in_oklab,var(--warning)_80%,var(--foreground))] opacity-100 [transition:opacity_var(--ouro-duration-fast)_ease]";
+  "text-sm leading-5 font-medium text-[color-mix(in_oklab,var(--warning)_80%,var(--foreground))] opacity-100 ouro-tr11";
 
 /** What fades the note in, for a note that comes after the row is on screen; one there at mount is drawn at once. @internal */
 const noteFadeClass = "starting:opacity-0";

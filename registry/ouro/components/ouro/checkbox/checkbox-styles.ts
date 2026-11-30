@@ -19,7 +19,7 @@ export { boxClass, dashClass, indicatorClass, tickClass };
  */
 // Its own transition, not `press`'s: the box's fill eases before the tick draws, one choreographed motion.
 const boxClass =
-  "group [transition:scale_var(--ouro-duration-press)_var(--ouro-ease-out),background-color_var(--ouro-duration-fast)_ease,border-color_var(--ouro-duration-fast)_ease,color_var(--ouro-duration-fast)_ease,opacity_var(--ouro-duration-fast)_ease] relative m-0 mt-0.5 box-border inline-flex size-ouro-5 shrink-0 items-center justify-center p-0 sm:pointer-fine:size-ouro-4 " +
+  "group ouro-tchk relative m-0 mt-0.5 box-border inline-flex size-ouro-5 shrink-0 items-center justify-center p-0 sm:pointer-fine:size-ouro-4 " +
   "rounded-ouro-check border border-solid border-muted-foreground bg-transparent text-primary-foreground dark:not-data-checked:not-data-indeterminate:bg-input/30 " +
   "data-checked:border-primary data-checked:bg-primary data-indeterminate:border-primary data-indeterminate:bg-primary " +
   "aria-invalid:border-destructive " +
@@ -47,10 +47,10 @@ const indicatorClass = "pointer-events-none flex size-full items-center justify-
  */
 const tickClass =
   "[stroke-dasharray:1_2] [stroke-dashoffset:1] group-data-checked:[stroke-dashoffset:0] group-data-indeterminate:hidden " +
-  "motion-safe:[transition:stroke-dashoffset_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
-  "motion-safe:group-data-checked:[transition:stroke-dashoffset_var(--ouro-duration-draw)_var(--ouro-ease-out)_var(--ouro-duration-fast)] " +
+  "motion-safe:ouro-ta7 " +
+  "motion-safe:group-data-checked:ouro-ta1 " +
   "motion-reduce:[stroke-dashoffset:0] motion-reduce:opacity-0 motion-reduce:group-data-checked:opacity-100 " +
-  "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_var(--ouro-ease-out)]";
+  "motion-reduce:ouro-tr9";
 
 /**
  * The dash a mixed box shows in place of the tick.

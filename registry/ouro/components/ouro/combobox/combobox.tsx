@@ -1012,7 +1012,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       render={(chip) => <div {...chip} aria-readonly={undefined} onKeyDown={sheet ? undefined : chip.onKeyDown} />}
     >
       {option.media != null && (
-        <div data-ouro-combobox-chip-media="" className="-ms-1 flex shrink-0">
+        <div data-ouro-combobox-chip-media="" className="flex shrink-0">
           {option.media}
         </div>
       )}

@@ -114,10 +114,10 @@ const descriptionClass = "m-0 text-sm leading-5 text-pretty text-muted-foregroun
  */
 const errorClass =
   "m-0 text-sm leading-5 text-destructive " +
-  "[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out),translate_var(--ouro-duration-base)_var(--ouro-ease-out)] " +
+  "ouro-tx6 " +
   "data-starting-style:opacity-0 data-starting-style:-translate-y-1 " +
   "data-ending-style:opacity-0 data-ending-style:-translate-y-1 " +
-  "motion-reduce:[transition:opacity_var(--ouro-duration-base)_var(--ouro-ease-out)] " +
+  "motion-reduce:ouro-tr10 " +
   "motion-reduce:data-starting-style:translate-y-0 motion-reduce:data-ending-style:translate-y-0 " +
   "[&_ul]:m-0 [&_ul]:list-disc [&_ul]:ps-5";
 

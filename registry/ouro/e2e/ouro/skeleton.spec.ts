@@ -26,3 +26,12 @@ test("wheel scrolling a long scroller of loading skeletons with shimmer={false} 
   );
   expect(running, "an animation runs on a skeleton with shimmer={false}").toBe(0);
 });
+
+test("the long scroller's two halves carry all 131 loading skeletons between them", async ({ page }) => {
+  let total = 0;
+  for (const story of ["feedback-skeleton--long-scroller", "feedback-skeleton--long-scroller-rest"]) {
+    await openStory(page, story);
+    total += await page.locator('[data-ouro="skeleton"]').count();
+  }
+  expect(total).toBe(131);
+});

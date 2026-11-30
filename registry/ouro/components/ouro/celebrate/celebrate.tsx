@@ -184,7 +184,7 @@ export function Celebrate(props: CelebrateProps): JSX.Element {
                   data-ouro-part="piece"
                   className={cn(
                     "absolute inset-0 opacity-0",
-                    "[transition:transform_var(--ouro-duration-sheet)_var(--ouro-ease-out),opacity_var(--ouro-duration-slow)_ease_var(--ouro-duration-base)]",
+                    "ouro-tx2",
                     "starting:opacity-100 starting:[transform:scale(0)]",
                   )}
                 >

@@ -4,6 +4,7 @@
 // has it, and the fallbacks are bytes every page pays for nothing (about 500 gzip bytes of the
 // voyage's first-load CSS). This build step keeps the color-mix() rules, without their @supports
 // wrapper, and drops the fallback Tailwind put just before each one.
+import postcss from "postcss";
 import type { Plugin } from "vite";
 
 const SUPPORTS = "@supports (color:color-mix(in lab, red, red)){";
@@ -55,7 +56,41 @@ export function dropColorMixFallbacks(css: string): string {
   return out + css.slice(at);
 }
 
-/** The build step: every CSS file the client build writes goes through dropColorMixFallbacks. */
+/** Nest a squircle fallback under its identical preceding selector, after the bundler has minified it. */
+export function nestSquircleFallbacks(css: string): string {
+  if (!css.includes("--sq-")) return css;
+  const root = postcss.parse(css);
+  const missing = "(not(corner-shape:squircle))and(clip-path:shape(from00,close))";
+  root.walkAtRules("supports", (node) => {
+    if (node.parent?.type === "rule" || node.params.replace(/\s+/g, "") !== "(corner-shape:squircle)") return;
+    const next = node.next();
+    if (next?.type !== "atrule" || next.name !== "supports" || next.params.replace(/\s+/g, "") !== missing) return;
+    if (node.nodes?.length !== 1 || next.nodes?.length !== 1 ||
+        node.nodes[0]?.type !== "rule" || next.nodes[0]?.type !== "rule") return;
+    const first = node.nodes[0];
+    const second = next.nodes[0];
+    if (first.selector !== second.selector || [...first.nodes, ...second.nodes].some((child) => child.type !== "decl")) return;
+    const combined = postcss.rule({ selector: first.selector, raws: { before: node.raws.before ?? "", between: "", after: "" } });
+    const raws = { before: "", between: "", after: "" };
+    combined.append(postcss.atRule({ name: "supports", params: node.params, raws, nodes: first.nodes.map((child) => child.clone()) }));
+    combined.append(postcss.atRule({ name: "supports", params: next.params, raws, nodes: second.nodes.map((child) => child.clone()) }));
+    node.replaceWith(combined);
+    next.remove();
+  });
+  root.walkAtRules("supports", (node) => {
+    if (node.params.replace(/\s+/g, "") !== missing) return;
+    if (node.nodes?.length !== 1 || node.nodes[0]?.type !== "rule") return;
+    const rule = node.nodes[0];
+    const previous = node.prev();
+    if (previous?.type !== "rule" || previous.selector !== rule.selector || postcss.list.comma(previous.selector).length !== 1 ||
+        rule.nodes.some((child) => child.type !== "decl")) return;
+    previous.append(postcss.atRule({ name: "supports", params: node.params, nodes: rule.nodes.map((child) => child.clone()) }));
+    node.remove();
+  });
+  return root.toString();
+}
+
+/** Remove redundant colour and squircle fallback wrappers from client CSS. */
 export function colorMixFallbacks(): Plugin {
   return {
     name: "ouro-color-mix-fallbacks",
@@ -63,7 +98,7 @@ export function colorMixFallbacks(): Plugin {
     generateBundle(_options, bundle) {
       for (const file of Object.values(bundle)) {
         if (file.type !== "asset" || !file.fileName.endsWith(".css")) continue;
-        file.source = dropColorMixFallbacks(typeof file.source === "string" ? file.source : new TextDecoder().decode(file.source));
+        file.source = nestSquircleFallbacks(dropColorMixFallbacks(typeof file.source === "string" ? file.source : new TextDecoder().decode(file.source)));
       }
     },
   };

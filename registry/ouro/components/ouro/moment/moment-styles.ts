@@ -197,7 +197,7 @@ const artFrameClass = {
  * @claim "The art's arrival, a keyframe animation" registry/ouro/components/ouro/moment/moment.test.tsx verify:testExists(registry/ouro/components/ouro/moment/moment.test.tsx::Moment arrival > arrives once when the moment first shows with appear, from the declared keyframes over the sheet duration and easing)
  * @claim "Moment adds it to art that comes in" registry/ouro/components/ouro/moment/moment.test.tsx verify:testExists(registry/ouro/components/ouro/moment/moment.test.tsx::Moment arrival > arrives when content comes in after mount, whether or not appear is set)
  */
-const artArriveClass = "motion-safe:[animation:ouro-moment-arrive_var(--ouro-duration-sheet)_var(--ouro-ease-out)]";
+const artArriveClass = "motion-safe:ouro-ta6";
 
 /**
  * The soft disc that swells out from behind the art when a moment celebrates; with reduced
@@ -207,7 +207,7 @@ const artArriveClass = "motion-safe:[animation:ouro-moment-arrive_var(--ouro-dur
  */
 const haloClass =
   "pointer-events-none absolute inset-0 m-auto size-(--ouro-moment-art) max-w-full rounded-full bg-current opacity-0 " +
-  "[transition:transform_var(--ouro-duration-sheet)_var(--ouro-ease-out),opacity_var(--ouro-duration-sheet)_var(--ouro-ease-out)] " +
+  "ouro-tx4 " +
   "starting:opacity-20 motion-safe:starting:[transform:scale(0.5)]";
 
 /**
@@ -220,7 +220,7 @@ const haloClass =
  */
 const sparkleClass =
   "pointer-events-none absolute size-ouro-3 opacity-0 motion-reduce:hidden " +
-  "[transition:transform_var(--ouro-duration-sheet)_var(--ouro-ease-out),opacity_var(--ouro-duration-slow)_ease_var(--ouro-duration-slow)] " +
+  "ouro-tr6 " +
   "starting:[transform:scale(0)] starting:opacity-100";
 
 /** Where the sparks sit in the art's frame, and their tones. @internal */

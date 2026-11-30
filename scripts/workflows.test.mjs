@@ -3447,7 +3447,7 @@ test("Release and its rehearsal retry once only a failure of quarantined tests w
   // A gate that read a skipped job failed on that, which no test explains.
   const skippedShard = retryPlan({ runs: runWith([...dive, job(6, `browser (6/${browserShards})`, "skipped")]), contexts, entries: [diveEntry] });
   assert.equal(skippedShard.retry, false);
-  assert.match(skippedShard.problems.join("\n"), /ci \(run 5\) read browser \(6\/11\), which was skipped/);
+  assert.ok(skippedShard.problems.join("\n").includes(`ci (run 5) read browser (6/${browserShards}), which was skipped`));
   // A quarantined failure beside any other failure: not retried.
   assert.equal(retryPlan({ runs: runWith([calendar, ...dive]), contexts, entries: [calendarEntry] }).retry, false);
   const build = job(2, "install (shadcn, nova)", "failure", { failedSteps: ["Every shard passed"], log: "" });

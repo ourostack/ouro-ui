@@ -1102,8 +1102,8 @@ export function Message(props: MessageProps): JSX.Element {
         "relative box-border max-w-full min-w-0 leading-relaxed [overflow-wrap:anywhere]",
         // MessageList marks a message that just arrived; its bubble grows from the corner at its tail, on the bounce tokens.
         end
-          ? "[transform-origin:100%_100%] [[data-ouro=message][data-starting-style]_&]:motion-safe:[animation:ouro-message-sent_var(--ouro-duration-bounce)_var(--ouro-ease-bounce)] rtl:[transform-origin:0_100%]"
-          : "[transform-origin:0_100%] [[data-ouro=message][data-starting-style]_&]:motion-safe:[animation:ouro-message-received_var(--ouro-duration-bounce)_var(--ouro-ease-bounce)] rtl:[transform-origin:100%_100%]",
+          ? "[transform-origin:100%_100%] [[data-ouro=message][data-starting-style]_&]:motion-safe:ouro-ta5 rtl:[transform-origin:0_100%]"
+          : "[transform-origin:0_100%] [[data-ouro=message][data-starting-style]_&]:motion-safe:ouro-ta4 rtl:[transform-origin:100%_100%]",
         "[[data-ouro=message][data-starting-style]_&]:motion-reduce:[animation:ouro-message-fade_var(--ouro-duration-fast)_ease]",
         surface,
         marked ? "pb-6" : "has-[>[data-ouro=code-block]:last-child]:pb-3",
@@ -1209,9 +1209,9 @@ export function Message(props: MessageProps): JSX.Element {
               end ? "items-end" : "items-start",
               post && postRow,
               // The bar beside the bubble is absolutely positioned level with its top, so a bubble shorter than the bar
-              // (36px, 40px below the button's sm: breakpoint) would let it overflow past the row's own bottom edge,
-              // eating into the gap below: reserve the bar's height so a short bubble's row is never shorter than it (#3617).
-              !post && room && beside !== undefined && "min-h-10 sm:min-h-9",
+              // would let it overflow into the gap below: reserve its button's height, padding and forced-colour border.
+              !post && room && beside !== undefined &&
+                "ouro-act sm:[--ouro-ma-h:calc(var(--spacing)*8)] forced-colors:[--ouro-ma-b:2px]",
             )}
           >
             {contentBox}

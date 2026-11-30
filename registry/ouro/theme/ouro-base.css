@@ -357,7 +357,7 @@
 
 /* Every rounded Ouro element takes the corner shape (only those: setting it on every element slowed paint). The selector has no :where(), so the engine's ancestor filter skips elements outside Ouro before it searches their class. */
 @layer base {
-  [data-ouro][class*="rounded"], [data-ouro] [class*="rounded"] {
+  [data-ouro][class*="rounded"], [data-ouro] [class*="rounded"], [data-ouro][class*="rounded"]::after {
     --corner-shape: var(--ouro-corner-shape);
     corner-shape: var(--ouro-corner-shape);
   }
@@ -403,17 +403,24 @@
 /* An avatar's presence notch: a circle round the dot, cut out of the surface so the picture behind the avatar shows through the gap. It exists only while a dot is drawn (data-ouro-bite). Where corner-shape is missing the squircleCorners() plugin's clip path carries it as one more subpath (--sq-notch), and where corner-shape draws the corners it is the whole clip path. The shape() is read back through --ouro-notch-clip rather than written straight into clip-path: Chromium 149 to 157 drops every later rule in the stylesheet when a shape() segment is a bare var(), because that engine eagerly parses an ordinary property's value but a custom property's value only lazily (ourostack/ouro-ui#3491). */
 @layer base {
   [data-ouro-bite] {
-    --ouro-bite-x: calc(100% - var(--ouro-bite-c));
-    --sq-notch: move to calc(var(--ouro-bite-x) + var(--ouro-bite-r)) calc(100% - var(--ouro-bite-c)), arc to calc(var(--ouro-bite-x) - var(--ouro-bite-r)) calc(100% - var(--ouro-bite-c)) of var(--ouro-bite-r), arc to calc(var(--ouro-bite-x) + var(--ouro-bite-r)) calc(100% - var(--ouro-bite-c)) of var(--ouro-bite-r), close;
+    --ouro-bx: calc(100% - var(--ouro-bc));
+    --ouro-by: calc(100% - var(--ouro-bc));
+    --sq-notch: move to calc(var(--ouro-bx) + var(--ouro-br)) var(--ouro-by), arc to calc(var(--ouro-bx) - var(--ouro-br)) var(--ouro-by) of var(--ouro-br), arc to calc(var(--ouro-bx) + var(--ouro-br)) var(--ouro-by) of var(--ouro-br), close;
   }
   [dir="rtl"] [data-ouro-bite] {
-    --ouro-bite-x: calc(0% + var(--ouro-bite-c));
+    --ouro-bx: calc(0% + var(--ouro-bc));
   }
 }
 @supports (corner-shape: squircle) and (clip-path: shape(from 0 0, close)) {
   [data-ouro-bite] {
     --ouro-notch-clip: shape(nonzero from 0 0, hline to 100%, vline to 100%, hline to 0, close, var(--sq-notch));
     clip-path: var(--ouro-notch-clip);
+  }
+}
+@supports not (corner-shape: squircle) {
+  [data-ouro-bite] {
+    /* gradient-ok: a hard-edged bite cut out of a corner, not a drawn gradient. */
+    mask-image: radial-gradient(circle at var(--ouro-bx) var(--ouro-by), transparent var(--ouro-br), #000 0);
   }
 }
 
@@ -473,10 +480,206 @@
   corner-shape: var(--ouro-check-corner-shape, var(--ouro-corner-shape));
 }
 
+@utility ouro-key {
+  border-radius: min(var(--radius-ouro-sm),.75em);
+  corner-shape: var(--ouro-corner-shape);
+}
+
+@utility ouro-att {
+  border-radius: max(0px,calc(var(--radius)*var(--ouro-radius-scale,1) - var(--spacing)*1.5 - var(--ouro-at-b,0px)));
+}
+
+@utility ouro-tpw {
+  --ouro-tp-r: max(0px,calc(var(--ouro-control-r) - var(--ouro-tp-inset)));
+}
+
+@utility ouro-tpt {
+  --ouro-tp-h: max(var(--ouro-button-h),calc(var(--ouro-size-7) + 2px));
+  --ouro-control-h: var(--ouro-tp-h);
+  --ouro-tp-inset: calc((var(--ouro-tp-h) - var(--ouro-size-7))/2);
+}
+
+@utility ouro-pad {
+  gap: max(var(--spacing),4px);
+  padding: max(var(--spacing),4px);
+}
+
+@utility ouro-tchk {
+  transition:
+    scale var(--ouro-duration-press) var(--ouro-ease-out),
+    background-color var(--ouro-duration-fast) ease,
+    border-color var(--ouro-duration-fast) ease,
+    color var(--ouro-duration-fast) ease,
+    opacity var(--ouro-duration-fast) ease;
+}
+
+@utility ouro-tfloat {
+  transition:
+    transform var(--ouro-floating-duration, var(--ouro-duration-base)) var(--ouro-ease-out),
+    opacity var(--ouro-floating-duration, var(--ouro-duration-base)) var(--ouro-ease-out);
+}
+
+@utility ouro-tr1 {
+  transition:
+    translate var(--ouro-duration-sheet) var(--ouro-ease-drawer),
+    opacity var(--ouro-duration-fast) var(--ouro-ease-out);
+}
+
+@utility ouro-tr3 {
+  transition:
+    transform var(--ouro-duration-slow) var(--ouro-ease-out),
+    opacity var(--ouro-duration-base) var(--ouro-ease-out);
+}
+
+@utility ouro-tr4 {
+  transition:
+    translate var(--ouro-duration-press) var(--ouro-ease-out),
+    scale var(--ouro-duration-press) var(--ouro-ease-out);
+}
+
+@utility ouro-tr5 {
+  transition:
+    opacity var(--ouro-duration-slow) var(--ouro-ease-out),
+    transform var(--ouro-duration-slow) var(--ouro-ease-out);
+}
+
+@utility ouro-tr6 {
+  transition:
+    transform var(--ouro-duration-sheet) var(--ouro-ease-out),
+    opacity var(--ouro-duration-slow) ease var(--ouro-duration-slow);
+}
+
+@utility ouro-tr7 {
+  transition:
+    scale var(--ouro-duration-fast) var(--ouro-ease-out),
+    opacity var(--ouro-duration-fast) var(--ouro-ease-out);
+}
+
+@utility ouro-tr8 {
+  transition:
+    transform var(--ouro-duration-sheet) var(--ouro-ease-drawer),
+    opacity var(--ouro-duration-fast) var(--ouro-ease-out);
+}
+
+@utility ouro-tx1 {
+  transition:
+    clip-path calc(var(--ouro-duration-slow)*2) var(--ouro-ease-in-out),
+    translate calc(var(--ouro-duration-slow)*2) var(--ouro-ease-in-out);
+}
+
+@utility ouro-tx2 {
+  transition:
+    transform var(--ouro-duration-sheet) var(--ouro-ease-out),
+    opacity var(--ouro-duration-slow) ease var(--ouro-duration-base);
+}
+
+@utility ouro-tx3 {
+  transition:
+    transform var(--ouro-dialog-duration) var(--ouro-dialog-ease),
+    opacity var(--ouro-dialog-duration) var(--ouro-dialog-ease);
+}
+
+@utility ouro-tx4 {
+  transition:
+    transform var(--ouro-duration-sheet) var(--ouro-ease-out),
+    opacity var(--ouro-duration-sheet) var(--ouro-ease-out);
+}
+
+@utility ouro-tx5 {
+  transition:
+    transform var(--ouro-duration-fast) var(--ouro-ease-out),
+    opacity var(--ouro-duration-fast) var(--ouro-ease-out);
+}
+
+@utility ouro-tx6 {
+  transition:
+    opacity var(--ouro-duration-base) var(--ouro-ease-out),
+    translate var(--ouro-duration-base) var(--ouro-ease-out);
+}
+
+@utility ouro-tx7 {
+  transition:
+    opacity var(--ouro-duration-fast) var(--ouro-ease-out),
+    scale var(--ouro-duration-fast) var(--ouro-ease-out);
+}
+
+@utility ouro-tx8 {
+  transition:
+    opacity var(--ouro-duration-base) var(--ouro-ease-out),
+    scale var(--ouro-duration-base) var(--ouro-ease-out);
+}
+
+@utility ouro-tr9 {
+  transition: opacity var(--ouro-duration-fast) var(--ouro-ease-out);
+}
+
+@utility ouro-tr10 {
+  transition: opacity var(--ouro-duration-base) var(--ouro-ease-out);
+}
+
+@utility ouro-tr11 {
+  transition: opacity var(--ouro-duration-fast) ease;
+}
+
+@utility ouro-ta1 {
+  transition: stroke-dashoffset var(--ouro-duration-draw) var(--ouro-ease-out) var(--ouro-duration-fast);
+}
+
+@utility ouro-ta2 {
+  transition: scale var(--ouro-duration-press) var(--ouro-ease-out),border-color var(--ouro-duration-fast) ease;
+}
+
+@utility ouro-ta3 {
+  transition: scale var(--ouro-duration-draw) var(--ouro-ease-out) calc(var(--ouro-duration-fast)*2);
+}
+
+@utility ouro-ta4 {
+  animation: ouro-message-received var(--ouro-duration-bounce) var(--ouro-ease-bounce);
+}
+
+@utility ouro-ta5 {
+  animation: ouro-message-sent var(--ouro-duration-bounce) var(--ouro-ease-bounce);
+}
+
+@utility ouro-ta6 {
+  animation: ouro-moment-arrive var(--ouro-duration-sheet) var(--ouro-ease-out);
+}
+
+@utility ouro-ta7 {
+  transition: stroke-dashoffset var(--ouro-duration-fast) var(--ouro-ease-out);
+}
+
+@utility ouro-ta8 {
+  transition: color var(--ouro-duration-draw) ease calc(var(--ouro-duration-fast)*2);
+}
+
+@utility ouro-ta9 {
+  transition: scale var(--ouro-duration-fast) var(--ouro-ease-out);
+}
+
 @utility press {
   transition:
     scale var(--ouro-duration-press) var(--ouro-ease-out),
     opacity var(--ouro-duration-fast) ease;
+}
+
+/* A sliding indicator follows its track's inset corner; WebKit needs both longhands to animate its edges. */
+@utility ouro-thumb {
+  pointer-events: none;
+  position: absolute;
+  inset-block: calc(var(--spacing)*.5);
+  z-index: -1;
+  --ouro-control-r: max(0px,calc(var(--ouro-sq-r) - var(--spacing)*.5));
+  overflow: clip;
+  overflow-clip-margin: calc(var(--spacing)*.5);
+}
+
+@utility ouro-tbr {
+  --ouro-sq-r: min(max(0px,calc(var(--radius)*var(--ouro-radius-scale,1)*1.4 - var(--ouro-tb-i,var(--spacing)))),var(--ouro-control-cap));
+}
+
+@utility ouro-act {
+  min-height: calc(max(var(--ouro-ma-h,var(--spacing)*9),var(--ouro-size-6)) + 2*max(var(--spacing),4px) + var(--ouro-ma-b,0px));
 }
 
 /* The fade a row that scrolls sideways draws over its cut-off end, in a left-to-right page (FamilyBar's row). An

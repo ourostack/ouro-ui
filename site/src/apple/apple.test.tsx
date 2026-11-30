@@ -279,6 +279,24 @@ describe("Ouro UI for Apple", () => {
     expect(document.querySelector("[data-shown] > .feel-verdict")?.textContent).toMatch(/^PASS inside the window/);
   });
 
+  it("shows that the before-panel annotation continues past the captured screen", async () => {
+    await renderPage("/apple/feel/");
+    const screen = document.querySelector<HTMLElement>(".feel-flip-screen")!;
+    const ring = screen.querySelector<HTMLElement>(".feel-flip-layer:first-child .feel-flip-ring")!;
+    const label = ring.querySelector<HTMLElement>(".feel-flip-ring-label")!;
+    const edge = screen.getBoundingClientRect().right;
+    expect(ring.getBoundingClientRect().right).toBeGreaterThan(edge + parseFloat(getComputedStyle(ring).borderTopRightRadius));
+    expect(label.getBoundingClientRect().right).toBeLessThanOrEqual(edge);
+  });
+
+  it("draws the capture frame's rim on its rounded edge", async () => {
+    await renderPage("/apple/");
+    const frame = document.querySelector<HTMLElement>(".apple-loop-frame")!;
+    const style = getComputedStyle(frame);
+    expect(style.borderTopWidth).toBe("1px");
+    expect(style.outlineStyle).toBe("none");
+  });
+
   it("control: terminal runs a typed line and a suggested one, and refuses politely", async () => {
     await renderPage("/apple/reins/");
     const input = page.getByRole("textbox", { name: "Command" });

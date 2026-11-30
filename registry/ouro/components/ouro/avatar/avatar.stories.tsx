@@ -162,6 +162,19 @@ export const Presence: Story = {
           ))}
         </div>
       ))}
+      <div style={{ ...row, background: "var(--card)", padding: 12, borderRadius: "var(--radius)", "--ouro-avatar-ring": "var(--card)" } as CSSProperties}>
+        <Avatar name="Grace Hopper" presence="available" presenceLabel="Available" alt="" size="sm" />
+        <span>Grace Hopper</span>
+      </div>
+    </Surface>
+  ),
+};
+
+/** Presence at every size, on wide initials: the dot stays clear of the letters from `xs` to `3xl`. */
+export const PresenceSizes: Story = {
+  parameters: { screenshot: { name: "avatar-presence-sizes" } },
+  render: () => (
+    <Surface>
       {presences.slice(0, 4).map((state) => (
         <div key={state.presence} style={row}>
           {(["xs", "sm", "md", "lg", "xl", "2xl", "3xl"] as const).map((size) => (
@@ -169,10 +182,6 @@ export const Presence: Story = {
           ))}
         </div>
       ))}
-      <div style={{ ...row, background: "var(--card)", padding: 12, borderRadius: "var(--radius)", "--ouro-avatar-ring": "var(--card)" } as CSSProperties}>
-        <Avatar name="Grace Hopper" presence="available" presenceLabel="Available" alt="" size="sm" />
-        <span>Grace Hopper</span>
-      </div>
     </Surface>
   ),
 };

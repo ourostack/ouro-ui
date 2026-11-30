@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dropColorMixFallbacks } from "./color-mix-fallbacks.mts";
+import { dropColorMixFallbacks, nestSquircleFallbacks } from "./color-mix-fallbacks.mts";
 
 const SUPPORTS = "@supports (color:color-mix(in lab, red, red))";
 
@@ -24,4 +24,33 @@ test("keeps a rule before it that is not its fallback: another selector, or othe
 test("leaves other @supports blocks alone", () => {
   const css = "@supports (-webkit-touch-callout:none){.t{color:red}}";
   assert.equal(dropColorMixFallbacks(css), css);
+});
+
+test("nests a squircle fallback under its identical preceding selector", () => {
+  const css = ".a{border-radius:8px}@supports (not (corner-shape:squircle)) and (clip-path:shape(from 0 0, close)){.a{--sq-tl:8px}}";
+  assert.equal(nestSquircleFallbacks(css), ".a{border-radius:8px;@supports (not (corner-shape:squircle)) and (clip-path:shape(from 0 0, close)){--sq-tl:8px}}");
+});
+
+test("squircle fallback nesting leaves different selectors and other supports rules in place", () => {
+  const otherSelector = ".a{border-radius:8px}@supports (not (corner-shape:squircle)) and (clip-path:shape(from 0 0, close)){.b{--sq-tl:8px}}";
+  const otherSupport = ".a{border-radius:8px}@supports (display:grid){.a{--sq-tl:8px}}";
+  assert.equal(nestSquircleFallbacks(otherSelector), otherSelector);
+  assert.equal(nestSquircleFallbacks(otherSupport), otherSupport);
+});
+
+test("squircle fallback nesting leaves selector lists alone, preserving each selector's specificity", () => {
+  const css = ".card,#special{border-radius:8px}@supports (not (corner-shape: squircle)) and (clip-path: shape(from 0 0, close)){.card,#special{--sq-r:8px}}";
+  assert.equal(nestSquircleFallbacks(css), css);
+});
+
+test("squircle support pairs with the same selector share it without moving either declaration", () => {
+  const css = "@supports (corner-shape: squircle){.card,#special{--sq-s-tl:squircle}}@supports (not (corner-shape: squircle)) and (clip-path: shape(from 0 0, close)){.card,#special{--sq-tl:8px}}";
+  assert.equal(nestSquircleFallbacks(css), ".card,#special{@supports (corner-shape: squircle){--sq-s-tl:squircle}@supports (not (corner-shape: squircle)) and (clip-path: shape(from 0 0, close)){--sq-tl:8px}}");
+});
+
+test("squircle support pairs with different selectors or intervening rules stay separate", () => {
+  const native = "@supports (corner-shape: squircle){.a{--sq-s-tl:squircle}}";
+  const fallback = "@supports (not (corner-shape: squircle)) and (clip-path: shape(from 0 0, close)){.b{--sq-tl:8px}}";
+  assert.equal(nestSquircleFallbacks(native + fallback), native + fallback);
+  assert.equal(nestSquircleFallbacks(native + ".other{color:red}" + fallback.replace(".b", ".a")), native + ".other{color:red}" + fallback.replace(".b", ".a"));
 });

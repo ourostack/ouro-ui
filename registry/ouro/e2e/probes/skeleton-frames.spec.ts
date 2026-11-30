@@ -3,7 +3,7 @@ import { expect, test } from "../ouro-fixtures";
 import { openStory } from "../ouro/story";
 
 // The Skeleton frame probe: repository-only, run by skeleton-frames.yml on a schedule and by hand, never by CI's e2e
-// shards (playwright.config.ts ignores probes/). It compares wheel scrolling of the default, breathing story with the
+// shards (playwright.config.ts ignores probes/). It compares wheel scrolling of the default, breathing story (the first 66 of the scroller's 131 placeholders; LongScrollerRest holds the other 65) with the
 // same page with its animation stripped. The shipped spec checks only that no animation runs there (skeleton.spec.ts).
 
 async function deadFrames(page: Page, still: boolean): Promise<number> {

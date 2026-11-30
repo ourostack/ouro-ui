@@ -46,6 +46,11 @@ describe("the fade check", () => {
     assert.deepEqual(findFades(planted[0]!, "app.css"), [{ file: "app.css", line: 1, kind: "mask", declaration: "mask-image: linear-gradient(to bottom, #000 70%, transparent)" }]);
   });
 
+  test("passes a mask whose gradient has a hard edge, a stop at the same place as the one before it, and still finds a soft one", () => {
+    assert.deepEqual(lines(".a { mask-image: radial-gradient(circle at 0 100%, transparent var(--r), #000 0); }"), []);
+    assert.deepEqual(lines(".a { mask-image: linear-gradient(to right, #000 50%, transparent 50%); }"), []);
+    assert.deepEqual(lines(".a { mask-image: radial-gradient(circle, transparent 10px, #000 30px); }"), [1]);
+  });
   test("finds a gradient mask in Tailwind: an arbitrary property or value, and every gradient mask utility, under any variant", () => {
     const planted = [
       '<img className="[mask-image:linear-gradient(to_bottom,#000_70%,transparent)]" />',

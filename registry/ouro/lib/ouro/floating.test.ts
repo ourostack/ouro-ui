@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 import { floatingAlign, floatingHint, floatingMotionClass, floatingPlacementWarnings, floatingSide } from "@/registry/ouro/lib/ouro/floating";
 
 describe("floatingHint", () => {
@@ -19,8 +20,10 @@ describe("floatingHint", () => {
 
 describe("floatingMotionClass", () => {
   it("eases on the ease-out token, never ease-in, and grows from the trigger", () => {
-    expect(floatingMotionClass).toContain("var(--ouro-ease-out)");
-    expect(floatingMotionClass).not.toMatch(/ease-in|spring/);
+    const rule = /\.ouro-tfloat\s*\{([^}]*)\}/.exec(pageCss())?.[1] ?? "";
+    expect(floatingMotionClass).toContain("ouro-tfloat");
+    expect(rule).toContain("var(--ouro-ease-out)");
+    expect(rule).not.toMatch(/ease-in|spring/);
     expect(floatingMotionClass).toContain("origin-(--transform-origin)");
     expect(floatingMotionClass).toContain("data-ending-style:duration-(--ouro-duration-fast)");
   });

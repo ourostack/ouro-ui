@@ -59,6 +59,6 @@ const thumbClass =
   // starts at the inline start and slides toward the inline end either way.
   "translate-x-0 data-checked:translate-x-ouro-4 rtl:data-checked:-translate-x-ouro-4 " +
   "origin-left rtl:origin-right " +
-  "motion-safe:[transition:translate_var(--ouro-duration-press)_var(--ouro-ease-out),scale_var(--ouro-duration-press)_var(--ouro-ease-out)] " +
+  "motion-safe:ouro-tr4 " +
   "motion-safe:group-active:not-data-disabled:scale-x-[1.2] " +
   "motion-safe:group-active:not-data-disabled:data-checked:translate-x-ouro-3 rtl:motion-safe:group-active:not-data-disabled:data-checked:-translate-x-ouro-3";

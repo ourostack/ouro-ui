@@ -728,6 +728,17 @@ describe("Avatar shapes and icons", () => {
     expect(getComputedStyle(loading!).color).not.toBe(getComputedStyle(agent!).color);
   });
 
+  it("keeps an agent's hairline on the surface's native squircle, including while its name loads", async () => {
+    if (!native) return;
+    const { host } = await render(<><Avatar name="Agent" shape="agent" /><Avatar name={null} shape="agent" /></>);
+    for (const avatar of host.querySelectorAll<HTMLElement>('[data-ouro="avatar"]')) {
+      const tile = surface(avatar);
+      const shape = getComputedStyle(tile).getPropertyValue("corner-top-left-shape");
+      expect(shape).toMatch(/squircle|superellipse\(2\)/);
+      expect(getComputedStyle(tile, "::after").getPropertyValue("corner-top-left-shape")).toBe(shape);
+    }
+  });
+
   it("is a circle by default and a rounded square for a team", async () => {
     const { host } = await render(
       <>
@@ -1086,12 +1097,12 @@ describe("Avatar presence", () => {
         };
         const box = avatar.getBoundingClientRect();
         const at = dot.getBoundingClientRect();
-        const c = px("--ouro-bite-c");
+        const c = px("--ouro-bc");
         const holeX = dir === "ltr" ? box.right - c : box.left + c;
         expect(Math.abs(holeX - (at.left + at.width / 2))).toBeLessThan(0.51);
         expect(Math.abs(box.bottom - c - (at.top + at.height / 2))).toBeLessThan(0.51);
         // The cut-away ring is the gap: 1.5px at least, 5% of the avatar above 30px.
-        expect(Math.abs(px("--ouro-bite-r") - at.width / 2 - Math.max(1.5, box.width * 0.05))).toBeLessThan(0.51);
+        expect(Math.abs(px("--ouro-br") - at.width / 2 - Math.max(1.5, box.width * 0.05))).toBeLessThan(0.51);
       }
     }
   });

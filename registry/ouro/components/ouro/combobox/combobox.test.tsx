@@ -1295,6 +1295,18 @@ const people: ComboboxItem[] = [
 ];
 
 describe("Combobox rich items", () => {
+  it("keeps a picked item's picture clear of the chip's own corner", async () => {
+    const { host } = await render(<Combobox label="People" multiple items={[
+      { value: "r", label: "River", media: <Avatar name="River" alt="" size="xs" /> },
+    ]} defaultValue={["r"]} />);
+    host.style.setProperty("--radius", "18px");
+    const chip = host.querySelector<HTMLElement>("[data-ouro-combobox-chip]")!;
+    const picture = chip.querySelector<HTMLElement>("[data-ouro-combobox-chip-media]")!;
+    const style = getComputedStyle(chip);
+    const radius = parseFloat(CSS.supports("corner-shape: squircle") ? style.borderTopLeftRadius : style.getPropertyValue("--sq-tl"));
+    expect(picture.getBoundingClientRect().left - chip.getBoundingClientRect().left).toBeGreaterThan(radius / 2);
+  });
+
   it("keeps the input and its clear button on one row as people chips wrap", async () => {
     const { input, host } = await render(<Combobox label="To" multiple
       items={[{ value: "iris", label: "Iris Okafor", media: <Avatar name="Iris Okafor" alt="" size="xs" /> }, { value: "rowan", label: "Rowan Vale", media: <Avatar name="Rowan Vale" alt="" size="xs" /> }]}
