@@ -235,3 +235,11 @@ test("every command's help lists the tool's global flags, so a shared flag is no
   const bare = defineCli({ name: "b", about: ["b"], commands: [defineCommand({ name: "look", summary: "Look.", effect: "private" })] });
   assert.doesNotMatch(renderCommand(bare, findCommand(bare, ["look"])!.command), /Also takes/);
 });
+
+test("agent kinds are listed in the overview and in help --json", () => {
+  const c = defineCli({ name: "t", about: ["t"], agents: { "inbox-agent": "as-person", Autopilot: "own-identity" }, commands: [defineCommand({ name: "look", summary: "Look.", effect: "private" })] });
+  assert.match(renderOverview(c), /^Agents: inbox-agent works as the person; Autopilot has its own identity\.$/m);
+  assert.deepEqual(helpJson(c).agents, [{ name: "inbox-agent", kind: "as-person" }, { name: "Autopilot", kind: "own-identity" }]);
+  assert.doesNotMatch(renderOverview(cli), /Agents:/);
+  assert.throws(() => defineCli({ name: "t", about: ["t"], agents: { Bot: "robot" as "as-person" }, commands: [] }), /agent "Bot" has kind "robot"/);
+});

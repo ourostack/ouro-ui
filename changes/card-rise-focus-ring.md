@@ -1,0 +1,1 @@
+- [Card's focus ring stays above the rising glass band](registry/ouro/components/ouro/card/card.test.tsx "verify:testExists(registry/ouro/components/ouro/card/card.test.tsx::Card with href > draws the focus ring above a rising glass band)").
