@@ -56,8 +56,13 @@ export async function stopStoryCheck(): Promise<void> {
 export async function checkStory(Story: ComponentType, layout: string = "centered", signal?: AbortSignal, mode: "all" | "rest" | "states" = "all", partition?: StatePartition, restBaseline = true, evidence?: StoryStateEvidence): Promise<PageIssue[]> {
   if (!signal) return trackStoryCheck((current) => checkStory(Story, layout, current, mode, partition, restBaseline, evidence));
   const holdIntervals = (Story as ComposedStory).parameters?.ouroCheck?.holdIntervals === true;
+  let watchingRequests = false;
   try {
     if (holdIntervals) vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    if (mode !== "rest") {
+      await commands.beginStoryRequests();
+      watchingRequests = true;
+    }
     const mount = async () => {
       signal.throwIfAborted();
       const host = await renderStoryPage(Story);
@@ -243,7 +248,11 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     }
     return mode === "states" ? states : [...rest, ...states];
   } finally {
-    if (holdIntervals) vi.useRealTimers();
+    try {
+      if (watchingRequests) await commands.endStoryRequests();
+    } finally {
+      if (holdIntervals) vi.useRealTimers();
+    }
   }
 }
 

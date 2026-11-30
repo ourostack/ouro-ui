@@ -10,6 +10,7 @@ export type StoryStateDriver = Omit<StateDriver, "hover" | "park" | "available">
 
 const offsets = new WeakMap<object, { x: number; y: number }>();
 const walks = new WeakMap<object, { controller: AbortController; done: Promise<void> }>();
+const storyRequests = new WeakMap<object, ReturnType<typeof watchStateRequests>>();
 
 function recordStoryState(record: StoryStateRecord): void {
   const dir = process.env["OURO_STORY_STATE_DIR"];
@@ -42,9 +43,12 @@ const parkStoryPointer: BrowserCommand<[]> = async (ctx) => {
   await ctx.page.mouse.move(-1, -1);
 };
 
-const delayStoryStateResponse: BrowserCommand<[]> = async (ctx) => {
+const delayStoryStateResponse: BrowserCommand<[boolean?]> = async (ctx, afterSecondFocus = false) => {
   const frame = await ctx.frame();
   await ctx.page.route("**/__ouro-check-story-state", async (route) => {
+    if (afterSecondFocus) {
+      await frame.waitForFunction(() => document.documentElement.hasAttribute("data-story-state-focused-twice"));
+    }
     await frame.evaluate(() => new Promise<void>((resolve) => {
       let remaining = 6;
       const advance = () => {
@@ -55,6 +59,20 @@ const delayStoryStateResponse: BrowserCommand<[]> = async (ctx) => {
     }));
     await route.fulfill({ body: "ready" });
   }, { times: 1 });
+};
+
+const beginStoryRequests: BrowserCommand<[]> = async (ctx) => {
+  const frame = await ctx.frame();
+  if (storyRequests.has(frame)) throw new Error("Ouro check: story requests are already being watched");
+  storyRequests.set(frame, watchStateRequests(ctx.page));
+};
+
+const endStoryRequests: BrowserCommand<[]> = async (ctx) => {
+  const frame = await ctx.frame();
+  const requests = storyRequests.get(frame);
+  if (!requests) throw new Error("Ouro check: story requests are not being watched");
+  requests.close();
+  storyRequests.delete(frame);
 };
 
 const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = async (ctx, partition, evidence) => {
@@ -75,8 +93,9 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
     try {
       if (await driver.evaluate((value) => value.cancelled())) controller.abort();
       controller.signal.throwIfAborted();
+      const requests = storyRequests.get(frame);
+      if (!requests) throw new Error("Ouro check: start watching story requests before walking states");
       const shadow = await watchShadowRoots(ctx.page);
-      const requests = watchStateRequests(ctx.page);
       try {
         const proof = await walkStates({
           batchedTargets: true,
@@ -112,7 +131,6 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
         try {
           await parkPointer(ctx.page, true);
         } finally {
-          requests.close();
           await shadow.close();
         }
       }
@@ -132,14 +150,16 @@ const cancelStoryStates: BrowserCommand<[]> = async (ctx) => {
   await walk.done;
 };
 
-export const checkCommands = { prepareStoryPointer, moveStoryPointer, parkStoryPointer, delayStoryStateResponse, walkStoryStates, cancelStoryStates, recordStoryStatePlan };
+export const checkCommands = { prepareStoryPointer, moveStoryPointer, parkStoryPointer, delayStoryStateResponse, beginStoryRequests, endStoryRequests, walkStoryStates, cancelStoryStates, recordStoryStatePlan };
 
 declare module "vitest/browser" {
   interface BrowserCommands {
     prepareStoryPointer: () => Promise<void>;
     moveStoryPointer: (point: { x: number; y: number }) => Promise<void>;
     parkStoryPointer: () => Promise<void>;
-    delayStoryStateResponse: () => Promise<void>;
+    delayStoryStateResponse: (afterSecondFocus?: boolean) => Promise<void>;
+    beginStoryRequests: () => Promise<void>;
+    endStoryRequests: () => Promise<void>;
     walkStoryStates: (partition?: StatePartition, evidence?: StoryStateEvidence) => Promise<void>;
     cancelStoryStates: () => Promise<void>;
     recordStoryStatePlan: (plan: StoryStatePlan) => Promise<void>;

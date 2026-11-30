@@ -93,6 +93,44 @@ it("checks paint loaded by focusing a story control before leaving that state", 
   ]));
 }, storyScanTimeout);
 
+it("checks a state that shares a request started by the rest-state focus check", async () => {
+  await commands.delayStoryStateResponse(true);
+  let request: Promise<string> | undefined;
+  let focuses = 0;
+  function Story() {
+    const [loaded, setLoaded] = useState(false);
+    const [focused, setFocused] = useState(false);
+    return (
+      <>
+        <button
+          id="shared-request-control"
+          onFocus={() => {
+            setFocused(true);
+            if (++focuses >= 2) document.documentElement.setAttribute("data-story-state-focused-twice", "");
+            request ??= fetch("/__ouro-check-story-state").then((response) => {
+              if (!response.ok) throw new Error(`Story state request failed: ${response.status}`);
+              return response.text();
+            });
+            void request.then(() => setLoaded(true));
+          }}
+          onBlur={() => setFocused(false)}
+        >Load</button>
+        {loaded && focused && (
+          <span id="shared-request-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+        )}
+      </>
+    );
+  }
+  try {
+    const found = await checkStory(Story);
+    expect(found).toEqual(expect.arrayContaining([
+      expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#shared-request-control/), element: expect.stringMatching(/shared-request-time/) }),
+    ]));
+  } finally {
+    document.documentElement.removeAttribute("data-story-state-focused-twice");
+  }
+}, storyScanTimeout);
+
 it("checks dynamically revealed controls across separate state partitions", async () => {
   function Story() {
     const [revealed, setRevealed] = useState(false);
