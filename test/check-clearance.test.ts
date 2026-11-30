@@ -2684,7 +2684,7 @@ i</span>
     stateChanges(true);
     link.removeAttribute("data-tabindex");
     link.removeAttribute("tabindex");
-    expect(stateChanges(false)).toMatchObject({ layout: false, reach: true });
+    expect(stateChanges(false)).toMatchObject({ layout: false, reach: true, revealed: false, targetsUnchanged: true });
   });
 
   it("still detects paint and geometry changed by stored tabindex metadata", () => {
@@ -2695,6 +2695,17 @@ i</span>
     stateChanges(true);
     link.removeAttribute("data-tabindex");
     expect(stateChanges(false)).toMatchObject({ layout: true, paint: true });
+  });
+
+  it.each(["full", "discovery"] as const)("rediscovers a row made interactive by tabindex during %s", (mode) => {
+    const page = render('<div id="tabindex-row" style="width:80px;height:40px">Action</div>');
+    const row = page.querySelector<HTMLElement>("#tabindex-row")!;
+    markStateTargets();
+    stateChanges(true);
+    row.tabIndex = 0;
+    expect(stateChanges(mode === "discovery" ? { discoverOnly: true } : false)).toMatchObject({
+      revealed: true, targetsUnchanged: false,
+    });
   });
 
   it("does not rediscover targets for focus markers alone", () => {

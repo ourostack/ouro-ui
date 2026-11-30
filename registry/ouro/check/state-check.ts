@@ -955,7 +955,7 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
       for (const element of changed) for (const descendant of element.querySelectorAll("*")) affected.add(descendant);
     }
   }
-  const transient = new Set(["tabindex", "data-focus", "data-focus-visible", "data-focused", "data-hover", "data-hovered", "data-highlighted", "data-popup-open", "data-ouro-modality", "data-ouro-pressed-focus", "data-ouro-pressed-within"]);
+  const transient = new Set(["tabindex", "data-tabindex", "data-focus", "data-focus-visible", "data-focused", "data-hover", "data-hovered", "data-highlighted", "data-popup-open", "data-ouro-modality", "data-ouro-pressed-focus", "data-ouro-pressed-within"]);
   const targetOf = (el: Element, style: CSSStyleDeclaration, rect: DOMRect) => {
     if (el === document.documentElement || el === document.body) return "";
     const target = saved.__ouroCheckTargetKind?.(el, style, rect);
@@ -984,13 +984,15 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
       const previous = before?.get(el);
       const style = styleOf(el);
       const rect = el.getBoundingClientRect();
-      const attributes = [style.display, ...[...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref" && (name === "tabindex" || !transient.has(name))).map(({ name, value }) => `${name}=${value}`)].sort().join("|");
+      const attributes = [style.display, ...[...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref" && !transient.has(name)).map(({ name, value }) => `${name}=${value}`)].sort().join("|");
       const visible = rect.width > 1 && rect.height > 1 && Number(style.opacity) > 0.05 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-      if (!previous || targetOf(el, style, rect) !== previous.target ||
+      const target = targetOf(el, style, rect);
+      if (!previous || target !== previous.target ||
         (affected && before && targetNameChanged(el, before)) ||
         (!affected && (previousNodes[index] !== el || el.parentElement !== previous.parent || attributes !== previous.attributes ||
           (previous.target && targetName(el) !== previous.targetName)))) targetsUnchanged = false;
-      if (!previous || visible !== previous.visible || (visible && attributes !== previous.attributes)) {
+      if (!previous || visible !== previous.visible || (visible && (attributes !== previous.attributes || target !== previous.target ||
+        (!saved.__ouroCheckTargetKind && el.getAttribute("tabindex") !== previous.tabIndex)))) {
         revealed = true;
         if (!targetsUnchanged) break;
       }
@@ -1035,7 +1037,7 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
     const relativeInk = textBoxes.map((box) => [box.x - inkBox.x + inkAnchor.scrollLeft, box.y - inkBox.y + inkAnchor.scrollTop, box.width, box.height].join(",")).join("|");
     const value = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement ? el.value : "";
     const attrs = [...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref");
-    const attributes = [style.display, ...attrs.filter(({ name }) => name === "tabindex" || !transient.has(name)).map(({ name, value }) => `${name}=${value}`)].sort().join("|");
+    const attributes = [style.display, ...attrs.filter(({ name }) => !transient.has(name)).map(({ name, value }) => `${name}=${value}`)].sort().join("|");
     const themeAttributes = attrs.filter(({ name }) => !watched || watched.has("*") || watched.has(name) || name === "style").map(({ name, value }) => `${name}=${value}`).sort();
     if (watched?.has("$form") && (el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement || el instanceof HTMLOptionElement)) {
       themeAttributes.push(`form=${el.matches(":checked")},${el.matches(":disabled")},${el.matches(":valid")},${el.matches(":invalid")},${el.matches(":required")},${el.matches(":placeholder-shown")}`);
@@ -1111,7 +1113,8 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
     }
     if (!was || now.tabIndex !== was.tabIndex) changed.reach = true;
     if (!was || now.themeAttributes !== was.themeAttributes) changed.attributes = true;
-    if (!was || now.visible !== was.visible || (now.visible && now.attributes !== was.attributes)) changed.revealed = true;
+    if (!was || now.visible !== was.visible || (now.visible && (now.attributes !== was.attributes || now.target !== was.target ||
+      (!saved.__ouroCheckTargetKind && now.tabIndex !== was.tabIndex)))) changed.revealed = true;
   }
   if (stackOnly && changed.paint && !changed.layout && !changed.stylesheets && document.activeElement) {
     changed.focusStackChangeOnly = !changed.ring || focusOutlineOnly;
