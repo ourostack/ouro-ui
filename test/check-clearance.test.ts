@@ -2737,6 +2737,13 @@ i</span>
     expect(changes.targetsUnchanged).toBe(true);
   });
 
+  it("reuses targets when the fast comparison sees no state change", () => {
+    render('<button id="still-action">Action</button>');
+    markStateTargets();
+    stateChanges({ capture: true, fast: true });
+    expect(stateChanges({ fast: true, discoverOnly: true }).targetsUnchanged).toBe(true);
+  });
+
   it("does not reuse targets when hover reveals an interactive element", async () => {
     render(`
       <style>#new-row button { visibility: hidden } #new-row:hover button { visibility: visible }</style>

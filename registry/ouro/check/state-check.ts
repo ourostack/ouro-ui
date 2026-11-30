@@ -892,7 +892,7 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
           delete saved.__ouroCheckSheets;
           delete saved.__ouroCheckFast;
         }
-        return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false };
+        return { layout: false, paint: false, ring: false, reach: false, added: false, revealed: false, attributes: false, stylesheets: false, targetsUnchanged: Boolean(saved.__ouroCheckTargetKind) };
       }
       affected = new Set(changed);
       for (const element of changed) for (const descendant of element.querySelectorAll("*")) affected.add(descendant);
