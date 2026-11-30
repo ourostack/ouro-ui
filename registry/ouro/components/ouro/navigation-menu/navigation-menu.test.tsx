@@ -76,7 +76,8 @@ describe("NavigationMenu current-page marks", () => {
     // (its default hover polls for a stable, uncovered target over several seconds here; see the
     // `force: true` hover below for the file's other case of a slow, unnecessary hit-test wait).
     await userEvent.hover(pricing, { force: true });
-    await userEvent.click(page.getByRole("button", { name: "Recipes" }));
+    // Recipes is just as visible, and its default click would poll its hit target through the fade the hover started.
+    await userEvent.click(page.getByRole("button", { name: "Recipes" }), { force: true });
     await expect.element(page.getByRole("link", { name: "Browse" })).toBeVisible();
     await assertMark(pricing, page.getByRole("button", { name: "Recipes" }).element(), "ltr");
   });
@@ -469,6 +470,18 @@ describe("NavigationMenu panels and easing", () => {
     expect(card.right).toBeLessThanOrEqual(browse.left);
     expect(drafts.top).toBe(browse.top);
     expect(drafts.left).toBeGreaterThan(browse.right - 1);
+  });
+
+  it("gives a short link description in a two-column panel with content room to stay on one line", async () => {
+    const described = [{ ...featured[0]!, links: ["Everything you have saved.", "Recipes you have not finished.", "Bring one in from a link.", "Group them your way."].map((description, position) => ({ label: `Link ${position}`, href: `/l${position}`, description })) }];
+    await render(<NavigationMenu label="Main" items={described} />);
+    await userEvent.click(page.getByRole("button", { name: "Recipes" }));
+    await expect.element(page.getByTestId("featured")).toBeVisible();
+    await settled();
+    for (const link of document.querySelectorAll<HTMLElement>('[data-ouro-part="panel-link"]')) {
+      const line = link.lastElementChild!.getBoundingClientRect();
+      expect(line.height, link.textContent!).toBeLessThanOrEqual(20);
+    }
   });
 
   it("closes when a link in the content is chosen", async () => {

@@ -64,10 +64,11 @@ const example = '<FamilyBar links={[{ id: "docs", label: "Docs", href: "/" }]} /
  * semibold in the text colour. The strip has no surface and no line of its own: put it on the surface of the site's bar
  * below it, and let that bar draw the one line under both. A labelled `<nav>` of plain links: the server HTML is the whole
  * strip, so a page that never hydrates shows it as is. On a phone it is the same strip, one row that scrolls sideways
- * inside itself, never the page, and fades at its end edge while more is cut off there; every link is a 44px target on a
- * coarse pointer without growing the strip. In browsers that support it the current site's link in view needs no script.
- * Once hydrated, the row brings the current site's link into view in any browser when it is out of view. Links render
- * through `OuroProvider`'s `linkComponent`, so a link to the site's own path stays in its router.
+ * inside itself, never the page, and fades at its end edge while more is cut off there, and at its start when earlier
+ * links are cut off; every link is a 44px target on a coarse pointer without growing the strip. In browsers that support
+ * it the current site's link in view needs no script. Once hydrated, the row brings the current site's link into view in
+ * any browser when it is out of view. Links render through `OuroProvider`'s `linkComponent`, so a link to the site's own
+ * path stays in its router.
  *
  * Use `Navbar` instead for a site's own pages, under the FamilyBar, and `FamilyFooter` for the same links at the foot of
  * the page.
@@ -78,6 +79,7 @@ const example = '<FamilyBar links={[{ id: "docs", label: "Docs", href: "/" }]} /
  * @claim "The strip has no surface and no line of its own" registry/ouro/components/ouro/family-bar/family-bar.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > is a slim strip with no surface or line of its own, 32px on a phone and 28px from 640px)
  * @claim "the server HTML is the whole strip" registry/ouro/components/ouro/family-bar/family-bar.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > renders the whole bar in the server HTML)
  * @claim "fades at its end edge while more is cut off there" registry/ouro/components/ouro/family-bar/family-bar.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > fades the row's end edge only while more of it is cut off there, in either direction)
+ * @claim "and at its start when earlier links are cut off" registry/ouro/components/ouro/family-bar/family-bar.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > fades the start as well as the end when links are cut off in %s)
  * @claim "every link is a 44px target on a coarse pointer without growing the strip" registry/ouro/components/ouro/family-bar/family-bar.touch.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.touch.test.tsx::FamilyBar and FamilyFooter on a phone > give every link a 44px target, a two-letter name too, also in landscape, and the page never scrolls sideways)
  * @claim "In browsers that support it the current site's link in view needs no script" registry/ouro/components/ouro/family-bar/family-bar.test.tsx verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > starts the row with the current site's link in view from the server HTML alone, where the browser supports scroll-initial-target) verify:testExists(registry/ouro/components/ouro/family-bar/family-bar.test.tsx::FamilyBar > leaves the row where it starts when the current site's link is already in view, with or without script)
  *
@@ -129,13 +131,17 @@ export function FamilyBar(props: FamilyBarProps): JSX.Element {
   );
 
   const scroller = useRef<HTMLDivElement>(null);
+  const [before, setBefore] = useState(false);
   const [more, setMore] = useState(false);
-  // Whether more of the row is cut off at its end, which fades there: measured when the row or its list first lays out
-  // and on each change of size, and as it scrolls. scrollLeft runs negative in a right-to-left row.
+  // Measure both ends with the existing resize and scroll listeners; scrollLeft is negative in a right-to-left row.
   useLayoutEffect(() => {
     const row = scroller.current!;
-    // Stryker disable next-line EqualityOperator: the 1px allows for rounding at the row's end; a row left exactly 1px short is the same case.
-    const measure = () => setMore(row.scrollWidth - row.clientWidth - Math.abs(row.scrollLeft) > 1);
+    const measure = () => {
+      const offset = Math.abs(row.scrollLeft);
+      setBefore(offset > 1);
+      // Stryker disable next-line EqualityOperator: 1px allows for rounding at the row's end.
+      setMore(row.scrollWidth - row.clientWidth - offset > 1);
+    };
     row.addEventListener("scroll", measure);
     const observer = new ResizeObserver(measure);
     observer.observe(row);
@@ -172,7 +178,7 @@ export function FamilyBar(props: FamilyBarProps): JSX.Element {
           {brand}
         </div>
       )}
-      <div ref={scroller} data-ouro-family-row="" data-more={more || undefined} className={familyScrollerClass}>
+      <div ref={scroller} data-ouro-family-row="" data-before={before || undefined} data-more={more || undefined} className={familyScrollerClass}>
         {heading !== null && (
           // The nav's name says it already; read twice, it would be noise.
           <span aria-hidden="true" data-ouro-family-heading="" data-slot="family-bar-heading" className={familyHeadingClass}>
@@ -198,7 +204,7 @@ export function FamilyBar(props: FamilyBarProps): JSX.Element {
                 // Where the row starts with no script: the browser scrolls a scroll-initial-target to the row's start,
                 // so this mark sits a row's width less twice the scroll padding before the link's end. The row starts
                 // scrolled just far enough to bring the link clear of the edge, and not at all when it already is.
-                <span aria-hidden="true" data-ouro-family-start="" className="pointer-events-none absolute top-0 end-[calc(100cqw-4rem)] size-px [scroll-initial-target:nearest]" />
+                <span aria-hidden="true" data-ouro-family-start="" className="pointer-events-none absolute top-0 end-[calc(100cqw-6rem)] size-px [scroll-initial-target:nearest]" />
               )}
             </li>
           ))}

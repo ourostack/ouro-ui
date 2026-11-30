@@ -15,6 +15,7 @@ import {
   countClass,
   footerClass,
   headerClass,
+  hoverClass,
   iconClass,
   indicatorClass,
   itemClass,
@@ -526,6 +527,7 @@ function withTip(show: boolean, text: string, element: ReactElement): ReactEleme
 function itemInside(text: string, icon: ReactNode, count: number, countLabel: string, index: number | undefined, hideLabels: boolean, squeezed: boolean, selected = false) {
   return (
     <>
+      <span data-slot="navigation-rail-hover" aria-hidden="true" data-ouro-navigation-rail-hover="" className={hoverClass} />
       {/* The bar says it is selected itself: it is the part that moves when its item becomes current. */}
       <span aria-hidden="true" data-ouro-part="indicator" data-selected={selected ? "true" : undefined} className={indicatorClass} />
       <span aria-hidden="true" className={iconClass}>

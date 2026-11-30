@@ -328,7 +328,7 @@ export function Attachment(props: AttachmentProps): JSX.Element {
             focusRing,
             hasPreview
               ? "absolute end-2 top-2 rounded-full bg-card shadow-(--shadow-sm) ring-1 ring-border/60 pointer-fine:size-ouro-7 pointer-fine:hover:bg-accent pointer-fine:hover:text-accent-foreground"
-              : "relative rounded-ouro-md bg-transparent pointer-fine:me-1.5 pointer-fine:size-ouro-7 pointer-fine:hover:bg-accent pointer-fine:hover:text-accent-foreground",
+              : "relative rounded-ouro-md bg-transparent pointer-fine:me-(--ouro-gap-min) pointer-fine:size-ouro-7 pointer-fine:hover:bg-accent pointer-fine:hover:text-accent-foreground",
           )}
         >
           <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" className="size-ouro-4">

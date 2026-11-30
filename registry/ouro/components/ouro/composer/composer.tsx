@@ -98,6 +98,18 @@ export interface ComposerEditor {
   insert: (text: string) => void;
 }
 
+/** A picture in a rich Composer's text: pasted or dropped at the caret, or read in from `![alt](src)`. */
+export interface ComposerPicture {
+  /** Names the picture while it is in the box; it does not reach the Markdown. */
+  id: string;
+  /** The address the picture draws from and the Markdown writes. */
+  src: string;
+  /** What a screen reader says of the picture; empty reads as "picture". */
+  alt: string;
+  /** The file the person pasted or dropped, for an app that uploads it. Absent for a picture read in from Markdown. */
+  file?: File | undefined;
+}
+
 /** The props Composer adds to the `<textarea>` attributes it passes through. */
 export interface ComposerOwnProps {
   /**
@@ -360,6 +372,23 @@ export interface ComposerOwnProps {
    * <Composer format="rich" pasteText={(data) => data.getData("text/plain").replace(/^/gm, "> ")} />
    */
   pasteText?: ((data: DataTransfer) => string | undefined) | undefined;
+  /**
+   * Decides what becomes of a picture pasted or dropped into a `format="rich"` box: `false` refuses
+   * it, a string is the address to show and write instead (an upload's URL), and `true`, or leaving
+   * the prop out, takes it as a `blob:` address. Non-image files are not offered to it.
+   *
+   * @example
+   * <Composer format="rich" acceptPicture={(file) => file.size < 5_000_000} />
+   */
+  acceptPicture?: ((file: File) => boolean | string | Promise<boolean | string>) | undefined;
+  /**
+   * Told the pictures in the text, with the file that was pasted or dropped, whenever they
+   * change. The Markdown writes a picture as `![alt](src)`.
+   *
+   * @example
+   * <Composer format="rich" onPicturesChange={(pictures) => upload(pictures.flatMap((p) => p.file ?? []))} />
+   */
+  onPicturesChange?: ((pictures: ComposerPicture[]) => void) | undefined;
 
   /** Not a prop. Sending calls `onSend`: `<Composer onSend={(text) => send(text)}>`. */
   onSubmit?: { 'Use <Composer onSend={(text) => send(text)}>': never };
@@ -397,8 +426,7 @@ const frameClass =
   // No data-[ouro-moving] guard needed on the clip-path itself: idle, --ouro-composer-radius is
   // unset, so the declaration is invalid at computed-value time and clip-path falls back to its
   // own initial none; a move sets both properties inline, so this only ever clips while one runs.
-  // ouro-composer-clip (ouro-base.css) is a shared @utility, not an arbitrary-value class: the
-  // latter would repeat this clip-path as its own escaped selector, as ouro-fade-end's comment notes.
+  // A shared @utility avoids repeating this clip-path as an escaped selector.
   "motion-safe:ouro-composer-clip " +
   "data-[ouro-moving=grow]:motion-safe:animate-[ouro-composer-reveal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] " +
   "data-[ouro-moving=shrink]:motion-safe:animate-[ouro-composer-conceal_var(--ouro-duration-slow)_var(--ouro-ease-drawer)_both] data-[ouro-moving=shrink]:justify-end";
@@ -463,7 +491,7 @@ function QuoteBody({ quote, id }: { quote: ComposerQuote; id: string }): JSX.Ele
     <>
       <span aria-hidden="true" data-ouro-composer-quote-bar="" className="w-ouro-1 shrink-0 self-stretch rounded-full bg-primary forced-colors:bg-[Highlight]" />
       {quote.avatar}
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span id={`${id}-quote`} className="sr-only">
           {quote.label ?? `Quoting ${quote.author}`}:{" "}
         </span>
@@ -902,6 +930,8 @@ export function Composer(props: ComposerProps): JSX.Element {
     editorRef,
     offsets = "text",
     pasteText,
+    acceptPicture,
+    onPicturesChange,
     onKeyDown,
     onPaste,
     "aria-describedby": describedByProp,
@@ -1330,6 +1360,8 @@ export function Composer(props: ComposerProps): JSX.Element {
               highlights={highlights}
               onHighlightsChange={onHighlightsChange}
               pasteText={pasteText}
+              acceptPicture={acceptPicture}
+              onPicturesChange={onPicturesChange}
               label={label}
               value={text}
               onValueChange={change}
@@ -1386,7 +1418,7 @@ export function Composer(props: ComposerProps): JSX.Element {
             className={cn("min-w-[min(12rem,100%)] flex-1 basis-48 [&_textarea]:ps-3 [&_textarea]:pe-2", expanded && "w-full flex-auto")}
           />
           )}
-          <div className={cn("ms-auto flex shrink-0 items-center gap-0.5", canExpand ? "p-2" : "p-1")}>
+          <div className={cn("ms-auto flex shrink-0 items-center gap-[calc(4px_+_var(--spacing))]", canExpand ? "p-2" : "p-1")}>
             {canExpand && (
               <Tooltip
                 content={

@@ -45,7 +45,7 @@ env:
 # cache that missed cost 10 more to save.
 jobs:
   yield:
-    # Before the browser shards (11 runners) and the subsets (5) take runners, a pull request waits here, in one cheap
+    # Before the browser shards (16 runners) and the subsets (5) take runners, a pull request waits here, in one cheap
     # job beside the plan, while main's CI in the org's busy repositories has a job without a runner (the org shares
     # about 150 concurrent jobs). It never skips or fails: any API error proceeds at once, it stops waiting after 20
     # minutes, and it is fetched from ourostack/.github's main (tools/yield-to-default-branch). Pushes and merge
@@ -363,12 +363,12 @@ jobs:
         run: |
           if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
             if git diff --name-only HEAD^1 HEAD | grep -qx ".github/workflows/ci.yml"; then
-              node scripts/design-pages.mjs --full 36
+              node scripts/design-pages.mjs --full 29
             else
-              node scripts/design-pages.mjs HEAD^1 HEAD || node scripts/design-pages.mjs --full 36
+              node scripts/design-pages.mjs HEAD^1 HEAD || node scripts/design-pages.mjs --full 29
             fi
           elif [ "$EVENT" = merge_group ] || [ "$EVENT" = pull_request ]; then
-            node scripts/design-pages.mjs --full 36
+            node scripts/design-pages.mjs --full 29
           else
             node scripts/design-pages.mjs --full 6
           fi
@@ -648,12 +648,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-    name: browser (${{ matrix.shard }}/11)
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    name: browser (${{ matrix.shard }}/16)
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
-      SHARD: ${{ matrix.shard }}/11
+      SHARD: ${{ matrix.shard }}/16
       HEADROOM_CHANGED: ${{ needs.plan.outputs.changed }}
       # Matches the Browser tests step's own timeout-minutes below, so a late-starting stall still fails with the
       # test's name before this fifteen-minute step hits its own hard timeout (ourostack/ouro-ui, run 45029884851).
@@ -910,9 +910,20 @@ jobs:
       - *pnpm-install-stalled
       - *pnpm-install-retry
       - name: Coverage of installed subsets
+        # The watchdog ends a hang a little before the step's limit and names what was running
+        # (subsets (4/5), run 46350540824, went silent for most of the step and was cut off with nothing named).
         timeout-minutes: 12
+        shell: bash
         run: |
-          if [ "$FULL" = true ]; then node scripts/subset-coverage.mjs --shard "$SHARD"; else node scripts/subset-coverage.mjs --touching "$COMPONENTS" --shard "$SHARD"; fi
+          if [ "$FULL" = true ]; then args=(--shard "$SHARD"); else args=(--touching "$COMPONENTS" --shard "$SHARD"); fi
+          scripts/watchdog.sh 660 "$RUNNER_TEMP/watchdog/report.txt" node scripts/subset-coverage.mjs "${args[@]}"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: watchdog-subsets-${{ matrix.shard }}
+          path: ${{ runner.temp }}/watchdog/
+          if-no-files-found: ignore
+          retention-days: 7
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -1282,7 +1293,7 @@ jobs:
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
-      BROWSER_SHARDS: 11
+      BROWSER_SHARDS: 16
       BROWSER_RUN: ${{ needs.plan.outputs.browser != 'false' }}
     steps:
       # A failed shard decides the ci check whatever the full suite would do, so it runs only after every shard passed.
@@ -1293,7 +1304,7 @@ jobs:
         run: |
           if [ "$BROWSER_RUN" = false ]; then
             if [ "$BROWSER" != skipped ]; then
-              echo "::error::The plan skipped the browser shards, but they report $BROWSER: see the browser (n/11) jobs."
+              echo "::error::The plan skipped the browser shards, but they report $BROWSER: see the browser (n/16) jobs."
               exit 1
             fi
             echo "Nothing the browser tests read changed, so the browser shards did not run and there is no coverage to measure."
@@ -1301,7 +1312,7 @@ jobs:
             exit 0
           fi
           if [ "$BROWSER" != success ]; then
-            echo "::error::The browser jobs did not pass ($BROWSER): see the browser (n/11) jobs."
+            echo "::error::The browser jobs did not pass ($BROWSER): see the browser (n/16) jobs."
             exit 1
           fi
           echo "ran=true" >> "$GITHUB_OUTPUT"
@@ -1388,7 +1399,7 @@ jobs:
       - if: env.BROWSER_RUN == 'true' && steps.tests.outputs.fallback != 'true'
         name: Motion coverage
         env:
-          MOTION_PARTITIONS: ouro-chromium:11,ouro-webkit:11,ouro-touch:11,site:11
+          MOTION_PARTITIONS: ouro-chromium:16,ouro-webkit:16,ouro-touch:16,site:16
           REDUCED: ${{ steps.tests.outputs.reduced }}
           STEMS: ${{ steps.tests.outputs.stems }}
         run: |
@@ -2672,7 +2683,7 @@ jobs:
       fail-fast: false
       matrix:
         # Half as many shards, twice as long each, for a run that is not a pull request's: main has no one waiting on it, and fewer jobs leave runners for the pull requests.
-        shard: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8]' || '[1,2,3]') }}
+        shard: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8,9,10]' || '[1,2,3]') }}
     name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     permissions:
       contents: read
@@ -2754,6 +2765,8 @@ jobs:
             # A shard may get none of a few specs; pnpm test:e2e with no path would run them all.
             [ -n "$specs" ] || { echo "Shard $SHARD has none of the selected spec files."; exit 0; }
           fi
+          # Resolve the site's pinned release before Playwright's Git metadata fetch can hold the shallow lock (#4716).
+          node --input-type=module -e 'import { currentInstall } from "./site/scripts/proof.mts"; currentInstall();'
           # Word splitting is wanted: the paths have no spaces.
           # shellcheck disable=SC2086
           pnpm test:e2e $specs
@@ -2886,6 +2899,8 @@ jobs:
         run: |
           specs=$(node scripts/shard.mjs sweeps "$SHARD")
           [ -n "$specs" ] || { echo "::error::Shard $SHARD has no sweep spec to run."; exit 1; }
+          # Resolve the site's pinned release before Playwright's Git metadata fetch can hold the shallow lock (#4716).
+          node --input-type=module -e 'import { currentInstall } from "./site/scripts/proof.mts"; currentInstall();'
           # Word splitting is wanted: the paths have no spaces.
           # shellcheck disable=SC2086
           pnpm test:e2e $specs
@@ -3161,7 +3176,7 @@ jobs:
         continue-on-error: true
       - *pnpm-install-stalled
       - *pnpm-install-retry
-      - run: pnpm test:latency $(node scripts/latency-shards.mjs ${{ matrix.shard }})
+      - run: node scripts/latency-retry.mjs pnpm test:latency $(node scripts/latency-shards.mjs ${{ matrix.shard }})
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
