@@ -25,7 +25,7 @@ jobs:
       max-parallel: 2
       fail-fast: false
       matrix:
-        mode: [unloaded, loaded]
+        mode: [chromium, webkit]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,4 +40,4 @@ jobs:
         env:
           MODE: ${{ matrix.mode }}
           RUNS: ${{ inputs.runs }}
-        run: node scripts/probe-windowing.mjs "$MODE" "$RUNS" 240
+        run: pnpm exec vitest run --project "ouro-$MODE" registry/ouro/components/ouro/menu/menu.test.tsx -t 'keeps focused and highlighted items'
