@@ -231,8 +231,8 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
       const border = s[`border${property}Radius`].trim().split(/\s+/);
       // The fallback's rounded shadow envelope can anchor a descendant's clipping curve.
       const shadowEnvelope = shadowOnly &&
-        Math.abs(length(border[0]!, rect.width, sx) - x * 0.6) < 0.1 &&
-        Math.abs(length(border[1] ?? border[0]!, rect.height, sy) - y * 0.6) < 0.1;
+        Math.abs(length(border[0]!, rect.width, sx) - x * 0.55) < 0.1 &&
+        Math.abs(length(border[1] ?? border[0]!, rect.height, sy) - y * 0.55) < 0.1;
       const squircle = native === "squircle" || native === "superellipse(2)" || (parseFloat(fallback) > 0 && (s.clipPath !== "none" || shadowEnvelope));
       return { name, key, x, y, squircle, round: !native || native === "round" || native === "superellipse(1)" };
     });
@@ -266,10 +266,10 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
           if (corner.x < 6 || corner.y < 6) continue;
           const left = index === 0 || index === 3;
           const top = index < 2;
-          const point = (x: number, y: number) => document.elementFromPoint(
+          const point = (x: number, y: number) => document.elementsFromPoint(
             left ? inner.rect.left + x * corner.x : inner.rect.right - x * corner.x,
             top ? inner.rect.top + y * corner.y : inner.rect.bottom - y * corner.y,
-          );
+          ).find((node) => root.contains(node));
           const outside = point(0.05, 0.05);
           const inside = point(0.5, 0.5);
           if (!outside || !layer.contains(outside) || !inside || layer.contains(inside) || !root.contains(inside)) continue;

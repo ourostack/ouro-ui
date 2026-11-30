@@ -156,6 +156,58 @@ it("judges a one-sided border only at its adjacent corners", () => {
   }
 });
 
+it.each(["success", "context", "draw", "read"] as const)("releases decoded PNG resources after %s", async (stage) => {
+  render('<div style="width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"></div>');
+  const canvases = new Set<HTMLCanvasElement>();
+  const images = new Set<ImageBitmap>();
+  const pending: Promise<ImageBitmap>[] = [];
+  const failure = new Error(`PNG ${stage} failed`);
+  const decode = window.createImageBitmap;
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  const drawImage = CanvasRenderingContext2D.prototype.drawImage;
+  const getImageData = CanvasRenderingContext2D.prototype.getImageData;
+  const decoding = vi.spyOn(window, "createImageBitmap").mockImplementation((...args) => {
+    const result = decode.apply(window, args).then((image) => {
+      images.add(image);
+      return image;
+    });
+    pending.push(result);
+    return result;
+  });
+  const contexts = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement, ...args) {
+    if (args[0] === "2d" && images.size > 0 && this.width > 1 && this.height > 1) {
+      canvases.add(this);
+      if (stage === "context") return null;
+    }
+    return getContext.apply(this, args);
+  });
+  const drawing = vi.spyOn(CanvasRenderingContext2D.prototype, "drawImage").mockImplementation(function (this: CanvasRenderingContext2D, ...args) {
+    if (stage === "draw" && args[0] instanceof ImageBitmap) throw failure;
+    return drawImage.apply(this, args);
+  });
+  const reading = vi.spyOn(CanvasRenderingContext2D.prototype, "getImageData").mockImplementation(function (this: CanvasRenderingContext2D, ...args) {
+    if (stage === "read" && canvases.has(this.canvas)) throw failure;
+    return getImageData.apply(this, args);
+  });
+  try {
+    if (stage === "success") expect(await findSquirclePaint()).toEqual([]);
+    else await expect(findSquirclePaint()).rejects.toThrow(stage === "context"
+      ? "squircle-paint needs a 2D context to decode its PNG captures"
+      : failure);
+    await Promise.all(pending);
+    expect(images.size).toBeGreaterThanOrEqual(3);
+    expect(canvases.size).toBe(images.size);
+    for (const canvas of canvases) expect(canvas.width * canvas.height).toBe(0);
+    for (const image of images) expect(image.width * image.height).toBe(0);
+  } finally {
+    await Promise.allSettled(pending);
+    reading.mockRestore();
+    drawing.mockRestore();
+    contexts.mockRestore();
+    decoding.mockRestore();
+  }
+}, paintTimeout);
+
 it("compares painted corners against the actual browser pixels", async () => {
   delete state.__ouroCheckRef;
   render('<div id="surface" style="position:relative;width:160px;height:120px;background:#fff;border-radius:28px;corner-shape:squircle"><div style="position:absolute;inset:0;background:#f40"></div></div>');
@@ -495,7 +547,7 @@ it("distinguishes inherited from declared nested corner tokens without changing 
     @property --sq-br { syntax:"<length-percentage>"; inherits:true; initial-value:0px; }
     @property --sq-bl { syntax:"<length-percentage>"; inherits:true; initial-value:0px; }
     .outer { position:relative; width:200px; height:160px; background:#ddd;
-      border-radius:19.2px; clip-path:inset(0); --sq-tl:32px; --sq-tr:32px; --sq-br:32px; --sq-bl:32px; }
+      border-radius:17.6px; clip-path:inset(0); --sq-tl:32px; --sq-tr:32px; --sq-br:32px; --sq-bl:32px; }
     .wrapper { position:absolute; left:8px; top:8px; width:100px; height:100px;
       --sq-tl:24px; --sq-tr:24px; --sq-br:24px; --sq-bl:24px; }
     .inner { position:absolute; inset:0; background:#579; clip-path:inset(0); }
@@ -656,8 +708,10 @@ it.each([
   ["a zero-size container", "width:0;height:0"],
 ] as const)("does not treat a divider in %s as a detached line", async (_description, style) => {
   const restore = forceSquircleFallback();
-  const { body } = renderDivider();
-  body.classList.add("square");
+  const { body, surface } = renderDivider();
+  // The square paint is the surface's own child, at the spot .square::after takes: WebKit paints nothing a positioned
+  // descendant of a transformed element draws outside an ancestor with opacity below 1, and the fallback's host has 0.9999.
+  surface.insertAdjacentHTML("beforeend", '<i style="position:absolute;left:-12px;top:-12px;width:8px;height:8px;background:#b44939"></i>');
   body.style.cssText = style;
   body.insertAdjacentHTML("beforeend", '<style>.divider-body::before { width:200px; right:auto; }</style>');
   const capture = state.__ouroPaintCapture!;
@@ -1039,13 +1093,13 @@ it("checks a larger painted corner even when its outer frame clips", () => {
 });
 
 it("compares the visible curves through an unpainted clipping layer", () => {
-  const root = render(`<div id="outer" style="position:relative;width:200px;height:160px;box-shadow:0 2px 6px #0002;border-radius:19.2px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px">
+  const root = render(`<div id="outer" style="position:relative;width:200px;height:160px;box-shadow:0 2px 6px #0002;border-radius:17.6px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px">
     <div id="clip" style="position:absolute;left:8px;top:8px;width:100px;height:100px;overflow:hidden"><div id="tile" style="position:absolute;inset:0;background:#789"></div></div>
   </div>`);
   const clip = root.querySelector<HTMLElement>("#clip")!;
   const tile = root.querySelector<HTMLElement>("#tile")!;
   const shape = (element: HTMLElement, radius: number, round = false) => {
-    element.style.borderRadius = `${radius * (round ? 1 : .6)}px`;
+    element.style.borderRadius = `${radius * (round ? 1 : .55)}px`;
     element.style.clipPath = round ? "none" : "inset(0)";
     element.style.setProperty("corner-shape", "round");
     for (const corner of ["tl", "tr", "br", "bl"]) element.style.setProperty(`--sq-${corner}`, round ? "0px" : `${radius}px`);
@@ -1308,7 +1362,7 @@ it("validates and resolves native window geometry at the current viewport size",
 });
 
 it("reads the visible corner of an independently painted inverse cutout", () => {
-  const root = render(`<div style="position:relative;width:160px;height:120px;background:#eef4fa;border-radius:19.2px 0 0 0;--sq-tl:32px;clip-path:inset(0 round 17.376px 0 0 0)">
+  const root = render(`<div style="position:relative;width:160px;height:120px;background:#eef4fa;border-radius:17.6px 0 0 0;--sq-tl:32px;clip-path:inset(0 round 17.376px 0 0 0)">
     <div style="position:absolute;inset:4px;background:#789">
       <div class="cutout" style="position:absolute;inset:0;background:#eef4fa;pointer-events:none;--sq-tl:28px"></div>
     </div>
@@ -1318,12 +1372,16 @@ it("reads the visible corner of an independently painted inverse cutout", () => 
   const squircle = "M 0 28 C 0 17.164 -.2576 9.1672 4.4548 4.4548 C 9.1672 -.2576 17.164 0 28 0 H 152 V 112 H 0 Z";
   cutout.style.clipPath = `path(evenodd, "${box} ${squircle}")`;
   expect(findCornerIssues()).toEqual([]);
+  const cover = document.createElement("div");
+  cover.style.cssText = "position:fixed;inset:0;pointer-events:auto";
+  root.append(cover);
+  expect(findCornerIssues()).toEqual([]);
   cutout.style.clipPath = `path(evenodd, "${box} M 0 28 A 28 28 0 0 1 28 0 H 152 V 112 H 0 Z")`;
   expect(findCornerIssues().map((issue) => issue.detail)).toContainEqual(expect.stringContaining("cutout does not match"));
 });
 
 it("does not discard a mismatched cutout behind a smaller transparent clip", () => {
-  render(`<div style="position:relative;width:160px;height:120px;background:#eef4fa;border-radius:19.2px 0 0 0;--sq-tl:32px;clip-path:inset(0)">
+  render(`<div style="position:relative;width:160px;height:120px;background:#eef4fa;border-radius:17.6px 0 0 0;--sq-tl:32px;clip-path:inset(0)">
     <div style="position:absolute;inset:4px;overflow:hidden;border-radius:2.172px 0 0 0;--sq-tl:4px;clip-path:inset(0)">
       <div style="position:absolute;inset:0;background:#789">
         <div class="cutout" style='position:absolute;inset:0;background:#eef4fa;--sq-tl:28px;clip-path:path(evenodd, "M 0 0 H 152 V 112 H 0 Z M 0 28 A 28 28 0 0 1 28 0 H 152 V 112 H 0 Z")'></div>
@@ -1463,7 +1521,8 @@ it.each([
     const hit = root.querySelector<HTMLElement>("#hit")!;
     const found = async () => (await findSquirclePaint()).some((issue) => issue.element.startsWith("div#hit.rounded-ouro-xl"));
     if (effect === "transparent" || effect === "border") hit.style.border = `2px solid ${effect === "border" ? "#345" : "transparent"}`;
-    if (effect === "outline") hit.style.outline = "2px solid #345";
+    // Important, as an app's own outline must be to beat the fallback's transparent one, which its focus ring layer replaces.
+    if (effect === "outline") hit.style.setProperty("outline", "2px solid #345", "important");
     if (effect === "backdrop" || effect === "pseudo" || effect === "canvas" || effect === "empty") {
       root.style.background = "repeating-linear-gradient(90deg, #000 0 2px, #fff 2px 4px)";
     }
@@ -1726,7 +1785,7 @@ it.each([
 ] as const)("checks a round badge against %s", async (_description, scenario) => {
   const shape = "M 0 32 C 0 19.616 -.2944 10.4768 5.0912 5.0912 C 10.4768 -.2944 19.616 0 32 0 H 48 C 60.384 0 69.5232 -.2944 74.9088 5.0912 C 80.2944 10.4768 80 19.616 80 32 V 48 C 80 60.384 80.2944 69.5232 74.9088 74.9088 C 69.5232 80.2944 60.384 80 48 80 H 32 C 19.616 80 10.4768 80.2944 5.0912 74.9088 C -.2944 69.5232 0 60.384 0 48 Z";
   const notch = "M 88 75 A 13 13 0 1 1 62 75 A 13 13 0 1 1 88 75 Z";
-  const radius = "border-radius:19.2px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px";
+  const radius = "border-radius:17.6px;--sq-tl:32px;--sq-tr:32px;--sq-br:32px;--sq-bl:32px";
   const root = render(`<div class="frame" style="position:relative;width:80px;height:80px;${radius}">
     <div class="surface" style='position:absolute;inset:0;background:#dce5ef;${radius};clip-path:path(evenodd, "${shape} ${notch}")'></div>
     <div class="badge" style="position:absolute;right:-5px;bottom:-5px;width:20px;height:20px;border-radius:50%;corner-shape:round;background:#149b55"></div>
@@ -2107,7 +2166,8 @@ it("keeps overlapping fallback surfaces separate while checking each one's paint
 }, paintTimeout);
 
 it.each([
-  ["outline", "outline:6px solid #c65"],
+  // Important, as an app's own outline must be to beat the fallback's transparent one, which its focus ring layer replaces.
+  ["outline", "outline:6px solid #c65 !important"],
   ["shadow", "box-shadow:0 0 0 6px #c65"],
 ] as const)("finds a fallback surface's square %s without changing its inline style", async (_description, effect) => {
   const restore = forceSquircleFallback();

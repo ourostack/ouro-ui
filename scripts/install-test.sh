@@ -733,7 +733,8 @@ if [ -n "${OURO_DELTA:-}" ] && [ -f "$app/.ouro-added.json" ]; then
   delta_plan=$(node "$root/scripts/install-delta.mjs" plan "$registry/r" "$app/.ouro-added.json")
   delta_mode=$(node -e 'console.log(JSON.parse(process.argv[1]).mode)' "$delta_plan")
   if [ "$delta_mode" = incremental ]; then
-    mapfile -t test_items < <(node -e 'for (const item of JSON.parse(process.argv[1]).items) console.log(process.argv[2] + "/" + item + ".json")' "$delta_plan" "$registry/r")
+    # Each item is added from a copy that depends only on the other items added again (install-delta.mjs prune).
+    mapfile -t test_items < <(node -e 'for (const item of JSON.parse(process.argv[1]).items) console.log(item)' "$delta_plan" | node "$root/scripts/install-delta.mjs" prune "$registry/r" "$registry/delta")
     # Files an item stopped writing (a removed or moved item) go before the add, as a full add would not have them, and so do
     # the files of each item added again, so the add creates them: shadcn resolves an import wrongly when it updates a file (#2757).
     if ! node -e 'console.log(JSON.stringify(JSON.parse(process.argv[1]).remove))' "$delta_plan" | node "$root/scripts/install-delta.mjs" remove "$registry/r" "$app"; then
@@ -769,7 +770,9 @@ add_parts=4
 add_pids=()
 for part in $(seq 0 $((add_parts - 1))); do
   mapfile -t part_items < <(printf '%s\n' "${test_items[@]}" | node "$root/scripts/split-items.mjs" "$registry/r" "$add_parts" "$part")
-  PATH="$registry/serial-npm:$PATH" "${shadcn[@]}" add --yes ${OURO_DELTA:+--overwrite} "${part_items[@]}" > "$registry/add-$part.log" 2>&1 &
+  # Always --overwrite: parts that share the ax items skip a file another part wrote, and a part that skips one leaves the imports of
+  # its tests unmapped (~/components/ax/* instead of ~/lib/ouro/ax/*; #4762).
+  PATH="$registry/serial-npm:$PATH" "${shadcn[@]}" add --yes --overwrite "${part_items[@]}" > "$registry/add-$part.log" 2>&1 &
   add_pids+=($!)
 done
 add_failed=0

@@ -45,7 +45,7 @@ env:
 # cache that missed cost 10 more to save.
 jobs:
   yield:
-    # Before the browser shards (14 runners) and the subsets (5) take runners, a pull request waits here, in one cheap
+    # Before the browser shards (16 runners) and the subsets (5) take runners, a pull request waits here, in one cheap
     # job beside the plan, while main's CI in the org's busy repositories has a job without a runner (the org shares
     # about 150 concurrent jobs). It never skips or fails: any API error proceeds at once, it stops waiting after 20
     # minutes, and it is fetched from ourostack/.github's main (tools/yield-to-default-branch). Pushes and merge
@@ -363,12 +363,12 @@ jobs:
         run: |
           if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
             if git diff --name-only HEAD^1 HEAD | grep -qx ".github/workflows/ci.yml"; then
-              node scripts/design-pages.mjs --full 33
+              node scripts/design-pages.mjs --full 29
             else
-              node scripts/design-pages.mjs HEAD^1 HEAD || node scripts/design-pages.mjs --full 33
+              node scripts/design-pages.mjs HEAD^1 HEAD || node scripts/design-pages.mjs --full 29
             fi
           elif [ "$EVENT" = merge_group ] || [ "$EVENT" = pull_request ]; then
-            node scripts/design-pages.mjs --full 33
+            node scripts/design-pages.mjs --full 29
           else
             node scripts/design-pages.mjs --full 6
           fi
@@ -648,12 +648,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
-    name: browser (${{ matrix.shard }}/14)
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    name: browser (${{ matrix.shard }}/16)
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
-      SHARD: ${{ matrix.shard }}/14
+      SHARD: ${{ matrix.shard }}/16
       HEADROOM_CHANGED: ${{ needs.plan.outputs.changed }}
       # Matches the Browser tests step's own timeout-minutes below, so a late-starting stall still fails with the
       # test's name before this fifteen-minute step hits its own hard timeout (ourostack/ouro-ui, run 45029884851).
@@ -1293,7 +1293,7 @@ jobs:
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
-      BROWSER_SHARDS: 14
+      BROWSER_SHARDS: 16
       BROWSER_RUN: ${{ needs.plan.outputs.browser != 'false' }}
     steps:
       # A failed shard decides the ci check whatever the full suite would do, so it runs only after every shard passed.
@@ -1304,7 +1304,7 @@ jobs:
         run: |
           if [ "$BROWSER_RUN" = false ]; then
             if [ "$BROWSER" != skipped ]; then
-              echo "::error::The plan skipped the browser shards, but they report $BROWSER: see the browser (n/14) jobs."
+              echo "::error::The plan skipped the browser shards, but they report $BROWSER: see the browser (n/16) jobs."
               exit 1
             fi
             echo "Nothing the browser tests read changed, so the browser shards did not run and there is no coverage to measure."
@@ -1312,7 +1312,7 @@ jobs:
             exit 0
           fi
           if [ "$BROWSER" != success ]; then
-            echo "::error::The browser jobs did not pass ($BROWSER): see the browser (n/14) jobs."
+            echo "::error::The browser jobs did not pass ($BROWSER): see the browser (n/16) jobs."
             exit 1
           fi
           echo "ran=true" >> "$GITHUB_OUTPUT"
@@ -1399,7 +1399,7 @@ jobs:
       - if: env.BROWSER_RUN == 'true' && steps.tests.outputs.fallback != 'true'
         name: Motion coverage
         env:
-          MOTION_PARTITIONS: ouro-chromium:14,ouro-webkit:14,ouro-touch:14,site:14
+          MOTION_PARTITIONS: ouro-chromium:16,ouro-webkit:16,ouro-touch:16,site:16
           REDUCED: ${{ steps.tests.outputs.reduced }}
           STEMS: ${{ steps.tests.outputs.stems }}
         run: |
@@ -1582,6 +1582,7 @@ jobs:
           # The message that lands when the merge passes its own, so it is judged in place of the branch commits' messages.
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           QUEUE_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
@@ -2053,9 +2054,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Three shards on a pull request and two on main for every run that checks every story; one for a reduced pull request, whose
-        # few selected stories (or only the checks' proofs) the other two shards would idle through.
-        shard: ${{ fromJSON(needs.plan.outputs.full != 'false' && ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3]' || '[1,2]') || needs.plan.outputs.conformance_shards || '[1]') }}
+        # Four shards on a pull request and in the merge queue, and two on main, for every run that checks every story; one for a reduced pull request, whose
+        # few selected stories (or only the checks' proofs) the other shards would idle through.
+        shard: ${{ fromJSON(needs.plan.outputs.full != 'false' && ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4]' || '[1,2]') || needs.plan.outputs.conformance_shards || '[1]') }}
     name: conformance (${{ matrix.shard }}/${{ strategy.job-total }})
     steps:
       - id: checkout
@@ -2683,7 +2684,7 @@ jobs:
       fail-fast: false
       matrix:
         # Half as many shards, twice as long each, for a run that is not a pull request's: main has no one waiting on it, and fewer jobs leave runners for the pull requests.
-        shard: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8]' || '[1,2,3]') }}
+        shard: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8,9,10]' || '[1,2,3]') }}
     name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
     permissions:
       contents: read
@@ -3582,7 +3583,17 @@ jobs:
         continue-on-error: true
       - *pnpm-install-stalled
       - *pnpm-install-retry
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # A blob read that is retried can hold the step for three minutes after the download finishes (actions/toolkit#2575, #4819), so the first try gets one minute.
+      - id: app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          path: ${{ runner.temp }}/prepared
+      - if: steps.app.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 3
         with:
           name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
           path: ${{ runner.temp }}/prepared
@@ -3703,7 +3714,17 @@ jobs:
         continue-on-error: true
       - *pnpm-install-stalled
       - *pnpm-install-retry
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # A blob read that is retried can hold the step for three minutes after the download finishes (actions/toolkit#2575, #4819), so the first try gets one minute.
+      - id: app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          path: ${{ runner.temp }}/prepared
+      - if: steps.app.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 3
         with:
           name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
           path: ${{ runner.temp }}/prepared
@@ -3739,8 +3760,19 @@ jobs:
             preset: vega
     name: install (${{ matrix.variant }}, ${{ matrix.preset }})
     steps:
-      - if: needs.plan.outputs.installs != 'skip'
+      # One minute for the first try, as the app download above (#4819).
+      - id: passed
+        if: needs.plan.outputs.installs != 'skip'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          pattern: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-*
+          path: ${{ runner.temp }}/passed
+          merge-multiple: true
+      - if: steps.passed.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 3
         with:
           pattern: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-*
           path: ${{ runner.temp }}/passed
