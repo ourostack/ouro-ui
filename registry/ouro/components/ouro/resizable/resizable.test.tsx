@@ -92,6 +92,30 @@ describe("Resizable layout", () => {
     expect(heights(screen.panels)).toEqual([200, 200]);
   });
 
+  it("hides a panel under its yieldBelow, with its handle, and gives its room to the rest", async () => {
+    const tree = (
+      <Resizable>
+        <ResizablePanel label="Folders" defaultSize={20} yieldBelow={500}>
+          Folders
+        </ResizablePanel>
+        <ResizablePanel label="List" defaultSize={30}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Message">Message</ResizablePanel>
+      </Resizable>
+    );
+    const wide = await render(tree, { width: 600 });
+    expect(wide.panels.map((panel) => panel.hasAttribute("data-yielded"))).toEqual([false, false, false]);
+    expect(wide.handles).toHaveLength(2);
+    const narrow = await render(tree, { width: 400 });
+    expect(narrow.panels.map((panel) => panel.hasAttribute("data-yielded"))).toEqual([true, false, false]);
+    expect(narrow.handles).toHaveLength(1);
+    expect(narrow.panels[0]!.hasAttribute("inert")).toBe(true);
+    // The two that are left share the whole width, 30:50, less the one handle.
+    expect(widths(narrow.panels)).toEqual([0, 150, 249]);
+    await narrow.unmount();
+  });
+
   it("stacks panels with orientation vertical", async () => {
     const screen = await render(<Editor orientation="vertical" />);
     expect(screen.group.getAttribute("data-orientation")).toBe("vertical");
