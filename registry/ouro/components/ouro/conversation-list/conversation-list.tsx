@@ -778,6 +778,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   // What the last sync ran for, and the observer that reports a row's change of size once the page is laid out.
   const synced = useRef<{ inputs: string; places: string; heights: ReadonlyMap<string, number> } | null>(null);
   const rows = useRef<ResizeObserver | null>(null);
+  // Observing a slot again drops its observation and reports every slot afresh, so each is observed once per observer.
+  const watched = useRef(new WeakSet<Element>());
   const revealed = useRef<string | null>(null);
   // Whether the open row changed since the last sync, which then checks it is in view.
   const opening = useRef(false);
@@ -1017,6 +1019,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     // Stryker disable next-line CallExpression: the rows observed on the first sync also deliver the first callback; observing the list only adds its own later resizes
     resizes.observe(list);
     rows.current = resizes;
+    watched.current = new WeakSet();
     return () => {
       rows.current = null;
       synced.current = null;
@@ -1070,7 +1073,12 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     // (new text) is reported by the observer, once the page is laid out, where reads are free.
     const places = JSON.stringify([keys, start, end, density, reach]);
     const inputs = JSON.stringify([places, current, tabStop]);
-    for (const control of controls.current.values()) rows.current!.observe(control.parentElement!);
+    for (const control of controls.current.values()) {
+      const slot = control.parentElement!;
+      if (watched.current.has(slot)) continue;
+      watched.current.add(slot);
+      rows.current!.observe(slot);
+    }
     if (synced.current?.inputs === inputs && synced.current.heights === heights) return;
     // Stryker disable next-line ConditionalExpression: a changed place with equal heights also gets its sync from the observer and the scroll listener, so skipping it in the commit shows in no test.
     const selectionOnly = !focusNext.current && synced.current?.places === places && synced.current.heights === heights;

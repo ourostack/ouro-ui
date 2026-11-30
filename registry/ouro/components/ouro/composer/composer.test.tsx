@@ -1388,10 +1388,12 @@ describe("Composer expanded motion", () => {
     host.style.width = "240px";
     await expect.poll(() => frame.getBoundingClientRect().height).toBeGreaterThan(initial + 10);
     await settled(frame);
-    const before = frame.getBoundingClientRect().height;
+    let before = 0;
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
     await act(async () => {
+      // The height the press sees is read in the press's own task: a rewrap that lands between a read and the press is the press's to see.
+      before = frame.getBoundingClientRect().height;
       if (control === "button") expandButton()!.click();
       else {
         textarea.focus();
@@ -1401,6 +1403,26 @@ describe("Composer expanded motion", () => {
     expect(moves).toHaveLength(1);
     expect(moves[0]!.from).toBeCloseTo(before, 0);
     expect(frame.getBoundingClientRect().height - clipTop(frame)).toBeCloseTo(before, 0);
+    await moves[0]!.playing;
+  });
+
+  it("starts an expansion at the height after a rewrap that lands between a baseline read and the press", async () => {
+    const text = "A long draft that rewraps when its container gets narrower. ".repeat(5);
+    const { host, frame } = await render(<Composer label="Reply" defaultExpanded={false} defaultValue={text} onSend={() => {}} />, 240);
+    await settled(frame);
+    const stale = frame.getBoundingClientRect().height;
+    host.style.width = "600px";
+    await expect.poll(() => frame.getBoundingClientRect().height).toBeLessThan(stale - 10);
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    let live = 0;
+    await act(async () => {
+      live = frame.getBoundingClientRect().height;
+      expandButton()!.click();
+    });
+    expect(moves).toHaveLength(1);
+    expect(Math.abs(stale - live)).toBeGreaterThan(10);
+    expect(moves[0]!.from).toBeCloseTo(live, 0);
     await moves[0]!.playing;
   });
 

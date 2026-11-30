@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { defineChecks } from "#ouro-ax/checks.ts";
 import { doctorReport } from "#ouro-ax/doctor.ts";
 import { dispatch, isEmptyResult, printResult, quietPipes, runCli } from "#ouro-ax/cli.ts";
-import { checkOwner, defineCli, defineCommand, parse, type Cli, type Input, type Parsed, type RunContext } from "#ouro-ax/ax-command.ts";
+import { checkOwner, defineCli, defineCommand, parse, switchStatus, type Cli, type Input, type Parsed, type RunContext } from "#ouro-ax/ax-command.ts";
 import { commandManifest } from "#ouro-ax/help.ts";
 import { exampleCli as cli, exits, postMessage, resetRooms, rooms, setClock } from "#ouro-ax/example-cli.ts";
 import { nextStep, outcome } from "#ouro-ax/outcome.ts";
@@ -28,7 +28,7 @@ test("a private action says nothing was sent; an others action says who can see 
   assert.equal((await run(["note", "abc123", "-"], "check dates\n")).out, 'Note added in "Design sync". Only you see it; nothing was sent.\n');
   const posted = await run(["post", "abc123", "Running late", "--why", "Jo asked"]);
   assert.equal(posted.code, 0);
-  assert.equal(posted.out, 'Posted to "Design sync". Everyone in it can see it.\nChecked: read the room\'s last message back.\nReceipt: m1\nNext: notes watch abc123  (wait for a reply)\n');
+  assert.equal(posted.out, 'Posted to "Design sync". Everyone in it can see it.\nChecked: read the room\'s last message back.\nReceipt: m1 (seen by everyone in "Design sync")\nNext: notes watch abc123  (wait for a reply)\n');
 });
 
 test("messages and receipts carry the clock's time: a fixed one in tests, the real one by default", async () => {
@@ -648,4 +648,34 @@ test("a command that returns a doctor report prints the doctor's text, with the 
   const json = await call(["doctor", "--json"]);
   assert.equal(json.code, 3);
   assert.deepEqual(JSON.parse(json.out).state[0].lines[0], { label: "Service", value: "stuck", state: "stuck", since: at - 120_000 });
+});
+
+test("a command that needs a switch the person owns is refused while it is off, before plan() or run(), and runs when it is on", async () => {
+  let sending = false;
+  let ran = 0;
+  const tool = defineCli({
+    name: "mail",
+    about: ["Mail."],
+    switches: { Sending: { reason: "You can't turn Sending on; only the person can.", how: "in Settings, under Sending", on: () => sending } },
+    commands: [
+      defineCommand({ name: "archive", summary: "Archive a thread.", effect: "private", needs: "Sending", run: () => (ran += 1) }),
+      defineCommand({ name: "list", summary: "List threads.", effect: "private", readOnly: true, run: () => [] }),
+    ],
+  });
+  const go = async (argv: string[]) => {
+    const o = { out: "", err: "" };
+    const code = await runCli(tool, argv, { stdout: { write: (s: string) => (o.out += s) }, stderr: { write: (s: string) => (o.err += s) } });
+    return { code, ...o };
+  };
+  assert.deepEqual(await go(["archive"]), { code: 2, out: "", err: "mail: archive: Sending is off, and only the person turns it on. You can't turn Sending on; only the person can. Ask the person, who does it in Settings, under Sending.\n" });
+  const json = JSON.parse((await go(["archive", "--json"])).out);
+  assert.deepEqual([json.state, json.error.code], ["refused", "switch-off"]);
+  assert.equal(ran, 0);
+  assert.equal((await go(["list"])).code, 0);
+  assert.deepEqual(await switchStatus(tool, { stdin: async () => "", json: false }), [{ name: "Sending", on: false, how: "in Settings, under Sending", commands: ["archive"] }]);
+  sending = true;
+  assert.equal((await go(["archive"])).code, 0);
+  assert.equal(ran, 1);
+  assert.throws(() => defineCli({ name: "t", about: [], commands: [defineCommand({ name: "x", summary: "X.", effect: "private", needs: "Sending" })] }), /needs "Sending", which is not one of the tool's switches/);
+  assert.throws(() => defineCli({ name: "t", about: [], switches: { Sending: { reason: "r", how: "h", on: () => false } }, commands: [defineCommand({ name: "x", summary: "X.", effect: "private", needs: "Posting" })] }), /needs "Posting", which is not one of the tool's switches. Fix: needs: "Sending"/);
 });
