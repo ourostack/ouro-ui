@@ -565,7 +565,7 @@ const layouts = {
 
 const bubbleLooks = ["filled", "raised"] as const;
 
-const richBlockGap = "[&>[data-ouro]+[data-ouro]]:ouro-message-gap";
+const richBlockGap = "[&>[data-ouro]+[data-ouro]]:ouro-rich-gap";
 
 // A post's line after its name line: one each, in order after the name line (and an unanswered post's Reply beside it).
 const postRow = "order-3 basis-full";

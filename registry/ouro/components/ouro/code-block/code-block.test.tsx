@@ -125,6 +125,9 @@ describe("CodeBlock", () => {
     const copy = block.querySelector<HTMLButtonElement>('[data-ouro-part="copy"]')!;
     await userEvent.hover(block);
     copy.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(getComputedStyle(copy.closest('[data-ouro="copy-button"]')!).position).toBe("absolute");
+    expect(getComputedStyle(pre).fontSize).toBe(getComputedStyle(block).fontSize);
+    expect(getComputedStyle(pre).borderTopWidth).toBe("0px");
     const text = pre.getBoundingClientRect();
     const button = copy.getBoundingClientRect();
     const gap = direction === "rtl" ? text.left - button.right : button.left - text.right;
