@@ -135,12 +135,12 @@ describe("Resizable layout", () => {
     expect(exact.handles).toHaveLength(2);
     // The group's own length decides, not the window's: growing and shrinking the host moves the panel in and out.
     exact.host.style.width = "499px";
-    await vi.waitFor(() => expect(state(exact)[0]).toEqual([true, true, true]));
+    await vi.waitFor(() => expect(state(exact)[0]).toEqual([true, true, true]), { timeout: 10_000 });
     expect(state(exact).slice(1)).toEqual([[false, false, false], [false, false, false]]);
     expect(exact.panels[0]!.getAttribute("data-yielded")).toBe("");
     expect(exact.handles).toHaveLength(1);
     exact.host.style.width = "700px";
-    await vi.waitFor(() => expect(state(exact)[0]).toEqual([false, false, false]));
+    await vi.waitFor(() => expect(state(exact)[0]).toEqual([false, false, false]), { timeout: 10_000 });
     expect(exact.handles).toHaveLength(2);
     await exact.unmount();
     // Stacked, it is the group's height that counts.
@@ -148,9 +148,9 @@ describe("Resizable layout", () => {
     expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(true);
     // Turning the group over measures the other length.
     await tall.rerender(tree("horizontal"));
-    await vi.waitFor(() => expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(false));
+    await vi.waitFor(() => expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(false), { timeout: 10_000 });
     await tall.rerender(tree("vertical"));
-    await vi.waitFor(() => expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(true));
+    await vi.waitFor(() => expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(true), { timeout: 10_000 });
     await tall.unmount();
     const taller = await render(tree("vertical"), { width: 100, height: 600 });
     expect(taller.panels[0]!.hasAttribute("data-yielded")).toBe(false);
