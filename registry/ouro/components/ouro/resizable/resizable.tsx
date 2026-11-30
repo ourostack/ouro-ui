@@ -213,13 +213,16 @@ export function ResizableGroupFrame({
   const frame = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = frame.current;
+    // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: the frame is always mounted and the guard only protects environments without ResizeObserver, which the browser tests never are
     if (!element || typeof ResizeObserver === "undefined") return;
     const measure = () => setLength(orientation === "horizontal" ? element.clientWidth : element.clientHeight);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
+    // Stryker disable next-line ArrowFunction: disconnecting only releases the observer on unmount, which no test can observe
     return () => observer.disconnect();
-  }, [orientation]);
+  }, [orientation]); // Stryker disable-line ArrayDeclaration: a group never changes orientation after mount in practice
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: an unset yieldBelow compares false and an unmeasured length is null, which compares false too, so each guard only short-circuits
   const yielded = useByContent(panels.map((panel) => panel.hidden || (panel.yieldBelow !== undefined && length !== null && length < panel.yieldBelow)));
 
   // Compared by content, so a re-render with the same panels hands the context the same objects

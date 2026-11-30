@@ -143,6 +143,42 @@ describe("Resizable layout", () => {
     await screen.unmount();
   });
 
+  it("yields only under its length, follows the group as it resizes, and measures height when stacked", async () => {
+    const tree = (orientation: "horizontal" | "vertical") => (
+      <Resizable orientation={orientation}>
+        <ResizablePanel label="First" defaultSize={40} yieldBelow={500}>
+          First
+        </ResizablePanel>
+        <ResizablePanel label="Second" defaultSize={30}>
+          Second
+        </ResizablePanel>
+        <ResizablePanel label="Third">Third</ResizablePanel>
+      </Resizable>
+    );
+    const state = (screen: Awaited<ReturnType<typeof render>>) => screen.panels.map((panel) => [panel.hasAttribute("data-yielded"), panel.hasAttribute("inert"), getComputedStyle(panel).display === "none"]);
+    // At exactly its length the panel still shows.
+    const exact = await render(tree("horizontal"), { width: 500 });
+    expect(state(exact)).toEqual([[false, false, false], [false, false, false], [false, false, false]]);
+    expect(exact.handles).toHaveLength(2);
+    // The group's own length decides, not the window's: growing and shrinking the host moves the panel in and out.
+    exact.host.style.width = "499px";
+    await vi.waitFor(() => expect(state(exact)[0]).toEqual([true, true, true]));
+    expect(state(exact).slice(1)).toEqual([[false, false, false], [false, false, false]]);
+    expect(exact.panels[0]!.getAttribute("data-yielded")).toBe("");
+    expect(exact.handles).toHaveLength(1);
+    exact.host.style.width = "700px";
+    await vi.waitFor(() => expect(state(exact)[0]).toEqual([false, false, false]));
+    expect(exact.handles).toHaveLength(2);
+    await exact.unmount();
+    // Stacked, it is the group's height that counts.
+    const tall = await render(tree("vertical"), { width: 900, height: 400 });
+    expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(true);
+    await tall.unmount();
+    const taller = await render(tree("vertical"), { width: 100, height: 600 });
+    expect(taller.panels[0]!.hasAttribute("data-yielded")).toBe(false);
+    await taller.unmount();
+  });
+
   it("stacks panels with orientation vertical", async () => {
     const screen = await render(<Editor orientation="vertical" />);
     expect(screen.group.getAttribute("data-orientation")).toBe("vertical");
