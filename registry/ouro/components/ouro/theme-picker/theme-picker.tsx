@@ -124,7 +124,9 @@ const optionClass =
   "press relative m-0 inline-flex shrink-0 cursor-pointer rounded-(--ouro-tp-r) border-0 bg-transparent p-0 text-start select-none " +
   "touch-manipulation [-webkit-tap-highlight-color:transparent] " +
   "outline-(--ouro-tp-ring) outline-offset-6 focus-visible:outline-2 focus-visible:outline-solid " +
-  "aria-selected:shadow-[0_0_0_2px_var(--ouro-tp-paper),0_0_0_4px_var(--ouro-tp-ink)] " +
+  "isolate aria-selected:before:absolute aria-selected:before:-inset-0.5 aria-selected:before:-z-10 aria-selected:before:rounded-[calc(var(--ouro-tp-r)+2px)] aria-selected:before:bg-(--ouro-tp-paper) aria-selected:before:content-[''] " +
+  "aria-selected:after:pointer-events-none aria-selected:after:absolute aria-selected:after:-inset-1 aria-selected:after:rounded-[calc(var(--ouro-tp-r)+4px)] aria-selected:after:border-2 aria-selected:after:border-solid aria-selected:after:border-(--ouro-tp-ink) aria-selected:after:content-[''] " +
+  "aria-selected:not-supports-[corner-shape:squircle]:after:border-0 aria-selected:not-supports-[corner-shape:squircle]:after:bg-(--ouro-tp-ink) aria-selected:not-supports-[corner-shape:squircle]:after:[--ouro-squircle-stroke-top:2px] aria-selected:not-supports-[corner-shape:squircle]:after:[--ouro-squircle-stroke-right:2px] aria-selected:not-supports-[corner-shape:squircle]:after:[--ouro-squircle-stroke-bottom:2px] aria-selected:not-supports-[corner-shape:squircle]:after:[--ouro-squircle-stroke-left:2px] aria-selected:not-supports-[corner-shape:squircle]:after:[clip-path:squircle-stroke()] " +
   "pointer-fine:hover:[--ouro-tp-edge:var(--ouro-tp-muted)] motion-safe:active:scale-(--ouro-press-scale) " +
   "forced-colors:aria-selected:outline-2 forced-colors:aria-selected:outline-solid forced-colors:aria-selected:outline-offset-2 forced-colors:aria-selected:outline-[Highlight] " +
   "forced-colors:focus-visible:outline-[CanvasText]";
