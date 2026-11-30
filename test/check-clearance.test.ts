@@ -3157,6 +3157,35 @@ i</span>
     expect(seen).toEqual(["first:true", "after:first:true", "later:false"]);
   });
 
+  it("settles once before inspecting a restored hover", async () => {
+    const target = { ref: "row", element: "row", row: true, focus: false };
+    const frames: number[] = [];
+    let parked = false;
+    let elapsed = 0;
+    const settle = async () => { if (parked) elapsed++; };
+    await walkStates({
+      checkedRestore: true,
+      targets: async () => [target],
+      prepare: async () => ({ point: { x: 0, y: 0 }, focused: false }),
+      point: async () => ({ x: 0, y: 0 }),
+      hover: async () => { parked = false; },
+      inspect: async (_target, _state, _context, _relative, _fast, _judge, _discover, _observe, _scrolled, after) => {
+        await settle();
+        if (after) frames.push(elapsed);
+        return { layout: false, paint: false, ring: false, reach: false, added: false,
+          revealed: false, attributes: false, stylesheets: false, targetsUnchanged: true };
+      },
+      beginFocus: async () => {},
+      endFocus: async () => {},
+      beginHover: async () => {},
+      endHover: async () => {},
+      settle,
+      park: async () => { parked = true; elapsed = 0; },
+      restore: async () => {},
+    });
+    expect(frames).toEqual([1]);
+  });
+
   it("reuses a checked focus baseline within a hovered reveal", async () => {
     const row = { ref: "row", element: "row", row: true, focus: false };
     const first = { ref: "first", element: "first", row: false, focus: true, ancestors: ["row"] };
