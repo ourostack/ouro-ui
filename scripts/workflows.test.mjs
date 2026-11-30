@@ -936,7 +936,7 @@ const job = (name) => jobIn(scheduled, name, "scheduled-install.yml");
 test("Scheduled install installs GitHub's newest release and checks the site names it", () => {
   const latest = job("latest");
   assert.match(workflow("scheduled-install.yml"), /gh api "repos\/\${{ github\.repository }}\/releases\/latest" --jq \.tag_name/);
-  assert.match(latest, /node scripts\/published-release\.mjs "\${{ needs\.refs\.outputs\.tag }}"/);
+  assert.match(latest, /node scripts\/published-release\.mjs "\${{ needs\.refs\.outputs\.tag }}" --wait 900/);
 });
 
 test("Scheduled install reports any failure in one issue, with issues: write on that job only", () => {
