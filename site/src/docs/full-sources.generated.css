@@ -22,6 +22,7 @@
 @source not "../../../registry/ouro/ax/probe.ts";
 @source not "../../../registry/ouro/ax/problem.ts";
 @source not "../../../registry/ouro/ax/redact.ts";
+@source not "../../../registry/ouro/ax/settings.ts";
 @source not "../../../registry/ouro/ax/surfaces.ts";
 @source not "../../../registry/ouro/ax/terminal.ts";
 @source not "../../../registry/ouro/ax/voice.ts";
@@ -61,6 +62,7 @@
 @source not "../ax";
 @source not "../components/story-world.tsx";
 @source not "../current";
+@source not "page-index.json";
 @source not "../early-input.ts";
 @source not "../entry-server.tsx";
 @source not "../generated";
