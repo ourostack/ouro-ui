@@ -51,6 +51,8 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   };
 }
 
+const leftsOf = (row: HTMLElement) => new Map([...row.children].filter((c) => c.getClientRects().length).map((c) => [c, c.getBoundingClientRect().left]));
+
 function place(element: HTMLElement, row: HTMLElement): Box {
   const r = element.getBoundingClientRect();
   const parent = row.getBoundingClientRect();
@@ -88,13 +90,18 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false);
   }, [hidden, leaving, panel]);
 
-  // Where everything is after each settled render, read after paint, for the next change to slide from.
+  // Where everything is after each committed render, for the next change to slide from. It is read at the commit as well as after
+  // paint: a change that comes within a frame or two of the last one would otherwise slide from places that are already gone.
+  useLayoutEffect(() => {
+    if (!leaving) lefts.current = leftsOf(panel.current!.parentElement!);
+  });
+
   useEffect(() => {
     const row = panel.current!.parentElement!;
     if (leaving) return;
     wasHidden.current = hidden;
     requestAnimationFrame(() => {
-      lefts.current = new Map([...row.children].filter((c) => c.getClientRects().length).map((c) => [c, c.getBoundingClientRect().left]));
+      lefts.current = leftsOf(row);
     });
   });
 
