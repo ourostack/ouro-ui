@@ -341,6 +341,7 @@ const pictureAlt = (alt: string) => alt.replace(/[[\]\n]/g, " ").trim();
 
 // `![alt](src)` reads in as a picture of a `blob:` address, an image `data:` address or a web address, and writes back as it came.
 const PICTURE: TextMatchTransformer = {
+  // Stryker disable next-line ArrayDeclaration: Lexical only checks that the class is registered, which the editor's nodes do
   dependencies: [PictureNode],
   export: (node) => (node instanceof PictureNode ? `![${pictureAlt(node.__alt)}](${node.__src})` : null),
   importRegExp: /!\[([^\]\n]*)\]\(((?:blob:|data:image\/|https?:)[^()\s]*)\)/,
@@ -875,7 +876,7 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
   const pasting = useRef(pasteText);
   const accepting = useRef(acceptPicture);
   const picturesReport = useRef(onPicturesChange);
-  const lastPictures = useRef("");
+  const lastPictures = useRef<string | null>(null);
   // The blob addresses made here, given back when the box leaves the page.
   const madeRef = useRef(new Set<string>());
   const sendsOnEnter = useRef(enterSends);
@@ -960,7 +961,6 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
             const at = $isRangeSelection(selection) ? selection : $getRoot().selectEnd();
             at.insertNodes([new PictureNode(id, src as string, "", file)]);
           },
-          { discrete: true },
         );
       }
     };
