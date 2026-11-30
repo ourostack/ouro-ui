@@ -236,6 +236,21 @@ test("every command's help lists the tool's global flags, so a shared flag is no
   assert.doesNotMatch(renderCommand(bare, findCommand(bare, ["look"])!.command), /Also takes/);
 });
 
+test("a switch the person owns shows in the overview, the command's help and help --json", () => {
+  const c = defineCli({
+    name: "mail",
+    about: ["Mail."],
+    switches: { Sending: { reason: "You can't turn Sending on; only the person can.", how: "in Settings", on: () => false } },
+    commands: [defineCommand({ name: "archive", summary: "Archive.", effect: "private", needs: "Sending" }), defineCommand({ name: "list", summary: "List.", effect: "private" })],
+  });
+  assert.match(renderOverview(c), /^Needs a switch only the person turns on: Sending \(archive\)\. Refused while it is off\.$/m);
+  assert.match(renderCommand(c, findCommand(c, ["archive"])!.command), /^Needs the Sending switch, which only the person turns on, in Settings\. Refused while it is off\.$/m);
+  assert.doesNotMatch(renderCommand(c, findCommand(c, ["list"])!.command), /switch/);
+  const json = helpJson(c);
+  assert.deepEqual(json.switches, [{ name: "Sending", reason: "You can't turn Sending on; only the person can.", how: "in Settings", commands: ["archive"] }]);
+  assert.equal(json.commands.find((x) => x.name === "archive")!.needs, "Sending");
+});
+
 test("agent kinds are listed in the overview and in help --json", () => {
   const c = defineCli({ name: "t", about: ["t"], agents: { "inbox-agent": "as-person", Autopilot: "own-identity" }, commands: [defineCommand({ name: "look", summary: "Look.", effect: "private" })] });
   assert.match(renderOverview(c), /^Agents: inbox-agent works as the person; Autopilot has its own identity\.$/m);
