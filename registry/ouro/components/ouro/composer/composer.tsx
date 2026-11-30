@@ -269,8 +269,8 @@ export interface ComposerOwnProps {
   /** The resize edge's name, read aloud. Use it with `resizable`. @default "Resize the message box" */
   resizeLabel?: string | undefined;
   /**
-   * The most the frame may be made, in px, read as a drag or a key starts. Use it with `resizable` where the room around the box
-   * is the app's, such as a reply box that must leave a message showing above it. @default the larger of `maxRows`' height and 60% of the window
+   * How tall the frame may be made, in px, read as a drag or a key starts. Use it with `resizable` where the room around the box
+   * is the app's, such as a reply box that must leave a message showing above it. @default the larger of `maxRows`' height and a share of the window
    */
   tallest?: ((frame: HTMLElement) => number) | undefined;
   /**
