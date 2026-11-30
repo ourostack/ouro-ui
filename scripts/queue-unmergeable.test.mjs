@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { URL } from "node:url";
-import { commentEnv, conflictComment, conflictedPaths, logLine, mergeVerdict, outcome, pickUnmergeable, settledUnmergeable } from "./queue-unmergeable.mjs";
+import { authorIdentity, commentEnv, mergeMainAsAuthor, conflictComment, conflictedPaths, logLine, mergeVerdict, outcome, pickUnmergeable, settledUnmergeable } from "./queue-unmergeable.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 test("pickUnmergeable takes the first UNMERGEABLE entry in queue order, and nothing when none is", () => {
@@ -81,11 +81,41 @@ test("comments are posted with COMMENT_TOKEN when it is set, since the pushing a
   assert.equal(commentEnv({ GH_TOKEN: "app" }).GH_TOKEN, "app");
 });
 
-test("the fix updates the branch before it re-arms, and re-arms only on a MERGEABLE read", () => {
+test("the fix merges main as the pull request's author before it re-arms, and re-arms only on a MERGEABLE read", () => {
   const source = readFileSync(new URL("./queue-unmergeable.mjs", import.meta.url), "utf8");
-  assert.match(source, /update-branch/);
-  assert.ok(source.indexOf("update-branch") < source.indexOf("enablePullRequestAutoMerge"));
+  assert.doesNotMatch(source, /update-branch/);
+  assert.ok(source.indexOf("mergeMainAsAuthor({") < source.indexOf("enablePullRequestAutoMerge"));
   assert.match(source, /result === "rearmed"/);
+  assert.match(source, /QUEUE_UNMERGEABLE_SETTLE_SECONDS \?\? "180"/);
+});
+
+test("the update merge commit is authored and committed as the pull request's author, never a bot", () => {
+  assert.deepEqual(authorIdentity({ login: "arimendelow", id: 16390116 }), { name: "arimendelow", email: "16390116+arimendelow@users.noreply.github.com" });
+  const root = scratchDir("queue-merge-");
+  const run = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@x", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@x" } }).trim();
+  const origin = join(root, "origin.git");
+  const work = join(root, "work");
+  run(root, "init", "--quiet", "--bare", "-b", "main", origin);
+  run(root, "clone", "--quiet", origin, work);
+  writeFileSync(join(work, "a"), "1\n");
+  run(work, "add", "."); run(work, "commit", "--quiet", "-m", "base"); run(work, "push", "--quiet", "origin", "HEAD:main");
+  run(work, "checkout", "--quiet", "-b", "feature");
+  writeFileSync(join(work, "b"), "1\n");
+  run(work, "add", "."); run(work, "commit", "--quiet", "-m", "feature"); run(work, "push", "--quiet", "origin", "feature");
+  const sha = run(work, "rev-parse", "HEAD");
+  run(work, "checkout", "--quiet", "main");
+  writeFileSync(join(work, "c"), "1\n");
+  run(work, "add", "."); run(work, "commit", "--quiet", "-m", "main moves"); run(work, "push", "--quiet", "origin", "main");
+  run(work, "fetch", "--quiet", "origin");
+  run(work, "update-ref", "refs/pr/1", sha);
+  const env = { ...process.env, GIT_AUTHOR_NAME: "ouro-current[bot]", GIT_AUTHOR_EMAIL: "1+ouro-current[bot]@users.noreply.github.com", GIT_COMMITTER_NAME: "ouro-current[bot]", GIT_COMMITTER_EMAIL: "1+ouro-current[bot]@users.noreply.github.com" };
+  mergeMainAsAuthor({ ref: "feature", sha, local: "refs/pr/1", identity: authorIdentity({ login: "arimendelow", id: 16390116 }), cwd: work, env });
+  const pushed = run(work, "--git-dir", origin, "log", "-1", "--format=%an <%ae>|%cn <%ce>|%p", "feature");
+  const [author, committer, parents] = pushed.split("|");
+  assert.equal(author, "arimendelow <16390116+arimendelow@users.noreply.github.com>");
+  assert.equal(committer, author);
+  assert.equal(parents.split(" ").length, 2);
+  assert.doesNotMatch(pushed, /\[bot\]|copilot/i);
 });
 
 test("an entry that reads UNMERGEABLE only for a moment, or changes head, is left in the queue", () => {
