@@ -90,6 +90,19 @@ describe("ItemGroup", () => {
     expect(getComputedStyle(row).paddingInlineStart).toBe("0px");
   });
 
+  it.each(["divided", "plain"] as const)("keeps the right padding for framed, linked and chosen rows in a %s group", async (variant) => {
+    const { group } = await render(
+      <ItemGroup label="Recipes" variant={variant}>
+        <Item title="Static" variant="outline" />
+        <Item title="Linked" variant="outline" href="#linked" />
+        <Item title="Chosen" onSelect={() => {}} />
+      </ItemGroup>,
+    );
+    const rows = [...group.querySelectorAll<HTMLElement>('[data-ouro="item"]')];
+    expect(rows.map((row) => getComputedStyle(row).paddingInlineStart)).toEqual(["0px", "8px", "12px"]);
+    expect(rows.map((row) => getComputedStyle(row).borderTopWidth)).toEqual(["0px", "0px", "0px"]);
+  });
+
   it.each(["divided", "plain", "outline"] as const)("keeps a linked row's text clear of its focus ring in a %s group", async (variant) => {
     const { group } = await render(
       <ItemGroup label="Recipes" variant={variant}>

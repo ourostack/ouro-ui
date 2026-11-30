@@ -516,13 +516,26 @@
 @utility ouro-composer-clip {
   clip-path: inset(var(--ouro-composer-inset) -4px -4px -4px round calc(var(--ouro-composer-radius) + 4px));
 }
-/* The code block's message layout uses these calculations in one place without repeating them in escaped selectors. */
+@utility ouro-item-unframed {
+  & [data-ouro="item"] {
+    border-radius: 0;
+    border-width: 0;
+    padding-inline: calc(var(--spacing) * 2);
+  }
+  & [data-ouro="item"]:not([data-linked]) {
+    padding-inline: 0;
+  }
+}
 @utility ouro-code-clearance {
-  padding-inline-end: calc(max(var(--ouro-size-6), var(--ouro-button-h)) + var(--spacing) + max(var(--ouro-gap-min), 4px + var(--spacing) * 0.5));
+  [data-ouro-message-content] & {
+    padding-inline-end: calc(max(var(--ouro-size-6), var(--ouro-button-h)) + var(--spacing) + max(var(--ouro-gap-min), 4px + var(--spacing) * 0.5));
+  }
 }
 @utility ouro-code-fade {
-  /* gradient-ok: the mask shows code cut off at both edges; fade-ok: fades code, not pictures. */
-  mask-image: linear-gradient(to right, transparent, #000 var(--ouro-size-2), #000 calc(100% - var(--ouro-size-2)), transparent);
+  [data-ouro-message-content] & {
+    /* gradient-ok: the mask shows code cut off at both edges; fade-ok: fades code, not pictures. */
+    mask-image: linear-gradient(to right, transparent, #000 var(--ouro-size-2), #000 calc(100% - var(--ouro-size-2)), transparent);
+  }
 }
 @keyframes ouro-composer-reveal {
   from {
