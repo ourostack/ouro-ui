@@ -876,6 +876,42 @@ it("checks paint and controls mounted on blur within a hovered row", async () =>
   ]));
 }, storyScanTimeout);
 
+it.each(["page", "row"] as const)("checks paint and controls mounted on blur after an unchanged focus in a %s", async (scope) => {
+  function Controls() {
+    const [hovered, setHovered] = useState(false);
+    const [blurred, setBlurred] = useState(false);
+    const [focused, setFocused] = useState(false);
+    return (
+      <div
+        id="unchanged-focus-row"
+        style={{ width: 220, height: 160 }}
+        onMouseEnter={scope === "row" ? () => setHovered(true) : undefined}
+        onMouseLeave={scope === "row" ? () => { setHovered(false); setBlurred(false); } : undefined}
+      >
+        {(scope === "page" || hovered) && (
+          <>
+            <button id="unchanged-focus-first" onBlur={() => setBlurred(true)}>First</button>
+            {blurred && (
+              <>
+                <span id="unchanged-focus-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+                <button id="unchanged-focus-added" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+                  {focused ? <span id="unchanged-focus-added-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span> : "Added"}
+                </button>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
+  const found = await checkStory(Controls);
+  const context = scope === "row" ? ".*while hover of div#unchanged-focus-row" : "";
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(new RegExp(`^after focus of button#unchanged-focus-first${context}`)), element: expect.stringMatching(/unchanged-focus-time/) }),
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(new RegExp(`^focus of button#unchanged-focus-added.*after focus of button#unchanged-focus-first`)), element: expect.stringMatching(/unchanged-focus-added-time/) }),
+  ]));
+}, storyScanTimeout);
+
 it.each(["painted", "plain"] as const)("checks paint and controls mounted when leaving a %s child inside a hovered row", async (appearance) => {
   function Row() {
     const [hovered, setHovered] = useState(false);
