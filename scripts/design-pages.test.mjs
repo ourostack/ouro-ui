@@ -69,8 +69,8 @@ test("design-pages: closure follows imports, import() and a literal glob, and sk
   assert.equal(closure(root, [join(root, "site/src/lazy.tsx")], (file) => file.endsWith("a.tsx")).size, 2);
 });
 
-test("design-pages: the shards follow the pages, never more than a full run's, and the matrix lists them", () => {
-  assert.deepEqual([0, 1, 4, 5, 9, 1000].map(shardsFor), [1, 1, 1, 2, 3, 36]);
+test("design-pages: even one page gets parallel state shares at every CI size, and the matrix stays within the full run", () => {
+  assert.deepEqual([0, 1, 4, 5, 9, 1000].map(shardsFor), [12, 12, 12, 24, 36, 144]);
   assert.deepEqual(outputsFor("", 3), ["pages=", "shards=3", "matrix=[1,2,3]"]);
 });
 

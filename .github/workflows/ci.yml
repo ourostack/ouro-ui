@@ -363,14 +363,14 @@ jobs:
         run: |
           if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
             if git diff --name-only HEAD^1 HEAD | grep -qx ".github/workflows/ci.yml"; then
-              node scripts/design-pages.mjs --full 36
+              node scripts/design-pages.mjs --full 144
             else
-              node scripts/design-pages.mjs HEAD^1 HEAD || node scripts/design-pages.mjs --full 36
+              node scripts/design-pages.mjs HEAD^1 HEAD || node scripts/design-pages.mjs --full 144
             fi
           elif [ "$EVENT" = merge_group ] || [ "$EVENT" = pull_request ]; then
-            node scripts/design-pages.mjs --full 36
+            node scripts/design-pages.mjs --full 144
           else
-            node scripts/design-pages.mjs --full 6
+            node scripts/design-pages.mjs --full 72
           fi
       # The screen-reader lane on a pull request into main from this repository runs only when the change touches the lane
       # itself: a spec, its harness, its Playwright configuration, its workflows or its scripts (laneFiles in

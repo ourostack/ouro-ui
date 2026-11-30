@@ -18,9 +18,10 @@ import { relevance } from "./ci-relevance.mjs";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Pages one shard checks, at the three sizes and both themes (a full run is 36 shards over about 440 pages). */
+/** Pages a group checks, at the three sizes and both themes. */
 export const PAGES_PER_SHARD = 4;
-export const FULL_SHARDS = 36;
+export const FULL_SHARDS = 144;
+const SHARES_PER_GROUP = 12;
 
 const CODE = /\.(tsx?|mts|mjs|js)$/;
 const EXTENSIONS = ["", ".ts", ".tsx", ".mts", ".mjs", ".js", ".json", "/index.ts", "/index.tsx"];
@@ -151,8 +152,8 @@ export function designPages(changedFiles, root = repoRoot) {
   return { all: false, pages: [...pages].sort(), voyage, reasons };
 }
 
-/** The shards a subset of `count` pages needs: one per few pages, never more than a full run's. */
-export const shardsFor = (count) => Math.min(FULL_SHARDS, Math.max(1, Math.ceil(count / PAGES_PER_SHARD)));
+/** Four state shares at each of the three sizes for every few pages, never more than a full run's. */
+export const shardsFor = (count) => Math.min(FULL_SHARDS, Math.max(SHARES_PER_GROUP, Math.ceil(count / PAGES_PER_SHARD) * SHARES_PER_GROUP));
 
 /** The plan's three outputs for `shards` shards: the page globs ("" for every page), the shard count and the matrix. */
 export const outputsFor = (pages, shards) => [`pages=${pages}`, `shards=${shards}`, `matrix=[${Array.from({ length: shards }, (_, i) => i + 1)}]`];
