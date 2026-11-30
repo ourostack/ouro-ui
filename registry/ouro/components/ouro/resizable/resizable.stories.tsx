@@ -136,3 +136,22 @@ export const Collapsible: Story = {
     </Frame>
   ),
 };
+
+/** A sidebar that gives way when the group is narrower than `yieldBelow`, so the list and the message keep their width: narrow the canvas to see Folders go. */
+export const YieldBelow: Story = {
+  render: () => (
+    <Frame>
+      <Resizable>
+        <ResizablePanel label="Folders" defaultSize={20} minSize={15} yieldBelow={640}>
+          <Pane title="Folders">Inbox, Drafts, Sent.</Pane>
+        </ResizablePanel>
+        <ResizablePanel label="List" defaultSize={30} minSize={20}>
+          <Pane title="List">Three messages.</Pane>
+        </ResizablePanel>
+        <ResizablePanel label="Message">
+          <Pane title="Message">Soften the peppers, add the tomatoes, then crack in the eggs.</Pane>
+        </ResizablePanel>
+      </Resizable>
+    </Frame>
+  ),
+};
