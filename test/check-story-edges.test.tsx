@@ -61,7 +61,7 @@ describe("stories pass Ouro check's rules", () => {
     storyScanTimeout,
   );
 
-  it("keeps the quoting example's action bar clear of its surface at a wide Nova size", async () => {
+  it("keeps the quoting example's hover bar inside its surface at a wide Nova size", async () => {
     const entry = stories.find(({ id }) => id === "Composer/Quoting")!;
     const remove = applyThemeFixture("nova");
     try {
