@@ -128,6 +128,7 @@ describe("CodeBlock", () => {
     expect(getComputedStyle(copy.closest('[data-ouro="copy-button"]')!).position).toBe("absolute");
     expect(getComputedStyle(pre).fontSize).toBe(getComputedStyle(block).fontSize);
     expect(getComputedStyle(pre).borderTopWidth).toBe("0px");
+    expect(getComputedStyle(pre).borderTopLeftRadius).toBe(getComputedStyle(block).borderTopLeftRadius);
     const text = pre.getBoundingClientRect();
     const button = copy.getBoundingClientRect();
     const gap = direction === "rtl" ? text.left - button.right : button.left - text.right;

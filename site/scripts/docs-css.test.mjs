@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { URL, fileURLToPath } from "node:url";
-import { declarationsByRule, docsDelta, dropDeclarations } from "./docs-css.mts";
+import { declarationsByRule, docsDelta, dropDeclarations, dropRepeatedDeclarations } from "./docs-css.mts";
 
 const demo = (name) => fileURLToPath(new URL(`../src/docs/demos/${name}.demo.tsx`, import.meta.url));
 
@@ -31,6 +31,14 @@ test("keyframes with the same name in different conditions keep their order", ()
   const spin = "@keyframes spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n";
   const reduced = "@media (prefers-reduced-motion: reduce) {\n  @keyframes spin {\n    to {\n      transform: none;\n    }\n  }\n}\n";
   assert.equal(dropDeclarations(spin, declarationsByRule(spin + reduced)), spin);
+});
+
+test("the page delta drops only adjacent identical declarations from the same block", () => {
+  const css = ".a{-webkit-mask:linear-gradient(red,blue);-webkit-mask:linear-gradient(red,blue);mask:linear-gradient(red,blue);color:red!important;color:red;color:blue;color:red}" +
+    "@media (hover:hover){.a{color:red;color:red}}.b{color:red}";
+  const expected = ".a{-webkit-mask:linear-gradient(red,blue);mask:linear-gradient(red,blue);color:red!important;color:red;color:blue;color:red}" +
+    "@media (hover:hover){.a{color:red}}.b{color:red}";
+  assert.equal(dropRepeatedDeclarations(css), expected);
 });
 
 test("a page without a demo adds nothing to the shell, and a demo adds the classes the shell lacks", async () => {

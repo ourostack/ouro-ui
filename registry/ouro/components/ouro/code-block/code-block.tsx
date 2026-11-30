@@ -277,7 +277,7 @@ export function CodeBlock(props: CodeBlockProps): JSX.Element {
           data-ouro-part="code"
           className={cn(
             "m-0 min-h-0 min-w-0 overflow-auto p-4 font-mono text-sm leading-6 outline-none",
-            "[[data-ouro-message-content]_&]:ouro-code-text [[data-ouro-message-content]_&]:rounded-ouro-lg",
+            "[[data-ouro-message-content]_&]:ouro-code-text",
             bar ? "rounded-b-[calc(var(--radius-ouro-lg)-1px)] border-0 border-t border-solid border-transparent" : "rounded-[calc(var(--radius-ouro-lg)-1px)]",
             wrap ? "whitespace-pre-wrap break-words" : "whitespace-pre",
           )}
