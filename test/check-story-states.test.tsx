@@ -57,6 +57,26 @@ it("checks hover and focus reveals across separate state partitions", async () =
   expect(matching("partition-focus-time")).toHaveLength(1);
 }, storyScanTimeout);
 
+it("checks story paint committed after hover opening and closing delays", async () => {
+  const reveal = (button: HTMLButtonElement, entering: boolean) => {
+    window.setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!button.isConnected || button.matches(":hover") !== entering) return;
+      const id = entering ? "story-delayed-hover" : "story-delayed-exit";
+      if (button.querySelector(`#${id}`)) return;
+      button.insertAdjacentHTML("beforeend", `<span id="${id}" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>`);
+    })), 50);
+  };
+  const found = await checkStory(() => (
+    <button id="story-delayed-menu" onMouseEnter={(event) => reveal(event.currentTarget, true)} onMouseLeave={(event) => reveal(event.currentTarget, false)}>
+      Menu
+    </button>
+  ), "centered", undefined, "states", undefined, false);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^hover of button#story-delayed-menu/), element: expect.stringMatching(/story-delayed-hover/) }),
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^after hover of button#story-delayed-menu/), element: expect.stringMatching(/story-delayed-exit/) }),
+  ]));
+}, storyScanTimeout);
+
 it("checks paint loaded by focusing a story control before leaving that state", async () => {
   await commands.delayStoryStateResponse();
   function Story() {
