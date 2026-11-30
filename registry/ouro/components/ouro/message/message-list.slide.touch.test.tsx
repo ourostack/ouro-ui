@@ -5,6 +5,7 @@ import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
 import { SwipeActions } from "@/registry/ouro/components/ouro/swipe-actions/swipe-actions";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 import { expectGestureSettle } from "@/registry/ouro/lib/ouro/testing/motion";
 
 // Runs in the `touch` project: Chromium as a 390x844 phone with a coarse pointer.
@@ -66,7 +67,12 @@ describe("MessageList slide to see times, by touch", () => {
       expect(times(host)).toBeGreaterThan(0);
       // The first press adds the listener that keeps a begun drag's moves from the browser, and no press after it adds another.
       expect(held()).toBe(1);
+      // Frames held from the release, so the spring back is still running when it is checked, however slow the machine.
+      const frames = holdFrames();
       await commands.touchStep({ type: "touchEnd" });
+      frames.step(16);
+      expect(slid(content)).toBeLessThan(0);
+      frames.release();
       await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
       expect(slid(content)).toBe(0);
       await expect.poll(() => times(host)).toBe(0);
