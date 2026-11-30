@@ -514,6 +514,13 @@
   padding: calc(8px + var(--spacing) * 0.5);
 }
 
+@utility ouro-tab-clearance {
+  outline-offset: calc(-4px - var(--spacing) * 0.5);
+  @media (pointer: fine) {
+    min-height: calc(1.25rem + 8px + var(--spacing) * 2);
+  }
+}
+
 /* Spinner motion, namespaced so it never collides with an app's keyframes. */
 @keyframes ouro-spin {
   to {

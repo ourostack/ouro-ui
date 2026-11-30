@@ -1149,6 +1149,17 @@ describe("Tabs development messages", () => {
 });
 
 describe("Tabs parts", () => {
+  it("lets a tab's layout class override its clearance height", async () => {
+    const { tabs } = await render(
+      <TabsRoot defaultValue="a">
+        <TabsList aria-label="Parts">
+          <TabsTab value="a" className="min-h-[90px]">A</TabsTab>
+        </TabsList>
+      </TabsRoot>,
+    );
+    expect(getComputedStyle(tabs[0]!).minHeight).toBe("90px");
+  });
+
   it("builds tabs from parts", async () => {
     const { tabs } = await render(
       <TabsRoot defaultValue="b">
