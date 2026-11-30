@@ -30,6 +30,7 @@ export {
   statusClass,
   stepTo,
   timedBarClass,
+  timedBorderClass,
   timedClass,
   toInstant,
   toneBarClass,
@@ -388,7 +389,10 @@ const eventClass =
  * @claim "a gap from the column's own line" registry/ouro/components/ouro/time-grid/time-grid-styles.ts verify:fileLine(registry/ouro/components/ouro/time-grid/time-grid-styles.ts, /start-2 end-2/)
  * @claim "doubled-line rule's line-gap threshold" registry/ouro/check/design-check.ts verify:fileLine(registry/ouro/check/design-check.ts, /lineGapPx = 6/)
  */
-const timedClass = "absolute inset-y-0 start-2 end-2 z-10 scroll-mt-(--ouro-time-grid-head) @container/event [padding-inline-end:calc(0.375rem+var(--ouro-time-grid-cover,0px))]";
+// A piece at midnight can be shorter than its padding and borders; fit them without clipping its focus ring or hit area.
+const timedClass = "absolute inset-y-0 start-2 end-2 z-10 scroll-mt-(--ouro-time-grid-head) @container/event py-[min(0.125rem,max(0px,calc((var(--ouro-time-grid-piece-height)_-_2px)/2)))] forced-colors:border-y-[length:min(1px,max(0px,calc(var(--ouro-time-grid-piece-height)_-_2px)))] [padding-inline-end:calc(0.375rem+var(--ouro-time-grid-cover,0px))]";
+
+const timedBorderClass = "border-y-[length:min(1px,max(0px,calc(var(--ouro-time-grid-piece-height)_-_2px)))]";
 
 /**
  * A background event too narrow to label draws as a thin bar at its day's start, in a lane too
@@ -396,9 +400,9 @@ const timedClass = "absolute inset-y-0 start-2 end-2 z-10 scroll-mt-(--ouro-time
  * no border and a transparent fill, so it is never itself one of Ouro check's doubled-line's
  * paired "lines", and a narrower gap from the column's own line is enough to keep the two apart.
  *
- * @claim "a narrower gap from the column's own line" registry/ouro/components/ouro/time-grid/time-grid-styles.ts verify:fileLine(registry/ouro/components/ouro/time-grid/time-grid-styles.ts, /start-px end-px/)
+ * @claim "a narrower gap from the column's own line" registry/ouro/components/ouro/time-grid/time-grid-styles.ts verify:fileLine(registry/ouro/components/ouro/time-grid/time-grid-styles.ts, /inset-y-0 start-0\.5 z-10/)
  */
-const timedBarClass = "absolute inset-y-0 start-px end-px z-10 scroll-mt-(--ouro-time-grid-head) @container/event";
+const timedBarClass = "absolute inset-y-0 start-0.5 z-10 scroll-mt-(--ouro-time-grid-head) @container/event forced-colors:border-y-[length:min(1px,max(0px,calc(var(--ouro-time-grid-piece-height)_-_2px)))]";
 
 /**
  * An all-day event: one line in the all-day row.
@@ -471,11 +475,11 @@ const backgroundFillClass =
   "bg-[color-mix(in_oklab,var(--foreground)_4%,var(--background))] pointer-fine:hover:bg-[color-mix(in_oklab,var(--foreground)_9%,var(--background))] active:bg-[color-mix(in_oklab,var(--foreground)_12%,var(--background))] aria-[current=true]:bg-[color-mix(in_oklab,var(--foreground)_14%,var(--background))] aria-[current=true]:pointer-fine:hover:bg-[color-mix(in_oklab,var(--foreground)_18%,var(--background))] aria-[current=true]:active:bg-[color-mix(in_oklab,var(--foreground)_21%,var(--background))]";
 
 /**
- * A background event in a week: a press target as wide as its share of the lane, with no text,
- * around a slim bar in its tone (`backgroundBarFillClass`) that widens under a mouse.
- * @claim "a press target as wide as" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid background events > names a week's thin bars in a tooltip, and labels them in a day)
+ * A background event in a week: a press target as wide as the bar it draws, with no text, so its focus ring
+ * clears the bar, which fills it in its tone (`backgroundBarFillClass`) and widens under a mouse.
+ * @claim "a press target as wide as the bar it draws" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid background events > names a week's thin bars in a tooltip, and labels them in a day)
  */
-const backgroundBarClass = "group/bar border-0 bg-transparent p-0";
+const backgroundBarClass = "group/bar border-0 bg-transparent p-0 w-ouro-1 pointer-fine:hover:w-ouro-1_5 aria-expanded:w-ouro-1_5 aria-[current=true]:w-ouro-2";
 
 /**
  * An event's hit area: at least 24px square to a mouse too, invisible, from its top start corner
@@ -494,7 +498,7 @@ const eventHitClass = "before:absolute before:top-0 before:start-0 before:-z-1 b
  * @claim "The slim bar a week draws" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid background events > names a week's thin bars in a tooltip, and labels them in a day)
  */
 const backgroundBarFillClass =
-  "pointer-events-none absolute inset-y-0 start-0.5 box-border w-ouro-1 rounded-full border-solid pointer-fine:group-hover/bar:w-ouro-1_5 group-aria-expanded/bar:w-ouro-1_5 group-aria-[current=true]/bar:w-ouro-2";
+  "pointer-events-none absolute inset-0 box-border rounded-full border-solid";
 
 /**
  * Each tone as a solid swatch, the bar's colour: mixed toward the page so a column of bars stays quiet.

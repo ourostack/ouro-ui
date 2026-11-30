@@ -1,0 +1,1 @@
+- Changed: the pre-push hook now runs the attribution check on the commits being pushed, so a worktree with the wrong git identity is caught before CI.
