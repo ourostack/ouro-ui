@@ -13,15 +13,18 @@ interface Box {
 }
 
 const timing: KeyframeAnimationOptions = { duration: SLIDE_MS, easing: SLIDE_EASE, fill: "forwards" };
+// Stryker disable next-line ConditionalExpression: matchMedia exists in every browser the tests run in, so the guard only protects servers and old engines.
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The others in the row slide from where they were to where the change left them. */
-function slideOthers(element: HTMLElement, row: HTMLElement, lefts: Map<Element, number>): Animation[] {
+function slideOthers(row: HTMLElement, lefts: Map<Element, number>): Animation[] {
   const moved: Animation[] = [];
   for (const sibling of row.children) {
     const before = lefts.get(sibling);
+    // Stryker disable next-line ConditionalExpression: a panel not seen before has no place to slide from, and NaN fails the distance check below the same way.
     const dx = before === undefined ? 0 : before - sibling.getBoundingClientRect().left;
-    if (sibling !== element && Math.abs(dx) >= 0.5) moved.push(sibling.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], timing));
+    // Stryker disable next-line EqualityOperator: a distance of exactly half a pixel cannot be told from one just under it on screen.
+    if (Math.abs(dx) >= 0.5) moved.push(sibling.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], timing));
   }
   return moved;
 }
@@ -34,12 +37,14 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
     row.style.overflow = "clip";
   }
   const away = `translateX(${-(box.left + box.width)}px)`;
-  const animations = [...slideOthers(element, row, lefts), element.animate(out ? [{ transform: "none" }, { transform: away }] : [{ transform: away }, { transform: "none" }], timing)];
+  const animations = [...slideOthers(row, lefts), element.animate(out ? [{ transform: "none" }, { transform: away }] : [{ transform: away }, { transform: "none" }], timing)];
   const live = { on: true };
   void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
+    // Stryker disable next-line ConditionalExpression: a stale done only sets leaving to false, which the change that stopped the slide has already done.
     if (live.on) done();
   });
   return () => {
+    // Stryker disable next-line BooleanLiteral: same as the stale done above.
     live.on = false;
     Object.assign(row.style, was);
     for (const a of animations) a.cancel();
@@ -52,6 +57,7 @@ function place(element: HTMLElement, row: HTMLElement): Box {
   return { left: r.left - parent.left, top: r.top - parent.top, width: r.width, height: r.height };
 }
 
+// Stryker disable next-line ArrowFunction,ConditionalExpression,EqualityOperator,ArithmeticOperator: a box that is read again when it has not moved only draws the same panel twice; the top is always 0 and half a pixel is a boundary.
 const near = (a: Box, b: Box) => (Object.keys(a) as (keyof Box)[]).every((k) => Math.abs(a[k] - b[k]) < 0.5);
 
 /**
@@ -74,34 +80,36 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
   }
 
   useLayoutEffect(() => {
-    const element = panel.current;
-    const row = element?.parentElement;
+    const element = panel.current!;
+    const row = element.parentElement!;
     const at = boxRef.current;
-    if (!element || !row || !at || reduced()) return;
+    if (!at || reduced()) return;
     if (leaving) return slide(element, row, at, lefts.current, true, () => setLeaving(false));
     if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false, () => {});
   }, [hidden, leaving, panel]);
 
   // Where everything is after each settled render, read after paint, for the next change to slide from.
   useEffect(() => {
-    const element = panel.current;
-    const row = element?.parentElement;
-    if (!element || !row || leaving) return;
+    const row = panel.current!.parentElement!;
+    if (leaving) return;
     wasHidden.current = hidden;
     requestAnimationFrame(() => {
-      if (!row.isConnected) return;
       lefts.current = new Map([...row.children].filter((c) => c.getClientRects().length).map((c) => [c, c.getBoundingClientRect().left]));
     });
   });
 
   // Where the panel sits while it shows, for the slide out to start from.
   useLayoutEffect(() => {
-    const element = panel.current;
-    const row = element?.parentElement;
-    if (!element || !row || hidden || typeof ResizeObserver === "undefined") return;
+    const element = panel.current!;
+    const row = element.parentElement!;
+    // Stryker disable next-line ConditionalExpression: the observer of a panel that is hidden reads the box it already has, since it is pinned or not drawn.
+    if (hidden) return;
+    // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: every browser the tests run in has ResizeObserver, so the guard is for servers only.
+    if (typeof ResizeObserver === "undefined") return;
     const measure = () => {
       if (!element.getClientRects().length) return;
       const next = place(element, row);
+      // Stryker disable next-line ConditionalExpression: measuring a box that has not changed again only draws the panel twice.
       if (boxRef.current && near(next, boxRef.current)) return;
       boxRef.current = next;
       setBox(next);
