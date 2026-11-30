@@ -18,7 +18,7 @@ import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
 import { findWrapIssues } from "@/registry/ouro/check/wrap-check";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
-import { renderStoryPage, settle, type ComposedStory } from "./stories.tsx";
+import { cleanupStories, renderStoryPage, setScheme, settle, type ComposedStory } from "./stories.tsx";
 import type { StoryStateDriver } from "./check-commands.ts";
 
 let running: { controller: AbortController; done: Promise<void> } | undefined;
@@ -57,15 +57,18 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
   const holdIntervals = (Story as ComposedStory).parameters?.ouroCheck?.holdIntervals === true;
   try {
     if (holdIntervals) vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    signal.throwIfAborted();
-    const host = await renderStoryPage(Story);
-    signal.throwIfAborted();
-    const frame = host.parentElement!;
-    if (layout !== "fullscreen") frame.style.padding = "1rem";
-    await settle();
-    signal.throwIfAborted();
-    await decodeImages();
-    signal.throwIfAborted();
+    const mount = async () => {
+      signal.throwIfAborted();
+      const host = await renderStoryPage(Story);
+      signal.throwIfAborted();
+      const frame = host.parentElement!;
+      if (layout !== "fullscreen") frame.style.padding = "1rem";
+      await settle();
+      signal.throwIfAborted();
+      await decodeImages();
+      signal.throwIfAborted();
+    };
+    await mount();
     // The rest sweep already fails unknown findings. A state slice needs the full baseline only
     // when an existing rest finding may need to be distinguished from a new state finding.
     const rest = mode === "states" && !restBaseline ? findOffThemeIssues({ maxIssues: 100000 }) : [
@@ -90,6 +93,28 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     const signature = (issue: PageIssue) => JSON.stringify([issue.rule, issue.element, issue.detail]);
     const atRest = new Set(rest.map(signature));
     if (mode === "states") releaseStateFindings(rest.map((issue) => issue.ref));
+    if (mode !== "states" || restBaseline) {
+      const references = mode === "all" ? rest.flatMap(({ ref }) => {
+        const element = document.querySelector(`[data-ouro-check-ref~="${ref}"]`);
+        if (!element) return [];
+        const path: number[] = [];
+        for (let node: Element | null = element; node && node !== document.body; node = node.parentElement) {
+          if (!node.parentElement) return [];
+          path.unshift([...node.parentElement.children].indexOf(node));
+        }
+        return [{ ref, path, tag: element.localName, id: element.id }];
+      }) : [];
+      const scheme = document.documentElement.classList.contains("dark") ? "dark" : "light";
+      await cleanupStories();
+      setScheme(scheme);
+      await mount();
+      for (const { ref, path, tag, id } of references) {
+        const element = path.reduce<Element | null>((node, index) => node?.children.item(index) ?? null, document.body);
+        if (element?.localName === tag && element.id === id) {
+          element.setAttribute("data-ouro-check-ref", `${element.getAttribute("data-ouro-check-ref") ?? ""} ${ref}`.trim());
+        }
+      }
+    }
     const states: PageIssue[] = [];
     const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     const restore = async (keepScroll = false, refreshTargets = false) => {

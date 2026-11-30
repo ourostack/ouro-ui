@@ -11,6 +11,7 @@ interface StateTarget {
   element: string;
   identity?: string;
   route?: string;
+  overlay?: string;
   focus: boolean;
   row: boolean;
   ancestors?: string[];
@@ -320,7 +321,12 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       else await driver.park();
     }
   };
-  if (initial.length) await visitAll(initial, null, [], [], new Set(), undefined, false, initial);
+  const overlays = [...new Set(initial.map((target) => target.overlay).filter((overlay): overlay is string => overlay !== undefined))].reverse();
+  for (const overlay of overlays) {
+    await visitAll(initial.filter((target) => target.overlay === overlay), null, [], [], new Set(), undefined, false, initial);
+  }
+  const page = initial.filter((target) => target.overlay === undefined);
+  if (page.length) await visitAll(page, null, [], [], new Set(), undefined, false, initial);
 }
 
 interface SavedState {
@@ -995,6 +1001,7 @@ function markStateTargets(): StateTarget[] {
   const interactive = 'a[href], area[href], button, input:not([type=hidden]), select, textarea, summary, audio[controls], video[controls], [contenteditable]:not([contenteditable=false]), [role=button], [role=link], [role=tab], [role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=checkbox], [role=switch], [role=radio], [role=option], [role=slider], [role=spinbutton], [role=textbox], [role=searchbox], [role=combobox], [role=treeitem]';
   const controls = `${interactive}, [tabindex]`;
   const rows = 'article, li, tr, [role=row], [role=listitem], div, span, section, p, label, header, footer, main, nav, aside, figure';
+  const overlays = '[role=dialog], [role=alertdialog], dialog[open], [role=menu], [role=listbox], [role=tooltip], [data-ouro=tooltip], [popover], [data-popover], [data-side][data-open], [data-ouro-panel]';
   const counter = window as unknown as { __ouroCheckRef?: number; __ouroCheckTargets?: WeakMap<Element, string>; __ouroCheckTargetKind?: TargetKind };
   counter.__ouroCheckTargetKind ??= (el, style, rect, candidate) => {
     if (!(el instanceof HTMLElement || el instanceof SVGElement) || (!candidate && !el.matches(`${controls}, ${rows}`)) ||
@@ -1058,12 +1065,13 @@ function markStateTargets(): StateTarget[] {
     const identity = JSON.stringify([el.tagName.toLowerCase(), el.getAttribute("role"), el.getAttribute("type"), id || words]);
     const { anchor, path } = routeFor(el);
     const route = JSON.stringify([anchor, path, el.tagName.toLowerCase(), el.getAttribute("role"), el.getAttribute("type")]);
+    const overlay = el.closest(overlays);
     const ancestors: string[] = [];
     for (let parent = el.parentElement; parent; parent = parent.parentElement) {
       const ancestor = counter.__ouroCheckTargets.get(parent);
       if (ancestor) ancestors.push(ancestor);
     }
-    targets.push({ ref, element, identity, route, focus, row, ancestors });
+    targets.push({ ref, element, identity, route, ...(overlay ? { overlay: JSON.stringify(routeFor(overlay)) } : {}), focus, row, ancestors });
   }
   for (const { el, ref } of markers) {
     el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${ref}`.trim());

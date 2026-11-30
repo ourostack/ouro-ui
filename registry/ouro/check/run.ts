@@ -1003,7 +1003,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     ...await page.evaluate(findCornerIssues, cornerOptions),
     ...await page.evaluate(findSquirclePaint),
   ];
-  const shownRules = async (page: Page, target: Target, width: number, focusControls = true) => {
+  const shownRules = async (page: Page, target: Target, width: number) => {
     const shown: PageIssue[] = [];
     shown.push(...await page.evaluate(findOverlaps, {}));
     shown.push(...await page.evaluate(findOverlaps, { clearance: true }));
@@ -1014,7 +1014,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     if (cornerChecks) shown.push(...await cornerFindings(page));
     shown.push(...await page.evaluate(findTextIssues));
     shown.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
-    shown.push(...await page.evaluate(findThemeIssues, focusControls ? {} : { maxControls: 0 }));
+    // Focus is judged by the state walk; focusing controls here can dismiss a panel before that walk sees it.
+    shown.push(...await page.evaluate(findThemeIssues, { maxControls: 0 }));
     const tokens = await page.evaluate(findOffThemeIssues, { maxIssues: 100000 });
     shown.push(...tokens);
     shown.push(...await page.evaluate(findInteractionIssues));
@@ -1174,7 +1175,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await settle(page);
       await page.mouse.move(-1, -1);
       found += await judgePanels(page, target, step.element, width, height, theme);
-      const { shown, panels } = await shownRules(page, target, width, false);
+      const { shown, panels } = await shownRules(page, target, width);
       const allShown = [...shown, ...await page.evaluate(findHiddenAnimations)];
       const panelFindings = new Set(panels.map(signature));
       const opened = allShown.filter((issue) => !pageRest.has(signature(issue)) && !panelFindings.has(signature(issue)));
