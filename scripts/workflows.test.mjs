@@ -1100,6 +1100,17 @@ const workflow = (file) => workflows.find((entry) => entry.file === file).text;
 const probe = workflow("skeleton-frames.yml");
 const probeOn = probe.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
 
+test("Feel corners runs on main pushes too, report-only: a failure there opens or comments on one issue, and the merge queue never runs it", () => {
+  const corners = workflow("feel-corners.yml");
+  const on = corners.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
+  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["push", "pull_request", "workflow_dispatch"]);
+  assert.match(on, /^ {2}push:\n {4}branches: \[main\]$/m);
+  assert.match(corners, /^ {4}continue-on-error: \$\{\{ github\.event_name != 'push' \}\}$/m);
+  const report = corners.split(/^ {2}report:\n/m)[1];
+  assert.match(report, /^ {4}if: failure\(\) && github\.event_name == 'push'$/m);
+  assert.match(report, /scripts\/scheduled-failure\.sh .* "Feel corners failed on main"/);
+});
+
 test("the route profile probe runs by hand only, in WebKit, and no CI shard runs it", () => {
   const profile = workflow("route-profile.yml");
   const on = profile.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
@@ -1901,7 +1912,8 @@ test("each browser shard runs its share of every browser test, or of the reduced
   assert.equal(shardCount(sub), 5);
   assert.match(sub, /^ {4}name: subsets \(\$\{\{ matrix\.shard \}\}\/5\)$/m);
   assert.match(sub, /^ {6}SHARD: \$\{\{ matrix\.shard \}\}\/5$/m);
-  const subsets = stepScript(sub, "Coverage of installed subsets");
+  assert.match(stepScript(sub, "Coverage of installed subsets"), /scripts\/watchdog\.sh 660 "\$RUNNER_TEMP\/watchdog\/report\.txt" node scripts\/subset-coverage\.mjs/);
+  const subsets = stepScript(sub, "Coverage of installed subsets").replace(/scripts\/watchdog\.sh 660 \S+ /, "");
   assert.match(runStep(subsets, { FULL: "true", SHARD: "2/5" }).calls, /^CALL node scripts\/subset-coverage\.mjs --shard 2\/5$/m);
   assert.match(runStep(subsets, { FULL: "false", COMPONENTS: "checkbox", SHARD: "2/5" }).calls, /^CALL node scripts\/subset-coverage\.mjs --touching checkbox --shard 2\/5$/m);
   // Its coverage and timings go up for the ci job and the next split.

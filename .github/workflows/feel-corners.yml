@@ -7,7 +7,22 @@ name: Feel corners
 # corner-shape today (the safari-true-squircles lane's fix). Flip to blocking in that fix's pull request: delete the job's
 # `continue-on-error: true`, add "Feel corners (1x)", "(2x)" and "(3x)" to .github/required-checks.json and the main ruleset,
 # and remove this paragraph. The real engine, the system's WKWebView, runs nightly in feel.yml.
+# It also runs on each push to main, where the first failing job opens or comments on one "Feel corners failed on main" issue
+# (scripts/scheduled-failure.sh), so a regression that landed between pull requests shows. Not on the merge queue: three
+# jobs of up to 30 minutes each for every group would slow the queue. A failure on main is not red for CI or main green.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "registry/ouro/components/**/*.tsx"
+      - "registry/ouro/lib/ouro/**"
+      - "registry/ouro/theme/**"
+      - "app.css"
+      - "feel/**"
+      - "test/squircle-fallback.ts"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/feel-corners.yml"
   pull_request:
     paths:
       - "registry/ouro/components/**/*.tsx"
@@ -30,7 +45,7 @@ jobs:
     name: Feel corners (${{ matrix.scale }}x)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    continue-on-error: true
+    continue-on-error: ${{ github.event_name != 'push' }}
     strategy:
       fail-fast: false
       matrix:
@@ -56,3 +71,20 @@ jobs:
           name: feel-corners-${{ matrix.scale }}x
           path: .tmp/feel/corners
           if-no-files-found: warn
+  report:
+    needs: corners
+    if: failure() && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: scripts/scheduled-failure.sh "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "Feel corners failed on main" "Feel corners (feel-corners.yml) failed on a push to main"

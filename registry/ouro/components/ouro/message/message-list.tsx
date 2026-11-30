@@ -1226,7 +1226,7 @@ interface Spoken {
  * @claim "Nor does something in a message" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.switching.test.tsx::MessageList switching conversations > stays at its end when a picture in a message shrinks and grows back between frames, as a placeholder swapped for its picture does)
  * @claim "At the bottom it also follows" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > follows its end at the bottom when something in a message reaches past it, though no message changes size)
  * @claim "A conversation of more than 20 children draws" registry/ouro/components/ouro/message/message-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > draws only the messages near the view of a long conversation, in a list as tall as all of them)
- * @claim "A conversation of more than 20 children draws" test/message-list-windowing.bench.test.tsx verify:fileLine(test/message-list-windowing.bench.test.tsx, /expect\(windowed\.redraw, "redraw, ms"\)\.toBeLessThan\(whole\.redraw \/ 2\)/)
+ * @claim "A conversation of more than 20 children draws" test/message-list-windowing.bench.test.tsx verify:fileLine(test/message-list-windowing.bench.test.tsx, /expect\(windowed\.redraw, "message renders when the app draws again"\)\.toBeLessThan\(whole\.redraw \/ 2\)/)
  * @claim "The reader's place holds as the messages above" registry/ouro/components/ouro/message/message-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > keeps the reader's place while messages above are measured, scrolling up through them)
  * @claim "The reader's place holds as the messages above" registry/ouro/components/ouro/message/message-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > keeps the reader's place when a page of older messages loads above, putting it in at once)
  * @claim "The newest message, the one with focus" registry/ouro/components/ouro/message/message-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.windowing.test.tsx::MessageList windowing > keeps the message with focus drawn, and focus on it, as the reader scrolls far away)
@@ -3510,8 +3510,9 @@ export function MessageList(props: MessageListProps): JSX.Element {
     sync(true);
     keyboardMark.current = markItems;
     const observer = new MutationObserver((records) => {
-      // A message that changes its variant without the list rendering re-renders its children, which the child list shows, so
-      // no attribute is watched. The mark that moves is the next slot's, the only one that reads this slot.
+      // A message that changes its variant without the list rendering re-renders its children, which the child list shows; one
+      // that joins or leaves a run changes only its own data-continued, so that attribute is watched. The marks that move are
+      // the next slot's, the only one that reads this slot's post, and the previous slot's, the only one that reads its run.
       for (const { target } of records) {
         const slot = (target as Element).closest(`[${SLOT}]`);
         markPostAfter(slot?.nextElementSibling);
@@ -3520,7 +3521,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line ConditionalExpression,MethodExpression,BooleanLiteral: after only the bar moved, syncing finds and marks the same messages again; skipping it only spares the work.
       if (!records.every(barOnly)) sync(records.some(touchesItems));
     });
-    observer.observe(content, { childList: true, subtree: true });
+    observer.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-continued"] });
     scroller.addEventListener("focusin", focusIn);
     scroller.addEventListener("focusout", focusOut);
     // Stryker disable next-line ObjectLiteral,BooleanLiteral: passive only lets the browser scroll without waiting for this listener.
