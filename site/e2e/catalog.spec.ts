@@ -269,7 +269,12 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // beside a label only screen readers hear, and a glass SegmentedControl's hidden label taken out of the row (#3776).
 // Raised docs a KiB (57,461 bytes measured in CI run 46055014798, merged with main at 82e7ea664, 372 more than its base's
 // 57,089 and 117 over) for CodeBlock in a chat bubble (#3593): the in-bubble fill, floating copy button and padding classes.
-const CSS_CEILINGS = { voyage: 56 * 1024, docs: 57 * 1024, docsShell: 28 * 1024, docsPage: 38 * 1024 } as const;
+// Raised voyage to 61,598, docs to 62,710 and docsShell to 31,386 (home and nautilus 61,086, docs 62,198 and the docs shell
+// 30,874 bytes measured by scripts/size-budget.mjs on #4692's build, each plus CSS_MARGIN) for the squircle fallback
+// (#4692): the border and ring layers and the --sq-* copies WebKit needs to draw a true squircle without corner-shape.
+// docsPage rises to its largest page's measurement plus CSS_MARGIN: composed-surface, 41,904 in CI (base 38,882), to 42,416.
+// #4698 moves the fallback out of the stylesheets of browsers that draw squircles natively.
+const CSS_CEILINGS = { voyage: 61598, docs: 62710, docsShell: 31386, docsPage: 42416 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,

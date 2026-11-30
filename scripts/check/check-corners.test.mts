@@ -46,12 +46,12 @@ async function scan(name: string, html: string, config: CornerOptions = {}) {
 async function transparentClip({ clip = 24, own = 0, clipRound = false, ownRound = false, empty = false } = {}) {
   const radius = (value: number, round: boolean) => round
     ? `border-radius: ${value}px; corner-shape: round;`
-    : `border-radius: ${value * .6}px; ${["tl", "tr", "br", "bl"].map((key) => `--sq-${key}: ${value}px;`).join(" ")}
+    : `border-radius: ${value * .55}px; ${["tl", "tr", "br", "bl"].map((key) => `--sq-${key}: ${value}px;`).join(" ")}
        clip-path: path("${contour(100, 100, value)}");`;
   return `<style>
     body { margin: 0; background: white; }
     .outer { position: absolute; left: 80px; top: 80px; width: 200px; height: 160px; box-shadow: 0 2px 6px #0002;
-      border-radius: ${32 * .6}px; --sq-tl: 32px; --sq-tr: 32px; --sq-br: 32px; --sq-bl: 32px; }
+      border-radius: ${32 * .55}px; --sq-tl: 32px; --sq-tr: 32px; --sq-br: 32px; --sq-bl: 32px; }
     .clip { position: absolute; left: 8px; top: 8px; width: 100px; height: 100px; overflow: hidden; ${radius(clip, clipRound)} }
     .tile { position: absolute; inset: 0; background: #557799; ${radius(own, ownRound)} }
   </style><div class="outer"><div class="clip">${empty ? "" : '<div class="tile"></div>'}</div></div>`;
@@ -176,7 +176,7 @@ test("corners-nest keeps transparent fallback shadow envelopes as anchors", asyn
         return { clip: s.clipPath, radius: parseFloat(s.borderTopLeftRadius) };
       });
       assert.equal(envelope.clip, "none");
-      assert.ok(Math.abs(envelope.radius - 32 * .6) < .01);
+      assert.ok(Math.abs(envelope.radius - 32 * .55) < .01);
       assert.deepEqual(await tab.evaluate(findCornerIssues), []);
       await tab.setContent(await transparentClip({ clip: 12 }));
       const wrong = await tab.evaluate(findCornerIssues);

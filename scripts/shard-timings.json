@@ -1200,6 +1200,7 @@
     "registry/ouro/e2e/ouro/page-header.spec.ts": 4202,
     "registry/ouro/e2e/ouro/page-shell.spec.ts": 5046,
     "registry/ouro/e2e/ouro/pagination.spec.ts": 9532,
+    "registry/ouro/e2e/ouro/pane-header.spec.ts": 4202,
     "registry/ouro/e2e/ouro/permission-prompt.spec.ts": 3987,
     "registry/ouro/e2e/ouro/plan-approval.spec.ts": 3931,
     "registry/ouro/e2e/ouro/popover.spec.ts": 19809,

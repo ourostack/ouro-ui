@@ -1,0 +1,24 @@
+main runs 7
+main idle raf+observers over all runs 0
+main typing median ms 25 [24-26]
+main typing p95 ms 33 [31-34]
+main typing observers+timers over all runs 0
+main mount raf 2 [2-2] mo 1 [1-1]
+main scroll frames 40 [40-40]
+main scroll forcedLayouts 5 [5-5]
+main scroll layoutReads 618 [618-618]
+main scroll longestFrameMs 20 [19-26]
+main scroll over16Share 0.575 [0.525-0.65]
+main scroll lateFrames 0 [0-1]
+branch runs 7
+branch idle raf+observers over all runs 0
+branch typing median ms 26 [24-26]
+branch typing p95 ms 33 [32-34]
+branch typing observers+timers over all runs 0
+branch mount raf 2 [2-2] mo 1 [1-1]
+branch scroll frames 41 [41-41]
+branch scroll forcedLayouts 5 [5-5]
+branch scroll layoutReads 618 [618-618]
+branch scroll longestFrameMs 23 [22-24]
+branch scroll over16Share 0.585 [0.537-0.634]
+branch scroll lateFrames 0 [0-0]

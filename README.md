@@ -205,6 +205,8 @@ What an app on v0.1.0 has to know beyond these steps.[^upgrade-test] The release
 
 - **After v1.3.721 (TimeGrid):** Back-to-back events have a spacing step between them, the now marker and slot outlines stay clear of each other, and the slot focus ring draws above the grid.[^upgrade-time-grid-clearance] Short events stay inside their slots, including at midnight and in forced colours.[^upgrade-time-grid-short] A crowded day's more chip stays clear of its edge, and an occupied keyboard slot shows its time in the day header instead of over the event.[^upgrade-time-grid-chip][^upgrade-time-grid-occupied]
 
+- **After v1.3.721 (Item):** Plain linked rows keep their text clear of the focus ring.[^upgrade-item-clearance]
+
 - **After v1.3.721 (ConversationList):** Hovered and selected rows stay apart, including after scrolling a windowed list, and title pictures stay clear of previews.[^upgrade-conversation-clearance]
 
 - **After v1.3.688 (testing):** `measureTextContrast` measures tall text below a sticky header where it can be read, and still reports a line drawn across it.[^upgrade-sticky-contrast]
@@ -458,6 +460,7 @@ Then type check and build your app. CI runs steps 1 to 3 on a v0.1.0 app, with t
 [^upgrade-time-grid-short]: test:registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > keeps a short %s event inside its place when the spacing step is larger than its duration on screen verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > keeps a short %s event inside its place when the spacing step is larger than its duration on screen)
 [^upgrade-time-grid-chip]: test:registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > folding overlapping events a day has no room for > keeps the more chip clear of the day edge (%s) verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > folding overlapping events a day has no room for > keeps the more chip clear of the day edge (%s))
 [^upgrade-time-grid-occupied]: test:registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > keyboard slots > keeps an occupied keyboard slot's time and day visible without covering the event in %s verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > keyboard slots > keeps an occupied keyboard slot's time and day visible without covering the event in %s)
+[^upgrade-item-clearance]: registry/ouro/components/ouro/item/item.test.tsx verify:testExists(registry/ouro/components/ouro/item/item.test.tsx::Item with href > keeps a plain linked row's text clear of its focus ring in %s)
 [^upgrade-conversation-clearance]: registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx; registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx; registry/ouro/components/ouro/conversation-list/conversation-list.windowing.test.tsx verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.test.tsx::ConversationList > keeps a title's picture clear of the following line at the theme's spacing) verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.hover.test.tsx::ConversationList hover > keeps hovered %s clear of the selected row) verify:testExists(registry/ouro/components/ouro/conversation-list/conversation-list.windowing.test.tsx::ConversationList windowing > keeps the themed gap between scrolled windowed %s rows)
 [^upgrade-sticky-contrast]: registry/ouro/lib/ouro/testing/axe.test.ts verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > measures a tall paragraph below a sticky header where its text can be read) verify:testExists(registry/ouro/lib/ouro/testing/axe.test.ts::audit > still fails a line drawn over a tall paragraph below a sticky header)
 [^upgrade-message-clearance]: registry/ouro/components/ouro/message/message.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message chat > keeps adjacent rich blocks apart in a %s message) verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message actions > keeps neighboring actions clear of each focused ring in %s)
@@ -572,6 +575,7 @@ Components:
 `page-header`,
 `page-shell`,
 `pagination`,
+`pane-header`,
 `permission-prompt`,
 `plan-approval`,
 `popover`,
@@ -730,7 +734,6 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-server-element`,
 `lib-share`,
 `lib-spring`,
-`lib-squircle-capsules`,
 `lib-squircle-corners`,
 `lib-squircle-curve`,
 `lib-stretched-link`,
@@ -947,6 +950,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **PageHeader** — The top of a page: its title with an optional line above it (`eyebrow`), a description under it, the page's actions beside it, and a trail and an image above. [Docs](docs/PageHeader.md)
 - **PageSection** — One section of a page: generous space above and below, and a hairline on top that separates it from the one before. [Docs](docs/PageSection.md)
 - **PageShell** — The page column of a site: centred content with a side gutter that grows with the screen, and a wider column on big screens. [Docs](docs/PageShell.md)
+- **PaneHeader** — The one header at the top of a pane (a chat, a folder's list, a calendar, a feed, a side pane): a title, the pane's own controls and its actions on one row, with the actions pinned to the end. [Docs](docs/PaneHeader.md)
 - **Resizable** — Panels side by side (or stacked) with a draggable handle between each pair: a file list beside an editor, a preview above a console. [Docs](docs/Resizable.md)
 - **ResizableHandle** — The draggable line between two panels in a `ResizablePanelGroup`, a focusable window splitter (`role="separator"`) for the panel before it. [Docs](docs/ResizableHandle.md)
 - **ResizablePanel** — One resizable area of a `Resizable` (or `ResizablePanelGroup`), sized in percent of the group. [Docs](docs/ResizablePanel.md)
