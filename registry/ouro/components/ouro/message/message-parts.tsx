@@ -636,7 +636,8 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
         // Reduced motion: beside the bubble, on the side it leaves open; sliding, in the column past the list's end.
         const side: CSSProperties = !still
           ? { insetInlineEnd: 16 - SLIDE }
-          : (bubble.left + bubble.right) / 2 < middle
+          : // Stryker disable next-line EqualityOperator: a bubble sits against one edge of the list, never at its middle, where both sides are as near.
+            (bubble.left + bubble.right) / 2 < middle
             ? { left: bubble.right - box.left + 8 }
             : { right: box.right - bubble.left + 8 };
         times.push({ text, top, side });
@@ -678,12 +679,15 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
       if (!wheelTimer) {
         // Stryker disable next-line ConditionalExpression: sign only ever comes from direction(), so reading it again while the slide is open gives the same value.
         if (offset === 0) sign = direction();
-        if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) || event.deltaX * sign <= 0 || sideways(event.target as Element, scroller.current!)) return;
+        // Mostly sideways, toward the list's end, and not inside something that scrolls sideways itself.
+        if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) || Math.sign(event.deltaX) !== sign || sideways(event.target as Element, scroller.current!)) return;
         show();
         wheelTotal = offset;
       }
       window.clearTimeout(wheelTimer);
-      wheelTotal = Math.max(0, wheelTotal + event.deltaX * scale * sign);
+      // Stryker disable next-line ArithmeticOperator: sign is 1 or -1, so multiplying by it is dividing by it.
+      const toward = event.deltaX * sign;
+      wheelTotal = Math.max(0, wheelTotal + toward * scale);
       draw(shape(wheelTotal));
       wheelTimer = window.setTimeout(() => {
         wheelTimer = 0;

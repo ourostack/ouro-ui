@@ -178,6 +178,8 @@ describe("MessageList slide to see times", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const top = scroller.scrollTop;
     await wheelX(scroller, 4, 30);
+    // As far down as across is the scroll's too.
+    await wheelX(scroller, 30, 30);
     expect(slid(content)).toBe(0);
     expect(times(host)).toEqual([]);
     await wheelX(scroller, 30, 2);
@@ -203,8 +205,12 @@ describe("MessageList slide to see times", () => {
   });
 
   it("follows a swipe that turns back before it rests, and counts a wheel's lines as lines", async () => {
-    const { scroller, content } = await render(<Chat />);
+    const { host, scroller, content } = await render(<Chat />);
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // Begun toward the list's start, a swipe is not this gesture.
+    await wheelX(scroller, -50);
+    expect(content.style.transform).toBe("");
+    expect(times(host)).toEqual([]);
     await wheelX(scroller, 50);
     await expect.poll(() => slid(content)).toBeCloseTo(-50, 0);
     // The same swipe, turning back: the bubbles come back with it.
@@ -320,7 +326,8 @@ describe("MessageList slide to see times", () => {
       expect(at.left).toBeGreaterThanOrEqual(list.left);
       expect(at.right).toBeLessThanOrEqual(list.right);
       const own = bubbles(host).find((bubble) => Math.abs(bubble.getBoundingClientRect().top + bubble.getBoundingClientRect().height / 2 - (at.top + at.height / 2)) < 1)!.getBoundingClientRect();
-      expect(Math.min(Math.abs(at.left - own.right - 8), Math.abs(own.left - at.right - 8))).toBeLessThan(1);
+      if ((own.left + own.right) / 2 < (list.left + list.right) / 2) expect(at.left - own.right).toBeCloseTo(8, 0);
+      else expect(own.left - at.right).toBeCloseTo(8, 0);
       for (const bubble of bubbles(host)) {
         const box = bubble.getBoundingClientRect();
         expect(at.right <= box.left || at.left >= box.right || at.bottom <= box.top || at.top >= box.bottom).toBe(true);
