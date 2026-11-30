@@ -1,0 +1,383 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
+import { type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { Composer } from "@/registry/ouro/components/ouro/composer/composer";
+import { $getRoot, $nodesOfType, type LexicalEditor } from "lexical";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
+
+const png = () => new File([Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0))], "dot.png", { type: "image/png" });
+
+function pasteFile(editor: Element, file: File) {
+  const data = new DataTransfer();
+  data.items.add(file);
+  editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+}
+
+const roots: Root[] = [];
+const hosts: HTMLElement[] = [];
+
+async function render(node: ReactNode) {
+  const host = document.createElement("div");
+  host.style.width = "480px";
+  document.body.append(host);
+  hosts.push(host);
+  const root = createRoot(host);
+  roots.push(root);
+  await act(async () => root.render(node));
+  await expect.poll(() => host.querySelector("[data-ouro-composer-editor][data-lexical-editor]")).not.toBeNull();
+  return { container: host };
+}
+
+afterEach(async () => {
+  await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  hosts.splice(0).forEach((host) => host.remove());
+});
+
+describe("Composer pictures", () => {
+  it("puts a pasted image in at the caret, writes it as Markdown and tells the app", async () => {
+    const onChange = vi.fn();
+    const onPictures = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} onValueChange={onChange} onPicturesChange={onPictures} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    await expect.poll(() => editor.isConnected).toBe(true);
+    editor.focus();
+    await act(async () => pasteFile(editor, png()));
+    await expect.poll(() => editor.querySelector("[data-ouro-picture] img")).not.toBeNull();
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^!\[\]\(blob:.+\)$/);
+    expect(onPictures.mock.lastCall?.[0]).toHaveLength(1);
+    expect(onPictures.mock.lastCall?.[0][0].file.name).toBe("dot.png");
+  });
+
+  it("lets the app refuse a picture or swap its address", async () => {
+    const onChange = vi.fn();
+    const answers: (boolean | string)[] = [false, "https://example.com/a.png"];
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} onValueChange={onChange} acceptPicture={() => answers.shift()!} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    editor.focus();
+    await act(async () => pasteFile(editor, png()));
+    await act(async () => pasteFile(editor, png()));
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toBe("![](https://example.com/a.png)");
+  });
+
+  it("reads a picture in from Markdown", async () => {
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} value="a ![a dot](https://example.com/a.png) b" onValueChange={() => {}} />);
+    const picture = await vi.waitFor(() => screen.container.querySelector("[data-ouro-picture]")!, { timeout: 10_000 });
+    expect(picture.getAttribute("aria-label")).toBe("a dot");
+  });
+
+  it("steps over a picture as one unit, and Backspace takes it out and undo brings it back", async () => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue="a ![x](https://example.com/a.png) b" onValueChange={onChange} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    await expect.poll(() => editor.querySelector("[data-ouro-picture]")).not.toBeNull();
+    editor.focus();
+    await userEvent.keyboard("{End}{ArrowLeft}{ArrowLeft}");
+    await userEvent.keyboard("{Backspace}");
+    await expect.poll(() => editor.querySelector("[data-ouro-picture]")).toBeNull();
+    await userEvent.keyboard("{ControlOrMeta>}z{/ControlOrMeta}");
+    await expect.poll(() => editor.querySelector("[data-ouro-picture]")).not.toBeNull();
+    await userEvent.keyboard("{ControlOrMeta>}{Shift>}z{/Shift}{/ControlOrMeta}");
+    await expect.poll(() => editor.querySelector("[data-ouro-picture]")).toBeNull();
+  });
+
+  it("deletes a picture forward with Delete", async () => {
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue="a ![x](https://example.com/a.png) b" onValueChange={() => {}} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    await expect.poll(() => editor.querySelector("[data-ouro-picture]")).not.toBeNull();
+    editor.focus();
+    await userEvent.keyboard("{End}{ArrowLeft}{ArrowLeft}{ArrowLeft}{Delete}");
+    await expect.poll(() => editor.querySelector("[data-ouro-picture]")).toBeNull();
+  });
+
+  it("puts a dropped image in the box", async () => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} onValueChange={onChange} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    const data = new DataTransfer();
+    data.items.add(png());
+    await act(async () => void editor.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true })));
+    await expect.poll(() => editor.querySelector("[data-ouro-picture] img")).not.toBeNull();
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^!\[\]\(blob:.+\)$/);
+  });
+  it("puts a dropped image where it lands, and takes a drag over only when it carries an image", async () => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" defaultValue="hello world" onSend={() => {}} onValueChange={onChange} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    const over = (type: string) => {
+      const data = new DataTransfer();
+      data.items.add(new File(["x"], "f", { type }));
+      const event = new DragEvent("dragover", { dataTransfer: data, bubbles: true, cancelable: true });
+      editor.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(over("image/png")).toBe(true);
+    expect(over("text/plain")).toBe(false);
+    await expect.poll(() => editor.textContent).toContain("hello world");
+    const text = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT).nextNode()!;
+    const range = document.createRange();
+    range.setStart(text, 6);
+    range.setEnd(text, 6);
+    const box = range.getBoundingClientRect();
+    const data = new DataTransfer();
+    data.items.add(png());
+    await act(async () => void editor.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: box.left, clientY: box.top + box.height / 2 })));
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^hello !\[\]\(blob:.+\)world$/);
+  });
+  it("takes a drop only when it carries an image, and a drag over when any item is one", async () => {
+    const screen = await render(<Composer label="Message" format="rich" defaultValue="hi" onSend={() => {}} onValueChange={() => {}} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    const fire = (type: "drop" | "dragover", files: File[]) => {
+      const data = new DataTransfer();
+      files.forEach((file) => data.items.add(file));
+      const event = new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true });
+      editor.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    // The editor's own drop handling also prevents some drops, so the picture handler's own call is told by its stack.
+    const takenByPictures = (files: File[]) => {
+      const data = new DataTransfer();
+      files.forEach((file) => data.items.add(file));
+      const event = new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true });
+      const prevent = event.preventDefault.bind(event);
+      let taken = false;
+      event.preventDefault = () => {
+        taken ||= new Error().stack!.includes("dropPictures");
+        prevent();
+      };
+      editor.dispatchEvent(event);
+      return taken;
+    };
+    const text = new File(["x"], "f.txt", { type: "text/plain" });
+    expect(takenByPictures([text])).toBe(false);
+    expect(takenByPictures([png()])).toBe(true);
+    expect(fire("dragover", [text, png()])).toBe(true);
+    const failures: unknown[] = [];
+    const record = (event: ErrorEvent) => {
+      event.preventDefault();
+      failures.push(event.error);
+    };
+    window.addEventListener("error", record);
+    const bare = new DragEvent("dragover", { bubbles: true, cancelable: true });
+    editor.dispatchEvent(bare);
+    window.removeEventListener("error", record);
+    expect(failures).toEqual([]);
+    expect(bare.defaultPrevented).toBe(false);
+  });
+
+  it("names a picture with no description \"picture\"", async () => {
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} value="a ![](https://example.com/a.png) b" onValueChange={() => {}} />);
+    const picture = await vi.waitFor(() => screen.container.querySelector("[data-ouro-picture]")!, { timeout: 10_000 });
+    expect(picture.getAttribute("aria-label")).toBe("picture");
+    expect(getComputedStyle(picture).display).toBe("inline-block");
+  });
+
+  it("keeps a picture through a saved editor state, redraws it only when its address or description changes, and gives React nothing to draw", async () => {
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} value="a ![alt one](https://example.com/a.png) @[Ada](u1) :smile: b" onValueChange={() => {}} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    const lexical = (editor as unknown as { __lexicalEditor: LexicalEditor }).__lexicalEditor;
+    const frame = () => editor.querySelector("[data-ouro-picture]")!;
+    await expect.poll(() => frame()).not.toBeNull();
+    const PictureNodeClass = lexical.getEditorState().read(() => $nodesOfType(lexical._nodes.get("ouro-picture")!.klass))[0]!.constructor as never;
+    expect(Object.keys(lexical.getDecorators())).toEqual([]);
+    lexical.setEditorState(lexical.parseEditorState(JSON.stringify(lexical.getEditorState().toJSON())), { tag: "history-merge" });
+    await expect.poll(() => frame().getAttribute("aria-label")).toBe("alt one");
+    const change = (edit: (node: { __src: string; __alt: string }) => void) => {
+      const before = frame();
+      lexical.update(() => {
+        const node = $nodesOfType(PictureNodeClass)[0]!;
+        edit(node.getWritable() as unknown as { __src: string; __alt: string });
+      }, { discrete: true });
+      return before !== frame();
+    };
+    expect(change(() => {})).toBe(false);
+    expect(change((node) => (node.__alt = "alt two"))).toBe(true);
+    expect(frame().getAttribute("aria-label")).toBe("alt two");
+    expect(change((node) => (node.__src = "https://example.com/b.png"))).toBe(true);
+    expect(frame().querySelector("img")!.getAttribute("src")).toBe("https://example.com/b.png");
+  });
+
+  it("puts a drop that lands nowhere in the text at the end of the box", async () => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" defaultValue="hello" onSend={() => {}} onValueChange={onChange} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    await expect.poll(() => editor.textContent).toContain("hello");
+    const data = new DataTransfer();
+    data.items.add(png());
+    await act(async () => void editor.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: -5000, clientY: -5000 })));
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^hello!\[\]\(blob:.+\)$/);
+  });
+
+  it("puts a dropped image at the caret position the browser reports for the drop point", async () => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" defaultValue="hello world" onSend={() => {}} onValueChange={onChange} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    await expect.poll(() => editor.textContent).toContain("hello world");
+    const text = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT).nextNode()!;
+    const original = Object.getOwnPropertyDescriptor(document, "caretPositionFromPoint");
+    Object.defineProperty(document, "caretPositionFromPoint", { configurable: true, value: () => ({ offsetNode: text, offset: 5 }) });
+    try {
+      const data = new DataTransfer();
+      data.items.add(png());
+      await act(async () => void editor.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: 1, clientY: 1 })));
+      await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^hello!\[\]\(blob:.+\) world$/);
+    } finally {
+      if (original) Object.defineProperty(document, "caretPositionFromPoint", original);
+      else delete (document as { caretPositionFromPoint?: unknown }).caretPositionFromPoint;
+    }
+  });
+
+  it("draws a picture as a labelled, undraggable frame around a decorative image that is capped in height", async () => {
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} value="a ![x](https://example.com/a.png) b" onValueChange={() => {}} />);
+    const frame = await vi.waitFor(() => screen.container.querySelector<HTMLElement>("[data-ouro-picture]")!, { timeout: 10_000 });
+    const image = frame.querySelector("img")!;
+    expect(frame.getAttribute("data-ouro-picture")).toBe("");
+    expect(frame.contentEditable).toBe("false");
+    expect(frame.getAttribute("role")).toBe("img");
+    expect(image.getAttribute("alt")).toBe("");
+    expect(image.draggable).toBe(false);
+    expect(getComputedStyle(image).display).toBe("block");
+    expect(getComputedStyle(image).maxHeight).toBe("320px");
+  });
+
+  it("reads a picture from a web address with or without a secure connection, and gives each its own number", async () => {
+    const onPictures = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} value="![a](http://example.com/a.png) ![b](https://example.com/b.png)" onValueChange={() => {}} onPicturesChange={onPictures} />);
+    await expect.poll(() => screen.container.querySelectorAll("[data-ouro-picture]").length).toBe(2);
+    await expect.poll(() => onPictures.mock.lastCall?.[0]?.length).toBe(2);
+    const [first, second] = onPictures.mock.lastCall![0].map((picture: { id: string }) => picture.id);
+    expect(first).toMatch(/^picture-\d+$/);
+    expect(Number(second.slice("picture-".length))).toBe(Number(first.slice("picture-".length)) + 1);
+  });
+
+  it("numbers the pictures a person adds one after the other", async () => {
+    const onPictures = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} onValueChange={() => {}} onPicturesChange={onPictures} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    editor.focus();
+    await act(async () => pasteFile(editor, png()));
+    await act(async () => pasteFile(editor, png()));
+    await expect.poll(() => onPictures.mock.lastCall?.[0]?.length).toBe(2);
+    const [first, second] = onPictures.mock.lastCall![0].map((picture: { id: string }) => picture.id);
+    expect(first).toMatch(/^picture-\d+$/);
+    expect(Number(second.slice("picture-".length))).toBe(Number(first.slice("picture-".length)) + 1);
+  });
+
+  it("gives a picture no text of its own, and writes a description's brackets and line breaks out as spaces", async () => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue="a ![x](https://example.com/a.png) b" onValueChange={onChange} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    const lexical = (editor as unknown as { __lexicalEditor: LexicalEditor }).__lexicalEditor;
+    await expect.poll(() => editor.querySelector("[data-ouro-picture]")).not.toBeNull();
+    const PictureNodeClass = lexical.getEditorState().read(() => $nodesOfType(lexical._nodes.get("ouro-picture")!.klass))[0]!.constructor as never;
+    expect(lexical.getEditorState().read(() => $getRoot().getTextContent())).toBe("a  b");
+    lexical.update(() => {
+      ($nodesOfType(PictureNodeClass)[0]!.getWritable() as unknown as { __alt: string }).__alt = "[x] y\nz";
+    }, { discrete: true });
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toBe("a ![x  y z](https://example.com/a.png) b");
+  });
+
+  it("tells the app again when a picture's description or address changes, and not when other text does", async () => {
+    const onPictures = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} defaultValue="a ![one](https://example.com/a.png) b" onValueChange={() => {}} onPicturesChange={onPictures} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    const lexical = (editor as unknown as { __lexicalEditor: LexicalEditor }).__lexicalEditor;
+    await expect.poll(() => onPictures.mock.lastCall?.[0]?.[0]?.alt).toBe("one");
+    const PictureNodeClass = lexical.getEditorState().read(() => $nodesOfType(lexical._nodes.get("ouro-picture")!.klass))[0]!.constructor as never;
+    const edit = (change: (node: { __src: string; __alt: string }) => void) =>
+      lexical.update(() => change($nodesOfType(PictureNodeClass)[0]!.getWritable() as unknown as { __src: string; __alt: string }), { discrete: true });
+    edit((node) => (node.__alt = "two"));
+    expect(onPictures.mock.lastCall![0][0].alt).toBe("two");
+    edit((node) => (node.__src = "https://example.com/b.png"));
+    expect(onPictures.mock.lastCall![0][0].src).toBe("https://example.com/b.png");
+    const calls = onPictures.mock.calls.length;
+    editor.focus();
+    await userEvent.keyboard("{End}z");
+    await expect.poll(() => editor.textContent).toContain("bz");
+    expect(onPictures).toHaveBeenCalledTimes(calls);
+  });
+
+  it("gives back the addresses it made for the pictures it added when the box leaves the page", async () => {
+    const revoke = vi.spyOn(URL, "revokeObjectURL");
+    try {
+      const onChange = vi.fn();
+      const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} onValueChange={onChange} />);
+      const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+      editor.focus();
+      await act(async () => pasteFile(editor, png()));
+      await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^!\[\]\(blob:.+\)$/);
+      const made = /\((blob:.+)\)/.exec(onChange.mock.lastCall![0])![1];
+      expect(revoke).not.toHaveBeenCalledWith(made);
+      await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+      expect(revoke).toHaveBeenCalledWith(made);
+    } finally {
+      revoke.mockRestore();
+    }
+  });
+
+  it("stops taking drops and drags once the box has left the page", async () => {
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} onValueChange={() => {}} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+    const fire = (type: "drop" | "dragover") => {
+      const data = new DataTransfer();
+      data.items.add(png());
+      const event = new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true });
+      editor.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(fire("drop")).toBe(false);
+    expect(fire("dragover")).toBe(false);
+  });
+
+  it("copes with a drop that carries no data", async () => {
+    const screen = await render(<Composer label="Message" format="rich" defaultValue="hi" onSend={() => {}} onValueChange={() => {}} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    const failures: unknown[] = [];
+    const record = (event: ErrorEvent) => {
+      event.preventDefault();
+      failures.push(event.error);
+    };
+    window.addEventListener("error", record);
+    editor.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true }));
+    window.removeEventListener("error", record);
+    expect(failures).toEqual([]);
+  });
+
+  it("puts a dropped image in the box when the browser cannot place the drop point", async () => {
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" defaultValue="hello world" onSend={() => {}} onValueChange={onChange} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    await expect.poll(() => editor.textContent).toContain("hello world");
+    const original = Object.getOwnPropertyDescriptor(document, "caretPositionFromPoint");
+    Object.defineProperty(document, "caretPositionFromPoint", { configurable: true, value: undefined });
+    try {
+      const data = new DataTransfer();
+      data.items.add(png());
+      await act(async () => void editor.dispatchEvent(new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true, clientX: 1, clientY: 1 })));
+      await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^!\[\]\(blob:.+\)hello world$/);
+    } finally {
+      if (original) Object.defineProperty(document, "caretPositionFromPoint", original);
+      else delete (document as { caretPositionFromPoint?: unknown }).caretPositionFromPoint;
+    }
+  });
+
+  it("takes only the images from a paste, and leaves the clipboard's text out when it does", async () => {
+    const accept = vi.fn(() => true as boolean | string);
+    const onChange = vi.fn();
+    const screen = await render(<Composer label="Message" format="rich" onSend={() => {}} onValueChange={onChange} acceptPicture={accept} />);
+    const editor = screen.container.querySelector<HTMLElement>("[data-ouro-composer-editor]")!;
+    editor.focus();
+    const paste = (files: File[], text?: string) => {
+      const data = new DataTransfer();
+      files.forEach((file) => data.items.add(file));
+      if (text) data.setData("text/plain", text);
+      editor.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    };
+    await act(async () => paste([new File(["x"], "n.txt", { type: "text/plain" })]));
+    expect(accept).not.toHaveBeenCalled();
+    await act(async () => paste([png()], "TEXT"));
+    await expect.poll(() => onChange.mock.lastCall?.[0]).toMatch(/^!\[\]\(blob:.+\)$/);
+    expect(editor.textContent).not.toContain("TEXT");
+  });
+});

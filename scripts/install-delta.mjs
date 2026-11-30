@@ -3,13 +3,14 @@
 // OURO_INCREMENTAL). Usage:
 //   install-delta.mjs plan <built items dir> <manifest>   prints {"mode":"full"} or {"mode":"incremental","items":[...]}
 //   install-delta.mjs write <built items dir> <manifest>  records what an app now holds
+//   install-delta.mjs prune <built items dir> <out dir>   writes the items named on stdin, each depending only on the others, and prints their paths
 // An app holds what a full add would, item by item, when each item's built content is the same: the
 // manifest records a hash per built item and the paths it writes. Anything that does not fit (no
 // manifest, a package no item needs now, a changed root) plans a full add, so the result is never a guess.
 // Added, removed and moved items are not that: the files the shipped tests no longer write are removed
 // (install-delta.mjs remove) and the new and changed items are added again.
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { readStdin } from "./read-stdin.mjs";
 
@@ -92,6 +93,39 @@ export function plan(items, manifest, root = "ouro-tests") {
   return { mode: "incremental", items: add.sort(), remove };
 }
 
+// An item a delta adds again keeps only the dependencies the same delta adds, pointed at their pruned copies. The plan
+// proved every other item in its closure is installed as a full add leaves it, and shadcn would otherwise resolve and
+// transform that whole closure again for each part only to skip its files as identical (about 500 files, a minute a part).
+// shadcn rewrites an import of an item outside the add by its own default, which lands only these folders where the item's
+// targets do. A file imported from any other folder (registry/ouro/ax/ installs under lib/ouro/ax/) needs its item in the add,
+// or the import points at a file no one wrote (#4818).
+const defaultRewritten = /^(components|lib|hooks|ui)\//;
+const registryImport = /["']@\/registry\/ouro\/([^"']+)["']/g;
+
+export function pruneItems(dir, names, out) {
+  const adding = new Set(names);
+  mkdirSync(out, { recursive: true });
+  const modulesOf = (dependency) => {
+    const path = join(dir, `${dependency}.json`);
+    if (!existsSync(path)) return [];
+    return (JSON.parse(readFileSync(path, "utf8")).files ?? []).map((file) => file.path.replace(/^registry\/ouro\//, "").replace(/\.[cm]?[jt]sx?$/, ""));
+  };
+  return names.map((name) => {
+    const item = JSON.parse(readFileSync(join(dir, `${name}.json`), "utf8"));
+    const offPathImports = new Set(
+      (item.files ?? []).flatMap((file) => [...(file.content ?? "").matchAll(registryImport)].map((match) => match[1].replace(/\.[cm]?[jt]sx?$/, ""))).filter((module) => !defaultRewritten.test(module)),
+    );
+    const kept = (item.registryDependencies ?? []).flatMap((address) => {
+      const dependency = basename(address).replace(/\.json$/, "");
+      if (adding.has(dependency)) return [join(out, `${dependency}.json`)];
+      return modulesOf(dependency).some((module) => offPathImports.has(module)) ? [address] : [];
+    });
+    const path = join(out, `${name}.json`);
+    writeFileSync(path, `${JSON.stringify({ ...item, registryDependencies: kept }, null, 2)}\n`);
+    return path;
+  });
+}
+
 export function manifestOf(items) {
   return { items: Object.fromEntries(Object.entries(items).map(([name, { hash, shapeHash, paths, dependencies, packages }]) => [name, { hash, shapeHash, paths, dependencies: [...dependencies].sort(), packages }])) };
 }
@@ -162,6 +196,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const items = readItems(dir);
   if (command === "write") {
     writeFileSync(manifestPath, `${JSON.stringify(manifestOf(items))}\n`);
+  } else if (command === "prune") {
+    const names = (await readStdin()).split("\n").filter(Boolean);
+    for (const path of pruneItems(dir, names, manifestPath)) console.log(path);
   } else if (command === "remove") {
     // remove <built items dir> <app dir>: reads the plan's stale targets on stdin
     const targets = JSON.parse(await readStdin());
@@ -183,7 +220,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     }
     console.log("Install delta: copied the freshly prepared base's stylesheet");
   } else {
-    console.error("usage: install-delta.mjs <plan|write|remove|refresh-plan|refresh> <built items dir> <manifest or app dir> [fresh base app]");
+    console.error("usage: install-delta.mjs <plan|write|prune|remove|refresh-plan|refresh> <built items dir> <manifest or app dir> [fresh base app]");
     process.exit(2);
   }
 }

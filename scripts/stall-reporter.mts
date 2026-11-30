@@ -16,7 +16,9 @@
 // loop began, so a stall usually says the page did not pause either. Once a page does not answer, its browser's
 // renderers get a CPU reading over a second, once per browser (#2149): a renderer near 1 s is spinning, one near 0 is
 // hung. The fail exit waits for those lines for at most 8 s, and a page the reporter cannot read says why, so a hang
-// names what it was doing.
+// names what it was doing. A test that has run for half its timeout also gets the page lines once, with the page's open
+// dialogs and sheets, the element holding focus and the animations running (#4645), because a page that hangs
+// afterwards answers nothing.
 // A page that does not answer at the warn check will not start answering by waiting out the rest of the five
 // minutes: #3064 and the sightings it names (#1316, #2149) each spent that wait on a page already confirmed
 // unresponsive. So once the warn-level read finds one, the reporter fails right there instead of waiting for
@@ -240,6 +242,8 @@ export interface PageReading {
   focused: boolean;
   /** Whether one animation frame ran within a second. */
   frames: boolean;
+  /** What the page was showing (#4645): its open dialogs and sheets, the element holding focus and the animations still running, per document. */
+  scene?: string;
 }
 
 /** One page's line: what it reported, that it did not answer (with the stack it was stuck in, or why none was read), or why it could not be read. */
@@ -282,7 +286,27 @@ async function probePage(): Promise<PageReading> {
       resolve(true);
     });
   });
-  return { fonts: document.fonts.status, loading, visible: document.visibilityState === "visible", focused: document.hasFocus(), frames };
+  // Searches start at the root element, not the document: a test that counts the document's own searches (Combobox) must not see this probe.
+  const documents: Document[] = [document];
+  for (const frame of Array.from(document.documentElement.querySelectorAll("iframe"))) {
+    try {
+      if (frame.contentDocument) documents.push(frame.contentDocument);
+    } catch {
+      // A frame from another origin has nothing to read.
+    }
+  }
+  const scene = documents
+    .map((doc, index) => {
+      const open = Array.from(doc.documentElement.querySelectorAll('[role="dialog"], [data-ouro="dialog"], [data-ouro="sheet"]')).map((element) => {
+        const box = element.getBoundingClientRect();
+        return `${element.getAttribute("data-ouro") ?? "dialog"}/${element.getAttribute("data-ouro-presentation") ?? "?"}/${element.getAttribute("data-open") === null ? "no data-open" : "open"} ${Math.round(box.width)}x${Math.round(box.height)}`;
+      });
+      const active = doc.activeElement;
+      const holder = active ? `${active.tagName.toLowerCase()}${active.getAttribute("data-ouro-control") ? `[${active.getAttribute("data-ouro-control")}]` : ""}` : "none";
+      return `${index === 0 ? "host" : "test frame"}: ${open.length} dialog(s) [${open.join("; ")}], focus on ${holder}, ${doc.getAnimations().length} running animation(s), ${doc.documentElement.clientWidth}px wide`;
+    })
+    .join(" | ");
+  return { fonts: document.fonts.status, loading, visible: document.visibilityState === "visible", focused: document.hasFocus(), frames, scene };
 }
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -317,7 +341,7 @@ export function pageStateText(state: PageState): string {
   const visibility = state.visible ? "visible" : "hidden";
   const focus = state.focused ? "focused" : "not focused";
   const frames = state.frames ? "frames arrive" : "no frame in 1 s";
-  return `${head} ${fonts}, ${visibility}, ${focus}, ${frames}, ${state.path}`;
+  return `${head} ${fonts}, ${visibility}, ${focus}, ${frames}, ${state.path}${state.scene ? `; ${state.scene}` : ""}`;
 }
 
 /** The line under a page that did not answer: the stack it was stuck in, or why none was read. */
@@ -777,6 +801,8 @@ export class StallReporter implements Reporter {
       kase.named = true;
       const neighbours = this.#inFlight().filter((other) => other !== kase.entry);
       process.stderr.write(`${slowTestText(kase.entry, now - kase.entry.startedAt, kase.timeout, this.#heldSince(kase.entry.startedAt), neighbours, now)}\n`);
+      // The page's scene while the test is still slow (#4645): a page that hangs later answers no read, so this is the last reading of it.
+      if (!this.#failing) void this.#writePages();
     }
   }
 
