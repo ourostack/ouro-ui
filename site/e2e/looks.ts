@@ -722,7 +722,8 @@ export async function loaded(page: Page): Promise<void> {
 
 export async function settled(page: Page): Promise<{ ready: number; reads: number[] }> {
   const asked = Date.now();
-  await siteReady(page);
+  // The same budget as the settle below: a busy runner's server can stall for more than expect's 5 s default (#4757).
+  await siteReady(page, { timeout: SETTLE_MS });
   const ready = Date.now() - asked;
   let last = "";
   let before: Look[] = [];
