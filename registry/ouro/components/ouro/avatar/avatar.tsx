@@ -721,7 +721,8 @@ export function Avatar(props: AvatarProps): JSX.Element {
       className={cn(
         // Its surface and dot are placed by their own offsets, so the root aligns nothing: no alignment classes to style.
         "relative box-border inline-flex shrink-0 align-middle",
-        "font-medium leading-none select-none",
+        // No leading-none: every size sets a text-* that carries its own line-height, and tailwind-merge 3.7.0 drops leading-* after it while 3.7.1 keeps it.
+        "font-medium select-none",
         // Where the engine draws corner-shape, the box is the surface's own squircle, so the edge and ring follow it. Elsewhere its corner
         // is a circle at 0.65 of that radius, a circle close to the squircle, so a shadow follows it.
         shape === "circle"
