@@ -69,7 +69,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         const viaTailwind = decl.prop === "outline-style" && decl.value!.startsWith("var(--tw-outline-style");
         for (const [prop, value] of viaTailwind ? [["--sq-on", "1"]] as [string, string][] : mirrored(decl.prop!, decl.value!)) {
           if (!viaTailwind) decl.parent!.insertAfter!(decl, { prop, value });
-          if (prop === "--sq-on" && value !== "0" && value !== "2") for (const s of decl.parent!.selectors ?? [decl.parent!.selector!]) { const subject = subjectOf(s); if (subject !== null) ringed.add(subject); }
+          if (prop === "--sq-on" && decl.prop !== "--tw-outline-style" && value !== "0" && value !== "2") for (const s of decl.parent!.selectors ?? [decl.parent!.selector!]) { const subject = subjectOf(s); if (subject !== null) ringed.add(subject); }
         }
       });
       const selectors = new Set<string>();
@@ -372,7 +372,7 @@ function squirclePath(insets?: Insets, zeroFallback = false): string[] {
 // The ring's layer draws from the host's outline, which its pseudo-element cannot read, so every rule that sets one also sets a
 // copy it can: width, offset, colour, and whether the style draws at all (Tailwind's via --tw-outline-style).
 const PROPERTIES: [string, string, string | null][] = [
-  ["--sq-ow", '"<length>"', "0px"], ["--sq-oo", '"<length>"', "0px"], ["--sq-on", '"<number>"', "1"], ["--sq-oc", '"*"', null],
+  ["--sq-ow", '"<length>"', "0px"], ["--sq-oo", '"<length>"', "0px"], ["--sq-on", '"<number>"', "0"], ["--sq-oc", '"*"', null],
   ["--sq-bw", '"<length>"', "0px"],
 ];
 const WIDTHS: Record<string, string> = { thin: "1px", medium: "3px", thick: "5px" };
@@ -494,11 +494,20 @@ function squircle(out: Sides, shift = "0px", start = "move to", reverse = false,
   // Terms that are zero are left out, which keeps the compiled clip short.
   const zero = (v: string) => v === "0px";
   const at = (offset: string, far: boolean) => {
-    const terms = [...(zero(shift) ? [] : [shift]), ...(offset ? [bare(offset)] : [])];
+    const terms = [...(zero(shift) ? [] : [shift]), ...(offset ? [far ? offset : bare(offset)] : [])];
     if (far) return `calc(100% - ${terms.join(" - ") || "0px"})`;
     return terms.length ? `calc(${terms.join(" + ")})` : "0px";
   };
-  const bare = (v: string) => (v.startsWith("(") && v.endsWith(")") ? v.slice(1, -1) : v);
+  // Only a sum may lose its parentheses, and only where it is added: subtracted, it would change sign.
+  const bare = (v: string) => {
+    if (!v.startsWith("(") || !v.endsWith(")")) return v;
+    let depth = 0;
+    for (let i = 0; i < v.length - 1; i++) {
+      if (v[i] === "(") depth++;
+      else if (v[i] === ")" && --depth === 0) return v;
+    }
+    return v.slice(1, -1);
+  };
   const points = corners.flatMap(([k, ex, ey, far, low], i) => {
     // A radius past half the box is drawn at half, as the engines scale radii that overlap (exact for a square box), and one
     // shrunk past zero is a square corner.
