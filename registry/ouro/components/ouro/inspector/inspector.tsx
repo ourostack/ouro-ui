@@ -665,7 +665,7 @@ function InspectorLayer({
     // Each tag keeps clear of the page's text and focus ring, of earlier tags, and of the bar.
     const bar = own.querySelector("section")!.getBoundingClientRect();
     const clear: Edges[] = [...lines, { top: bar.top, right: bar.right, bottom: bar.bottom, left: bar.left }];
-    if (!own.contains(document.activeElement)) clear.push(...rings);
+    if (true) clear.push(...rings);
     // The spotlit component's tag is placed first, so it takes the best place.
     const chosen = spotlitOf(components, spotlightRef.current);
     const first = components.findIndex((component) => component === chosen);
