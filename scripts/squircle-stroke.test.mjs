@@ -47,7 +47,7 @@ test("squircle strokes preserve their painted contours", { timeout: 120_000 }, a
           const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
           const scale = canvas.width / 100;
           const inset = widths.map((w, i) => Math.max(0, Math.min(w, (i % 2 ? 80 : 64) / 2)));
-          const inside = (x, y, edges) => {
+          const inside = (x, y, edges, slack = 0) => {
             const [t, r, b, l] = edges;
             if (l + r >= 80 || t + b >= 64 || x < l || x > 80 - r || y < t || y > 64 - b) return false;
             const right = x >= 40, bottom = y >= 32;
@@ -55,15 +55,19 @@ test("squircle strokes preserve their painted contours", { timeout: 120_000 }, a
             const rx = Math.max(0, radius - (right ? r : l));
             const ry = Math.max(0, radius - (bottom ? b : t));
             if (!rx || !ry) return true;
-            return (Math.max(0, radius - (right ? 80 - x : x)) / rx) ** 4
-              + (Math.max(0, radius - (bottom ? 64 - y : y)) / ry) ** 4 <= 1;
+            const across = (Math.max(0, radius - (right ? 80 - x : x)) / rx) ** 4;
+            const down = (Math.max(0, radius - (bottom ? 64 - y : y)) / ry) ** 4;
+            // The slack applies on the curve only, where both terms count; a straight edge is exact.
+            return across + down <= 1 + (across > 0 && down > 0 ? slack : 0);
           };
           const faults = [];
           let painted = 0;
           for (let py = 0; py < canvas.height; py++) for (let px = 0; px < canvas.width; px++) {
             const points = [0, 1].flatMap((dx) => [0, 1].map((dy) => [(px + dx) / scale, (py + dy) / scale]));
-            const stroke = points.every(([x, y]) => inside(x, y, [0, 0, 0, 0]) && !inside(x, y, inset));
-            const blank = points.every(([x, y]) => !inside(x, y, [0, 0, 0, 0]) || inside(x, y, inset));
+            // The engines' squircle is two Bézier halves a hair off the n=4 curve, so a pixel by a curve is judged with a margin.
+            const near = 0.04;
+            const stroke = points.every(([x, y]) => inside(x, y, [0, 0, 0, 0], -near) && !inside(x, y, inset, near));
+            const blank = points.every(([x, y]) => !inside(x, y, [0, 0, 0, 0], near) || inside(x, y, inset, -near));
             const offset = (py * canvas.width + px) * 4;
             const ink = [255, 68, 0].every((v, i) => Math.abs(data[offset + i] - v) <= 4);
             if (stroke) painted++;

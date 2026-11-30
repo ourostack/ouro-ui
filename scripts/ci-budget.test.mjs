@@ -362,6 +362,15 @@ test("a pnpm i that fails is run once more: its warning and its retry are setup 
   assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /^ {8}name: pnpm install failed; trying it once more \(#1914\)$/m);
 });
 
+test("install prep's bringing the cached test app up to the tree is setup, and the install shards' tests are work (#3927)", () => {
+  const prep = stepped("install prep (shadcn, nova)", [["Set up job", 0.5], ["Run pnpm i --frozen-lockfile", 0.5], ["Add the shipped tests", 8], ["Run actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", 0.25]]);
+  assert.equal(workSeconds(prep), 0.25 * 60);
+  const shard = stepped("install (shadcn, nova, 1/10)", [["Set up job", 0.5], ["Install test", 5.5]]);
+  assert.equal(workSeconds(shard), 5.5 * 60);
+  // ci.yml names the step as setupSteps reads it.
+  assert.match(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"), /^ {6}- name: Add the shipped tests$/m);
+});
+
 test("the plan's yield to the merge queue is a wait for runners: the critical path and the work time leave it out, the runner time keeps it", () => {
   const plan = stepped("plan", [["Set up job", 0.5], ["Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", 0.5], ["Yield to the merge queue", 12], ["Run pnpm i --frozen-lockfile", 0.5], ["Plan the tests", 0.5]]);
   assert.deepEqual(waitSteps.map(String), [String(/^Yield to the merge queue$/), String(/^Yield to main's screen-reader lane$/), String(/^Yield to the default branch$/)]);

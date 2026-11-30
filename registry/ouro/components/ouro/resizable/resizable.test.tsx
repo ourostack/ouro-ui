@@ -92,6 +92,73 @@ describe("Resizable layout", () => {
     expect(heights(screen.panels)).toEqual([200, 200]);
   });
 
+  it("hides a panel under its yieldBelow, with its handle, and gives its room to the rest", async () => {
+    const tree = (
+      <Resizable>
+        <ResizablePanel label="Folders" defaultSize={20} yieldBelow={500}>
+          Folders
+        </ResizablePanel>
+        <ResizablePanel label="List" defaultSize={30}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Message">Message</ResizablePanel>
+      </Resizable>
+    );
+    const wide = await render(tree, { width: 600 });
+    expect(wide.panels.map((panel) => panel.hasAttribute("data-yielded"))).toEqual([false, false, false]);
+    expect(wide.handles).toHaveLength(2);
+    const narrow = await render(tree, { width: 400 });
+    await vi.waitFor(() => expect(narrow.panels.map((panel) => panel.hasAttribute("data-yielded"))).toEqual([true, false, false]), { timeout: 10_000 });
+    expect(narrow.handles).toHaveLength(1);
+    expect(narrow.panels[0]!.hasAttribute("inert")).toBe(true);
+    // The two that are left share the whole width, 30:50, less the one handle.
+    expect(widths(narrow.panels)).toEqual([0, 150, 249]);
+    await narrow.unmount();
+  });
+
+  it("yields only under its length, follows the group as it resizes, and measures height when stacked", async () => {
+    const tree = (orientation: "horizontal" | "vertical") => (
+      <Resizable orientation={orientation}>
+        <ResizablePanel label="First" defaultSize={40} yieldBelow={500}>
+          First
+        </ResizablePanel>
+        <ResizablePanel label="Second" defaultSize={30}>
+          Second
+        </ResizablePanel>
+        <ResizablePanel label="Third">Third</ResizablePanel>
+      </Resizable>
+    );
+    const state = (screen: Awaited<ReturnType<typeof render>>) => screen.panels.map((panel) => [panel.hasAttribute("data-yielded"), panel.hasAttribute("inert"), getComputedStyle(panel).display === "none"]);
+    // At exactly its length the panel still shows.
+    const exact = await render(tree("horizontal"), { width: 500 });
+    // Let the observer report the group's length before reading.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(state(exact)).toEqual([[false, false, false], [false, false, false], [false, false, false]]);
+    expect(exact.handles).toHaveLength(2);
+    // The group's own length decides, not the window's: growing and shrinking the host moves the panel in and out.
+    exact.host.style.width = "499px";
+    await vi.waitFor(() => expect(state(exact)[0]).toEqual([true, true, true]), { timeout: 10_000 });
+    expect(state(exact).slice(1)).toEqual([[false, false, false], [false, false, false]]);
+    expect(exact.panels[0]!.getAttribute("data-yielded")).toBe("");
+    expect(exact.handles).toHaveLength(1);
+    exact.host.style.width = "700px";
+    await vi.waitFor(() => expect(state(exact)[0]).toEqual([false, false, false]), { timeout: 10_000 });
+    expect(exact.handles).toHaveLength(2);
+    await exact.unmount();
+    // Stacked, it is the group's height that counts.
+    const tall = await render(tree("vertical"), { width: 900, height: 400 });
+    await vi.waitFor(() => expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(true), { timeout: 10_000 });
+    // Turning the group over measures the other length.
+    await tall.rerender(tree("horizontal"));
+    await vi.waitFor(() => expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(false), { timeout: 10_000 });
+    await tall.rerender(tree("vertical"));
+    await vi.waitFor(() => expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(true), { timeout: 10_000 });
+    await tall.unmount();
+    const taller = await render(tree("vertical"), { width: 100, height: 600 });
+    expect(taller.panels[0]!.hasAttribute("data-yielded")).toBe(false);
+    await taller.unmount();
+  });
+
   it("stacks panels with orientation vertical", async () => {
     const screen = await render(<Editor orientation="vertical" />);
     expect(screen.group.getAttribute("data-orientation")).toBe("vertical");

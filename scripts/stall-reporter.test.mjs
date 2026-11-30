@@ -298,6 +298,13 @@ test("pageStateText says a healthy page has its fonts loaded, is visible and foc
   assert.equal(pageLine(healthy), "[ouro-ui] Vitest page ouro-chromium (chromium): fonts loaded, visible, focused, frames arrive, /dialog");
 });
 
+test("pageStateText appends the page's scene: its open dialogs, focus holder and running animations", () => {
+  assert.equal(
+    pageLine({ ...healthy, scene: "test frame: 1 dialog(s) [dialog/dialog/open 512x300], focus on input, 0 running animation(s), 1280px wide" }),
+    "[ouro-ui] Vitest page ouro-chromium (chromium): fonts loaded, visible, focused, frames arrive, /dialog; test frame: 1 dialog(s) [dialog/dialog/open 512x300], focus on input, 0 running animation(s), 1280px wide",
+  );
+});
+
 test("pageStateText names the families of the fonts still loading", () => {
   assert.equal(
     pageLine({ ...healthy, fonts: "loading", loading: ["Geist", "Geist Mono"] }),
