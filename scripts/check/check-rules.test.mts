@@ -353,6 +353,55 @@ test("checks scroll-mounted targets without treating them as the hovered row's r
   }
 });
 
+test("revisits an initial control remounted after another control scrolls it away", async () => {
+  const first = { ref: "first", element: "first", identity: "first", route: "first", row: false, focus: true };
+  for (const count of [1, 9]) {
+    const seen: string[] = [];
+    for (let index = 0; index < count; index++) {
+      let scrolled = false;
+      let generation = 0;
+      const saved: boolean[] = [];
+      const second = () => ({ ref: `second-${generation}`, element: "second", identity: "second", route: "second", row: false, focus: true });
+      const targets = () => [first, ...(!scrolled ? [second()] : [])];
+      const restore = (keepScroll = false) => {
+        const previous = saved.pop()!;
+        if (!keepScroll && scrolled && !previous) generation++;
+        if (!keepScroll) scrolled = previous;
+      };
+      await walkStates({
+        targets: async () => targets(),
+        available: async (ref) => targets().some((target) => target.ref === ref),
+        prepare: async (target, state) => {
+          saved.push(scrolled);
+          if (target.ref === first.ref) {
+            scrolled = true;
+            return { point: { x: 0, y: 0 }, focused: state === "focus", relative: true, scrolled: true };
+          }
+          const present = targets().some((candidate) => candidate.ref === target.ref);
+          return { point: present ? { x: 1, y: 0 } : null, focused: present && state === "focus" };
+        },
+        point: async (ref) => targets().some((target) => target.ref === ref) ? { x: 1, y: 0 } : null,
+        hover: async () => {},
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (judge && target.identity === "second") seen.push(state);
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: false, attributes: false, stylesheets: false };
+        },
+        beginFocus: async () => { saved.push(scrolled); },
+        endFocus: async () => { restore(); },
+        beginHover: async () => { saved.push(scrolled); },
+        endHover: async () => { restore(); },
+        rebase: async () => {},
+        settle: async () => {},
+        park: async () => {},
+        restore: async (keepScroll) => { restore(keepScroll); },
+      }, undefined, { index, count });
+      assert.equal(saved.length, 0);
+    }
+    assert.deepEqual(seen.sort(), ["focus", "hover"], `${count} partitions`);
+  }
+});
+
 describe("Ouro check's design rules", () => {
   test("clearance catches the gutter spill, its focus ring and a gap below the theme's smallest step in every state", async (t) => {
     const folder = site("clearance", Object.fromEntries(
@@ -493,6 +542,38 @@ describe("Ouro check's design rules", () => {
       config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
     });
     assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /focus/i.test(`${finding.element} ${finding.detail}`) && /Choice 70/.test(`${finding.element} ${finding.detail}`)));
+  });
+
+  test("clearance checks a control remounted after another control scrolls it away", async () => {
+    const markup = `
+      <h1>Messages</h1>
+      <style>
+        #list { height: 100px; overflow: auto; }
+        #space { height: 600px; position: relative; }
+        #first { position: absolute; top: 450px; }
+        #near { position: absolute; top: 0; }
+        #time { display: none; width: 32px; white-space: nowrap; font: 12px monospace; }
+        #second:focus-visible #time { display: block; }
+      </style>
+      <div id="list"><div id="space">
+        <button id="first">Later</button>
+        <div id="near"><button id="second">Earlier<span id="time">10:45 am</span></button></div>
+      </div></div>
+      <script>
+        const list = document.querySelector("#list"), space = document.querySelector("#space");
+        const near = document.querySelector("#near").cloneNode(true);
+        list.addEventListener("scroll", () => {
+          if (list.scrollTop > 100) document.querySelector("#near")?.remove();
+          else if (!document.querySelector("#near")) space.append(near.cloneNode(true));
+        });
+      </script>`;
+    const folder = site("clearance-remounted-control", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-remounted-control"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" &&
+      /focus of button#second/.test(finding.state ?? "") && /time/.test(finding.element)), JSON.stringify(report.findings));
   });
 
   test("clearance checks a row whose pointer handler reveals the spilling time", async () => {
