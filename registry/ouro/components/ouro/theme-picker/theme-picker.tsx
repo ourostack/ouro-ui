@@ -120,16 +120,19 @@ function Wordmark({ preset, size, inset }: { preset: ThemePreset; size: keyof ty
 // The option is the tile's frame: no paint of its own, the page's ink as a flat ring with a gap of page paper while
 // chosen, and keyboard focus as an outline in the page's ring colour 6px out, beyond the chosen ring, so a focused look never reads as the chosen one. Forced colours draw the choice as
 // a Highlight outline, since they drop box shadows.
+const focusClass =
+  "pointer-events-none absolute -inset-2 hidden rounded-[calc(var(--ouro-tp-r)+8px)] border-2 border-solid border-(--ouro-tp-ring) group-focus-visible/tp:block " +
+  "not-supports-[corner-shape:squircle]:border-0 not-supports-[corner-shape:squircle]:bg-(--ouro-tp-ring) not-supports-[corner-shape:squircle]:[--ouro-squircle-stroke-top:2px] not-supports-[corner-shape:squircle]:[--ouro-squircle-stroke-right:2px] not-supports-[corner-shape:squircle]:[--ouro-squircle-stroke-bottom:2px] not-supports-[corner-shape:squircle]:[--ouro-squircle-stroke-left:2px] not-supports-[corner-shape:squircle]:[clip-path:squircle-stroke()]";
+
 const optionClass =
-  "press relative m-0 inline-flex shrink-0 cursor-pointer rounded-(--ouro-tp-r) border-0 bg-transparent p-0 text-start select-none " +
+  "group/tp press relative m-0 inline-flex shrink-0 cursor-pointer rounded-(--ouro-tp-r) border-0 bg-transparent p-0 text-start select-none " +
   "touch-manipulation [-webkit-tap-highlight-color:transparent] " +
-  "outline-(--ouro-tp-ring) outline-offset-6 focus-visible:outline-2 focus-visible:outline-solid " +
+  "outline-none " +
   "isolate aria-selected:before:absolute aria-selected:before:-inset-0.5 aria-selected:before:-z-10 aria-selected:before:rounded-[calc(var(--ouro-tp-r)+2px)] aria-selected:before:bg-(--ouro-tp-paper) aria-selected:before:content-[''] " +
   "aria-selected:after:pointer-events-none aria-selected:after:absolute aria-selected:after:-inset-1 aria-selected:after:rounded-[calc(var(--ouro-tp-r)+4px)] aria-selected:after:border-2 aria-selected:after:border-solid aria-selected:after:border-(--ouro-tp-ink) aria-selected:after:content-[''] " +
   "aria-selected:not-supports-[corner-shape:squircle]:after:border-0 aria-selected:not-supports-[corner-shape:squircle]:after:bg-(--ouro-tp-ink) aria-selected:not-supports-[corner-shape:squircle]:after:[--ouro-squircle-stroke-top:2px] aria-selected:not-supports-[corner-shape:squircle]:after:[--ouro-squircle-stroke-right:2px] aria-selected:not-supports-[corner-shape:squircle]:after:[--ouro-squircle-stroke-bottom:2px] aria-selected:not-supports-[corner-shape:squircle]:after:[--ouro-squircle-stroke-left:2px] aria-selected:not-supports-[corner-shape:squircle]:after:[clip-path:squircle-stroke()] " +
   "pointer-fine:hover:[--ouro-tp-edge:var(--ouro-tp-muted)] motion-safe:active:scale-(--ouro-press-scale) " +
-  "forced-colors:aria-selected:outline-2 forced-colors:aria-selected:outline-solid forced-colors:aria-selected:outline-offset-2 forced-colors:aria-selected:outline-[Highlight] " +
-  "forced-colors:focus-visible:outline-[CanvasText]";
+  "forced-colors:aria-selected:outline-2 forced-colors:aria-selected:outline-solid forced-colors:aria-selected:outline-offset-2 forced-colors:aria-selected:outline-[Highlight] ";
 
 function Looks({
   presets,
@@ -190,6 +193,7 @@ function Looks({
             className={optionClass}
           >
             <TouchTarget />
+            <span aria-hidden="true" data-slot="theme-picker-focus" className={focusClass} />
             <Wordmark preset={item} size={size} />
           </button>
         ))}
