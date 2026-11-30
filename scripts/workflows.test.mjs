@@ -584,7 +584,7 @@ test("browser-deps.sh installs the cached system packages with dpkg, and otherwi
   const broken = run(cached, { DPKG: "1" });
   assert.equal(broken.status, 0, broken.stderr);
   assert.match(broken.stdout, /did not install/);
-  assert.match(broken.calls, /^dpkg -i .*\ndpkg --configure -a\napt-get update\napt-get -f install -y\n(?:.*\n)*pnpm exec playwright install-deps chromium webkit$/m);
+  assert.match(broken.calls, /^dpkg -i .*\ndpkg --configure -a\napt-get update\napt-get -f install -y --no-remove\n(?:.*\n)*pnpm exec playwright install-deps chromium webkit$/m);
   assert.ok(broken.calls.indexOf('Acquire::Retries "3";') < broken.calls.indexOf("apt-get update"));
   assert.deepEqual(readdirSync(cached).filter((name) => name.endsWith(".deb")), []);
   for (const failure of ["APT_UPDATE", "APT_REPAIR"]) {
@@ -1588,6 +1588,7 @@ function runStep(script, env, { nodeStatus = 0 } = {}) {
       case "$2" in
         stories) echo checkbox ;;
         e2e) if [ "$1" = scripts/shard.mjs ] && [ -n "\${SHARD_SPECS+set}" ]; then echo "$SHARD_SPECS"; else echo "registry/ouro/e2e/ouro/checkbox.spec.ts site/e2e/"; fi ;;
+        sweeps) echo site/e2e/home.spec.ts ;;
         installs|heavy) [ -z "\${TIER_RUN-}" ] || echo "run=$TIER_RUN" >> "$GITHUB_OUTPUT" ;;
         plan) printf 'full=false\\ncomponents=checkbox\\n' >> "$GITHUB_OUTPUT" ;;
       esac
@@ -2210,6 +2211,34 @@ test("ci-budget reads the sweep timings only when the sweeps ran, so a run that 
   for (const step of steps) assert.match(step, /if: \$\{\{ needs\.e2e\.result == 'success' && needs\.plan\.outputs\.tested != 'true' && needs\.plan\.outputs\.heavy != 'skip' \}\}/);
 });
 
+for (const [job, step, env] of [
+  ["e2e-shard", "End-to-end specs", { FULL: "true", SHARD: "1/3" }],
+  ["sweep-shard", "Sweep specs", { SHARD: "1/14" }],
+]) {
+  test(`${job} fetches the pinned release before Playwright starts its Git metadata fetch`, () => {
+    const script = stepScript(ciJobs()[job], step);
+    const run = runStep(script, env);
+    assert.equal(run.status, 0, job);
+    assert.match(run.calls, /CALL node --input-type=module -e import \{ currentInstall \} from "\.\/site\/scripts\/proof\.mts"; currentInstall\(\);\nCALL pnpm test:e2e /, job);
+
+    const failure = runStep(`node() {
+      printf 'CALL node %s\\n' "$*" >&2
+      if [ "$1" = "--input-type=module" ]; then return 42; fi
+      echo site/e2e/home.spec.ts
+    }\n${script}`, env);
+    assert.equal(failure.status, 42, job);
+    assert.doesNotMatch(failure.calls, /CALL pnpm/, job);
+  });
+}
+
+test("an empty e2e shard neither fetches the release nor starts Playwright", () => {
+  const empty = runStep(stepScript(ciJobs()["e2e-shard"], "End-to-end specs"), {
+    FULL: "false", COMPONENTS: "checkbox", SHARD: "4/4", SHARD_SPECS: "",
+  });
+  assert.equal(empty.status, 0);
+  assert.doesNotMatch(empty.calls, /currentInstall|CALL pnpm/);
+});
+
 test("the e2e shards run every spec, or the selected components' and the site's, each shard its share by measured time, and the e2e check passes when they all did", async () => {
   const jobs = ciJobs();
   const block = jobs["e2e-shard"];
@@ -2219,7 +2248,7 @@ test("the e2e shards run every spec, or the selected components' and the site's,
   const script = stepScript(block, "End-to-end specs");
   // A full run: the spec files the shard's measured share holds (the stand-in for node prints two).
   const full = runStep(script, { FULL: "true", SHARD: "1/3" });
-  assert.match(full.calls, /^CALL node scripts\/shard\.mjs e2e 1\/3\nCALL pnpm test:e2e registry\/ouro\/e2e\/ouro\/checkbox\.spec\.ts site\/e2e\/$/m);
+  assert.match(full.calls, /^CALL node scripts\/shard\.mjs e2e 1\/3\n[\s\S]*CALL pnpm test:e2e registry\/ouro\/e2e\/ouro\/checkbox\.spec\.ts site\/e2e\/$/m);
   assert.match(block, /^ {6}OURO_E2E_TIMINGS: \.tmp\/timings\/e2e-\$\{\{ matrix\.shard \}\}of\$\{\{ strategy\.job-total \}\}\.json$/m);
   assert.match(block, /^ {10}name: timings-e2e-\$\{\{ matrix\.shard \}\}\n {10}path: \.tmp\/timings\/\n/m);
   // Between them, the shards run every spec file once.
@@ -2230,7 +2259,7 @@ test("the e2e shards run every spec, or the selected components' and the site's,
   // A reduced run: the same split by measured time, of the selected components' specs and the site's.
   const reduced = runStep(script, { FULL: "false", COMPONENTS: "checkbox", SHARD: "1/6", SHARD_SPECS: "site/e2e/home.spec.ts" });
   assert.equal(reduced.status, 0);
-  assert.match(reduced.calls, /^CALL node scripts\/test-impact\.mjs e2e checkbox\nCALL node scripts\/shard\.mjs e2e 1\/6 registry\/ouro\/e2e\/ouro\/checkbox\.spec\.ts site\/e2e\/\nCALL pnpm test:e2e site\/e2e\/home\.spec\.ts$/m);
+  assert.match(reduced.calls, /^CALL node scripts\/test-impact\.mjs e2e checkbox\nCALL node scripts\/shard\.mjs e2e 1\/6 registry\/ouro\/e2e\/ouro\/checkbox\.spec\.ts site\/e2e\/\n[\s\S]*CALL pnpm test:e2e site\/e2e\/home\.spec\.ts$/m);
   // A reduced shard the split leaves no spec passes without running Playwright, which would run every spec.
   const empty = runStep(script, { FULL: "false", COMPONENTS: "checkbox", SHARD: "4/4", SHARD_SPECS: "" });
   assert.equal(empty.status, 0);
@@ -3032,6 +3061,7 @@ test("the workflows beside CI cancel only a pull request's superseded run: never
     "first-run-sso.yml": "  group: first-run-sso-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "chromium-floor-smoke.yml": "  group: chromium-floor-smoke-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
     "lcd-text-windows.yml": "  group: lcd-text-windows-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
+    "feel-corners.yml": "  group: feel-corners-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}",
   };
   for (const { file, text } of workflows) {
     const on = text.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
@@ -3732,7 +3762,10 @@ test("Docs pin points main's docs at the newest release through one pull request
   assert.deepEqual(permissionsOf(pin), { actions: "write", contents: "write", "pull-requests": "write", issues: "write" });
   assert.doesNotMatch(docsPin, /required-producers/);
   const pushToken = "${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}";
-  assert.ok(pin.includes(`\n          token: ${pushToken}\n`), "the checkout pushes with the app's token, else DOCS_PIN_TOKEN");
+  assert.ok(
+    pin.includes("\n          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}\n"),
+    "the checkout pushes with DOCS_PIN_TOKEN, so the pin's commit is the token account's push",
+  );
   assert.ok(pin.includes(`\n          GH_TOKEN: ${pushToken}\n`), "the pull request is opened with the same token");
   assert.match(pin, /\n {6}BRANCH: docs\/point-at-release\n/);
   assert.deepEqual(
@@ -3741,9 +3774,13 @@ test("Docs pin points main's docs at the newest release through one pull request
   );
   const push = stepScript(pin, "Commit the docs and push their branch");
   assert.match(push, /push-pin-branch\.sh "\$BRANCH"/);
-  assert.match(push, /name="\$\{APP_SLUG\}\[bot\]"/, "the commit is authored as the app that opens the pull request (#3991)");
-  assert.match(pin, /APP_SLUG: \$\{\{ steps\.app\.outputs\.app-slug \}\}/, "the push step reads the app's slug from the app step");
-  assert.match(push, /41898282\+github-actions\[bot\]@users\.noreply\.github\.com/, "and as github-actions[bot] only when the app is not installed");
+  assert.match(push, /bash scripts\/pin-author\.sh/, "the commit's author comes from the shared script");
+  assert.match(pin, /PIN_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}/, "which reads the token's account from DOCS_PIN_TOKEN");
+  for (const name of ["core-pin.yml", "kit-pin.yml"]) {
+    const text = workflow(name);
+    assert.ok(text.includes("\n          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}\n"), `${name} checks out with DOCS_PIN_TOKEN first`);
+    assert.match(text, /PIN_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}\n[^\n]*\n[^\n]*\n {10}bash scripts\/pin-author\.sh/, `${name} authors its commit through pin-author.sh`);
+  }
   const open = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(open, /gh pr list --head "\$BRANCH" --base main --state open/);
   assert.match(open, /gh pr edit "\$number" --title "\$title"/);
@@ -3797,7 +3834,7 @@ test("Kit pin pushes a kit's branch only when main has moved since its last push
   const script = stepScript(workflow("kit-pin.yml").split("\n  pin:\n")[1], "Commit the pages and push their branch, unless the branch already holds this pin");
   for (const [unchanged, pushed] of [[true, false], [false, true]]) {
     const dir = scratchDir("ouro-kit-pin-");
-    const git = `git() {\n  printf 'git %s\\n' "$*" >> "$LOG"\n  case "$1" in\n    fetch) return 0 ;;\n    diff) return ${unchanged ? 0 : 1} ;;\n    rev-parse) echo abc123 ;;\n  esac\n}\nnode() { return 1; }\nbash() {\n  printf 'git push %s\\n' "$*" >> "$LOG"\n}`;
+    const git = `git() {\n  printf 'git %s\\n' "$*" >> "$LOG"\n  case "$1" in\n    fetch) return 0 ;;\n    diff) return ${unchanged ? 0 : 1} ;;\n    rev-parse) echo abc123 ;;\n  esac\n}\nnode() { return 1; }\nbash() {\n  case "$1" in *push-pin-branch*) printf 'git push %s\\n' "$*" >> "$LOG" ;; esac\n}`;
     const result = runStep(`${git}\n${script}`, { TAG: "v0.11.0", KIT: "windows", NAME: "Windows", BRANCH: "docs/point-at-windows", LOG: join(dir, "git.log") });
     assert.equal(result.status, 0, result.stdout + result.calls);
     const calls = readFileSync(join(dir, "git.log"), "utf8");

@@ -679,7 +679,7 @@ function install(): OuroFeel {
 const POLL_FLOOR_MS = 1000;
 
 /** A command from the runner, by long-poll. */
-type Command = { id: number; type: "run"; case: string } | { id: number; type: "title"; title: string };
+type Command = { id: number; type: "run"; case: string } | { id: number; type: "title"; title: string } | { id: number; type: "call"; name: string; args: unknown[] };
 
 /** Takes commands from the runner at `base` until it stops answering. */
 async function bridge(feel: OuroFeel, base: string): Promise<void> {
@@ -703,7 +703,12 @@ async function bridge(feel: OuroFeel, base: string): Promise<void> {
     let reply: object;
     try {
       if (command.type === "run") reply = { ok: true, result: JSON.parse(await feel.run(command.case)) as RunResult };
-      else {
+      else if (command.type === "call") {
+        // A page's own function, which a measure other than the cases drives (the corner measure's page, feel/fixture/corners.tsx).
+        const call = (window as unknown as { ouroFeelCalls?: Record<string, (...args: unknown[]) => unknown> }).ouroFeelCalls?.[command.name];
+        if (call === undefined) throw new Error(`Ouro Feel: this page defines no call "${command.name}".`);
+        reply = { ok: true, value: await call(...command.args) };
+      } else {
         document.title = command.title;
         await feel.painted();
         reply = { ok: true };

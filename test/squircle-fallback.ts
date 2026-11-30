@@ -1,3 +1,8 @@
+/** The compiled stylesheet `text` as an engine without corner-shape reads it: its no-corner-shape branch, and round corners. */
+export function fallbackCss(text: string): string {
+  return `${text.replace(/\(corner-shape:\s*squircle\)/g, "(ouro-native-corner-shape: squircle)")}\n*, *::before, *::after { corner-shape: round !important; }`;
+}
+
 /** Makes the compiled stylesheet take its no-corner-shape branch until the returned cleanup runs. */
 export function forceSquircleFallback(): () => void {
   const styles = [...document.querySelectorAll("style")]
