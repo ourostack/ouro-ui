@@ -38,7 +38,7 @@ test("squircle corners: a rounded rule gets a sibling that records its radii and
   // Only a host a rule with an outline selects hides its own, which the ring's layer redraws; any other outline still draws.
   assert.match(out, new RegExp(`${free("after")}:where\\(\\.card\\)\\{outline-color:transparent !important\\}`));
   // An element with no pseudo-elements draws its own outline and border, and its clip leaves them be.
-  assert.match(out, /:is\(\.card\):is\(input, textarea, select, img, video, iframe, canvas, \[class\*="overflow-auto"\][^)]*\[class\*="overflow-y-scroll"\]\)\{outline-color:var\(--sq-oc, currentColor\) !important;--sq-clip:shape/);
+  assert.match(out, /:is\(\.card\):is\(input, textarea, select, img, video, iframe, canvas, svg, \[class\*="overflow-auto"\][^)]*\[class\*="overflow-y-scroll"\]\)\{outline-color:var\(--sq-oc, currentColor\) !important;--sq-clip:shape/);
   // A scroll container's pseudo-elements would scroll with its content, so it is drawn as a replaced element is, and while
   // focused its radius narrows to the circle that best follows a squircle ring, still inside the squircle's clip.
   assert.match(out, /\[class\*="overflow-y-scroll"\]\):focus-visible\{border-top-left-radius:calc\(0\.5 \* min\(var\(--sq-tl\), 50%\)\) !important;/);
@@ -48,6 +48,12 @@ test("squircle corners: pills, circles, half a set height and corner-shape: roun
   const out = await run(".a{border-radius:9999px}.b{border-radius:50%}.c{height:2rem;border-radius:1rem}.d{border-radius:8px;corner-shape:round}.e{border-top-left-radius:8px;border-bottom-right-radius:calc(infinity * 1px)}");
   assert.doesNotMatch(out, /\.[abcd]\{--sq/);
   assert.match(out, /\.e\{--sq-tl:8px;--sq-tr:0px;--sq-br:0px;/);
+});
+
+test("squircle corners: a rule that squares its corners makes no host, so a button Tailwind's preflight squares and a later class rounds fully keeps its own round corners and outline", async () => {
+  const out = await run("button,input{border-radius:0}.none{border-radius:0px 0rem 0% 0}.full{border-radius:calc(infinity * 1px)}");
+  assert.doesNotMatch(out, /--sq-tl/);
+  assert.doesNotMatch(out, /squircle-corners\{/);
 });
 
 test("squircle corners: keyframes, nested rules, slash radii, longhands and var radii are handled, and CSS with no rounding is left alone", async () => {

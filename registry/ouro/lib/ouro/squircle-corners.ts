@@ -80,7 +80,9 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       root.walkRules((rule) => {
         if (skipped(rule)) return;
         const corners = cornersOf(rule);
-        if (!corners.some((c) => c !== null && !isRound(c, rule))) return;
+        // A corner squared to 0 draws no curve, so only a rule with a squircle corner makes a host: Tailwind's preflight
+        // squares every button and input, and a fully round class on one of them must keep its own corners and outline.
+        if (!corners.some((c) => c !== null && !isRound(c, rule) && !isSquare(c))) return;
         const vars: string[] = [];
         const radii = corners.map((c, i) => {
           const round = c === null || isRound(c, rule);
@@ -441,6 +443,9 @@ function cornersOf(rule: Node): (string | null)[] {
 
 const px = (v: string) => (/px$/.test(v) ? parseFloat(v) : /rem$/.test(v) ? parseFloat(v) * 16 : NaN);
 
+/** A radius of zero in any unit. */
+const isSquare = (value: string) => /^0(?:px|r?em|%)?$/.test(value.trim());
+
 // Round by intent: a pill, a circle, half the box, half a height or width the same rule sets, or corner-shape: round.
 function isRound(value: string, rule: Node): boolean {
   if (/infinity/.test(value) || (/%$/.test(value) && parseFloat(value) >= 50) || px(value) >= 999) return true;
@@ -526,8 +531,8 @@ function clipPath(): string {
 const DRAWS_BORDER = "style(--sq-bon: 1) and (not (style(--sq-wt: 0px) and style(--sq-wr: 0px) and style(--sq-wb: 0px) and style(--sq-wl: 0px)))";
 const DRAWS_RING = "style(--sq-on: 1) and (not style(--sq-ow: 0px))";
 
-/** Replaced elements, which cannot carry the border and ring layers in a ::before or ::after. */
-const REPLACED = "input, textarea, select, img, video, iframe, canvas";
+/** Replaced elements and SVG, which cannot carry the border and ring layers in a ::before or ::after. */
+const REPLACED = "input, textarea, select, img, video, iframe, canvas, svg";
 /**
  * A scroll container's pseudo-elements scroll with its content, and its overflow clips a ring outside its box, so it keeps its
  * own outline and border as a replaced element does. Tailwind's overflow classes name one.

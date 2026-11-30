@@ -30,6 +30,8 @@ test("Ouro Feel's corner page rewrites a state's pseudo-class and leaves a Tailw
   const css = String.raw`.not-data-disabled\:active\:x:not([data-disabled]):active{a:1}.pointer-fine\:hover\:y:hover{b:1}.focus-visible\:z:focus-visible{c:1}`;
   assert.equal(stateCss(css, "active"), String.raw`.not-data-disabled\:active\:x:not([data-disabled]).ouro-feel-active{a:1}.pointer-fine\:hover\:y.ouro-feel-hover{b:1}.focus-visible\:z:focus-visible{c:1}`);
   assert.equal(stateCss(css, "focus"), String.raw`.not-data-disabled\:active\:x:not([data-disabled]):active{a:1}.pointer-fine\:hover\:y:hover{b:1}.focus-visible\:z.ouro-feel-focus{c:1}`);
+  const escaped = String.raw`.active\:bg-\[var\(--x\)\]:active{f:1}.hover\:bg-primary\/80:hover{g:1}.active\:scale-\[0\.98\]:active{h:1}.group:hover .group-hover\:x{i:1}`;
+  assert.equal(stateCss(escaped, "active"), String.raw`.active\:bg-\[var\(--x\)\].ouro-feel-active{f:1}.hover\:bg-primary\/80.ouro-feel-hover{g:1}.active\:scale-\[0\.98\].ouro-feel-active{h:1}.group.ouro-feel-hover .group-hover\:x{i:1}`);
   assert.equal(stateCss("@media (hover:hover){.h\\:w:hover{d:1}}@media (any-hover: hover){.v:hover{e:1}}", "hover"), "@media (hover:hover){.h\\:w.ouro-feel-hover{d:1}}@media (any-hover: hover){.v.ouro-feel-hover{e:1}}");
 });
 
