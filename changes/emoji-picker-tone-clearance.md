@@ -1,0 +1,1 @@
+- Fixed: [EmojiPicker keeps its skin-tone button clear of search on hover and focus](registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx "verify:fileLine(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx, /keeps the skin tone button clear/)").

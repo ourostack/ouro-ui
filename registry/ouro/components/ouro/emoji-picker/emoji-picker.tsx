@@ -1140,7 +1140,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
 
   return (
     <div data-ouro="emoji-picker" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[21rem] max-w-full", className)}>
-      <div className="flex min-w-0 shrink-0 items-center gap-1">
+      <div className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
         {choosingTone ? (
           <ToneChoice tone={tone} setTone={setTone} label={labels.skinToneLabel} names={labels.skinToneNames} glyph={toneGlyph} onDone={doneChoosingTone} />
         ) : (

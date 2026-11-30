@@ -99,6 +99,33 @@ const trigger = (host: Element) => host.querySelector<HTMLButtonElement>("button
 const focused = () => document.activeElement as HTMLElement;
 
 describe("EmojiPicker surfaces", () => {
+  it.each(["ltr", "rtl"] as const)("keeps the skin tone button clear of the search field on hover and focus (%s)", async (direction) => {
+    const root = document.documentElement;
+    const gap = root.style.getPropertyValue("--ouro-gap-min");
+    const dir = root.getAttribute("dir");
+    root.style.setProperty("--ouro-gap-min", "12px");
+    root.setAttribute("dir", direction);
+    try {
+      await open();
+      const field = search().closest<HTMLElement>("[data-ouro-input-group]")!;
+      const tone = toneButton()!;
+      const clearance = () => {
+        const fieldBox = field.getBoundingClientRect();
+        const toneBox = tone.getBoundingClientRect();
+        return direction === "ltr" ? toneBox.left - fieldBox.right : fieldBox.left - toneBox.right;
+      };
+      await userEvent.hover(tone);
+      expect(clearance()).toBeGreaterThanOrEqual(11.9);
+      await act(async () => tone.focus());
+      expect(clearance()).toBeGreaterThanOrEqual(11.9);
+    } finally {
+      if (gap) root.style.setProperty("--ouro-gap-min", gap);
+      else root.style.removeProperty("--ouro-gap-min");
+      if (dir === null) root.removeAttribute("dir");
+      else root.setAttribute("dir", dir);
+    }
+  });
+
   it.each(["light", "dark"] as const)("steps the scrolling grid away from the surrounding popup (%s)", async (scheme) => {
     document.documentElement.classList.toggle("dark", scheme === "dark");
     try {
