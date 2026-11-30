@@ -109,6 +109,29 @@ it("checks story previews revealed after hover and focus delays", async () => {
   ]));
 }, storyScanTimeout);
 
+it("checks a focus preview scheduled with a timer saved before the state walk", async () => {
+  const schedule = window.setTimeout.bind(window);
+  let timer: number | undefined;
+  const found = await checkStory(() => (
+    <button
+      id="saved-timer-preview"
+      onFocus={(event) => {
+        const button = event.currentTarget;
+        timer = schedule(() => {
+          button.insertAdjacentHTML("beforeend", '<span id="saved-timer-time" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>');
+        }, 600);
+      }}
+      onBlur={(event) => {
+        window.clearTimeout(timer);
+        event.currentTarget.querySelector("span")?.remove();
+      }}
+    >Preview</button>
+  ), "centered", undefined, "states", undefined, false);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#saved-timer-preview/), element: expect.stringMatching(/saved-timer-time/) }),
+  ]));
+}, storyScanTimeout);
+
 it("checks a preview whose interaction schedules its delay in a React effect", async () => {
   function Story() {
     const [active, setActive] = useState(false);
