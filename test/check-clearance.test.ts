@@ -3799,6 +3799,46 @@ i</span>
     expect(scans.filter((scan) => scan.some((entry) => entry.startsWith("focus:"))).length).toBeGreaterThan(1);
   });
 
+  it("shares distinct sibling controls revealed by the same hover and verifies their inventory", async () => {
+    const row = { ref: "row", element: "row", row: true, focus: false };
+    const actions = Array.from({ length: 8 }, (_, index) => ({
+      ref: `action-${index}`, element: `action-${index}`, identity: `action-${index}`,
+      ownerKey: "button-siblings", row: false, focus: true, ancestors: ["row"],
+    }));
+    const scans: string[][] = [];
+    const proofs: StateProof[] = [];
+    for (let index = 0; index < 4; index++) {
+      let revealed = false;
+      const judged: string[] = [];
+      const proof = await walkStates({
+        targets: async () => revealed ? [row, ...actions] : [row],
+        prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => { revealed = true; },
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (judge && target.ref !== row.ref) judged.push(`${state}:${target.ref}`);
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: target.ref === row.ref && state === "hover", attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => { revealed = false; },
+        restore: async () => {},
+      }, undefined, { index, count: 4 });
+      scans.push(judged);
+      if (proof) proofs.push(proof);
+    }
+    expect(() => verifyStateShares(proofs)).not.toThrow();
+    for (const state of ["focus", "hover"]) {
+      expect(scans.flat().filter((entry) => entry.startsWith(`${state}:`)).sort())
+        .toEqual(actions.map(({ ref }) => `${state}:${ref}`).sort());
+      expect(scans.filter((scan) => scan.some((entry) => entry.startsWith(`${state}:`))).length).toBeGreaterThan(1);
+    }
+  });
+
   it.each([4, 12])("judges each row's %i revealed controls once across partitions", async (count) => {
     const rows = Array.from({ length: 4 }, (_, index) => ({
       ref: `small-row-${index}`, element: `small-row-${index}`, row: true, focus: false,
