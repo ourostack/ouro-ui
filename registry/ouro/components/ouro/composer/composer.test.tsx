@@ -479,8 +479,9 @@ describe("Composer presses around the text", () => {
     expect(textarea.selectionStart).toBe(text.length);
   });
 
-  it("puts the caret at the end of a line on a press between the line and the send button", async () => {
-    const { frame, textarea, send } = await render(<Composer label="Reply" defaultValue={text} onSend={() => {}} />);
+  it.each(["default", "wide"] as const)("puts the caret at the end of a line on a press between the line and the send button (%s gap)", async (gap) => {
+    const { host, frame, textarea, send } = await render(<Composer label="Reply" defaultValue={text} onSend={() => {}} />);
+    if (gap === "wide") host.style.setProperty("--ouro-gap-min", "12px");
     const box = frame.getBoundingClientRect();
     const firstLine = textarea.getBoundingClientRect().top + parseFloat(getComputedStyle(textarea).paddingTop) + parseFloat(getComputedStyle(textarea).lineHeight) / 2;
     await press(frame, send.getBoundingClientRect().left - box.left - 6, firstLine - box.top);
