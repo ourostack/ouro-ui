@@ -235,8 +235,8 @@ function guarded(lists: string[], pseudo: "before" | "after", suffix: string, no
 }
 
 /**
- * The element a selector picks, as its last compound without pseudo-classes (`.a:focus-visible` is `.a`; `:focus-visible` is
- * "", every element), or null for a pseudo-element's selector, which picks no element.
+ * The element a selector picks, as its last compound without pseudo-classes (`.a:focus-visible` is `.a`, and a bare
+ * `:focus-visible` is ""), or null for a pseudo-element's selector.
  */
 function subjectOf(selector: string): string | null {
   if (/::|:(before|after|first-line|first-letter|marker|placeholder|selection|backdrop)\b/.test(selector)) return null;
@@ -553,8 +553,7 @@ function replacedHost(): object[] {
 
 /**
  * A focused scroll container's native outline follows its radius, so the radius becomes half the squircle's: of the factors
- * measured, the circle whose ring sits closest to a squircle ring. Any factor up to the holding circle's 0.6 stays inside
- * the squircle clip, so the fill does not change.
+ * measured, the circle whose ring sits closest to a squircle ring.
  */
 function ringHost(): object[] {
   return ["tl", "tr", "br", "bl"].map((c, i) => ({ prop: `border-${["top-left", "top-right", "bottom-right", "bottom-left"][i]}-radius`, value: `calc(0.5 * min(var(--sq-${c}), 50%))`, important: true }));
