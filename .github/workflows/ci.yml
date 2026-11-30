@@ -3582,7 +3582,17 @@ jobs:
         continue-on-error: true
       - *pnpm-install-stalled
       - *pnpm-install-retry
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # A blob read that is retried can hold the step for three minutes after the download finishes (actions/toolkit#2575, #4819), so the first try gets one minute.
+      - id: app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          path: ${{ runner.temp }}/prepared
+      - if: steps.app.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 3
         with:
           name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
           path: ${{ runner.temp }}/prepared
@@ -3703,7 +3713,17 @@ jobs:
         continue-on-error: true
       - *pnpm-install-stalled
       - *pnpm-install-retry
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # A blob read that is retried can hold the step for three minutes after the download finishes (actions/toolkit#2575, #4819), so the first try gets one minute.
+      - id: app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          path: ${{ runner.temp }}/prepared
+      - if: steps.app.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 3
         with:
           name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
           path: ${{ runner.temp }}/prepared
@@ -3739,8 +3759,19 @@ jobs:
             preset: vega
     name: install (${{ matrix.variant }}, ${{ matrix.preset }})
     steps:
-      - if: needs.plan.outputs.installs != 'skip'
+      # One minute for the first try, as the app download above (#4819).
+      - id: passed
+        if: needs.plan.outputs.installs != 'skip'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          pattern: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-*
+          path: ${{ runner.temp }}/passed
+          merge-multiple: true
+      - if: steps.passed.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 3
         with:
           pattern: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-*
           path: ${{ runner.temp }}/passed
