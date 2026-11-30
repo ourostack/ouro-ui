@@ -161,7 +161,7 @@ function HideableSidebar() {
   const [hidden, setHidden] = useState(false);
   return (
     <Frame>
-      <Button style={{ margin: 8 }} onClick={() => setHidden(!hidden)}>
+      <Button style={{ margin: 16 }} onClick={() => setHidden(!hidden)}>
         {hidden ? "Show sidebar" : "Hide sidebar"}
       </Button>
       <div style={{ height: 190 }}>
