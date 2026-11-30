@@ -60,7 +60,8 @@ test("with reduced motion the dive only fades: nothing in it moves", async ({ pa
   await page.evaluate(() => {
     const seen: string[] = [];
     (window as unknown as { __motion: string[] }).__motion = seen;
-    const allowed = new Set(["offset", "computedOffset", "easing", "composite", "opacity", "color", "backgroundColor", "borderColor", "outlineColor", "fill", "stroke", "boxShadow"]);
+    // --ouro-state is a colour too: it sets only the state layer's wash and border colour (ouro-base's state-layer utility).
+    const allowed = new Set(["offset", "computedOffset", "easing", "composite", "opacity", "color", "backgroundColor", "borderColor", "outlineColor", "fill", "stroke", "boxShadow", "--ouro-state"]);
     const watch = () => {
       for (const animation of document.getAnimations()) {
         const effect = animation.effect as KeyframeEffect | null;
