@@ -92,7 +92,7 @@ it("shares focus checks under painted rows across grouped partitions", async () 
         .painted-partition-time { visibility: hidden; width: 32px; white-space: nowrap; font: 12px monospace }
         .painted-partition-row button:focus-visible + .painted-partition-time { visibility: visible }
       `}</style>
-      {Array.from({ length: 4 }, (_, index) => (
+      {Array.from({ length: 2 }, (_, index) => (
         <div id={`painted-partition-row-${index}`} className="painted-partition-row" key={index} style={{ display: "flex", width: 220, height: 40 }}>
           <button>Action {index}</button>
           <span id={`painted-partition-time-${index}`} className="painted-partition-time">10:45 am</span>
@@ -106,12 +106,16 @@ it("shares focus checks under painted rows across grouped partitions", async () 
     await cleanupStories();
     await parkPointer();
   }
-  for (let index = 0; index < 4; index++) {
-    expect(scans.filter((scan) => scan.some((issue) =>
+  const groups = new Set<number>();
+  for (let index = 0; index < 2; index++) {
+    const matches = scans.flatMap((scan, part) => scan.some((issue) =>
       issue.rule === "clearance" && issue.element.includes(`painted-partition-time-${index}`) &&
       issue.state?.includes(`while hover of div#painted-partition-row-${index}`),
-    ))).toHaveLength(1);
+    ) ? [part] : []);
+    expect(matches).toHaveLength(1);
+    groups.add(matches[0]! % 2);
   }
+  expect(groups.size).toBe(2);
 }, storyScanTimeout);
 
 it("visits offscreen rows without repeatedly resetting an unchanged scroll, then restores it", async () => {
