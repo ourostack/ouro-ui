@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { copyFileSync, readFileSync } from "node:fs";
+import { createServer, type ServerResponse } from "node:http";
 
 
 import { join } from "node:path";
@@ -673,6 +675,61 @@ describe("Ouro check's design rules", () => {
       config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
     });
     assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /focus of button#action/.test(finding.state ?? "") && /time/.test(finding.element)));
+  });
+
+  test("checks content loaded asynchronously by focus before leaving that state", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <button id="load-action">Load</button>
+      <script>
+        document.querySelector("#load-action").addEventListener("focus", () => {
+          import("/late-state.mjs");
+          let frames = 0;
+          const release = () => ++frames < 6 ? requestAnimationFrame(release) : fetch("/release");
+          requestAnimationFrame(release);
+        }, { once: true });
+      </script>`;
+    const pending = new Set<ServerResponse>();
+    let released = false;
+    const sendModule = (response: ServerResponse) => {
+      pending.delete(response);
+      response.writeHead(200, { "content-type": "text/javascript" });
+      response.end(`
+        const time = document.createElement("span");
+        time.id = "async-time";
+        time.style.cssText = "display:block;width:32px;white-space:nowrap;font:12px monospace";
+        time.textContent = "10:45 am";
+        document.body.append(time);
+      `);
+    };
+    const server = createServer((request, response) => {
+      if (request.url === "/late-state.mjs") {
+        if (released) sendModule(response);
+        else pending.add(response);
+      } else if (request.url === "/release") {
+        released = true;
+        for (const waiting of pending) sendModule(waiting);
+        response.end("released");
+      } else {
+        response.writeHead(200, { "content-type": "text/html" });
+        response.end(page(markup));
+      }
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const address = server.address();
+      assert.ok(address && typeof address !== "string");
+      const report = await check({
+        targets: [`http://127.0.0.1:${address.port}/`], out: dir("check-async-focus"), sizes: [[390, 844]], themes: ["light"],
+        config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+      });
+      assert.ok(report.findings.some((finding) => finding.rule === "clearance" &&
+        finding.state?.startsWith("focus of button#load-action") && finding.element.includes("#async-time")),
+      JSON.stringify(report.findings.filter((finding) => finding.rule === "clearance")));
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
   });
 
   test("clearance visits a nested row revealed by hovering another row", async () => {
