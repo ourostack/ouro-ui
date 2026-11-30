@@ -1,0 +1,1 @@
+- Fixed: in Safari and other browsers without native squircle corners, the fallback now draws WebKit's own curve and a closer enclosing circle, so a surface's edge, border and shadow sit nearer the native corner.
