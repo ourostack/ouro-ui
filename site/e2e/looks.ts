@@ -279,6 +279,13 @@ export async function quiet(page: Page): Promise<void> {
 export async function motionTick(page: Page): Promise<boolean> {
   return page.evaluate(async () => {
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    // A spring runs in JavaScript, which getAnimations() never sees: it marks what it moves with data-ouro-settling
+    // (spring.ts), as a press dragged away to (0, 0) leaves a list's messages springing back from aside.
+    if (document.querySelector("[data-ouro-settling]")) {
+      const deadline = performance.now() + 500;
+      while (document.querySelector("[data-ouro-settling]") && performance.now() < deadline) await new Promise((done) => requestAnimationFrame(done));
+      return true;
+    }
     const running = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
     if (running.length === 0) return false;
     await Promise.race([Promise.all(running.map((a) => a.finished.catch(() => null))), new Promise((done) => setTimeout(done, 500))]);
