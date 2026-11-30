@@ -3537,6 +3537,40 @@ i</span>
     expect(owners[1]).toEqual(owners[0]);
   });
 
+  it("shares different marked control parts without losing a sibling's state", async () => {
+    const page = render(`<div>${["open", "close", "remove", "add"].map((part) =>
+      `<button data-ouro-control="example" data-ouro-part="${part}">${part}</button>`).join("")}</div>`);
+    const buttons = [...page.querySelectorAll<HTMLButtonElement>("button")];
+    const targets = markStateTargets().filter(({ ref }) =>
+      buttons.some((button) => button.getAttribute("data-ouro-check-ref")?.split(" ").includes(ref)));
+    const owners = new Map<string, number[]>();
+    for (let index = 0; index < 32; index++) {
+      await walkStates({
+        targets: async () => targets,
+        prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => {},
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (judge && state === "focus") {
+            const name = buttons.find((button) => button.getAttribute("data-ouro-check-ref")?.split(" ").includes(target.ref))!.textContent!;
+            owners.set(name, [...(owners.get(name) ?? []), index]);
+          }
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: false, attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => {},
+        restore: async () => {},
+      }, undefined, { index, count: 32 });
+    }
+    expect([...owners.values()].map((indexes) => indexes.length)).toEqual([1, 1, 1, 1]);
+    expect(new Set([...owners.values()].flat()).size).toBeGreaterThan(1);
+  });
+
   it("fails closed when an anonymous row changes ownership between independent renders", async () => {
     const page = render("");
     const proofs: StateProof[] = [];
