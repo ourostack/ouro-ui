@@ -225,10 +225,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - lane: browser
-            shard: 1/24
           - lane: themes
             shard: 12/24
+            workers: 1
+          - lane: themes
+            shard: 12/24
+            workers: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -248,15 +250,16 @@ jobs:
         env:
           LANE: ${{ matrix.lane }}
           SHARD: ${{ matrix.shard }}
+          WORKERS: ${{ matrix.workers }}
           HEADROOM_CHANGED: test/stories.test.tsx
           OURO_CI_STEP_BUDGET_MS: "900000"
           OURO_STORY_STATE_DIR: .tmp/story-state
         run: |
           if [ "$LANE" = browser ]; then
             export GITHUB_EVENT_NAME=pull_request
-            time pnpm exec vitest run --coverage --shard="$SHARD"
+            time pnpm exec vitest run --coverage --shard="$SHARD" --maxWorkers="$WORKERS"
           else
-            time pnpm test:themes --shard="$SHARD"
+            time pnpm test:themes --shard="$SHARD" --maxWorkers="$WORKERS"
           fi
       - name: Record the full-shard verdict
         if: always()
@@ -267,7 +270,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: full-budget-${{ matrix.lane }}
+          name: full-budget-${{ matrix.lane }}-${{ matrix.workers }}
           path: .tmp/full-budget/verdict.txt
           include-hidden-files: true
           if-no-files-found: error
