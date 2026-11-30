@@ -1,5 +1,5 @@
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { commands } from "vitest/browser";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
@@ -9,6 +9,14 @@ import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 import { expectGestureSettle } from "@/registry/ouro/lib/ouro/testing/motion";
 
 // Runs in the `touch` project: Chromium as a 390x844 phone with a coarse pointer.
+
+// Once for the file, so the first test isn't charged for a cold runner's setup: the list's lazy chunk, and the
+// first touch, which opens the kit's CDP session and waits for its watcher in this frame.
+beforeAll(async () => {
+  await import("@/registry/ouro/components/ouro/message/message-parts");
+  await commands.touchStep({ type: "touchStart", x: 1, y: 1 });
+  await commands.touchStep({ type: "touchEnd" });
+});
 
 const roots: Root[] = [];
 const nodes: Element[] = [];
