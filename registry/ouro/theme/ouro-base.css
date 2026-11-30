@@ -494,8 +494,6 @@
 }
 
 @utility ouro-tpt {
-  height: var(--ouro-tp-h);
-  padding-inline-start: max(0px,calc(var(--ouro-tp-inset) - 1px));
   --ouro-tp-h: max(var(--ouro-button-h),calc(var(--ouro-size-7) + 2px));
   --ouro-control-h: var(--ouro-tp-h);
   --ouro-tp-inset: calc((var(--ouro-tp-h) - var(--ouro-size-7))/2);

@@ -261,7 +261,7 @@ function ThemePickerView(
       <PopoverRoot modal={touch}>
         <PopoverTrigger
           render={
-            <Button variant="soft" tone="secondary" size="sm" data-slot="theme-picker-trigger" data-ouro-control="theme-picker" data-ouro-part="trigger" className="ouro-tpt gap-ouro-2 pe-ouro-2">
+            <Button variant="soft" tone="secondary" size="sm" data-slot="theme-picker-trigger" data-ouro-control="theme-picker" data-ouro-part="trigger" className="ouro-tpt h-(--ouro-tp-h) gap-ouro-2 ps-[max(0px,calc(var(--ouro-tp-inset)-1px))] pe-ouro-2">
               {/* Every look's wordmark and name, the chosen one shown, so a page's own head script can show the kept one before hydration (data-shows). */}
               {presets.map((item) => (
                 <span key={item.name} data-shows={item.name} hidden={item !== current}>
