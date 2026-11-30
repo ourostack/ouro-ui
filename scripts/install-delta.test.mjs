@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { URL } from "node:url";
 import test from "node:test";
-import { appPath, closure, manifestOf, plan, readItems, refreshableBase, refreshBaseStylesheet, refreshRefusal, removeStale } from "./install-delta.mjs";
+import { appPath, closure, manifestOf, plan, pruneItems, readItems, refreshableBase, refreshBaseStylesheet, refreshRefusal, removeStale } from "./install-delta.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const item = (hash, paths = ["a.ts"], dependencies = [], packages = []) => ({ hash, paths, dependencies, packages });
@@ -234,7 +234,27 @@ test("the install delta reads built items without the folder their dependencies 
   }
 });
 
-test("the install test adds a delta's items by their built address, never a bare name the shadcn registry would be asked for", () => {
+test("the install test adds a delta's items by their pruned built address, never a bare name the shadcn registry would be asked for", () => {
   const script = readFileSync(new URL("./install-test.sh", import.meta.url), "utf8");
-  assert.match(script, /console\.log\(process\.argv\[2\] \+ "\/" \+ item \+ "\.json"\)' "\$delta_plan" "\$registry\/r"/);
+  assert.match(script, /"\$delta_plan" \| node "\$root\/scripts\/install-delta\.mjs" prune "\$registry\/r" "\$registry\/delta"\)/);
+});
+
+test("a delta adds each item depending only on the items it adds again, so shadcn does not resolve the unchanged closure", () => {
+  const dir = scratchDir("delta-prune-");
+  const out = join(scratchDir("delta-pruned-"), "delta");
+  const write = (name, registryDependencies) =>
+    writeFileSync(join(dir, `${name}.json`), JSON.stringify({ name, registryDependencies, dependencies: [`${name}-pkg`], files: [{ path: `${name}.tsx`, content: name }] }));
+  write("button", []);
+  write("ouro-testing", []);
+  write("dialog", [join(dir, "button.json")]);
+  write("dialog-tests", [join(dir, "dialog.json"), join(dir, "button.json"), join(dir, "ouro-testing.json")]);
+  const paths = pruneItems(dir, ["dialog", "dialog-tests"], out);
+  assert.deepEqual(paths, [join(out, "dialog.json"), join(out, "dialog-tests.json")]);
+  const read = (name) => JSON.parse(readFileSync(join(out, `${name}.json`), "utf8"));
+  assert.deepEqual(read("dialog").registryDependencies, []);
+  assert.deepEqual(read("dialog-tests").registryDependencies, [join(out, "dialog.json")]);
+  const { registryDependencies: _built, ...rest } = JSON.parse(readFileSync(join(dir, "dialog-tests.json"), "utf8"));
+  const { registryDependencies: _pruned, ...kept } = read("dialog-tests");
+  assert.deepEqual(kept, rest);
+  assert.equal(readItems(out)["dialog-tests"].hash, readItems(dir)["dialog-tests"].hash);
 });
