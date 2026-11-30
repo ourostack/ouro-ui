@@ -253,8 +253,7 @@ test("a delta adds each item depending only on the items it adds again, so shadc
   const read = (name) => JSON.parse(readFileSync(join(out, `${name}.json`), "utf8"));
   assert.deepEqual(read("dialog").registryDependencies, []);
   assert.deepEqual(read("dialog-tests").registryDependencies, [join(out, "dialog.json")]);
-  const { registryDependencies: _built, ...rest } = JSON.parse(readFileSync(join(dir, "dialog-tests.json"), "utf8"));
-  const { registryDependencies: _pruned, ...kept } = read("dialog-tests");
-  assert.deepEqual(kept, rest);
+  const built = JSON.parse(readFileSync(join(dir, "dialog-tests.json"), "utf8"));
+  assert.deepEqual({ ...read("dialog-tests"), registryDependencies: built.registryDependencies }, built);
   assert.equal(readItems(out)["dialog-tests"].hash, readItems(dir)["dialog-tests"].hash);
 });
