@@ -1,0 +1,102 @@
+export { settleStateTimers, startStateTimers, stopStateTimers };
+
+interface StateTimerWatch {
+  settle: () => Promise<boolean>;
+  close: () => void;
+}
+
+type TimerWindow = Window & { __ouroCheckStateTimers?: StateTimerWatch };
+
+function startStateTimers(): void {
+  const page = window as TimerWindow;
+  if (page.__ouroCheckStateTimers) throw new Error("Ouro check: state timers are already being watched");
+  const set = window.setTimeout;
+  const clear = window.clearTimeout;
+  const pending = new Map<number, { done: Promise<void>; finish: () => void; sentinel: number }>();
+  const events = ["pointerover", "pointerout", "pointerenter", "pointerleave", "pointermove", "mouseover", "mouseout", "mouseenter", "mouseleave", "mousemove", "focus", "blur"];
+  let collecting = false;
+  let release: number | undefined;
+  const input = () => {
+    collecting = true;
+    clear.call(window, release);
+    release = set.call(window, () => { collecting = false; }, 0);
+  };
+  const finish = (id: number) => {
+    const timer = pending.get(id);
+    if (!timer) return;
+    pending.delete(id);
+    clear.call(window, timer.sentinel);
+    timer.finish();
+  };
+  const schedule: typeof window.setTimeout = (handler, timeout, ...args) => {
+    if (!collecting) return set.call(window, handler, timeout, ...args);
+    let resolve!: () => void;
+    const done = new Promise<void>((complete) => { resolve = complete; });
+    let id: number;
+    if (typeof handler === "function") {
+      id = set.call(window, function (this: Window, ...values: unknown[]) {
+        const previous = collecting;
+        collecting = true;
+        try {
+          handler.apply(this, values);
+        } finally {
+          collecting = previous;
+          finish(id);
+        }
+      }, timeout, ...args);
+    } else {
+      id = set.call(window, handler, timeout, ...args);
+    }
+    // A page may have saved the original clearTimeout before the watcher was installed.
+    const sentinel = set.call(window, () => finish(id), timeout);
+    pending.set(id, { done, finish: resolve, sentinel });
+    return id;
+  };
+  const cancel: typeof window.clearTimeout = (id) => {
+    if (id !== undefined) finish(id);
+    clear.call(window, id);
+  };
+  window.setTimeout = schedule;
+  window.clearTimeout = cancel;
+  for (const event of events) window.addEventListener(event, input, true);
+  page.__ouroCheckStateTimers = {
+    settle: async () => {
+      if (window.setTimeout !== schedule || window.clearTimeout !== cancel) {
+        throw new Error("Ouro check: the page replaced its timers while a state was being checked");
+      }
+      if (!pending.size) return false;
+      let timeout: number | undefined;
+      const deadline = new Promise<never>((_, reject) => {
+        timeout = set.call(window, () => reject(new Error("Ouro check: interaction timers did not settle within 10 seconds")), 10_000);
+      });
+      try {
+        for (let pass = 0; pending.size; pass++) {
+          if (pass === 32) throw new Error("Ouro check: a state kept starting interaction timers while it was inspected");
+          await Promise.race([Promise.all([...pending.values()].map(({ done }) => done)), deadline]);
+        }
+        return true;
+      } finally {
+        clear.call(window, timeout);
+      }
+    },
+    close: () => {
+      for (const event of events) window.removeEventListener(event, input, true);
+      clear.call(window, release);
+      if (window.setTimeout === schedule) window.setTimeout = set;
+      if (window.clearTimeout === cancel) window.clearTimeout = clear;
+      for (const id of pending.keys()) finish(id);
+    },
+  };
+}
+
+async function settleStateTimers(): Promise<boolean> {
+  const watcher = (window as TimerWindow).__ouroCheckStateTimers;
+  if (!watcher) throw new Error("Ouro check: state timers are not being watched");
+  return watcher.settle();
+}
+
+function stopStateTimers(): void {
+  const page = window as TimerWindow;
+  page.__ouroCheckStateTimers?.close();
+  delete page.__ouroCheckStateTimers;
+}

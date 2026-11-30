@@ -109,6 +109,56 @@ it("checks story previews revealed after hover and focus delays", async () => {
   ]));
 }, storyScanTimeout);
 
+it("checks a preview whose interaction schedules its delay in a React effect", async () => {
+  function Story() {
+    const [active, setActive] = useState(false);
+    const [shown, setShown] = useState(false);
+    useEffect(() => {
+      if (!active) {
+        setShown(false);
+        return;
+      }
+      const timer = window.setTimeout(() => setShown(true), 600);
+      return () => window.clearTimeout(timer);
+    }, [active]);
+    return (
+      <>
+        <button id="effect-preview" onFocus={() => setActive(true)} onBlur={() => setActive(false)}>Preview</button>
+        {shown && <span id="effect-preview-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>}
+      </>
+    );
+  }
+  const found = await checkStory(Story, "centered", undefined, "states", undefined, false);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#effect-preview/), element: expect.stringMatching(/effect-preview-time/) }),
+  ]));
+}, storyScanTimeout);
+
+it("stops a story walk while an interaction timer is pending", async () => {
+  let timer: number | undefined;
+  let entered!: () => void;
+  const focused = new Promise<void>((resolve) => { entered = resolve; });
+  const Story = () => (
+    <button
+      id="pending-preview"
+      onFocus={() => {
+        timer = window.setTimeout(() => {}, 30_000);
+        entered();
+      }}
+      onBlur={() => window.clearTimeout(timer)}
+    >Preview</button>
+  );
+  const work = checkStory(Story, "centered", undefined, "states", undefined, false);
+  const result = work.then(() => null, (error: unknown) => error);
+  try {
+    await focused;
+    await stopStoryCheck();
+    expect(String(await result)).toMatch(/abort/i);
+  } finally {
+    window.clearTimeout(timer);
+  }
+}, storyScanTimeout);
+
 it("checks paint loaded by focusing a story control before leaving that state", async () => {
   await commands.delayStoryStateResponse();
   function Story() {

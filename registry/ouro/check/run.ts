@@ -22,6 +22,7 @@ import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion, 
 import { findOverlaps } from "./overlap-check.ts";
 import { movePointer, parkPointer, pointerSettlement, watchShadowRoots } from "./pointer.ts";
 import { watchStateRequests } from "./state-requests.ts";
+import { settleStateTimers, startStateTimers, stopStateTimers } from "./state-timers.ts";
 import { shardPlan, verifyReportShares, visitOf, type StateVisitProof } from "./report-proof.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
@@ -1057,6 +1058,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     const painted = () => page.evaluate(settleStatePaint);
     const settleState = async () => {
       await pointer.settle();
+      await page.evaluate(settleStateTimers);
       await painted();
       await requests.settle(painted);
     };
@@ -1064,7 +1066,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       if (await page.evaluate(restoreState, keepScroll)) await frame();
     };
     const shadow = await watchShadowRoots(page);
+    let timers = false;
     try {
+      await page.evaluate(startStateTimers);
+      timers = true;
       const proof = await walkStates({
       checkedRestore: true,
       targets: () => page.evaluate(markStateTargets),
@@ -1184,9 +1189,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       if (proof) report.stateProofs!.push({ site: target.site, page: target.page, width, height, theme, ...(openingKey ? { opening: openingKey } : {}), proof });
     } finally {
       try {
-        await parkPointer(page, true);
+        if (timers) await page.evaluate(stopStateTimers);
       } finally {
-        await shadow.close();
+        try {
+          await parkPointer(page, true);
+        } finally {
+          await shadow.close();
+        }
       }
     }
     return found;
