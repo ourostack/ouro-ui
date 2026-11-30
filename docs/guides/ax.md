@@ -284,6 +284,8 @@ The CLI declares the words a person-only action answers to with `defineCli({ per
 
 A command can need a switch the person owns, such as Sending. Declare it with `defineCli({ switches: { Sending: { reason, how, on } } })` and name it on the command with `needs: "Sending"`. The overview and the command's help say which commands need it, `help --json` lists it under `switches`, and while `on()` is false the call is refused before it runs, with `switch-off`, the reason and where the person turns it on (a refused outcome under `--json`). A status command shows the switches' states with `switchStatus(cli, ctx)`. `--dry-run` still previews.
 
+An agent works as the person or has an identity of its own, and others see these differently. Declare an agent's kind with `defineCli({ agents: { Copilot: "as-person", Autopilot: "own-identity" } })`: `help` lists them ("Copilot works as the person; Autopilot has its own identity"), `help --json` carries them under `agents`, and an outcome's receipt takes `kind` and says it in the text: `Receipt: a1b2 (Autopilot has its own identity)`.
+
 Some actions an agent may take only on its own item. In AgentPresence, an agent may stop its own listening, never another agent's: the person asked that agent to listen. Declare such an action `scope: "self"`. `bindAx` then needs its twin to say who is calling, with `--agent <me>`.[^self-bind] The twin's command declares whose item a call names, with `self: { owner }`, and takes `--agent <you>`. Before `plan()` or `run()`, the kit refuses a call on an item that is not the caller's. The refusal names whose item it is and who called. It gives the command for the caller's own item when the command names one with `instead`, or says to ask the person:[^self-refuse]
 
 ```ts

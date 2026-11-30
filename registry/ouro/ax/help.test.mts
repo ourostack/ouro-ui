@@ -243,3 +243,11 @@ test("a switch the person owns shows in the overview, the command's help and hel
   assert.deepEqual(json.switches, [{ name: "Sending", reason: "You can't turn Sending on; only the person can.", how: "in Settings", commands: ["archive"] }]);
   assert.equal(json.commands.find((x) => x.name === "archive")!.needs, "Sending");
 });
+
+test("agent kinds are listed in the overview and in help --json", () => {
+  const c = defineCli({ name: "t", about: ["t"], agents: { "inbox-agent": "as-person", Autopilot: "own-identity" }, commands: [defineCommand({ name: "look", summary: "Look.", effect: "private" })] });
+  assert.match(renderOverview(c), /^Agents: inbox-agent works as the person; Autopilot has its own identity\.$/m);
+  assert.deepEqual(helpJson(c).agents, [{ name: "inbox-agent", kind: "as-person" }, { name: "Autopilot", kind: "own-identity" }]);
+  assert.doesNotMatch(renderOverview(cli), /Agents:/);
+  assert.throws(() => defineCli({ name: "t", about: ["t"], agents: { Bot: "robot" as "as-person" }, commands: [] }), /agent "Bot" has kind "robot"/);
+});

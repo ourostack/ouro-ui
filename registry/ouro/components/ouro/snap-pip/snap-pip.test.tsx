@@ -448,6 +448,16 @@ describe("SnapPiP", () => {
     expect(document.getElementById(element.getAttribute("aria-describedby")!)!.textContent).toBe("Oben rechts. Wahltaste und Pfeiltasten zum Verschieben");
   });
 
+  it("says nothing about moving it when one corner is allowed, and shows no tooltip for an empty hint", async () => {
+    const single = await render(self({ corners: ["bottom-right"] }));
+    expect(document.getElementById(single.getAttribute("aria-describedby")!)!.textContent).toBe("Bottom right");
+    expect(single.querySelector('[data-ouro="snap-pip-hint"]')).toBeNull();
+    const empty = await render(self({ hint: "" }));
+    expect(empty.querySelector('[data-ouro="snap-pip-hint"]')).toBeNull();
+    const own = await render(self({ corners: ["bottom-right"], hint: "Stays in this corner" }));
+    expect(own.querySelector('[data-ouro="snap-pip-hint"]')!.textContent).toBe("Stays in this corner");
+  });
+
   it("starts in its corner, inset from the container's edges, and forwards its ref", async () => {
     const ref = { current: null as HTMLDivElement | null };
     const element = await render(self({ ref }));

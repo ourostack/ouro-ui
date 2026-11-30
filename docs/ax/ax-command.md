@@ -90,6 +90,7 @@ interface Cli<C extends RunContext = RunContext> {
   readonly globalFlags: Readonly<Record<string, FlagSpec>>;
   readonly ambiguous: Readonly<Record<string, readonly Meaning[]>>;
   readonly switches: Readonly<Record<string, PersonSwitch>>;
+  readonly agents: Readonly<Record<string, AgentKind>>;
   readonly personOnly: Readonly<Record<string, PersonOnly>>;
   readonly groups: Readonly<Record<string, string>>;
   readonly outcomeExits: OutcomeExits;

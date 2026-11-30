@@ -5,7 +5,7 @@ export type { CommandManifest, OverviewOptions };
 // first statement, which would take the JSDoc below with it.
 
 import { argUsage, BUILTIN_FLAGS, flagsOf, flagUsage, inputSchema, invocation, usageOf, type Cli, type CommandDef, type JsonSchema } from "./ax-command.ts";
-import { DRY_RUN_FLAG, WHY_FLAG } from "./effects.ts";
+import { agentKindWords, DRY_RUN_FLAG, WHY_FLAG } from "./effects.ts";
 import { shellWord } from "./problem.ts";
 import { voiceLines } from "./voice.ts";
 
@@ -98,7 +98,9 @@ function renderOverview(cli: Cli, options: OverviewOptions = {}): string {
   const defaultUnder = (effect: "private" | "others") => (def && !def.hidden && def.effect === effect ? defaultLines(cli, def, width) : []);
   const needing = Object.keys(cli.switches).map((name) => ({ name, commands: listed(cli).filter((c) => c.needs === name).map((c) => c.name) })).filter((s) => s.commands.length);
   const switches = needing.length ? [...wrap(`Needs a switch only the person turns on: ${needing.map((s) => `${s.name} (${s.commands.join(", ")})`).join("; ")}. Refused while it is off.`, 0, 0, width), ""] : [];
-  return [...cli.about, "", cli.headings.private, ...defaultUnder("private"), ...mine.flatMap(line), "", `${cli.headings.others}${options.othersNote ?? ""}`, ...defaultUnder("others"), ...theirs.flatMap(line), "", ...switches, ...person, ...footer, ""].join("\n");
+  const kinds = Object.entries(cli.agents);
+  const agents = kinds.length ? [...wrap(`Agents: ${kinds.map(([name, kind]) => `${name} ${agentKindWords(kind)}`).join("; ")}.`, 0, 0, width), ""] : [];
+  return [...cli.about, "", cli.headings.private, ...defaultUnder("private"), ...mine.flatMap(line), "", `${cli.headings.others}${options.othersNote ?? ""}`, ...defaultUnder("others"), ...theirs.flatMap(line), "", ...agents, ...switches, ...person, ...footer, ""].join("\n");
 }
 
 /** The default command's part of the overview: its usage and summary, then its arguments and flags with what they do. */
@@ -219,6 +221,7 @@ function helpJson(cli: Cli) {
     effects: { private: cli.headings.private, others: cli.headings.others },
     commands: cli.commands.map((c) => commandManifest(cli, c)),
     switches: Object.entries(cli.switches).map(([name, s]) => ({ name, reason: s.reason, how: s.how, commands: cli.commands.filter((c) => c.needs === name).map((c) => c.name) })),
+    agents: Object.entries(cli.agents).map(([name, kind]) => ({ name, kind })),
     personOnly: Object.entries(cli.personOnly).map(([name, p]) => ({ name, reason: p.reason, how: p.how })),
     exitCodes: cli.exits.codes,
     voice: voiceLines(cli.voice),

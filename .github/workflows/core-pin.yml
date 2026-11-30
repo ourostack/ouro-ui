@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          token: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}
+          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -100,15 +100,10 @@ jobs:
           TAG: ${{ steps.pin.outputs.tag }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
           APP_TOKEN: ${{ steps.app.outputs.token }}
+          PIN_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
         run: |
-          # Author the commit as the app that opens the pull request, so the ruleset's attribution rule sees one identity
-          # (#3991); without the app, as before.
-          name="github-actions[bot]"; email="41898282+github-actions[bot]@users.noreply.github.com"
-          if [ -n "$APP_SLUG" ] && uid=$(GH_TOKEN="$APP_TOKEN" gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id); then
-            name="${APP_SLUG}[bot]"; email="${uid}+${APP_SLUG}[bot]@users.noreply.github.com"
-          fi
-          git config user.name "$name"
-          git config user.email "$email"
+          # Author the commit as the DOCS_PIN_TOKEN account, so the queue's squash credits a person (see scripts/pin-author.sh).
+          bash scripts/pin-author.sh
           git switch -q -c "$BRANCH"
           git add -A
           git commit -q -m "Point the Platforms pages at core $TAG"

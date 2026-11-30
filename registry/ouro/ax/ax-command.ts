@@ -6,7 +6,7 @@ export type { ArgSpec, Cli, CliDef, CommandDef, FlagSpec, FlagType, HelpAsked, I
 
 import { AxError, commandLine, didYouMean, shellWord } from "./problem.ts";
 import { BASE_EXIT_CODES, defineExitCodes, type ExitTable } from "./exit-codes.ts";
-import { DEFAULT_HEADINGS, DRY_RUN_FLAG, WHY_FLAG, WHY_PLACEHOLDER, type Effect, type EffectHeadings } from "./effects.ts";
+import { AGENT_KINDS, DEFAULT_HEADINGS, DRY_RUN_FLAG, WHY_FLAG, WHY_PLACEHOLDER, type AgentKind, type Effect, type EffectHeadings } from "./effects.ts";
 import { DEFAULT_OUTCOME_EXITS, type Outcome, type OutcomeExits } from "./outcome.ts";
 import { DEFAULT_WAIT_EXITS, type WaitExits } from "./wait.ts";
 import { checkVoice, type VoiceDef } from "./voice.ts";
@@ -269,6 +269,14 @@ interface CliDefBase {
   ambiguous?: Readonly<Record<string, readonly Meaning[]>>;
   /** The switches the person owns, by name (`Sending`); a command that names one in `needs` is refused while it is off. */
   switches?: Readonly<Record<string, PersonSwitch>>;
+  /**
+   * The agents that act through the tool and how it acts, by the name the person knows it by: `{ Copilot: "as-person",
+   * Autopilot: "own-identity" }`. `help` lists them, `help --json` carries them under `agents`, and a receipt's `kind`
+   * says which one acted.
+   *
+   * @claim "`help` lists them" registry/ouro/ax/help.test.mts verify:testExists(registry/ouro/ax/help.test.mts::agent kinds are listed in the overview and in help --json)
+   */
+  agents?: Readonly<Record<string, AgentKind>>;
   /** Words only the person acts on, by the words an agent might try (`unmute`). */
   personOnly?: Readonly<Record<string, PersonOnly>>;
   /**
@@ -323,6 +331,7 @@ interface Cli<C extends RunContext = RunContext> {
   readonly globalFlags: Readonly<Record<string, FlagSpec>>;
   readonly ambiguous: Readonly<Record<string, readonly Meaning[]>>;
   readonly switches: Readonly<Record<string, PersonSwitch>>;
+  readonly agents: Readonly<Record<string, AgentKind>>;
   readonly personOnly: Readonly<Record<string, PersonOnly>>;
   readonly groups: Readonly<Record<string, string>>;
   readonly outcomeExits: OutcomeExits;
@@ -430,6 +439,7 @@ function defineCli<C extends RunContext = RunContext>(def: CliDef<C>): Cli<C> {
     globalFlags: def.voice && !def.globalFlags?.["quiet"] ? { ...def.globalFlags, quiet: QUIET_FLAG } : (def.globalFlags ?? {}),
     ambiguous: def.ambiguous ?? {},
     switches: def.switches ?? {},
+    agents: def.agents ?? {},
     personOnly: def.personOnly ?? {},
     groups: def.groups ?? {},
     outcomeExits: def.outcomeExits ?? DEFAULT_OUTCOME_EXITS,
@@ -471,6 +481,9 @@ function defineCli<C extends RunContext = RunContext>(def: CliDef<C>): Cli<C> {
   for (const [name, s] of Object.entries(cli.switches)) {
     for (const key of ["reason", "how"] as const) if (typeof s[key] !== "string" || !s[key].trim() || /[\r\n]/.test(s[key])) throw new Error(`${def.name}: switch "${name}" needs ${key}, one line. Fix: switches: { "${name}": { reason: "You can't turn ${name} on; only the person can.", how: "<where the person does it>", on } }.`);
     if (typeof s.on !== "function") throw new Error(`${def.name}: switch "${name}" needs on, which reads its state. Fix: switches: { "${name}": { reason, how, on: () => <whether it is on> } }.`);
+  }
+  for (const [name, kind] of Object.entries(cli.agents)) {
+    if (!name.trim() || /[\r\n]/.test(name) || !(AGENT_KINDS as readonly unknown[]).includes(kind)) throw new Error(`${def.name}: agent "${name}" has kind "${String(kind)}". Fix: agents: { "${name.trim() || "<name>"}": ${AGENT_KINDS.map((k) => `"${k}"`).join(" or ")} }.`);
   }
   for (const cmd of cli.commands) {
     if (cmd.needs !== undefined && !Object.hasOwn(cli.switches, cmd.needs)) throw new Error(`${def.name} ${cmd.name}: needs "${cmd.needs}", which is not one of the tool's switches. Fix: ${Object.keys(cli.switches).length ? `needs: ${Object.keys(cli.switches).map((n) => `"${n}"`).join(" or ")}` : `declare it with switches: { "${cmd.needs}": { reason, how, on } }`}.`);
