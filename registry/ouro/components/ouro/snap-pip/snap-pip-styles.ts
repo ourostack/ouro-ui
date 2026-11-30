@@ -124,12 +124,11 @@ export function clearsKeepOut(
 export type ArrowKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown";
 
 /** The corner an Option-arrow key moves to from `corner`: the same corner when it is already on that side. */
-export function cornerToward(corner: SnapPiPCorner, key: ArrowKey): SnapPiPCorner {
+export function cornerToward(corner: SnapPiPCorner, key: ArrowKey, allowed: readonly SnapPiPCorner[] = corners): SnapPiPCorner {
   const [vertical, horizontal] = corner.split("-") as ["top" | "bottom", "left" | "right"];
-  if (key === "ArrowLeft") return `${vertical}-left`;
-  if (key === "ArrowRight") return `${vertical}-right`;
-  if (key === "ArrowUp") return `top-${horizontal}`;
-  return `bottom-${horizontal}`;
+  const next: SnapPiPCorner =
+    key === "ArrowLeft" ? `${vertical}-left` : key === "ArrowRight" ? `${vertical}-right` : key === "ArrowUp" ? `top-${horizontal}` : `bottom-${horizontal}`;
+  return allowed.includes(next) ? next : corner;
 }
 
 /**
@@ -144,12 +143,13 @@ export function nearestCorner(
   pip: { width: number; height: number },
   inset: number,
   keepOut: readonly SnapPiPRect[],
+  allowed: readonly SnapPiPCorner[] = corners,
 ): SnapPiPCorner {
   const away = (corner: SnapPiPCorner) => {
     const place = anchorFor(corner, stage, pip, inset, keepOut);
     return Math.hypot(place.x - point.x, place.y - point.y);
   };
-  return corners.reduce((best, corner) => (away(corner) < away(best) ? corner : best));
+  return allowed.reduce((best, corner) => (away(corner) < away(best) ? corner : best));
 }
 
 /**

@@ -116,6 +116,10 @@ it("gives the +N chip a 44px touch target that the chip itself answers", async (
   const box = chip.getBoundingClientRect();
   expect(box.width).toBeGreaterThanOrEqual(44);
   for (const dy of [-21, 21]) expect(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2 + dy)?.closest("[data-slot=time-grid-more]")).toBe(chip);
+  for (const dx of [-21, 21]) expect(document.elementFromPoint(box.left + box.width / 2 + dx, box.top + box.height / 2)?.closest("[data-slot=time-grid-more]")).toBe(chip);
   // The fold counted the wider strip: a day this wide shows one event beside the chip, not two.
   expect(host.querySelectorAll("[data-ouro-event-key]:not([data-slot=time-grid-more])")).toHaveLength(1);
+  const event = host.querySelector<HTMLElement>("[data-ouro-event-key]:not([data-slot=time-grid-more])")!;
+  const day = chip.closest<HTMLElement>("[data-ouro-time-grid-day]")!.getBoundingClientRect();
+  expect(box.left - event.getBoundingClientRect().right).toBeGreaterThanOrEqual(day.right - box.right - 1);
 });

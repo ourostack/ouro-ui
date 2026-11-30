@@ -58,8 +58,7 @@ export interface ToasterProps {
    * toasts rise to sit 8px above it, and they come back down when it goes. They measure again when
    * the page changes outside the toasts and when the window resizes. Mark the controls and
    * pass the selector: `<Toaster avoid="[data-keep-clear]" />`. It clears controls for a toaster at
-   * the bottom only; at the top, the app's own top offset (`className="top-18 bottom-auto"`) keeps
-   * the toasts clear of its header.
+   * the bottom only; at the top, set the app's own top offset to keep the toasts clear of its header.
    * @claim "While one is on screen in" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::Toaster avoid > keeps the toasts clear of a control the selector matches under them, and comes back down when it goes)
    * @claim "While one is on screen in" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::Toaster avoid > stays where it is for a matched control away from its column or in the window's top half)
    * @claim "While one is on screen in" registry/ouro/components/ouro/toast/toaster.test.tsx verify:testExists(registry/ouro/components/ouro/toast/toaster.test.tsx::Toaster avoid > measures again when the window resizes: a control beside the column on a wide screen is under it on a phone)

@@ -59,7 +59,7 @@ const DOCS_URL = "https://ui.ouroboros.bot/docs";
 const components = readComponents();
 
 /** Registry files that test this repository itself and never ship. */
-const repoOnly = new Set(["registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx", "registry/ouro/e2e/ouro-fixtures.ts"]);
+const repoOnly = new Set(["registry/ouro/theme/theme.test.tsx", "registry/ouro/theme/corner-bridge-layer.test.tsx", "registry/ouro/theme/round-parts.test.tsx", "registry/ouro/theme/control-shape.test.tsx", "registry/ouro/theme/hover-tokens.test.tsx", "registry/ouro/theme/plain-classes.touch.test.tsx", "registry/ouro/e2e/ouro-fixtures.ts"]);
 
 /**
  * Repository-only folders: the screen-reader lane's specs (playwright.screen-reader.config.ts) need VoiceOver or NVDA,
@@ -540,9 +540,11 @@ export function cssToItem(source: string): { cssVars: CssVars; css?: CssTree } {
     } else if (node.type === "atrule" && node.name === "utility") {
       const utility: CssTree = {};
       node.each((child) => {
+        if (child.type === "comment") return;
         if (child.type === "rule") utility[clean(child.selector)] = declarations(child, `@utility ${node.params} ${child.selector}`, false);
         else if (child.type === "decl") utility[child.prop] = valueOf(child);
         else if (child.type === "atrule" && child.name === "media") utility[`@media ${child.params}`] = declarations(child, `@utility ${node.params} @media ${child.params}`, false);
+        else throw new Error(`@utility ${node.params}: unsupported ${child.toString().split("\n")[0]}; use declarations or supported nested rules.`);
       });
       css[`@utility ${node.params}`] = utility;
     } else if (node.type === "atrule" && node.name === "layer" && node.params === "base") {

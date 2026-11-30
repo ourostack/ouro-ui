@@ -359,6 +359,10 @@ test("on a pull request attribution judges the title and body that land, not the
   assert.match(lines.at(-1), /pull request.*Assisted-by: Claude/);
   assert.equal(run({ PR_TITLE: "Fix" }, forced.message), 1, "a branch commit the ruleset refuses fails on a pull request");
   assert.equal(run({}, forced.message), 1, "without PR_TITLE (the merge queue) the commit messages are judged");
+  assert.equal(run({ PR_TITLE: "", PR_BODY: "" }, forced.message), 1, "an empty PR_TITLE, as the workflow sets it in the merge queue, is the queue too");
+  const credit = `Fix\n\nCo-authored-by: ${OURO_CURRENT_CREDIT}`;
+  assert.equal(run({ PR_TITLE: "", PR_BODY: "" }, credit), 0, "the queue's squash credit for Ouro Current passes, as it did before the empty title read as a pull request");
+  assert.equal(run({ PR_TITLE: "Fix" }, credit), 1, "a branch commit with that credit still fails on a pull request");
 });
 
 test("on a pull request attribution still fails a branch commit the No AI co-author credit ruleset refuses, such as the Copilot App trailer", () => {

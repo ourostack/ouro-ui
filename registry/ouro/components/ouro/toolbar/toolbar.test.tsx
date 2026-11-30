@@ -102,6 +102,22 @@ function onPlatform(platform: "macOS" | "Windows") {
 }
 
 describe("Toolbar", () => {
+  it.each(["2px", "4px", "6px"])("keeps neighboring controls clear of focus rings with %s spacing", async (spacing) => {
+    const { host, buttons } = await render(<Toolbar label="Formatting" items={[
+      { label: "Bold" },
+      { label: "Insert link" },
+      { type: "group", label: "View", items: [{ label: "Outline" }, { label: "Preview" }] },
+    ]} />, 900);
+    host.style.setProperty("--spacing", spacing);
+    for (const [before, focused] of [[buttons[0]!, buttons[1]!], [buttons[2]!, buttons[3]!]] as const) {
+      await act(async () => focused.focus({ focusVisible: true } as FocusOptions));
+      const style = getComputedStyle(focused);
+      const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+      const gap = focused.getBoundingClientRect().left - before.getBoundingClientRect().right;
+      expect(gap).toBeGreaterThanOrEqual(ring + parseFloat(spacing) - 0.1);
+    }
+  });
+
   it("keeps its fixed sizes at a compact --spacing: a 20px divider between its controls", async () => {
     const { host } = await render(<Toolbar label="Formatting" items={[{ label: "Bold" }, { type: "separator" }, { label: "Italic" }]} />);
     const divider = () => parseFloat(getComputedStyle(host.querySelector('[role="separator"]')!).height);
@@ -412,6 +428,53 @@ describe("Toolbar", () => {
 });
 
 describe("Toolbar overflow", () => {
+  it("draws no end slot for an end that is null or left out", async () => {
+    const slot = (host: HTMLElement) => host.querySelector('[data-slot="toolbar-end"]');
+    const left = await render(<Toolbar label="Call" items={formatting} />, 900);
+    expect(slot(left.host)).toBeNull();
+    const none = await render(<Toolbar label="Call" items={formatting} end={null} />, 900);
+    expect(slot(none.host)).toBeNull();
+    const shown = await render(<Toolbar label="Call" items={formatting} end="Done" />, 900);
+    expect(slot(shown.host)).not.toBeNull();
+  });
+
+  it("keeps the end slot in the bar at every width, with its own Tab stop, while the items and More share what is left", async () => {
+    const leave = <button type="button">Leave</button>;
+    const view = await render(<Toolbar label="Call" size="sm" items={formatting} end={leave} />, 900);
+    const slot = () => view.host.querySelector<HTMLElement>('[data-slot="toolbar-end"]')!;
+    expect(slot().parentElement).toBe(view.toolbar);
+    expect(view.host.querySelector("[data-ouro-toolbar-more]")).toBeNull();
+    view.host.style.width = "170px";
+    await frames();
+    expect(view.host.querySelector("[data-ouro-toolbar-more]")).not.toBeNull();
+    expect(slot().textContent).toBe("Leave");
+    expect(slot().getBoundingClientRect().right).toBeLessThanOrEqual(view.toolbar.getBoundingClientRect().right);
+    expect(view.toolbar.scrollWidth).toBeLessThanOrEqual(view.toolbar.clientWidth);
+    const stops = [...view.toolbar.querySelectorAll<HTMLElement>("button")].filter((button) => button.tabIndex === 0);
+    expect(stops).toHaveLength(2);
+    expect(stops.at(-1)!.textContent).toBe("Leave");
+    const first = view.buttons[0]!;
+    first.focus();
+    await userEvent.keyboard("{End}");
+    expect(document.activeElement).not.toBe(slot().querySelector("button"));
+  });
+
+  it("reserves the end slot and the gap before it: one pixel short of the whole row brings More", async () => {
+    const view = await render(<Toolbar label="Call" size="sm" items={formatting} end={<button type="button">Leave</button>} />, 900);
+    const style = getComputedStyle(view.toolbar);
+    const gap = parseFloat(style.columnGap);
+    const children = [...view.toolbar.children].map((child) => child.getBoundingClientRect().width);
+    const padding = parseFloat(style.paddingInlineStart) + parseFloat(style.paddingInlineEnd);
+    const around = view.host.offsetWidth - view.toolbar.clientWidth;
+    const whole = children.reduce((sum, width) => sum + width, 0) + gap * (children.length - 1) + padding + around;
+    view.host.style.width = `${Math.ceil(whole)}px`;
+    await frames();
+    expect(view.host.querySelector("[data-ouro-toolbar-more]")).toBeNull();
+    view.host.style.width = `${Math.floor(whole) - 2}px`;
+    await frames();
+    expect(view.host.querySelector("[data-ouro-toolbar-more]")).not.toBeNull();
+  });
+
   it("fits a row that narrows, widens and narrows again exactly as one drawn at that width from the start", async () => {
     const row = (view: { host: HTMLElement }) => ({
       shown: view.host.querySelectorAll("[data-ouro-toolbar-entry]").length,
