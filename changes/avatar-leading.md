@@ -1,1 +1,1 @@
-- Fix: Avatar no longer sets leading-none, which its size's text class overrode anyway, so an app sees the same line height whichever tailwind-merge it uses.
+- Fix: Avatar drops the leading-none class on its root, because its size text class sets the line height.
