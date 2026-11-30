@@ -37,14 +37,17 @@ const distanceFromBottom = (scroller: HTMLElement) => scroller.scrollHeight - sc
 
 /** Waits until the scroll position reads the same across two frames, and no message springs. */
 async function settle(scroller: HTMLElement) {
-  let last = -1;
+  let last = "";
+  let still = 0;
   await expect
     .poll(
       async () => {
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const same = scroller.scrollTop === last;
-        last = scroller.scrollTop;
-        return same;
+        const now = `${scroller.scrollTop}|${scroller.scrollHeight}`;
+        still = now === last ? still + 1 : 0;
+        last = now;
+        // A far jump can land a frame late, so one still read is not rest.
+        return still >= 3;
       },
       { interval: 0 },
     )
