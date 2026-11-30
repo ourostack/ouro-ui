@@ -108,6 +108,18 @@ async function ready(id: string) {
 }
 
 describe("MessageList actions", () => {
+  it("keeps the shared bar's neighboring actions clear of a focused action's outline", async () => {
+    await render(<Channel count={1} />);
+    await ready("m0");
+    const [first, second] = [...barIn("m0")!.querySelectorAll<HTMLButtonElement>("[data-ouro-message-action]")];
+    await act(async () => first!.focus());
+    const style = getComputedStyle(first!);
+    const a = first!.getBoundingClientRect();
+    const b = second!.getBoundingClientRect();
+    expect(style.outlineStyle).toBe("solid");
+    expect(b.left - a.right).toBeGreaterThanOrEqual(parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth));
+  });
+
   it("draws one bar for the whole list, on the message the pointer is over, and listens the same for a hundred messages as for two", async () => {
     // Every listener the list, its messages and its layer add, on themselves, the document and the window.
     const listened = async (count: number) => {

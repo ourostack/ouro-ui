@@ -1,0 +1,1 @@
+- Fix: [Message and MessageList keep neighboring actions clear of a focused action's outline](registry/ouro/components/ouro/message/message.test.tsx "verify:testExists(registry/ouro/components/ouro/message/message.test.tsx::Message actions > keeps neighboring actions clear of a focused action's outline in %s)").
