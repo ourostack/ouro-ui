@@ -191,7 +191,7 @@ type OutcomeState = (typeof OUTCOME_STATES)[number];
 
 ### `outcomeText`
 
-The outcome as text for a person: the summary, what was checked (or why it is not checked yet), what only the person can do, then the next steps. A refusal or failure with an error is the one error line, as every Ouro AX error is.
+The outcome as text for a person: the summary, what was checked (or why it is not checked yet), the receipt (with who else sees an effect other people see), what only the person can do, then the next steps. A refusal or failure with an error is the one error line, as every Ouro AX error is.
 
 ```ts
 function outcomeText(o: Outcome, tool: string): string
@@ -211,7 +211,7 @@ interface Postcondition {
 
 ### `Receipt`
 
-A durable record of the request: the id that finds it again, when, by whom and why.
+A durable record of the request: the id that finds it again, when, by whom and why. `kind` says how the agent acted: as the person, or with its own identity, so a reader knows whose name others see.
 
 ```ts
 interface Receipt {
@@ -219,6 +219,7 @@ interface Receipt {
   at: string;
   by: string;
   why: string | null;
+  kind?: AgentKind;
 }
 ```
 

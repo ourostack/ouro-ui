@@ -98,6 +98,18 @@ describe("Attachment", () => {
     expect(measure()).toEqual([20, 20, 16, 28, 20]);
   });
 
+  it.each(["ltr", "rtl"] as const)("keeps the hovered remove surface clear of the attachment's edge in %s", async (direction) => {
+    const { host, attachment } = await render(<Attachment name="notes.txt" onRemove={() => {}} />);
+    host.dir = direction;
+    host.style.setProperty("--ouro-gap-min", "12px");
+    const remove = attachment.querySelector<HTMLElement>('[data-ouro-part="remove"]')!;
+    await userEvent.hover(remove);
+    await expect.poll(() => getComputedStyle(remove).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    const outer = attachment.getBoundingClientRect();
+    const inner = remove.getBoundingClientRect();
+    expect(direction === "ltr" ? outer.right - inner.right : inner.left - outer.left).toBeGreaterThanOrEqual(11.5);
+  });
+
   it("names the file and gives its size in readable units", async () => {
     const { attachment } = await render(<Attachment name="menu.pdf" size={1_258_291} />);
     expect(attachment.textContent).toBe("menu.pdf 1.2 MB");

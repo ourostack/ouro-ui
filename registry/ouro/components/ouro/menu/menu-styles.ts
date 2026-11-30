@@ -44,7 +44,7 @@ const menuSheetPositionerClass =
  * @claim "It opens instantly and closes with" registry/ouro/components/ouro/menu/menu.test.tsx verify:testExists(registry/ouro/components/ouro/menu/menu.test.tsx::Menu motion > opens instantly and closes with a quick scale and fade from its origin)
  */
 const menuPopupClass =
-  "box-border min-w-ouro-48 max-w-(--available-width) max-h-(--available-height) overflow-y-auto overscroll-contain p-1 " +
+  "box-border min-w-ouro-48 max-w-(--available-width) max-h-(--available-height) overflow-y-auto overscroll-contain p-(--ouro-gap-min) " +
   "rounded-ouro-lg bg-popover text-popover-foreground [--ouro-scroller-surface:var(--popover)] [--ouro-message-list-bubble-default:var(--muted)] outline-none " +
   "ring-1 ring-border/60 shadow-(--shadow-lg) forced-colors:border forced-colors:border-solid " +
   "has-[[data-ouro-menu-indicator]]:[--ouro-menu-inset:var(--ouro-size-6)] " +

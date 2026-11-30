@@ -662,8 +662,8 @@ describe("docs", () => {
     // The first row's frame fills with its component's own demo.
     const first = frames[0]!;
     await expect.poll(() => first.querySelector("[data-ouro]") !== null).toBe(true);
-    // A press on the picture lands on the row's link.
-    first.scrollIntoView({ block: "center" });
+    // The site scrolls smoothly; hit-test only after an immediate scroll.
+    first.scrollIntoView({ block: "center", behavior: "instant" });
     const box = first.getBoundingClientRect();
     expect(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest("a")?.getAttribute("href")).toBe(href(`/docs/${docsItems[0]!.name}/`));
     // X-ray tells what the page is made of: the pictures step out of its sight while it is on.
