@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { commands } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
+import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { knownFindings, knownFor } from "./check-known.ts";
 import { checkStory } from "./check-story.ts";
 import { sweepStoryCheck } from "./check-sweep.ts";
 import { parkPointer, storyScanTimeout } from "./story-axe.ts";
-import { cleanupStories, stories } from "./stories.tsx";
+import { cleanupStories, renderStoryPage, settle, stories } from "./stories.tsx";
 import { applyThemeFixture } from "./theme-fixtures.ts";
 
 beforeEach(async () => {
@@ -29,6 +30,54 @@ describe("stories pass Ouro check's rules", () => {
   it("keeps pane and cut-off edges out of the known findings", () => {
     expect(knownFindings.filter(({ rule }) => rule === "pane-edge" || rule === "cut-off-edge")).toEqual([]);
   });
+
+  it.each(["ThreadLayout/Default", "ThreadRail/Playground"])(
+    "%s keeps its list clear of the reply field at a wide Nova size",
+    async (id) => {
+      const entry = stories.find((candidate) => candidate.id === id)!;
+      const remove = applyThemeFixture("nova");
+      try {
+        await page.viewport(2560, 1440);
+        const host = await renderStoryPage(entry.Story);
+        host.parentElement!.style.padding = "1rem";
+        await settle();
+        const probe = document.createElement("div");
+        probe.style.width = "calc(var(--spacing, 0.25rem) * 0.5)";
+        document.body.append(probe);
+        const minimum = probe.getBoundingClientRect().width;
+        probe.remove();
+        const lists = [...host.querySelectorAll<HTMLElement>('[data-ouro="message-list"]')];
+        expect(lists).toHaveLength(id === "ThreadLayout/Default" ? 2 : 1);
+        for (const list of lists) {
+          const scroller = list.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+          const reply = list.nextElementSibling!;
+          expect(reply.getBoundingClientRect().top - scroller.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(minimum);
+        }
+      } finally {
+        remove();
+        await page.viewport(390, 844);
+      }
+    },
+    storyScanTimeout,
+  );
+
+  it("keeps the quoting example's action bar clear of its surface at a wide Nova size", async () => {
+    const entry = stories.find(({ id }) => id === "Composer/Quoting")!;
+    const remove = applyThemeFixture("nova");
+    try {
+      await page.viewport(2560, 1440);
+      const host = await renderStoryPage(entry.Story);
+      host.parentElement!.style.padding = "1rem";
+      await settle();
+      await userEvent.hover(host.querySelector<HTMLElement>("#ask")!);
+      await expect.poll(() => host.querySelector("[data-ouro-message-actions]")).not.toBeNull();
+      await settle();
+      expect(findLayoutIssues({}).filter(({ rule, element }) => rule === "near-miss" && element.includes("Message actions"))).toEqual([]);
+    } finally {
+      remove();
+      await page.viewport(390, 844);
+    }
+  }, storyScanTimeout);
 
   it.each(["Message/Posts", "Message/Thread", "ThreadLayout/Default", "MessageList/WithFloatingComposer"])(
     "%s keeps its edges clear under a stock theme at desktop widths",
