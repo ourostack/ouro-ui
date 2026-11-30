@@ -214,6 +214,64 @@ describe("MessageList find in a windowed list", () => {
     }).toBe(true);
   });
 
+  it("brings the match back at most four times when scrolls keep landing over it", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const report: MessageListFindReport[] = [];
+    await act(async () => root.render(<Chat tall current={0} report={report} />));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro='message-list']")!.querySelector<HTMLElement>("[data-ouro-message-list-scroller]") ?? host.querySelector<HTMLElement>("[data-ouro='message-list']")!;
+    const scrollTo = scroller.scrollTo.bind(scroller) as (options: ScrollToOptions) => void;
+    let calls = 0;
+    scroller.scrollTo = ((options: ScrollToOptions) => {
+      scrollTo(options);
+      calls += 1;
+      void (async () => {
+        let still = 0;
+        for (let last = -1; still < 4; ) {
+          await frame();
+          still = scroller.scrollTop === last ? still + 1 : 0;
+          last = scroller.scrollTop;
+        }
+        scroller.scrollTop -= 150;
+      })();
+    }) as typeof scroller.scrollTo;
+    await act(async () => root.render(<Chat tall current={1} report={report} />));
+    await expect.poll(() => calls).toBeGreaterThanOrEqual(5);
+    let quiet = 0;
+    for (let seen = calls, total = 0; quiet < 24 && total < 600; total += 1) {
+      await frame();
+      quiet = calls === seen ? quiet + 1 : 0;
+      seen = calls;
+    }
+    expect(quiet).toBe(24);
+  }, 40_000);
+
+  it("does not scroll again when the match is gone by the time its scroll has come to rest", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const report: MessageListFindReport[] = [];
+    await act(async () => root.render(<Chat tall current={0} report={report} />));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro='message-list']")!.querySelector<HTMLElement>("[data-ouro-message-list-scroller]") ?? host.querySelector<HTMLElement>("[data-ouro='message-list']")!;
+    const scrollTo = scroller.scrollTo.bind(scroller) as (options: ScrollToOptions) => void;
+    let calls = 0;
+    scroller.scrollTo = ((options: ScrollToOptions) => {
+      scrollTo(options);
+      calls += 1;
+      // The match's text changes under the find, so nothing is drawn as the current match once the scroll rests.
+      for (const part of host.querySelectorAll("#m200 [data-ouro-message-content]")) part.textContent = "gone";
+    }) as typeof scroller.scrollTo;
+    await act(async () => root.render(<Chat tall current={1} report={report} />));
+    await expect.poll(() => calls).toBe(1);
+    for (let count = 0; count < 40; count += 1) await frame();
+    expect(calls).toBe(1);
+  });
+
   it("does not scroll back to a match that was in the window, once the reader has moved away", async () => {
     const host = document.createElement("div");
     document.body.append(host);
