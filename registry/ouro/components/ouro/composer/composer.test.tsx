@@ -2259,6 +2259,13 @@ describe("Composer text at rest", () => {
     expect(Math.abs(middle(send) - middle(frame))).toBeLessThanOrEqual(0.75);
   });
 
+  it.each([false, true])("centres text and actions with a wider theme gap, expandable %s", async (expandable) => {
+    const { host, frame, textarea, send } = await render(<Composer label="Reply" placeholder="Message Mia" expandable={expandable} onSend={() => {}} />);
+    host.style.setProperty("--ouro-gap-min", "12px");
+    expect(Math.abs(capCentre(textarea) - middle(frame))).toBeLessThanOrEqual(0.75);
+    expect(Math.abs(middle(send) - middle(frame))).toBeLessThanOrEqual(0.75);
+  });
+
   it("keeps the actions at the bottom when the text takes three lines", async () => {
     const { host, textarea, send } = await render(<Composer label="Reply" onSend={() => {}} />);
     const body = host.querySelector<HTMLElement>("[data-ouro-composer-body]")!;
