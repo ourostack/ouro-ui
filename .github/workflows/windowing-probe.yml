@@ -40,4 +40,4 @@ jobs:
         env:
           MODE: ${{ matrix.mode }}
           RUNS: ${{ inputs.runs }}
-        run: pnpm exec vitest run --project "ouro-$MODE" registry/ouro/components/ouro/menu/menu.test.tsx -t 'keeps focused and highlighted items'
+        run: pnpm exec vitest run --project "ouro-$MODE" registry/ouro/components/ouro/menu/menu.test.tsx
