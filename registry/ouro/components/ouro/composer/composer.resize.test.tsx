@@ -102,6 +102,23 @@ describe("Composer resizable edge", () => {
     expect(onHeightChange).toHaveBeenCalledWith(Math.round(3 * line(view.textarea) + offset(view.textarea)));
   });
 
+  it.skipIf(server.browser !== "chromium")("drags the resize edge when the browser test frame is offset", async () => {
+    const frame = window.frameElement as HTMLIFrameElement | null;
+    if (!frame) throw new Error("The browser test needs its iframe");
+    const transform = frame.style.transform;
+    frame.style.transform = "translate(80px, 80px)";
+    try {
+      const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={6} onSend={() => {}} />);
+      const rect = view.edge.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      await commands.drag({ from: [x, y], to: [x, y - 2.4 * line(view.textarea)], steps: 6, durationMs: 200 });
+      await expect.poll(() => wholeLines(view.textarea)).toBeCloseTo(3, 1);
+    } finally {
+      frame.style.transform = transform;
+    }
+  });
+
   it("takes focus from a press on it, so the keys work straight after", async () => {
     const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} onSend={() => {}} />);
     await userEvent.click(view.edge);
