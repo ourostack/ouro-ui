@@ -45,12 +45,12 @@ const bubbles = (host: Element) => [...host.querySelectorAll<HTMLElement>('[data
 // How far the content is slid along x, from its computed transform.
 const slid = (content: HTMLElement) => new DOMMatrix(getComputedStyle(content).transform === "none" ? undefined : getComputedStyle(content).transform).m41;
 
-function Chat({ dir, count = 6, maxWidth, wide }: { dir?: "rtl"; count?: number; maxWidth?: number; wide?: boolean }) {
+function Chat({ dir, count = 6, maxWidth, wide, untimed }: { dir?: "rtl"; count?: number; maxWidth?: number; wide?: boolean; untimed?: number }) {
   return (
     <div dir={dir} style={{ width: 480 }}>
       <MessageList label="Conversation" style={{ height: 420 }} springy={false} maxWidth={maxWidth}>
         {Array.from({ length: count }, (_, index) => (
-          <Message key={index} variant="chat" role={index % 2 ? "assistant" : "user"} name={index % 2 ? "Mara Quill" : "You"} time={`9:${10 + index} AM`} dateTime={`2026-05-04T09:${10 + index}`}>
+          <Message key={index} variant="chat" role={index % 2 ? "assistant" : "user"} name={index % 2 ? "Mara Quill" : "You"} time={index === untimed ? undefined : `9:${10 + index} AM`} dateTime={index === untimed ? undefined : `2026-05-04T09:${10 + index}`}>
             {`Message ${index}`}
           </Message>
         ))}
@@ -205,6 +205,54 @@ describe("MessageList slide to see times", () => {
     await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
     expect(slid(content)).toBe(0);
     await expect.poll(() => times(host)).toEqual([]);
+  });
+
+  it("shows a time beside each message in view that has one, and none beside the messages drawn above and below the view", async () => {
+    const { host, scroller, content } = await render(<Chat count={20} untimed={11} />);
+    const bubble = (text: string) => bubbles(host).find((each) => each.textContent === text)!;
+    // The times a slide should show: each drawn message with a time whose bubble reaches inside the view.
+    const expected = () => {
+      const view = scroller.getBoundingClientRect();
+      return [...host.querySelectorAll<HTMLElement>('[data-ouro="message"]')].flatMap((message) => {
+        const box = message.querySelector('[data-ouro-part="bubble"]')!.getBoundingClientRect();
+        const time = message.querySelector("[data-ouro-message-header] time");
+        return time && box.bottom > view.top && box.top < view.bottom ? [time.textContent] : [];
+      });
+    };
+    const slideAndRead = async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      await wheelX(scroller, 40);
+      await expect.poll(() => times(host).length).toBeGreaterThan(0);
+      const read = times(host).map((time) => time.textContent);
+      await act(async () => vi.advanceTimersByTime(200));
+      await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
+      await expect.poll(() => times(host)).toEqual([]);
+      vi.useRealTimers();
+      return read;
+    };
+    const scrollBy = async (delta: number) => {
+      await act(async () => {
+        scroller.scrollTop += delta;
+      });
+      await new Promise((done) => requestAnimationFrame(() => done(undefined)));
+    };
+    // Message 8's bubble ends just above the view: drawn, but out of sight.
+    await scrollBy(bubble("Message 8").getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + 4);
+    expect(bubble("Message 8").getBoundingClientRect().bottom).toBeLessThan(scroller.getBoundingClientRect().top);
+    expect(bubble("Message 11").getBoundingClientRect().top).toBeLessThan(scroller.getBoundingClientRect().bottom);
+    const top = expected();
+    expect(top).not.toContain("9:18 AM");
+    expect(top).toContain("9:19 AM");
+    // Message 11, in view, has no time, so it shows none.
+    expect(top).not.toContain("9:21 AM");
+    expect(await slideAndRead()).toEqual(top);
+    // Message 12's bubble starts just below the view, with more drawn below it.
+    await scrollBy(bubble("Message 12").getBoundingClientRect().top - scroller.getBoundingClientRect().bottom - 4);
+    expect(bubble("Message 12").getBoundingClientRect().top).toBeGreaterThan(scroller.getBoundingClientRect().bottom);
+    const bottom = expected();
+    expect(bottom).not.toContain("9:22 AM");
+    expect(bottom).toContain("9:20 AM");
+    expect(await slideAndRead()).toEqual(bottom);
   });
 
   it("follows a swipe that turns back before it rests, and counts a wheel's lines as lines", async () => {

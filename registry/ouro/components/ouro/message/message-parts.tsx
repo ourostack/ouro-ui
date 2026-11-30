@@ -631,6 +631,7 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
         // A message of pictures or files alone hides its empty bubble: its time sits by the message.
         const bubble = (message.querySelector<HTMLElement>("[data-ouro-part=bubble]:not([hidden])") ?? message).getBoundingClientRect();
         const text = message.querySelector("[data-ouro-message-header] time")?.textContent;
+        // Stryker disable next-line EqualityOperator: a bubble that only touches the view's edge has its time centred beside it, wholly outside the view, where the scroller clips it.
         if (!text || bubble.bottom < view.top || bubble.top > view.bottom) continue;
         const top = bubble.top + bubble.height / 2 - box.top - HALF_LINE;
         // Reduced motion: beside the bubble, on the side it leaves open; sliding, in the column past the list's end.
