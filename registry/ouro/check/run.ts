@@ -1,4 +1,4 @@
-export { blank, BUDGETS, inSweepOrder, goTo, caption, check, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, placeOf, RULES, runScript, shardPlan, SIZES, summary, transportIssues };
+export { blank, BUDGETS, inSweepOrder, goTo, caption, check, dprAt, EXIT, group, handoff, HINTS, imagesReport, LABELS, main, merge, needsAPerson, parseArgs, placeOf, RULES, runScript, shardPlan, SIZES, summary, transportIssues, verifyReportShares };
 export type { Budgets, CheckOptions, CheckResult, Finding, Gate, ImageEntry, MergeOptions, Report };
 
 import { spawn } from "node:child_process";
@@ -21,10 +21,10 @@ import { beginTrace, findTransitionFaults, stepTrace, TRANSITION_LIMITS } from "
 import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion, type MotionReading } from "./motion-check.ts";
 import { findOverlaps } from "./overlap-check.ts";
 import { movePointer, watchShadowRoots } from "./pointer.ts";
+import { shardPlan, verifyReportShares, visitOf, type StateVisitProof } from "./report-proof.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
-import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, walkStates, type StatePartition } from "./state-check.ts";
-import { verifyStateShares, type StateProof } from "./state-proof.ts";
+import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, walkStates } from "./state-check.ts";
 import { findSquirclePaint, type PaintClip } from "./squircle-paint.ts";
 import { findTextIssues } from "./text-check.ts";
 import { findLayoutIssues } from "./layout-check.ts";
@@ -142,16 +142,6 @@ interface PageRef {
   asks?: string[];
 }
 
-interface StateVisitProof {
-  site: string;
-  page: string;
-  width: number;
-  height: number;
-  theme: string;
-  opening?: string;
-  proof: StateProof;
-}
-
 interface Report {
   targets: string[];
   sizes: [number, number][];
@@ -159,6 +149,7 @@ interface Report {
   shard?: string;
   stateShard?: string;
   sweepKey?: string;
+  statePages?: { site: string; page: string }[];
   stateProofs?: StateVisitProof[];
   pages: PageRef[];
   findings: Finding[];
@@ -755,20 +746,6 @@ function coverageOf(shots: Shot[], pages: number, sizes: number, themes: number)
   };
 }
 
-function shardPlan([index, count]: [number, number], sizeCount: number): { includes: (size: number, page: number) => boolean; partition?: StatePartition } {
-  if (!Number.isSafeInteger(index) || !Number.isSafeInteger(count) || index < 1 || index > count || !Number.isSafeInteger(sizeCount) || sizeCount < 1)
-    throw new Error("Ouro check: invalid shard or size count");
-  const grouped = count >= 4;
-  const groups = grouped ? Math.ceil(count / 4) : count;
-  const group = (index - 1) % groups;
-  const part = Math.floor((index - 1) / groups);
-  const parts = Math.ceil((count - group) / groups);
-  return {
-    includes: (size, page) => (grouped ? page * sizeCount + size : size + page) % groups === group,
-    ...(grouped ? { partition: { index: part, count: parts } } : {}),
-  };
-}
-
 const targetNames = (targets: string[]) => targets.map((target) => /^https?:\/\//.test(target) ? target : basename(resolve(target)));
 
 // An app's WKWebView has no corner-shape, which Playwright's WebKit has: it answers as the app's engine does.
@@ -788,6 +765,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const swept = list.filter((_, p) => sizes.some((_, s) => unit(s, p)));
   const stateShard = partition ? {
     stateShard: `${partition.index + 1}/${partition.count}`,
+    statePages: list.map(({ site, page }) => ({ site, page })),
     sweepKey: createHash("sha256").update(JSON.stringify({
       targets: targetNames(options.targets), pages: list.map(({ site, page }) => [site, page]), sizes, themes, config, engine,
       measured, axe: Boolean(axe), readyEvents, readyTimeout, before: before.map((finding) => [spotOf(finding), finding.detail]),
@@ -1623,56 +1601,9 @@ async function write(out: string, report: Report) {
 async function merge({ dirs, out, config, chromium, executablePath, install }: MergeOptions): Promise<CheckResult> {
   const reports: (Report & { dir: string })[] = [];
   for (const dir of dirs) reports.push({ ...(JSON.parse(await readFile(join(dir, "report.json"), "utf8")) as Report), dir });
+  const stateShards = verifyReportShares(reports);
   const first = reports[0]!;
   const { sizes, themes } = first;
-  const visitOf = (s: { site: string; page: string; width: number; height: number; theme: string }) =>
-    JSON.stringify([s.site, s.page, s.width, s.height, s.theme]);
-  const stateShards = reports.some((r) => r.stateShard !== undefined);
-  if (stateShards) {
-    const expected = /^(\d+)\/(\d+)$/.exec(first.shard ?? "");
-    if (!expected || reports.some((r) => !r.stateShard || !r.shard || !r.sweepKey))
-      throw new Error("Ouro check: missing state shard metadata; merge all shards of the same run");
-    const total = Number(expected[2]);
-    const received = new Set<number>();
-    for (const report of reports) {
-      const match = /^(\d+)\/(\d+)$/.exec(report.shard!);
-      if (!match || Number(match[2]) !== total || report.sweepKey !== first.sweepKey ||
-        JSON.stringify([targetNames(report.targets), report.sizes, report.themes]) !== JSON.stringify([targetNames(first.targets), sizes, themes]))
-        throw new Error("Ouro check: state shards must come from the same run");
-      const index = Number(match[1]);
-      const part = shardPlan([index, total], sizes.length).partition;
-      if (!part || report.stateShard !== `${part.index + 1}/${part.count}` || received.has(index))
-        throw new Error(`Ouro check: invalid or repeated state shard ${report.shard}`);
-      received.add(index);
-    }
-    if (received.size !== total) throw new Error(`Ouro check: missing state shard: received ${received.size} of ${total}; merge all shards`);
-    const visits = new Map<string, StateProof[]>();
-    for (const report of reports) {
-      if (!Array.isArray(report.stateProofs)) throw new Error("Ouro check: missing state ownership evidence; run and merge every shard again");
-      const part = shardPlan([Number(report.shard!.split("/")[0]), total], sizes.length).partition!;
-      const shots = new Set(report.shots.map(visitOf));
-      if (shots.size !== report.shots.length) throw new Error("Ouro check: repeated state visit; run the sweep again");
-      const seen = new Set<string>();
-      for (const entry of report.stateProofs) {
-        if (!entry || !shots.has(visitOf(entry)) || (entry.opening !== undefined && typeof entry.opening !== "string") ||
-          entry.proof?.partition?.index !== part.index || entry.proof.partition.count !== part.count) {
-          throw new Error("Ouro check: invalid state ownership evidence; run the sweep again");
-        }
-        const key = JSON.stringify([visitOf(entry), entry.opening ?? null]);
-        if (seen.has(key)) throw new Error("Ouro check: repeated state ownership evidence; run the sweep again");
-        seen.add(key);
-        const shares = visits.get(key) ?? [];
-        shares.push(entry.proof);
-        visits.set(key, shares);
-      }
-      for (const shot of report.shots) {
-        if (!seen.has(JSON.stringify([visitOf(shot), null]))) {
-          throw new Error("Ouro check: missing state ownership evidence for a page visit; run the sweep again");
-        }
-      }
-    }
-    for (const shares of visits.values()) verifyStateShares(shares);
-  }
   const pages = new Map<string, PageRef>();
   for (const r of reports) for (const p of r.pages) {
     const previous = pages.get(pageOf(p));

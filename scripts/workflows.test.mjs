@@ -1982,6 +1982,17 @@ test("the design shards run Ouro check on the site at a phone's, a laptop's and 
   assert.match(jobs.ci, /"design=\$DESIGN"/);
 });
 
+test("the ci check verifies the complete design state shares before passing", () => {
+  const jobs = ciJobs();
+  assert.match(jobs.ci, /^ {6}DESIGN_SHARDS: \$\{\{ needs\.plan\.outputs\.design_shards \}\}$/m);
+  assert.match(jobs.ci, /if: env\.DESIGN_RUN == 'true'\n {8}name: Verify design state shares/);
+  const script = stepScript(jobs.ci, "Verify design state shares");
+  assert.match(script, /node scripts\/download-newest-artifacts\.mjs report-design-check-/);
+  assert.match(script, /node scripts\/check-state-shards\.mts "\$RUNNER_TEMP\/design-state" "\$DESIGN_SHARDS"/);
+  assert.match(script, /registry\/ouro\/check\/report-proof\.ts/);
+  assert.match(script, /registry\/ouro\/check\/state-proof\.ts/);
+});
+
 test("the ci check passes only when its parts passed and the browser shards' merged coverage reaches 100%, or the full suite decides", () => {
   const jobs = ciJobs();
   const block = jobs.ci;

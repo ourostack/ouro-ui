@@ -1727,6 +1727,7 @@ jobs:
       FALLBACK_SHARDS: 28
       BROWSER_RUN: ${{ needs.plan.outputs.browser != 'false' }}
       DESIGN_RUN: ${{ needs.plan.outputs.design != 'false' }}
+      DESIGN_SHARDS: ${{ needs.plan.outputs.design_shards }}
       SCREEN_READER_RUN: ${{ needs.plan.outputs.screen_reader != 'none' }}
     steps:
       - id: parts
@@ -1791,7 +1792,7 @@ jobs:
           for path in .github/workflows/ci.yml scripts/quarantine.mjs scripts/ci-budget.mjs scripts/run-jobs.mjs .github/quarantine.json; do
             gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/$path?ref=$SHA" > "$path"
           done
-      - if: steps.parts.outcome == 'failure'
+      - if: steps.parts.outcome == 'failure' || env.DESIGN_RUN == 'true'
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -1809,6 +1810,19 @@ jobs:
           if [ "${{ steps.parts.outcome }}" = success ]; then exit 0; fi
           if [ "${{ steps.judge.outcome }}" = success ]; then exit 0; fi
           exit 1
+      - if: env.DESIGN_RUN == 'true'
+        name: Verify design state shares
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          mkdir -p scripts registry/ouro/check
+          for path in scripts/download-newest-artifacts.mjs scripts/check-state-shards.mts registry/ouro/check/report-proof.ts registry/ouro/check/state-proof.ts; do
+            gh api -H "Accept: application/vnd.github.raw" "repos/$GH_REPO/contents/$path?ref=$SHA" > "$path"
+          done
+          node scripts/download-newest-artifacts.mjs report-design-check- "$RUNNER_TEMP/design-state"
+          node scripts/check-state-shards.mts "$RUNNER_TEMP/design-state" "$DESIGN_SHARDS"
       - id: checkout
         if: env.FALLBACK == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

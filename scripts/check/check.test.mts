@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFileSync, existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 
 import { basename, join } from "node:path";
@@ -8,6 +8,7 @@ import { describe, test } from "node:test";
 import { chromium, webkit } from "playwright";
 import { BUDGETS, check, knownKey, merge, RULES, shardPlan, type Finding, type Gate, type Report } from "../../registry/ouro/check/run.ts";
 import { fragmentFocusScript } from "../../registry/ouro/lib/ouro/fragment-focus-script.ts";
+import { verifyDesignStateReports } from "../check-state-shards.mts";
 
 
 import { axe, browser, dir, fixtures, page, quiet, site, spots, steady, two } from "./kit.mts";
@@ -264,6 +265,19 @@ describe("Ouro check", () => {
     await assert.rejects(merge({ dirs: dirs.slice(1), out: dir("state-incomplete"), chromium }), /missing.*state shard/i);
     await assert.rejects(merge({ dirs: [...dirs.slice(0, 3), dirs[0]!], out: dir("state-duplicate"), chromium }), /repeated state shard/i);
 
+    const artifacts = dir("design-state-reports");
+    for (const [index, directory] of dirs.entries()) {
+      if (index === dirs.length - 1) continue;
+      const target = join(artifacts, `report-design-check-${index + 1}-of-${dirs.length}`);
+      mkdirSync(target);
+      copyFileSync(join(directory, "report.json"), join(target, "report.json"));
+    }
+    await assert.rejects(verifyDesignStateReports(artifacts, dirs.length), /ENOENT/);
+    const last = join(artifacts, `report-design-check-${dirs.length}-of-${dirs.length}`);
+    mkdirSync(last);
+    copyFileSync(join(dirs.at(-1)!, "report.json"), join(last, "report.json"));
+    await verifyDesignStateReports(artifacts, dirs.length);
+
     const reportFile = join(dirs[0]!, "report.json");
     const original = readFileSync(reportFile, "utf8");
     const report = JSON.parse(original) as Report;
@@ -287,6 +301,22 @@ describe("Ouro check", () => {
     writeFileSync(reportFile, JSON.stringify({ ...report, stateShard: undefined }));
     await assert.rejects(merge({ dirs, out: dir("state-no-metadata"), chromium }), /missing state shard metadata/i);
     writeFileSync(reportFile, original);
+    const originals = dirs.map((directory) => readFileSync(join(directory, "report.json"), "utf8"));
+    for (const [index, directory] of dirs.entries()) {
+      writeFileSync(join(directory, "report.json"), JSON.stringify({ ...JSON.parse(originals[index]!), stateShard: undefined }));
+    }
+    await assert.rejects(merge({ dirs, out: dir("state-all-no-metadata"), chromium }), /missing state shard metadata/i);
+    for (const [index, directory] of dirs.entries()) writeFileSync(join(directory, "report.json"), originals[index]!);
+    for (const [index, directory] of dirs.entries()) {
+      const current = JSON.parse(originals[index]!) as Report;
+      writeFileSync(join(directory, "report.json"), JSON.stringify({
+        ...current,
+        shots: current.shots.filter((shot) => shot.theme !== "dark"),
+        stateProofs: current.stateProofs!.filter((entry) => entry.theme !== "dark"),
+      }));
+    }
+    await assert.rejects(merge({ dirs, out: dir("state-missing-visit"), chromium }), /missing.*page visit/i);
+    for (const [index, directory] of dirs.entries()) writeFileSync(join(directory, "report.json"), originals[index]!);
   });
 
   test("requires every state share of an opened panel before merging", async () => {
