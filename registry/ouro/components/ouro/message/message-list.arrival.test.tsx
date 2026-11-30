@@ -42,11 +42,10 @@ const frames = async (count: number) => {
   for (let frame = 0; frame < count; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
 };
 const bubble = (id: string) => document.getElementById(id)!.querySelector<HTMLElement>('[data-ouro-part="bubble"]')!;
-const bounce = () => parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-bounce"));
 const fast = () => parseDuration(getComputedStyle(document.documentElement).getPropertyValue("--ouro-duration-fast"));
 
 describe("MessageList arrival", () => {
-  it("grows a new message's bubble in from its tail's corner on the bounce tokens, and with reduced motion only fades it", async () => {
+  it("fades a new message's bubble in over the fast duration, with or without reduced motion, and scales nothing", async () => {
     for (const reduced of [false, true]) {
       await commands.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
       const ids = [`u1-${reduced}`, `a1-${reduced}`];
@@ -64,11 +63,10 @@ describe("MessageList arrival", () => {
       let motion: Promise<void>;
       try {
         await render([...ids, sent]);
-        expect(getComputedStyle(bubble(sent)).transformOrigin).not.toBe("");
         motion = expectMotion(bubble(sent), {
           stem: "message",
           state: "data-starting-style",
-          properties: reduced ? { opacity: fast() } : { opacity: bounce(), transform: bounce() },
+          properties: { opacity: fast() },
           reduced,
         });
       } finally {
@@ -80,20 +78,16 @@ describe("MessageList arrival", () => {
     }
   });
 
-  it("starts a sent bubble from its end corner and another's from its start corner, and moves nothing by translate", async () => {
+  it("animates only opacity on a sent and a received bubble, so nothing repaints each frame or grows the scroll range", async () => {
     const render = await start(["u1", "a1"]);
     await render(["u1", "a1", "u2", "a2"]);
-    const sent = bubble("u2");
-    const received = bubble("a2");
-    for (const [element, name] of [[sent, "ouro-message-sent"], [received, "ouro-message-received"]] as const) {
-      const animation = element.getAnimations().find((found): found is CSSAnimation => found instanceof CSSAnimation && found.animationName === name);
-      expect(animation, name).toBeDefined();
-      for (const frame of (animation!.effect as KeyframeEffect).getKeyframes()) expect(String(frame.transform ?? "")).not.toContain("translate");
+    for (const element of [bubble("u2"), bubble("a2")]) {
+      const animation = element.getAnimations().find((found): found is CSSAnimation => found instanceof CSSAnimation && found.animationName === "ouro-message-fade");
+      expect(animation).toBeDefined();
+      for (const frame of (animation!.effect as KeyframeEffect).getKeyframes()) {
+        expect(Object.keys(frame).filter((key) => !["offset", "easing", "composite", "computedOffset", "opacity"].includes(key))).toEqual([]);
+      }
     }
-    const box = (element: HTMLElement) => getComputedStyle(element).transformOrigin;
-    // The end corner is the right one in left-to-right text: the origin sits at the bubble's own width.
-    expect(parseFloat(box(sent))).toBeGreaterThan(0);
-    expect(parseFloat(box(received))).toBe(0);
   });
 
   it("keeps the mark through another animation's end inside the message, and drops it when the arrival ends", async () => {
@@ -106,7 +100,7 @@ describe("MessageList arrival", () => {
     bubble("u2").dispatchEvent(new AnimationEvent("animationend", { animationName: "ouro-pulse", bubbles: true }));
     await frames(3);
     expect(article.hasAttribute("data-starting-style")).toBe(true);
-    bubble("u2").dispatchEvent(new AnimationEvent("animationend", { animationName: "ouro-message-sent", bubbles: true }));
+    bubble("u2").dispatchEvent(new AnimationEvent("animationend", { animationName: "ouro-message-fade", bubbles: true }));
     // It stays a frame, so the finished animation is not dropped in the same moment it ends.
     expect(article.hasAttribute("data-starting-style")).toBe(true);
     await expect.poll(() => article.hasAttribute("data-starting-style")).toBe(false);
@@ -117,7 +111,7 @@ describe("MessageList arrival", () => {
     await render(["u1", "a1", "u2"]);
     const article = document.getElementById("u2")!;
     for (const animation of article.getAnimations({ subtree: true })) animation.pause();
-    bubble("u2").dispatchEvent(new AnimationEvent("animationcancel", { animationName: "ouro-message-sent", bubbles: true }));
+    bubble("u2").dispatchEvent(new AnimationEvent("animationcancel", { animationName: "ouro-message-fade", bubbles: true }));
     await expect.poll(() => article.hasAttribute("data-starting-style")).toBe(false);
   });
 

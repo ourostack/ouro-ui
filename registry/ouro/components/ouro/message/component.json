@@ -30,10 +30,10 @@
         "data-starting-style": {
           "kind": "motion",
           "parts": {
-            "bubble": {"properties": ["opacity", "transform"], "reduced": ["opacity"]}
+            "bubble": {"properties": ["opacity"], "reduced": ["opacity"]}
           },
           "tests": [
-            "registry/ouro/components/ouro/message/message-list.arrival.test.tsx::MessageList arrival > grows a new message's bubble in from its tail's corner on the bounce tokens, and with reduced motion only fades it"
+            "registry/ouro/components/ouro/message/message-list.arrival.test.tsx::MessageList arrival > fades a new message's bubble in over the fast duration, with or without reduced motion, and scales nothing"
           ]
         },
         "data-ending-style": {

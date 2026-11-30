@@ -662,21 +662,8 @@
   }
 }
 
-/* A new message's bubble in MessageList: a sent one grows from its tail's corner, another's grows from its sender's side
-   while it fades in. Both scale only, never translate, so the list's scrollable overflow does not grow; reduced motion
-   only fades. */
-@keyframes ouro-message-sent {
-  from {
-    opacity: 0;
-    transform: scale(0.5);
-  }
-}
-@keyframes ouro-message-received {
-  from {
-    opacity: 0;
-    transform: scale(0.8);
-  }
-}
+/* A new message's bubble in MessageList fades in and moves nothing: a scale repaints the bubble each frame, which costs
+   the key-to-paint time of a message arriving in WebKit (ourostack/ouro-ui#4792). */
 @keyframes ouro-message-fade {
   from {
     opacity: 0;

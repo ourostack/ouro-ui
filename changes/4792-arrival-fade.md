@@ -1,0 +1,1 @@
+- Changed: a new message in MessageList fades in over the fast duration instead of growing from its corner, because the scale repaints the bubble each frame and slows the first paint of an arriving message in WebKit. The `ouro-message-sent` and `ouro-message-received` keyframes are gone.
