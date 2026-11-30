@@ -111,9 +111,23 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     });
     return unchanged ? null : inventory(targets);
   };
-  const hashOf = (target: StateTarget, state: StateKind, route: readonly string[]) => {
+  const siblings = new Map<string, StateTarget[]>();
+  for (const target of initial) {
+    const key = keyOf(target);
+    const group = siblings.get(key) ?? [];
+    group.push(target);
+    siblings.set(key, group);
+  }
+  const distinctSibling = (target: StateTarget) => {
+    const group = siblings.get(keyOf(target));
+    if (!target.identity || !group || group.length < 2) return undefined;
+    const identities = group.map((member) => member.identity);
+    return identities.every(Boolean) && new Set(identities).size === identities.length && identities.includes(target.identity)
+      ? target.identity : undefined;
+  };
+  const hashOf = (target: StateTarget, state: StateKind, route: readonly string[], member?: string) => {
     let hash = 0x811c9dc5;
-    for (const character of JSON.stringify([...route, state, keyOf(target)])) {
+    for (const character of JSON.stringify([...route, state, member ?? keyOf(target)])) {
       hash = Math.imul(hash ^ character.codePointAt(0)!, 0x01000193) >>> 0;
     }
     hash = Math.imul(hash ^ (hash >>> 16), 0x85ebca6b);
@@ -124,9 +138,11 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   const owns = (target: StateTarget, state: StateKind, route: readonly string[], root: boolean) => {
     if (!partition || partition.count === 1) return true;
     const hash = hashOf(target, state, route);
+    const member = distinctSibling(target);
+    const part = member ? hashOf(target, state, route, member) % groupSize : Math.floor(hash / groupCount) % groupSize;
     if (shareGroup) return root
-      ? hash % groupCount === group && Math.floor(hash / groupCount) % groupSize === groupPart
-      : hash % groupSize === groupPart;
+      ? hash % groupCount === group && part === groupPart
+      : (member ? part : hash % groupSize) === groupPart;
     return hash % partition.count === partition.index;
   };
   const replacement = (target: StateTarget, state: StateKind, before: readonly StateTarget[], after: readonly StateTarget[]) => {

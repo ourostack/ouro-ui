@@ -3572,6 +3572,47 @@ i</span>
     expect(new Set([...owners.values()].flat()).size).toBeGreaterThan(1);
   });
 
+  it("shares distinct sibling controls without repeating or dropping their states", async () => {
+    const targets = Array.from({ length: 8 }, (_, index) => ({
+      ref: `sibling-${index}`,
+      element: `Action ${index}`,
+      identity: `action-${index}`,
+      ownerKey: "same-toolbar-part",
+      route: `button-${index}`,
+      row: false,
+      focus: true,
+    }));
+    const scans: { ref: string; state: string; part: number }[] = [];
+    const proofs = [];
+    for (let index = 0; index < 8; index++) {
+      const proof = await walkStates({
+        targets: async () => targets,
+        prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
+        point: async () => ({ x: 0, y: 0 }),
+        hover: async () => {},
+        inspect: async (target, state, _context, _relative, _fast, judge = true) => {
+          if (judge) scans.push({ ref: target.ref, state, part: index });
+          return { layout: false, paint: false, ring: false, reach: false, added: false,
+            revealed: false, attributes: false, stylesheets: false };
+        },
+        beginHover: async () => {},
+        endHover: async () => {},
+        beginFocus: async () => {},
+        endFocus: async () => {},
+        settle: async () => {},
+        park: async () => {},
+        restore: async () => {},
+      }, undefined, { index, count: 8 });
+      proofs.push(proof!);
+    }
+    verifyStateShares(proofs);
+    for (const target of targets) for (const state of ["focus", "hover"]) {
+      expect(scans.filter((scan) => scan.ref === target.ref && scan.state === state)).toHaveLength(1);
+    }
+    expect(new Set(scans.filter((scan) => scan.state === "focus").map((scan) => scan.part)).size).toBeGreaterThan(1);
+    expect(new Set(scans.filter((scan) => scan.state === "hover").map((scan) => scan.part)).size).toBeGreaterThan(1);
+  });
+
   it("fails closed when an anonymous row changes ownership between independent renders", async () => {
     const page = render("");
     const proofs: StateProof[] = [];
