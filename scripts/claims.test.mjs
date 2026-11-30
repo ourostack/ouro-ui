@@ -24,6 +24,7 @@ import {
   lintTypeScript,
   readMarkdown,
   surfaces,
+  fetchStatus,
   testNames,
   triggers,
   verify,
@@ -1151,4 +1152,26 @@ test("a tag with several bare attributes is masked, and prose between a bare les
   assert.equal(markdown("a<i hello always world>b"), 1);
   // A spread holds a name, not words, so prose in braces after the dots is still read.
   assert.equal(markdown("It is fas<b {...we always never every}>test</b>."), 1);
+});
+
+test("fetchStatus asks a 5xx or a dropped connection again, and a 4xx never", async () => {
+  const real = globalThis.fetch;
+  const run = async (answers) => {
+    const asked = [];
+    globalThis.fetch = async (url, { method }) => {
+      asked.push(method);
+      const next = answers[Math.min(asked.length - 1, answers.length - 1)];
+      if (next === "drop") throw new Error("socket hang up");
+      return { status: next, ok: next >= 200 && next < 300 };
+    };
+    try {
+      return { status: await fetchStatus("https://example.com/x", [0, 0, 0]), asked: asked.length };
+    } finally {
+      globalThis.fetch = real;
+    }
+  };
+  assert.deepEqual(await run([503, 503, 503, 503, 200]), { status: 200, asked: 5 });
+  assert.deepEqual(await run(["drop", "drop", 200]), { status: 200, asked: 3 });
+  assert.deepEqual(await run([503]), { status: 503, asked: 8 });
+  assert.deepEqual(await run([404]), { status: 404, asked: 2 });
 });
