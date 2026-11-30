@@ -348,7 +348,7 @@ export interface ResizablePanelProps {
   collapsible?: boolean | undefined;
   /**
    * The group's length in px (its width, or its height when stacked) under which this panel gives way: it is hidden, its handle goes with it, and the other panels share its room.
-   * One rule for every place: the panel that can best go gives way first, before another drops under its `minSize`. The panel returns when the group is wide enough again. Leave it out and the panel always shows.
+   * The panel that can best go gives way first, before another drops under its `minSize`. The panel returns when the group is wide enough again. Leave it out and the panel always shows.
    */
   yieldBelow?: number | undefined;
   /** The panel's id, which the handle's `aria-controls` points at. One is made up when you leave it out. */
