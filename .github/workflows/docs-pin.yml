@@ -246,8 +246,6 @@ jobs:
           number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
           if [ -n "$number" ]; then
             gh pr edit "$number" --title "$title" --body "$body"
-            # A pull request pushed again was dropped from the queue, so its jump (Docs pin jump) is spent.
-            gh pr edit "$number" --remove-label pin-jumped || true
           else
             gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
             number=$(gh pr view "$BRANCH" --json number --jq .number)

@@ -1,9 +1,9 @@
 // An UNMERGEABLE merge queue entry stalls every entry behind it until a lane rebases it
-// (.github/workflows/queue-unmergeable.yml runs this every 10 minutes). One entry per run:
-// dequeue it, check with `git merge-tree` whether main merges into it cleanly, and when it does,
-// re-arm auto-merge without touching its branch (an update-branch merge commit takes the app's identity, which the attribution check rejects), so it re-enters the queue at the back.
-// When it does not merge cleanly the pull request stays out of the queue and its author is
-// pinged with the conflicting files. Each action is logged as a comment on #2469.
+// (.github/workflows/queue-unmergeable.yml runs this every 10 minutes). One entry per run: dequeue it, check with
+// `git merge-tree` whether main merges into it cleanly, and when it does, update its branch from main (the merge
+// commit is Ouro Current's, which the attribution check allows for a merge that adds nothing main lacks) and re-arm
+// auto-merge only once the update succeeded and GitHub reports the pull request MERGEABLE. Otherwise it stays
+// disarmed, and on a conflict its author is pinged once with the conflicting files. Each action is logged on #2469.
 //
 //   node scripts/queue-unmergeable.mjs run
 //       needs gh with GH_TOKEN, GITHUB_REPOSITORY, and a checkout with full history. A read that
@@ -34,12 +34,22 @@ export function conflictedPaths(output) {
   return [...new Set(paths.filter(Boolean))];
 }
 
+/** What to do with a dequeued entry: re-arm only when the branch update succeeded and GitHub says MERGEABLE. */
+export function outcome({ verdict, updated, mergeable }) {
+  if (verdict === "conflict") return "conflict";
+  if (verdict !== "clean") return "unchecked";
+  if (!updated) return "update-failed";
+  return mergeable === "MERGEABLE" ? "rearmed" : "not-mergeable";
+}
+
 /** The log line for #2469, naming the pull request, what was done and why. */
-export function logLine({ number, position, verdict, paths = [] }) {
+export function logLine({ number, position, result, paths = [] }) {
   const where = `#${number} (queue position ${position})`;
-  if (verdict === "clean") return `${where} was UNMERGEABLE: dequeued and re-armed on auto-merge, its branch untouched (main merges into it cleanly).`;
-  if (verdict === "conflict") return `${where} was UNMERGEABLE: dequeued and left out, main conflicts with ${paths.length} file(s): ${paths.map((path) => `\`${path}\``).join(", ") || "unknown"}.`;
-  return `${where} was UNMERGEABLE: dequeued and left out, the merge check could not run.`;
+  if (result === "rearmed") return `${where} was UNMERGEABLE: dequeued, its branch updated from main, and re-armed on auto-merge once GitHub reported it MERGEABLE.`;
+  if (result === "conflict") return `${where} was UNMERGEABLE: dequeued and left disarmed, main conflicts with ${paths.length} file(s): ${paths.map((path) => `\`${path}\``).join(", ") || "unknown"}.`;
+  if (result === "update-failed") return `${where} was UNMERGEABLE: dequeued and left disarmed, updating its branch from main failed.`;
+  if (result === "not-mergeable") return `${where} was UNMERGEABLE: dequeued and its branch updated, but GitHub did not report it MERGEABLE, so it is left disarmed.`;
+  return `${where} was UNMERGEABLE: dequeued and left disarmed, the merge check could not run.`;
 }
 
 /** The comment that pings a pull request's author when main conflicts with it. */
@@ -78,6 +88,17 @@ export function commentEnv(env) {
   return env.COMMENT_TOKEN ? { ...env, GH_TOKEN: env.COMMENT_TOKEN } : env;
 }
 
+const MERGEABLE_QUERY = `query($id:ID!){node(id:$id){... on PullRequest{mergeable}}}`;
+
+function waitMergeable(id, attempts = 12) {
+  for (let i = 0; i < attempts; i++) {
+    const state = JSON.parse(gh(["api", "graphql", "-f", `query=${MERGEABLE_QUERY}`, "-F", `id=${id}`])).data.node.mergeable;
+    if (state !== "UNKNOWN") return state;
+    execFileSync("sleep", ["10"]);
+  }
+  return "UNKNOWN";
+}
+
 export function run(repo) {
   const entry = pickUnmergeable(readQueue(repo));
   if (!entry) return console.log("No UNMERGEABLE entry in the queue.");
@@ -88,12 +109,24 @@ export function run(repo) {
   const merge = git(["merge-tree", "--write-tree", "--name-only", "origin/main", `refs/pr/${number}`]);
   const verdict = mergeVerdict(merge.code);
   const paths = verdict === "conflict" ? conflictedPaths(merge.out) : [];
+  let updated = false;
+  let mergeable;
   if (verdict === "clean") {
+    try {
+      gh(["api", "-X", "PUT", `repos/${repo}/pulls/${number}/update-branch`]);
+      updated = true;
+      mergeable = waitMergeable(id);
+    } catch (error) {
+      console.log(`Updating #${number} failed: ${String(error.stderr ?? error.message).trim()}`);
+    }
+  }
+  const result = outcome({ verdict, updated, mergeable });
+  if (result === "rearmed") {
     gh(["api", "graphql", "-f", `query=mutation($id:ID!){enablePullRequestAutoMerge(input:{pullRequestId:$id,mergeMethod:SQUASH}){clientMutationId}}`, "-F", `id=${id}`]);
-  } else if (verdict === "conflict") {
+  } else if (result === "conflict") {
     comment(repo, number, conflictComment({ author: author?.login ?? "author", paths }));
   }
-  const line = logLine({ number, position: entry.position, verdict, paths });
+  const line = logLine({ number, position: entry.position, result, paths });
   console.log(line);
   try {
     comment(repo, LOG_ISSUE, line);

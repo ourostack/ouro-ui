@@ -987,7 +987,6 @@
     "scripts/current/squircle.test.mjs": 83,
     "scripts/design-pages.test.mjs": 31,
     "scripts/dev-strip.test.mjs": 285,
-    "scripts/docs-pin-jump.test.mjs": 5,
     "scripts/docs-pin-release-check.test.mjs": 5,
     "scripts/download-newest-artifacts.test.mjs": 13,
     "scripts/drift/drift.test.mjs": 54,
