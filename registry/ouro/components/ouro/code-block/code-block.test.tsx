@@ -116,6 +116,23 @@ describe("CodeBlock", () => {
     expect(parseFloat(getComputedStyle(pre).borderBottomRightRadius)).toBeCloseTo(outer - 1, 2);
   });
 
+  it.each(["ltr", "rtl"] as const)("keeps the standalone copy button clear of its frame in %s", async (direction) => {
+    const { host, block } = await render(<CodeBlock dir={direction} language="bash" code="echo hello" />);
+    host.style.setProperty("--ouro-gap-min", "12px");
+    const copy = block.querySelector<HTMLButtonElement>('[data-ouro-part="copy"]')!;
+    await userEvent.hover(copy);
+    copy.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const frame = block.getBoundingClientRect();
+    const button = copy.getBoundingClientRect();
+    const style = getComputedStyle(block);
+    const top = button.top - frame.top - parseFloat(style.borderTopWidth);
+    const end = direction === "rtl"
+      ? button.left - frame.left - parseFloat(style.borderLeftWidth)
+      : frame.right - button.right - parseFloat(style.borderRightWidth);
+    expect(top).toBeGreaterThanOrEqual(12);
+    expect(end).toBeGreaterThanOrEqual(12);
+  });
+
   it.each(["ltr", "rtl"] as const)("keeps a message's code clear of the floating copy button and its focus ring in %s", async (direction) => {
     const { block, pre } = await render(
       <div data-ouro-message-content="" dir={direction} style={{ width: 240 }}>
@@ -125,7 +142,9 @@ describe("CodeBlock", () => {
     const copy = block.querySelector<HTMLButtonElement>('[data-ouro-part="copy"]')!;
     await userEvent.hover(block);
     copy.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
-    expect(getComputedStyle(copy.closest('[data-ouro="copy-button"]')!).position).toBe("absolute");
+    const wrapper = copy.closest<HTMLElement>('[data-ouro="copy-button"]')!;
+    expect(getComputedStyle(wrapper).position).toBe("absolute");
+    expect(getComputedStyle(wrapper).marginBlockStart).toBe("0px");
     expect(getComputedStyle(pre).fontSize).toBe(getComputedStyle(block).fontSize);
     expect(getComputedStyle(pre).borderTopWidth).toBe("0px");
     expect(getComputedStyle(pre).borderTopLeftRadius).toBe(getComputedStyle(block).borderTopLeftRadius);
