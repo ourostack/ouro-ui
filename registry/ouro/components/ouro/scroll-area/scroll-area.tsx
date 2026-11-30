@@ -1,6 +1,6 @@
 "use client";
 
-import { type HTMLAttributes, type JSX, type ReactNode, type Ref, useEffect, useRef } from "react";
+import { type HTMLAttributes, type JSX, type ReactNode, type Ref, useEffect, useLayoutEffect, useRef } from "react";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devWarn } from "@/registry/ouro/lib/ouro/dev";
@@ -77,7 +77,9 @@ const focusable =
  * in pixels. Reads sizes when the browser reports a resize or a scroll, after layout, not while React commits.
  */
 function useScrollTabStop(viewportRef: { current: HTMLDivElement | null }): void {
-  useEffect(() => {
+  // Watching starts in the commit, not after paint: the resize observer's first report comes before the first frame is drawn,
+  // so the overflow is already marked there. It reads no size itself, so the commit still forces no layout.
+  useLayoutEffect(() => {
     const viewport = viewportRef.current!;
     const update = () => {
       const scrollsAtAll = viewport.scrollHeight > viewport.clientHeight || viewport.scrollWidth > viewport.clientWidth;
