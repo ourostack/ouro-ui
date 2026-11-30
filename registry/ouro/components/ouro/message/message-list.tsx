@@ -3070,7 +3070,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
       }
     };
     const redrawn = (message: Element) => viewRef.current.windowed && keysHeard.has(slotKeyOf(message));
-    // Marks a message that just arrived, so its bubble grows in (Message's styles read the mark). The mark comes off two
+    // Marks a message that just arrived, so its bubble fades in (Message's styles read the mark). The mark comes off two
     // frames after the arrival ends, not in its animationend: taking it off there drops the finished animation at once,
     // which reads as a cancel to anything that watches it between frames, and a finished animation draws nothing anyway.
     const arrive = (message: HTMLElement) => {
