@@ -5,12 +5,13 @@ import { check } from "../../registry/ouro/check/run.ts";
 const start = Date.now();
 const times = new Map();
 const samples = [];
+let compared = 0;
 let browser;
 const wrap = (page) => {
   const evaluate = page.evaluate.bind(page);
   page.evaluate = async (fn, arg) => {
     if (Date.now() - start > 75_000) throw new Error("profile complete");
-    const compare = fn?.name === "stateChanges" && arg?.finish && await evaluate((ref) => {
+    const compare = compared < 8 && fn?.name === "stateChanges" && arg?.finish && await evaluate((ref) => {
       const target = document.querySelector(`[data-ouro-check-ref~="${ref}"]`);
       if (target?.localName !== "a" || !/benchmark|errand|reviews|adoption|current|company|borrowed/i.test(target.textContent ?? "")) return false;
       window.__ouroProfileLooks = window.__ouroCheckLooks;
@@ -24,6 +25,14 @@ const wrap = (page) => {
     try {
       const result = await evaluate(fn, arg);
       if (fn?.name === "stateChanges" && arg?.finish && result?.layout && samples.length < 80) {
+        if (compare) {
+          compared++;
+          await evaluate(() => {
+            const keys = ["__ouroCheckLooks", "__ouroCheckAnimations", "__ouroCheckEnding", "__ouroCheckSheets", "__ouroCheckFast"];
+            window.__ouroProfileGlobals = keys.map((key) => [key, Object.hasOwn(window, key), window[key]]);
+          });
+          await evaluate(fn, { capture: true });
+        }
         const state = await evaluate(({ ref, compare }) => {
           const target = document.querySelector(`[data-ouro-check-ref~="${ref}"]`);
           const describe = (element) => element && ({
@@ -32,7 +41,19 @@ const wrap = (page) => {
             text: (element.getAttribute("aria-label") || element.textContent || "").trim().slice(0, 60),
           });
           const differences = [];
+          const layoutDifferences = [];
           if (compare) for (const [element, before] of window.__ouroProfileLooks) {
+            const now = window.__ouroCheckLooks?.get(element);
+            if (now && before.layout !== now.layout) {
+              const oldParts = before.layout.split("|");
+              const newParts = now.layout.split("|");
+              layoutDifferences.push({
+                ...describe(element),
+                attributes: [before.attributes, now.attributes],
+                parts: Array.from({ length: Math.max(oldParts.length, newParts.length) }, (_, index) =>
+                  oldParts[index] === newParts[index] ? null : { index, before: oldParts[index], after: newParts[index] }).filter(Boolean).slice(0, 12),
+              });
+            }
             if (!element.isConnected) {
               differences.push({ ...describe(element), removed: true });
               continue;
@@ -49,12 +70,17 @@ const wrap = (page) => {
               differences.push({ ...describe(element), visible: [before.visible, visible], tabIndex: [before.tabIndex, tabIndex], box: [oldBox, box] });
             }
           }
+          if (compare) for (const [key, existed, value] of window.__ouroProfileGlobals) {
+            if (existed) window[key] = value;
+            else delete window[key];
+          }
           return {
             target: describe(target),
             active: describe(document.activeElement),
             hovered: [...document.querySelectorAll(":hover")].slice(-4).map(describe),
             elements: document.body.querySelectorAll("*").length,
             differences: differences.slice(0, 20),
+            layoutDifferences: layoutDifferences.slice(0, 12),
           };
         }, { ref: arg.finish, compare });
         samples.push({ ...state, changes: result, stack: new Error().stack?.split("\n").slice(2, 6) });
