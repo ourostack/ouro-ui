@@ -128,7 +128,9 @@ const calls = {
     document.body.style.cssText = "margin: 0; font-family: system-ui, sans-serif";
     const styled = stateCss(css, state);
     sheet.textContent = styled;
-    if (state === "disabled") await calls.mount(story);
+    // Each state's first picture starts from a fresh mount, so a story that changes on a timer (Toolbar's autoHide fades it
+    // after 3 s) looks the same in both pictures of a pair, however long the pictures before them took on a loaded runner.
+    if (state === "disabled" || mode === "own") await calls.mount(story);
     mark(state);
     await painted();
     forced = mode === "fallback";
