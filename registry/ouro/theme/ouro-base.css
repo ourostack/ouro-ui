@@ -537,6 +537,39 @@
 @utility ouro-composer-clip {
   clip-path: inset(var(--ouro-composer-inset) -4px -4px -4px round calc(var(--ouro-composer-radius) + 4px));
 }
+@utility ouro-rich-gap {
+  margin-top: max(var(--ouro-gap-min), var(--spacing) * 2);
+}
+@utility ouro-code-gap {
+  padding-inline-end: calc(max(var(--ouro-size-6), var(--ouro-button-h)) + var(--spacing) + max(var(--ouro-gap-min), 4px + var(--spacing) * 0.5));
+}
+@utility ouro-code-surface {
+  border-color: transparent;
+  background-color: color-mix(in oklab, currentColor 8%, transparent);
+  grid-template-rows: minmax(0, 1fr);
+}
+@utility ouro-code-copy {
+  position: absolute;
+  inset-inline-end: var(--spacing);
+  top: var(--spacing);
+  margin-inline-end: 0;
+  transition: opacity var(--ouro-duration-fast) ease;
+  @media (pointer: fine) {
+    opacity: 0;
+  }
+  &:is(:where(.group\/code):focus-within *) {
+    opacity: 1;
+  }
+}
+@utility ouro-code-text {
+  border-radius: var(--radius-ouro-lg);
+  padding: calc(var(--spacing) * 3);
+  font-size: inherit;
+  line-height: var(--leading-relaxed);
+  border-top-width: 0;
+  /* gradient-ok: the mask shows code cut off at both edges; fade-ok: fades code, not pictures. */
+  mask: linear-gradient(90deg, #0000, #000 var(--ouro-size-2) calc(100% - var(--ouro-size-2)), #0000);
+}
 @keyframes ouro-composer-reveal {
   from {
     --ouro-composer-inset: calc(var(--ouro-composer-gap));

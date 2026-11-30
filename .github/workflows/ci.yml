@@ -45,7 +45,7 @@ env:
 # cache that missed cost 10 more to save.
 jobs:
   yield:
-    # Before the browser shards (11 runners) and the subsets (5) take runners, a pull request waits here, in one cheap
+    # Before the browser shards (14 runners) and the subsets (5) take runners, a pull request waits here, in one cheap
     # job beside the plan, while main's CI in the org's busy repositories has a job without a runner (the org shares
     # about 150 concurrent jobs). It never skips or fails: any API error proceeds at once, it stops waiting after 20
     # minutes, and it is fetched from ourostack/.github's main (tools/yield-to-default-branch). Pushes and merge
