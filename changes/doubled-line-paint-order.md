@@ -1,0 +1,1 @@
+- Fixed: Ouro check's doubled-line rule reports a pair of lines when the fixed opaque bar over their position paints behind them.

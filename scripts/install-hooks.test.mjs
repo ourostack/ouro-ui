@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from "nod
 import { join } from "node:path";
 import { test } from "node:test";
 import { installHooks } from "./install-hooks.mjs";
-import { main, pullRequestText, pushedBranch, queuedPullRequest } from "./pre-push.mjs";
+import { attributionProblems, main, pullRequestText, pushedBranch, queuedPullRequest } from "./pre-push.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { sandboxEnv } from "./sandbox.mjs";
 
@@ -95,4 +95,20 @@ test("the pre-push hook refuses a push to a pull request in the merge queue, nam
   const broken = push(`if [ "$1" = api ]; then exit 1; else printf '%s' '${view}'; fi`);
   assert.equal(broken.status, 0, broken.stdout + broken.stderr);
   assert.match(broken.stderr, /Merge queue check skipped: gh could not answer/);
+});
+
+test("the pre-push hook refuses commits written under another git identity, naming the maintainer's address, and passes the maintainer's", () => {
+  const repo = scratchDir("ouro-attr-");
+  const git = (args, identity = "16390116+arimendelow@users.noreply.github.com") => spawnSync("git", ["-c", "user.name=Ari Mendelow", "-c", `user.email=${identity}`, ...args], { cwd: repo, encoding: "utf8" });
+  git(["init", "-q", "-b", "main"]);
+  git(["commit", "-q", "--allow-empty", "-m", "base"]);
+  git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+  git(["commit", "-q", "--allow-empty", "-m", "Docs: fix a typo"]);
+  const good = git(["rev-parse", "HEAD"]).stdout.trim();
+  assert.equal(attributionProblems(`refs/heads/x ${good} refs/heads/x ${"0".repeat(40)}\n`, repo), "");
+  git(["commit", "-q", "--allow-empty", "-m", "Merge main"], "arimendelow@users.noreply.github.com");
+  const bad = git(["rev-parse", "HEAD"]).stdout.trim();
+  assert.match(attributionProblems(`refs/heads/x ${bad} refs/heads/x ${"0".repeat(40)}\n`, repo), /16390116\+arimendelow@users\.noreply\.github\.com/);
+  assert.equal(attributionProblems(`refs/heads/x ${"1".repeat(40)} refs/heads/x ${"0".repeat(40)}\n`, repo), "");
+  assert.equal(attributionProblems("", repo), "");
 });

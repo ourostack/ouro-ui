@@ -7,7 +7,22 @@ name: Feel corners
 # corner-shape today (the safari-true-squircles lane's fix). Flip to blocking in that fix's pull request: delete the job's
 # `continue-on-error: true`, add "Feel corners (1x)", "(2x)" and "(3x)" to .github/required-checks.json and the main ruleset,
 # and remove this paragraph. The real engine, the system's WKWebView, runs nightly in feel.yml.
+# It also runs on each push to main, where a mismatch leaves the run green and adds one comment to #4676, the issue that
+# tracks the gap, so a regression that landed between pull requests shows without paging anyone. Not on the merge queue:
+# three jobs of up to 30 minutes each for every group would slow the queue.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "registry/ouro/components/**/*.tsx"
+      - "registry/ouro/lib/ouro/**"
+      - "registry/ouro/theme/**"
+      - "app.css"
+      - "feel/**"
+      - "test/squircle-fallback.ts"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/feel-corners.yml"
   pull_request:
     paths:
       - "registry/ouro/components/**/*.tsx"
@@ -30,7 +45,7 @@ jobs:
     name: Feel corners (${{ matrix.scale }}x)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    continue-on-error: true
+    continue-on-error: ${{ github.event_name != 'push' }}
     strategy:
       fail-fast: false
       matrix:
@@ -49,10 +64,34 @@ jobs:
           cache: ""
       - run: pnpm i --frozen-lockfile
       - name: Compare the squircle fallback with corner-shape
-        run: node feel/corners.mts --engine webkit --scale ${{ matrix.scale }} --out .tmp/feel/corners
+        run: |
+          node feel/corners.mts --engine webkit --scale ${{ matrix.scale }} --out .tmp/feel/corners && exit 0
+          [ "${{ github.event_name }}" = push ] || exit 1
+          mkdir -p .tmp/feel/corners && touch .tmp/feel/corners/mismatch
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: feel-corners-${{ matrix.scale }}x
           path: .tmp/feel/corners
           if-no-files-found: warn
+  report:
+    needs: corners
+    if: always() && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: feel-corners-*x
+          path: found
+      - name: Comment once on the issue that tracks the gap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          scales=$(ls found/*/mismatch 2>/dev/null | cut -d/ -f2 | sed 's/^feel-corners-//' | tr '\n' ' ')
+          [ -n "$scales" ] || exit 0
+          gh issue comment 4676 --body "Feel corners on main (${GITHUB_SHA::7}) differs from corner-shape at: $scales. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
