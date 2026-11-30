@@ -210,15 +210,10 @@ export function ResizableGroupFrame({
   const [length, setLength] = useState<number | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const element = frame.current;
-    // Stryker disable next-line ConditionalExpression,LogicalOperator,StringLiteral: the frame is always mounted and the guard only protects environments without ResizeObserver, which the browser tests never are
-    if (!element || typeof ResizeObserver === "undefined") return;
+    const element = frame.current!;
     // The observer reports once on observe, so the mount reads no layout.
     const observer = new ResizeObserver((entries) => {
-      // Stryker disable next-line OptionalChaining,ConditionalExpression: an observer callback always carries an entry, so the guard only satisfies the types
-      const box = entries[entries.length - 1]?.contentRect;
-      // Stryker disable next-line ConditionalExpression: see above
-      if (box) setLength(orientation === "horizontal" ? box.width : box.height);
+      for (const { contentRect } of entries) setLength(orientation === "horizontal" ? contentRect.width : contentRect.height);
     });
     observer.observe(element);
     // Stryker disable next-line ArrowFunction: disconnecting only releases the observer on unmount, which no test can observe
