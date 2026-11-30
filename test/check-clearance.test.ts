@@ -2405,6 +2405,37 @@ i</span>
     }
   });
 
+  it("does not requery unrelated hover selectors when their subjects remain unhovered", async () => {
+    render(`
+      <style>
+        #active-row:hover + #active-target { color:red }
+        ${Array.from({ length: 20 }, (_, index) => `#other-row-${index}:hover + .other-target { color:red }`).join("\n")}
+      </style>
+      <div id="active-row" style="width:80px;height:40px">Row</div>
+      <div id="active-target">Target</div>
+      ${Array.from({ length: 20 }, (_, index) => `<div id="other-row-${index}">Other</div><div class="other-target">Target</div>`).join("")}`);
+    const target = markStateTargets().find(({ element }) => element.includes("#active-row"))!;
+    await commands.prepareStoryPointer();
+    await commands.parkStoryPointer();
+    rememberState();
+    stateChanges({ capture: true, fast: true });
+    const query = document.querySelectorAll.bind(document);
+    let unrelatedQueries = 0;
+    const spy = vi.spyOn(document, "querySelectorAll").mockImplementation((selector) => {
+      if (selector.includes("#other-row-") && selector.includes(":hover")) unrelatedQueries++;
+      return query(selector);
+    });
+    try {
+      await commands.moveStoryPointer(statePoint(target.ref)!);
+      expect(stateChanges({ finish: target.ref, fast: true }).paint).toBe(true);
+      expect(unrelatedQueries).toBe(0);
+    } finally {
+      spy.mockRestore();
+      await commands.parkStoryPointer();
+      restoreState();
+    }
+  });
+
   it("rechecks a hover that mounts a previously absent selector subject", async () => {
     const page = render(`
       <style>#new-hover-scope:hover + #new-hover-target { color:red }</style>
