@@ -203,7 +203,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       const shareHover = Boolean(partition && partition.count > 1 && owner === undefined && state === "hover");
       const splitHover = shareHover && shareGroup;
       const inspected = visited ? await driver.inspect(target, state, context, relative, undefined, judge, revealed || Boolean(changes?.revealed), splitHover, scrolled) : changes;
-      (window as unknown as { __scrollTrace?: unknown[] }).__scrollTrace?.push({ target: target.element, state, context, relative, scrolled, changes, inspected });
+      console.log("SCROLLTRACE", JSON.stringify({ target: target.element, state, context, relative, scrolled, changes, inspected }));
       const changed = Boolean(visited && inspected?.revealed);
       signal?.throwIfAborted();
       const sameReveal = state === "hover" && inspected?.equivalent && !revealed && !changes?.revealed;
