@@ -31,11 +31,11 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       if (ch === "(") depth++;
       else if (ch === ")") depth--;
       else if ((ch === undefined || /\s/.test(ch)) && depth === 0) {
-        if (i > start) parts.push(value.slice(start, i));
+        parts.push(value.slice(start, i));
         start = i + 1;
       }
     }
-    return parts;
+    return parts.filter(Boolean);
   };
   const resolved = new Map<string, number>();
   const radiusLength = (value: string, dimension: number) => {
@@ -48,7 +48,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       const probe = box.appendChild(document.createElement("div"));
       probe.style.width = value;
       document.documentElement.appendChild(box);
-      px = parseFloat(getComputedStyle(probe).width) || 0;
+      // The probe is a block in a box of known width, so its computed width is a length in px even when the value is invalid.
+      px = parseFloat(getComputedStyle(probe).width);
       box.remove();
       resolved.set(key, px);
     }

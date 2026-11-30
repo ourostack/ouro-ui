@@ -569,6 +569,13 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   const probe = !measuring && layout.probe === true;
   const entries = useRef<ResizeObserver | null>(null);
   const refocus = useRef(false);
+  // A measure held back while the menu was open runs in the commit that closes it, which draws the row without More
+  // just as the menu hands focus back to it, so focus would fall to the page. The row gives it back once it has settled.
+  const heldForMenu = useRef(false);
+  const returnToMore = useRef(false);
+  useLayoutEffect(() => {
+    if (deferred) heldForMenu.current = true;
+  }, [deferred]);
 
   // A row is measured with every entry and no More, so a row that fits is its final row from the first frame:
   // More is drawn only once a measure finds the row too narrow. The first measure waits for the observer's
@@ -593,6 +600,8 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
       return;
     }
     if (!measuring) return;
+    returnToMore.current = heldForMenu.current;
+    heldForMenu.current = false;
     if (measured.current) {
       if (plan()) settle(widths.current!.length);
       else toProbe();
@@ -648,6 +657,13 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     refocus.current = false;
     rootRef.current!.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-more]")!.focus();
   }, [shown]);
+  useLayoutEffect(() => {
+    if (measuring || probe || !returnToMore.current) return;
+    returnToMore.current = false;
+    // Only focus that fell to the page: a click outside the menu has put it where the person pressed.
+    const active = rootRef.current!.ownerDocument.activeElement;
+    if (active === null || active === rootRef.current!.ownerDocument.body) rootRef.current!.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-more]")?.focus();
+  }, [measuring, probe]);
 
   // Made in the mounting commit, as the first measure's is: made in a passive effect, it could start during the
   // frame's first resize delivery (the measure's flushSync runs pending passive effects), after the row's depth was
