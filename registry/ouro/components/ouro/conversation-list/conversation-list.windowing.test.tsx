@@ -785,20 +785,21 @@ describe("ConversationList windowing", () => {
   });
 
   it("holds the first row in view where it shows when the row before it leaves, and when that row itself moves to the top", async () => {
+    const nameOf = (element: Element) => titleOf(element)!;
     const items = many(500);
     const { pane, rows, rerender } = await render(<ConversationList label="Conversations" items={items} onSelect={() => {}} />);
     await scrollPane(pane, 15000);
     const paneTop = () => pane.getBoundingClientRect().top;
     const first = () => rows().find((element) => element.getBoundingClientRect().bottom > paneTop() + 1)!;
-    const place = (id: string) => rows().find((element) => titleOf(element) === id)!.getBoundingClientRect().top - paneTop();
-    const id = titleOf(first());
+    const place = (id: string) => rows().find((element) => nameOf(element) === id)!.getBoundingClientRect().top - paneTop();
+    const id = nameOf(first());
     const at = items.findIndex((item) => item.title === id);
     // The row before the first row in view leaves: that row keeps the row after it, so it keeps its place.
     let before = place(id);
     await rerender(<ConversationList label="Conversations" items={items.filter((_, index) => index !== at - 1)} onSelect={() => {}} />);
     expect(Math.abs(place(id) - before)).toBeLessThan(1);
     // The first row in view moves to the top of the list: neither neighbour is the one it had, so the row after it keeps its place instead.
-    const next = titleOf(rows().find((element) => titleOf(element) === id)!.nextElementSibling ?? rows()[rows().findIndex((element) => titleOf(element) === id) + 1]!);
+    const next = nameOf(rows().find((element) => nameOf(element) === id)!.nextElementSibling ?? rows()[rows().findIndex((element) => nameOf(element) === id) + 1]!);
     before = place(next);
     const rest = items.filter((_, index) => index !== at - 1);
     const moved = [rest[at - 1]!, ...rest.slice(0, at - 1), ...rest.slice(at)];
