@@ -131,16 +131,16 @@ export function FamilyBar(props: FamilyBarProps): JSX.Element {
   );
 
   const scroller = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ before: false, more: false });
+  const [before, setBefore] = useState(false);
+  const [more, setMore] = useState(false);
   // Measure both ends with the existing resize and scroll listeners; scrollLeft is negative in a right-to-left row.
   useLayoutEffect(() => {
     const row = scroller.current!;
     const measure = () => {
       const offset = Math.abs(row.scrollLeft);
-      const before = offset > 1;
+      setBefore(offset > 1);
       // Stryker disable next-line EqualityOperator: 1px allows for rounding at the row's end.
-      const more = row.scrollWidth - row.clientWidth - offset > 1;
-      setEdges((previous) => previous.before === before && previous.more === more ? previous : { before, more });
+      setMore(row.scrollWidth - row.clientWidth - offset > 1);
     };
     row.addEventListener("scroll", measure);
     const observer = new ResizeObserver(measure);
@@ -178,7 +178,7 @@ export function FamilyBar(props: FamilyBarProps): JSX.Element {
           {brand}
         </div>
       )}
-      <div ref={scroller} data-ouro-family-row="" data-before={edges.before || undefined} data-more={edges.more || undefined} className={familyScrollerClass}>
+      <div ref={scroller} data-ouro-family-row="" data-before={before || undefined} data-more={more || undefined} className={familyScrollerClass}>
         {heading !== null && (
           // The nav's name says it already; read twice, it would be noise.
           <span aria-hidden="true" data-ouro-family-heading="" data-slot="family-bar-heading" className={familyHeadingClass}>

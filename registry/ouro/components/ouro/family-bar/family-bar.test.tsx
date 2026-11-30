@@ -163,6 +163,7 @@ describe("FamilyBar", () => {
     expect(html).toContain('aria-label="Ouro family"');
     expect(html).toContain(">Ouro family</span>");
     // Nothing is cut off until the row has been measured in the browser.
+    expect(html).not.toContain("data-before");
     expect(html).not.toContain("data-more");
     expect(html).toMatch(/aria-current="true"[^>]*>(?:<span[^>]*><\/span>)?Blog</);
     for (const site of sites) expect(html).toContain(`href="${site.href}"`);
