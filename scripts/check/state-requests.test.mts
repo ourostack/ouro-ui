@@ -33,7 +33,7 @@ test("state requests wait for finite loads and loads started by their next frame
       let frames = 0;
       const settled = watcher.settle(async () => {
         if (++frames === 1) page.emit("request", second);
-      });
+      }, new AbortController().signal);
       assert.equal(frames, 0);
       page.emit("requestfailed", first);
       assert.equal(frames, 0);
