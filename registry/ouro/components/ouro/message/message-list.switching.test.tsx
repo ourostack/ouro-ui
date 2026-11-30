@@ -46,8 +46,8 @@ async function settle(scroller: HTMLElement) {
         const now = `${scroller.scrollTop}|${scroller.scrollHeight}`;
         still = now === last ? still + 1 : 0;
         last = now;
-        // A far jump can land a frame late, so one still read is not rest.
-        return still >= 2;
+        // A far jump can land a few frames late, so a short still run is not rest.
+        return still >= 4;
       },
       { interval: 0 },
     )
