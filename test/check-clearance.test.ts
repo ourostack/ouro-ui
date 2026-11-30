@@ -3155,6 +3155,41 @@ i</span>
     expect(judged.sort()).toEqual(["focus", "hover"]);
   });
 
+  it("keeps an anonymous control's state owner when a same-tag sibling mounts between renders", async () => {
+    const page = render("");
+    const owners: Record<"focus" | "hover", number[]>[] = [];
+    for (const extra of [false, true]) {
+      page.innerHTML = `<ul><li>${extra ? "<button disabled>More</button>" : ""}<button aria-label="Reply ${extra}">Reply ${extra}</button></li></ul>`;
+      const button = page.querySelector("button:last-of-type")!;
+      const target = markStateTargets().find(({ ref }) => button.getAttribute("data-ouro-check-ref")?.split(" ").includes(ref))!;
+      const judged = { focus: [] as number[], hover: [] as number[] };
+      for (let index = 0; index < 7; index++) {
+        await walkStates({
+          targets: async () => [target],
+          prepare: async (_target, state) => ({ point: { x: 0, y: 0 }, focused: state === "focus" }),
+          point: async () => ({ x: 0, y: 0 }),
+          hover: async () => {},
+          inspect: async (_target, state, _context, _relative, _fast, judge = true) => {
+            if (judge) judged[state].push(index);
+            return { layout: false, paint: false, ring: false, reach: false, added: false,
+              revealed: false, attributes: false, stylesheets: false };
+          },
+          beginHover: async () => {},
+          endHover: async () => {},
+          beginFocus: async () => {},
+          endFocus: async () => {},
+          settle: async () => {},
+          park: async () => {},
+          restore: async () => {},
+        }, undefined, { index, count: 7 });
+      }
+      expect(judged.focus).toHaveLength(1);
+      expect(judged.hover).toHaveLength(1);
+      owners.push(judged);
+    }
+    expect(owners[1]).toEqual(owners[0]);
+  });
+
   it.each(["id", "row"] as const)("spreads identical controls in distinct %s contexts", async (context) => {
     render(`<ul>${Array.from({ length: 12 }, (_, index) =>
       `<li ${context === "id" ? `id="message-${index}"` : ""}><span>Message ${index}</span><button>Reply</button></li>`).join("")}</ul>`);
