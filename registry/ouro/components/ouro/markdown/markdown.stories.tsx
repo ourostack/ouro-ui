@@ -85,7 +85,9 @@ export const Streaming: Story = {
       <Surface>
         <ThinkingBlock duration={4}>Planning three dinners that share the oven.</ThinkingBlock>
         <ScrollArea label="Streaming reply" style={{ maxHeight: "min(30rem, 55vh)", border: "1px solid var(--border)" }}>
-          <Markdown streaming={streaming}>{reply.slice(0, length)}</Markdown>
+          <div style={{ padding: 8 }}>
+            <Markdown streaming={streaming}>{reply.slice(0, length)}</Markdown>
+          </div>
         </ScrollArea>
         <button type="button" data-test-harness="" style={{ justifySelf: "start" }} onClick={() => setLength(0)}>
           Stream again
