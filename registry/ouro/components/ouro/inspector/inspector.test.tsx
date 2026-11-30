@@ -421,6 +421,44 @@ describe("Inspector geometry", () => {
     await expect.poll(() => curve.isPointInStroke(new DOMPoint(0.5, 21))).toBe(true);
   });
 
+  it("keeps all four sides of a focus ring clear of an X-ray outline", async () => {
+    const surface = component(100, 200, 200, 100);
+    const acrossTop = surface.appendChild(document.createElement("button"));
+    const acrossStart = surface.appendChild(document.createElement("button"));
+    Object.assign(acrossTop.style, { position: "absolute", left: "20px", top: "-10px", width: "40px", height: "20px", outline: "2px solid blue" });
+    Object.assign(acrossStart.style, { position: "absolute", left: "-10px", top: "30px", width: "20px", height: "40px", outline: "2px solid blue" });
+    await xray();
+    await drawn(1);
+    const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
+    const hits = () => [[19, 0.5], [61, 0.5], [0.5, 29], [0.5, 71]].map(([x, y]) => curve.isPointInStroke(new DOMPoint(x, y)));
+    expect(hits()).toEqual([true, true, true, true]);
+    acrossTop.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(hits).toEqual([false, false, true, true]);
+    acrossStart.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(hits).toEqual([true, true, false, false]);
+    acrossStart.blur();
+    await expect.poll(hits).toEqual([true, true, true, true]);
+  });
+
+  it("keeps a focused X-ray tag in place when its own ring is inset", async () => {
+    component(100, 200, 200, 100);
+    await xray();
+    await drawn(1);
+    const tag = tags()[0]!;
+    const position = tag.style.transform;
+    tag.style.outline = "2px solid blue";
+    tag.style.outlineOffset = "-2px";
+    await act(async () => {
+      tag.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+      await frame();
+      await frame();
+    });
+    await settled();
+    expect(document.activeElement).toBe(tag);
+    expect(tag.style.transform).toBe(position);
+    expect(live(tag)).toBe(true);
+  });
+
   it("breaks each edge of an outline where a line of text crosses it, a pixel wider on each side, and nowhere else", async () => {
     component(100, 200, 200, 100);
     // Across the top edge: a short line inside a long one, before it in the page; a line that
