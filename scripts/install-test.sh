@@ -756,11 +756,14 @@ lock=$(printf '%q' "$registry/serial-npm.lock")
 if [ -n "\${OURO_SERIAL_NPM_HELD:-}" ]; then
   exec "\$real_npm" "\$@"
 fi
+asked=\$SECONDS
 until mkdir "\$lock" 2>/dev/null; do sleep 0.2; done
 trap 'rmdir "\$lock" 2>/dev/null' EXIT
 trap 'exit 130' INT TERM
+held=\$SECONDS
 status=0
 OURO_SERIAL_NPM_HELD=1 "\$real_npm" "\$@" || status=\$?
+echo "npm \$*: waited \$((held - asked)) s for the lock, ran \$((SECONDS - held)) s" >> $(printf '%q' "$registry/npm-times.log")
 exit "\$status"
 EOF
 chmod +x "$registry/serial-npm/npm"
@@ -769,7 +772,14 @@ add_parts=4
 add_pids=()
 for part in $(seq 0 $((add_parts - 1))); do
   mapfile -t part_items < <(printf '%s\n' "${test_items[@]}" | node "$root/scripts/split-items.mjs" "$registry/r" "$add_parts" "$part")
-  PATH="$registry/serial-npm:$PATH" "${shadcn[@]}" add --yes ${OURO_DELTA:+--overwrite} "${part_items[@]}" > "$registry/add-$part.log" 2>&1 &
+  # Each part's time, and each npm's wait and run time below, say whether the add waits on npm or on the CLI.
+  (
+    started=$SECONDS
+    status=0
+    PATH="$registry/serial-npm:$PATH" "${shadcn[@]}" add --yes ${OURO_DELTA:+--overwrite} "${part_items[@]}" || status=$?
+    echo "add part $part (${#part_items[@]} items): $((SECONDS - started)) s"
+    exit "$status"
+  ) > "$registry/add-$part.log" 2>&1 &
   add_pids+=($!)
 done
 add_failed=0
@@ -777,6 +787,7 @@ for part in $(seq 0 $((add_parts - 1))); do
   wait "${add_pids[$part]}" || add_failed=1
   cat "$registry/add-$part.log"
 done
+[ ! -f "$registry/npm-times.log" ] || cat "$registry/npm-times.log"
 [ "$add_failed" -eq 0 ] || { echo "adding the ouro-tests items failed"; exit 1; }
 [ -z "${OURO_DELTA:-}" ] || node "$root/scripts/install-delta.mjs" write "$registry/r" "$app/.ouro-added.json"
 cmp src/index.css "$registry/index.before.css" || { echo "ouro-tests changed src/index.css"; diff "$registry/index.before.css" src/index.css || true; exit 1; }
