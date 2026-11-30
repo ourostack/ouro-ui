@@ -1,7 +1,8 @@
-export { settleStateTimers, startStateTimers, stopStateTimers };
+export { pauseStateTimers, settleStateTimers, startStateTimers, stopStateTimers };
 
 interface StateTimerWatch {
   settle: () => Promise<boolean>;
+  pause: () => boolean;
   close: () => void;
 }
 
@@ -15,12 +16,7 @@ function startStateTimers(): void {
   const pending = new Map<number, { done: Promise<void>; finish: () => void; sentinel: number }>();
   const events = ["pointerover", "pointerout", "pointerenter", "pointerleave", "pointermove", "mouseover", "mouseout", "mouseenter", "mouseleave", "mousemove", "focus", "blur"];
   let collecting = false;
-  let release: number | undefined;
-  const input = () => {
-    collecting = true;
-    clear.call(window, release);
-    release = set.call(window, () => { collecting = false; }, 0);
-  };
+  const input = () => { collecting = true; };
   const finish = (id: number) => {
     const timer = pending.get(id);
     if (!timer) return;
@@ -79,9 +75,13 @@ function startStateTimers(): void {
         clear.call(window, timeout);
       }
     },
+    pause: () => {
+      if (pending.size) return false;
+      collecting = false;
+      return true;
+    },
     close: () => {
       for (const event of events) window.removeEventListener(event, input, true);
-      clear.call(window, release);
       if (window.setTimeout === schedule) window.setTimeout = set;
       if (window.clearTimeout === cancel) window.clearTimeout = clear;
       for (const id of pending.keys()) finish(id);
@@ -93,6 +93,12 @@ async function settleStateTimers(): Promise<boolean> {
   const watcher = (window as TimerWindow).__ouroCheckStateTimers;
   if (!watcher) throw new Error("Ouro check: state timers are not being watched");
   return watcher.settle();
+}
+
+function pauseStateTimers(): boolean {
+  const watcher = (window as TimerWindow).__ouroCheckStateTimers;
+  if (!watcher) throw new Error("Ouro check: state timers are not being watched");
+  return watcher.pause();
 }
 
 function stopStateTimers(): void {

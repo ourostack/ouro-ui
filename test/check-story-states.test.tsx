@@ -195,6 +195,43 @@ it("checks paint loaded by focusing a story control before leaving that state", 
   ]));
 }, storyScanTimeout);
 
+it("checks a focus preview delayed after its request completes", async () => {
+  await commands.delayStoryStateResponse();
+  function Story() {
+    const [loaded, setLoaded] = useState(false);
+    const [focused, setFocused] = useState(false);
+    const started = useRef(false);
+    const timer = useRef<number | undefined>(undefined);
+    return (
+      <>
+        <button
+          id="request-preview-control"
+          onFocus={() => {
+            setFocused(true);
+            if (!started.current) {
+              started.current = true;
+              void fetch("/__ouro-check-story-state")
+                .then((response) => {
+                  if (!response.ok) throw new Error(`Story state request failed: ${response.status}`);
+                  return response.text();
+                })
+                .then(() => { timer.current = window.setTimeout(() => setLoaded(true), 600); });
+            }
+          }}
+          onBlur={() => { setFocused(false); window.clearTimeout(timer.current); }}
+        >Preview</button>
+        {loaded && focused && (
+          <span id="request-preview-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+        )}
+      </>
+    );
+  }
+  const found = await checkStory(Story, "centered", undefined, "states", undefined, false);
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#request-preview-control/), element: expect.stringMatching(/request-preview-time/) }),
+  ]));
+}, storyScanTimeout);
+
 it("checks a state that shares a request started by the rest-state focus check", async () => {
   await commands.delayStoryStateResponse("after-remount");
   let request: Promise<string> | undefined;

@@ -959,6 +959,61 @@ describe("Ouro check's design rules", () => {
     }
   });
 
+  test("checks a focus preview delayed after its request completes", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <button id="request-preview">Preview</button>
+      <script>
+        const button = document.querySelector("#request-preview");
+        let timer;
+        button.addEventListener("focus", async () => {
+          const loading = fetch("/preview");
+          let frames = 0;
+          const release = () => ++frames < 6 ? requestAnimationFrame(release) : fetch("/release");
+          requestAnimationFrame(release);
+          const response = await loading;
+          await response.text();
+          timer = setTimeout(() => {
+            button.insertAdjacentHTML("beforeend", '<span id="request-time" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>');
+          }, 1200);
+        });
+        button.addEventListener("blur", () => { clearTimeout(timer); button.querySelector("#request-time")?.remove(); });
+      </script>`;
+    const pending = new Set<ServerResponse>();
+    let released = false;
+    const server = createServer((request, response) => {
+      if (request.url === "/preview") {
+        if (released) response.end("ready");
+        else pending.add(response);
+      } else if (request.url === "/release") {
+        released = true;
+        for (const waiting of pending) waiting.end("ready");
+        pending.clear();
+        response.end("released");
+      }
+      else {
+        response.writeHead(200, { "content-type": "text/html" });
+        response.end(page(markup));
+      }
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const address = server.address();
+      assert.ok(address && typeof address !== "string");
+      const report = await check({
+        targets: [`http://127.0.0.1:${address.port}/`], out: dir("check-request-preview"), sizes: [[390, 844]], themes: ["light"],
+        config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+      });
+      assert.ok(report.findings.some((finding) => finding.rule === "clearance" &&
+        finding.state?.startsWith("focus of button#request-preview") && finding.element.includes("#request-time")),
+      JSON.stringify(report.findings.filter((finding) => finding.rule === "clearance")));
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
+  });
+
   test("clearance visits a nested row revealed by hovering another row", async () => {
     const markup = `
       <h1>Messages</h1>

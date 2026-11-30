@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium, type Page, type Request, type Response } from "playwright";
-import { watchStateRequests } from "../../registry/ouro/check/state-requests.ts";
+import { settleStateActivity, watchStateRequests } from "../../registry/ouro/check/state-requests.ts";
 
 async function withPage(run: (page: Page) => Promise<void>) {
   const browser = await chromium.launch();
@@ -19,6 +19,21 @@ function request(resourceType: string, url = "https://example.test/data"): Reque
 function response(forRequest: Request, contentType?: string): Response {
   return { request: () => forRequest, headers: () => contentType ? { "content-type": contentType } : {} } as Response;
 }
+
+test("state settlement drains work appearing during paint and stops on cancellation or repeated work", async () => {
+  let frames = 0;
+  let pauses = 0;
+  const requests = { settle: async () => {} };
+  await settleStateActivity(async () => { frames++; }, requests, async () => ++pauses === 2);
+  assert.equal(frames, 2);
+  await assert.rejects(settleStateActivity(async () => {}, requests, async () => false), /state kept starting interaction timers/);
+
+  const controller = new AbortController();
+  await assert.rejects(settleStateActivity(async () => {}, {
+    settle: async () => { controller.abort(new Error("stop state walk")); },
+  }, async () => true, controller.signal), /stop state walk/);
+  await assert.rejects(settleStateActivity(async () => {}, requests, async () => true, controller.signal), /stop state walk/);
+});
 
 test("state requests wait for finite loads and loads started by their next frame", async () => {
   await withPage(async (page) => {

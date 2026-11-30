@@ -2,9 +2,9 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserCommand } from "vitest/node";
 import { movePointer, parkPointer, pointerSettlement, watchShadowRoots } from "../registry/ouro/check/pointer.ts";
-import { watchStateRequests } from "../registry/ouro/check/state-requests.ts";
+import { settleStateActivity, watchStateRequests } from "../registry/ouro/check/state-requests.ts";
 import { settleStatePaint, walkStates, type StateDriver, type StatePartition } from "../registry/ouro/check/state-check.ts";
-import { startStateTimers, stopStateTimers } from "../registry/ouro/check/state-timers.ts";
+import { pauseStateTimers, startStateTimers, stopStateTimers } from "../registry/ouro/check/state-timers.ts";
 import type { StoryStateEvidence, StoryStatePlan, StoryStateRecord } from "./story-state-evidence.ts";
 
 export type StoryStateDriver = Omit<StateDriver, "hover" | "park" | "available"> & Required<Pick<StateDriver, "available" | "rebase">> & { settle: () => Promise<void>; cancelled: () => boolean };
@@ -117,8 +117,12 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
         timers = true;
         const settle = async () => {
           await pointer.settle();
-          await driver.evaluate((value) => value.settle());
-          await watcher.settle(() => driver.evaluate((value) => value.settle()), controller.signal);
+          await settleStateActivity(
+            () => driver.evaluate((value) => value.settle()),
+            watcher,
+            () => frame.evaluate(pauseStateTimers),
+            controller.signal,
+          );
         };
         const proof = await walkStates({
           batchedTargets: true,

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { settleStateTimers, startStateTimers, stopStateTimers } from "@/registry/ouro/check/state-timers";
+import { pauseStateTimers, settleStateTimers, startStateTimers, stopStateTimers } from "@/registry/ouro/check/state-timers";
 
 afterEach(() => {
   stopStateTimers();
@@ -66,6 +66,22 @@ it("does not hold unrelated timers and handles a timer cancelled through a previ
   window.clearTimeout(unrelated);
 });
 
+it("keeps capturing until the state settles, then ignores unrelated timers", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const button = addButton();
+  button.addEventListener("focus", () => { window.setTimeout(() => {}, 25); });
+  startStateTimers();
+  button.dispatchEvent(new Event("focus"));
+  expect(pauseStateTimers()).toBe(false);
+  const settled = settleStateTimers();
+  await vi.advanceTimersByTimeAsync(25);
+  expect(await settled).toBe(true);
+  expect(pauseStateTimers()).toBe(true);
+  const unrelated = window.setTimeout(() => {}, 30_000);
+  expect(await settleStateTimers()).toBe(false);
+  window.clearTimeout(unrelated);
+});
+
 it("releases a pending wait on cleanup without cancelling the page's timer", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const button = addButton();
@@ -107,6 +123,7 @@ it("fails explicitly when a timer never settles or repeatedly starts another", a
 
 it("reports a missing watcher, a duplicate watcher, or timers replaced during a walk", async () => {
   await expect(settleStateTimers()).rejects.toThrow("state timers are not being watched");
+  expect(pauseStateTimers).toThrow("state timers are not being watched");
   const set = window.setTimeout;
   const clear = window.clearTimeout;
   startStateTimers();

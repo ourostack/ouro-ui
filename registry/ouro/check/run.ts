@@ -21,8 +21,8 @@ import { beginTrace, findTransitionFaults, stepTrace, TRANSITION_LIMITS } from "
 import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion, type MotionReading } from "./motion-check.ts";
 import { findOverlaps } from "./overlap-check.ts";
 import { movePointer, parkPointer, pointerSettlement, watchShadowRoots } from "./pointer.ts";
-import { watchStateRequests } from "./state-requests.ts";
-import { settleStateTimers, startStateTimers, stopStateTimers } from "./state-timers.ts";
+import { settleStateActivity, watchStateRequests } from "./state-requests.ts";
+import { pauseStateTimers, settleStateTimers, startStateTimers, stopStateTimers } from "./state-timers.ts";
 import { shardPlan, verifyReportShares, visitOf, type StateVisitProof } from "./report-proof.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
@@ -1060,9 +1060,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     const painted = () => page.evaluate(settleStatePaint);
     const settleState = async () => {
       await pointer.settle();
-      await page.evaluate(settleStateTimers);
-      await painted();
-      await requests.settle(painted);
+      await settleStateActivity(async () => {
+        await page.evaluate(settleStateTimers);
+        await painted();
+      }, requests, () => page.evaluate(pauseStateTimers));
     };
     const restore = async (keepScroll = false) => {
       if (await page.evaluate(restoreState, keepScroll)) await frame();
