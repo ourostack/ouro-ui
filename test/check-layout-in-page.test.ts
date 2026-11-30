@@ -381,6 +381,25 @@ describe("findLayoutIssues: near-miss", () => {
     for (const rule of ["near-miss", "clearance"]) expect(pair(rule, "behind-list", "floating-list")).toHaveLength(1);
   });
 
+  it("keeps a floating navigation popup apart from the page but still checks gaps inside it", () => {
+    render(`
+      ${box("behind-nav", 10, 20, 60, 30)}
+      <div style="position:fixed;left:65px;top:20px;width:120px;height:60px">
+        <nav id="nav-popup" data-ouro="navigation-menu-popup" style="position:relative;width:120px;height:60px;background:#eee">
+          <a id="nav-first" href="#" style="position:absolute;left:6px;top:0;width:24px;height:24px;background:#abc"></a>
+          <a id="nav-second" href="#" style="position:absolute;left:31px;top:0;width:24px;height:24px;background:#abc"></a>
+        </nav>
+      </div>`);
+    const pair = (rule: string, first: string, second: string) => of(rule, { clearance: true }).filter(({ element }) =>
+      element.includes(`#${first}`) && element.includes(`#${second}`));
+    for (const rule of ["near-miss", "clearance"]) {
+      expect(pair(rule, "behind-nav", "nav-first")).toEqual([]);
+      expect(pair(rule, "nav-first", "nav-second")).toHaveLength(1);
+    }
+    host.querySelector<HTMLElement>("#nav-popup")!.style.backgroundColor = "rgba(0, 0, 0, 0.4)";
+    for (const rule of ["near-miss", "clearance"]) expect(pair(rule, "behind-nav", "nav-first")).toHaveLength(1);
+  });
+
   it("finds a picture, an outlined box, a ringed one and a framed one as surfaces, and one finding for two cards with parts in them", () => {
     render(`
       <img id="p" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" style="position:fixed;left:10px;top:10px;width:60px;height:30px">

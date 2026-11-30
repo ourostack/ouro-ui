@@ -1144,6 +1144,30 @@ i</span>
     ]));
   });
 
+  it("recognizes a focus ring redrawn above glass without hiding paint above that ring", () => {
+    const page = render(`
+      <style>
+        #ring-card:focus-within { outline:2px solid blue; outline-offset:-2px }
+        #ring-card::after { content:"";position:absolute;inset:0;z-index:20;outline:inherit;outline-offset:inherit;pointer-events:none }
+        #ring-card.no-copy::after { outline:none }
+      </style>
+      <div id="ring-card" style="position:relative;isolation:isolate;width:100px;height:100px;border:1px solid gray">
+        <a id="ring-link" href="#">Focus</a>
+        <div id="ring-glass" style="position:absolute;z-index:1;left:0;right:0;bottom:0;height:40px;background:white"></div>
+        <div id="ring-front" style="display:none;position:absolute;z-index:30;left:0;bottom:8px;width:4px;height:12px;background:red"></div>
+      </div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#ring-link"))!;
+    findThemeIssues({ focusRef: target.ref, captureFocus: true });
+    page.querySelector<HTMLElement>("#ring-link")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const rings = () => clearance().filter(({ detail }) => detail.includes("focus ring"));
+    expect(rings().filter(({ element }) => /ring-glass.*ring-card/.test(element))).toEqual([]);
+    page.querySelector<HTMLElement>("#ring-front")!.style.display = "block";
+    expect(rings()).toEqual(expect.arrayContaining([expect.objectContaining({ element: expect.stringMatching(/ring-front.*ring-card/) })]));
+    page.querySelector<HTMLElement>("#ring-front")!.style.display = "none";
+    page.querySelector<HTMLElement>("#ring-card")!.classList.add("no-copy");
+    expect(rings()).toEqual(expect.arrayContaining([expect.objectContaining({ element: expect.stringMatching(/ring-glass.*ring-card/) })]));
+  });
+
   it("finds paint across a focus ring drawn on a sibling overlay", () => {
     const page = render(`
       <style>#control:focus-visible + #ring-overlay { outline:2px solid blue; outline-offset:2px }</style>
