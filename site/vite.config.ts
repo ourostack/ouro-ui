@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -13,6 +14,8 @@ import { proofPlugin } from "./scripts/proof.mts";
 // to static HTML (site/scripts/prerender.mts), so each docs URL is readable without
 // JavaScript, by people and by agents.
 const repo = fileURLToPath(new URL("..", import.meta.url));
+// Vite's minifier otherwise replaces :dir(rtl) with a language test, which ignores an inherited direction.
+const { Features } = createRequire(import.meta.resolve("vite"))("lightningcss") as { Features: { DirSelector: number } };
 
 /** Build-only attribution, without publishing absolute machine or dependency-cache paths. */
 export function chunkEvidence(root: string): Plugin {
@@ -103,7 +106,7 @@ export default defineConfig(({ isSsrBuild }) => ({
   base: "/",
   // claimEvidencePlugin: a page ships its claims' words, not their sources and checks (scripts/claim-evidence.mts).
   plugins: [claimEvidencePlugin(), react(), tailwindcss(), colorMixFallbacks(), chunkEvidence(repo), proofPlugin(), squircleCornersDedupe()],
-  css: { postcss: { plugins: [squircleCorners()] } },
+  css: { postcss: { plugins: [squircleCorners()] }, lightningcss: { exclude: Features.DirSelector } },
   // `@/` is the repo root, as in the registry source, so the site imports components the
   // way an app's components.json alias does.
   resolve: { alias: { "@": repo } },
