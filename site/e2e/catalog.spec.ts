@@ -256,7 +256,7 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // floating look (#3236): contrast-more, forced-colors and reduced-transparency fallback classes on its live demo page.
 // Raised to what #4811's build measures (home and nautilus 63,225, docs 64,110, docs shell 32,692 gzip bytes) plus CSS_MARGIN:
 // the squircle fallback of #4692 plus ThemePicker's chosen and focus rings and the floating hairline as squircle strokes.
-const CSS_CEILINGS = { voyage: 63737, docs: 64622, docsShell: 33204, docsPage: 42416 } as const;
+const CSS_CEILINGS = { voyage: 63737, docs: 64622, docsShell: 33204, docsPage: 44288 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,

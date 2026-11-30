@@ -110,8 +110,9 @@ const squareClass =
 /** A look's wordmark: its name in its heading face and ink, on its paper, ending in a square of its primary. */
 function Wordmark({ preset, size, inset }: { preset: ThemePreset; size: keyof typeof tileSizes; inset?: boolean }): JSX.Element {
   // Stryker disable next-line ConditionalExpression,LogicalOperator: the inset radius is a class string; its nesting in WebKit is measured by Feel corners, not by a unit test
+  const insetClass = inset && "rounded-[max(0px,calc(var(--ouro-control-r)-4.5px))]";
   return (
-    <span aria-hidden="true" data-slot="theme-picker-wordmark" data-theme={preset.theme ?? preset.name} data-preset={preset.name} className={cn(tileClass, tileSizes[size], inset && "rounded-[max(0px,calc(var(--ouro-control-r)-4.5px))]")}>
+    <span aria-hidden="true" data-slot="theme-picker-wordmark" data-theme={preset.theme ?? preset.name} data-preset={preset.name} className={cn(tileClass, tileSizes[size], insetClass)}>
       <span data-slot="theme-picker-name" className={nameClass}>{preset.label}</span>
       <span data-slot="theme-picker-square" className={squareClass} />
     </span>
