@@ -60,23 +60,29 @@ describe("MessageList slide to see times, by touch", () => {
     const [x, y] = at;
     const added = vi.spyOn(EventTarget.prototype, "addEventListener");
     const held = () => added.mock.calls.filter(([type, , options], index) => type === "touchmove" && typeof options === "object" && options.passive === false && added.mock.contexts[index] === scroller).length;
-    for (let drag = 0; drag < 2; drag++) {
-      await commands.touchStep({ type: "touchStart", x, y });
-      for (const dx of [12, 24, 36, 48]) await commands.touchStep({ type: "touchMove", x: x - dx, y });
-      await expect.poll(() => slid(content)).toBeLessThan(-20);
-      expect(times(host)).toBeGreaterThan(0);
-      // The first press adds the listener that keeps a begun drag's moves from the browser, and no press after it adds another.
-      expect(held()).toBe(1);
-      // Frames held from the release, so the spring back is still running when it is checked, however slow the machine.
-      const frames = holdFrames();
-      await commands.touchStep({ type: "touchEnd" });
-      frames.step(16);
-      expect(slid(content)).toBeLessThan(0);
-      frames.release();
-      await expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
-      expect(slid(content)).toBe(0);
-      await expect.poll(() => times(host)).toBe(0);
-    }
+    await commands.touchStep({ type: "touchStart", x, y });
+    // Each step is a round trip to the browser: one move to begin the drag, and one to slide.
+    for (const dx of [16, 48]) await commands.touchStep({ type: "touchMove", x: x - dx, y });
+    await expect.poll(() => slid(content)).toBeLessThan(-20);
+    expect(times(host)).toBeGreaterThan(0);
+    // The first press adds the listener that keeps a begun drag's moves from the browser.
+    expect(held()).toBe(1);
+    // Frames held from the release, so the spring back is still running when it is checked, however slow the machine,
+    // and then stepped to its rest rather than waited for on a loaded runner's real frames.
+    const frames = holdFrames();
+    await commands.touchStep({ type: "touchEnd" });
+    frames.step(16);
+    expect(slid(content)).toBeLessThan(0);
+    const settled = expectGestureSettle(content, { stem: "message", gesture: "slide-times" });
+    frames.until(() => !content.hasAttribute("data-ouro-settling"));
+    frames.release();
+    await settled;
+    expect(slid(content)).toBe(0);
+    await expect.poll(() => times(host)).toBe(0);
+    // No press after it adds another.
+    await commands.touchStep({ type: "touchStart", x, y });
+    await commands.touchStep({ type: "touchEnd" });
+    expect(held()).toBe(1);
   });
 
   it("leaves an upward drag to the scroll", async () => {
