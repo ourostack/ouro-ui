@@ -972,6 +972,22 @@ describe("Message context", () => {
 });
 
 describe("Message chat", () => {
+  it.each(["default", "chat", "post", "reply"] as const)("keeps adjacent rich blocks apart in a %s message", async (variant) => {
+    const { message } = await render(
+      <Message variant={variant} role="assistant" name="Assistant">
+        <Table caption="Tasks" columns={[{ key: "task", header: "Task" }]} rows={[{ task: "Launch" }]} />
+        <CodeBlock code="npm test" />
+      </Message>,
+    );
+    const table = message.querySelector<HTMLElement>('[data-ouro="table"]')!;
+    const code = message.querySelector<HTMLElement>('[data-ouro="code-block"]')!;
+    const step = document.createElement("div");
+    step.style.height = "calc(var(--spacing) * 0.5)";
+    bubbleOf(message).append(step);
+    expect(code.getBoundingClientRect().top - table.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(step.getBoundingClientRect().height - 0.5);
+    step.remove();
+  });
+
   it.each(["light", "dark"])("keeps a wide table's scrolling surface distinct from its bubble in %s", async (scheme) => {
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
@@ -1018,8 +1034,9 @@ describe("Message chat", () => {
     const code = message.querySelector<HTMLElement>('[data-ouro-part="code"]')!;
     for (const box of [viewport, code]) {
       await expect.poll(() => box.scrollWidth > box.clientWidth).toBe(true);
-      expect(getComputedStyle(box).maskImage).toBe("none");
     }
+    expect(getComputedStyle(viewport).maskImage).toBe("none");
+    expect(getComputedStyle(code).maskImage).toContain("linear-gradient");
     // The bubble stays inside the list's width, rather than growing to the table's.
     expect(message.getBoundingClientRect().width).toBeLessThanOrEqual(600);
   });
@@ -2275,6 +2292,29 @@ const box = (element: Element) => element.getBoundingClientRect();
 
 
 describe("Message actions", () => {
+  it.each(["ltr", "rtl"] as const)("keeps neighboring actions clear of each focused ring in %s", async (direction) => {
+    const { message } = await render(
+      <Message dir={direction} variant="chat" role="assistant" name="Mara Quill" actions={actionsFor([])}>
+        Morning!
+      </Message>,
+    );
+    const bar = barOf(message);
+    await userEvent.hover(bubbleOf(message));
+    await expect.poll(() => getComputedStyle(bar).opacity).toBe("1");
+    const buttons = [...bar.querySelectorAll<HTMLButtonElement>("button")];
+    expect(buttons).toHaveLength(2);
+    for (const [index, button] of buttons.entries()) {
+      await act(async () => button.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+      const style = getComputedStyle(button);
+      expect(style.outlineStyle).toBe("solid");
+      const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      const current = box(button);
+      const neighbor = box(buttons[1 - index]!);
+      const gap = Math.max(neighbor.left - current.right, current.left - neighbor.right);
+      expect(gap).toBeGreaterThanOrEqual(ring - 0.5);
+    }
+  });
+
   // The bar beside the bubble sits level with its top, so a one-line bubble's row keeps the bar's height (#3617); a
   // row with no bar keeps no such room.
   it("keeps a row beside the bubble as tall as its action bar, and a row with no bar as tall as what it holds", async () => {

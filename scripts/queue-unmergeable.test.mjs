@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { URL } from "node:url";
-import { commentEnv, conflictComment, conflictedPaths, logLine, mergeVerdict, outcome, pickUnmergeable } from "./queue-unmergeable.mjs";
+import { commentEnv, conflictComment, conflictedPaths, logLine, mergeVerdict, outcome, pickUnmergeable, settledUnmergeable } from "./queue-unmergeable.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 test("pickUnmergeable takes the first UNMERGEABLE entry in queue order, and nothing when none is", () => {
@@ -86,4 +86,12 @@ test("the fix updates the branch before it re-arms, and re-arms only on a MERGEA
   assert.match(source, /update-branch/);
   assert.ok(source.indexOf("update-branch") < source.indexOf("enablePullRequestAutoMerge"));
   assert.match(source, /result === "rearmed"/);
+});
+
+test("an entry that reads UNMERGEABLE only for a moment, or changes head, is left in the queue", () => {
+  const entry = (state, headRefOid = "a") => ({ state, position: 2, pullRequest: { id: "PR_1", number: 4573, headRefOid } });
+  assert.equal(settledUnmergeable(entry("UNMERGEABLE"), entry("UNMERGEABLE")).pullRequest.number, 4573);
+  assert.equal(settledUnmergeable(entry("UNMERGEABLE"), entry("AWAITING_CHECKS")), undefined);
+  assert.equal(settledUnmergeable(entry("UNMERGEABLE"), entry("UNMERGEABLE", "b")), undefined);
+  assert.equal(settledUnmergeable(entry("UNMERGEABLE"), undefined), undefined);
 });

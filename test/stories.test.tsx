@@ -44,7 +44,13 @@ it("keeps the streaming story's growing reply from creating a stray page scroll"
     expect(reply.scrollHeight).toBeGreaterThan(reply.clientHeight);
     reply.scrollTop = reply.scrollHeight;
     expect(reply.scrollTop).toBeGreaterThan(0);
-    expect(getComputedStyle(reply).backgroundColor).not.toBe(getComputedStyle(reply.parentElement!.parentElement!).backgroundColor);
+    const surface = document.createElement("div");
+    surface.style.backgroundColor = "var(--ouro-scroller-surface, var(--muted))";
+    reply.parentElement!.append(surface);
+    const painted = getComputedStyle(surface).backgroundColor;
+    surface.remove();
+    expect(painted).not.toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(reply).backgroundColor).toBe(painted);
   } finally {
     vi.useRealTimers();
     removeTheme();
@@ -135,6 +141,13 @@ it("does not scan a sheet before its deferred starting style leaves", async () =
   const violations = await scan(popup);
   expect(describeFindings(violations)).toBe("");
   expect(popup.hasAttribute("data-starting-style")).toBe(false);
+});
+
+it("settles a story only once its streaming reply has ended, so a scan never reads a page still growing (#4683)", async () => {
+  const host = await renderStoryPage(story("Markdown/Streaming"));
+  expect(host.querySelector('[data-ouro="markdown"][aria-busy="true"]')).not.toBeNull();
+  await settle();
+  expect(host.querySelector('[data-ouro="markdown"][aria-busy="true"]')).toBeNull();
 });
 
 it("waits out a fade that starts after settle's first check (#1303)", async () => {
