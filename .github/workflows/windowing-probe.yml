@@ -404,10 +404,9 @@ jobs:
       - run: pnpm i --frozen-lockfile
       - name: Check coverage of in-page rules
         run: >-
-          pnpm exec vitest run test/check-clearance.test.ts test/check-design-in-page.test.ts
-          test/check-layout-in-page.test.ts test/check-reach-in-page.test.tsx test/check-token-in-page.test.ts
-          test/check-story-edges.test.tsx --project ouro-chromium --project ouro-webkit
-          --coverage --coverage.include='registry/ouro/check/{state,overlap,layout,design,theme,token,reach}-check.ts'
+          pnpm exec vitest run registry/ouro/components/ouro/inspector/inspector.test.tsx
+          --project ouro-chromium --project ouro-webkit
+          --coverage --coverage.include='registry/ouro/components/ouro/inspector/inspector.tsx'
           --coverage.reporter=text --coverage.reporter=json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
