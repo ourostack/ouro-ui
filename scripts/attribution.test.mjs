@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
+import { URL, fileURLToPath } from "node:url";
 import { LOG_TRIES, AUTHORS, isMainMerge, isPinCommit, DEPENDABOT, DEPENDABOT_TRAILER, COMMITTERS, GITHUB, MAINTAINER, main, OURO_CURRENT, OURO_CURRENT_CREDIT, problems, readCommits, textProblems, RELEASE_BOT, REAUTHOR, REWORD, RULESET_CREDIT, UNCREDIT } from "./attribution.mjs";
 import { scratchDir } from "./scratch.mjs";
 
