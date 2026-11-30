@@ -1837,6 +1837,9 @@ describe("findDesignIssues: doubled-line", () => {
     host.remove();
     render(`<div style="position:fixed;top:0;left:0;width:320px;height:60px;background:#fff;z-index:5"></div><div style="position:relative;z-index:9">${grid}</div>`);
     expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
+    host.remove();
+    render(`<div style="position:fixed;top:0;left:0;width:320px;height:60px;background:#fff"></div><div style="position:relative">${grid}</div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
   });
 
   it("passes a pair of lines an opaque sheet covers, but still finds the same pair under a glass sheet", () => {
