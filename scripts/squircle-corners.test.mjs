@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { chromium, webkit } from "playwright";
 import postcss from "postcss";
 import { squircleCorners, squircleCornersDedupe } from "../registry/ouro/lib/ouro/squircle-corners.ts";
 
@@ -123,7 +124,6 @@ test("squircle corners: every outline and border declaration also sets the copy 
 });
 
 test("squircle corners: in the fallback only a host whose rules set an outline hides its own; the browser's focus ring, an offset alone and an outline set elsewhere still draw", async () => {
-  const { chromium, webkit } = await import("playwright");
   // The fallback's branch, forced on in engines that have corner-shape, as the check's tests force it.
   const css = (await run(`
     @property --tw-outline-style{syntax:"*";inherits:false;initial-value:solid}
