@@ -71,7 +71,7 @@ export function PaneHeader(props: PaneHeaderProps): JSX.Element {
       : /* istanbul ignore next @preserve -- production only */ undefined,
   );
   return (
-    <header {...rest} data-ouro="pane-header" className={cn("flex min-w-0 items-center gap-2", className)}>
+    <header data-slot="pane-header" {...rest} data-ouro="pane-header" className={cn("flex min-w-0 items-center gap-2", className)}>
       {title}
       {controls}
       {children}

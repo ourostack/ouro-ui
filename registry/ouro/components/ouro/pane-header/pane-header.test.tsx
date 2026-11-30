@@ -54,6 +54,13 @@ describe("PaneHeader", () => {
     expect(getComputedStyle(header).marginBottom).toBe("32px");
   });
 
+  it("names its root pane-header, unless the app names it", async () => {
+    const { header } = await render(<PaneHeader title="Named" />);
+    expect(header.getAttribute("data-slot")).toBe("pane-header");
+    const { header: renamed } = await render(<PaneHeader title="Renamed" data-slot="inbox-header" />);
+    expect(renamed.getAttribute("data-slot")).toBe("inbox-header");
+  });
+
   it("keeps a long title inside the row, with the actions still in view", async () => {
     const { header } = await render(<PaneHeader title={<span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{"A very long pane title ".repeat(20)}</span>} actions={<button type="button">New</button>} />);
     expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
