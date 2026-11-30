@@ -232,13 +232,15 @@ describe("NavigationRail", () => {
   it.each([false, true])("keeps hovered items clear of the rail's surface with hideLabels=%s", async (hideLabels) => {
     const rail = await render(<NavigationRail label="Main" items={items} hideLabels={hideLabels} />);
     const item = rail.shown[0]!;
+    const surface = item.querySelector<HTMLElement>("[data-ouro-navigation-rail-hover]")!;
+    expect(getComputedStyle(surface).opacity).toBe("0");
     await userEvent.hover(item);
+    expect(getComputedStyle(surface).opacity).toBe("1");
     const probe = document.createElement("div");
     probe.style.width = "var(--ouro-gap-min)";
     rail.host.append(probe);
     const gap = probe.getBoundingClientRect().width;
     const outer = rail.nav.getBoundingClientRect();
-    const surface = item.querySelector<HTMLElement>("[data-ouro-navigation-rail-hover]")!;
     const box = surface.getBoundingClientRect();
     expect(isTransparent(getComputedStyle(surface).backgroundColor)).toBe(false);
     expect(box.left - outer.left).toBeGreaterThanOrEqual(gap);

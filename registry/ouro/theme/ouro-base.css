@@ -516,12 +516,9 @@
 @utility ouro-composer-clip {
   clip-path: inset(var(--ouro-composer-inset) -4px -4px -4px round calc(var(--ouro-composer-radius) + 4px));
 }
-@utility ouro-item-unframed {
-  & [data-ouro="item"] {
-    padding-inline: calc(var(--spacing) * 2);
-  }
-  & [data-ouro="item"]:not([data-linked]) {
-    padding-inline: 0;
+@utility ouro-message-gap {
+  & > [data-ouro] + [data-ouro] {
+    margin-top: max(var(--ouro-gap-min), var(--spacing) * 2);
   }
 }
 @utility ouro-code-clearance {

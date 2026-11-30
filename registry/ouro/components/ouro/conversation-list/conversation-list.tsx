@@ -463,6 +463,7 @@ type RowProps = {
   tabStop: boolean;
   windowed: boolean;
   top: number | undefined;
+  paddingTop: string | undefined;
   slotClass?: string | undefined;
   position: number;
   count: number;
@@ -478,7 +479,7 @@ type RowProps = {
 
 // A row renders again only when its own conversation, place or state changes, so opening another conversation renders
 // the row that closes and the row that opens, not the list.
-const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLabel, membersText, selected, tabStop, windowed, top, slotClass, position, count, register, onPick, onKey, onActive, moreLabel, onMore, onGrab }: RowProps): JSX.Element {
+const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLabel, membersText, selected, tabStop, windowed, top, paddingTop, slotClass, position, count, register, onPick, onKey, onActive, moreLabel, onMore, onGrab }: RowProps): JSX.Element {
   // An avatar the app passes in (an object, not Avatar's own initials) can carry its own accessible name
   // (a presence dot's words); aria-labelledby reads the title and the rest of the row first, the avatar last,
   // whatever order the DOM draws them in for the visual layout.
@@ -524,7 +525,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
   );
   return (
     <li
-      {...(windowed && { style: { top }, "aria-posinset": position, "aria-setsize": count })}
+      {...(windowed && { style: { top, paddingTop }, "aria-posinset": position, "aria-setsize": count })}
       className={cn("group/row relative m-0 p-0", onGrab && liftedClass, windowed && slotClass)}
     >
       <button
@@ -875,10 +876,10 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const flow = windowed && start === 0;
   const slot = (key: string) => {
     const index = indexes.get(key)!;
-    const gap = index > 0 && (kindOf(key) === "section" ? "pt-[calc(var(--ouro-gap-min)+var(--spacing)*2)]" : "pt-(--ouro-gap-min)");
+    const paddingTop = index > 0 ? (kindOf(key) === "section" ? "calc(var(--ouro-gap-min) + var(--spacing) * 2)" : "var(--ouro-gap-min)") : undefined;
     // Stryker disable next-line EqualityOperator: a kept row at index end follows the last flowed row, so flow and its absolute place agree.
-    if (flow && index < end) return { className: cn(gap), style: undefined };
-    return { className: cn("absolute inset-x-0", gap), style: { top: offsets[index] } };
+    if (flow && index < end) return { className: "", style: { top: undefined, paddingTop } };
+    return { className: "absolute inset-x-0", style: { top: offsets[index], paddingTop } };
   };
   const register = useCallback((key: string, node: HTMLButtonElement | null) => {
     if (node) controls.current.set(key, node);
@@ -1435,6 +1436,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
 
   const rowFor = (item: ConversationListItem, position: number, count: number) => {
     const key = `row:${item.id}`;
+    const placement = windowed ? slot(key) : undefined;
     return (
       <Row
         key={item.id}
@@ -1447,8 +1449,9 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         selected={item.id === selectedId}
         tabStop={key === tabStop}
         windowed={windowed}
-        top={windowed ? slot(key).style?.top : 0}
-        slotClass={windowed ? slot(key).className : undefined}
+        top={windowed ? placement!.style.top : 0}
+        paddingTop={placement?.style.paddingTop}
+        slotClass={placement?.className}
         position={position}
         count={count}
         register={register}
