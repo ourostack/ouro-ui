@@ -32,6 +32,12 @@ const still = document.createElement("style");
 still.textContent = "*, *::before, *::after { animation: none !important; transition: none !important; caret-color: transparent !important; }";
 document.head.append(still);
 
+// A countdown (PreviewBar's) ticks once a second and changes the width of what it shows between two pictures of the same state,
+// so a timer of a second or more never fires while the page is pictured.
+const setTimer = window.setTimeout.bind(window);
+window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) =>
+  setTimer(delay !== undefined && delay >= 1000 ? () => undefined : handler, delay, ...args)) as typeof window.setTimeout;
+
 const host = document.getElementById("root")!;
 let root: Root | undefined;
 let story = "";

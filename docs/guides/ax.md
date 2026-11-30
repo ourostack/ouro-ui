@@ -69,13 +69,13 @@ Would give "Book the room" to Ana; the team will see it.
 $ tasks assign t1 Ana --why "Jo asked"
 Gave "Book the room" to Ana.
 Checked: read the task back.
-Receipt: a-t1
+Receipt: a-t1 (seen by the team)
 ```
 
 - `--help` lists the commands under "Only you see these" and "Other people see these"; `help --json` gives the same as data, with the commands' input schemas.
 - A command other people see takes `--why` and `--dry-run`. The dry run calls `plan()` and never `run()`.[^dry-run]
 - A refusal is one line that ends with `Fix:` and the command to run instead, and exits with the usage code.
-- `--json` prints the outcome: its state, who can see it, the postcondition the tool checked, the receipt and the next commands.
+- `--json` prints the outcome: its state, who can see it, the postcondition the tool checked, the receipt (which names who else sees an effect other people see) and the next commands.
 
 A tool with one thing to do defines `command` instead of `commands`. That command [takes no command word](registry/ouro/ax/ax-command.test.mts "verify:testExists(registry/ouro/ax/ax-command.test.mts::a tool with one command reads every token as the command's arguments and flags, with no command word)"), so every token is its own argument or flag: `images site/showcase --out x` runs it with `site/showcase`. `--help` shows the command, and `help` still gives the overview. A tool with `commands` still refuses a word it doesn't know.
 
@@ -97,6 +97,7 @@ A tool can also define `command` beside `commands`. That default [runs when no c
 | [`ax-cli`](../ax/ax-cli.md) | `runCli`: parse, help, run or plan, print text or `--json`, and the exit code. |
 | [`ax-problem`](../ax/ax-problem.md) | The one error shape: `<tool>: <thing>: <problem>. Fix: <command>.` |
 | [`ax-exit-codes`](../ax/ax-exit-codes.md) | A tool's exit-code table, which starts with ok, error and usage. |
+| [`ax-settings`](../ax/ax-settings.md) | A tool's settings declared once in JSON, which a tool's CLIs read for help, status and refusals. |
 | [`ax-effects`](../ax/ax-effects.md) | Who sees an effect: only the person, or other people; `--why` and `--dry-run`. |
 | [`ax-output`](../ax/ax-output.md) | Text and `--json` from one result; cutting long text; pages with a cursor. |
 | [`ax-outcome`](../ax/ax-outcome.md) | What an action returns: state, audience, checked postcondition, receipt, next commands. |
