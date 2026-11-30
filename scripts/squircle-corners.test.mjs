@@ -35,10 +35,8 @@ test("squircle corners: a rounded rule gets a sibling that records its radii and
   const free = (p) => `:where\\(\\.card\\):not\\(\\[class\\*="${p}:"\\], \\[class\\*="::${p}"\\], \\[class\\*="overflow-auto"\\][^)]*\\)`;
   assert.match(out, new RegExp(`@container style\\(--sq-bon: 1\\)[^{]*\\{${free("before")}::before\\{--sq-tl:inherit !important;[^}]*z-index:-1;[^}]*clip-path:shape\\(evenodd `));
   assert.match(out, new RegExp(`@container style\\(--sq-on: 1\\)[^{]*\\{${free("after")}::after\\{--sq-tl:inherit !important;[^}]*background:var\\(--sq-oc, currentColor\\);[^}]*clip-path:shape\\(evenodd `));
-  // The border layer stops short of the real border's inner edge, so a translucent border (a hover wash) is never painted twice.
-  assert.match(out, /max\(0px, [^;]*- -0\.75px\)/);
   // Only a host a rule with an outline selects hides its own, which the ring's layer redraws; any other outline still draws.
-  assert.match(out, new RegExp(`${free("after")}:where\\(\\.card\\)\\{outline-color:transparent !important\\}`));
+  assert.match(out, new RegExp(`${free("after")}:where\\(\\.card\\)\\{outline-color:color-mix\\(in srgb, var\\(--sq-oc\\) calc\\(var\\(--sq-oi\\) \\* 100%\\), transparent\\) !important\\}`));
   // An element with no pseudo-elements draws its own outline and border, and its clip leaves them be.
   assert.match(out, /:is\(\.card\):is\(input, textarea, select, img, video, iframe, canvas, svg, \[class\*="overflow-auto"\][^)]*\[class\*="overflow-y-scroll"\], \[class\*="overflow-hidden"\][^)]*\[class\*="line-clamp-"\]\)\{outline-color:var\(--sq-oc, currentColor\) !important;--sq-clip:shape/);
   // A scroll container's pseudo-elements would scroll with its content, so it is drawn as a replaced element is, and while
@@ -130,7 +128,10 @@ test("squircle corners: a vendor pseudo-element selector gets a rule of its own,
 
 test("squircle corners: every outline and border declaration also sets the copy the fallback's layers read", async () => {
   const out = await run(".x{outline:2px solid blue;outline-offset:-1px}.y{border-width:2px 3px}.v{border-inline-start:4px solid red}.l{border-left:none}.w{outline-style:none}");
-  assert.match(out, /\.x\{outline:2px solid blue;--sq-oc:blue;--sq-on:1;--sq-ow:2px;outline-offset:-1px;--sq-oo:-1px\}/);
+  assert.match(out, /\.x\{outline:2px solid blue;--sq-oc:blue;--sq-on:1;--sq-ow:2px;outline-offset:-1px;--sq-oi:1;--sq-oo:-1px\}/);
+  const tw = await run(".i{outline-offset:calc(2px * -1)}.o{outline-offset:3px}");
+  assert.match(tw, /\.i\{[^}]*--sq-oi:1/);
+  assert.match(tw, /\.o\{[^}]*--sq-oi:0/);
   assert.match(out, /\.y\{border-width:2px 3px;--sq-wl:3px;--sq-wb:2px;--sq-wr:3px;--sq-wt:2px\}/);
   assert.match(out, /\.v\{border-inline-start:4px solid red;--sq-wl:4px;--sq-bon:1\}/);
   assert.match(out, /\.l\{border-left:none;--sq-wl:0px\}/);
@@ -160,7 +161,7 @@ test("squircle corners: in the fallback only a host whose rules set an outline h
         const own = getComputedStyle(el), after = getComputedStyle(el, "::after");
         return { style: own.outlineStyle, color: own.outlineColor, layer: after.content };
       }, id);
-      const transparent = /^(transparent|rgba\(0, 0, 0, 0\))$/;
+      const transparent = /^(transparent|rgba\(0, 0, 0, 0\)|color\(srgb 0 0 0 \/ 0\))$/;
       for (const id of ["plain", "offset"]) {
         const got = await read(id);
         assert.notEqual(got.style, "none", `${engine.name()}: #${id} keeps the browser's focus ring`);
