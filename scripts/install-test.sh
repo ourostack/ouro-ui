@@ -733,7 +733,8 @@ if [ -n "${OURO_DELTA:-}" ] && [ -f "$app/.ouro-added.json" ]; then
   delta_plan=$(node "$root/scripts/install-delta.mjs" plan "$registry/r" "$app/.ouro-added.json")
   delta_mode=$(node -e 'console.log(JSON.parse(process.argv[1]).mode)' "$delta_plan")
   if [ "$delta_mode" = incremental ]; then
-    mapfile -t test_items < <(node -e 'for (const item of JSON.parse(process.argv[1]).items) console.log(process.argv[2] + "/" + item + ".json")' "$delta_plan" "$registry/r")
+    # Each item is added from a copy that depends only on the other items added again (install-delta.mjs prune).
+    mapfile -t test_items < <(node -e 'for (const item of JSON.parse(process.argv[1]).items) console.log(item)' "$delta_plan" | node "$root/scripts/install-delta.mjs" prune "$registry/r" "$registry/delta")
     # Files an item stopped writing (a removed or moved item) go before the add, as a full add would not have them, and so do
     # the files of each item added again, so the add creates them: shadcn resolves an import wrongly when it updates a file (#2757).
     if ! node -e 'console.log(JSON.stringify(JSON.parse(process.argv[1]).remove))' "$delta_plan" | node "$root/scripts/install-delta.mjs" remove "$registry/r" "$app"; then
