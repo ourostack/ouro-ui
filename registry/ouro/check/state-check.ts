@@ -31,6 +31,7 @@ interface StateChanges {
   targetsUnchanged?: boolean;
   focusOutlineOnly?: boolean;
   focusStackOnly?: boolean;
+  focusStackChangeOnly?: boolean;
   hoverChanged?: boolean;
   awaitingExit?: boolean;
   reach: boolean;
@@ -341,6 +342,7 @@ interface StateLook {
   paint: string;
   paintWithoutStack: string;
   ring: string;
+  pseudoRing: string;
   outline: string;
   shadow: string;
   attributes: string;
@@ -844,6 +846,7 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
       paint: `${paintWithoutStack}|${style.zIndex}`,
       paintWithoutStack,
       ring: [values(style, ringProperties), ...pseudos.map((pseudo) => pseudo.ring)].join("|"),
+      pseudoRing: pseudos.map((pseudo) => pseudo.ring).join("|"),
       outline: values(style, ["outline", "outline-offset"]),
       shadow: [style.boxShadow, ...pseudos.map((pseudo) => pseudo.shadow)].join("|"),
       attributes,
@@ -882,7 +885,7 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
     if (!was || now.ring !== was.ring) {
       changed.ring = true;
       const previousOutline = focusBaseline?.get(el)?.[0].split("|")[0];
-      if (!was || now.shadow !== was.shadow ||
+      if (!was || now.shadow !== was.shadow || now.pseudoRing !== was.pseudoRing ||
         (now.outline !== was.outline && !["none", "hidden"].includes(previousOutline ?? ""))) focusOutlineOnly = false;
     }
     if (!was || now.tabIndex !== was.tabIndex) changed.reach = true;
@@ -890,6 +893,7 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
     if (!was || now.visible !== was.visible || (now.visible && now.attributes !== was.attributes)) changed.revealed = true;
   }
   if (stackOnly && changed.paint && !changed.layout && !changed.stylesheets && document.activeElement) {
+    changed.focusStackChangeOnly = !changed.ring || focusOutlineOnly;
     const control = document.activeElement;
     type Box = { left: number; right: number; top: number; bottom: number };
     const painted = (el: Element): Box[] | null => {
@@ -918,6 +922,7 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
       for (const pseudo of ["::before", "::after"]) {
         const part = getComputedStyle(el, pseudo);
         if (part.content === "none" || part.content === "normal" || part.display === "none" || part.visibility === "hidden" || Number(part.opacity) <= 0.05) continue;
+        if (!/none|hidden/.test(part.outlineStyle) && parseFloat(part.outlineWidth) + parseFloat(part.outlineOffset) > 0) return null;
         const empty = /^(['"])\1$/.test(part.content);
         const transparent = (color: string) => color === "transparent" || /\/\s*0(?:\.0+)?\s*\)$/.test(color) ||
           /^rgba\([^,]*,[^,]*,[^,]*,\s*0(?:\.0+)?\s*\)$/.test(color);

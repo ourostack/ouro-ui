@@ -169,19 +169,21 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
         const current: PageIssue[] = [...findHiddenAnimations()];
         try {
           if (changes.layout || (changes.paint && !changes.focusStackOnly)) {
+            const stackingOnly = Boolean(changes.focusStackChangeOnly && !changes.layout);
             current.push(
               ...findOverlaps({ currentOnly: true }),
               ...findOverlaps({ clearance: true, currentOnly: true }),
-              ...await findSizeIssues({ measures: [] }),
+              ...(stackingOnly ? [] : await findSizeIssues({ measures: [] })),
               ...findImageFades(),
-              ...findDesignIssues({}),
-              ...findLayoutIssues({ clearance: true }),
-              ...findThemeIssues({ maxControls: 0 }),
-              ...findPanelIssues({ clip: false }),
+              ...findDesignIssues({ stackingOnly }),
+              ...(stackingOnly ? [] : findLayoutIssues({ clearance: true })),
+              ...(stackingOnly ? [] : findThemeIssues({ maxControls: 0 })),
+              ...(stackingOnly ? [] : findPanelIssues({ clip: false })),
               ...findDeadZones({ currentOnly: true }),
             );
             if (changes.layout) current.push(...findTextIssues(), ...findWrapIssues({}), ...findFirstRunIssues());
             if (changes.layout || changes.reach) current.push(...findInteractionIssues());
+            if (stackingOnly && changes.reach) current.push(...findPanelIssues({ clip: false }));
           } else {
             if (changes.ring) current.push(...findOverlaps({ clearance: true, currentOnly: true, focusOnly: true }));
             // Both surface finders already exclude a newly drawn focus-only outline.

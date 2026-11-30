@@ -102,6 +102,42 @@ describe("findDesignIssues: giant-picture", () => {
 });
 
 describe("findDesignIssues: cramped-heading", () => {
+  it("bounds geometry reads when many drawn boxes share a clip", () => {
+    render(`<div id="shared-clip" style="position:relative;width:400px;height:400px;overflow:hidden">
+      ${Array.from({ length: 40 }, (_, index) =>
+        `<span style="position:absolute;left:${(index % 5) * 70}px;top:${Math.floor(index / 5) * 40}px">Text</span>`).join("")}
+    </div>`);
+    const clip = host.querySelector<HTMLElement>("#shared-clip")!;
+    const reads = vi.spyOn(clip, "getBoundingClientRect");
+    try {
+      findDesignIssues();
+      expect(reads.mock.calls.length).toBeLessThan(12);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
+  it("finishes reading the page before marking design findings", () => {
+    render(`<section><div style="height:60px;background:#357"></div>
+      <h2 style="margin:2px 0 0;font-size:24px">Heading</h2></section>
+      <div style="width:80px;height:40px;border:1px solid"></div>`);
+    const observer = new MutationObserver(() => {});
+    observer.observe(host, { attributes: true, subtree: true });
+    const original = Element.prototype.getBoundingClientRect;
+    let readsAfterMark = 0;
+    const read = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      if (observer.takeRecords().some((record) => record.attributeName === "data-ouro-check-ref")) readsAfterMark++;
+      return original.call(this);
+    });
+    try {
+      expect(findDesignIssues().some(({ rule }) => rule === "cramped-heading")).toBe(true);
+      expect(readsAfterMark).toBe(0);
+    } finally {
+      read.mockRestore();
+      observer.disconnect();
+    }
+  });
+
   it("reads a changed surface again on the next state scan", () => {
     render(`<section><div id="state-surface" style="height:60px"></div><h2 style="margin:2px 0 0;font-size:24px;line-height:30px">Heading</h2></section>`);
     const surface = host.querySelector<HTMLElement>("#state-surface")!;
@@ -2036,6 +2072,25 @@ describe("findDesignIssues: doubled-line", () => {
   it("passes a pair of lines a fixed opaque layer hides, not just the one under a sticky bar", () => {
     render(`<div style="position:fixed;top:0;left:0;width:320px;height:60px;background:#fff;z-index:5"></div><div style="border-bottom:1px solid #bbb;width:300px;height:20px"></div><div style="border-top:1px solid #bbb;width:300px;height:20px"></div>`);
     expect(of("doubled-line")).toEqual([]);
+  });
+
+  it("finds lines revealed by a stacking change without repeating unrelated design findings", () => {
+    render(`<div style="border-bottom:1px solid #bbb;width:300px;height:20px"></div>
+      <div style="border-top:1px solid #bbb;width:300px;height:20px"></div>
+      <section><div style="height:60px;background:#357"></div><h2 style="margin:2px 0 0;font-size:24px">Heading</h2></section>
+      <div id="cover" style="position:absolute;top:0;left:0;width:320px;height:60px;background:#fff;z-index:5"></div>`);
+    const baseline = findDesignIssues({ legacyCorners: false });
+    expect(baseline.some(({ rule }) => rule === "cramped-heading")).toBe(true);
+    expect(baseline.some(({ rule }) => rule === "doubled-line")).toBe(false);
+    host.querySelector<HTMLElement>("#cover")!.style.zIndex = "-1";
+    const full = findDesignIssues({ legacyCorners: false });
+    const stacking = findDesignIssues({ legacyCorners: false, stackingOnly: true });
+    const signature = ({ rule, element, detail }: { rule: string; element: string; detail: string }) =>
+      JSON.stringify([rule, element, detail]);
+    const rest = new Set(baseline.map(signature));
+    expect(full.some(({ rule }) => rule === "doubled-line")).toBe(true);
+    expect(stacking.map(signature).filter((issue) => !rest.has(issue))).toEqual(full.map(signature).filter((issue) => !rest.has(issue)));
+    expect(stacking.some(({ rule }) => rule === "cramped-heading")).toBe(false);
   });
 
   it("passes a pair of lines an opaque sheet covers, but still finds the same pair under a glass sheet", () => {

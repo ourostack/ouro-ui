@@ -1092,14 +1092,17 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         const current: PageIssue[] = await page.evaluate(findHiddenAnimations);
         if (state === "focus") current.push(...await page.evaluate(findThemeIssues, { focusRef: control.ref }));
         if (changes.layout || (changes.paint && !changes.focusStackOnly)) {
+          const stackingOnly = Boolean(changes.focusStackChangeOnly && !changes.layout);
           current.push(...await page.evaluate(findOverlaps, { currentOnly: true }));
           current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true }));
-          current.push(...await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) }));
+          if (!stackingOnly) current.push(...await page.evaluate(findSizeIssues, { measures: measuresFor(config, target.page) }));
           current.push(...await page.evaluate(findImageFades));
-          current.push(...await page.evaluate(findDesignIssues, { legacyCorners: !cornerChecks }));
-          current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
-          current.push(...await page.evaluate(findThemeIssues, { maxControls: 0 }));
-          current.push(...await page.evaluate(findPanelIssues, { clip: false }));
+          current.push(...await page.evaluate(findDesignIssues, { legacyCorners: !cornerChecks, stackingOnly }));
+          if (!stackingOnly) {
+            current.push(...await page.evaluate(findLayoutIssues, { clearance: true }));
+            current.push(...await page.evaluate(findThemeIssues, { maxControls: 0 }));
+            current.push(...await page.evaluate(findPanelIssues, { clip: false }));
+          }
           current.push(...await page.evaluate(findDeadZones, { currentOnly: true }));
           if (changes.layout) {
             current.push(...await page.evaluate(findTextIssues));
@@ -1107,6 +1110,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
             current.push(...await page.evaluate(findFirstRunIssues, config.firstRun ?? {}));
           }
           if (changes.layout || changes.reach) current.push(...await page.evaluate(findInteractionIssues));
+          if (stackingOnly && changes.reach) current.push(...await page.evaluate(findPanelIssues, { clip: false }));
         } else if (changes.ring) {
           current.push(...await page.evaluate(findOverlaps, { clearance: true, currentOnly: true, focusOnly: true }));
           // Both surface finders already exclude a newly drawn focus-only outline.
