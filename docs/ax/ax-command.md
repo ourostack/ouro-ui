@@ -68,6 +68,14 @@ Refuses a self-scoped call on an item that is not the calling agent's (`not-your
 function checkOwner<C extends RunContext>(cli: Cli<C>, cmd: CommandDef<unknown, C>, input: Readonly<Record<string, InputValue>>, ctx: C) => Promise<void>
 ```
 
+### `checkSwitch`
+
+Refuses a call to a command that needs a switch the person owns while the switch is off (`switch-off`, the usage exit): it says which switch, why only the person turns it on and where, and gives no command to run. runCli, dispatch and the MCP server call it before plan() or run().
+
+```ts
+function checkSwitch<C extends RunContext>(cli: Cli<C>, cmd: CommandDef<unknown, C>, ctx: C) => Promise<void>
+```
+
 ### `Cli`
 
 ```ts
@@ -81,6 +89,7 @@ interface Cli<C extends RunContext = RunContext> {
   readonly headings: EffectHeadings;
   readonly globalFlags: Readonly<Record<string, FlagSpec>>;
   readonly ambiguous: Readonly<Record<string, readonly Meaning[]>>;
+  readonly switches: Readonly<Record<string, PersonSwitch>>;
   readonly agents: Readonly<Record<string, AgentKind>>;
   readonly personOnly: Readonly<Record<string, PersonOnly>>;
   readonly groups: Readonly<Record<string, string>>;
@@ -108,6 +117,7 @@ interface CommandDef<R = unknown, C extends RunContext = RunContext> {
   aliases?: readonly string[];
   summary: string;
   effect: Effect;
+  needs?: string;
   readOnly?: boolean;
   why?: "required" | "optional" | "none";
   args?: readonly ArgSpec[];
@@ -308,6 +318,18 @@ interface PersonOnly {
 }
 ```
 
+### `PersonSwitch`
+
+A switch the person owns, such as Sending: while it is off, the commands that name it in `needs` are refused, and only the person turns it on. `reason` is one sentence to the agent ("You can't turn Sending on; only the person can."), `how` is where the person does it (`in Settings, under Sending`), and `on` reads its state. Help says which commands need it, `help --json` lists it under `switches`, the refusal (`switch-off`) carries the reason and how, and `switchStatus` gives a status command the same list with the switches' states.
+
+```ts
+interface PersonSwitch {
+  reason: string;
+  how: string;
+  on(ctx: RunContext): boolean | Promise<boolean>;
+}
+```
+
 ### `RunContext`
 
 ```ts
@@ -325,6 +347,27 @@ A command an agent may run only on its own item, such as its own row in the pers
 interface SelfScope<C extends RunContext = RunContext> {
   owner(input: Input, ctx: C): string | null | Promise<string | null>;
   instead?: string;
+}
+```
+
+### `switchStatus`
+
+The switches the person owns, with their states and the commands that need them: what a status command shows.
+
+```ts
+function switchStatus<C extends RunContext>(cli: Cli<C>, ctx: C) => Promise<SwitchStatus[]>
+```
+
+### `SwitchStatus`
+
+One switch's state, with the commands that need it: what a status command shows.
+
+```ts
+interface SwitchStatus {
+  name: string;
+  on: boolean;
+  how: string;
+  commands: string[];
 }
 ```
 

@@ -576,6 +576,31 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     }
     return false;
   };
+  // Whether `top` paints above `el`: the z-order of the two branches under their nearest shared ancestor, a later
+  // sibling winning a tie. A bar the line's own layer sits above hides nothing, however its box lies on the page.
+  const paintsAbove = (top: Element, el: Element): boolean => {
+    const chain = (n: Element) => { const up: Element[] = []; for (let c: Element | null = n; c; c = c.parentElement) up.push(c); return up; };
+    const [a, b] = [chain(top), chain(el)];
+    const shared = a.find((n) => b.includes(n));
+    /* istanbul ignore next @preserve -- both are inside body, which they share */
+    if (!shared) return true;
+    const level = (up: Element[]) => {
+      const branch = up.slice(0, up.indexOf(shared));
+      let key = -0.5;
+      for (const n of branch) {
+        const s = getComputedStyle(n);
+        const positioned = s.position !== "static";
+        const z = s.zIndex === "auto" ? NaN : Number(s.zIndex);
+        const context = (positioned && !Number.isNaN(z)) || s.position === "fixed" || s.position === "sticky" || s.opacity !== "1" || s.isolation === "isolate";
+        if (context) key = Number.isNaN(z) ? 0 : z;
+        else if (positioned && key === -0.5) key = 0;
+      }
+      return { key, node: branch[branch.length - 1]! };
+    };
+    const [x, y] = [level(a), level(b)];
+    if (x.key !== y.key) return x.key > y.key;
+    return !!(y.node.compareDocumentPosition(x.node) & Node.DOCUMENT_POSITION_FOLLOWING);
+  };
   // A hairline under 2px is too thin for `visible`, which wants a box a person can see whole, so it is found on its own.
   const thin = all.filter((el) => {
     const r = el.getBoundingClientRect();
@@ -635,7 +660,7 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
             const [x, y] = tries[0]!;
             const under = bars.find((bar) => {
               const r = bar.getBoundingClientRect();
-              return !bar.contains(l.el) && x > r.left && x < r.right && y >= r.top && y < r.bottom;
+              return !bar.contains(l.el) && paintsAbove(bar, l.el) && x > r.left && x < r.right && y >= r.top && y < r.bottom;
             });
             const offScreen = x < 0 || y < 0 || x >= innerWidth || y >= innerHeight;
             // A translucent first bar may have an opaque layer above it.
