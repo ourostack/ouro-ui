@@ -59,10 +59,8 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
   let watchingRequests = false;
   try {
     if (holdIntervals) vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
-    if (mode !== "rest") {
-      await commands.beginStoryRequests();
-      watchingRequests = true;
-    }
+    await commands.beginStoryRequests();
+    watchingRequests = true;
     const mount = async () => {
       signal.throwIfAborted();
       const host = await renderStoryPage(Story);
@@ -72,6 +70,8 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       await settle();
       signal.throwIfAborted();
       await decodeImages();
+      signal.throwIfAborted();
+      await act(async () => { await commands.settleStoryRequests(); });
       signal.throwIfAborted();
     };
     await mount();

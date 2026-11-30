@@ -9,8 +9,8 @@ import type { StoryStateEvidence, StoryStatePlan, StoryStateRecord } from "./sto
 export type StoryStateDriver = Omit<StateDriver, "hover" | "park" | "available"> & Required<Pick<StateDriver, "available" | "rebase">> & { settle: () => Promise<void>; cancelled: () => boolean };
 
 const offsets = new WeakMap<object, { x: number; y: number }>();
-const walks = new WeakMap<object, { controller: AbortController; done: Promise<void> }>();
-const storyRequests = new WeakMap<object, ReturnType<typeof watchStateRequests>>();
+const walks = new WeakMap<object, { done: Promise<void> }>();
+const storyRequests = new WeakMap<object, { watcher: ReturnType<typeof watchStateRequests>; controller: AbortController }>();
 
 function recordStoryState(record: StoryStateRecord): void {
   const dir = process.env["OURO_STORY_STATE_DIR"];
@@ -43,11 +43,14 @@ const parkStoryPointer: BrowserCommand<[]> = async (ctx) => {
   await ctx.page.mouse.move(-1, -1);
 };
 
-const delayStoryStateResponse: BrowserCommand<[boolean?]> = async (ctx, afterSecondFocus = false) => {
+const delayStoryStateResponse: BrowserCommand<[("after-remount" | "held")?]> = async (ctx, mode) => {
   const frame = await ctx.frame();
   await ctx.page.route("**/__ouro-check-story-state", async (route) => {
-    if (afterSecondFocus) {
-      await frame.waitForFunction(() => document.documentElement.hasAttribute("data-story-state-focused-twice"));
+    if (mode === "after-remount") {
+      await frame.waitForFunction(() => document.documentElement.hasAttribute("data-story-state-remounted"));
+    } else if (mode === "held") {
+      await frame.evaluate(() => document.documentElement.setAttribute("data-story-request-started", ""));
+      await frame.waitForFunction(() => document.documentElement.hasAttribute("data-story-request-release"));
     }
     await frame.evaluate(() => new Promise<void>((resolve) => {
       let remaining = 6;
@@ -64,24 +67,36 @@ const delayStoryStateResponse: BrowserCommand<[boolean?]> = async (ctx, afterSec
 const beginStoryRequests: BrowserCommand<[]> = async (ctx) => {
   const frame = await ctx.frame();
   if (storyRequests.has(frame)) throw new Error("Ouro check: story requests are already being watched");
-  storyRequests.set(frame, watchStateRequests(ctx.page));
+  storyRequests.set(frame, { watcher: watchStateRequests(ctx.page), controller: new AbortController() });
+};
+
+const settleStoryRequests: BrowserCommand<[]> = async (ctx) => {
+  const frame = await ctx.frame();
+  const requests = storyRequests.get(frame);
+  if (!requests) throw new Error("Ouro check: story requests are not being watched");
+  await requests.watcher.settle(
+    () => frame.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))),
+    requests.controller.signal,
+  );
 };
 
 const endStoryRequests: BrowserCommand<[]> = async (ctx) => {
   const frame = await ctx.frame();
   const requests = storyRequests.get(frame);
   if (!requests) throw new Error("Ouro check: story requests are not being watched");
-  requests.close();
+  requests.watcher.close();
   storyRequests.delete(frame);
 };
 
 const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = async (ctx, partition, evidence) => {
   const frame = await ctx.frame();
   if (walks.has(frame)) throw new Error("Ouro check: a story state walk is already running");
-  const controller = new AbortController();
+  const requests = storyRequests.get(frame);
+  if (!requests) throw new Error("Ouro check: start watching story requests before walking states");
+  const { controller, watcher } = requests;
   let finish!: () => void;
   const done = new Promise<void>((resolve) => { finish = resolve; });
-  walks.set(frame, { controller, done });
+  walks.set(frame, { done });
   try {
     const offset = offsets.get(frame);
     if (!offset) throw new Error("Ouro check: prepare the story pointer before walking states");
@@ -93,10 +108,12 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
     try {
       if (await driver.evaluate((value) => value.cancelled())) controller.abort();
       controller.signal.throwIfAborted();
-      const requests = storyRequests.get(frame);
-      if (!requests) throw new Error("Ouro check: start watching story requests before walking states");
       const shadow = await watchShadowRoots(ctx.page);
       try {
+        const settle = async () => {
+          await driver.evaluate((value) => value.settle());
+          await watcher.settle(() => driver.evaluate((value) => value.settle()), controller.signal);
+        };
         const proof = await walkStates({
           batchedTargets: true,
           checkedRestore: true,
@@ -110,10 +127,9 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
           rebase: () => driver.evaluate((value) => value.rebase()),
           point: (ref, visibleOnly) => driver.evaluate((value, args) => value.point(args.ref, args.visibleOnly), { ref, visibleOnly }),
           hover: ({ x, y }) => movePointer(ctx.page, offset.x + x, offset.y + y),
-          settle: () => driver.evaluate((value) => value.settle()),
+          settle,
           inspect: async (target, state, context, relative, _fast, judge, discoverBefore, observePaint, scrolled, after) => {
-            await driver.evaluate((value) => value.settle());
-            await requests.settle(() => driver.evaluate((value) => value.settle()), controller.signal);
+            await settle();
             const fast = await shadow.safe();
             return driver.evaluate(
               (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast, args.judge, args.discoverBefore, args.observePaint, args.scrolled, args.after),
@@ -144,21 +160,23 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
 };
 
 const cancelStoryStates: BrowserCommand<[]> = async (ctx) => {
-  const walk = walks.get(await ctx.frame());
+  const frame = await ctx.frame();
+  storyRequests.get(frame)?.controller.abort();
+  const walk = walks.get(frame);
   if (!walk) return;
-  walk.controller.abort();
   await walk.done;
 };
 
-export const checkCommands = { prepareStoryPointer, moveStoryPointer, parkStoryPointer, delayStoryStateResponse, beginStoryRequests, endStoryRequests, walkStoryStates, cancelStoryStates, recordStoryStatePlan };
+export const checkCommands = { prepareStoryPointer, moveStoryPointer, parkStoryPointer, delayStoryStateResponse, beginStoryRequests, settleStoryRequests, endStoryRequests, walkStoryStates, cancelStoryStates, recordStoryStatePlan };
 
 declare module "vitest/browser" {
   interface BrowserCommands {
     prepareStoryPointer: () => Promise<void>;
     moveStoryPointer: (point: { x: number; y: number }) => Promise<void>;
     parkStoryPointer: () => Promise<void>;
-    delayStoryStateResponse: (afterSecondFocus?: boolean) => Promise<void>;
+    delayStoryStateResponse: (mode?: "after-remount" | "held") => Promise<void>;
     beginStoryRequests: () => Promise<void>;
+    settleStoryRequests: () => Promise<void>;
     endStoryRequests: () => Promise<void>;
     walkStoryStates: (partition?: StatePartition, evidence?: StoryStateEvidence) => Promise<void>;
     cancelStoryStates: () => Promise<void>;

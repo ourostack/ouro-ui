@@ -94,19 +94,21 @@ it("checks paint loaded by focusing a story control before leaving that state", 
 }, storyScanTimeout);
 
 it("checks a state that shares a request started by the rest-state focus check", async () => {
-  await commands.delayStoryStateResponse(true);
+  await commands.delayStoryStateResponse("after-remount");
   let request: Promise<string> | undefined;
-  let focuses = 0;
+  let mounts = 0;
   function Story() {
     const [loaded, setLoaded] = useState(false);
     const [focused, setFocused] = useState(false);
+    useEffect(() => {
+      if (++mounts >= 2) document.documentElement.setAttribute("data-story-state-remounted", "");
+    }, []);
     return (
       <>
         <button
           id="shared-request-control"
           onFocus={() => {
             setFocused(true);
-            if (++focuses >= 2) document.documentElement.setAttribute("data-story-state-focused-twice", "");
             request ??= fetch("/__ouro-check-story-state").then((response) => {
               if (!response.ok) throw new Error(`Story state request failed: ${response.status}`);
               return response.text();
@@ -127,7 +129,60 @@ it("checks a state that shares a request started by the rest-state focus check",
       expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#shared-request-control/), element: expect.stringMatching(/shared-request-time/) }),
     ]));
   } finally {
-    document.documentElement.removeAttribute("data-story-state-focused-twice");
+    document.documentElement.removeAttribute("data-story-state-remounted");
+  }
+}, storyScanTimeout);
+
+it("checks rest paint loaded by the story's initial request", async () => {
+  await commands.delayStoryStateResponse();
+  function Story() {
+    const [loaded, setLoaded] = useState(false);
+    useEffect(() => {
+      let mounted = true;
+      void fetch("/__ouro-check-story-state")
+        .then((response) => {
+          if (!response.ok) throw new Error(`Story state request failed: ${response.status}`);
+          return response.text();
+        })
+        .then(() => { if (mounted) setLoaded(true); });
+      return () => { mounted = false; };
+    }, []);
+    return loaded
+      ? <span id="initial-story-time" style={{ display: "block", width: 32, whiteSpace: "nowrap", font: "12px monospace" }}>10:45 am</span>
+      : <div>Loading</div>;
+  }
+  const found = await checkStory(Story, "centered", undefined, "rest");
+  expect(found).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", element: expect.stringMatching(/initial-story-time/) }),
+  ]));
+}, storyScanTimeout);
+
+it("stops a story check while its initial request is still in flight", async () => {
+  await commands.delayStoryStateResponse("held");
+  let finish!: () => void;
+  const finished = new Promise<void>((resolve) => { finish = resolve; });
+  function Story() {
+    useEffect(() => {
+      void fetch("/__ouro-check-story-state").then((response) => {
+        if (!response.ok) throw new Error(`Story state request failed: ${response.status}`);
+        finish();
+      });
+    }, []);
+    return <p>Loading</p>;
+  }
+  const work = checkStory(Story, "centered", undefined, "rest");
+  const result = work.then(() => null, (error: unknown) => error);
+  try {
+    await vi.waitFor(() => {
+      expect(document.documentElement.hasAttribute("data-story-request-started")).toBe(true);
+    }, { timeout: 10_000 });
+    await stopStoryCheck();
+    expect(String(await result)).toMatch(/abort/i);
+  } finally {
+    document.documentElement.setAttribute("data-story-request-release", "");
+    await finished;
+    document.documentElement.removeAttribute("data-story-request-started");
+    document.documentElement.removeAttribute("data-story-request-release");
   }
 }, storyScanTimeout);
 
