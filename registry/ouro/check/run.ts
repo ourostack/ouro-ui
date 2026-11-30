@@ -1059,11 +1059,10 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     const painted = () => page.evaluate(settleStatePaint);
     const settleState = async () => {
-      await pointer.settle();
       await settleStateActivity(async () => {
         await page.evaluate(settleStateTimers);
         await painted();
-      }, requests, () => page.evaluate(pauseStateTimers));
+      }, requests, () => page.evaluate(pauseStateTimers), undefined, pointer.settle());
     };
     const restore = async (keepScroll = false) => {
       if (await page.evaluate(restoreState, keepScroll)) await frame();

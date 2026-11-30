@@ -7,11 +7,17 @@ async function settleStateActivity(
   requests: Pick<ReturnType<typeof watchStateRequests>, "settle">,
   pause: () => Promise<boolean>,
   signal?: AbortSignal,
+  pointer?: Promise<void>,
 ): Promise<void> {
   for (let pass = 0; pass < 32; pass++) {
     signal?.throwIfAborted();
     await frame();
     await requests.settle(frame, signal);
+    if (pointer) {
+      await pointer;
+      pointer = undefined;
+      await requests.settle(frame, signal);
+    }
     signal?.throwIfAborted();
     if (await pause()) return;
   }

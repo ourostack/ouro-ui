@@ -35,6 +35,41 @@ test("state settlement drains work appearing during paint and stops on cancellat
   await assert.rejects(settleStateActivity(async () => {}, requests, async () => true, controller.signal), /stop state walk/);
 });
 
+test("state settlement paints while the pointer settles and catches work started before it finishes", async () => {
+  let release!: () => void;
+  const pointer = new Promise<void>((resolve) => { release = resolve; });
+  let painted!: () => void;
+  const frameReached = new Promise<void>((resolve) => { painted = resolve; });
+  let firstRequestsSettled!: () => void;
+  const firstRequests = new Promise<void>((resolve) => { firstRequestsSettled = resolve; });
+  let frames = 0;
+  let requests = 0;
+  let pauses = 0;
+  let lateRequest = false;
+  const work = settleStateActivity(async () => {
+    frames++;
+    painted();
+  }, {
+    settle: async () => {
+      requests++;
+      if (lateRequest) lateRequest = false;
+      if (requests === 1) firstRequestsSettled();
+    },
+  }, async () => {
+    assert.equal(lateRequest, false);
+    return ++pauses === 2;
+  }, undefined, pointer);
+  await frameReached;
+  await firstRequests;
+  assert.equal(pauses, 0);
+  lateRequest = true;
+  release();
+  await work;
+  assert.equal(frames, 2);
+  assert.equal(requests, 3);
+  assert.equal(pauses, 2);
+});
+
 test("state requests wait for finite loads and loads started by their next frame", async () => {
   await withPage(async (page) => {
     const watcher = watchStateRequests(page);

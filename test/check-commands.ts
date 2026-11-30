@@ -116,12 +116,12 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
         await frame.evaluate(startStateTimers);
         timers = true;
         const settle = async () => {
-          await pointer.settle();
           await settleStateActivity(
             () => driver.evaluate((value) => value.settle()),
             watcher,
             () => frame.evaluate(pauseStateTimers),
             controller.signal,
+            pointer.settle(),
           );
         };
         const proof = await walkStates({
