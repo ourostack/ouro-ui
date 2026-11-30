@@ -1100,18 +1100,16 @@ const workflow = (file) => workflows.find((entry) => entry.file === file).text;
 const probe = workflow("skeleton-frames.yml");
 const probeOn = probe.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
 
-test("Feel corners runs on main pushes too, report-only: a mismatch there leaves the run green and adds one comment to #4676, and the merge queue never runs it", () => {
+test("Feel corners gates a pull request, skips a merge group its pull request checked, and on a push to main a failure opens or comments on one issue", () => {
   const corners = workflow("feel-corners.yml");
   const on = corners.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
-  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["push", "pull_request", "workflow_dispatch"]);
+  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["pull_request", "merge_group", "push", "workflow_dispatch"]);
   assert.match(on, /^ {2}push:\n {4}branches: \[main\]$/m);
-  assert.match(corners, /^ {4}continue-on-error: \$\{\{ github\.event_name != 'push' \}\}$/m);
+  assert.doesNotMatch(corners, /continue-on-error/);
+  assert.match(corners, /merge_group\) echo "Checked on the pull request\."; echo "run=false"/);
   const report = corners.split(/^ {2}report:\n/m)[1];
-  assert.match(report, /^ {4}if: always\(\) && github\.event_name == 'push'$/m);
-  assert.equal(report.match(/gh issue comment 4676/g).length, 1);
-  assert.doesNotMatch(report, /gh issue create|scheduled-failure/);
-  const compare = corners.split(/- name: Compare the squircle fallback with corner-shape\n/)[1].split(/\n {6}- /)[0];
-  assert.match(compare, /\[ "\$\{\{ github\.event_name \}\}" = push \] \|\| exit 1\n.*touch \.tmp\/feel\/corners\/mismatch/);
+  assert.match(report, /^ {4}if: failure\(\) && github\.event_name == 'push'$/m);
+  assert.match(report, /scripts\/scheduled-failure\.sh .* "Feel corners failed on main"/);
 });
 
 test("the install test's parallel add parts always overwrite, so a part that finds a file another wrote still maps its tests' imports (#4762)", () => {

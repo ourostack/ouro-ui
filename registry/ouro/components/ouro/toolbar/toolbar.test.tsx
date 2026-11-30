@@ -796,6 +796,86 @@ describe("Toolbar overflow", () => {
     await expect.element(menu).toBeVisible();
   });
 
+  it("gives focus back to More when the menu closes with Escape after a font's loading asked for a measure while it was open", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const { host, more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    await userEvent.click(more!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    await act(async () => {
+      document.fonts.dispatchEvent(new Event("loading"));
+      await document.fonts.ready;
+    });
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    await frames();
+    await expect.poll(() => document.activeElement).toBe(host.querySelector("[data-ouro-toolbar-more]"));
+  });
+
+  it("leaves focus where a menu item's action put it when the menu closes after a font's loading asked for a measure", async () => {
+    const outside = document.createElement("input");
+    outside.setAttribute("aria-label", "Outside");
+    outside.setAttribute("data-test-harness", "");
+    document.body.append(outside);
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline"].map((label) => ({ label }));
+    items.push({ label: "Strike", onClick: () => requestAnimationFrame(() => outside.focus()) });
+    const { host, more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    try {
+      await userEvent.click(more!);
+      await expect.element(page.getByRole("menu")).toBeVisible();
+      await act(async () => {
+        document.fonts.dispatchEvent(new Event("loading"));
+        await document.fonts.ready;
+      });
+      await page.getByRole("menuitem", { name: "Strike" }).click();
+      await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+      await expect.poll(() => document.activeElement).toBe(outside);
+      await frames();
+      expect(document.activeElement).toBe(outside);
+      expect(host.querySelector("[data-ouro-toolbar-more]")).not.toBeNull();
+    } finally {
+      outside.remove();
+    }
+  });
+
+  it("draws the whole row without More when the entries a font's loading narrowed fit once the menu closes", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const { host, more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    const narrow = document.createElement("style");
+    try {
+      await userEvent.click(more!);
+      await expect.element(page.getByRole("menu")).toBeVisible();
+      // The face that finished loading is narrower: every entry now fits beside the others.
+      narrow.textContent = "[data-ouro-toolbar-entry] { width: 8px !important; min-width: 0 !important; padding: 0 !important; overflow: hidden !important; }";
+      document.head.append(narrow);
+      await act(async () => {
+        document.fonts.dispatchEvent(new Event("loading"));
+        await document.fonts.ready;
+      });
+      await userEvent.keyboard("{Escape}");
+      await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+      await frames();
+      expect(host.querySelector("[data-ouro-toolbar-more]")).toBeNull();
+      expect(host.querySelectorAll("[data-ouro-toolbar-entry]")).toHaveLength(items.length);
+    } finally {
+      narrow.remove();
+    }
+  });
+
+  it("does not move focus to More when a font's loading measures the row while its menu is closed", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const { more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    expect(more).not.toBeNull();
+    // Mounting measures the row too, and no menu held that measure back: focus stays where it was.
+    await frames();
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => {
+      document.fonts.dispatchEvent(new Event("loading"));
+      await document.fonts.ready;
+    });
+    await frames();
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("measures its entries again when any one of them changes size, not only when all do", async () => {
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
     const view = await render(<Toolbar label="Formatting" size="sm" items={items} />, 560);
