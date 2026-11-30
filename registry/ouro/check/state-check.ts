@@ -131,13 +131,27 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     let prepared = true;
     try {
       const judge = owner === undefined ? owns(target, state, route, !ancestors.size) : true;
-      const { point, focused, revealed = false, changes, relative, scrolled } = await driver.prepare(target, state, visibleOnly);
+      const preparation = await driver.prepare(target, state, visibleOnly);
+      let { point } = preparation;
+      const { focused, revealed = false, changes, relative, scrolled } = preparation;
       signal?.throwIfAborted();
       // Scrolling can mount controls before the pointer reaches the row; they are not its hover reveal.
       const beforeHover = state === "hover" && (revealed || changes?.revealed)
         ? new Map((changes?.targets ?? (changes?.targetsUnchanged ? [...visible.values()] : await driver.targets())).map((candidate) => [candidate.ref, candidate]))
         : visible;
       signal?.throwIfAborted();
+      const scrollTargets = state === "hover" && (revealed || changes?.revealed)
+        ? [...beforeHover.values()].filter((candidate) => {
+          const previous = visible.get(candidate.ref);
+          return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
+        })
+        : [];
+      if (scrollTargets.length) {
+        const splitScroll = Boolean(partition && partition.count > 1 && owner === undefined && (shareRoots || shareGroup));
+        await visitAll(scrollTargets, parentHover, context, route, ancestors,
+          splitScroll ? undefined : owner ?? partition?.index, false, [...beforeHover.values()], true, splitScroll);
+        point = await driver.point(target.ref, true);
+      }
       let visited = false;
       if (state === "hover" && point) {
         await driver.hover(point);
@@ -205,7 +219,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
           : inspected?.targets ?? (inspected?.targetsUnchanged ? changes?.targets : undefined)
             ?? (inspected?.targetsUnchanged && (!changes || changes.targetsUnchanged) ? before : await driver.targets());
         const newlyVisible = discovered ? current.filter((candidate) => {
-          const previous = visible.get(candidate.ref);
+          const previous = (state === "hover" ? beforeHover : visible).get(candidate.ref);
           return !previous || (candidate.focus && !previous.focus) || (candidate.row && !previous.row);
         }) : [];
         const splitScroll = shareScroll && (shareRoots || shareGroup);
@@ -232,7 +246,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         if (visited && state === "hover" && descend && (changed || paintedHover)) {
           const existingControls = current.filter((candidate) => {
             const origin = origins?.get(candidate.ref);
-            return candidate.focus && (!discovered || visible.get(candidate.ref)?.focus) && (
+            return candidate.focus && (!discovered || beforeHover.get(candidate.ref)?.focus) && (
               candidate.ref === target.ref ||
               candidate.ancestors?.includes(target.ref) ||
               (target.row && origin && origin.ref !== target.ref && !target.ancestors?.includes(origin.ref))
@@ -255,7 +269,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   const visitAll = async (targets: readonly StateTarget[], parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, owner?: number, focusOnly = false, snapshot?: readonly StateTarget[], visibleOnly = false, splitTargets = false) => {
     signal?.throwIfAborted();
     const partitionRoots = Boolean(partition && partition.count > 1 && !shareRoots && !ancestors.size && owner === undefined);
-    const belongs = (candidate: StateTarget, state: StateKind) => partitionRoots && shareGroup
+    const belongs = (candidate: StateTarget, state: StateKind) => partitionRoots && shareGroup && !splitTargets
       ? hashOf(candidate, state, route) % groupCount === group
       : owns(candidate, state, route, !ancestors.size);
     const focusTargets = targets.filter((candidate) => candidate.focus &&

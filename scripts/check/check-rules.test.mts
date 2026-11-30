@@ -299,6 +299,60 @@ test("does not mistake scrolling to a quiet row for a hover reveal", async () =>
   }
 });
 
+test("checks scroll-mounted targets without treating them as the hovered row's reveal", async () => {
+  const row = { ref: "row", element: "row", row: true, focus: false };
+  const mounted = { ref: "mounted", element: "mounted", row: true, focus: true };
+  const inside = { ref: "inside", element: "inside", row: false, focus: true, ancestors: ["row"] };
+  const action = { ref: "action", element: "action", row: false, focus: true, ancestors: ["row"] };
+  const refs = [row.ref, mounted.ref, inside.ref, action.ref];
+  for (const count of [1, 9]) {
+    const seen: string[] = [];
+    for (let index = 0; index < count; index++) {
+      let scrolled = false;
+      let hovered = "";
+      const saved: boolean[] = [];
+      const targets = () => [
+        row,
+        ...(scrolled ? [mounted, inside] : []),
+        ...(["row", "inside", "action"].includes(hovered) ? [action] : []),
+      ];
+      const changes = (revealed: boolean) => ({
+        layout: false, paint: false, ring: false, reach: false, added: false,
+        revealed, attributes: false, stylesheets: false, targets: targets(),
+      });
+      await walkStates({
+        targets: async () => targets(),
+        prepare: async (target, state) => {
+          saved.push(scrolled);
+          if (target.ref === row.ref && state === "hover" && !scrolled) {
+            scrolled = true;
+            return { point: { x: 0, y: 0 }, focused: false, scrolled: true, changes: changes(true) };
+          }
+          return { point: { x: refs.indexOf(target.ref), y: 0 }, focused: state === "focus" };
+        },
+        point: async (ref) => ({ x: refs.indexOf(ref), y: 0 }),
+        hover: async ({ x }) => { hovered = refs[x]!; },
+        inspect: async (target, state, context, _relative, _fast, judge = true) => {
+          if (judge) seen.push(`${state}:${target.ref}:${context.join()}`);
+          return changes(target.ref === row.ref && state === "hover");
+        },
+        beginFocus: async () => { saved.push(scrolled); },
+        endFocus: async () => { scrolled = saved.pop()!; },
+        beginHover: async () => { saved.push(scrolled); },
+        endHover: async () => { scrolled = saved.pop()!; },
+        settle: async () => {},
+        park: async () => { hovered = ""; },
+        restore: async () => { scrolled = saved.pop()!; },
+      }, undefined, { index, count });
+    }
+    for (const entry of ["focus:mounted:", "hover:mounted:", "focus:inside:", "hover:inside:",
+      "focus:inside:hover of row", "focus:action:hover of row", "hover:action:hover of row"]) {
+      assert.equal(seen.filter((item) => item === entry).length, 1, `${entry} in ${count} partitions`);
+    }
+    assert.ok(!seen.some((entry) => entry.includes(":mounted:hover of row")));
+  }
+});
+
 describe("Ouro check's design rules", () => {
   test("clearance catches the gutter spill, its focus ring and a gap below the theme's smallest step in every state", async (t) => {
     const folder = site("clearance", Object.fromEntries(
