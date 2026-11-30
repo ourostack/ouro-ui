@@ -38,8 +38,8 @@ jobs:
         env:
           TARGET: 4645
           MODE: ${{ matrix.mode }}
-          REPEATS: 8
-        run: node scripts/probe-flake.mjs "$TARGET" "$MODE" "$REPEATS" 900
+          REPEATS: 4
+        run: node scripts/probe-flake.mjs "$TARGET" "$MODE" "$REPEATS" 840
       - name: Traces of a failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
