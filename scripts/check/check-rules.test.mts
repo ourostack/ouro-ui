@@ -690,12 +690,14 @@ describe("Ouro check's design rules", () => {
     assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /focus of button#action/.test(finding.state ?? "") && /time/.test(finding.element)));
   });
 
-  for (const state of ["focus", "hover"] as const) test(`checks content loaded asynchronously by ${state} before leaving that state`, async () => {
+  for (const state of ["focus", "hover", "opening"] as const) test(`checks content loaded asynchronously by ${state} before leaving that state`, async () => {
     const markup = `
       <h1>Actions</h1>
-      <button id="load-action">Load</button>
+      <button id="load-action"${state === "opening" ? ' aria-haspopup="dialog"' : ""}>Load</button>
+      ${state === "opening" ? '<dialog id="popup" aria-label="Actions"><button>Ready</button></dialog>' : ""}
       <script>
-        document.querySelector("#load-action").addEventListener("${state === "focus" ? "focus" : "mouseenter"}", () => {
+        document.querySelector("#load-action").addEventListener("${state === "focus" ? "focus" : state === "hover" ? "mouseenter" : "click"}", () => {
+          ${state === "opening" ? 'document.querySelector("#popup").showModal();' : ""}
           ${state === "focus" ? `import("/late-state.mjs")` : `fetch("/late-state.mjs").then((response) => response.text()).then((source) => { const script = document.createElement("script"); script.textContent = source; document.body.append(script); })`};
           let frames = 0;
           const release = () => ++frames < 6 ? requestAnimationFrame(release) : fetch("/release");
@@ -712,7 +714,8 @@ describe("Ouro check's design rules", () => {
         time.id = "async-time";
         time.style.cssText = "display:block;width:32px;white-space:nowrap;font:12px monospace";
         time.textContent = "10:45 am";
-        document.body.append(time);
+        const container = document.querySelector("#popup") ?? document.body;
+        container.append(time);
         const later = document.createElement("button");
         later.id = "async-control";
         later.textContent = "Later";
@@ -721,7 +724,7 @@ describe("Ouro check's design rules", () => {
           more.id = "async-focused-time";
           later.append(more);
         }, { once: true });
-        document.body.append(later);
+        container.append(later);
       `);
     };
     const server = createServer((request, response) => {
@@ -744,10 +747,10 @@ describe("Ouro check's design rules", () => {
       assert.ok(address && typeof address !== "string");
       const report = await check({
         targets: [`http://127.0.0.1:${address.port}/`], out: dir(`check-async-${state}`), sizes: [[390, 844]], themes: ["light"],
-        config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+        config: { walk: state === "opening" }, measured: state === "opening", axe: false, chromium, log: quiet,
       });
       assert.ok(report.findings.some((finding) => finding.rule === "clearance" &&
-        finding.state?.startsWith(`${state} of button#load-action`) && finding.element.includes("#async-time")),
+        finding.state?.startsWith(`${state}${state === "opening" ? "" : " of"} button#load-action`) && finding.element.includes("#async-time")),
       JSON.stringify(report.findings.filter((finding) => finding.rule === "clearance")));
       assert.ok(report.findings.some((finding) => finding.rule === "clearance" &&
         finding.state?.includes("focus of button#async-control") && finding.element.includes("#async-focused-time")),

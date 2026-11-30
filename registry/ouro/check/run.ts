@@ -1050,14 +1050,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     shown.push(...await page.evaluate(findDeadZones, {}));
     return { shown, tokens, panels };
   };
-  const judgeStates = async (page: Page, target: Target, width: number, height: number, theme: string, atRest: ReadonlySet<string>, opening?: string, openingKey?: string) => {
+  const judgeStates = async (page: Page, target: Target, width: number, height: number, theme: string, atRest: ReadonlySet<string>, requests: ReturnType<typeof watchStateRequests>, opening?: string, openingKey?: string) => {
     let found = 0;
     const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     const restore = async (keepScroll = false) => {
       if (await page.evaluate(restoreState, keepScroll)) await frame();
     };
     const shadow = await watchShadowRoots(page);
-    const requests = watchStateRequests(page);
     try {
       const proof = await walkStates({
       checkedRestore: true,
@@ -1181,7 +1180,6 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       try {
         await parkPointer(page, true);
       } finally {
-        requests.close();
         await shadow.close();
       }
     }
@@ -1199,7 +1197,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     return found;
   };
   // Opens each popup the walk would, at most WALK_EACH, and judges its contents and their states.
-  const openPanels = async (page: Page, target: Target, width: number, height: number, theme: string, pageRest: ReadonlySet<string>) => {
+  const openPanels = async (page: Page, target: Target, width: number, height: number, theme: string, pageRest: ReadonlySet<string>, requests: ReturnType<typeof watchStateRequests>) => {
     let found = 0;
     const steps = (await page.evaluate(markWalkables, { limit: WALK_EACH, never: NEVER_PRESS })).filter((w) => w.kind === "open");
     for (const [index, step] of steps.entries()) {
@@ -1209,6 +1207,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await page.mouse.click(point.x, point.y);
       await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
       await settle(page);
+      await requests.settle(() => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))));
       await page.mouse.move(-1, -1);
       found += await judgePanels(page, target, step.element, width, height, theme);
       const { shown, panels } = await shownRules(page, target, width);
@@ -1223,7 +1222,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         await record(page, target, { ...issue, state, detail: `on ${state}: ${issue.detail}` }, width, height, theme);
         found++;
       }
-      found += await judgeStates(page, target, width, height, theme, new Set([...pageRest, ...allShown.map(signature)]), step.element, JSON.stringify([index, step.element]));
+      found += await judgeStates(page, target, width, height, theme, new Set([...pageRest, ...allShown.map(signature)]), requests, step.element, JSON.stringify([index, step.element]));
       await page.keyboard.press("Escape");
       await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
       await settle(page);
@@ -1342,7 +1341,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   // Each page's hero art in its light run, by page and size, for dark-art in its dark run.
   const lightArt = new Map<string, HeroArt | null>();
-  const checkPage = async (page: Page, target: Target, width: number, height: number, theme: string) => {
+  const checkPage = async (page: Page, target: Target, width: number, height: number, theme: string, requests: ReturnType<typeof watchStateRequests>) => {
     const runtime = listenForRuntime(page, target.url);
     const { failed, ready } = await reach(page, target);
     const issues: PageIssue[] = [];
@@ -1355,6 +1354,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     let pageRest = new Set<string>();
     if (failed) issues.push({ ref: "", rule: "http-error", element: "the page", detail: failed });
     else {
+      await requests.settle(() => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))));
       // Checked as it is, but never a pass: on a slower machine the same page could draw something else in time.
       if (!ready) issues.push({ ref: "", rule: "not-ready", element: "the page", detail: `no ready signal in ${readyTimeout / 1000} s (ouro:ready, data-app-ready or a drawn h1)` });
       elements = await page.evaluate(`document.querySelectorAll("*").length`);
@@ -1401,7 +1401,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       const behind = new Set([...(await page.evaluate(behindModal, shownRefs)), ...(await page.evaluate(veiled, shownRefs))]);
       issues.push(...shown.filter((issue) => !behind.has(issue.ref)));
       pageRest = new Set([...allShown, ...hiddenAnimations].map(signature));
-      statesFound += await judgeStates(page, target, width, height, theme, pageRest);
+      statesFound += await judgeStates(page, target, width, height, theme, pageRest, requests);
       // dark-art: light runs before dark at each size, so the dark run compares with the light run's hero art.
       const art = await page.evaluate(readHeroArt, {});
       const artKey = `${target.site}\u0000${target.page}\u0000${width}x${height}`;
@@ -1446,7 +1446,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     }
     let walked = 0;
     // On the page as checked, after its picture: what a press opens there is judged, then put away.
-    if (measured && !failed && config.walk !== false) walked += await openPanels(page, target, width, height, theme, pageRest);
+    if (measured && !failed && config.walk !== false) walked += await openPanels(page, target, width, height, theme, pageRest, requests);
     if (measured && !failed && config.walk !== false && inpAt === `${width}x${height} ${theme}`) {
       const own = await contextFor(width, height, theme, "no-preference");
       const tab = await own.newPage();
@@ -1479,8 +1479,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           Array.from({ length: Math.min(TABS, active.length) }, async () => {
             for (let target = queue.shift(); target; target = queue.shift()) {
               const context = await contextFor(width, height, theme);
-              await checkPage(await context.newPage(), target, width, height, theme);
-              await context.close();
+              const page = await context.newPage();
+              const requests = watchStateRequests(page);
+              try {
+                await checkPage(page, target, width, height, theme, requests);
+              } finally {
+                requests.close();
+                await context.close();
+              }
             }
           }),
         );
