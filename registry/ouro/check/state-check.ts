@@ -1,4 +1,4 @@
-export { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, stateTargetHovered, walkStates };
+export { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, settleStatePaint, stateChanges, statePoint, stateScrolled, stateTargetAvailable, stateTargetHovered, walkStates };
 export type { StateChanges, StateDriver, StateKind, StatePartition, StateTarget };
 
 import type { FocusRingBaseline } from "./theme-check.ts";
@@ -73,6 +73,10 @@ interface StateDriver {
   inspect: (target: StateTarget, state: StateKind, context: readonly string[], relative?: boolean, fast?: boolean, judge?: boolean, discoverBefore?: boolean, observePaint?: boolean, scrolled?: boolean, after?: boolean) => Promise<StateChanges>;
   park: () => Promise<void>;
   restore: (keepScroll?: boolean, refreshTargets?: boolean) => Promise<StateTarget[] | void>;
+}
+
+function settleStatePaint(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 }
 
 async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?: StatePartition): Promise<StateProof | undefined> {

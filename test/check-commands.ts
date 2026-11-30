@@ -1,9 +1,9 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserCommand } from "vitest/node";
-import { movePointer, parkPointer, watchShadowRoots } from "../registry/ouro/check/pointer.ts";
+import { movePointer, parkPointer, pointerSettlement, watchShadowRoots } from "../registry/ouro/check/pointer.ts";
 import { watchStateRequests } from "../registry/ouro/check/state-requests.ts";
-import { walkStates, type StateDriver, type StatePartition } from "../registry/ouro/check/state-check.ts";
+import { settleStatePaint, walkStates, type StateDriver, type StatePartition } from "../registry/ouro/check/state-check.ts";
 import type { StoryStateEvidence, StoryStatePlan, StoryStateRecord } from "./story-state-evidence.ts";
 
 export type StoryStateDriver = Omit<StateDriver, "hover" | "park" | "available"> & Required<Pick<StateDriver, "available" | "rebase">> & { settle: () => Promise<void>; cancelled: () => boolean };
@@ -75,7 +75,7 @@ const settleStoryRequests: BrowserCommand<[]> = async (ctx) => {
   const requests = storyRequests.get(frame);
   if (!requests) throw new Error("Ouro check: story requests are not being watched");
   await requests.watcher.settle(
-    () => frame.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))),
+    () => frame.evaluate(settleStatePaint),
     requests.controller.signal,
   );
 };
@@ -109,8 +109,10 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
       if (await driver.evaluate((value) => value.cancelled())) controller.abort();
       controller.signal.throwIfAborted();
       const shadow = await watchShadowRoots(ctx.page);
+      const pointer = pointerSettlement();
       try {
         const settle = async () => {
+          await pointer.settle();
           await driver.evaluate((value) => value.settle());
           await watcher.settle(() => driver.evaluate((value) => value.settle()), controller.signal);
         };
@@ -126,9 +128,10 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
           endHover: () => driver.evaluate((value) => value.endHover()),
           rebase: () => driver.evaluate((value) => value.rebase()),
           point: (ref, visibleOnly) => driver.evaluate((value, args) => value.point(args.ref, args.visibleOnly), { ref, visibleOnly }),
-          hover: ({ x, y }) => movePointer(ctx.page, offset.x + x, offset.y + y),
+          hover: async ({ x, y }) => { await movePointer(ctx.page, offset.x + x, offset.y + y); pointer.moved(); },
           settle,
           inspect: async (target, state, context, relative, _fast, judge, discoverBefore, observePaint, scrolled, after) => {
+            if (state === "hover" && scrolled) pointer.moved();
             await settle();
             const fast = await shadow.safe();
             return driver.evaluate(
@@ -136,7 +139,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?, StoryStateEvidence?]> = 
               { target, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled, after },
             );
           },
-          park: () => parkPointer(ctx.page),
+          park: async () => { await parkPointer(ctx.page); pointer.moved(); },
           restore: (keepScroll, refreshTargets) => driver.evaluate((value, args) => value.restore(args.keepScroll, args.refreshTargets), { keepScroll, refreshTargets }),
         }, controller.signal, partition);
         if (evidence) {

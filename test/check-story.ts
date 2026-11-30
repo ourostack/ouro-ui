@@ -12,7 +12,7 @@ import { findPanelIssues } from "@/registry/ouro/check/panel-check";
 import { findDeadZones } from "@/registry/ouro/check/reach-check";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSizeIssues, type PageIssue } from "@/registry/ouro/check/size-check";
-import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, stateTargetHovered, type StatePartition } from "@/registry/ouro/check/state-check";
+import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, settleStatePaint, stateChanges, statePoint, stateScrolled, stateTargetAvailable, stateTargetHovered, type StatePartition } from "@/registry/ouro/check/state-check";
 import { findTextIssues } from "@/registry/ouro/check/text-check";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
@@ -180,7 +180,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       rebase: async () => { stateChanges({ capture: true, fast: true }); },
       point: async (ref, visibleOnly) => statePoint(visibleOnly ? { ref, visibleOnly: true } : ref),
       restore,
-      settle: async () => { await act(nextFrame); },
+      settle: async () => { await act(settleStatePaint); },
       inspect: async (control, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled, after) => {
         const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
         const request = { finish: control.ref, relative, fast: Boolean(fast), hover: state === "hover" && !after, discoverOnly, captureAfter: Boolean(after) };

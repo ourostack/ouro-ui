@@ -20,12 +20,12 @@ import { findPopupJumps, watchPopups } from "./popup-check.ts";
 import { beginTrace, findTransitionFaults, stepTrace, TRANSITION_LIMITS } from "./transition-check.ts";
 import { findRepaints, listenForMotion, markWalkables, readMotion, resetMotion, type MotionReading } from "./motion-check.ts";
 import { findOverlaps } from "./overlap-check.ts";
-import { movePointer, parkPointer, watchShadowRoots } from "./pointer.ts";
+import { movePointer, parkPointer, pointerSettlement, watchShadowRoots } from "./pointer.ts";
 import { watchStateRequests } from "./state-requests.ts";
 import { shardPlan, verifyReportShares, visitOf, type StateVisitProof } from "./report-proof.ts";
 import { globToRegExp, listPages, serve } from "./serve.ts";
 import { findSizeIssues, type ImageMeasure, type Measure, type PageIssue } from "./size-check.ts";
-import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, stateTargetHovered, walkStates } from "./state-check.ts";
+import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, settleStatePaint, stateChanges, statePoint, stateScrolled, stateTargetAvailable, stateTargetHovered, walkStates } from "./state-check.ts";
 import { findSquirclePaint, type PaintClip } from "./squircle-paint.ts";
 import { findTextIssues } from "./text-check.ts";
 import { findLayoutIssues } from "./layout-check.ts";
@@ -1052,7 +1052,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   const judgeStates = async (page: Page, target: Target, width: number, height: number, theme: string, atRest: ReadonlySet<string>, requests: ReturnType<typeof watchStateRequests>, opening?: string, openingKey?: string) => {
     let found = 0;
+    const pointer = pointerSettlement();
     const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    const painted = () => page.evaluate(settleStatePaint);
+    const settleState = async () => {
+      await pointer.settle();
+      await painted();
+      await requests.settle(painted);
+    };
     const restore = async (keepScroll = false) => {
       if (await page.evaluate(restoreState, keepScroll)) await frame();
     };
@@ -1070,8 +1077,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
           const relative = await page.evaluate(stateScrolled, { includeBaseline: true });
           const scrolled = relative && await page.evaluate(stateScrolled, false);
           if (scrolled) {
-            await frame();
-            await requests.settle(frame);
+            await settleState();
             point = await page.evaluate(statePoint, { ref: control.ref, visibleOnly: true as const });
           }
           const changes = scrolled || (relative && !point) ? await page.evaluate(stateChanges, { relative: true, fast: await shadow.safe(), captureAfter: Boolean(scrolled && point) }) : undefined;
@@ -1098,13 +1104,13 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       endHover: restore,
       rebase: async () => { await page.evaluate(stateChanges, { capture: true, fast: true }); },
       point: (ref, visibleOnly) => visibleOnly ? page.evaluate(statePoint, { ref, visibleOnly: true as const }) : page.evaluate(statePoint, ref),
-      hover: ({ x, y }) => movePointer(page, x, y),
-      settle: frame,
-      park: () => parkPointer(page),
+      hover: async ({ x, y }) => { await movePointer(page, x, y); pointer.moved(); },
+      settle: settleState,
+      park: async () => { await parkPointer(page); pointer.moved(); },
       restore,
       inspect: async (control, state, context, relative, _fast, judge, _discoverBefore, observePaint, scrolled, after) => {
-        await frame();
-        await requests.settle(frame);
+        if (state === "hover" && scrolled) pointer.moved();
+        await settleState();
         const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
         const request = { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover" && !after, discoverOnly, captureAfter: Boolean(after) };
         let changes = await page.evaluate(stateChanges, request);
@@ -1207,7 +1213,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       await page.mouse.click(point.x, point.y);
       await page.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
       await settle(page);
-      await requests.settle(() => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))));
+      await requests.settle(() => page.evaluate(settleStatePaint));
       await page.mouse.move(-1, -1);
       found += await judgePanels(page, target, step.element, width, height, theme);
       const { shown, panels } = await shownRules(page, target, width);
@@ -1354,7 +1360,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
     let pageRest = new Set<string>();
     if (failed) issues.push({ ref: "", rule: "http-error", element: "the page", detail: failed });
     else {
-      await requests.settle(() => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))));
+      await requests.settle(() => page.evaluate(settleStatePaint));
       // Checked as it is, but never a pass: on a slower machine the same page could draw something else in time.
       if (!ready) issues.push({ ref: "", rule: "not-ready", element: "the page", detail: `no ready signal in ${readyTimeout / 1000} s (ouro:ready, data-app-ready or a drawn h1)` });
       elements = await page.evaluate(`document.querySelectorAll("*").length`);

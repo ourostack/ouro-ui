@@ -1,8 +1,20 @@
-export { movePointer, parkPointer, watchShadowRoots };
+export { movePointer, parkPointer, pointerSettlement, watchShadowRoots };
 
 import type { CDPSession, Page } from "playwright";
 
 const sessions = new WeakMap<Page, Promise<CDPSession>>();
+
+function pointerSettlement(): { moved: () => void; settle: () => Promise<void> } {
+  let movedAt = Number.NEGATIVE_INFINITY;
+  return {
+    moved: () => { movedAt = performance.now(); },
+    settle: async () => {
+      // Menus may wait 50ms before opening or closing on hover.
+      const remaining = Math.ceil(50 - (performance.now() - movedAt));
+      if (remaining > 0) await new Promise<void>((resolve) => setTimeout(resolve, remaining));
+    },
+  };
+}
 
 type ShadowNode = {
   shadowRootType?: string;

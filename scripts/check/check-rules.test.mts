@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 
 import { chromium } from "playwright";
-import { blank, BUDGETS, caption, check, goTo, merge, summary, transportIssues, type Report } from "../../registry/ouro/check/run.ts";
+import { blank, BUDGETS, caption, check, goTo, merge, summary, transportIssues, verifyReportShares, type Report } from "../../registry/ouro/check/run.ts";
 import { walkStates } from "../../registry/ouro/check/state-check.ts";
 
 import { globToRegExp, listPages, serve } from "../../registry/ouro/check/serve.ts";
@@ -688,6 +688,121 @@ describe("Ouro check's design rules", () => {
       config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
     });
     assert.ok(report.findings.some((finding) => finding.rule === "clearance" && /focus of button#action/.test(finding.state ?? "") && /time/.test(finding.element)));
+  });
+
+  test("checks focus content committed after consecutive animation frames", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <button id="delayed-focus">Load</button>
+      <script>
+        const button = document.querySelector("#delayed-focus");
+        button.addEventListener("focus", () => {
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            if (document.activeElement !== button) return;
+            const time = document.createElement("span");
+            time.id = "delayed-focus-time";
+            time.style.cssText = "display:block;width:32px;white-space:nowrap;font:12px monospace";
+            time.textContent = "10:45 am";
+            button.append(time);
+          }));
+        });
+        button.addEventListener("blur", () => button.querySelector("#delayed-focus-time")?.remove());
+      </script>`;
+    const folder = site("clearance-delayed-focus", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-delayed-focus"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" &&
+      /focus of button#delayed-focus/.test(finding.state ?? "") && finding.element.includes("#delayed-focus-time")),
+    JSON.stringify(report.findings.filter((finding) => finding.rule === "clearance")));
+  });
+
+  test("checks hover content revealed after the menu's opening delay", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <button id="delayed-hover" aria-haspopup="menu" aria-expanded="false">Menu</button>
+      <script>
+        const button = document.querySelector("#delayed-hover");
+        let timer;
+        button.addEventListener("mouseenter", () => {
+          timer = setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+            button.setAttribute("aria-expanded", "true");
+            button.insertAdjacentHTML("beforeend", '<span id="delayed-hover-time" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>');
+          })), 50);
+        });
+        button.addEventListener("mouseleave", () => {
+          clearTimeout(timer);
+          button.setAttribute("aria-expanded", "false");
+          button.querySelector("#delayed-hover-time")?.remove();
+        });
+      </script>`;
+    const folder = site("clearance-delayed-hover", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-delayed-hover"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" &&
+      /hover of button#delayed-hover/.test(finding.state ?? "") && finding.element.includes("#delayed-hover-time")),
+    JSON.stringify(report.findings.filter((finding) => finding.rule === "clearance")));
+  });
+
+  test("checks paint committed after the menu's closing delay", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <button id="delayed-exit" aria-haspopup="menu" aria-expanded="false">Menu</button>
+      <script>
+        const button = document.querySelector("#delayed-exit");
+        let timer;
+        button.addEventListener("mouseenter", () => {
+          clearTimeout(timer);
+          button.setAttribute("aria-expanded", "true");
+        });
+        button.addEventListener("mouseleave", () => {
+          timer = setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+            button.setAttribute("aria-expanded", "false");
+            if (!button.querySelector("#delayed-exit-time")) button.insertAdjacentHTML("beforeend", '<span id="delayed-exit-time" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>');
+          })), 50);
+        });
+      </script>`;
+    const folder = site("clearance-delayed-exit", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-delayed-exit"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    assert.ok(report.findings.some((finding) => finding.rule === "clearance" &&
+      /after hover of button#delayed-exit/.test(finding.state ?? "") && finding.element.includes("#delayed-exit-time")),
+    JSON.stringify(report.findings.filter((finding) => finding.rule === "clearance")));
+  });
+
+  test("shares a focus-mounted control committed after consecutive animation frames", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      ${Array.from({ length: 10 }, (_, index) => `<button id="action-${index}">Action ${index}</button>`).join("")}
+      <script>
+        document.addEventListener("focusin", () => {
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            const control = document.createElement("button");
+            control.id = "late-control";
+            control.textContent = "Notifications";
+            document.body.append(control);
+          }));
+        }, { once: true });
+      </script>`;
+    const folder = site("clearance-delayed-share", { "index.html": page(markup) });
+    const reports: Report[] = [];
+    for (let index = 1; index <= 4; index++) {
+      reports.push(await check({
+        targets: [folder], out: dir("clearance-delayed-share"), sizes: [[390, 844]], themes: ["light"],
+        shard: [index, 4], config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+      }));
+    }
+    for (const report of reports) {
+      const proof = report.stateProofs![0]!.proof;
+      const focus = proof.shared.find(({ path }) => JSON.parse(path)[0] === "focus");
+      assert.ok(focus && (focus.targets ?? proof.targets).some((target) => target.includes("late-control")), `the first focus has settled before ${report.stateShard} records its targets`);
+    }
+    assert.equal(verifyReportShares(reports), true);
   });
 
   for (const state of ["focus", "hover", "opening"] as const) test(`checks content loaded asynchronously by ${state} before leaving that state`, async () => {
