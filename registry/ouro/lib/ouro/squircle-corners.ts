@@ -66,8 +66,9 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       root.walkDecls?.((decl) => {
         if (decl.value?.includes("squircle-stroke()")) decl.value = decl.value.replaceAll("squircle-stroke()", strokePath());
         if (decl.parent?.type !== "rule" || skipped(decl.parent)) return;
-        for (const [prop, value] of mirrored(decl.prop!, decl.value!)) {
-          decl.parent!.insertAfter!(decl, { prop, value });
+        const viaTailwind = decl.prop === "outline-style" && decl.value!.startsWith("var(--tw-outline-style");
+        for (const [prop, value] of viaTailwind ? [["--sq-on", "1"]] as [string, string][] : mirrored(decl.prop!, decl.value!)) {
+          if (!viaTailwind) decl.parent!.insertAfter!(decl, { prop, value });
           if (prop === "--sq-on" && value !== "0" && value !== "2") for (const s of decl.parent!.selectors ?? [decl.parent!.selector!]) { const subject = subjectOf(s); if (subject !== null) ringed.add(subject); }
         }
       });
@@ -371,28 +372,28 @@ function squirclePath(insets?: Insets, zeroFallback = false): string[] {
 // The ring's layer draws from the host's outline, which its pseudo-element cannot read, so every rule that sets one also sets a
 // copy it can: width, offset, colour, and whether the style draws at all (Tailwind's via --tw-outline-style).
 const PROPERTIES: [string, string, string | null][] = [
-  ["--sq-ow", '"<length>"', "0px"], ["--sq-oo", '"<length>"', "0px"], ["--sq-on", '"<number>"', "0"], ["--sq-tw-on", '"<number>"', "1"], ["--sq-oc", '"*"', null],
+  ["--sq-ow", '"<length>"', "0px"], ["--sq-oo", '"<length>"', "0px"], ["--sq-on", '"<number>"', "1"], ["--sq-oc", '"*"', null],
   ["--sq-bw", '"<length>"', "0px"],
 ];
 const WIDTHS: Record<string, string> = { thin: "1px", medium: "3px", thick: "5px" };
 const STYLES = /^(none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset|auto)$/;
 // 0 draws nothing, 1 is solid, which the layer can draw, and 2 is any other style, which the host draws itself.
-const on = (style: string, tw: string) => (/^var\(--tw-outline-style/.test(style) ? `var(${tw})` : /^(none|hidden)$/.test(style) ? "0" : /^solid$/.test(style) ? "1" : "2");
+const on = (style: string) => (/^var\(--tw-outline-style/.test(style) ? "1" : /^(none|hidden)$/.test(style) ? "0" : /^solid$/.test(style) ? "1" : "2");
 
 // The copies one declaration sets, if it sets an outline.
 function mirrored(prop: string, value: string): [string, string][] {
   const v = value.trim();
-  if (prop === "--tw-outline-style") return [["--sq-tw-on", on(v, "")]];
+  if (prop === "--tw-outline-style") return [["--sq-on", on(v)]];
   if (prop === "outline-width") return [["--sq-ow", WIDTHS[v] ?? v]];
   if (prop === "outline-offset") return [["--sq-oo", v]];
   if (prop === "outline-color") return [["--sq-oc", v]];
   if (prop === "border-width" && splitCornerRadii(v).length === 1) return [["--sq-bw", WIDTHS[v] ?? v]];
-  if (prop === "outline-style") return [["--sq-on", on(v, "--sq-tw-on")]];
+  if (prop === "outline-style") return [["--sq-on", on(v)]];
   if (prop !== "outline") return [];
   const out: [string, string][] = [];
   const colour: string[] = [];
   for (const token of splitCornerRadii(v)) {
-    if (STYLES.test(token) || token.startsWith("var(--tw-outline-style")) out.push(["--sq-on", on(token, "--sq-tw-on")]);
+    if (STYLES.test(token) || token.startsWith("var(--tw-outline-style")) out.push(["--sq-on", on(token)]);
     else if (WIDTHS[token] || /^(-?[\d.]+[a-z%]*|calc\(.*)$/.test(token)) out.push(["--sq-ow", WIDTHS[token] ?? token]);
     else colour.push(token);
   }
@@ -493,10 +494,11 @@ function squircle(out: Sides, shift = "0px", start = "move to", reverse = false,
   // Terms that are zero are left out, which keeps the compiled clip short.
   const zero = (v: string) => v === "0px";
   const at = (offset: string, far: boolean) => {
-    const terms = [...(zero(shift) ? [] : [shift]), ...(offset ? [offset] : [])];
+    const terms = [...(zero(shift) ? [] : [shift]), ...(offset ? [bare(offset)] : [])];
     if (far) return `calc(100% - ${terms.join(" - ") || "0px"})`;
     return terms.length ? `calc(${terms.join(" + ")})` : "0px";
   };
+  const bare = (v: string) => (v.startsWith("(") && v.endsWith(")") ? v.slice(1, -1) : v);
   const points = corners.flatMap(([k, ex, ey, far, low], i) => {
     // A radius past half the box is drawn at half, as the engines scale radii that overlap (exact for a square box), and one
     // shrunk past zero is a square corner.
