@@ -1830,10 +1830,32 @@ describe("findDesignIssues: doubled-line", () => {
     expect(of("doubled-line")).toEqual([]);
   });
 
+  it("finds a pair of lines a fixed opaque bar paints behind", () => {
+    const grid = `<div style="border-bottom:1px solid #bbb;width:300px;height:20px"></div><div style="border-top:1px solid #bbb;width:300px;height:20px"></div>`;
+    render(`<div style="position:fixed;top:0;left:0;width:320px;height:60px;background:#fff;z-index:-1"></div>${grid}`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
+    host.remove();
+    render(`<div style="position:fixed;top:0;left:0;width:320px;height:60px;background:#fff;z-index:5"></div><div style="position:relative;z-index:9">${grid}</div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
+    host.remove();
+    render(`<div style="position:fixed;top:0;left:0;width:320px;height:60px;background:#fff"></div><div style="position:relative">${grid}</div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
+  });
+
   it("passes a pair of lines an opaque sheet covers, but still finds the same pair under a glass sheet", () => {
     const grid = `<div id="grid" style="border-bottom:1px solid #bbb;width:300px;height:20px"></div><div style="border-top:1px solid #bbb;width:300px;height:20px"></div>`;
     render(`${grid}<div style="position:fixed;inset:0;background:#fff;z-index:5"></div>`);
     expect(of("doubled-line")).toEqual([]);
+    host.remove();
+    const backdrop = `<div style="position:fixed;inset:0;background:#000;opacity:0.4;z-index:4"></div>`;
+    render(`${grid.replaceAll('style="', 'style="pointer-events:none;')}${backdrop.replace('style="', 'style="pointer-events:none;')}<div style="position:fixed;inset:0;background:rgb(255 255 255 / 0.6);pointer-events:none;z-index:5"></div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
+    host.remove();
+    render(`${grid}${backdrop}<div style="position:fixed;inset:0;background:#fff;z-index:5"></div>`);
+    expect(of("doubled-line")).toEqual([]);
+    host.remove();
+    render(`${grid}${backdrop}<div style="position:fixed;inset:0;background:rgb(255 255 255 / 0.6);z-index:5"></div>`);
+    expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);
     host.remove();
     render(`${grid}<div style="position:fixed;inset:0;background:rgb(255 255 255 / 0.6);backdrop-filter:blur(12px);z-index:5"></div>`);
     expect(of("doubled-line").map(({ detail }) => detail)).toEqual([line(0)]);

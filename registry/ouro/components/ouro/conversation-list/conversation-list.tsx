@@ -358,7 +358,7 @@ const headerClass =
   "gap-1.5 py-1.5 text-sm data-[drop=into]:bg-[color:var(--ouro-row-selected,color-mix(in_oklab,var(--accent)_94%,var(--foreground)))] data-[drop=into]:text-accent-foreground data-[drop=into]:outline-2 data-[drop=into]:outline-solid";
 // A dragged header or row is lifted off the list, as Reorderable lifts a row.
 const liftedClass = "data-dragging:z-10 data-dragging:rounded-ouro-lg data-dragging:bg-background data-dragging:shadow-(--shadow-lg)";
-const listClass = "m-0 flex list-none flex-col gap-0.5 p-0";
+const listClass = "m-0 flex list-none flex-col gap-(--ouro-gap-min) p-0";
 
 const moves: Readonly<Record<string, (index: number, last: number) => number>> = {
   ArrowDown: (index, last) => Math.min(index + 1, last),
@@ -393,7 +393,7 @@ const keptWindowHeight = () => {
   return keptHeight;
 };
 // A row's height before any is measured, with the gap before it, by density; a header's too, until one is measured.
-const estimates: Readonly<Record<ConversationListDensity, number>> = { comfortable: 58, compact: 34 };
+const estimates: Readonly<Record<ConversationListDensity, number>> = { comfortable: 64, compact: 40 };
 // A header's height on the first frame, at most: headers are shorter than a row, and guessing them as tall would leave the view's bottom unfilled.
 const headerHeight = 32;
 const noHeights: ReadonlyMap<string, number> = new Map();
@@ -463,6 +463,7 @@ type RowProps = {
   tabStop: boolean;
   windowed: boolean;
   top: number | undefined;
+  paddingTop: string | undefined;
   slotClass?: string | undefined;
   position: number;
   count: number;
@@ -478,7 +479,7 @@ type RowProps = {
 
 // A row renders again only when its own conversation, place or state changes, so opening another conversation renders
 // the row that closes and the row that opens, not the list.
-const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLabel, membersText, selected, tabStop, windowed, top, slotClass, position, count, register, onPick, onKey, onActive, moreLabel, onMore, onGrab }: RowProps): JSX.Element {
+const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLabel, membersText, selected, tabStop, windowed, top, paddingTop, slotClass, position, count, register, onPick, onKey, onActive, moreLabel, onMore, onGrab }: RowProps): JSX.Element {
   // An avatar the app passes in (an object, not Avatar's own initials) can carry its own accessible name
   // (a presence dot's words); aria-labelledby reads the title and the rest of the row first, the avatar last,
   // whatever order the DOM draws them in for the visual layout.
@@ -524,7 +525,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
   );
   return (
     <li
-      {...(windowed && { style: { top }, "aria-posinset": position, "aria-setsize": count })}
+      {...(windowed && { style: { top, paddingTop }, "aria-posinset": position, "aria-setsize": count })}
       className={cn("group/row relative m-0 p-0", onGrab && liftedClass, windowed && slotClass)}
     >
       <button
@@ -549,7 +550,7 @@ const Row = memo(function Row({ item, rowKey: key, density, unreadLabel, draftLa
         ) : (
           <Avatar name={item.name ?? (item.title as string)} src={item.avatar} members={item.members} alt="" size={density === "compact" ? "xs" : "sm"} />
         )}
-        <span id={contentId} className="flex min-w-0 flex-1 flex-col">
+        <span id={contentId} className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-center gap-2">
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
               {shown(item.icon) && (
@@ -769,6 +770,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   // Whether the list has been scrolled since it mounted.
   const scrolled = useRef(false);
   const seenTop = useRef(0);
+  // Where the view's top was in the list when the pane's scroll was seenTop, so a commit reads no layout to find it.
+  const seenView = useRef(0);
   const viewSize = useRef("");
   const selectionFrame = useRef(0);
   // What every render, scroll and resize runs, from the latest render; set before any scroll or resize can call it.
@@ -778,6 +781,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   // What the last sync ran for, and the observer that reports a row's change of size once the page is laid out.
   const synced = useRef<{ inputs: string; places: string; heights: ReadonlyMap<string, number> } | null>(null);
   const rows = useRef<ResizeObserver | null>(null);
+  // Observing a slot again drops its observation and reports every slot afresh, so each is observed once per observer.
+  const watched = useRef(new WeakSet<Element>());
   const revealed = useRef<string | null>(null);
   // Whether the open row changed since the last sync, which then checks it is in view.
   const opening = useRef(false);
@@ -873,10 +878,10 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   const flow = windowed && start === 0;
   const slot = (key: string) => {
     const index = indexes.get(key)!;
-    const gap = index > 0 && (kindOf(key) === "section" ? "pt-2.5" : "pt-0.5");
+    const paddingTop = index > 0 ? (kindOf(key) === "section" ? "calc(var(--ouro-gap-min) + var(--spacing) * 2)" : "var(--ouro-gap-min)") : undefined;
     // Stryker disable next-line EqualityOperator: a kept row at index end follows the last flowed row, so flow and its absolute place agree.
-    if (flow && index < end) return { className: cn(gap), style: undefined };
-    return { className: cn("absolute inset-x-0", gap), style: { top: offsets[index] } };
+    if (flow && index < end) return { className: "", style: { top: undefined, paddingTop } };
+    return { className: "absolute inset-x-0", style: { top: offsets[index], paddingTop } };
   };
   const register = useCallback((key: string, node: HTMLButtonElement | null) => {
     if (node) controls.current.set(key, node);
@@ -906,6 +911,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     // Stryker disable next-line ConditionalExpression: the scroll event, the key path and a size change also set it.
     if (scroller.current!.scrollTop !== seenTop.current) scrolled.current = true;
     seenTop.current = scroller.current!.scrollTop;
+    seenView.current = top;
     let first = at.length;
     let last = 0;
     at.forEach((offset, index) => {
@@ -1017,6 +1023,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     // Stryker disable next-line CallExpression: the rows observed on the first sync also deliver the first callback; observing the list only adds its own later resizes
     resizes.observe(list);
     rows.current = resizes;
+    watched.current = new WeakSet();
     return () => {
       rows.current = null;
       synced.current = null;
@@ -1031,7 +1038,29 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     };
   }, [windowed]);
   useLayoutEffect(() => {
+    const was = latest.current;
     latest.current = { keys, offsets, total, range: [start, end], heights };
+    // A row that comes or goes above the view leaves the rows in view where they show: the first slot in view that kept
+    // a neighbour, so did not move to another place in the list, keeps its place. A list at its top shows the rows that
+    // come above its first row.
+    if (windowed && was && was.keys !== keys && clips.current) {
+      const top = seenView.current;
+      if (top > 0) {
+        const anchor = was.keys.findIndex((key, at) => {
+          const now = indexes.get(key);
+          // Stryker disable next-line EqualityOperator: a slot that ends exactly at the view's top keeps the next one where it is too.
+          if ((was.offsets[at + 1] ?? was.total) <= top || now === undefined) return false;
+          if (keys[now - 1] === was.keys[at - 1]) return true;
+          // Stryker disable next-line ConditionalExpression,ArithmeticOperator: the slot after one that kept its next neighbour kept its previous one and moved by the same shift, so it anchors the same; only the last row has no slot after it.
+          return keys[now + 1] === was.keys[at + 1];
+        });
+        // Stryker disable next-line ConditionalExpression: with no anchor the shift reads no slot and is NaN, which scrolls nothing, as 0 does.
+        const shift = anchor < 0 ? 0 : offsets[indexes.get(was.keys[anchor]!)!]! - was.offsets[anchor]!;
+        // To the nearest whole pixel: WebKit drops a scroll's fraction, and a row measured next moves the view by another fraction.
+        // Stryker disable next-line ConditionalExpression: a shift of 0 sets the scroll to where it is.
+        if (shift) scroller.current!.scrollTop = Math.round(seenTop.current + shift);
+      }
+    }
     // The open row is tracked in a short list too, so a list that grows long, or long again, sees no row newly opened.
     const opened = revealed.current;
     revealed.current = current;
@@ -1070,7 +1099,12 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     // (new text) is reported by the observer, once the page is laid out, where reads are free.
     const places = JSON.stringify([keys, start, end, density, reach]);
     const inputs = JSON.stringify([places, current, tabStop]);
-    for (const control of controls.current.values()) rows.current!.observe(control.parentElement!);
+    for (const control of controls.current.values()) {
+      const slot = control.parentElement!;
+      if (watched.current.has(slot)) continue;
+      watched.current.add(slot);
+      rows.current!.observe(slot);
+    }
     if (synced.current?.inputs === inputs && synced.current.heights === heights) return;
     // Stryker disable next-line ConditionalExpression: a changed place with equal heights also gets its sync from the observer and the scroll listener, so skipping it in the commit shows in no test.
     const selectionOnly = !focusNext.current && synced.current?.places === places && synced.current.heights === heights;
@@ -1427,6 +1461,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
 
   const rowFor = (item: ConversationListItem, position: number, count: number) => {
     const key = `row:${item.id}`;
+    const placement = windowed ? slot(key) : undefined;
     return (
       <Row
         key={item.id}
@@ -1439,8 +1474,9 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
         selected={item.id === selectedId}
         tabStop={key === tabStop}
         windowed={windowed}
-        top={windowed ? slot(key).style?.top : 0}
-        slotClass={windowed ? slot(key).className : undefined}
+        top={windowed ? placement!.style.top : 0}
+        paddingTop={placement?.style.paddingTop}
+        slotClass={placement?.className}
         position={position}
         count={count}
         register={register}
@@ -1596,7 +1632,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                 {open &&
                   // Stryker disable next-line ConditionalExpression,EqualityOperator: an empty <div> and an empty <ul> differ only for assistive tech, which the accessibility-tree test covers for open sections with rows outside the window
                   (shownRows.length > 0 ? (
-                    <ul id={groupId} aria-label={section.title} className={windowed ? "m-0 list-none p-0" : cn(listClass, "mt-0.5")}>
+                    <ul id={groupId} aria-label={section.title} className={windowed ? "m-0 list-none p-0" : cn(listClass, "mt-(--ouro-gap-min)")}>
                       {shownRows}
                     </ul>
                   ) : (

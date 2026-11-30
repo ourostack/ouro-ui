@@ -335,6 +335,18 @@ async function clickExactly(element: HTMLElement): Promise<void> {
   const own = element.getAttribute("data-testid");
   element.setAttribute("data-testid", id);
   try {
+    // The click lands at a point measured now: a late font or layout shift would move the trigger from under it,
+    // and the press would open nothing. Press only once the box has held still across two frames.
+    await document.fonts.ready;
+    let last = "";
+    await vi.waitFor(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const { left, top, width, height } = element.getBoundingClientRect();
+      const now = [left, top, width, height].join();
+      const held = now === last;
+      last = now;
+      if (!held) throw new Error("the opener is still moving");
+    }, waitOptions);
     const box = element.getBoundingClientRect();
     const reaches = (point: { x: number; y: number }) => {
       const hit = element.ownerDocument.elementFromPoint(box.left + point.x, box.top + point.y);
@@ -408,6 +420,11 @@ export async function settle(): Promise<void> {
   await vi.waitFor(() => {
     const menus = [...document.querySelectorAll("[data-ouro-navbar-menu]")].filter((menu) => menu.getClientRects().length > 0).length;
     if (document.querySelectorAll('[data-ouro="sheet"]').length < menus) throw new Error("a Navbar's sheet is not built yet");
+  }, waitOptions);
+  // A reply that types itself in (Markdown/Streaming) changes the page on a timer, so a scan that reads it part way finds
+  // the heading list changing under it (heading-order undecided, #4683): the page is settled once the reply has ended.
+  await vi.waitFor(() => {
+    if (document.querySelector('[data-ouro="markdown"][aria-busy="true"]')) throw new Error("a reply is still streaming in");
   }, waitOptions);
   // One quiet check is not enough: a fade that begins a frame after it was scanned mid-way (#1303), so
   // the page must read as quiet twice in a row.

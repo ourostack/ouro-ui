@@ -1031,14 +1031,24 @@ describe("MessageList switching conversations", () => {
     await list.commit(<Switcher open="mara" keyed={false} named items={items} />);
     await settle(list.scroller);
     await scrollUpTo(list.scroller, Math.round(list.scroller.scrollHeight / 2));
+    const visible = () => {
+      const view = list.scroller.getBoundingClientRect();
+      const message = messagesOf(list.scroller).find((element) => {
+        const box = element.getBoundingClientRect();
+        return box.bottom > view.top && box.top < view.bottom;
+      });
+      return message ? { message, top: message.getBoundingClientRect().top } : undefined;
+    };
+    await expect.poll(() => visible() !== undefined).toBe(true);
     // The fixture is tall: its tallest message is a few hundred pixels.
     expect(Math.max(...messagesOf(list.scroller).map((message) => message.getBoundingClientRect().height))).toBeGreaterThan(200);
-    const reading = firstVisible(list.scroller);
+    const reading = visible()!;
+    expect(reading.message.id).not.toBe("mara-899");
     await list.commit(<Switcher open="mara" keyed={false} named items={items} rekey="sent-" />);
     await settle(list.scroller);
-    const after = firstVisible(list.scroller);
-    expect(after.message.id).toBe(reading.message.id);
-    expect(Math.abs(after.top - reading.top)).toBeLessThanOrEqual(1);
+    const after = visible();
+    expect(after?.message.id).toBe(reading.message.id);
+    expect(Math.abs(after!.top - reading.top)).toBeLessThanOrEqual(1);
   });
 
   it("opens the newest message when every message gets a new key with no conversation named, as another conversation's messages would", async () => {

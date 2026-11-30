@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { cancelNote, decide, FAILED, LAST, rateLimited, requestsLeft, RERUN_ALONE, RESERVE, SWEEP_DEADLINE_MS, SWEEP_MS, sweep, TOLERATED } from "./ci-fail-fast.mjs";
+import { blobId, cancelNote, checksOf, decide, FAILED, LAST, QUERY, rateLimited, requestsLeft, RERUN_ALONE, RESERVE, SELF, SELF_EVERY_MS, SWEEP_DEADLINE_MS, SWEEP_MS, sweep, TOLERATED } from "./ci-fail-fast.mjs";
 
 // Fail fast for a pull request's CI (scripts/ci-fail-fast.mjs): when it cancels a run, that it
 // waits for the failed job to finish, that it never fails a run itself, and that one watcher
@@ -61,11 +61,32 @@ const answer = (body, left = 900) => `HTTP/2.0 200 OK\nContent-Type: application
 /** A failed gh call as execFileSync throws it, with what gh printed. */
 const failed = (stderr, stdout = "") => Object.assign(new Error(`Command failed: gh api\n${stderr}`), { stderr, stdout });
 
+/** When a fake run's latest attempt started, and a time before and after it. */
+const STARTED = "2026-11-29T20:00:00Z";
+const BEFORE = "2026-11-29T19:50:00Z";
+const AFTER = "2026-11-29T20:10:00Z";
+
+/**
+ * A run's GraphQL node as the watcher's query returns it, from its jobs: the failed, finished
+ * ones, and LAST once finished, each finished before the attempt started when an earlier attempt ran it.
+ */
+const nodeOf = ({ id, attempt, jobs: jobsOf }, failedFirst = 100) => {
+  const checks = jobsOf.filter((one) => one.status === "completed").map((one) => ({ name: one.name, conclusion: one.conclusion.toUpperCase(), completedAt: one.run_attempt === attempt ? AFTER : BEFORE }));
+  return {
+    databaseId: id,
+    checkSuite: {
+      failed: { nodes: checks.filter((check) => FAILED.includes(check.conclusion.toLowerCase())).slice(0, failedFirst) },
+      last: { nodes: checks.filter((check) => check.name === LAST).slice(-1) },
+    },
+  };
+};
+
 /**
  * A fake gh for the shared watcher. `rounds` is, per read of the open runs, the runs then open
- * (`{ id, attempt, jobs }`, or an Error to throw); a run's jobs are answered from its entry.
+ * (`{ id, attempt, jobs }`, or an Error to throw); the GraphQL read is answered from those runs,
+ * and throws a run's `jobs` when that is an Error.
  */
-const fakeGh = (rounds, cancel = null, queuedNow = () => 0) => {
+const fakeGh = (rounds, cancel = null, queuedNow = () => 0, points = 900, mainSelf = "own") => {
   const calls = [];
   let round = -1;
   const gh = (args) => {
@@ -75,22 +96,27 @@ const fakeGh = (rounds, cancel = null, queuedNow = () => 0) => {
       if (cancel) throw cancel;
       return "";
     }
+    if (args[1] === "graphql") {
+      const ids = args.filter((arg) => arg.startsWith("ids[]=")).map((arg) => arg.slice(6));
+      const asked = rounds[round].filter((run) => ids.includes(`node-${run.id}`));
+      const broken = asked.find((run) => run.jobs instanceof Error);
+      if (broken) throw broken.jobs;
+      return JSON.stringify({ data: { rateLimit: { remaining: points }, nodes: asked.map((run) => nodeOf(run)) } });
+    }
+    if (args.includes(`repos/o/r/contents/${SELF}?ref=main`)) return `${mainSelf}\n`;
     if (url.includes("status=queued")) return answer({ total_count: queuedNow(round) });
     if (url.includes("/workflows/ci.yml/runs?")) {
       round = Math.min(round + 1, rounds.length - 1);
       const open = rounds[round];
       if (open instanceof Error) throw open;
       if (typeof open === "string") return open;
-      return answer({ workflow_runs: open.map(({ id, attempt }) => ({ id, run_attempt: attempt })) });
+      return answer({ workflow_runs: open.map(({ id, attempt }) => ({ id, run_attempt: attempt, node_id: `node-${id}`, run_started_at: STARTED })) });
     }
-    const id = Number(url.match(/runs\/(\d+)\/attempts/)[1]);
-    const open = rounds[round].find((run) => run.id === id);
-    if (open.jobs instanceof Error) throw open.jobs;
-    return answer({ total_count: open.jobs.length, jobs: open.jobs });
+    throw new Error(`unexpected call ${args.join(" ")}`);
   };
   return { gh, calls };
 };
-const swept = (gh) => {
+const swept = (gh, self = null) => {
   const lines = [];
   const summaries = [];
   const waits = [];
@@ -98,6 +124,7 @@ const swept = (gh) => {
   const done = sweep({
     gh,
     repo: "o/r",
+    self,
     wait: async (ms) => {
       waits.push(ms);
       clock += ms;
@@ -117,7 +144,10 @@ test("it reads every open pull request run's latest attempt, cancels the runs wi
   const run = swept(gh);
   assert.equal(await run.done, "idle");
   assert.deepEqual(calls[0], ["api", "--include", "repos/o/r/actions/workflows/ci.yml/runs?event=pull_request&status=in_progress&per_page=100"]);
-  assert.ok(calls.some((call) => call.at(-1) === "repos/o/r/actions/runs/8/attempts/2/jobs?per_page=30&page=1"));
+  // Every open run's checks in one GraphQL request, not a request per page of each run's jobs.
+  assert.deepEqual(calls[1], ["api", "graphql", "-f", `query=${QUERY}`, "-f", "ids[]=node-7", "-f", "ids[]=node-8"]);
+  assert.equal(calls.filter((call) => call[1] === "graphql").length, 2, "one read a sweep, and none once no run is open");
+  assert.ok(calls.every((call) => !call.at(-1).includes("/jobs")), "no run's jobs are read page by page");
   assert.deepEqual(calls.filter((call) => call.includes("POST")), [["api", "-X", "POST", "repos/o/r/actions/runs/8/cancel"]]);
   assert.deepEqual(run.waits, [SWEEP_MS, SWEEP_MS]);
   assert.ok(run.lines.includes(`::notice::Run 8: ${cancelNote(["e2e (1/4)"])}`), "the earlier attempt's failure is not counted");
@@ -142,23 +172,35 @@ test("it never fails: a failed read is a warning and the next read tries again; 
   const jobsFail = fakeGh([[open(7, new Error("HTTP 502\nmore"))], []]);
   const second = swept(jobsFail.gh);
   assert.equal(await second.done, "idle");
-  assert.ok(second.lines.includes("::warning::Could not read run 7's jobs (HTTP 502); trying again."));
+  assert.ok(second.lines.includes("::warning::Could not read the open runs' checks (HTTP 502); trying again."));
   const cancel = fakeGh([[open(7, [job("checks", "completed", "failure")])], []], new Error("HTTP 403: Resource not accessible by integration"));
   const third = swept(cancel.gh);
   assert.equal(await third.done, "idle");
   assert.ok(third.lines.some((line) => /^::warning::checks failed in run 7, but cancelling it did not work \(HTTP 403/.test(line)));
 });
 
-test("it reads every page of a run's jobs when they are more than a page holds", async () => {
-  const pages = [answer({ workflow_runs: [{ id: 7, run_attempt: 1 }] }), answer({ total_count: 3, jobs: [job("checks", "completed", "success"), job("browser (1/6)", "completed", "success")] }), answer({ total_count: 3, jobs: [job(LAST, "completed", "success")] }), answer({ workflow_runs: [] }), answer({ total_count: 0 })];
-  const calls = [];
-  let index = 0;
-  const gh = (args) => {
-    calls.push(args);
-    return pages[index++];
-  };
+test("it asks only for runs it has not cancelled or seen finish, and reads none when every open run is settled", async () => {
+  const red = open(7, [job("checks", "completed", "failure"), job("e2e (1/4)")]);
+  const finished = open(8, [job("checks", "completed", "success"), job(LAST, "completed", "success")]);
+  // The API can list a run as in progress for a while after its cancel or its last job.
+  const { gh, calls } = fakeGh([[red, finished], [red, finished], [red, finished, open(9, [job("browser (1/6)")])], []]);
   assert.equal(await swept(gh).done, "idle");
-  assert.deepEqual(calls.slice(1, 3).map((call) => call.at(-1).split("&").at(-1)), ["page=1", "page=2"]);
+  const reads = calls.filter((call) => call[1] === "graphql").map((call) => call.filter((arg) => arg.startsWith("ids[]=")));
+  assert.deepEqual(reads, [["ids[]=node-7", "ids[]=node-8"], ["ids[]=node-9"]]);
+  assert.equal(calls.filter((call) => call.includes("POST")).length, 1, "a run is cancelled once");
+});
+
+test("a run's checks count only when they finished after its latest attempt started", () => {
+  const node = { checkSuite: { failed: { nodes: [{ name: "checks", conclusion: "FAILURE", completedAt: BEFORE }, { name: "e2e (1/4)", conclusion: "TIMED_OUT", completedAt: AFTER }] }, last: { nodes: [{ name: LAST, conclusion: "CANCELLED", completedAt: BEFORE }] } } };
+  assert.deepEqual(checksOf(node, STARTED), [{ name: "e2e (1/4)", status: "completed", conclusion: "timed_out" }]);
+  // "Re-run all jobs": the attempt before it failed and ended, and nothing of this attempt has finished yet.
+  assert.deepEqual(decide(checksOf({ checkSuite: { failed: { nodes: [{ name: "browser (2/6)", conclusion: "FAILURE", completedAt: BEFORE }] }, last: { nodes: [{ name: LAST, conclusion: "CANCELLED", completedAt: BEFORE }] } } }, STARTED), 2), { kind: "wait" });
+  assert.deepEqual(decide(checksOf({ checkSuite: { failed: { nodes: [] }, last: { nodes: [{ name: LAST, conclusion: "SUCCESS", completedAt: AFTER }] } } }, STARTED), 1), { kind: "done" });
+  assert.deepEqual(checksOf(null, STARTED), []);
+  // The query asks for exactly the conclusions decide() counts, and for LAST by its name.
+  assert.match(QUERY, new RegExp(`conclusions: \\[${FAILED.map((one) => one.toUpperCase()).join(", ")}\\]`));
+  assert.match(QUERY, new RegExp(`checkName: "${LAST}"`));
+  assert.equal((QUERY.match(/checkType: LATEST/g) ?? []).length, 2, "a job re-run within an attempt counts once, as its newest check run");
 });
 
 test("it stops watching, with a warning and nothing cancelled, once the API rate limits this repository's runs or has few requests left", async () => {
@@ -176,9 +218,15 @@ test("it stops watching, with a warning and nothing cancelled, once the API rate
     assert.deepEqual(run.waits, []);
     assert.ok(run.lines.some((line) => /^::warning::Stopped watching: the API is rate limiting this repository's runs/.test(line)), run.lines.join("\n"));
   }
-  // A limit hit while reading a run's jobs stops it too.
+  // A limit hit while reading the runs' checks stops it too, and so do few GraphQL points left.
   const midway = fakeGh([[open(7, failed("gh: Forbidden (HTTP 403)"))]]);
   assert.equal(await swept(midway.gh).done, "rate-limited");
+  const graphql = fakeGh([[open(7, failed('gh: API rate limit exceeded', '{"errors":[{"type":"RATE_LIMITED"}]}'))]]);
+  assert.equal(await swept(graphql.gh).done, "rate-limited");
+  const points = fakeGh([[open(7, [job("checks", "completed", "failure")])]], null, () => 0, RESERVE - 1);
+  const low = swept(points.gh);
+  assert.equal(await low.done, "rate-limited");
+  assert.equal(points.calls.filter((call) => call.includes("POST")).length, 0);
   // Another failure is tried again, and requests to spare go on.
   assert.equal(rateLimited("gh: Server Error (HTTP 502)"), false);
   assert.equal(rateLimited("Retry-After: 60"), true);
@@ -193,7 +241,32 @@ test("it gives up before its job's time limit, so a long stretch of runs never t
   assert.equal(run.waits.length, SWEEP_DEADLINE_MS / SWEEP_MS);
   const minutes = Number(watcher.match(/^ {4}timeout-minutes: (\d+)$/m)[1]);
   assert.ok(SWEEP_DEADLINE_MS < minutes * 60_000, "the deadline is under timeout-minutes");
-  assert.equal(3_600_000 / SWEEP_MS, 30, "30 reads an hour of each open run, of the 1,000 a repository's GITHUB_TOKEN gets on the Team plan");
+  // Each sweep is one REST request and one GraphQL point, however many runs are open: 120 an hour of each, of the 1,000 a repository's GITHUB_TOKEN gets on the Team plan.
+  assert.equal(3_600_000 / SWEEP_MS, 120);
+});
+
+test("once main carries another copy of the script, the watcher dispatches one from main and stops; while main's is the same, it keeps watching", async () => {
+  const busy = () => [open(7, [job("e2e (1/4)")])];
+  const rounds = Array.from({ length: 30 }, busy);
+  const same = fakeGh(rounds, null, () => 0, 900, "own");
+  const kept = swept(same.gh, "own");
+  assert.equal(await kept.done, "deadline");
+  const reads = same.calls.filter((call) => call.at(-3)?.includes("/contents/"));
+  assert.equal(reads.length, Math.floor(SWEEP_DEADLINE_MS / SELF_EVERY_MS) - 1, "one read every SELF_EVERY_MS, none at the start");
+  assert.equal(same.calls.filter((call) => call.includes("POST")).length, 0);
+  const moved = fakeGh(rounds, null, () => 0, 900, "newer");
+  const run = swept(moved.gh, "own");
+  assert.equal(await run.done, "superseded");
+  assert.deepEqual(moved.calls.filter((call) => call.includes("POST")), [["api", "-X", "POST", "repos/o/r/actions/workflows/ci-fail-fast.yml/dispatches", "-f", "ref=main"]]);
+  assert.equal(run.waits.length, SELF_EVERY_MS / SWEEP_MS, "it hands over at the first read after SELF_EVERY_MS");
+  assert.ok(run.lines.some((line) => line.startsWith("::notice::Main has another copy")));
+  // A failed read or dispatch is a warning like any other, and the watcher keeps going.
+  const broken = fakeGh(rounds, new Error("HTTP 502"), () => 0, 900, "newer");
+  const kept2 = swept(broken.gh, "own");
+  assert.equal(await kept2.done, "deadline");
+  assert.ok(kept2.lines.some((line) => /^::warning::Main has another copy of .*, but starting a watcher from main did not work \(HTTP 502\)/.test(line)));
+  // The blob ID is git's, as the contents API gives it.
+  assert.equal(blobId("hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a");
 });
 
 test("ci-fail-fast.yml runs one watcher for every pull request's CI run, on pull requests only, with the least it needs, and nothing else cancels or writes to Actions", () => {
@@ -202,10 +275,10 @@ test("ci-fail-fast.yml runs one watcher for every pull request's CI run, on pull
   // The group is the job's, so a skipped job holds no place in it; a waiting watcher is replaced, never a running one.
   assert.match(watcher, /^ {4}concurrency:\n {6}group: ci-fail-fast\n {6}cancel-in-progress: false$/m);
   assert.doesNotMatch(watcher.split("\njobs:\n")[0], /concurrency:/, "not the workflow's");
-  assert.match(watcher, /\n {4}permissions:\n {6}actions: write\n {6}contents: read\n {4}steps:/, "actions: write to read the jobs and cancel; nothing more");
+  assert.match(watcher, /\n {4}permissions:\n {6}actions: write\n {6}checks: read\n {6}contents: read\n {4}steps:/, "actions: write to read the runs and cancel, and checks: read for their check runs; nothing more");
   assert.match(watcher, /^permissions:\n {2}contents: read\n/m, "the workflow's default stays read-only");
   assert.match(watcher, /- run: node scripts\/ci-fail-fast\.mjs\n {8}env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}$/m);
-  assert.match(watcher, /sparse-checkout: \|\n\s+scripts\/ci-fail-fast\.mjs\n\s+scripts\/run-jobs\.mjs\n\s+sparse-checkout-cone-mode: false\n/);
+  assert.match(watcher, /sparse-checkout: \|\n\s+scripts\/ci-fail-fast\.mjs\n\s+sparse-checkout-cone-mode: false\n/);
   assert.match(yml, /^permissions:\n {2}contents: read\n#/m, "ci.yml's default stays read-only");
   assert.ok(!Object.keys(jobs).includes("fail-fast"), "ci.yml holds no watcher job of its own");
   for (const id of Object.keys(jobs)) {

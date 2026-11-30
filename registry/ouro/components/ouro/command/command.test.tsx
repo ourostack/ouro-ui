@@ -2163,3 +2163,29 @@ describe("Command's Button trigger and the keyboard", () => {
   });
 });
 
+
+describe("Command kept mounted and closed (#4696)", () => {
+  const palette = () => document.querySelector("[data-ouro-command-close]");
+
+  it("mounts its palette in a transition after the page's commit, not in that commit's own task", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    flushSync(() => root.render(<Command title="Command palette" items={entries()} open={false} onOpenChange={() => {}} keepMounted />));
+    expect(palette()).toBeNull();
+    await expect.poll(() => palette()).not.toBeNull();
+  });
+
+  it("mounts the palette in the opening's own commit when it opens before the transition has run", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    flushSync(() => root.render(<Command title="Command palette" items={entries()} open={false} onOpenChange={() => {}} keepMounted />));
+    flushSync(() => root.render(<Command title="Command palette" items={entries()} open onOpenChange={() => {}} keepMounted />));
+    expect(palette()).not.toBeNull();
+  });
+});

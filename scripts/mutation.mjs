@@ -179,6 +179,20 @@ export function spanningMutants(text, path, range, parts) {
   return spanning.length === 0 ? null : spanning.filter((node) => node.counts).length;
 }
 
+/** A slow test's partition with the smallest largest unit, including the spanning unit. */
+function splitSlowRange(text, path, range) {
+  let best;
+  for (const long of [HANG_UNIT_MUTANTS, HANG_UNIT_MUTANTS * 4, LONG_UNIT_MUTANTS]) {
+    const parts = splitRange(text, path, range, HANG_UNIT_MUTANTS, long);
+    const largest = parts.reduce(
+      (size, part) => Math.max(size, estimateMutants(text, path, [part])),
+      spanningMutants(text, path, range, parts) ?? 0,
+    );
+    if (!best || largest < best.largest) best = { parts, largest };
+  }
+  return best.parts;
+}
+
 /**
  * The units the CI shards share out: each changed range of runtime source, a long one cut into
  * parts (`splitRange`), with its estimated mutants and its file's tests (`own`, `wider`), keyed as
@@ -192,14 +206,19 @@ export function shardUnits(changed, { read = (path) => readFileSync(join(root, p
   for (const [path, ranges] of Object.entries(changed)) {
     if (!runtimeSource(path)) continue;
     const text = read(path);
-    const body = parse(text, { sourceType: "module", sourceFilename: path, errorRecovery: true, plugins: ["typescript", "jsx"] }).program.body;
+    const ast = parse(text, { sourceType: "module", sourceFilename: path, errorRecovery: true, plugins: ["typescript", "jsx"], tokens: true });
+    const body = ast.program.body;
+    const code = ast.tokens.filter((token) => token.type !== "CommentLine" && token.type !== "CommentBlock" && token.type.label !== "eof");
     const tests = testsFor(path);
     const heavy = tests.own.reduce((sum, file) => sum + (seconds[file] ?? unmeasuredSeconds), 0) >= HEAVY_TEST_SECONDS;
     for (const range of ranges) {
+      if (!code.some(({ loc }) => loc.start.line <= range[1] && loc.end.line >= range[0])) continue;
       const statements = body.filter(({ loc }) => loc.start.line <= range[1] && loc.end.line >= range[0]);
       // Static imports have no Stryker mutants; their empty shards otherwise dry-run the entire component.
       if (statements.length && statements.every((node) => node.type === "ImportDeclaration" && !node.attributes?.length && !node.assertions?.length)) continue;
-      const parts = path in hangRates || heavy ? splitRange(text, path, range, HANG_UNIT_MUTANTS, HANG_UNIT_MUTANTS) : splitRange(text, path, range);
+      const parts = path in hangRates
+        ? splitRange(text, path, range, HANG_UNIT_MUTANTS, HANG_UNIT_MUTANTS)
+        : heavy ? splitSlowRange(text, path, range) : splitRange(text, path, range);
       for (const part of parts) units[`${path}:${part[0]}-${part[1]}`] = { path, range: part, mutants: estimateMutants(text, path, [part]), ...tests };
       const spanning = parts.length > 1 ? spanningMutants(text, path, range, parts) : null;
       if (spanning !== null) units[`${path}:${range[0]}-${range[1]}`] = { path, range, parts, mutants: spanning, ...tests };

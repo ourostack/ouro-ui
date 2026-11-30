@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useEffect, useState, type ReactNode } from "react";
 import { Markdown } from "@/registry/ouro/components/ouro/markdown/markdown";
+import { ScrollArea } from "@/registry/ouro/components/ouro/scroll-area/scroll-area";
 import { ThinkingBlock } from "@/registry/ouro/components/ouro/thinking-block/thinking-block";
 
 // Layout here uses inline styles and the theme's CSS variables (shadcn's names).
@@ -8,7 +9,7 @@ import { ThinkingBlock } from "@/registry/ouro/components/ouro/thinking-block/th
 /** A themed panel. It follows the page's scheme (the `.dark` class on the root). */
 function Surface({ children }: { children: ReactNode }) {
   return (
-    <div style={{ background: "var(--background)", color: "var(--foreground)", padding: 16, display: "grid", gap: 12, maxWidth: 600, fontSize: "0.9375rem" }}>
+    <div style={{ background: "var(--background)", ["--ouro-scroller-surface" as string]: "var(--background)", color: "var(--foreground)", padding: 16, display: "grid", gap: 12, maxWidth: 600, fontSize: "0.9375rem" }}>
       {children}
     </div>
   );
@@ -83,7 +84,11 @@ export const Streaming: Story = {
     return (
       <Surface>
         <ThinkingBlock duration={4}>Planning three dinners that share the oven.</ThinkingBlock>
-        <Markdown streaming={streaming}>{reply.slice(0, length)}</Markdown>
+        <ScrollArea label="Streaming reply" style={{ maxHeight: "min(30rem, 55vh)", border: "1px solid var(--border)" }}>
+          <div style={{ padding: 8 }}>
+            <Markdown streaming={streaming}>{reply.slice(0, length)}</Markdown>
+          </div>
+        </ScrollArea>
         <button type="button" data-test-harness="" style={{ justifySelf: "start" }} onClick={() => setLength(0)}>
           Stream again
         </button>

@@ -1,0 +1,1 @@
+- Fixed: a message list keeps the reader's place when a message above them is deleted in the same frame as a scroll of the view's height or more that the list has not heard of yet.

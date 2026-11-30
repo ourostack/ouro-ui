@@ -1,7 +1,7 @@
 name: CI fail-fast
 # One watcher for every pull request's CI run (scripts/ci-fail-fast.mjs). It starts when a pull
-# request's CI run is requested, reads the open pull request runs' jobs every two minutes, and
-# cancels a run once a job of it has failed and finished, so a red job frees the runners of the rest.
+# request's CI run is requested, reads the open pull request runs' failed checks every 30 seconds,
+# in one request for them all, and cancels a run once a job of it has failed and finished, so a red job frees the runners of the rest.
 # It replaces a watcher job inside each run, which held a runner for as long as its run lasted,
 # queueing included. Runs the watcher is not running for yet are covered by its next read; a watcher
 # that is already running covers any run requested after it started.
@@ -26,6 +26,7 @@ jobs:
     timeout-minutes: 330
     permissions:
       actions: write
+      checks: read
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,7 +34,6 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             scripts/ci-fail-fast.mjs
-            scripts/run-jobs.mjs
           sparse-checkout-cone-mode: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

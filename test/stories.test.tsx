@@ -1,11 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page } from "vitest/browser";
 import { menuItemClass, menuSheetPopupClass, menuSheetPositionerClass } from "@/registry/ouro/components/ouro/menu/menu-styles";
+import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { knownFindings, knownFor } from "./check-known.ts";
 import { sweepStoryCheck } from "./check-sweep.ts";
 import { describeFindings, parkPointer, scan, scanStory, scanStoryViolations, storyScanTimeout } from "./story-axe.ts";
-import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, selectedStories, setScheme, settle, stories, story, storyFiles } from "./stories.tsx";
+import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, renderStoryPage, selectedStories, setScheme, settle, stories, story, storyFiles } from "./stories.tsx";
 import { sliced } from "./slice.ts";
+import { applyThemeFixture } from "./theme-fixtures.ts";
 
 // Every Storybook story renders and passes axe with zero violations (spec §8:
 // "axe checks in every story"), closed and with each of its overlays open.
@@ -19,6 +21,42 @@ afterEach(async () => {
   await cleanupStories();
   await parkPointer();
 });
+
+it("keeps the streaming story's growing reply from creating a stray page scroll", async () => {
+  const size = [window.innerWidth, window.innerHeight] as const;
+  await page.viewport(1280, 800);
+  const removeTheme = applyThemeFixture("nova");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const host = await renderStoryPage(story("Markdown/Streaming"));
+    host.parentElement!.style.padding = "1rem";
+    const shortScrolls: number[] = [];
+    expect(host.querySelector("[data-test-harness] [data-ouro]")).toBeNull();
+    expect(host.querySelector('[data-ouro="markdown"][aria-busy="true"]')).not.toBeNull();
+    for (let step = 0; step < 100 && host.querySelector('[data-ouro="markdown"][aria-busy="true"]'); step++) {
+      await act(() => vi.advanceTimersByTime(40));
+      const down = document.documentElement.scrollHeight - window.innerHeight;
+      if (down > 0 && down <= 8) shortScrolls.push(down);
+    }
+    expect(host.querySelector('[data-ouro="markdown"][aria-busy="true"]')).toBeNull();
+    expect(shortScrolls).toEqual([]);
+    const reply = host.querySelector<HTMLElement>('[role="region"][aria-label="Streaming reply"]')!;
+    expect(reply.scrollHeight).toBeGreaterThan(reply.clientHeight);
+    reply.scrollTop = reply.scrollHeight;
+    expect(reply.scrollTop).toBeGreaterThan(0);
+    const surface = document.createElement("div");
+    surface.style.backgroundColor = "var(--ouro-scroller-surface, var(--muted))";
+    reply.parentElement!.append(surface);
+    const painted = getComputedStyle(surface).backgroundColor;
+    surface.remove();
+    expect(painted).not.toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(reply).backgroundColor).toBe(painted);
+  } finally {
+    vi.useRealTimers();
+    removeTheme();
+    await page.viewport(...size);
+  }
+}, storyScanTimeout);
 
 it.each([
   { name: "bordered", scale: 1, x: 80, y: 104 },
@@ -103,6 +141,13 @@ it("does not scan a sheet before its deferred starting style leaves", async () =
   const violations = await scan(popup);
   expect(describeFindings(violations)).toBe("");
   expect(popup.hasAttribute("data-starting-style")).toBe(false);
+});
+
+it("settles a story only once its streaming reply has ended, so a scan never reads a page still growing (#4683)", async () => {
+  const host = await renderStoryPage(story("Markdown/Streaming"));
+  expect(host.querySelector('[data-ouro="markdown"][aria-busy="true"]')).not.toBeNull();
+  await settle();
+  expect(host.querySelector('[data-ouro="markdown"][aria-busy="true"]')).toBeNull();
 });
 
 it("waits out a fade that starts after settle's first check (#1303)", async () => {

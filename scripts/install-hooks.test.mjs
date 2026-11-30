@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from "nod
 import { join } from "node:path";
 import { test } from "node:test";
 import { installHooks } from "./install-hooks.mjs";
-import { main, pullRequestText, pushedBranch, queuedPullRequest } from "./pre-push.mjs";
+import { attributionProblems, main, massDeletion, pullRequestText, pushedBranch, queuedPullRequest } from "./pre-push.mjs";
 import { scratchDir } from "./scratch.mjs";
 import { sandboxEnv } from "./sandbox.mjs";
 
@@ -95,4 +95,42 @@ test("the pre-push hook refuses a push to a pull request in the merge queue, nam
   const broken = push(`if [ "$1" = api ]; then exit 1; else printf '%s' '${view}'; fi`);
   assert.equal(broken.status, 0, broken.stdout + broken.stderr);
   assert.match(broken.stderr, /Merge queue check skipped: gh could not answer/);
+});
+
+test("the pre-push hook refuses commits written under another git identity, naming the maintainer's address, and passes the maintainer's", () => {
+  const repo = scratchDir("ouro-attr-");
+  const git = (args, identity = "16390116+arimendelow@users.noreply.github.com") => spawnSync("git", ["-c", "user.name=Ari Mendelow", "-c", `user.email=${identity}`, ...args], { cwd: repo, encoding: "utf8" });
+  git(["init", "-q", "-b", "main"]);
+  git(["commit", "-q", "--allow-empty", "-m", "base"]);
+  git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+  git(["commit", "-q", "--allow-empty", "-m", "Docs: fix a typo"]);
+  const good = git(["rev-parse", "HEAD"]).stdout.trim();
+  assert.equal(attributionProblems(`refs/heads/x ${good} refs/heads/x ${"0".repeat(40)}\n`, repo), "");
+  git(["commit", "-q", "--allow-empty", "-m", "Merge main"], "arimendelow@users.noreply.github.com");
+  const bad = git(["rev-parse", "HEAD"]).stdout.trim();
+  assert.match(attributionProblems(`refs/heads/x ${bad} refs/heads/x ${"0".repeat(40)}\n`, repo), /16390116\+arimendelow@users\.noreply\.github\.com/);
+  assert.equal(attributionProblems(`refs/heads/x ${"1".repeat(40)} refs/heads/x ${"0".repeat(40)}\n`, repo), "");
+  assert.equal(attributionProblems("", repo), "");
+});
+
+test("the pre-push hook refuses a commit that deletes over 200 files unless its subject starts with Remove or Delete", () => {
+  const repo = scratchDir("ouro-wipe-");
+  const git = (args) => spawnSync("git", ["-c", "user.name=Ari Mendelow", "-c", "user.email=16390116+arimendelow@users.noreply.github.com", ...args], { cwd: repo, encoding: "utf8" });
+  git(["init", "-q", "-b", "main"]);
+  mkdirSync(join(repo, "d"));
+  for (let i = 0; i < 201; i++) writeFileSync(join(repo, "d", `f${i}`), String(i));
+  git(["add", "-A"]);
+  git(["commit", "-q", "-m", "base"]);
+  git(["update-ref", "refs/remotes/origin/main", "HEAD"]);
+  git(["rm", "-rq", "d"]);
+  git(["commit", "-q", "-m", "Tidy the note"]);
+  const sha = git(["rev-parse", "HEAD"]).stdout.trim();
+  const input = `refs/heads/x ${sha} refs/heads/x ${"0".repeat(40)}\n`;
+  assert.deepEqual(massDeletion(input, repo), { sha, count: 201 });
+  git(["reset", "-q", "--hard", "origin/main"]);
+  git(["rm", "-rq", "d"]);
+  git(["commit", "-q", "-m", "Remove the folder d"]);
+  const meant = git(["rev-parse", "HEAD"]).stdout.trim();
+  assert.equal(massDeletion(`refs/heads/x ${meant} refs/heads/x ${"0".repeat(40)}\n`, repo), null);
+  assert.equal(massDeletion("", repo), null);
 });

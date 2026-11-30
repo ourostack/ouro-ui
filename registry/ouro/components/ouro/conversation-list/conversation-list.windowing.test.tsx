@@ -112,6 +112,17 @@ function expectBand(pane: HTMLElement, kept: readonly string[]) {
 }
 
 describe("ConversationList windowing", () => {
+  it.each(["comfortable", "compact"] as const)("keeps the themed gap between scrolled windowed %s rows", async (density) => {
+    const view = await render(<ConversationList label="Conversations" items={many(200)} density={density} onSelect={() => {}} />);
+    view.pane.style.setProperty("--ouro-gap-min", "12px");
+    await frames();
+    await scrollPane(view.pane, 3000);
+    await expect.poll(() => {
+      const rows = visibleRows(view.pane);
+      return rows.length < 2 ? null : rows[1]!.top - rows[0]!.bottom;
+    }).toBeCloseTo(12, 1);
+  });
+
   it("forces no layout while a windowed list mounts, and then sets its window from the observer's first callback", async () => {
     const warm = document.createElement("div");
     document.body.append(warm);
@@ -369,6 +380,33 @@ describe("ConversationList windowing", () => {
     expect(reads).toHaveBeenCalledTimes(2);
   });
 
+  it("observes each row's slot once, so a selection change re-measures none of them", async () => {
+    const list = (selectedId: string) => <ConversationList label="Conversations" items={many(200)} selectedId={selectedId} onSelect={() => {}} />;
+    const view = await render(list("c0"));
+    const observed = vi.spyOn(ResizeObserver.prototype, "observe");
+    for (const selectedId of ["c1", "c2", "c3"]) await view.rerender(list(selectedId));
+    await frames();
+    expect(observed.mock.calls.filter(([target]) => view.pane.contains(target as Element) && target !== view.pane)).toEqual([]);
+    observed.mockRestore();
+  });
+
+  it("observes the slot of each row it renders, and places the rows below one that is resized outside a render", async () => {
+    const observed = vi.spyOn(ResizeObserver.prototype, "observe");
+    const view = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
+    const frames = () => act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await frames();
+    const targets = observed.mock.calls.map(([target]) => target);
+    observed.mockRestore();
+    const slots = view.rows().map((row) => row.parentElement!);
+    expect(slots.length).toBeGreaterThan(0);
+    for (const slot of slots) expect(targets.filter((target) => target === slot)).toHaveLength(1);
+    const second = () => slots[1]!.getBoundingClientRect().top;
+    const before = second();
+    slots[0]!.style.minHeight = `${slots[0]!.getBoundingClientRect().height + 40}px`;
+    await frames();
+    expect(second()).toBeGreaterThan(before);
+  });
+
   it("renders only the rows near the view of a long list, in a list as tall as all of them", async () => {
     const { list, rows, ids, pane } = await render(<ConversationList label="Conversations" items={many(500)} onSelect={() => {}} />);
     await scrollPane(pane, 0);
@@ -464,8 +502,8 @@ describe("ConversationList windowing", () => {
     host.innerHTML = renderToString(node);
     document.body.append(host);
     mounted.push(host);
-    // As many rows as the first 1000 pixels hold at a comfortable row's 58 pixels, before anything is measured.
-    expect(host.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(18);
+    // As many rows as the first 1000 pixels hold at a comfortable row's 64 pixels, before anything is measured.
+    expect(host.querySelectorAll('[data-ouro-part="row"]')).toHaveLength(16);
     const error = vi.spyOn(console, "error");
     const recoverable = vi.fn();
     await act(async () => {
@@ -725,6 +763,91 @@ describe("ConversationList windowing", () => {
     boxes.slice(1).forEach((box, index) => expect(box.top).toBeCloseTo(boxes[index]!.bottom, 0));
   });
 
+  it("leaves the rows in view where they show when a row leaves or joins above the view, and shows a row joining at the top", async () => {
+    const items = many(500);
+    const { pane, rows, rerender } = await render(<ConversationList label="Conversations" items={items} onSelect={() => {}} />);
+    await scrollPane(pane, 15000);
+    const first = () => rows().find((element) => element.getBoundingClientRect().top >= pane.getBoundingClientRect().top - 0.5)!;
+    const id = titleOf(first());
+    const top = () => rows().find((element) => titleOf(element) === id)!.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+    // Within a pixel each time: WebKit scrolls to whole pixels.
+    let before = top();
+    await rerender(<ConversationList label="Conversations" items={items.filter((item) => item.id !== "c3")} onSelect={() => {}} />);
+    expect(Math.abs(top() - before)).toBeLessThan(1);
+    before = top();
+    await rerender(<ConversationList label="Conversations" items={[...items.slice(0, 3), { ...items[0]!, id: "new", title: "new" }, ...items.slice(3)]} onSelect={() => {}} />);
+    expect(Math.abs(top() - before)).toBeLessThan(1);
+    // A list at its top shows the row that joins above its first row.
+    await scrollPane(pane, 0);
+    await rerender(<ConversationList label="Conversations" items={[{ ...items[0]!, id: "newer", title: "newer" }, ...items]} onSelect={() => {}} />);
+    expect(pane.scrollTop).toBe(0);
+    expect(titleOf(rows()[0]!)).toBe("newer");
+  });
+
+  it("holds the first row in view where it shows when the row before it leaves, and when that row itself moves to the top", async () => {
+    const nameOf = (element: Element) => titleOf(element)!;
+    const items = many(500);
+    const { pane, rows, rerender } = await render(<ConversationList label="Conversations" items={items} onSelect={() => {}} />);
+    await scrollPane(pane, 15000);
+    const paneTop = () => pane.getBoundingClientRect().top;
+    const first = () => rows().find((element) => element.getBoundingClientRect().bottom > paneTop() + 1)!;
+    const place = (id: string) => rows().find((element) => nameOf(element) === id)!.getBoundingClientRect().top - paneTop();
+    const id = nameOf(first());
+    const at = items.findIndex((item) => item.title === id);
+    // The row before the first row in view leaves: that row keeps the row after it, so it keeps its place.
+    let before = place(id);
+    await rerender(<ConversationList label="Conversations" items={items.filter((_, index) => index !== at - 1)} onSelect={() => {}} />);
+    expect(Math.abs(place(id) - before)).toBeLessThan(1);
+    // The first row in view moves to the top of the list: neither neighbour is the one it had, so the row after it keeps its place instead.
+    const next = nameOf(rows().find((element) => nameOf(element) === id)!.nextElementSibling ?? rows()[rows().findIndex((element) => nameOf(element) === id) + 1]!);
+    before = place(next);
+    const rest = items.filter((_, index) => index !== at - 1);
+    const moved = [rest[at - 1]!, ...rest.slice(0, at - 1), ...rest.slice(at)];
+    await rerender(<ConversationList label="Conversations" items={moved} onSelect={() => {}} />);
+    expect(Math.abs(place(next) - before)).toBeLessThan(1);
+  });
+
+  it("holds the first row in view where it shows when the row after it leaves, and holds the first row when one joins above it or it leaves", async () => {
+    const nameOf = (element: Element) => titleOf(element)!;
+    const items = many(500);
+    const { pane, rows, rerender } = await render(<ConversationList label="Conversations" items={items} onSelect={() => {}} />);
+    await scrollPane(pane, 15000);
+    const paneTop = () => pane.getBoundingClientRect().top;
+    const place = (id: string) => rows().find((element) => nameOf(element) === id)!.getBoundingClientRect().top - paneTop();
+    const id = nameOf(rows().find((element) => element.getBoundingClientRect().bottom > paneTop() + 1)!);
+    const at = items.findIndex((item) => item.title === id);
+    // The row after the first row in view leaves: the first row kept the row before it, so it keeps its place, and nothing scrolls.
+    const before = place(id);
+    const scrolled = pane.scrollTop;
+    const rest = items.filter((_, index) => index !== at + 1);
+    await rerender(<ConversationList label="Conversations" items={rest} onSelect={() => {}} />);
+    expect(Math.abs(place(id) - before)).toBeLessThan(1);
+    expect(pane.scrollTop).toBe(scrolled);
+    // Scrolled partly past the first row, a row that joins above it leaves the first row's slot where it shows. The slot,
+    // not the row: a row after the first takes the gap above it inside its slot.
+    await scrollPane(pane, 20);
+    const slot = () => rows().find((element) => nameOf(element) === "c0")!.parentElement!.getBoundingClientRect().top - paneTop();
+    const first = slot();
+    await rerender(<ConversationList label="Conversations" items={[{ ...items[0]!, id: "new", title: "new" }, ...rest]} onSelect={() => {}} />);
+    expect(Math.abs(slot() - first)).toBeLessThan(1);
+    // The first row, scrolled partly out of view, leaves: the list shows from the row after it.
+    await scrollPane(pane, 20);
+    await rerender(<ConversationList label="Conversations" items={rest.slice(1)} onSelect={() => {}} />);
+    expect(pane.scrollTop).toBe(0);
+    expect(nameOf(rows()[0]!)).toBe("c1");
+  });
+
+  it("leaves the scroll where it is when every row moves, so no row in view kept a neighbour", async () => {
+    const items = many(500);
+    const { pane, rows, rerender } = await render(<ConversationList label="Conversations" items={items} onSelect={() => {}} />);
+    await scrollPane(pane, 15000);
+    const scrolled = pane.scrollTop;
+    const row = rows()[0]!.getBoundingClientRect().height;
+    await rerender(<ConversationList label="Conversations" items={items.toReversed()} onSelect={() => {}} />);
+    // Only measuring the rows newly drawn moves it, by less than a row.
+    expect(Math.abs(pane.scrollTop - scrolled)).toBeLessThan(row);
+  });
+
   it("measures compact rows, which are shorter, when the density changes", async () => {
     const { list, rerender } = await render(<ConversationList label="Conversations" items={many(200)} onSelect={() => {}} />);
     const comfortable = list().getBoundingClientRect().height;
@@ -959,6 +1082,13 @@ describe("ConversationList windowing with sections", () => {
     const long = await render(<ConversationList label="Chats" items={[...few, ...fill]} sections={sections} onSelect={() => {}} />);
     expect(long.list().style.height).not.toBe("");
     expect(gaps(long.pane)).toEqual(gaps(short.pane));
+    for (const pane of [short.pane, long.pane]) {
+      pane.style.setProperty("--ouro-gap-min", "12px");
+      pane.style.setProperty("--spacing", "3px");
+    }
+    await frames();
+    expect(gaps(short.pane)).toEqual([0, 12, 18, 12, 12, 18]);
+    expect(gaps(long.pane)).toEqual(gaps(short.pane));
   });
 
   it("estimates the rows and headers it has not measured from those it has, so the list's height holds as it scrolls", async () => {
@@ -1010,8 +1140,8 @@ describe("ConversationList windowing with sections", () => {
     roots.push(root);
     flushSync(() => root.render(<ConversationList label="Chats" items={many(500)} onSelect={() => {}} />));
     const first = [...pane.querySelectorAll<HTMLElement>('[data-ouro-part="row"]')];
-    // The window's height at a comfortable row's 58 pixels: an upper bound on the list's own height.
-    expect(first).toHaveLength(Math.ceil(innerHeight / 58));
+    // The window's height at a comfortable row's 64 pixels: an upper bound on the list's own height.
+    expect(first).toHaveLength(Math.ceil(innerHeight / 64));
     expect(first.map((row) => row.closest("li")!.getAttribute("aria-posinset"))).toEqual(first.map((_, at) => String(at + 1)));
     expect(new Set(first.map((row) => row.closest("li")!.getAttribute("aria-setsize")))).toEqual(new Set(["500"]));
     // The first frame's rows already fill the pane, so nothing is blank before the first callback sets the window.
@@ -1044,8 +1174,8 @@ describe("ConversationList windowing with sections", () => {
     expect(names).toEqual([]);
     expect(commits).toBe(1);
     const rows = [...pane.querySelectorAll<HTMLElement>('[data-ouro-part="row"]')];
-    expect(rows.length).toBeLessThanOrEqual(Math.ceil(innerHeight / 58) + Math.ceil(320 / 58));
-    expect(rows.length).toBeGreaterThanOrEqual(Math.floor(400 / 58));
+    expect(rows.length).toBeLessThanOrEqual(Math.ceil(innerHeight / 64) + Math.ceil(320 / 64));
+    expect(rows.length).toBeGreaterThanOrEqual(Math.floor(400 / 64));
     expect(rows.map((row) => row.closest("li")!.getAttribute("aria-posinset"))).toEqual(rows.map((_, at) => String(at + 1)));
     expect(new Set(rows.map((row) => row.closest("li")!.getAttribute("aria-setsize")))).toEqual(new Set(["500"]));
   });
@@ -1081,21 +1211,21 @@ describe("ConversationList windowing with sections", () => {
       pane.remove();
       return rows;
     };
-    expect(count({})).toBe(Math.ceil(900 / 58));
-    expect(count({ density: "compact" })).toBe(Math.ceil(900 / 34));
+    expect(count({})).toBe(Math.ceil(900 / 64));
+    expect(count({ density: "compact" })).toBe(Math.ceil(900 / 40));
     expect(count({ estimatedRowHeight: 44 })).toBe(Math.ceil(900 / 44));
     expect(count({ density: "compact", estimatedRowHeight: 50 })).toBe(Math.ceil(900 / 50));
     // A height under one pixel is no estimate: the density's rows are used.
-    expect(count({ estimatedRowHeight: 0 })).toBe(Math.ceil(900 / 58));
-    expect(count({ estimatedRowHeight: 0.5 })).toBe(Math.ceil(900 / 58));
+    expect(count({ estimatedRowHeight: 0 })).toBe(Math.ceil(900 / 64));
+    expect(count({ estimatedRowHeight: 0.5 })).toBe(Math.ceil(900 / 64));
     expect(count({ estimatedRowHeight: 1 })).toBe(200);
   });
   it("renders exactly the rows that start inside the first view on a short list's first commit", () => {
     const count = (density: "comfortable" | "compact") =>
       renderToString(<ConversationList label="Chats" items={many(50)} density={density} onSelect={() => {}} />).split('data-ouro-part="row"').length - 1;
-    // The first frame assumes rows of 58 and 34 pixels, so the first 1000 pixels start 18 and 30 of them.
-    expect(count("comfortable")).toBe(18);
-    expect(count("compact")).toBe(30);
+    // The first frame assumes rows of 64 and 40 pixels, so the first 1000 pixels start 16 and 25 of them.
+    expect(count("comfortable")).toBe(16);
+    expect(count("compact")).toBe(25);
   });
 
   it("mounts only the visible window of a windowed list's sections on the first commit, and re-renders only the two rows a selection switch touches", async () => {

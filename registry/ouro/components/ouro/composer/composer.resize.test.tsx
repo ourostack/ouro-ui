@@ -52,6 +52,22 @@ const height = (textarea: HTMLElement) => textarea.getBoundingClientRect().heigh
 const wholeLines = (textarea: HTMLElement) => (height(textarea) - offset(textarea)) / line(textarea);
 const label = "Resize the reply box";
 
+function edgePoint(edge: HTMLElement): [number, number] {
+  edge.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+  const rect = edge.getBoundingClientRect();
+  let x = rect.left + rect.width / 2;
+  let y = rect.top + rect.height / 2;
+  for (let view: Window = window; view !== view.parent; view = view.parent) {
+    const frame = view.frameElement;
+    if (!frame) throw new Error("The browser test frame is not accessible");
+    frame.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+    const box = frame.getBoundingClientRect();
+    x += box.left + frame.clientLeft;
+    y += box.top + frame.clientTop;
+  }
+  return [x, y];
+}
+
 describe("Composer resizable edge", () => {
   it("is a focusable horizontal separator named by resizeLabel, with its range in px that refreshes on focus", async () => {
     const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={2} maxRows={6} onSend={() => {}} />);
@@ -93,13 +109,38 @@ describe("Composer resizable edge", () => {
   it.skipIf(server.browser !== "chromium")("drags from the press with no threshold, snapping to whole lines that count the padding and border", async () => {
     const onHeightChange = vi.fn();
     const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={6} onHeightChange={onHeightChange} onSend={() => {}} />);
-    const rect = view.edge.getBoundingClientRect();
-    const x = rect.left + rect.width / 2;
-    const y = rect.top + rect.height / 2;
+    const [x, y] = edgePoint(view.edge);
     await commands.drag({ from: [x, y], to: [x, y - 2.4 * line(view.textarea)], steps: 6, durationMs: 200 });
     await expect.poll(() => wholeLines(view.textarea)).toBeCloseTo(3, 1);
     expect(onHeightChange).toHaveBeenCalledTimes(1);
     expect(onHeightChange).toHaveBeenCalledWith(Math.round(3 * line(view.textarea) + offset(view.textarea)));
+  });
+
+  it.skipIf(server.browser !== "chromium")("drags the resize edge when the browser test frame is offset and bordered", async () => {
+    const frame = window.frameElement as HTMLIFrameElement | null;
+    if (!frame) throw new Error("The browser test needs its iframe");
+    const originalStyle = frame.style.cssText;
+    frame.style.transform = "translate(80px, 80px)";
+    frame.style.border = "7px solid transparent";
+    try {
+      const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={6} onSend={() => {}} />);
+      const [x, y] = edgePoint(view.edge);
+      await commands.drag({ from: [x, y], to: [x, y - 2.4 * line(view.textarea)], steps: 6, durationMs: 200 });
+      await expect.poll(() => wholeLines(view.textarea)).toBeCloseTo(3, 1);
+    } finally {
+      frame.style.cssText = originalStyle;
+    }
+  });
+
+  it("takes its ceiling from tallest, the most the frame may be, and counts a context line in the frame", async () => {
+    const frameHeight = (view: Awaited<ReturnType<typeof render>>) => view.textarea.closest<HTMLElement>("[data-ouro-composer-frame]")!.getBoundingClientRect().height;
+    const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={4} context={<span>Out until Monday</span>} tallest={(frame) => frame.getBoundingClientRect().height + 3 * line(view.textarea)} onSend={() => {}} />);
+    const frame = view.textarea.closest<HTMLElement>("[data-ouro-composer-frame]")!;
+    expect(frame.querySelector("[data-ouro-composer-context]")?.textContent).toBe("Out until Monday");
+    const before = frameHeight(view);
+    view.edge.focus();
+    await userEvent.keyboard("{End}");
+    await expect.poll(() => frameHeight(view)).toBeCloseTo(before + 3 * line(view.textarea), 0);
   });
 
   it("takes focus from a press on it, so the keys work straight after", async () => {
@@ -147,9 +188,7 @@ describe("Composer resizable edge", () => {
 
   it.skipIf(server.browser !== "chromium")("follows the pointer while it drags, lands on release, and goes back to the floor with Home", async () => {
     const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={8} onSend={() => {}} />);
-    const box = view.edge.getBoundingClientRect();
-    const x = box.left + box.width / 2;
-    const y = box.top + box.height / 2;
+    const [x, y] = edgePoint(view.edge);
     try {
       await commands.drag({ from: [x, y], to: [x, y - 3 * line(view.textarea)], steps: 6, durationMs: 200, hold: true });
       await expect.poll(() => wholeLines(view.textarea)).toBeCloseTo(4, 1);

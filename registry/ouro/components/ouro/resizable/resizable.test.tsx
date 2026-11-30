@@ -92,6 +92,73 @@ describe("Resizable layout", () => {
     expect(heights(screen.panels)).toEqual([200, 200]);
   });
 
+  it("hides a panel under its yieldBelow, with its handle, and gives its room to the rest", async () => {
+    const tree = (
+      <Resizable>
+        <ResizablePanel label="Folders" defaultSize={20} yieldBelow={500}>
+          Folders
+        </ResizablePanel>
+        <ResizablePanel label="List" defaultSize={30}>
+          List
+        </ResizablePanel>
+        <ResizablePanel label="Message">Message</ResizablePanel>
+      </Resizable>
+    );
+    const wide = await render(tree, { width: 600 });
+    expect(wide.panels.map((panel) => panel.hasAttribute("data-yielded"))).toEqual([false, false, false]);
+    expect(wide.handles).toHaveLength(2);
+    const narrow = await render(tree, { width: 400 });
+    await vi.waitFor(() => expect(narrow.panels.map((panel) => panel.hasAttribute("data-yielded"))).toEqual([true, false, false]), { timeout: 10_000 });
+    expect(narrow.handles).toHaveLength(1);
+    expect(narrow.panels[0]!.hasAttribute("inert")).toBe(true);
+    // The two that are left share the whole width, 30:50, less the one handle.
+    expect(widths(narrow.panels)).toEqual([0, 150, 249]);
+    await narrow.unmount();
+  });
+
+  it("yields only under its length, follows the group as it resizes, and measures height when stacked", async () => {
+    const tree = (orientation: "horizontal" | "vertical") => (
+      <Resizable orientation={orientation}>
+        <ResizablePanel label="First" defaultSize={40} yieldBelow={500}>
+          First
+        </ResizablePanel>
+        <ResizablePanel label="Second" defaultSize={30}>
+          Second
+        </ResizablePanel>
+        <ResizablePanel label="Third">Third</ResizablePanel>
+      </Resizable>
+    );
+    const state = (screen: Awaited<ReturnType<typeof render>>) => screen.panels.map((panel) => [panel.hasAttribute("data-yielded"), panel.hasAttribute("inert"), getComputedStyle(panel).display === "none"]);
+    // At exactly its length the panel still shows.
+    const exact = await render(tree("horizontal"), { width: 500 });
+    // Let the observer report the group's length before reading.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(state(exact)).toEqual([[false, false, false], [false, false, false], [false, false, false]]);
+    expect(exact.handles).toHaveLength(2);
+    // The group's own length decides, not the window's: growing and shrinking the host moves the panel in and out.
+    exact.host.style.width = "499px";
+    await vi.waitFor(() => expect(state(exact)[0]).toEqual([true, true, true]), { timeout: 10_000 });
+    expect(state(exact).slice(1)).toEqual([[false, false, false], [false, false, false]]);
+    expect(exact.panels[0]!.getAttribute("data-yielded")).toBe("");
+    expect(exact.handles).toHaveLength(1);
+    exact.host.style.width = "700px";
+    await vi.waitFor(() => expect(state(exact)[0]).toEqual([false, false, false]), { timeout: 10_000 });
+    expect(exact.handles).toHaveLength(2);
+    await exact.unmount();
+    // Stacked, it is the group's height that counts.
+    const tall = await render(tree("vertical"), { width: 900, height: 400 });
+    await vi.waitFor(() => expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(true), { timeout: 10_000 });
+    // Turning the group over measures the other length.
+    await tall.rerender(tree("horizontal"));
+    await vi.waitFor(() => expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(false), { timeout: 10_000 });
+    await tall.rerender(tree("vertical"));
+    await vi.waitFor(() => expect(tall.panels[0]!.hasAttribute("data-yielded")).toBe(true), { timeout: 10_000 });
+    await tall.unmount();
+    const taller = await render(tree("vertical"), { width: 100, height: 600 });
+    expect(taller.panels[0]!.hasAttribute("data-yielded")).toBe(false);
+    await taller.unmount();
+  });
+
   it("stacks panels with orientation vertical", async () => {
     const screen = await render(<Editor orientation="vertical" />);
     expect(screen.group.getAttribute("data-orientation")).toBe("vertical");
@@ -172,6 +239,28 @@ describe("Resizable handle (window splitter)", () => {
     expect(handle.getAttribute("aria-valuemax")).toBe("60");
     expect(handle.getAttribute("aria-controls")).toBe(screen.panels[0]!.id);
     expect(screen.panels[0]!.id).not.toBe("");
+  });
+
+  it.each(["horizontal", "vertical"] as const)("keeps the grip clear of the focused %s handle's ring", async (orientation) => {
+    const screen = await render(<Editor orientation={orientation} />);
+    const handle = screen.handles[0]!;
+    const grip = handle.querySelector<HTMLElement>("[data-ouro-resizable-grip]")!;
+    handle.focus({ focusVisible: true } as FocusOptions);
+    for (const size of ["6px", "12px"]) {
+      screen.host.style.setProperty("--ouro-size-1_5", size);
+      const style = getComputedStyle(handle);
+      const line = handle.getBoundingClientRect();
+      const box = grip.getBoundingClientRect();
+      const offset = parseFloat(style.outlineOffset);
+      expect(parseFloat(style.outlineWidth)).toBeGreaterThan(0);
+      if (orientation === "horizontal") {
+        expect(box.left).toBeGreaterThanOrEqual(line.left - offset);
+        expect(box.right).toBeLessThanOrEqual(line.right + offset);
+      } else {
+        expect(box.top).toBeGreaterThanOrEqual(line.top - offset);
+        expect(box.bottom).toBeLessThanOrEqual(line.bottom + offset);
+      }
+    }
   });
 
   it("names the handles with the handleLabel template", async () => {
@@ -1134,9 +1223,8 @@ describe("ResizablePanel", () => {
     context.drawImage(image, 0, 0);
     const scale = image.naturalWidth / body.getBoundingClientRect().width;
     const { width, height } = body.getBoundingClientRect();
-    // One pixel in from the middle of each edge, inside the 2px ring. The handle's grip sits over the middle of the end edge,
-    // so that probe is a quarter of the way down.
-    const edges = { top: [width / 2, 1], bottom: [width / 2, height - 1], start: [1, height / 2], end: [width - 1, height / 4] };
+    // One pixel in from the middle of each edge, inside the 2px ring, including where the handle's grip meets it.
+    const edges = { top: [width / 2, 1], bottom: [width / 2, height - 1], start: [1, height / 2], end: [width - 1, height / 2] };
     const shown = Object.fromEntries(
       Object.entries(edges).map(([edge, [x, y]]) => {
         const pixel = [...context.getImageData(Math.floor(x! * scale), Math.floor(y! * scale), 1, 1).data.slice(0, 3)];

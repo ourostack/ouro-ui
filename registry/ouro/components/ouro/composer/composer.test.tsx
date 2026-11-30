@@ -725,6 +725,22 @@ function themeColor(variable: string) {
 }
 
 describe("Composer quote", () => {
+  it("keeps the author's text clear of the quoted line", async () => {
+    const { host, quote } = await render(<Composer label="Reply to Ana" quote={quoteOf()} onSend={() => {}} />);
+    const author = quote!.querySelector<HTMLElement>("[data-ouro-composer-quote-author]")!;
+    const excerpt = quote!.querySelector<HTMLElement>("[data-ouro-composer-quote-excerpt]")!;
+    const textBox = (element: HTMLElement) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return range.getBoundingClientRect();
+    };
+    const step = document.createElement("span");
+    step.style.cssText = "position:absolute;visibility:hidden;width:calc(var(--spacing, 0.25rem) * 0.5)";
+    host.append(step);
+    expect(excerpt.getBoundingClientRect().top - author.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(step.getBoundingClientRect().width);
+    expect(textBox(excerpt).top - textBox(author).bottom).toBeGreaterThanOrEqual(step.getBoundingClientRect().width);
+  });
+
   it("draws a quote present at mount at once, and fades one in that arrives later", async () => {
     await commands.emulateMedia({ reducedMotion: "no-preference" });
     const host = document.createElement("div");
@@ -1017,6 +1033,24 @@ const expandButton = () => document.querySelector<HTMLButtonElement>('[data-ouro
 const formatting = <Button variant="plain" aria-label="Bold">B</Button>;
 
 describe("Composer expanded", () => {
+  it.each([["ltr", "2px"], ["rtl", "4px"]] as const)("keeps the send and expand focus rings clear in %s at %s spacing", async (direction, spacing) => {
+    const { host, send } = await render(<Composer label="Reply" defaultValue="Hello" defaultExpanded onSend={() => {}} />);
+    host.dir = direction;
+    host.style.setProperty("--spacing", spacing);
+    const expand = expandButton()!;
+    const step = document.createElement("span");
+    step.style.cssText = "position:absolute;visibility:hidden;width:calc(var(--spacing, 0.25rem) * 0.5)";
+    host.append(step);
+    for (const control of [send, expand]) {
+      await act(async () => control.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+      const previous = expand.getBoundingClientRect();
+      const box = send.getBoundingClientRect();
+      const gap = Math.max(box.left - previous.right, previous.left - box.right);
+      const ring = getComputedStyle(control);
+      expect(gap).toBeGreaterThanOrEqual(parseFloat(ring.outlineWidth) + parseFloat(ring.outlineOffset) + step.getBoundingClientRect().width);
+    }
+  });
+
   it("keeps the pressed expand control clearly inset from the frame's lower edge", async () => {
     const { frame } = await render(<Composer label="Reply" defaultExpanded onSend={() => {}} />);
     const button = expandButton()!;
@@ -1388,19 +1422,49 @@ describe("Composer expanded motion", () => {
     host.style.width = "240px";
     await expect.poll(() => frame.getBoundingClientRect().height).toBeGreaterThan(initial + 10);
     await settled(frame);
-    const before = frame.getBoundingClientRect().height;
+    let before = 0;
     const moves: ComposerMove[] = [];
     host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    // The move holds its animation two frames, and a loaded browser can paint those frames before the assertions below read the clip: hold the frames until they have.
+    const held: FrameRequestCallback[] = [];
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => held.push(callback));
+    try {
+      await act(async () => {
+        // The height the press sees is read in the press's own task: a rewrap that lands between a read and the press is the press's to see.
+        before = frame.getBoundingClientRect().height;
+        if (control === "button") expandButton()!.click();
+        else {
+          textarea.focus();
+          textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "X", code: "KeyX", ctrlKey: true, shiftKey: true, bubbles: true }));
+        }
+      });
+      expect(moves).toHaveLength(1);
+      expect(moves[0]!.from).toBeCloseTo(before, 0);
+      expect(frame.getBoundingClientRect().height - clipTop(frame)).toBeCloseTo(before, 0);
+    } finally {
+      frames.mockRestore();
+    }
+    for (const callback of held.splice(0)) requestAnimationFrame(callback);
+    await moves[0]!.playing;
+  });
+
+  it("starts an expansion at the height after a rewrap that lands between a baseline read and the press", async () => {
+    const text = "A long draft that rewraps when its container gets narrower. ".repeat(5);
+    const { host, frame } = await render(<Composer label="Reply" defaultExpanded={false} defaultValue={text} onSend={() => {}} />, 240);
+    await settled(frame);
+    const stale = frame.getBoundingClientRect().height;
+    host.style.width = "600px";
+    await expect.poll(() => frame.getBoundingClientRect().height).toBeLessThan(stale - 10);
+    const moves: ComposerMove[] = [];
+    host.addEventListener("ouro-composer-move", (event) => moves.push((event as CustomEvent<ComposerMove>).detail));
+    let live = 0;
     await act(async () => {
-      if (control === "button") expandButton()!.click();
-      else {
-        textarea.focus();
-        textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "X", code: "KeyX", ctrlKey: true, shiftKey: true, bubbles: true }));
-      }
+      live = frame.getBoundingClientRect().height;
+      expandButton()!.click();
     });
     expect(moves).toHaveLength(1);
-    expect(moves[0]!.from).toBeCloseTo(before, 0);
-    expect(frame.getBoundingClientRect().height - clipTop(frame)).toBeCloseTo(before, 0);
+    expect(Math.abs(stale - live)).toBeGreaterThan(10);
+    expect(moves[0]!.from).toBeCloseTo(live, 0);
     await moves[0]!.playing;
   });
 

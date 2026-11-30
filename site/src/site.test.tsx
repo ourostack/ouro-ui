@@ -662,8 +662,8 @@ describe("docs", () => {
     // The first row's frame fills with its component's own demo.
     const first = frames[0]!;
     await expect.poll(() => first.querySelector("[data-ouro]") !== null).toBe(true);
-    // A press on the picture lands on the row's link.
-    first.scrollIntoView({ block: "center" });
+    // The site scrolls smoothly; hit-test only after an immediate scroll.
+    first.scrollIntoView({ block: "center", behavior: "instant" });
     const box = first.getBoundingClientRect();
     expect(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest("a")?.getAttribute("href")).toBe(href(`/docs/${docsItems[0]!.name}/`));
     // X-ray tells what the page is made of: the pictures step out of its sight while it is on.
@@ -936,9 +936,12 @@ describe("docs", () => {
       await userEvent.fill(filter, own);
       await expect.element(nav.getByRole("status")).not.toBeInTheDocument();
     }
-    // An export's name (ResizablePanel) is not in the sidebar, so it doesn't hide the line.
+    // An export's name (ResizablePanel) is not in the sidebar, so it doesn't decide the line; a component one slip from the
+    // filter does: "panel" is a slip of PaneHeader's start, listed with Card, and no line sends you past it.
     await userEvent.fill(filter, "panel");
-    await expect.element(nav.getByRole("status")).toHaveTextContent("Looking for a panel? Here it's Card.");
+    expect(found()).toEqual(expect.arrayContaining(["PaneHeader", "Card"]));
+    expect(found()).not.toContain("ResizablePanel");
+    await expect.element(nav.getByRole("status")).not.toBeInTheDocument();
     // Never from the middle of a word: "own" is in "dropdown", but nobody means Menu by it.
     await userEvent.fill(filter, "own");
     expect(found()).not.toContain("Menu");
