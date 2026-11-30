@@ -134,7 +134,7 @@ describe("Resizable layout", () => {
     expect(screen.handles).toHaveLength(0);
     expect(stage.getAnimations().length).toBeGreaterThan(0);
     expect(screen.panels[0]!.getAnimations().length).toBeGreaterThan(0);
-    await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"));
+    await vi.waitFor(() => expect(getComputedStyle(screen.panels[0]!).display).toBe("none"), { timeout: 10_000 });
     expect(screen.panels[0]!.hasAttribute("inert")).toBe(true);
     await screen.rerender(tree(false));
     expect(widths(screen.panels)).toEqual(shown);

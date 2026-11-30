@@ -355,7 +355,7 @@ export interface ResizablePanelProps {
   yieldBelow?: number | undefined;
   /**
    * Hides the panel, with its handle, and gives its room to the others: a sidebar's toggle. The panel slides out and back
-   * on transforms only (the group lays out once, then the frames are the compositor's), and not at all under reduced motion.
+   * on transforms only (the group lays out once, then the frames are the compositor's), and it stays still under reduced motion.
    */
   hidden?: boolean | undefined;
   /** The panel's id, which the handle's `aria-controls` points at. One is made up when you leave it out. */

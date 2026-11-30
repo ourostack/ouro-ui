@@ -1,3 +1,5 @@
+"use client";
+
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 
 const SLIDE_MS = 240;
@@ -53,8 +55,8 @@ function place(element: HTMLElement, row: HTMLElement): Box {
 const near = (a: Box, b: Box) => (Object.keys(a) as (keyof Box)[]).every((k) => Math.abs(a[k] - b[k]) < 0.5);
 
 /**
- * The slide of a panel the app hides or shows, on transforms only. The group lays out once, at the change, and every frame
- * after is the compositor's: hiding, the panel leaves the row at once (the others take its room) but is still drawn where it
+ * The slide of a panel the app hides or shows, on transforms only. The group lays out once, at the change, and the frames
+ * after are the compositor's: hiding, the panel leaves the row at once (the others take its room) but is still drawn where it
  * was while it slides out and the others slide in after it; showing, both come back. Under reduced motion nothing slides.
  *
  * @internal
