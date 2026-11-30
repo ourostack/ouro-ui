@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -463,4 +463,28 @@ test("a pin the app commits passes when it changes only version literals, and fa
   git(["commit", "-qm", "Other"], bot);
   assert.equal(isPinCommit(git(["rev-parse", "HEAD"]), (args) => git(args)), false);
   assert.equal(isPinCommit(pin, () => { throw new Error("git failed"); }), false);
+});
+
+test("a bot's or Copilot's commit fails on a pull request whose author is someone else, naming the re-author fix, and passes on the bot's own pull request", () => {
+  const botCommit = (name, email) => commit({ authorName: name, authorEmail: email });
+  const merge = botCommit("ouro-current[bot]", OURO_CURRENT);
+  const found = problems([merge], { messages: false, prAuthor: "arimendelow" }).filter((f) => /co-author credit/.test(f.problem));
+  assert.deepEqual(found.map((f) => f.field), ["author"]);
+  assert.match(found[0].problem, /No AI co-author credit/);
+  assert.equal(found[0].fix, REAUTHOR);
+  assert.equal(problems([botCommit("Copilot", "198982749+Copilot@users.noreply.github.com")], { messages: false, prAuthor: "arimendelow" }).some((f) => f.field === "author" && /co-author credit/.test(f.problem)), true);
+  assert.equal(problems([merge], { messages: false, prAuthor: "ouro-current[bot]" }).some((f) => /co-author credit/.test(f.problem)), false);
+  assert.equal(problems([commit()], { messages: false, prAuthor: "arimendelow" }).length, 0);
+  assert.equal(problems([merge], { messages: false, prAuthor: "" }).some((f) => /co-author credit/.test(f.problem)), true);
+});
+
+test("on a pull request the check reads PR_AUTHOR from the environment, and CI passes it", () => {
+  const out = [];
+  const botMerge = [{ ...commit({ authorName: "ouro-current[bot]", authorEmail: OURO_CURRENT }), mainMerge: true }];
+  const git = (args) => (args[0] === "rev-parse" ? "x" : `\x1e${"a".repeat(40)}\x1fouro-current[bot]\x1f${OURO_CURRENT}\x1fGitHub\x1f${GITHUB}\x1fMerge branch main\x1f\x1f\n`);
+  void botMerge;
+  const status = (author) => main(["b", "h"], { git, log: (l) => out.push(l), actions: false, pause: () => {}, env: { PR_TITLE: "t", PR_AUTHOR: author } });
+  assert.equal(status("arimendelow"), 1);
+  assert.match(out.join("\n"), /not this pull request's author/);
+  assert.match(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"), /PR_AUTHOR: \$\{\{ github\.event\.pull_request\.user\.login \}\}/);
 });
