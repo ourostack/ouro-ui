@@ -30,7 +30,7 @@ function slideOthers(row: HTMLElement, lefts: Map<Element, number>): Animation[]
 }
 
 /** Slides the panel between its place and past the row's start, with the others; `out` leaves, otherwise returns. Returns the way to stop it. */
-function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Element, number>, out: boolean, done: () => void): () => void {
+function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Element, number>, out: boolean, done?: () => void): () => void {
   const was = { position: row.style.position, overflow: row.style.overflow };
   if (out) {
     if (getComputedStyle(row).position === "static") row.style.position = "relative";
@@ -40,8 +40,8 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   const animations = [...slideOthers(row, lefts), element.animate(out ? [{ transform: "none" }, { transform: away }] : [{ transform: away }, { transform: "none" }], timing)];
   const live = { on: true };
   void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
-    // Stryker disable next-line ConditionalExpression: a stale done only sets leaving to false, which the change that stopped the slide has already done.
-    if (live.on) done();
+    // Stryker disable next-line ConditionalExpression,OptionalChaining: the return slide has nothing to finish, and a stale done only sets leaving to false, which the change that stopped the slide has already done.
+    if (live.on) done?.();
   });
   return () => {
     // Stryker disable next-line BooleanLiteral: same as the stale done above.
@@ -85,7 +85,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     const at = boxRef.current;
     if (!at || reduced()) return;
     if (leaving) return slide(element, row, at, lefts.current, true, () => setLeaving(false));
-    if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false, () => {});
+    if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false);
   }, [hidden, leaving, panel]);
 
   // Where everything is after each settled render, read after paint, for the next change to slide from.
@@ -104,8 +104,6 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     const row = element.parentElement!;
     // Stryker disable next-line ConditionalExpression: the observer of a panel that is hidden reads the box it already has, since it is pinned or not drawn.
     if (hidden) return;
-    // Stryker disable next-line ConditionalExpression,EqualityOperator,StringLiteral: every browser the tests run in has ResizeObserver, so the guard is for servers only.
-    if (typeof ResizeObserver === "undefined") return;
     const measure = () => {
       if (!element.getClientRects().length) return;
       const next = place(element, row);
