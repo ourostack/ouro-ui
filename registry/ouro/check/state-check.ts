@@ -1145,8 +1145,11 @@ function markStateTargets(): StateTarget[] {
     const identity = JSON.stringify([el.tagName.toLowerCase(), el.getAttribute("role"), el.getAttribute("type"), id || words]);
     const { anchor, path, ownerPath } = routeFor(el);
     const route = JSON.stringify([anchor, path, el.tagName.toLowerCase(), el.getAttribute("role"), el.getAttribute("type")]);
-    // Text and labels can change between partitions; unrelated siblings must not change an owner's path.
-    const ownerKey = JSON.stringify([anchor, ownerPath]);
+    // Text and labels can change between partitions; same-kind controls under one parent share an owner.
+    const ownerKey = JSON.stringify([
+      anchor,
+      focus && ownerPath.length ? [...ownerPath.slice(0, -1), `${el.tagName.toLowerCase()}:*`] : ownerPath,
+    ]);
     const overlay = el.closest(overlays);
     const ancestors: string[] = [];
     for (let parent = el.parentElement; parent; parent = parent.parentElement) {

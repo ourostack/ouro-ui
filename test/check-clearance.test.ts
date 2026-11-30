@@ -3156,9 +3156,9 @@ i</span>
   });
 
   it.each([
-    ["disabled", "<button disabled>More</button>"],
-    ["enabled", "<button>More</button>"],
-  ] as const)("keeps an anonymous control's state owner when a %s same-tag sibling mounts between renders", async (_kind, sibling) => {
+    ["a disabled", "<button disabled>More</button>"],
+    ["an enabled", "<button>More</button>"],
+  ] as const)("keeps an anonymous control's state owner when %s same-tag sibling mounts between renders", async (_kind, sibling) => {
     const page = render("");
     const owners: Record<"focus" | "hover", number[]>[] = [];
     for (const extra of [false, true]) {
@@ -3193,9 +3193,11 @@ i</span>
     expect(owners[1]).toEqual(owners[0]);
   });
 
-  it.each(["id", "row"] as const)("spreads identical controls in distinct %s contexts", async (context) => {
-    render(`<ul>${Array.from({ length: 12 }, (_, index) =>
-      `<li ${context === "id" ? `id="message-${index}"` : ""}><span>Message ${index}</span><button>Reply</button></li>`).join("")}</ul>`);
+  it.each(["id", "row", "sibling"] as const)("judges identical controls once in %s contexts", async (context) => {
+    const buttons = Array.from({ length: 12 }, (_, index) => context === "sibling"
+      ? "<button>Reply</button>"
+      : `<li ${context === "id" ? `id="message-${index}"` : ""}><span>Message ${index}</span><button>Reply</button></li>`).join("");
+    render(`<ul>${context === "sibling" ? `<li>${buttons}</li>` : buttons}</ul>`);
     const targets = markStateTargets().filter(({ element }) => element.startsWith("button"));
     const scans: string[][] = [];
     for (let index = 0; index < 7; index++) {
@@ -3221,7 +3223,7 @@ i</span>
       scans.push(judged);
     }
     expect(scans.flat().sort()).toEqual(targets.map(({ ref }) => ref).sort());
-    expect(scans.filter((scan) => scan.length).length).toBeGreaterThan(1);
+    if (context !== "sibling") expect(scans.filter((scan) => scan.length).length).toBeGreaterThan(1);
   });
 
   it("keeps a row's revealed control when other roots differ between partitions", async () => {
