@@ -1318,6 +1318,10 @@ it("reads the visible corner of an independently painted inverse cutout", () => 
   const squircle = "M 0 28 C 0 17.164 -.2576 9.1672 4.4548 4.4548 C 9.1672 -.2576 17.164 0 28 0 H 152 V 112 H 0 Z";
   cutout.style.clipPath = `path(evenodd, "${box} ${squircle}")`;
   expect(findCornerIssues()).toEqual([]);
+  const cover = document.createElement("div");
+  cover.style.cssText = "position:fixed;inset:0;pointer-events:auto";
+  root.append(cover);
+  expect(findCornerIssues()).toEqual([]);
   cutout.style.clipPath = `path(evenodd, "${box} M 0 28 A 28 28 0 0 1 28 0 H 152 V 112 H 0 Z")`;
   expect(findCornerIssues().map((issue) => issue.detail)).toContainEqual(expect.stringContaining("cutout does not match"));
 });

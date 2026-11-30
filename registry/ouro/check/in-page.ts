@@ -1,4 +1,4 @@
-export { ALIASES, behindModal, veiled, boxOf, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listenForReady, listPersonSignals, outline, runAxe };
+export { ALIASES, behindModal, veiled, boxOf, decodeImages, findFragmentFocusIssues, isReady, listAllowances, listenForReady, listPersonSignals, outline, resetScrollers, runAxe };
 export type { Allowance, AxeIssue, Box };
 
 import type { PageIssue } from "./size-check.ts";
@@ -64,6 +64,11 @@ function isReady(): boolean {
 // Waits for every picture to decode, or 3 s, whichever comes first.
 async function decodeImages(): Promise<void> {
   await Promise.race([Promise.all([...document.images].map((img) => img.decode().catch(() => undefined))), new Promise((done) => setTimeout(done, 3000))]);
+}
+
+// Scrolls every scroller back to its start, however far a script or an earlier step left it.
+function resetScrollers(): void {
+  for (const el of document.querySelectorAll("*")) if (el.scrollTop || el.scrollLeft) el.scrollTo({ left: 0, top: 0, behavior: "instant" });
 }
 
 // The refs, of those given, whose every marked element sits outside an open modal ([aria-modal="true"] or a modal
