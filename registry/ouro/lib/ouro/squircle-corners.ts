@@ -118,7 +118,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         nodes: [
           { name: "supports", params: "(corner-shape: squircle)", nodes: lists.map((selector) => ({ selector, nodes: [{ prop: "corner-shape", value: "squircle" }] })) },
           { name: "supports", params: MISSING, nodes: [
-            ...lists.map((selector) => ({ selector, nodes: [{ prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" }, { prop: "position", value: "relative" }, { prop: "--sq-host", value: "1" }, { prop: "--sq-ro", value: "calc(var(--sq-oo) + var(--sq-ow) * var(--sq-on))" }] })),
+            ...lists.map((selector) => ({ selector, nodes: [{ prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" }, { prop: "position", value: "relative" }, { prop: "--sq-host", value: "1" }, { prop: "--sq-ro", value: "calc(var(--sq-oo) + var(--sq-ow) * var(--sq-on))" }, ...ringSizes(), { prop: "--sq-rp", value: ringPath() }] })),
             // Only an outline the plugin copied is redrawn by the ring's layer, so only a host that one of those rules selects hides its own.
             ...(ringed.size ? guarded(lists, "after", ringed.has("") ? "" : `:where(${[...ringed].join(", ")})`, [{ prop: "outline-color", value: "transparent", important: true }]) : []),
             // A host the ring's layer must leave alone is marked off here, once, so the layer's rule need not repeat the host selectors.
@@ -411,15 +411,25 @@ const RING_OUTER = "var(--sq-ro)";
 /** How far the ring's layer reaches outside the host's border box: room for any ring Ouro draws. */
 const REACH = "16px";
 
-/** The focus ring: its colour between the squircles at its offset and at its outer edge. */
+/** Each corner's radius grown for the ring's outer and inner edges, which the shared ring path uses a dozen times. */
+function ringSizes(): object[] {
+  return (["tl", "tr", "br", "bl"] as const).flatMap((k) => [["a", RING_OUTER], ["b", "var(--sq-oo)"]].map(([n, grow]) => ({ prop: `--sq-${n}-${k}`, value: `max(0px, min(var(--sq-${k}, 0px), 50%) + ${grow})` })));
+}
+
+/** The ring as two subpaths of the host's own box, written once: the host's clip keeps it, and its layer is cut to it. */
+function ringPath(): string {
+  return `${squircle(uniform(RING_OUTER), "0px", "move to", false, "a")}, ${squircle(uniform("var(--sq-oo)"), "0px", "move to", true, "b")}`;
+}
+
+/** The focus ring: its colour spread round a box the host's own size, cut to the ring between the squircles. */
 function ringLayer(): object[] {
   return [
     { prop: "content", value: '""' }, { prop: "position", value: "absolute" }, { prop: "pointer-events", value: "none" },
-    { prop: "inset", value: `calc(-${REACH} - var(--sq-bw))` },
-    // Each corner's radius grown for the ring's outer and inner edges, which the shape below uses a dozen times.
-    ...(["tl", "tr", "br", "bl"] as const).flatMap((k) => [["a", RING_OUTER], ["b", "var(--sq-oo)"]].map(([n, grow]) => ({ prop: `--sq-${n}-${k}`, value: `max(0px, min(var(--sq-${k}, 0px), 50% - ${REACH}) + ${grow})` }))),
+    { prop: "inset", value: "calc(-1 * var(--sq-bw))" },
     { prop: "background", value: "var(--sq-oc, currentColor)" },
-    { prop: "clip-path", value: `shape(evenodd ${squircle(uniform(RING_OUTER), REACH, "from", false, "a")}, ${squircle(uniform("var(--sq-oo)"), REACH, "move to", false, "b")})` },
+    { prop: "box-shadow", value: `0 0 0 ${REACH} var(--sq-oc, currentColor)` },
+    { prop: "--sq-rc", value: "shape(evenodd from 0 0, var(--sq-rp))" },
+    { prop: "clip-path", value: "var(--sq-rc)" },
   ];
 }
 
@@ -528,6 +538,6 @@ function clipPath(): string {
   return [
     "shape(nonzero from -9999px -9999px", "hline to calc(100% + 9999px)", "vline to calc(100% + 9999px)", "hline to -9999px", "close",
     "move to 0 0", "vline to 100%", "hline to 100%", "vline to 0", "close",
-    ...squirclePath(), squircle(uniform(RING_OUTER)), squircle(uniform("var(--sq-oo)"), "0px", "move to", true), "var(--sq-notch, move to 0 0, close))",
+    ...squirclePath(), "var(--sq-rp)", "var(--sq-notch, move to 0 0, close))",
   ].join(", ");
 }
