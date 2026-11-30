@@ -72,6 +72,9 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       });
       const selectors = new Set<string>();
       const lone = new Set<string>();
+      // Squared rules' selectors, which get only the native corner-shape.
+      const native = new Set<string>();
+      const nativeLone = new Set<string>();
       // Two rules in the same place (the same @media, @supports or layer) that round to the same radii need the
       // same fallback declarations: grouped by parent and by those declarations, they share one sibling rule
       // instead of each writing its own, which is the only duplication this pass can safely remove (a rule's own
@@ -80,9 +83,14 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       root.walkRules((rule) => {
         if (skipped(rule)) return;
         const corners = cornersOf(rule);
-        // A corner squared to 0 draws no curve, so only a rule with a squircle corner makes a host: Tailwind's preflight
-        // squares every button and input, and a fully round class on one of them must keep its own corners and outline.
-        if (!corners.some((c) => c !== null && !isRound(c, rule) && !isSquare(c))) return;
+        if (!corners.some((c) => c !== null && !isRound(c, rule))) return;
+        // A corner squared to 0 draws no curve, so only a rule with a squircle corner makes a fallback host: Tailwind's
+        // preflight squares every button and input, and a fully round class on one of them must keep its own corners and
+        // outline. A native engine still gets corner-shape there, so an element an app rounds inline draws a squircle.
+        if (!corners.some((c) => c !== null && !isRound(c, rule) && !isSquare(c))) {
+          for (const s of rule.selectors ?? [rule.selector!]) (vendorOnly(s) ? nativeLone : native).add(s);
+          return;
+        }
         const vars: string[] = [];
         const radii = corners.map((c, i) => {
           const round = c === null || isRound(c, rule);
@@ -110,15 +118,17 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
           parent.append(wrap);
         }
       }
-      if (selectors.size + lone.size === 0) return;
+      if (selectors.size + lone.size + native.size + nativeLone.size === 0) return;
       // A selector list is dropped whole by an engine that cannot parse one of its selectors (WebKit on ::-moz-color-swatch), so a vendor pseudo-element gets a rule of its own.
       const lists = [...(selectors.size ? [[...selectors].join(",\n")] : []), ...lone];
+      const nativeOnly = [...native].filter((s) => !selectors.has(s));
+      const nativeLists = [...(selectors.size + nativeOnly.length ? [[...selectors, ...nativeOnly].join(",\n")] : []), ...new Set([...lone, ...nativeLone])];
       const layer = {
         name: "layer",
         params: "squircle-corners",
         nodes: [
-          { name: "supports", params: "(corner-shape: squircle)", nodes: lists.map((selector) => ({ selector, nodes: [{ prop: "corner-shape", value: "squircle" }] })) },
-          { name: "supports", params: MISSING, nodes: [
+          { name: "supports", params: "(corner-shape: squircle)", nodes: nativeLists.map((selector) => ({ selector, nodes: [{ prop: "corner-shape", value: "squircle" }] })) },
+          ...(lists.length === 0 ? [] : [{ name: "supports", params: MISSING, nodes: [
             ...lists.map((selector) => ({ selector, nodes: [
               { prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" },
               { prop: "position", value: "relative" }, { prop: "isolation", value: "isolate" }, { prop: "opacity", value: "0.9999" },
@@ -130,10 +140,14 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
             { name: "container", params: DRAWS_RING, nodes: layered(lists, "after", ringLayer()) },
             ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}, ${CLIPPER})`, nodes: replacedHost() }] : []),
             ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}, ${CLIPPER}):focus-visible`, nodes: ringHost() }] : []),
-          ] },
+          ] }]),
         ],
       };
       root.append(layer);
+      if (lists.length === 0) {
+        root.prepend({ name: "layer", params: "squircle-corners" });
+        return;
+      }
       for (const k of KEYS) root.prepend({ name: "property", params: `--sq-${k}`, nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0px" }] });
       for (const [name, syntax, initial] of PROPERTIES) root.prepend({ name: "property", params: name, nodes: [{ prop: "syntax", value: syntax }, { prop: "inherits", value: "false" }, ...(initial ? [{ prop: "initial-value", value: initial }] : [])] });
       root.prepend({ name: "property", params: "--sq-notch", nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }] });

@@ -53,7 +53,13 @@ test("squircle corners: pills, circles, half a set height and corner-shape: roun
 test("squircle corners: a rule that squares its corners makes no host, so a button Tailwind's preflight squares and a later class rounds fully keeps its own round corners and outline", async () => {
   const out = await run("button,input{border-radius:0}.none{border-radius:0px 0rem 0% 0}.full{border-radius:calc(infinity * 1px)}");
   assert.doesNotMatch(out, /--sq-tl/);
-  assert.doesNotMatch(out, /squircle-corners\{/);
+  assert.doesNotMatch(out, /not \(corner-shape/);
+});
+
+test("squircle corners: a squared rule still asks a native engine for corner-shape, so an app's input that preflight squares and an inline style rounds draws a squircle", async () => {
+  const out = await run("button,input{border-radius:0}.none{border-radius:0px 0rem 0% 0}.full{border-radius:calc(infinity * 1px)}");
+  assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{button,\s*input,\s*\.none\{corner-shape:squircle\}\}\}/);
+  assert.doesNotMatch(out, /\.full\{corner-shape/);
 });
 
 test("squircle corners: keyframes, nested rules, slash radii, longhands and var radii are handled, and CSS with no rounding is left alone", async () => {
