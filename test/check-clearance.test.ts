@@ -3500,13 +3500,14 @@ i</span>
   });
 
   it.each([
-    ["a disabled", "<button disabled>More</button>"],
-    ["an enabled", "<button>More</button>"],
-  ] as const)("keeps an anonymous control's state owner when %s same-tag sibling mounts between renders", async (_kind, sibling) => {
+    ["a disabled", "<button disabled>More</button>", ""],
+    ["an enabled", "<button>More</button>", ""],
+    ["a differently marked", '<button data-ouro-control="example" data-ouro-part="close">More</button>', ' data-ouro-control="example" data-ouro-part="open"'],
+  ] as const)("keeps an anonymous control's state owner when %s same-tag sibling mounts between renders", async (_kind, sibling, attributes) => {
     const page = render("");
     const owners: Record<"focus" | "hover", number[]>[] = [];
     for (const extra of [false, true]) {
-      page.innerHTML = `<ul><li>${extra ? sibling : ""}<button aria-label="Reply ${extra}">Reply ${extra}</button></li></ul>`;
+      page.innerHTML = `<ul><li>${extra ? sibling : ""}<button${attributes} aria-label="Reply ${extra}">Reply ${extra}</button></li></ul>`;
       const button = page.querySelector("button:last-of-type")!;
       const target = markStateTargets().find(({ ref }) => button.getAttribute("data-ouro-check-ref")?.split(" ").includes(ref))!;
       const judged = { focus: [] as number[], hover: [] as number[] };
