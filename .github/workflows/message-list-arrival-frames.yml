@@ -1,0 +1,59 @@
+name: MessageList arrival frames
+# Probe: the Linux WebKit key-to-paint and frame-gap comparison of MessageList's arrival grow-in across the shipped,
+# promoted and no-animation variants (registry/ouro/e2e/probes/message-list-arrival-frames.spec.ts,
+# ourostack/ouro-ui#4792), which CI's e2e shards do not run. Dispatched by hand only. It ends green: the verdict is in the
+# step summary and the artifact, never in the job's status.
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: Runs per variant
+        required: false
+        default: "5"
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: message-list-arrival-frames
+  cancel-in-progress: false
+jobs:
+  frames:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+        continue-on-error: true
+      - id: measure
+        name: Measure
+        continue-on-error: true
+        env:
+          CI: "true"
+          OURO_PROBE_RUNS: ${{ inputs.runs }}
+        run: pnpm exec playwright test registry/ouro/e2e/probes/message-list-arrival-frames.spec.ts --config playwright.probes.config.ts --project webkit 2>&1 | tee arrival.log
+      - if: always()
+        continue-on-error: true
+        env:
+          OUTCOME: ${{ steps.measure.outcome }}
+        run: |
+          echo "MessageList arrival frames probe, webkit: $OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          grep -a "MessageList arrival" arrival.log >> "$GITHUB_STEP_SUMMARY" || true
+      - if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: arrival-frames
+          path: arrival.log
+          if-no-files-found: ignore
