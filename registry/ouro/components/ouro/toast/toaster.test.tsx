@@ -83,10 +83,13 @@ async function elapse(ms: number) {
   while (performance.now() < end) await new Promise((resolve) => requestAnimationFrame(resolve));
 }
 
+let pointer = { x: 0, y: 0 };
+window.addEventListener("pointermove", (event) => (pointer = { x: event.clientX, y: event.clientY }), true);
+
 let warn: ReturnType<typeof vi.spyOn>;
 beforeEach(async () => {
   // A pointer left where an earlier test pressed a toast would hover new ones and pause them.
-  await moveMouseAway();
+  if (pointer.x > 8 || pointer.y > 8) await moveMouseAway();
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
