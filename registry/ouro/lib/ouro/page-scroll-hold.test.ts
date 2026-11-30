@@ -48,6 +48,22 @@ afterEach(async () => {
 });
 
 describe("holdPageScroll", () => {
+  it("hears a wheel or a touch on the page with nothing held, and does nothing with it", () => {
+    const errors: unknown[] = [];
+    const caught = (event: ErrorEvent) => {
+      errors.push(event.error);
+      event.preventDefault();
+    };
+    window.addEventListener("error", caught);
+    try {
+      document.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: 40 }));
+      document.dispatchEvent(new Event("touchmove", { bubbles: true }));
+    } finally {
+      window.removeEventListener("error", caught);
+    }
+    expect(errors).toEqual([]);
+  });
+
   it("undoes a page scroll while a popup is open, before the next frame paints it", async () => {
     portal();
     expect(await scrollTo(0, 4200)).toEqual([40, 2000]);

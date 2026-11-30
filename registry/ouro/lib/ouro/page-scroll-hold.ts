@@ -42,6 +42,7 @@ let scrolled: (() => void) | undefined;
 /* istanbul ignore else @preserve -- the else path is server rendering, which has no document */
 // Stryker disable next-line ConditionalExpression,StringLiteral: on a server there is no page to listen to, and every browser the tests run in has a document, so the server branch cannot be reached.
 if (typeof document !== "undefined") {
+  // Stryker disable next-line BooleanLiteral: passive only tells the browser the listener never cancels the event, which none does.
   const capture = { capture: true, passive: true };
   document.addEventListener("wheel", () => scrolled?.(), capture);
   document.addEventListener("touchmove", () => scrolled?.(), capture);
