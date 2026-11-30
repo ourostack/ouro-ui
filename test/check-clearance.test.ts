@@ -3570,7 +3570,8 @@ i</span>
       park: async () => {},
       restore: async () => {},
     });
-    expect(judged).toContain("focus:scrolled-control:hover of first");
+    expect(judged).toContain("focus:scrolled-control:");
+    expect(judged).not.toContain("focus:scrolled-control:hover of first");
     expect(judged).not.toContain("focus:scrolled-control:hover of second");
     expect(judged).toContain("focus:hover-control:hover of second");
   });

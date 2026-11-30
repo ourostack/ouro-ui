@@ -253,7 +253,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
             splitHover,
           );
         }
-        if (visited && state === "hover" && descend && (changed || paintedHover)) {
+        if (visited && state === "hover" && descend && (changed || paintedHover || revealed || changes?.revealed)) {
           const existingControls = current.filter((candidate) => {
             const origin = origins?.get(candidate.ref);
             return candidate.focus && (!discovered || beforeHover.get(candidate.ref)?.focus) && (
