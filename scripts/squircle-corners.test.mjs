@@ -23,7 +23,7 @@ const dedupe = (source) => {
 };
 
 test("squircle corners: a rounded rule gets a sibling that records its radii and shrinks its own, and one --sq-clip shape in the lowest layer, which and the fallback clip", async () => {
-  const out = await run("@layer utilities{.card{border-radius:12px}}");
+  const out = await run("@layer utilities{.card{border-radius:12px}.card:focus-visible{outline:2px solid blue}}");
   assert.match(out, /^@layer squircle-corners;@property --sq-notch/);
   assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:calc\(0\.6 \* min\(12px, 50%\)\) calc\(0\.6 \* min\(12px, 50%\)\) calc\(0\.6 \* min\(12px, 50%\)\) calc\(0\.6 \* min\(12px, 50%\)\)\}/);
   assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{\.card\{corner-shape:squircle\}\}/);
@@ -31,12 +31,16 @@ test("squircle corners: a rounded rule gets a sibling that records its radii and
   assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\);/);
   // A solid border's inner corners and the focus ring are each a layer of their own, clipped to its squircle, while the host
   // draws them and its own classes leave that pseudo-element free; the host's own outline then goes transparent.
-  const free = (p) => `\\.card:not\\(\\[class\\*="${p}:"\\], \\[class\\*="::${p}"\\]\\)`;
+  const free = (p) => `:where\\(\\.card\\):not\\(\\[class\\*="${p}:"\\], \\[class\\*="::${p}"\\], \\[class\\*="overflow-auto"\\][^)]*\\)`;
   assert.match(out, new RegExp(`@container style\\(--sq-bon: 1\\)[^{]*\\{${free("before")}::before\\{--sq-tl:inherit !important;[^}]*z-index:-1;[^}]*clip-path:shape\\(evenodd `));
   assert.match(out, new RegExp(`@container style\\(--sq-on: 1\\)[^{]*\\{${free("after")}::after\\{--sq-tl:inherit !important;[^}]*background:var\\(--sq-oc, currentColor\\);[^}]*clip-path:shape\\(evenodd `));
-  assert.match(out, new RegExp(`${free("after")}\\{outline-color:transparent !important\\}`));
+  // Only a host a rule with an outline selects hides its own, which the ring's layer redraws; any other outline still draws.
+  assert.match(out, new RegExp(`${free("after")}:where\\(\\.card\\)\\{outline-color:transparent !important\\}`));
   // An element with no pseudo-elements draws its own outline and border, and its clip leaves them be.
-  assert.match(out, /:is\(\.card\):is\(input, textarea, select, img, video, iframe, canvas\)\{outline-color:var\(--sq-oc, currentColor\) !important;--sq-clip:shape/);
+  assert.match(out, /:is\(\.card\):is\(input, textarea, select, img, video, iframe, canvas, \[class\*="overflow-auto"\][^)]*\[class\*="overflow-y-scroll"\]\)\{outline-color:var\(--sq-oc, currentColor\) !important;--sq-clip:shape/);
+  // A scroll container's pseudo-elements would scroll with its content, so it is drawn as a replaced element is, and while
+  // focused its radius narrows to the circle that best follows a squircle ring, still inside the squircle's clip.
+  assert.match(out, /\[class\*="overflow-y-scroll"\]\):focus-visible\{border-top-left-radius:calc\(0\.5 \* min\(var\(--sq-tl\), 50%\)\) !important;/);
 });
 
 test("squircle corners: pills, circles, half a set height and corner-shape: round stay round, and a mixed rule squares only its squircle corners", async () => {
@@ -87,8 +91,8 @@ test("squircleCornersDedupe: within one chunk, collapses the same selector list 
   assert.equal((out.match(/corner-shape:squircle\}/g) ?? []).length, 1);
   assert.equal((out.match(/--sq-clip:/g) ?? []).length, 2);
   const layer = out.match(/@layer squircle-corners\{(.*?)\}\}(?=@layer squircle-corners;|$)/s)[1];
-  // once per @supports group, once for each of the fallback's two layers, once for the host's outline and once for an
-  // element with no pseudo-elements, not once per source file
+  // once per @supports group, once for each of the fallback's two layers, once for an element with no pseudo-elements and
+  // once for its focus ring, not once per source file (it sets no outline, so it keeps its own)
   assert.equal((layer.match(/\.a/g) ?? []).length, 6);
 });
 
@@ -116,4 +120,47 @@ test("squircle corners: every outline and border declaration also sets the copy 
   assert.match(out, /\.v\{border-inline-start:4px solid red;--sq-wl:4px;--sq-bon:1\}/);
   assert.match(out, /\.l\{border-left:none;--sq-wl:0px\}/);
   assert.match(out, /\.w\{outline-style:none;--sq-on:0\}/);
+});
+
+test("squircle corners: in the fallback only a host whose rules set an outline hides its own; the browser's focus ring, an offset alone and an outline set elsewhere still draw", async () => {
+  const { chromium, webkit } = await import("playwright");
+  // The fallback's branch, forced on in engines that have corner-shape, as the check's tests force it.
+  const css = (await run(`
+    @property --tw-outline-style{syntax:"*";inherits:false;initial-value:solid}
+    button{border-radius:16px;border:0;width:120px;height:40px;margin:24px}
+    .outline-offset-2{outline-offset:2px}
+    .outline-none{--tw-outline-style:none;outline-style:none}
+    .focus-visible\\:outline-2:focus-visible{outline-style:var(--tw-outline-style);outline-width:2px;outline-color:rgb(0, 0, 255)}
+  `)).replaceAll("(corner-shape: squircle)", "(ouro-check-native-shape: squircle)");
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    try {
+      const page = await browser.newPage();
+      await page.setContent(`<style>${css}</style><button id="plain">a</button><button id="offset" class="outline-offset-2">b</button><button id="none" class="outline-none">c</button><button id="ring" class="focus-visible:outline-2 outline-offset-2">d</button><button id="inline" class="outline-offset-2" style="outline:3px solid rgb(255, 0, 0)">e</button>`);
+      const read = (id) => page.evaluate((id) => {
+        const { document, getComputedStyle } = globalThis;
+        const el = document.getElementById(id);
+        el.focus();
+        const own = getComputedStyle(el), after = getComputedStyle(el, "::after");
+        return { style: own.outlineStyle, color: own.outlineColor, layer: after.content };
+      }, id);
+      const transparent = /^(transparent|rgba\(0, 0, 0, 0\))$/;
+      for (const id of ["plain", "offset"]) {
+        const got = await read(id);
+        assert.notEqual(got.style, "none", `${engine.name()}: #${id} keeps the browser's focus ring`);
+        assert.doesNotMatch(got.color, transparent, `${engine.name()}: #${id}'s focus ring keeps its colour`);
+        assert.equal(got.layer, "none", `${engine.name()}: #${id} draws no ring layer`);
+      }
+      const none = await read("none");
+      assert.equal(none.style, "none", `${engine.name()}: outline-style none draws no native ring`);
+      assert.equal(none.layer, "none", `${engine.name()}: outline-style none draws no ring layer`);
+      const ring = await read("ring");
+      assert.match(ring.color, transparent, `${engine.name()}: a ring the plugin copied hides the native one`);
+      assert.equal(ring.layer, '""', `${engine.name()}: and its layer draws it as a squircle`);
+      const inline = await read("inline");
+      assert.equal(inline.color, "rgb(255, 0, 0)", `${engine.name()}: an outline the plugin never saw still draws`);
+    } finally {
+      await browser.close();
+    }
+  }
 });

@@ -60,9 +60,15 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
     postcssPlugin: "ouro-squircle-corners",
     OnceExit(input: unknown) {
       const root = input as Node;
+      // The elements whose own rules set an outline the ring's layer redraws: only those hide their native outline.
+      const ringed = new Set<string>();
       root.walkDecls?.((decl) => {
         if (decl.value?.includes("squircle-stroke()")) decl.value = decl.value.replaceAll("squircle-stroke()", strokePath());
-        if (decl.parent?.type === "rule" && !skipped(decl.parent)) for (const [prop, value] of mirrored(decl.prop!, decl.value!)) decl.parent!.insertAfter!(decl, { prop, value });
+        if (decl.parent?.type !== "rule" || skipped(decl.parent)) return;
+        for (const [prop, value] of mirrored(decl.prop!, decl.value!)) {
+          decl.parent!.insertAfter!(decl, { prop, value });
+          if (prop === "--sq-on" && value !== "0" && value !== "2") for (const s of decl.parent!.selectors ?? [decl.parent!.selector!]) { const subject = subjectOf(s); if (subject !== null) ringed.add(subject); }
+        }
       });
       const selectors = new Set<string>();
       const lone = new Set<string>();
@@ -115,10 +121,13 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
               { prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" },
               { prop: "position", value: "relative" }, { prop: "isolation", value: "isolate" }, { prop: "opacity", value: "0.9999" },
             ] })),
-            ...guarded(lists, "after", "", [{ prop: "outline-color", value: "transparent", important: true }]),
+            // Only an outline the plugin copied is redrawn by the ring's layer, so only a host that one of those rules selects hides
+            // its own: an outline set anywhere else (inline, unprocessed CSS, the browser's focus ring) still draws.
+            ...(ringed.size ? guarded(lists, "after", ringed.has("") ? "" : `:where(${[...ringed].join(", ")})`, [{ prop: "outline-color", value: "transparent", important: true }]) : []),
             { name: "container", params: DRAWS_BORDER, nodes: layered(lists, "before", borderLayer()) },
             { name: "container", params: DRAWS_RING, nodes: layered(lists, "after", ringLayer()) },
-            ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED})`, nodes: replacedHost() }] : []),
+            ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER})`, nodes: replacedHost() }] : []),
+            ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}):focus-visible`, nodes: ringHost() }] : []),
           ] },
         ],
       };
@@ -220,8 +229,39 @@ function layered(lists: string[], pseudo: "before" | "after", layer: object[]): 
 function guarded(lists: string[], pseudo: "before" | "after", suffix: string, nodes: object[]): object[] {
   return lists.flatMap((list) => {
     const own = splitSelectors(list).filter((s) => !/::|:(before|after|first-line|first-letter|marker|placeholder|selection|backdrop)\b/.test(s));
-    return own.length ? [{ selector: own.map((s) => `${s.trim()}:not([class*="${pseudo}:"], [class*="::${pseudo}"])${suffix}`).join(",\n"), nodes }] : [];
+    // One guard for the whole list, not one a selector, keeps the layer's size close to the list's own.
+    return own.length ? [{ selector: `:where(${own.join(", ")}):not([class*="${pseudo}:"], [class*="::${pseudo}"], ${SCROLLER})${suffix}`, nodes }] : [];
   });
+}
+
+/**
+ * The element a selector picks, as its last compound without pseudo-classes (`.a:focus-visible` is `.a`; `:focus-visible` is
+ * "", every element), or null for a pseudo-element's selector, which picks no element.
+ */
+function subjectOf(selector: string): string | null {
+  if (/::|:(before|after|first-line|first-letter|marker|placeholder|selection|backdrop)\b/.test(selector)) return null;
+  let start = 0, depth = 0;
+  for (let i = 0; i < selector.length; i++) {
+    const ch = selector[i];
+    if (ch === "\\") { i++; continue; }
+    if (ch === "(" || ch === "[") depth++;
+    else if (ch === ")" || ch === "]") depth--;
+    else if (depth === 0 && /[\s>+~]/.test(ch!)) start = i + 1;
+  }
+  let out = "";
+  for (let i = start; i < selector.length; i++) {
+    const ch = selector[i]!;
+    if (ch === "\\") { out += ch + (selector[i + 1] ?? ""); i++; continue; }
+    if (ch === "[") { const end = matchingClose(selector, i, "[", "]"); if (end < 0) return null; out += selector.slice(i, end + 1); i = end; continue; }
+    if (ch === ":") {
+      let j = i + 1;
+      while (j < selector.length && /[\w-]/.test(selector[j]!)) j++;
+      if (selector[j] === "(") { i = matchingClose(selector, j, "(", ")"); if (i < 0) return null; } else i = j - 1;
+      continue;
+    }
+    out += ch;
+  }
+  return out.trim();
 }
 
 interface CssAsset { type: string; fileName: string; source: string | Uint8Array }
@@ -456,6 +496,8 @@ const BIG = "from -9999px -9999px, hline to calc(100% + 9999px), vline to calc(1
 
 /** The host's border widths and focus ring, as the mirrored custom properties carry them; a width whose style is unset counts for nothing. */
 const BORDER: Sides = (["t", "r", "b", "l"] as const).map((s) => `(var(--sq-w${s}) * min(var(--sq-bon), 1))`) as Sides;
+/** The border widths alone, for the border's layer, which shows only while the border's style draws. */
+const DRAWN: Sides = (["t", "r", "b", "l"] as const).map((s) => `var(--sq-w${s})`) as Sides;
 const RING_WIDTH = "(var(--sq-ow) * var(--sq-on))";
 const RING_OUTER = `(var(--sq-oo) + ${RING_WIDTH})`;
 /** How far the ring's layer reaches outside the host's border box: room for any ring Ouro draws. */
@@ -487,6 +529,11 @@ const DRAWS_RING = "style(--sq-on: 1) and (not style(--sq-ow: 0px))";
 /** Replaced elements, which cannot carry the border and ring layers in a ::before or ::after. */
 const REPLACED = "input, textarea, select, img, video, iframe, canvas";
 /**
+ * A scroll container's pseudo-elements scroll with its content, and its overflow clips a ring outside its box, so it keeps its
+ * own outline and border as a replaced element does. Tailwind's overflow classes name one.
+ */
+const SCROLLER = ["", "-x", "-y"].flatMap((axis) => ["auto", "scroll"].map((v) => `[class*="overflow${axis}-${v}"]`)).join(", ");
+/**
  * How much of a squircle's radius a circle needs to hold it. A host is rounded by that circle and clipped to the squircle, so
  * its fill is exact and what follows its radius (a shadow, an inset shadow, a box-shadow ring) stays close to the squircle.
  */
@@ -505,12 +552,21 @@ function replacedHost(): object[] {
 }
 
 /**
+ * A focused scroll container's native outline follows its radius, so the radius becomes half the squircle's: of the factors
+ * measured, the circle whose ring sits closest to a squircle ring. Any factor up to the holding circle's 0.6 stays inside
+ * the squircle clip, so the fill does not change.
+ */
+function ringHost(): object[] {
+  return ["tl", "tr", "br", "bl"].map((c, i) => ({ prop: `border-${["top-left", "top-right", "bottom-right", "bottom-left"][i]}-radius`, value: `calc(0.5 * min(var(--sq-${c}), 50%))`, important: true }));
+}
+
+/**
  * The host's padding box, from its rounded border's inner edge: the layer starts where that border stops, overlapping it by
  * SEAM along the arcs so the background cannot show between them, and stays inside the padding box, which an
  * overflow: hidden host clips to.
  */
 function paddingBox(): string {
-  const [t, r, b, l] = BORDER;
+  const [t, r, b, l] = DRAWN;
   const inner = (k: string, side: string) => `max(0px, ${held(`var(--sq-${k})`)} - ${side} - ${SEAM})`;
   const x = (offset: string, far: boolean) => (far ? `calc(100% - ${r} - ${offset})` : `calc(${l} + ${offset})`);
   const y = (offset: string, far: boolean) => (far ? `calc(100% - ${b} - ${offset})` : `calc(${t} + ${offset})`);
@@ -528,12 +584,12 @@ const SEAM = "1px";
 
 /** The border's inner corners: the border's colour between the rounded border's inner edge and the inner squircle. */
 function borderLayer(): object[] {
-  const [t, r, b, l] = BORDER;
+  const [t, r, b, l] = DRAWN;
   return [
     { prop: "content", value: '""' }, { prop: "position", value: "absolute" }, { prop: "z-index", value: "-1" }, { prop: "pointer-events", value: "none" },
     { prop: "inset", value: `calc(-1 * ${t}) calc(-1 * ${r}) calc(-1 * ${b}) calc(-1 * ${l})` },
     { prop: "background", value: "var(--sq-bc, currentColor)" },
-    { prop: "clip-path", value: `shape(evenodd ${paddingBox()}, ${squircle(negate(BORDER))})` },
+    { prop: "clip-path", value: `shape(evenodd ${paddingBox()}, ${squircle(negate(DRAWN))})` },
   ];
 }
 
