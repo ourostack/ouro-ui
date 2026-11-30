@@ -7,10 +7,10 @@ import { $isListItemNode, $isListNode, ListItemNode, ListNode, registerList } fr
 import { $convertFromMarkdownString, $convertToMarkdownString, registerMarkdownShortcuts, BOLD_STAR, CODE, INLINE_CODE, ITALIC_UNDERSCORE, LINK, ORDERED_LIST, QUOTE, STRIKETHROUGH, UNORDERED_LIST, type ElementTransformer, type TextFormatTransformer, type TextMatchTransformer, type Transformer } from "@lexical/markdown";
 import { $isQuoteNode, QuoteNode, registerRichText } from "@lexical/rich-text";
 import { $findMatchingParent } from "@lexical/utils";
-import { $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, COMMAND_PRIORITY_HIGH, createEditor, FOCUS_COMMAND, SKIP_DOM_SELECTION_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode } from "lexical";
+import { $getNodeByKey, $createLineBreakNode, $createParagraphNode, $createTextNode, $getRoot, $isLineBreakNode, $isTextNode, $getSelection, $isRangeSelection, $isElementNode, $createRangeSelection, $createRangeSelectionFromDom, $setSelection, $getState, $setState, createState, COMMAND_PRIORITY_HIGH, createEditor, FOCUS_COMMAND, SKIP_DOM_SELECTION_TAG, FORMAT_TEXT_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, KEY_ESCAPE_COMMAND, PASTE_COMMAND, type EditorState, type ElementNode, type LexicalEditor, type LexicalNode, type TextFormatType, type TextNode, type RangeSelection, type NodeKey, type SerializedLexicalNode, type Spread, CONTROLLED_TEXT_INSERTION_COMMAND, DecoratorNode, $isDecoratorNode, $isParagraphNode, $nodesOfType } from "lexical";
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import type { JSX, KeyboardEvent, MutableRefObject, Ref, RefObject } from "react";
-import type { ComposerFormat } from "@/registry/ouro/components/ouro/composer/composer";
+import type { ComposerFormat, ComposerPicture } from "@/registry/ouro/components/ouro/composer/composer";
 import type { EmojiCatalogue } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { emojiToken, splitEmojiText, toneOf } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
 import type { EmojiTextPart } from "@/registry/ouro/components/ouro/emoji/emoji-styles";
@@ -52,6 +52,10 @@ interface RichEditorProps {
   highlights?: readonly TextAreaHighlight[] | undefined;
   /** Turns a paste into Markdown before the allowlist reads the clipboard; `undefined` leaves the paste to the allowlist. */
   pasteText?: ((data: DataTransfer) => string | undefined) | undefined;
+  /** Lets the app refuse a pasted or dropped picture (`false`), swap its address (a string), or take it as is (`true`). */
+  acceptPicture?: ((file: File) => boolean | string | Promise<boolean | string>) | undefined;
+  /** Told the pictures in the text whenever they change. */
+  onPicturesChange?: ((pictures: ComposerPicture[]) => void) | undefined;
   /** Told the marks that came of an edit. */
   onHighlightsChange?: ((highlights: TextAreaHighlight[]) => void) | undefined;
   value: string;
@@ -250,10 +254,6 @@ class EmojiNode extends DecoratorNode<null> {
   override getTextContent(): string {
     return this.__token;
   }
-  // Stryker disable next-line BlockStatement: a decorator must answer, and nothing reads the answer of one drawn by createDOM
-  override decorate(): null {
-    return null;
-  }
 }
 
 // Stryker disable next-line MethodExpression: a token starts and ends with a colon, and a character with neither, so endsWith tells them apart as startsWith does
@@ -282,6 +282,73 @@ function $insertWithEmoji(selection: RangeSelection, text: string, catalogue: Em
     else selection.insertNodes([$emojiNode(part)]);
   }
 }
+
+type SerializedPictureNode = Spread<{ id: string; src: string; alt: string }, SerializedLexicalNode>;
+
+// A picture the person pasted or dropped, drawn at its natural proportions inside the box and written as `![alt](src)`.
+class PictureNode extends DecoratorNode<null> {
+  __id: string;
+  __src: string;
+  __alt: string;
+  __file: File | undefined;
+  static override getType(): string {
+    return "ouro-picture";
+  }
+  static override clone(node: PictureNode): PictureNode {
+    return new PictureNode(node.__id, node.__src, node.__alt, node.__file, node.__key);
+  }
+  static override importJSON(json: SerializedPictureNode): PictureNode {
+    return new PictureNode(json.id, json.src, json.alt);
+  }
+  constructor(id: string, src: string, alt: string, file?: File, key?: NodeKey) {
+    super(key);
+    this.__id = id;
+    this.__src = src;
+    this.__alt = alt;
+    this.__file = file;
+  }
+  override exportJSON(): SerializedPictureNode {
+    return { ...super.exportJSON(), id: this.__id, src: this.__src, alt: this.__alt };
+  }
+  override createDOM(): HTMLElement {
+    const frame = document.createElement("span");
+    frame.dataset.ouroPicture = "";
+    frame.contentEditable = "false";
+    frame.setAttribute("role", "img");
+    frame.setAttribute("aria-label", this.__alt || "picture");
+    frame.className = "inline-block max-w-full align-text-bottom outline-2 outline-offset-2 outline-transparent data-selected:outline-ring";
+    const picture = document.createElement("img");
+    picture.alt = "";
+    picture.src = this.__src;
+    picture.draggable = false;
+    picture.className = "block h-auto max-h-80 max-w-full rounded-ouro-lg";
+    frame.append(picture);
+    return frame;
+  }
+  override updateDOM(prev: PictureNode): boolean {
+    return prev.__src !== this.__src || prev.__alt !== this.__alt;
+  }
+  override isInline(): true {
+    return true;
+  }
+  override getTextContent(): string {
+    return "";
+  }
+}
+
+// A picture's alt text keeps the brackets out of it, which would end the Markdown early.
+const pictureAlt = (alt: string) => alt.replace(/[[\]\n]/g, " ").trim();
+
+// `![alt](src)` reads in as a picture of a `blob:` address, an image `data:` address or a web address, and writes back as it came.
+const PICTURE: TextMatchTransformer = {
+  dependencies: Array.of(PictureNode),
+  export: (node) => (node instanceof PictureNode ? `![${pictureAlt(node.__alt)}](${node.__src})` : null),
+  importRegExp: /!\[([^\]\n]*)\]\(((?:blob:|data:image\/|https?:)[^()\s]*)\)/,
+  regExp: /(?!)/,
+  replace: (node, match) => void node.replace(new PictureNode(`picture-${pictureCount++}`, match[2]!, match[1]!)),
+  type: "text-match",
+};
+let pictureCount = 0;
 
 type SerializedMentionNode = Spread<{ name: string; id: string }, SerializedLexicalNode>;
 
@@ -334,10 +401,6 @@ class MentionNode extends DecoratorNode<null> {
   override getTextContent(): string {
     return `@${this.__name}`;
   }
-  // Stryker disable next-line BlockStatement: a decorator must answer, and nothing reads the answer of one drawn by createDOM
-  override decorate(): null {
-    return null;
-  }
 }
 
 // `@[Name](id)` reads in as a mention and writes back as it came; one whose id is a web or mail address stays an "@" and a link.
@@ -351,7 +414,7 @@ const MENTION: TextMatchTransformer = {
   type: "text-match",
 };
 
-const transformers: Transformer[] = [keepItemLines(UNORDERED_LIST), keepItemLines(ORDERED_LIST), QUOTE, CODE, BOLD_STAR, ITALIC_UNDERSCORE, UNDERLINE, STRIKETHROUGH, INLINE_CODE, MENTION, LINK, ITALIC_STAR_MARK, BOLD_UNDERSCORE_MARK];
+const transformers: Transformer[] = [keepItemLines(UNORDERED_LIST), keepItemLines(ORDERED_LIST), QUOTE, CODE, BOLD_STAR, ITALIC_UNDERSCORE, UNDERLINE, STRIKETHROUGH, INLINE_CODE, MENTION, PICTURE, LINK, ITALIC_STAR_MARK, BOLD_UNDERSCORE_MARK];
 
 const markCommands: Partial<Record<ComposerFormat, TextFormatType>> = { bold: "bold", italic: "italic", underline: "underline", strike: "strikethrough", code: "code" };
 
@@ -516,7 +579,7 @@ function toggleLinkOfSelection(): RangeSelection | null {
 }
 
 // An input method's composition leaves a zero-width character in the text until it ends, which is no part of the message.
-const NODES = [ListNode, ListItemNode, QuoteNode, CodeNode, LinkNode, EmojiNode, MentionNode];
+const NODES = [ListNode, ListItemNode, QuoteNode, CodeNode, LinkNode, EmojiNode, MentionNode, PictureNode];
 const toMarkdown = (editor: LexicalEditor) => separateBlocks(unescapeSafeMarkText(editor.getEditorState().read(() => $convertToMarkdownString(transformers, undefined, true)).replaceAll("\u200b", "")));
 
 // The editor's element answers as a textarea does, over the text without its marks, one line to each block, so Autocomplete finds a trigger at the caret and puts a pick in place of it.
@@ -737,7 +800,7 @@ function measureMarks(editor: LexicalEditor, scratch: LexicalEditor, frame: HTML
  *
  * @internal
  */
-function RichEditor({ value, onValueChange, disabled, readOnly, onKeyDown, enterSends, composedRef, handleRef, rootRef, frameRef, keysRef, marksId, onEmptyChange, onDescribedChange, markdownOffsets, catalogue, highlights, onHighlightsChange, pasteText }: RichEditorProps): JSX.Element {
+function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, disabled, readOnly, onKeyDown, enterSends, composedRef, handleRef, rootRef, frameRef, keysRef, marksId, onEmptyChange, onDescribedChange, markdownOffsets, catalogue, highlights, onHighlightsChange, pasteText }: RichEditorProps): JSX.Element {
   const editorRef = useRef<LexicalEditor | null>(null);
   // The Markdown the editor holds, and the callbacks as of the last render, which its listeners read.
   const held = useRef(value);
@@ -810,10 +873,17 @@ function RichEditor({ value, onValueChange, disabled, readOnly, onKeyDown, enter
   const emoji = useRef(catalogue);
   const readingRef = useRef<Transformer[]>(transformers);
   const pasting = useRef(pasteText);
+  const accepting = useRef(acceptPicture);
+  const picturesReport = useRef(onPicturesChange);
+  const lastPictures = useRef<string | null>(null);
+  // The blob addresses made here, given back when the box leaves the page.
+  const madeRef = useRef(new Set<string>());
   const sendsOnEnter = useRef(enterSends);
   useEffect(() => {
     emoji.current = catalogue;
     pasting.current = pasteText;
+    accepting.current = acceptPicture;
+    picturesReport.current = onPicturesChange;
     sendsOnEnter.current = enterSends;
   });
   // ⌘⇧V was pressed, so the paste that follows takes the clipboard's text alone.
@@ -863,6 +933,47 @@ function RichEditor({ value, onValueChange, disabled, readOnly, onKeyDown, enter
     // What reads Markdown in, which turns a token into the emoji's picture when the catalogue lists it.
     const reading = [emojiTransformer(() => emoji.current), ...transformers];
     readingRef.current = reading;
+    // Puts each image file in at the caret, or at `point` for a drop, after the app has had its say.
+    const made = madeRef.current;
+    const addPictures = async (files: File[], point?: { x: number; y: number }) => {
+      for (const file of files) {
+        const verdict = (await accepting.current?.(file)) ?? true;
+        if (verdict === false) continue;
+        let src = verdict;
+        if (src === true) {
+          src = URL.createObjectURL(file);
+          made.add(src);
+        }
+        const id = `picture-${pictureCount++}`;
+        editor.update(
+          () => {
+            if (point) {
+              const range = document.caretPositionFromPoint?.(point.x, point.y);
+              const dom = window.getSelection();
+              if (range && dom) {
+                dom.setBaseAndExtent(range.offsetNode, range.offset, range.offsetNode, range.offset);
+                $setSelection($createRangeSelectionFromDom(dom, editor));
+              }
+              point = undefined;
+            }
+            const selection = $getSelection();
+            const at = $isRangeSelection(selection) ? selection : $getRoot().selectEnd();
+            at.insertNodes([new PictureNode(id, src as string, "", file)]);
+          },
+        );
+      }
+    };
+    const dropPictures = (event: DragEvent) => {
+      const files = [...(event.dataTransfer?.files ?? [])].filter((file) => file.type.startsWith("image/"));
+      if (files.length === 0) return;
+      event.preventDefault();
+      void addPictures(files, { x: event.clientX, y: event.clientY });
+    };
+    const overPictures = (event: DragEvent) => {
+      if ([...(event.dataTransfer?.items ?? [])].some((item) => item.type.startsWith("image/"))) event.preventDefault();
+    };
+    root.addEventListener("drop", dropPictures);
+    root.addEventListener("dragover", overPictures);
     editor.setRootElement(root);
     editorRef.current = editor;
     // A copy of the editor that Markdown offsets are worked out in, made when first asked.
@@ -970,6 +1081,11 @@ function RichEditor({ value, onValueChange, disabled, readOnly, onKeyDown, enter
           // Stryker disable next-line BooleanLiteral: with no clipboard text or caret, the handlers after this one have nothing to insert either way.
           if (!data || !$isRangeSelection(selection)) return false;
           event.preventDefault();
+          const files = plain ? [] : [...data.files].filter((file) => file.type.startsWith("image/"));
+          if (files.length > 0) {
+            void addPictures(files);
+            return true;
+          }
           const given = pasting.current?.(data);
           if (given !== undefined) {
             // The Markdown goes in once this update has ended, as the editorRef's setRangeText puts it in.
@@ -1001,6 +1117,12 @@ function RichEditor({ value, onValueChange, disabled, readOnly, onKeyDown, enter
       editor.registerUpdateListener(({ tags }) => {
         const markdown = toMarkdown(editor);
         showEmpty.current(markdown === "");
+        const pictures = editor.getEditorState().read(() => $nodesOfType(PictureNode).map((node) => ({ id: node.__id, src: node.__src, alt: node.__alt, file: node.__file })));
+        const key = JSON.stringify(pictures.map(({ id, src, alt }) => [id, src, alt]));
+        if (key !== lastPictures.current) {
+          lastPictures.current = key;
+          picturesReport.current?.(pictures);
+        }
         if (tags.has(synced) || markdown === held.current) return;
         held.current = markdown;
         report.current(markdown);
@@ -1028,6 +1150,9 @@ function RichEditor({ value, onValueChange, disabled, readOnly, onKeyDown, enter
       root.removeEventListener("compositionstart", compositionStart);
       root.removeEventListener("compositionend", compositionEnd);
       root.removeEventListener("beforeinput", committedWithoutEnd);
+      root.removeEventListener("drop", dropPictures);
+      root.removeEventListener("dragover", overPictures);
+      made.forEach((src) => URL.revokeObjectURL(src));
       // Stryker disable next-line CallExpression: the editor is dropped with the box, so the cleared root is never read.
       editor.setRootElement(null);
       editorRef.current = null;
