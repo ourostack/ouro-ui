@@ -86,16 +86,15 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     const row = element.parentElement!;
     const at = boxRef.current;
     if (!at || reduced()) return;
-    if (leaving) return slide(element, row, at, lefts.current, true, () => setLeaving(false));
+    if (leaving) return slide(element, row, at, lefts.current, true, () => {
+        // The slide has ended, so the others are where the hide left them, and a return before the next frame must start from there.
+        lefts.current = leftsOf(row);
+        setLeaving(false);
+      });
     if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false);
   }, [hidden, leaving, panel]);
 
-  // Where everything is after each committed render, for the next change to slide from. It is read at the commit as well as after
-  // paint: a change that comes within a frame or two of the last one would otherwise slide from places that are already gone.
-  useLayoutEffect(() => {
-    lefts.current = leftsOf(panel.current!.parentElement!);
-  });
-
+  // Where everything is after each settled render, read after paint, for the next change to slide from.
   useEffect(() => {
     const row = panel.current!.parentElement!;
     if (leaving) return;
