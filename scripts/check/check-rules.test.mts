@@ -747,6 +747,35 @@ describe("Ouro check's design rules", () => {
     JSON.stringify(report.findings.filter((finding) => finding.rule === "clearance")));
   });
 
+  test("checks hover and focus content revealed after a preview's delay", async () => {
+    const markup = `
+      <h1>Actions</h1>
+      <button id="preview-hover">Hover preview</button>
+      <button id="preview-focus">Focus preview</button>
+      <script>
+        const hover = document.querySelector("#preview-hover"), focus = document.querySelector("#preview-focus");
+        const time = (button, id) => {
+          if (!button.querySelector("span")) button.insertAdjacentHTML("beforeend", '<span id="' + id + '" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>');
+        };
+        let hoverTimer, focusTimer;
+        hover.addEventListener("mouseenter", () => { hoverTimer = setTimeout(() => time(hover, "preview-hover-time"), 600); });
+        hover.addEventListener("mouseleave", () => { clearTimeout(hoverTimer); hover.querySelector("span")?.remove(); });
+        focus.addEventListener("focus", () => { focusTimer = setTimeout(() => time(focus, "preview-focus-time"), 600); });
+        focus.addEventListener("blur", () => { clearTimeout(focusTimer); focus.querySelector("span")?.remove(); });
+      </script>`;
+    const folder = site("clearance-delayed-preview", { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir("clearance-delayed-preview"), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium, log: quiet,
+    });
+    const missing = [
+      ["hover of button#preview-hover", "preview-hover-time"],
+      ["focus of button#preview-focus", "preview-focus-time"],
+    ].filter(([state, element]) => !report.findings.some((finding) =>
+      finding.rule === "clearance" && finding.state?.startsWith(state!) && finding.element.includes(element!)));
+    assert.deepEqual(missing, [], JSON.stringify(report.findings.filter((finding) => finding.rule === "clearance")));
+  });
+
   test("checks paint committed after the menu's closing delay", async () => {
     const markup = `
       <h1>Actions</h1>
