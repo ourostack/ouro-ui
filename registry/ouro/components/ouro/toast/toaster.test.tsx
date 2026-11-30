@@ -1099,7 +1099,6 @@ describe("toast()", () => {
 
   it("tells nothing outside the toasts that a pointer came or went when focus fans the stack out and folds it", async () => {
     const outside = { enter: 0, leave: 0, page: [] as string[] };
-    let area: HTMLDivElement | null = null;
     // What the page hears: the event, and whether it went from one node of the toasts to another.
     const count = (event: Event) => {
       const { target, relatedTarget } = event as MouseEvent;
@@ -1109,7 +1108,7 @@ describe("toast()", () => {
     for (const type of ["mouseover", "mouseout", "mousemove"]) document.addEventListener(type, count);
     try {
       await render(
-        <div ref={(node) => void (area = node)} onMouseEnter={() => outside.enter++} onMouseLeave={() => outside.leave++}>
+        <div onMouseEnter={() => outside.enter++} onMouseLeave={() => outside.leave++}>
           <button type="button">Before</button>
           <Toaster />
         </div>,
