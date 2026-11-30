@@ -512,8 +512,10 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
   const springBack = useCallback(() => {
     const now = stretch.current;
     now.settle?.stop();
+    // Stryker disable next-line ConditionalExpression: springing from 0 to 0 draws nothing, so the early return only saves the call
     if (now.offset === 0) return;
     now.settle = spring({ from: now.offset, to: 0, element: target.current, reduced, onUpdate: write });
+    // Stryker disable next-line ArrayDeclaration: the spring reads `reduced` when it starts, and a test cannot change it between renders
   }, [reduced, write]);
   const hold = useCallback((element: HTMLDivElement) => {
     target.current = element;
@@ -585,6 +587,7 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
     preview(current.latest);
     // Past an end (or with nothing to resize into), the handle follows with resistance, and springs back on release.
     const over = ((current.sizes[index]! + percent - current.latest[index]!) * current.pixels) / (current.sizes[index]! + current.sizes[index + 1]!);
+    // Stryker disable next-line ArithmeticOperator: dividing by 1 or -1 gives what multiplying does
     write(rubberband(over * (rtl(event.currentTarget) ? -1 : 1), current.pixels));
   };
 

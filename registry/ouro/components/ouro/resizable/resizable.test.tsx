@@ -397,6 +397,18 @@ describe("Resizable handle (window splitter)", () => {
     expect(handle.getAttribute("aria-valuenow")).toBe("60");
   });
 
+  it("stretches the handle the way the pointer went when the layout is right to left", async () => {
+    const screen = await render(<Editor />, { dir: "rtl" });
+    const handle = screen.handles[0]!;
+    const rect = handle.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    await commands.drag({ from: [x, y], to: [x - 300, y], steps: 6, durationMs: 120, hold: true });
+    expect(Number.parseFloat(handle.style.translate)).toBeLessThan(-20);
+    await commands.pointerPress({ action: "up" });
+    await expect.poll(() => handle.style.translate).toBe("");
+  });
+
   it("follows the pointer that took the handle and ignores a second one", async () => {
     const onLayout = vi.fn();
     const screen = await render(<Editor onLayout={onLayout} />);
