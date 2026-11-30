@@ -2744,6 +2744,51 @@ i</span>
     expect(stateChanges({ fast: true, discoverOnly: true }).targetsUnchanged).toBe(true);
   });
 
+  it("reuses the target inventory after a full comparison finds only a decorative paint change", async () => {
+    render(`
+      <style>#full-row circle { opacity:0 } #full-row:hover circle { opacity:1 }</style>
+      <div id="full-row" style="width:120px;height:40px">
+        <svg width="20" height="20"><circle cx="10" cy="10" r="8"></circle></svg><button>Action</button>
+      </div>`);
+    const row = markStateTargets().find(({ element }) => element.startsWith("div#full-row"))!;
+    const changes = await changesOnHover(row.ref);
+    expect(changes.revealed).toBe(true);
+    expect(changes.targetsUnchanged).toBe(true);
+  });
+
+  it("reuses the target inventory after a full discovery comparison finds only decorative paint", async () => {
+    const page = render(`
+      <style>#discovery-row circle { opacity:0 } #discovery-row:hover circle { opacity:1 }</style>
+      <div id="discovery-row" style="width:120px;height:40px">
+        <svg width="20" height="20"><circle cx="10" cy="10" r="8"></circle></svg><button>Action</button>
+      </div>`);
+    markStateTargets();
+    stateChanges(true);
+    await userEvent.hover(page.querySelector<HTMLElement>("#discovery-row")!);
+    const changes = stateChanges({ discoverOnly: true });
+    expect(changes.revealed).toBe(true);
+    expect(changes.targetsUnchanged).toBe(true);
+    await userEvent.unhover(page.querySelector<HTMLElement>("#discovery-row")!);
+  });
+
+  it.each(["judgment", "discovery"])("does not reuse a full inventory during %s when a target is reparented without changing document order", (mode) => {
+    const page = render(`
+      <div id="holder"><div id="wrapper"><button id="action" aria-label="Action"></button></div><i></i></div>`);
+    markStateTargets();
+    stateChanges(true);
+    const holder = page.querySelector<HTMLElement>("#holder")!;
+    holder.insertBefore(page.querySelector("#action")!, holder.lastElementChild);
+    expect(stateChanges(mode === "discovery" ? { discoverOnly: true } : false).targetsUnchanged).not.toBe(true);
+  });
+
+  it.each(["judgment", "discovery"])("does not reuse a full inventory during %s when an ancestor's identity changes", (mode) => {
+    const page = render('<div id="old-parent"><button aria-label="Action"></button></div>');
+    markStateTargets();
+    stateChanges(true);
+    page.querySelector<HTMLElement>("#old-parent")!.id = "new-parent";
+    expect(stateChanges(mode === "discovery" ? { discoverOnly: true } : false).targetsUnchanged).not.toBe(true);
+  });
+
   it("does not reuse targets when hover reveals an interactive element", async () => {
     render(`
       <style>#new-row button { visibility: hidden } #new-row:hover button { visibility: visible }</style>

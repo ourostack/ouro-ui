@@ -436,6 +436,7 @@ interface SavedState {
 }
 
 interface StateLook {
+  parent: Element | null;
   layout: string;
   scrollLayout: string;
   paint: string;
@@ -934,14 +935,18 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
     const before = saved.__ouroCheckLooks;
     const elements = affected ? [...affected] : [document.documentElement, document.body, ...document.body.querySelectorAll("*")];
     let revealed = Boolean(before && !affected && before.size > elements.length);
-    let targetsUnchanged = Boolean(affected && before && saved.__ouroCheckTargetKind);
-    for (const el of elements) {
+    let targetsUnchanged = Boolean(before && saved.__ouroCheckTargetKind && (affected || before.size === elements.length));
+    const previousNodes = !affected && before ? [...before.keys()] : [];
+    for (const [index, el] of elements.entries()) {
       const previous = before?.get(el);
       const style = styleOf(el);
       const rect = el.getBoundingClientRect();
       const attributes = [style.display, ...[...el.attributes].filter(({ name }) => name !== "data-ouro-check-ref" && (name === "tabindex" || !transient.has(name))).map(({ name, value }) => `${name}=${value}`)].sort().join("|");
       const visible = rect.width > 1 && rect.height > 1 && Number(style.opacity) > 0.05 && !el.closest('[hidden], [inert], [aria-hidden=true]') && el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-      if (!previous || targetOf(el, style, rect) !== previous.target || (before && targetNameChanged(el, before))) targetsUnchanged = false;
+      if (!previous || targetOf(el, style, rect) !== previous.target ||
+        (affected && before && targetNameChanged(el, before)) ||
+        (!affected && (previousNodes[index] !== el || el.parentElement !== previous.parent || attributes !== previous.attributes ||
+          (previous.target && targetName(el) !== previous.targetName)))) targetsUnchanged = false;
       if (!previous || visible !== previous.visible || (visible && attributes !== previous.attributes)) {
         revealed = true;
         if (!targetsUnchanged) break;
@@ -1008,6 +1013,7 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
     const paintWithoutStack = [values(style, paintProperties), el instanceof SVGElement ? values(style, vectorProperties) : "", ...pseudos.map((pseudo) => pseudo.paint)].join("|");
     const target = targetOf(el, style, rect);
     looks.set(el, {
+      parent: el.parentElement,
       layout: [rect.x, rect.y, rect.width, rect.height, text, ink, value, semantic, layoutStyle, ...pseudoLayout].join("|"),
       scrollLayout: [relative.x, relative.y, rect.width, rect.height, text, relativeInk, value, semantic, layoutStyle, ...pseudoLayout].join("|"),
       paint: `${paintWithoutStack}|${style.zIndex}`,
@@ -1037,12 +1043,16 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
   const before = saved.__ouroCheckLooks;
   const changed: StateChanges = { layout: !before || (!affected && before.size !== looks.size), paint: false, ring: false, reach: false, added: false, revealed: Boolean(before && !affected && before.size > looks.size), attributes: watched?.has("$dynamic") ?? false, stylesheets: saved.__ouroCheckSheets !== stylesheetLook };
   const focusBaseline = saved.__ouroCheckFocusRings?.control.contains(document.activeElement) ? saved.__ouroCheckFocusRings.looks : undefined;
-  let targetsUnchanged = Boolean(affected && before && saved.__ouroCheckTargetKind);
+  let targetsUnchanged = Boolean(before && saved.__ouroCheckTargetKind && (affected || before.size === looks.size));
+  const previousNodes = !affected && before ? [...before.keys()] : [];
+  let nodeIndex = 0;
   let focusOutlineOnly = true;
   let stackOnly = Boolean(focusBaseline && document.activeElement);
   for (const [el, now] of looks) {
     const was = before?.get(el);
-    if (!was || now.target !== was.target || (affected && before && targetNameChanged(el, before))) targetsUnchanged = false;
+    if (!was || now.target !== was.target || (affected && before && targetNameChanged(el, before)) ||
+      (!affected && (previousNodes[nodeIndex] !== el || now.parent !== was.parent || now.attributes !== was.attributes || now.targetName !== was.targetName))) targetsUnchanged = false;
+    nodeIndex++;
     if (!was) changed.added = true;
     const layout = typeof request !== "boolean" && request.relative ? "scrollLayout" : "layout";
     if (!was || now[layout] !== was[layout] || now.visible !== was.visible) changed.layout = true;
