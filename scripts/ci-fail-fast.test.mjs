@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { cancelNote, checksOf, decide, FAILED, LAST, QUERY, rateLimited, requestsLeft, RERUN_ALONE, RESERVE, SWEEP_DEADLINE_MS, SWEEP_MS, sweep, TOLERATED } from "./ci-fail-fast.mjs";
+import { blobId, cancelNote, checksOf, decide, FAILED, LAST, QUERY, rateLimited, requestsLeft, RERUN_ALONE, RESERVE, SELF, SELF_EVERY_MS, SWEEP_DEADLINE_MS, SWEEP_MS, sweep, TOLERATED } from "./ci-fail-fast.mjs";
 
 // Fail fast for a pull request's CI (scripts/ci-fail-fast.mjs): when it cancels a run, that it
 // waits for the failed job to finish, that it never fails a run itself, and that one watcher
@@ -86,7 +86,7 @@ const nodeOf = ({ id, attempt, jobs: jobsOf }, failedFirst = 100) => {
  * (`{ id, attempt, jobs }`, or an Error to throw); the GraphQL read is answered from those runs,
  * and throws a run's `jobs` when that is an Error.
  */
-const fakeGh = (rounds, cancel = null, queuedNow = () => 0, points = 900) => {
+const fakeGh = (rounds, cancel = null, queuedNow = () => 0, points = 900, mainSelf = "own") => {
   const calls = [];
   let round = -1;
   const gh = (args) => {
@@ -103,6 +103,7 @@ const fakeGh = (rounds, cancel = null, queuedNow = () => 0, points = 900) => {
       if (broken) throw broken.jobs;
       return JSON.stringify({ data: { rateLimit: { remaining: points }, nodes: asked.map((run) => nodeOf(run)) } });
     }
+    if (args.includes(`repos/o/r/contents/${SELF}?ref=main`)) return `${mainSelf}\n`;
     if (url.includes("status=queued")) return answer({ total_count: queuedNow(round) });
     if (url.includes("/workflows/ci.yml/runs?")) {
       round = Math.min(round + 1, rounds.length - 1);
@@ -115,7 +116,7 @@ const fakeGh = (rounds, cancel = null, queuedNow = () => 0, points = 900) => {
   };
   return { gh, calls };
 };
-const swept = (gh) => {
+const swept = (gh, self = null) => {
   const lines = [];
   const summaries = [];
   const waits = [];
@@ -123,6 +124,7 @@ const swept = (gh) => {
   const done = sweep({
     gh,
     repo: "o/r",
+    self,
     wait: async (ms) => {
       waits.push(ms);
       clock += ms;
@@ -241,6 +243,30 @@ test("it gives up before its job's time limit, so a long stretch of runs never t
   assert.ok(SWEEP_DEADLINE_MS < minutes * 60_000, "the deadline is under timeout-minutes");
   // Each sweep is one REST request and one GraphQL point, however many runs are open: 120 an hour of each, of the 1,000 a repository's GITHUB_TOKEN gets on the Team plan.
   assert.equal(3_600_000 / SWEEP_MS, 120);
+});
+
+test("once main carries another copy of the script, the watcher dispatches one from main and stops; while main's is the same, it keeps watching", async () => {
+  const busy = () => [open(7, [job("e2e (1/4)")])];
+  const rounds = Array.from({ length: 30 }, busy);
+  const same = fakeGh(rounds, null, () => 0, 900, "own");
+  const kept = swept(same.gh, "own");
+  assert.equal(await kept.done, "deadline");
+  const reads = same.calls.filter((call) => call.at(-3)?.includes("/contents/"));
+  assert.equal(reads.length, Math.floor(SWEEP_DEADLINE_MS / SELF_EVERY_MS) - 1, "one read every SELF_EVERY_MS, none at the start");
+  assert.equal(same.calls.filter((call) => call.includes("POST")).length, 0);
+  const moved = fakeGh(rounds, null, () => 0, 900, "newer");
+  const run = swept(moved.gh, "own");
+  assert.equal(await run.done, "superseded");
+  assert.deepEqual(moved.calls.filter((call) => call.includes("POST")), [["api", "-X", "POST", "repos/o/r/actions/workflows/ci-fail-fast.yml/dispatches", "-f", "ref=main"]]);
+  assert.equal(run.waits.length, SELF_EVERY_MS / SWEEP_MS, "it hands over at the first read after SELF_EVERY_MS");
+  assert.ok(run.lines.some((line) => line.startsWith("::notice::Main has another copy")));
+  // A failed read or dispatch is a warning like any other, and the watcher keeps going.
+  const broken = fakeGh(rounds, new Error("HTTP 502"), () => 0, 900, "newer");
+  const kept2 = swept(broken.gh, "own");
+  assert.equal(await kept2.done, "deadline");
+  assert.ok(kept2.lines.some((line) => /^::warning::Main has another copy of .*, but starting a watcher from main did not work \(HTTP 502\)/.test(line)));
+  // The blob ID is git's, as the contents API gives it.
+  assert.equal(blobId("hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a");
 });
 
 test("ci-fail-fast.yml runs one watcher for every pull request's CI run, on pull requests only, with the least it needs, and nothing else cancels or writes to Actions", () => {
