@@ -1433,7 +1433,7 @@ describe("Resizable slide", () => {
   });
 
   it("slides nothing under reduced motion", async () => {
-    const query = vi.fn((media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media }) as MediaQueryList);
+    const query = vi.fn((media: string) => ({ matches: media === "(prefers-reduced-motion: reduce)", media, addEventListener: () => {}, removeEventListener: () => {} }) as unknown as MediaQueryList);
     vi.spyOn(window, "matchMedia").mockImplementation(query);
     const screen = await render(tree(false));
     await settle();
