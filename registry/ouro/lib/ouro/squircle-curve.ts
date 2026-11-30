@@ -1,7 +1,7 @@
 export { squircleCorner, splitCornerRadii };
 
 /** Ouro's squircle corner, from its left edge to its top edge, in units of its radius. @internal */
-const squircleCorner = [[0, 1], [0, 0.613], [-0.0092, 0.3274], [0.1591, 0.1591], [0.3274, -0.0092], [0.613, 0], [1, 0]] as const;
+const squircleCorner = [[0, 1], [0, 0.55995], [-0.00142, 0.31963], [0.1591, 0.1591], [0.31963, -0.00142], [0.55995, 0], [1, 0]] as const;
 
 /** Splits CSS radii outside their nested math expressions. @internal */
 function splitCornerRadii(value: string): string[] {
