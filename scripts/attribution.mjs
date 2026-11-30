@@ -9,7 +9,8 @@
 //   dependency files (DEPENDENCY_FILES), may carry its own Signed-off-by trailer, and, as the squash's
 //   author, its own Co-authored-by trailer (DEPENDABOT_CREDIT), or the project's own app, Ouro Current,
 //   whose commit may only be GitHub's revert of a pull request (REVERT_SUBJECT), as screen-reader-revert.yml
-//   opens it;
+//   opens it, or whose commit only merges main into a pull request's branch (queue-unmergeable.yml's update-branch):
+//   two parents, the second already on the base, and a tree equal to the clean merge of its parents, so it adds nothing main lacks, or whose commit is a docs pin that changes only version literals (scripts/pin-only.mjs);
 // - is committed by anyone but those two or GitHub (noreply@github.com, which commits the merge
 //   queue's squash commits and the web editor's);
 // - carries AI attribution in its message: a `*-by:` trailer (Co-authored-by, Assisted-by, ...)
@@ -27,6 +28,7 @@
 //   node scripts/attribution.mjs <base> <head>   checks the commits in base..head
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { pinProblems } from "./pin-only.mjs";
 
 /** The only person who commits to this repository. */
 export const MAINTAINER = { name: "Ari Mendelow", email: "16390116+arimendelow@users.noreply.github.com" };
@@ -49,6 +51,8 @@ export const OURO_CURRENT = "357084126+ouro-current[bot]@users.noreply.github.co
 export const REVERT_SUBJECT = /^Revert "/;
 /** The trailer GitHub adds to the squash of a pull request release.yml opened: no AI, so the one bot a trailer may name. */
 export const RELEASE_BOT_TRAILER = `github-actions[bot] <${RELEASE_BOT}>`;
+/** The credit GitHub's squash adds for the project's own app, whose merge-of-main and pin commits the check already limits. */
+export const OURO_CURRENT_CREDIT = `ouro-current[bot] <${OURO_CURRENT}>`;
 export const COMMITTERS = [MAINTAINER.email, RELEASE_BOT, GITHUB];
 
 const tools = "copilot|claude|anthropic|openai|chatgpt|gpt|codex|gemini|cursor|devin|aider";
@@ -65,13 +69,13 @@ const INVISIBLE = /[\p{Default_Ignorable_Code_Point}\p{Cf}\u2800]|(?![\t\n\r])\p
 /** A hidden character may sit inside a word or stand between words, so a line is read with them removed and with them as spaces. */
 const FILLER = INVISIBLE;
 /** The "No AI co-author credit" ruleset's pattern for a commit message, as the ruleset writes it. */
-const RULESET_CREDIT = /co-authored-by:[^\n]*(\[bot\]|copilot)/i;
+export const RULESET_CREDIT = /co-authored-by:[^\n]*(\[bot\]|copilot)/i;
 const GENERATED = /(?<![a-z])generated\s+(?:with|by)(?![a-z])(.*)$/i;
 const ROBOT_FOOTER = /🤖.*(?<![a-z])generated(?![a-z])/iu;
 
 const identity = `GIT_AUTHOR_NAME="${MAINTAINER.name}" GIT_AUTHOR_EMAIL=${MAINTAINER.email} GIT_COMMITTER_NAME="${MAINTAINER.name}" GIT_COMMITTER_EMAIL=${MAINTAINER.email}`;
 /** How to re-author a pull request's commits as the maintainer. */
-export const REAUTHOR = `re-author the pull request's commits: ${identity} git rebase origin/main --exec 'git commit --amend --no-edit --reset-author', then git push --force-with-lease.`;
+export const REAUTHOR = `re-author the pull request's commits, and set this worktree's identity so its merge commits carry it too (git config extensions.worktreeConfig true once, or bash scripts/lane.sh identity): git config --worktree user.name "${MAINTAINER.name}" and git config --worktree user.email ${MAINTAINER.email}. Re-author with: ${identity} git rebase origin/main --exec 'git commit --amend --no-edit --reset-author', then git push --force-with-lease.`;
 /** How to drop a line from a pull request's commit messages. */
 export const REWORD = `remove the line from the pull request's commit messages: git rebase -i origin/main, mark each commit that has it "reword" and delete the line, then git push --force-with-lease.`;
 /** How to drop a credit: GitHub also writes one into the squash for every commit author other than the pull request's. */
@@ -90,14 +94,16 @@ export function problems(commits, { messages = true } = {}) {
     const bump = dependabot && files.length > 0 && files.every((file) => DEPENDENCY_FILES.test(file));
     const stray = files.filter((file) => !DEPENDENCY_FILES.test(file));
     if (dependabot && (files.length === 0 || stray.length > 0)) report("files", files.length === 0 ? "Dependabot's commit changes no file the check could read" : `Dependabot may change only dependency files (package.json, pnpm-lock.yaml, workflows and actions), not ${stray.join(", ")}`, REAUTHOR);
-    const revert = commit.authorEmail.toLowerCase() === OURO_CURRENT && REVERT_SUBJECT.test(commit.message);
-    if (!AUTHORS.includes(commit.authorEmail.toLowerCase()) && !revert) report("author", `${commit.authorName} <${commit.authorEmail}> may not author here (only ${AUTHORS.join(" or ")}, or ${OURO_CURRENT} for a revert)`, REAUTHOR);
-    if (!COMMITTERS.includes(commit.committerEmail.toLowerCase())) report("committer", `${commit.committerName} <${commit.committerEmail}> may not commit here (only ${COMMITTERS.join(", ")})`, REAUTHOR);
+    const current = commit.authorEmail.toLowerCase() === OURO_CURRENT;
+    const revert = current && REVERT_SUBJECT.test(commit.message);
+    const mainMerge = current && (commit.mainMerge === true || commit.pinOnly === true);
+    if (!AUTHORS.includes(commit.authorEmail.toLowerCase()) && !revert && !mainMerge) report("author", `${commit.authorName} <${commit.authorEmail}> may not author here (only ${AUTHORS.join(" or ")}, or ${OURO_CURRENT} for a revert a merge of main that adds nothing main lacks, or a pin that changes only version literals)`, REAUTHOR);
+    if (!COMMITTERS.includes(commit.committerEmail.toLowerCase()) && !(mainMerge && commit.committerEmail.toLowerCase() === OURO_CURRENT)) report("committer", `${commit.committerName} <${commit.committerEmail}> may not commit here (only ${COMMITTERS.join(", ")})`, REAUTHOR);
     // A line is read with its hidden characters removed and as spaces. NEL is a line terminator and a hidden character at once, so a message is read split at it and, when it holds one, again whole.
     const read = (raw, field) => {
       for (const line of [raw.replace(INVISIBLE, ""), raw.replace(FILLER, " ").replace(INVISIBLE, "")]) {
         const trailer = line.match(TRAILER);
-        const own = (bump && trailer?.[1].toLowerCase() === "co-authored-by" && trailer[2].trim().toLowerCase() === DEPENDABOT_CREDIT) || (trailer && [RELEASE_BOT_TRAILER, DEPENDABOT_TRAILER].includes(trailer[2].trim().toLowerCase()));
+        const own = (bump && trailer?.[1].toLowerCase() === "co-authored-by" && trailer[2].trim().toLowerCase() === DEPENDABOT_CREDIT) || (trailer && [RELEASE_BOT_TRAILER, DEPENDABOT_TRAILER, OURO_CURRENT_CREDIT].includes(trailer[2].trim().toLowerCase()));
         if (trailer && !own && AI_OR_BOT.test(trailer[2])) return report(field, `"${raw.trim()}" credits an AI tool or a bot`, UNCREDIT);
         const generated = line.match(GENERATED);
         if ((generated && AI_TOOL.test(generated[1])) || ROBOT_FOOTER.test(line)) return report(field, `"${raw.trim()}" says an AI tool wrote it`, REWORD);
@@ -122,6 +128,38 @@ const runGit = (args) => execFileSync("git", args, { encoding: "utf8", stdio: ["
 /** How many times the log is tried: the checkout is a partial clone, so reading the trees a log lists fetches them from the remote, and one dropped connection must not fail the job. */
 export const LOG_TRIES = 3;
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/** Whether a commit only merges the base into a branch: two parents, the second an ancestor of the base, and a tree equal to the clean merge of its parents. Any git failure says no. */
+export function isMainMerge(sha, base, git = runGit) {
+  try {
+    const parents = git(["rev-list", "--parents", "-n", "1", sha]).trim().split(/\s+/).slice(1);
+    if (parents.length !== 2) return false;
+    git(["merge-base", "--is-ancestor", parents[1], base]);
+    const merged = git(["merge-tree", "--write-tree", parents[0], parents[1]]).split("\n")[0].trim();
+    return merged !== "" && merged === git(["rev-parse", `${sha}^{tree}`]).trim();
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a commit is a docs pin: one parent, and a diff scripts/pin-only.mjs accepts, which changes only version literals. Any git failure says no. */
+export function isPinCommit(sha, git = runGit) {
+  try {
+    const parents = git(["rev-list", "--parents", "-n", "1", sha]).trim().split(/\s+/).slice(1);
+    if (parents.length !== 1) return false;
+    const at = (rev, path) => {
+      try {
+        return git(["show", `${rev}:${path}`]);
+      } catch {
+        return null;
+      }
+    };
+    const paths = git(["diff", "--no-renames", "--name-only", "-z", parents[0], sha]).split("\0").filter(Boolean);
+    return paths.length > 0 && pinProblems(paths.map((path) => ({ path, before: at(parents[0], path), after: at(sha, path) }))).length === 0;
+  } catch {
+    return false;
+  }
+}
 
 /** The commits in base..head, newest first. Throws when either end is missing or unknown, or the range is empty. */
 export function readCommits(base, head, git = runGit, pause = sleep) {
@@ -153,6 +191,10 @@ export function readCommits(base, head, git = runGit, pause = sleep) {
       return { sha, authorName, authorEmail, committerName, committerEmail, message: message.trimEnd(), files: names.split("\n").filter(Boolean) };
     });
   if (commits.length === 0) throw new Error(`${base}..${head} holds no commits, so there is nothing that could pass.`);
+  for (const commit of commits) if (commit.authorEmail.toLowerCase() === OURO_CURRENT) {
+    commit.mainMerge = isMainMerge(commit.sha, base, git);
+    commit.pinOnly = isPinCommit(commit.sha, git);
+  }
   return commits;
 }
 
@@ -173,7 +215,8 @@ export function main([base, head] = [], { git = runGit, log = console.log, actio
     log(`${prefix}attribution: ${error.message}`);
     return 1;
   }
-  const text = env.PR_TITLE !== undefined;
+  // A pull request always has a title; the merge queue's event has none, so the workflow's expression leaves it empty.
+  const text = Boolean(env.PR_TITLE);
   const found = problems(commits, { messages: !text });
   if (text) found.push(...textProblems(env.PR_TITLE, env.PR_BODY ?? ""));
   for (const { sha, field, problem, fix } of found) log(`${prefix}attribution: commit ${sha.slice(0, 12)}, ${field}: ${problem}. Fix: ${fix}`);

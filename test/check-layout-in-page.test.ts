@@ -152,6 +152,84 @@ describe("findLayoutIssues: near-miss", () => {
     `<div id="${id}" style="position:fixed;left:${left}px;top:${top}px;width:${width}px;height:${height}px;box-sizing:border-box;${style}"></div>`;
   const found = () => of("near-miss").map(({ element, detail }) => [element, detail.replace(/ apart.*$/, "")]);
 
+  it.each(["x", "y"])("compares a partially clipped surface's painted %s edge outside its pane, retaining a genuinely small gap", (axis) => {
+    for (const overflow of ["auto", "hidden", "clip"]) {
+      render(`
+        <div style="position:fixed;left:20px;top:20px;${axis === "x" ? "display:flex" : ""}">
+          <div id="outside" style="width:60px;height:40px;flex-shrink:0;background:#cde"></div>
+          <div id="pane" style="width:120px;height:100px;overflow:${overflow};${axis === "x" ? "margin-left" : "margin-top"}:8px">
+            <div id="clipped" style="position:relative;${axis === "x" ? "left" : "top"}:-0.953125px;width:60px;height:40px;background:#cde"></div>
+            <div style="width:240px;height:200px"></div>
+          </div>
+        </div>`);
+      expect(found()).toEqual([]);
+      host.querySelector<HTMLElement>("#pane")!.style[axis === "x" ? "marginLeft" : "marginTop"] = "7px";
+      expect(found()).toEqual([["div#outside and div#clipped", "7px"]]);
+      host.remove();
+    }
+  });
+
+  it("keeps the design gap between partially clipped children sharing a pane, including nested clips", () => {
+    render(`
+      <div style="position:fixed;left:20px;top:20px;width:120px;height:100px;overflow:hidden">
+        <div style="overflow:clip">
+          <div style="display:flex;position:relative;left:-1px;gap:7px">
+            <div id="first" style="width:40px;height:40px;flex-shrink:0;background:#cde"></div>
+            <div id="second" style="width:40px;height:40px;flex-shrink:0;background:#cde"></div>
+          </div>
+        </div>
+      </div>`);
+    expect(found()).toEqual([["div#first and div#second", "7px"]]);
+  });
+
+  it.each(["x", "y"])("retains a small gap on an unclipped %s axis", (axis) => {
+    render(`
+      <div style="position:fixed;left:20px;top:20px;${axis === "x" ? "display:flex" : ""}">
+        <div id="outside" style="width:60px;height:40px;flex-shrink:0;background:#cde"></div>
+        <div style="width:120px;height:100px;${axis === "x" ? "margin-left:8px;overflow-x:visible;overflow-y:clip" : "margin-top:8px;overflow-x:clip;overflow-y:visible"}">
+          <div id="clipped" style="position:relative;${axis === "x" ? "left" : "top"}:-0.953125px;width:60px;height:40px;background:#cde"></div>
+        </div>
+      </div>`);
+    expect(found()).toEqual([["div#outside and div#clipped", "7px"]]);
+  });
+
+  it("ignores an empty intersection of nested clipping panes, retaining a gap when the inner pane stops clipping", () => {
+    render(`
+      ${box("outside", 67, 20, 40, 40)}
+      <div style="position:fixed;left:20px;top:20px;width:40px;height:100px;overflow:hidden">
+        <div id="inner" style="position:relative;left:60px;width:40px;height:100px;overflow:hidden">
+          <div id="clipped" style="position:relative;left:-60px;width:100px;height:40px;background:#cde"></div>
+        </div>
+      </div>`);
+    expect(found()).toEqual([]);
+    host.querySelector<HTMLElement>("#inner")!.style.overflow = "visible";
+    expect(found()).toEqual([["div#outside and div#clipped", "7px"]]);
+  });
+
+  it("clips to a bordered pane's padding edge rather than its border edge", () => {
+    render(`
+      <div style="position:fixed;left:20px;top:20px">
+        <div id="outside" style="width:60px;height:40px;background:#cde"></div>
+        <div id="pane" style="width:120px;height:100px;margin-top:6px;border:2px solid transparent;box-sizing:border-box;overflow:hidden">
+          <div id="clipped" style="position:relative;top:-0.953125px;width:60px;height:40px;background:#cde"></div>
+        </div>
+      </div>`);
+    expect(found()).toEqual([]);
+    host.querySelector<HTMLElement>("#pane")!.style.marginTop = "5px";
+    expect(found()).toEqual([["div#outside and div#clipped", "7px"]]);
+  });
+
+  it("clips a fixed child's painted edge when a transformed pane is its containing block", () => {
+    render(`
+      <div style="position:fixed;left:20px;top:20px">
+        <div id="outside" style="width:60px;height:40px;background:#cde"></div>
+        <div style="width:120px;height:100px;margin-top:8px;overflow:hidden;transform:translateZ(0)">
+          <div id="fixed" style="position:fixed;left:0;top:-0.953125px;width:60px;height:40px;background:#cde"></div>
+        </div>
+      </div>`);
+    expect(found()).toEqual([]);
+  });
+
   it("finds two surfaces a few pixels apart, across and down, and a surface a few pixels inside the one around it", () => {
     render(`${box("a", 10, 10, 60, 30)}${box("b", 74, 10, 60, 30)}${box("c", 10, 100, 60, 30)}${box("d", 10, 133, 60, 30)}`);
     const issues = of("near-miss");
@@ -171,6 +249,30 @@ describe("findLayoutIssues: near-miss", () => {
       ["div#card and div#in", "5px"],
       ["div#card2 and div#in2", "6px"],
     ]);
+  });
+
+  it("separates a modal plane from its background without hiding gaps within either plane", () => {
+    render(`
+      ${box("behind", 10, 20, 60, 30)}
+      ${box("back-a", 10, 160, 60, 30)}${box("back-b", 74, 160, 60, 30)}
+      <div role="dialog" aria-modal="true" style="position:fixed;left:40px;top:0;width:240px;height:120px;background:white;z-index:2">
+        ${box("front-a", 74, 20, 60, 30)}${box("front-b", 138, 20, 60, 30)}
+      </div>`);
+    expect(found()).toEqual([["div#back-a and div#back-b", "4px"], ["div#front-a and div#front-b", "4px"]]);
+    host.querySelector('[role="dialog"]')!.removeAttribute("aria-modal");
+    expect(found()).toContainEqual(["div#behind and div#front-a", "4px"]);
+  });
+
+  it("keeps a modal's inner spacing separate from a surface outside its unfilled frame", () => {
+    render(`
+      <div id="background" style="position:fixed;left:10px;top:10px;width:200px;height:100px;background:#eee">
+        <div role="alertdialog" aria-modal="true">
+          ${box("inside", 14, 30, 60, 30)}
+        </div>
+      </div>`);
+    expect(found()).toEqual([]);
+    host.querySelector('[role="alertdialog"]')!.removeAttribute("aria-modal");
+    expect(found()).toEqual([["div#background and div#inside", "4px"]]);
   });
 
   it("finds a picture, an outlined box, a ringed one and a framed one as surfaces, and one finding for two cards with parts in them", () => {
@@ -268,10 +370,29 @@ describe("findLayoutIssues: near-miss", () => {
     const scroller = host.querySelector("#scroller")!;
     scroller.scrollTop = 174;
     expect(found()).toEqual([]);
+    // The same pair with the button first in the document, so the scrolling side is the second of the pair.
+    host.append(host.querySelector("#jump")!.cloneNode(true));
+    host.querySelector("#jump")!.remove();
+    host.prepend(host.lastElementChild!);
+    expect(found()).toEqual([]);
     host.innerHTML = `
       ${box("bubble2", 10, 136, 60, 30)}
       ${box("jump2", 10, 170, 60, 30)}`;
     expect(found()).toEqual([["div#bubble2 and div#jump2", "4px"]]);
+  });
+
+  it("finds content that scrolls a few pixels short of a bar that sits in the page after the scroller, since that bar does not float", () => {
+    render(`
+      <div id="pane" style="position:fixed;left:10px;top:10px;width:200px">
+        <div id="scroller" style="height:200px;overflow-y:auto;background:#eee">
+          <div style="height:300px"></div>
+          <div id="bubble" style="width:60px;height:30px;background:#cde"></div>
+          <div style="height:300px"></div>
+        </div>
+        <div id="bar" style="width:60px;height:30px;background:#cde"></div>
+      </div>`);
+    host.querySelector("#scroller")!.scrollTop = 134;
+    expect(found()).toContainEqual(["div#bubble and div#bar", "4px"]);
   });
 
   it("passes a surface a box around it clips wholly away, as one scrolled out of its pane, with what is outside that box, but finds two the box hides, one in a box with no box of its own, and a fixed or absolute one, or one in a fixed box, that escapes it", () => {

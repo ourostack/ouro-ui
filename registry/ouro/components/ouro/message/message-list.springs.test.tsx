@@ -1,9 +1,9 @@
-import type { ReactNode } from "react";
+import { createRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { commands, server, userEvent } from "vitest/browser";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
-import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
+import { MessageList, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
 import { isFlingKick } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { springAt } from "@/registry/ouro/lib/ouro/spring";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
@@ -561,7 +561,7 @@ describe("MessageList springs", () => {
     expect(messages().some((message) => shiftOf(message) < 0)).toBe(true);
   });
 
-  it("keeps a scroll the reader's until the browser says it ended, however long a frame takes", async () => {
+  it("keeps a scroll the reader's through a long frame until the browser says it ended", async () => {
     const { scroller, messages } = await render(<Chat count={60} />);
     await scrollInCode(scroller, 400);
     const frames = holdFrames();
@@ -605,6 +605,32 @@ describe("MessageList springs", () => {
     expectAtRest(messages());
   });
 
+  it("keeps newly visible messages settling through a long fling frame until scrollend", async () => {
+    const { scroller, messages } = await render(<Chat count={100} />);
+    await scrollInCode(scroller, scroller.scrollHeight / 2);
+    const frames = holdFrames();
+    const pointer = scroller.getBoundingClientRect().top + 120;
+    finger(scroller, "touchstart", pointer);
+    scroller.scrollTop -= 30;
+    scroller.dispatchEvent(new Event("scroll"));
+    frames.step(16);
+    const previous = messages().filter((message) => message.hasAttribute("data-ouro-settling"));
+    expect(previous.length).toBeGreaterThan(0);
+
+    const untouched = messages()[10]!;
+    scroller.scrollTop += laidOut(untouched).middle - pointer;
+    scroller.dispatchEvent(new Event("scroll"));
+    frames.step(600);
+    expect(previous.every((message) => !message.hasAttribute("data-ouro-settling"))).toBe(true);
+    expect(scroller.querySelector("[data-ouro-settling]")).not.toBeNull();
+    expect(messages().every((message) => shiftOf(message) === 0)).toBe(true);
+    expectAtRest([untouched]);
+
+    scroller.dispatchEvent(new Event("scrollend"));
+    frames.step(16);
+    expectAtRest(messages());
+  });
+
   it("rests once the reader's scroll has ended, though the list then scrolls itself, after which WebKit sends no scrollend", async () => {
     const { scroller, messages } = await render(<Chat count={60} />);
     await scrollInCode(scroller, scroller.scrollHeight - scroller.clientHeight - 60);
@@ -630,6 +656,91 @@ describe("MessageList springs", () => {
     await jumped;
     for (let frame = 0; frame < 120; frame++) frames.step(16);
     expectAtRest(messages());
+  });
+
+  it("rests after a scroll made in code within 250ms of the reader's input, where WebKit sends no scrollend after it", async () => {
+    const { scroller, messages } = await render(<Chat count={60} />);
+    await scrollInCode(scroller, 400);
+    const browsers = (event: Event) => void (event.isTrusted && event.stopImmediatePropagation());
+    window.addEventListener("scrollend", browsers, { capture: true });
+    onTestFinished(() => window.removeEventListener("scrollend", browsers, { capture: true }));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const frames = holdFrames();
+    const pointer = scroller.getBoundingClientRect().top;
+    wheel(scroller, -30, pointer);
+    frames.step(16);
+    // The list's own write to the scroll position, not through its springs, while the input still arms them.
+    scroller.scrollTop -= 20;
+    scroller.dispatchEvent(new Event("scroll"));
+    frames.step(16);
+    expect(scroller.querySelector("[data-ouro-settling]")).not.toBeNull();
+    vi.advanceTimersByTime(1000);
+    for (let frame = 0; frame < 120; frame++) frames.step(16);
+    expect(scroller.querySelector("[data-ouro-settling]")).toBeNull();
+    expectAtRest(messages());
+  });
+
+  it("waits for a full quiet second after the last scroll before resting", async () => {
+    const { scroller, messages } = await render(<Chat count={60} />);
+    await scrollInCode(scroller, 400);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const frames = holdFrames();
+    const still = () => messages().every((message) => shiftOf(message) === 0);
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 0, clientY: scroller.getBoundingClientRect().top, bubbles: true }));
+    scroller.scrollTop -= 30;
+    scroller.dispatchEvent(new Event("scroll"));
+    frames.step(16);
+    frames.until(still);
+    expect(scroller.querySelector("[data-ouro-settling]")).not.toBeNull();
+
+    vi.advanceTimersByTime(900);
+    scroller.scrollTop -= 30;
+    scroller.dispatchEvent(new Event("scroll"));
+    frames.step(16);
+    frames.until(still);
+    vi.advanceTimersByTime(100);
+    frames.step(16);
+    expect(scroller.querySelector("[data-ouro-settling]")).not.toBeNull();
+
+    vi.advanceTimersByTime(900);
+    frames.step(16);
+    expectAtRest(messages());
+  });
+
+  it("cancels the quiet fallback when the browser sends scrollend", async () => {
+    const { scroller } = await render(<Chat count={60} />);
+    await scrollInCode(scroller, 400);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const frames = holdFrames();
+    wheel(scroller, -30, scroller.getBoundingClientRect().top);
+    frames.step(16);
+    vi.advanceTimersByTime(900);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not start a quiet fallback for the list's own scroll after input", async () => {
+    const actions = createRef<MessageListActions>();
+    const { scroller } = await render(
+      <MessageList label="Conversation" style={{ height: 300 }} windowing={false} actionsRef={actions}>
+        {Array.from({ length: 60 }, (_, index) => (
+          <Message key={index} role="assistant" name="Ouro">
+            {`Message ${index}: ${"rest the dough ".repeat(3)}`}
+          </Message>
+        ))}
+      </MessageList>,
+    );
+    await scrollInCode(scroller, 400);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    holdFrames();
+    scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: 0, clientY: scroller.getBoundingClientRect().top, bubbles: true }));
+    const timers = vi.getTimerCount();
+    actions.current!.jumpToNewest();
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(vi.getTimerCount()).toBe(timers);
   });
 
   it("springs messages that arrive after it mounts, inside a group already there too", async () => {

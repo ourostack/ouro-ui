@@ -101,6 +101,9 @@ jobs:
       tested: ${{ steps.tested.outputs.tested }}
       tree: ${{ steps.tree.outputs.tree }}
       design: ${{ steps.design.outputs.run }}
+      design_pages: ${{ steps.design-pages.outputs.pages }}
+      design_shards: ${{ steps.design-pages.outputs.shards }}
+      design_matrix: ${{ steps.design-pages.outputs.matrix }}
       installs: ${{ steps.tiers.outputs.installs }}
       heavy: ${{ steps.tiers.outputs.heavy }}
       browser: ${{ steps.browser.outputs.run }}
@@ -347,6 +350,28 @@ jobs:
             echo "Design check run: $EVENT."
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
+      # Which pages the design shards check (scripts/design-pages.mjs): on a pull request into main, only the docs pages
+      # that a change to one component's own source, a docs demo or a docs page's Markdown can show, in fewer shards;
+      # every page, in a full run's shards, for every other change, a change to ci.yml, a graph it cannot read, the
+      # merge queue and a push to main.
+      - id: design-pages
+        name: Which pages can the change reach?
+        env:
+          EVENT: ${{ github.event_name }}
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT" = pull_request ] && [ "$BASE_REF" = main ] && [[ "$HEAD_REF" != release/* ]]; then
+            if git diff --name-only HEAD^1 HEAD | grep -qx ".github/workflows/ci.yml"; then
+              node scripts/design-pages.mjs --full 36
+            else
+              node scripts/design-pages.mjs HEAD^1 HEAD || node scripts/design-pages.mjs --full 36
+            fi
+          elif [ "$EVENT" = merge_group ] || [ "$EVENT" = pull_request ]; then
+            node scripts/design-pages.mjs --full 36
+          else
+            node scripts/design-pages.mjs --full 6
+          fi
       # The screen-reader lane on a pull request into main from this repository runs only when the change touches the lane
       # itself: a spec, its harness, its Playwright configuration, its workflows or its scripts (laneFiles in
       # scripts/sr-impact.mjs, whose `pr` command then picks the specs), so a spec is proven on VoiceOver and NVDA before it
@@ -530,6 +555,8 @@ jobs:
         continue-on-error: true
       - *pnpm-install-stalled
       - *pnpm-install-retry
+      # A changes/ fragment line that is not one `- ` change would stop the next release at its own check (scripts/changes.mjs).
+      - run: node scripts/changes.mjs lint changes
       - run: pnpm run docs --check
       - run: pnpm typecheck
       # Apps still build with TypeScript 5.9, whose DOM types lack some of 6.0's (focusVisible), so
@@ -972,9 +999,7 @@ jobs:
       - *pnpm-install-retry
       # The newest release tag, which the release-notes test measures new changes against, as a release does.
       - name: Fetch the newest release tag
-        run: |
-          last=$(git ls-remote --tags --refs origin 'refs/tags/v*' | sed 's#.*refs/tags/##' | sort -V | tail -1)
-          git fetch --quiet --no-tags --depth=1 origin "refs/tags/$last:refs/tags/$last"
+        run: bash scripts/fetch-newest-release.sh
       # Never fails: it takes the nearest report on main within 20 commits of the base, and with none the sizes are judged by their ceilings, and the step says why.
       - name: The base commit's pattern sizes
         if: env.SIZE_GATE == 'pull'
@@ -1606,8 +1631,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]' || '[1,2,3,4,5,6]') }}
-    name: design (${{ matrix.shard }}/${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 24 || 6 }})
+        shard: ${{ fromJSON(needs.plan.outputs.design_matrix) }}
+    name: design (${{ matrix.shard }}/${{ needs.plan.outputs.design_shards }})
     steps:
       # Its checkout needs the base commit (HEAD^1), which a tarball lacks, so it has no last resort: its last try may fail as before (#1765).
       - id: checkout
@@ -1667,7 +1692,8 @@ jobs:
         with:
           targets: site/dist
           sizes: 390x844,1440x900,3840x2160
-          shard: ${{ matrix.shard }}/${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 24 || 6 }}
+          pages: ${{ needs.plan.outputs.design_pages }}
+          shard: ${{ matrix.shard }}/${{ needs.plan.outputs.design_shards }}
           script: registry/ouro/check/check.ts
           config: .github/ouro-check.json
           artifact: design-check
@@ -2346,9 +2372,25 @@ jobs:
           path: .tmp/stryker-incremental.json
           key: ${{ needs.mutation-plan.outputs.key }}${{ github.sha }}
           restore-keys: ${{ needs.mutation-plan.outputs.key }}
+      # The unmutated first run of this shard's tests, from the last push; scripts/mutation.mjs keys
+      # it by everything the run reads (dryRunKey) and runs it again when any of that changed, so the
+      # cache key names only the pull request and shard: main moving on must not lose it.
+      - if: steps.changed.outputs.run == 'true' && needs.mutation-plan.outputs.key != ''
+        id: dry-run
+        name: Dry run from the last push
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tmp/stryker-dry-run.json
+          key: stryker-dry-${{ github.event.pull_request.number }}-${{ matrix.shard }}-${{ github.sha }}
+          restore-keys: stryker-dry-${{ github.event.pull_request.number }}-${{ matrix.shard }}-
       - if: steps.changed.outputs.run == 'true'
         name: Mutation testing
         run: pnpm mutation HEAD^1 --shard "$SHARD/$COUNT"
+      - if: ${{ !cancelled() && steps.changed.outputs.run == 'true' && needs.mutation-plan.outputs.key != '' && hashFiles('.tmp/stryker-dry-run.json') != '' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tmp/stryker-dry-run.json
+          key: stryker-dry-${{ github.event.pull_request.number }}-${{ matrix.shard }}-${{ github.sha }}
       # This shard's results, survivors included, for the mutation job to merge and keep.
       - if: ${{ !cancelled() && steps.changed.outputs.run == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -2712,6 +2754,8 @@ jobs:
             # A shard may get none of a few specs; pnpm test:e2e with no path would run them all.
             [ -n "$specs" ] || { echo "Shard $SHARD has none of the selected spec files."; exit 0; }
           fi
+          # Resolve the site's pinned release before Playwright's Git metadata fetch can hold the shallow lock (#4716).
+          node --input-type=module -e 'import { currentInstall } from "./site/scripts/proof.mts"; currentInstall();'
           # Word splitting is wanted: the paths have no spaces.
           # shellcheck disable=SC2086
           pnpm test:e2e $specs
@@ -2844,6 +2888,8 @@ jobs:
         run: |
           specs=$(node scripts/shard.mjs sweeps "$SHARD")
           [ -n "$specs" ] || { echo "::error::Shard $SHARD has no sweep spec to run."; exit 1; }
+          # Resolve the site's pinned release before Playwright's Git metadata fetch can hold the shallow lock (#4716).
+          node --input-type=module -e 'import { currentInstall } from "./site/scripts/proof.mts"; currentInstall();'
           # Word splitting is wanted: the paths have no spaces.
           # shellcheck disable=SC2086
           pnpm test:e2e $specs
@@ -2869,19 +2915,18 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 30
-  sweeps-compare:
-    # Compares a component's look across every part of the sameness sweep (scripts/sweeps-compare.mjs, #2527):
-    # each sweeps shard saves the looks its pages have (sweeps-looks-<shard>), and this one job runs the
-    # sweep's own comparison over all of them, per colour mode and engine, so a difference between two pages
-    # fails whichever shard they land in, and a route that moves a page to another shard changes nothing.
-    # It starts when the last shard ends, and the shards' escape checks stay in the shards. Part of the e2e check.
-    needs: [plan, sweep-shard]
-    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' && needs.plan.outputs.heavy != 'skip' }}
-    runs-on: ubuntu-24.04
+  e2e:
+    # Passes when every e2e shard passed, and compares a component's look across every part of the sameness sweep:
+    # each sweeps shard saves the looks its pages have (sweeps-looks-<shard>), and this job runs the sweep's own comparison
+    # over all of them, per colour mode and engine, so a difference between two pages fails whichever shard they land in.
+    # It starts when the last shard ends; the shards' escape checks stay in the shards. Part of the e2e check.
+    needs: [plan, e2e-shard, sweep-shard]
+    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
-    name: sweeps-compare
     steps:
-      # Imports site/e2e/looks.ts, which needs the installed packages only: no build and no browser.
+      # The sweeps comparison (scripts/sweeps-compare.mjs, #2527) runs here, in the gate, so no job waits for a runner between the last sweeps shard and the verdict.
+      # It imports site/e2e/looks.ts, which needs the installed packages only: no build and no browser.
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 1
@@ -2931,14 +2976,16 @@ jobs:
         continue-on-error: true
       - *pnpm-install-stalled
       - *pnpm-install-retry
-      - if: ${{ needs.sweep-shard.result == 'success' }}
+      - if: ${{ needs.sweep-shard.result == 'success' && needs.plan.outputs.heavy != 'skip' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: sweeps-looks-*
           path: .tmp/looks
           merge-multiple: true
-      - name: Compare every part's looks
-        if: ${{ needs.sweep-shard.result == 'success' }}
+      - id: compare
+        name: Compare every part's looks
+        if: ${{ needs.sweep-shard.result == 'success' && needs.plan.outputs.heavy != 'skip' }}
+        continue-on-error: true
         run: node scripts/sweeps-compare.mjs .tmp/looks .tmp/timings
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -2948,18 +2995,11 @@ jobs:
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 30
-  e2e:
-    # Passes when every e2e shard passed.
-    needs: [plan, e2e-shard, sweep-shard, sweeps-compare]
-    if: ${{ !cancelled() && needs.plan.outputs.tested != 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
       - name: Every shard passed
         env:
           SHARDS: ${{ needs.e2e-shard.result }}
           SWEEPS: ${{ needs.sweep-shard.result }}
-          COMPARE: ${{ needs.sweeps-compare.result }}
+          COMPARE: ${{ steps.compare.outcome }}
           HEAVY: ${{ needs.plan.outputs.heavy }}
         run: |
           if [ "$HEAVY" = skip ]; then
@@ -2973,7 +3013,7 @@ jobs:
             echo "::error::A sweeps shard did not pass ($SWEEPS): see the sweeps (n/N) jobs."
           fi
           if [ "$COMPARE" != success ]; then
-            echo "::error::The sweeps-compare job did not pass ($COMPARE): a component looks different on two pages, see its log."
+            echo "::error::The sweeps comparison did not pass ($COMPARE): a component looks different on two pages, see its log."
           fi
           if [ "$SHARDS" != success ] || [ "$SWEEPS" != success ] || [ "$COMPARE" != success ]; then
             exit 1
@@ -3292,19 +3332,26 @@ jobs:
         with:
           node-version: 24
           cache: ""
+      - *npm-day-old
       # The prepared app is a function of the files below, so a commit that changes none of them
       # restores the app an earlier commit prepared and checked (a cache is saved only by a job that
       # passed), and the prepare steps are skipped. A commit that changes some restores the newest
-      # earlier app built from the same install scripts and fixture (the restore key), and the add
+      # earlier app built from the same install scripts and the fixtures its variants read (the restore
+      # key, whose narrow hash leads the key so it is a prefix of what main saves), and the add
       # below installs again only the items whose built content changed (scripts/install-delta.mjs).
+      # The last two restore keys are the earlier, wider ones, so the apps main saved before the narrower
+      # one existed still restore.
       # Only main saves these caches (every save in this job checks for main): a pull request
       # restores them, and a cache a pull request saves is readable by that pull request alone.
       - id: prepared
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/app.tar.zst
-          key: install-app-pw1.65.0-${{ matrix.variant }}-${{ matrix.preset }}-${{ hashFiles('test/install-fixture*/**', 'scripts/install-test.sh', 'scripts/split-items.mjs', 'pnpm-lock.yaml') }}-${{ hashFiles('registry/**', 'docs/**', 'test/install-fixture*/**', 'scripts/install-test.sh', 'scripts/namespace.sh', 'scripts/generated-files.mjs', 'scripts/install-check.mjs', 'scripts/latest-release.mjs', 'scripts/readme-steps.mjs', 'scripts/shard.mjs', 'scripts/test-impact.mjs', 'scripts/upgrade-note.mjs', 'scripts/*.mts', '!scripts/*.test.mts', 'package.json', 'pnpm-lock.yaml', 'README.md', 'UPGRADING.md') }}
+          key: install-app-pw1.65.0-${{ matrix.variant }}-${{ matrix.preset }}-${{ hashFiles('test/install-fixture/**', 'test/install-fixture-tests/**', 'scripts/install-test.sh', 'scripts/split-items.mjs', 'pnpm-lock.yaml') }}-${{ hashFiles('scripts/install-delta.mjs') }}-${{ hashFiles('registry/**', 'docs/**', 'test/install-fixture*/**', 'scripts/install-test.sh', 'scripts/namespace.sh', 'scripts/generated-files.mjs', 'scripts/install-check.mjs', 'scripts/latest-release.mjs', 'scripts/readme-steps.mjs', 'scripts/shard.mjs', 'scripts/test-impact.mjs', 'scripts/upgrade-note.mjs', 'scripts/*.mts', '!scripts/*.test.mts', 'package.json', 'pnpm-lock.yaml', 'README.md', 'UPGRADING.md') }}
           restore-keys: |
+            install-app-pw1.65.0-${{ matrix.variant }}-${{ matrix.preset }}-${{ hashFiles('test/install-fixture/**', 'test/install-fixture-tests/**', 'scripts/install-test.sh', 'scripts/split-items.mjs', 'pnpm-lock.yaml') }}-${{ hashFiles('scripts/install-delta.mjs') }}-
+            install-app-pw1.65.0-${{ matrix.variant }}-${{ matrix.preset }}-${{ hashFiles('test/install-fixture/**', 'test/install-fixture-tests/**', 'scripts/install-test.sh', 'scripts/split-items.mjs', 'pnpm-lock.yaml') }}-
+            install-app-pw1.65.0-${{ matrix.variant }}-${{ matrix.preset }}-${{ hashFiles('test/install-fixture*/**', 'scripts/install-test.sh', 'scripts/split-items.mjs', 'pnpm-lock.yaml') }}-${{ hashFiles('scripts/install-delta.mjs') }}-
             install-app-pw1.65.0-${{ matrix.variant }}-${{ matrix.preset }}-${{ hashFiles('test/install-fixture*/**', 'scripts/install-test.sh', 'scripts/split-items.mjs', 'pnpm-lock.yaml') }}-
       # npm's download cache, seeded from the newest earlier one, so a changed registry file does not
       # download every package again.
@@ -3367,8 +3414,41 @@ jobs:
         run: |
           status=0
           OURO_DELTA=1 OURO_PREPARE_ONLY=1 OURO_SKIP_CHECKS=1 scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF" || status=$?
-          # 75: the restored app cannot be proved to equal a full add (a file moved or went, a
-          # dependency changed), so start again from the base and add everything.
+          # A CSS-only ouro-base change can keep the earlier app only after replacing its whole
+          # stylesheet with one from a freshly prepared or exact-key cached base.
+          if [ "$status" -eq 75 ] && [ -f "$OURO_APP/.ouro-added.json" ]; then
+            refresh_registry="$RUNNER_TEMP/install-refresh"
+            mkdir -p "$refresh_registry"
+            node scripts/registry.mts --out "$refresh_registry/registry.json" --deps "$refresh_registry/r/{name}.json"
+            npx --yes shadcn@4.21.1 build "$refresh_registry/registry.json" --output "$refresh_registry/r" --cwd "$PWD"
+            refresh_plan=$(node scripts/install-delta.mjs refresh-plan "$refresh_registry/r" "$OURO_APP/.ouro-added.json")
+            if [ "$refresh_plan" = refresh ]; then
+              previous="${OURO_APP}-before-refresh"
+              mv "$OURO_APP" "$previous"
+              if [ -f "$RUNNER_TEMP/base.tar.zst" ]; then
+                tar -I zstd -xf "$RUNNER_TEMP/base.tar.zst" -C "$(dirname "$OURO_APP")"
+              else
+                OURO_BASE_ONLY=1 scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
+              fi
+              refresh_status=0
+              node scripts/install-delta.mjs refresh "$refresh_registry/r" "$previous" "$OURO_APP" || refresh_status=$?
+              if [ "$refresh_status" -eq 0 ]; then
+                rm -rf "$OURO_APP"
+                mv "$previous" "$OURO_APP"
+              elif [ "$refresh_status" -eq 75 ]; then
+                rm -rf "$previous"
+              else
+                exit "$refresh_status"
+              fi
+              status=0
+              OURO_DELTA=1 OURO_PREPARE_ONLY=1 OURO_SKIP_CHECKS=1 scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF" || status=$?
+            elif [ "$refresh_plan" != full ]; then
+              echo "Unknown install delta refresh plan: $refresh_plan"
+              exit 1
+            fi
+          fi
+          # 75: the restored app cannot be proved to equal a full add, so start again from the
+          # base and add everything.
           if [ "$status" -eq 75 ]; then
             rm -rf "$OURO_APP"
             if [ -f "$RUNNER_TEMP/base.tar.zst" ]; then
@@ -3427,21 +3507,21 @@ jobs:
         variant: [shadcn, ouro]
         # Another shadcn preset than the README's, so its preset wording is verified.
         preset: [nova, vega]
-        # Three shards, not six, for a push (a pull request's run, and the merge queue's, which every merge waits on, use six; the install gate reads the same count).
-        shard: ${{ fromJSON((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4,5,6]' || '[1,2,3]') }}
+        # Full runs need the same split as pull requests to finish before the watchdog.
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
         exclude:
           - variant: ouro
             preset: vega
-    name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 6 || 3 }})
+    name: install (${{ matrix.variant }}, ${{ matrix.preset }}, ${{ matrix.shard }}/10)
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
       OURO_PRESET: ${{ matrix.preset }}
-      OURO_SHARD: ${{ matrix.shard }}/${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 6 || 3 }}
+      OURO_SHARD: ${{ matrix.shard }}/10
       OURO_APP: /tmp/ouro-app
       PASSED: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-${{ matrix.shard }}
     steps:
-      # Its ouro variant reads the commit's registry.json by its sha, which a tarball lacks, so it has no last resort: its last try may fail as before (#1765).
+      # The shard reuses the prepared app, so neither variant reads the commit by its sha here.
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 1
@@ -3465,7 +3545,9 @@ jobs:
         with:
           persist-credentials: false
       - *checkout-stalled-again
-      - if: steps.checkout-again.outcome == 'failure'
+      - id: checkout-last
+        if: steps.checkout-again.outcome == 'failure'
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         timeout-minutes: 1
         env:
@@ -3474,6 +3556,7 @@ jobs:
           GIT_TRACE_PACKET: /tmp/ouro-checkout-packets.log
         with:
           persist-credentials: false
+      - *checkout-tarball
       - id: pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         continue-on-error: true
@@ -3495,11 +3578,15 @@ jobs:
       - name: Restore the prepared app
         run: tar -I zstd -xf "$RUNNER_TEMP/prepared/app.tar.zst" -C "$(dirname "$OURO_APP")"
       - name: Install test
+        # About twice the step's usual time: a hang ends in 12 minutes, with the job's time left to
+        # upload the watchdog's report, instead of at the job's 30 (install (shadcn, vega, 1/10),
+        # run 46159236126, was cut off after 35 with nothing named).
+        timeout-minutes: 12
         env:
           VARIANT: ${{ matrix.variant }}
           REF: ${{ github.event.pull_request.head.sha || github.sha }}
           OURO_REUSE_APP: "1"
-          # This step has no timeout-minutes of its own, so install-test.sh reads the job's own
+          # install-test.sh reads the job's own
           # timeout-minutes above and scales its stall reporter's and globalTimeout's thresholds down
           # to what is actually left of it, rather than the whole 30 minutes again, so a stall that
           # starts late in the step still fails with the test's name before the job's own hard timeout
@@ -3507,7 +3594,7 @@ jobs:
           OURO_CI_JOB_BUDGET_MS: "1800000"
         run: |
           if [ "$FULL" != true ]; then export OURO_COMPONENTS="$COMPONENTS"; fi
-          scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
+          scripts/watchdog.sh 660 "$RUNNER_TEMP/watchdog/report.txt" scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
           mkdir -p "$RUNNER_TEMP/passed" && echo "$PASSED" > "$RUNNER_TEMP/passed/$PASSED"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -3524,6 +3611,7 @@ jobs:
             ${{ env.OURO_APP }}/components.json
             ${{ env.OURO_APP }}/package.json
             ${{ env.OURO_APP }}/playwright-report/
+            ${{ runner.temp }}/watchdog/
           if-no-files-found: ignore
   install-checks:
     # The type check, the build and the install check of the prepared app with the shipped tests
@@ -3655,7 +3743,7 @@ jobs:
           SHARDS: ${{ needs.install-shard.result }}
           CHECKS: ${{ needs.install-checks.result }}
           INSTALLS: ${{ needs.plan.outputs.installs }}
-          SHARD_COUNT: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && 6 || 3 }}
+          SHARD_COUNT: 10
         run: |
           if [ "$INSTALLS" = skip ]; then
             echo "::notice::Not affected: this pull request changes only files the install test never reads (the plan's installs=skip)."
@@ -3664,6 +3752,9 @@ jobs:
           failed=0
           if [ "$SHARDS" != success ]; then
             echo "::error::an install shard of this attempt did not pass ($SHARDS): see the install (…, n/N) jobs."
+            case "$SHARDS" in cancelled|skipped)
+              echo "::error::a retry of only some jobs leaves a cancelled or skipped shard in place: re-run all jobs of the workflow run, or push for a fresh attempt." ;;
+            esac
             failed=1
           fi
           if [ "$CHECKS" != success ]; then

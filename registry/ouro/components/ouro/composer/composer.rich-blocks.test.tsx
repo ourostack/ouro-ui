@@ -16,7 +16,7 @@ async function render(node: ReactNode) {
   const root = createRoot(host);
   roots.push(root);
   await act(async () => root.render(node));
-  const find = () => host.querySelector<HTMLElement>("[data-ouro-composer-editor]");
+  const find = () => host.querySelector<HTMLElement>("[data-ouro-composer-editor][data-lexical-editor]");
   await expect.poll(find).not.toBeNull();
   return find()!;
 }
@@ -46,6 +46,13 @@ describe("Composer rich blocks", () => {
     editor.focus();
     await userEvent.keyboard("!");
     await expect.poll(() => seen.at(-1)).toBe(markdown.replace("code\n```", "code!\n```"));
+  });
+
+  it("draws a list's bullets and numbers, which a CSS reset takes away", async () => {
+    const editor = await render(rich({ defaultValue: "- one\n\n1. first" }));
+    expect(getComputedStyle(editor.querySelector("ul")!).listStyleType).toBe("disc");
+    expect(getComputedStyle(editor.querySelector("ol")!).listStyleType).toBe("decimal");
+    expect(parseFloat(getComputedStyle(editor.querySelector("ul")!).paddingInlineStart)).toBeGreaterThan(0);
   });
 
   it("starts the next item on Shift+Enter in a list, and leaves the list on Shift+Enter in an empty item", async () => {

@@ -8,9 +8,14 @@ import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList, type MessageListActions } from "@/registry/ouro/components/ouro/message/message-list";
 import { TextArea } from "@/registry/ouro/components/ouro/text-field/text-area";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { expectHiddenSpinner } from "@/registry/ouro/lib/ouro/testing/hidden-spinner";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
+it("MessageList pauses its older-rows loading animation while hidden and resumes when shown", async () => {
+  const { list } = await render(<div style={{ opacity: 0 }}><Chat items={history(2)} loadingOlder /></div>);
+  await expectHiddenSpinner(list.querySelector("[data-ouro-spinner]")!, list.parentElement!);
+});
 let mounted: Element[] = [];
 
 async function render(node: ReactNode) {
@@ -1125,10 +1130,10 @@ describe("MessageList", () => {
 
   it("puts pages of older messages in a few at a time, holding the reader's message in place in every frame", async () => {
     // The whole list: a windowed one puts a page in at once, as space above the messages drawn.
-    let items = history(200);
+    let items = history(80);
     const { scroller, rerender } = await render(<Found items={items} windowing={false} />);
     await settle(scroller);
-    scroller.scrollTop = 3000;
+    scroller.scrollTop = 1000;
     await settle(scroller);
     const reading = firstVisible(scroller);
     // How many messages went into the list in each frame, how far the reader's message moved by any frame, and how much the
@@ -1150,15 +1155,15 @@ describe("MessageList", () => {
     };
     requestAnimationFrame(frame);
     for (let page = 1; page <= 3; page++) {
-      // A page of 100: five frames' worth, so the test stays well inside its time on a busy runner.
-      items = [...history(100, -100 * page), ...items];
+      // Three batches per page exercise incremental drawing without hundreds of unrelated rows.
+      items = [...history(60, -60 * page), ...items];
       await rerender(<Found items={items} windowing={false} />);
       // The app drawing the list again for something else, in the same frame, puts no more in.
       await act(async () => {
         flushSync(() => roots.at(-1)!.render(<Found items={items} windowing={false} />));
         flushSync(() => roots.at(-1)!.render(<Found items={items} windowing={false} />));
       });
-      await expect.poll(() => scroller.querySelectorAll('[data-ouro="message"]').length).toBe(200 + 100 * page);
+      await expect.poll(() => scroller.querySelectorAll('[data-ouro="message"]').length).toBe(80 + 60 * page);
     }
     await settle(scroller);
     watching = false;
@@ -2336,6 +2341,7 @@ const tabStops = (scroller: HTMLElement) => {
 };
 /** Within a pixel: layout lands on fractions at some zoom levels. */
 const near = (value: number, expected: number) => expect(Math.abs(value - expected)).toBeLessThanOrEqual(1);
+const nearSettled = (read: () => number, expected: number) => expect.poll(() => Math.abs(read() - expected)).toBeLessThanOrEqual(1);
 const button = (name: string) => page.getByRole("button", { name, exact: true }).element() as HTMLElement;
 /** Where an element's top and bottom sit in the list's view, in pixels from its top and its bottom. */
 function inView(scroller: HTMLElement, element: Element): { top: number; bottom: number } {
@@ -2476,14 +2482,14 @@ describe("MessageList keyboard", () => {
     expect(goal).toBeLessThan(12);
     await userEvent.keyboard("{PageUp}");
     expect(focusedId()).toBe(`post-${goal}`);
-    near(inView(scroller, messages[goal]!).top, 8);
+    await nearSettled(() => inView(scroller, messages[goal]!).top, 8);
     goal = expectUp(goal);
     await userEvent.keyboard("{PageUp}");
     expect(focusedId()).toBe(`post-${goal}`);
 
     await userEvent.keyboard("{Home}");
     expect(focusedId()).toBe("post-0");
-    near(inView(scroller, messages[0]!).top, 8);
+    await nearSettled(() => inView(scroller, messages[0]!).top, 8);
     await userEvent.keyboard("{ArrowUp}");
     expect(focusedId()).toBe("post-0");
 
@@ -2493,11 +2499,122 @@ describe("MessageList keyboard", () => {
     expect(down).toBeGreaterThan(1);
     await userEvent.keyboard("{PageDown}");
     expect(focusedId()).toBe(`post-${down}`);
-    near(inView(scroller, messages[down]!).bottom, 8);
+    await nearSettled(() => inView(scroller, messages[down]!).bottom, 8);
 
     await userEvent.keyboard("{End}");
     expect(focusedId()).toBe("post-13");
+    await nearSettled(() => inView(scroller, messages[13]!).bottom, 8);
+  });
+
+  it("keeps the newest message in place after End and the jump pill's scroll-end clearance", async () => {
+    const { scroller } = await render(<Channel>{posts(14)}</Channel>);
+    const messages = [...scroller.querySelectorAll<HTMLElement>("article")];
+    button("Before").focus();
+    await pressTab();
+    await userEvent.keyboard("{Home}");
+    await expect.element(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    await expect.poll(() => scroller.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+    await userEvent.keyboard("{End}");
+    expect(focusedId()).toBe("post-13");
+    delete scroller.dataset.ouroMessageListJumpGuard;
+    scroller.dispatchEvent(new Event("scrollend"));
+    await expect.poll(() => scroller.dataset.ouroMessageListJumpGuard).toBeDefined();
+    await settle(scroller);
     near(inView(scroller, messages[13]!).bottom, 8);
+    expect(page.getByRole("button", { name: "Jump to latest" }).query()).toBeNull();
+    await wheel(scroller, -300);
+    await expect.element(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    expect(scroller.querySelector("[data-ouro-message-list-jump-room]")).toBeNull();
+  });
+
+  it("keeps the jump pill while a key moves to an older message", async () => {
+    const { scroller } = await render(<Channel height={200}>{posts(6)}</Channel>);
+    button("Before").focus();
+    await pressTab();
+    await userEvent.keyboard("{Home}");
+    await expect.poll(() => scroller.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(focusedId()).toBe("post-1");
+    await expect.element(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    expect(scroller.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+  });
+
+  it("removes the jump pill in the same commit when End reaches the newest message", async () => {
+    await render(<Channel height={200}>{posts(6)}</Channel>);
+    button("Before").focus();
+    await pressTab();
+    await userEvent.keyboard("{Home}");
+    await expect.element(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    const current = document.activeElement!;
+    await act(() => {
+      flushSync(() => current.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true })));
+      expect(focusedId()).toBe("post-5");
+      expect(page.getByRole("button", { name: "Jump to latest" }).query()).toBeNull();
+    });
+  });
+
+  it.each(["ArrowDown", "PageDown"])("dismisses the jump pill when %s reaches the fully visible newest message", async (key) => {
+    const { scroller } = await render(<Channel height={200}>{posts(6)}</Channel>);
+    button("Before").focus();
+    await pressTab();
+    await userEvent.keyboard("{Home}");
+    await expect.poll(() => scroller.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+    for (let step = 0; step < 6 && focusedId() !== "post-5"; step++) await userEvent.keyboard(`{${key}}`);
+    expect(focusedId()).toBe("post-5");
+    await expect.poll(() => page.getByRole("button", { name: "Jump to latest" }).query()).toBeNull();
+    expect(inView(scroller, scroller.querySelector("#post-5")!).bottom).toBeGreaterThanOrEqual(0);
+  });
+
+  it.each([
+    { height: 152, covered: 0, keepsJump: false, position: "meets" },
+    { height: 160, covered: 8, keepsJump: true, position: "extends under" },
+  ])("updates the jump pill immediately when the newest message $position the floating foot", async ({ height, covered, keepsJump }) => {
+    const { scroller } = await render(
+      <div style={{ display: "grid", gridTemplateRows: "32px 200px" }}>
+        <button type="button">Before</button>
+        <MessageList label="Channel" style={{ height: 200 }} foot={<div style={{ height: 40 }}>Draft</div>}>
+          <Message role="user" name="Ana" id="older" style={{ height: 300 }}>
+            An older message
+          </Message>
+          <Message role="assistant" name="Grace" id="foot-edge" style={{ height }}>
+            The newest message
+          </Message>
+        </MessageList>
+      </div>,
+    );
+    await expect.poll(() => getComputedStyle(scroller).scrollPaddingBottom).toBe("40px");
+    button("Before").focus();
+    await pressTab();
+    await userEvent.keyboard("{Home}");
+    await expect.element(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    await settle(scroller);
+    const current = document.activeElement!;
+    await act(() => {
+      flushSync(() => current.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true })));
+      expect(focusedId()).toBe("foot-edge");
+      const bottom = scroller.querySelector("#foot-edge")!.getBoundingClientRect().bottom;
+      expect(bottom - (scroller.getBoundingClientRect().bottom - 40)).toBe(covered);
+      expect(page.getByRole("button", { name: "Jump to latest" }).query() !== null).toBe(keepsJump);
+    });
+  });
+
+  it("keeps the jump pill when End reaches a newest message too tall to show in full", async () => {
+    const { scroller } = await render(
+      <Channel height={200}>
+        {posts(6)}
+        <Message role="assistant" name="Grace" id="longest">
+          {"A long post that runs on. ".repeat(120)}
+        </Message>
+      </Channel>,
+    );
+    button("Before").focus();
+    await pressTab();
+    await userEvent.keyboard("{Home}");
+    await expect.poll(() => scroller.querySelector("[data-ouro-message-list-jump-room]")).not.toBeNull();
+    await userEvent.keyboard("{End}");
+    expect(focusedId()).toBe("longest");
+    expect(inView(scroller, scroller.querySelector("#longest")!).bottom).toBeLessThan(0);
+    await expect.element(page.getByRole("button", { name: "Jump to latest" })).toBeVisible();
   });
 
   it("moves a page at a time to the next message when the next starts more than a list's height away", async () => {

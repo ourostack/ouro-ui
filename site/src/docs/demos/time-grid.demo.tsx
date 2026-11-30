@@ -7,7 +7,8 @@ import { TimeGrid, type TimeGridEvent } from "@/registry/ouro/components/ouro/ti
 function week(): { date: string; events: TimeGridEvent[] } {
   const today = new Date();
   const monday = new Date(today);
-  monday.setDate(today.getDate() - ((today.getDay() + 6) % 7));
+  // The grid's en-US week starts on Sunday.
+  monday.setDate(today.getDate() - today.getDay() + 1);
   const day = (offset: number, hour: number, minute = 0) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + offset, hour, minute);
   const iso = (offset: number) => {
     const date = day(offset, 0);
@@ -49,7 +50,7 @@ function Week(): JSX.Element {
   const [selected, setSelected] = useState<string | null>(null);
   return (
     <div className="w-full">
-      <TimeGrid label="Team calendar" date={date} view="work-week" events={events} selectedId={selected} onEventSelect={(event) => setSelected(event.id)} className="h-[32rem]" />
+      <TimeGrid label="Team calendar" date={date} view="work-week" locale="en-US" events={events} selectedId={selected} onEventSelect={(event) => setSelected(event.id)} className="h-[32rem]" />
     </div>
   );
 }

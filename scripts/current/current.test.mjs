@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { lintMarkdown, lintPlain } from "../../registry/ouro/lib/ouro/claims-check.mjs";
 import { AGENTS_PATH, BAR, SKILL, SKILL_PATH, withBar } from "./agents.mjs";
-import { BRANCH, body, createSources, keepCurrent, keepRepo, main, publicView, title } from "./current.mjs";
+import { BLOB_SETTLE, BRANCH, body, createSources, keepCurrent, keepRepo, main, publicView, title } from "./current.mjs";
 import { checkRulesSection } from "./known.mjs";
 import { appJwt, createGitHub, retryable } from "./github.mjs";
 import { UPDATERS, appleRequirement, findPins, isBehind, isCandidate, takes } from "./pins.mjs";
@@ -351,6 +351,29 @@ test("an install record already on the release whose stylesheet lacks what that 
   assert.equal(after.state, "current", "once the stylesheet has it, the repository is current");
 });
 
+test("a pull request GitHub opened but never answered for is carried on with when the retry meets \"already exists\", not reported as a failure", async () => {
+  const app = themeFixture({ tag: "v1.3.248" });
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: "v1.3.248" } };
+  const repo = fakeRepo({ ...app.files, ".github/ouro-current.json": "{}" }, { lostCreate: true });
+  const kept = await keepRepo(repo.gh, "o/r", releases, { tarball: app.tarball });
+  assert.equal(kept.state, "pr");
+  assert.equal(kept.pr.number, 1);
+  assert.equal(repo.pulls.length, 1, "no second pull request is opened");
+  assert.equal(repo.pulls[0].title, "Update the stylesheet to Ouro UI v1.3.248");
+});
+
+test("a 422 that is not \"already exists\" when opening the pull request is still a failure", async () => {
+  const app = themeFixture({ tag: "v1.3.248" });
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: "v1.3.248" } };
+  const repo = fakeRepo({ ...app.files, ".github/ouro-current.json": "{}" });
+  const post = repo.gh.post;
+  repo.gh.post = async (path, input) => {
+    if (path === "repos/o/r/pulls") throw Object.assign(new Error("POST repos/o/r/pulls: 422 No commits between main and ouro-current/update"), { status: 422 });
+    return post(path, input);
+  };
+  await assert.rejects(() => keepRepo(repo.gh, "o/r", releases, { tarball: app.tarball }), /No commits between/);
+});
+
 test("an app on the newest release whose stylesheet lacks a keyframes ouro-base has gets the stylesheet update adding that block alone, and a second run is current", async () => {
   const app = themeFixture({ tag: "v1.3.248" });
   // The app already has every theme variable and utility of the release, and none of its keyframes changed: only the
@@ -394,6 +417,15 @@ test("a keyframes the app has under that name is kept as the app wrote it, and a
   assert.equal(applyItem(result.text, item, previous).text, result.text, "a second run changes nothing");
 });
 
+test("a @property ouro-base adds is written as a rule at the stylesheet's top, as shadcn add writes it, and a second run changes nothing", () => {
+  const item = { name: "ouro-base", css: { "@property --ouro-i": { syntax: '"<length>"', inherits: "false", "initial-value": "0px" } } };
+  const css = ":root {\n  --ouro-layer: 50;\n}\n";
+  const result = applyItem(css, item);
+  assert.deepEqual(result.skipped ?? [], []);
+  assert.match(result.text, /@property --ouro-i \{\s*syntax: "<length>";\s*inherits: false;\s*initial-value: 0px;\s*\}/);
+  assert.equal(applyItem(result.text, item).text, result.text, "a second run changes nothing");
+});
+
 test("a rule under an at-rule the stylesheet has no block of comes whole, even when the previous tag had it, and a second run changes nothing", () => {
   const item = {
     name: "ouro-base",
@@ -418,6 +450,20 @@ test("a utility the app has from the previous tag gains a line the new tag adds 
   assert.equal(result.text, ":root {\n  --ouro-layer: 50;\n}\n\n@utility press {\n  transition: scale 120ms;\n  scale: 0.97;\n  will-change: scale;\n}\n");
   assert.deepEqual(result.added, [{ where: "`@utility press`", names: ["will-change"] }]);
   assert.equal(applyItem(result.text, item, previous).text, result.text, "a second run changes nothing");
+});
+
+test("a utility with declarations and nested media rules is written whole when the app lacks it, and gains a missing nested line when it has it", () => {
+  const item = { name: "ouro-base", css: { "@utility fade": { color: "red", "@media (forced-colors: active)": { color: "CanvasText", border: "1px solid CanvasText" } } } };
+  const whole = applyItem(":root {\n  --ouro-layer: 50;\n}\n", item);
+  assert.deepEqual(whole.skipped, []);
+  assert.equal(whole.text, ":root {\n  --ouro-layer: 50;\n}\n\n@utility fade {\n  color: red;\n  @media (forced-colors: active) {\n    color: CanvasText;\n    border: 1px solid CanvasText;\n  }\n}\n");
+  const css = ":root {\n  --ouro-layer: 50;\n}\n\n@utility fade {\n  color: blue;\n  @media (forced-colors: active) {\n    color: Mark;\n  }\n}\n";
+  const kept = applyItem(css, item);
+  assert.deepEqual(kept.skipped, []);
+  assert.equal(kept.text, css.replace("    color: Mark;\n", "    color: Mark;\n    border: 1px solid CanvasText;\n"), "the app's own values stay and the missing nested line comes in");
+  assert.equal(applyItem(kept.text, item).text, kept.text, "a second run changes nothing");
+  const bare = applyItem(":root {\n  --ouro-layer: 50;\n}\n\n@utility fade {\n  color: blue;\n}\n", item);
+  assert.match(bare.text, /@utility fade \{\n {2}color: blue;\n {2}@media \(forced-colors: active\) \{\n {4}color: CanvasText;\n {4}border: 1px solid CanvasText;\n {2}\}\n\}/);
 });
 
 test("rules added to the same block keep the item's order: a wider @media step after a narrower one, so the wider wins", () => {
@@ -2460,4 +2506,27 @@ test("an update brings the bar into AGENTS.md and the skill it points at, and mo
   await keepRepo(without.gh, "o/r", RELEASES, {});
   assert.equal(without.fileAt(BRANCH, AGENTS_PATH), undefined, "a repository with no AGENTS.md gets none");
   assert.equal(without.fileAt(BRANCH, SKILL_PATH), undefined, "nor the skill");
+});
+
+test("a tree refused for a blob GitHub has not yet read back is tried again, and any other 422 is not (#4719)", async () => {
+  const app = themeFixture({ tag: "v1.3.248" });
+  const releases = { ...RELEASES, web: { ...RELEASES.web, tag: "v1.3.248" } };
+  const run = async (message) => {
+    const repo = fakeRepo({ ...app.files, ".github/ouro-current.json": "{}" });
+    const post = repo.gh.post;
+    let refused = 0;
+    repo.gh.post = async (path, input) => {
+      if (path === "repos/o/r/git/trees" && refused++ < 2) throw Object.assign(new Error(message), { status: 422 });
+      return post(path, input);
+    };
+    return keepRepo(repo.gh, "o/r", releases, { tarball: app.tarball });
+  };
+  const saved = BLOB_SETTLE.delays;
+  BLOB_SETTLE.delays = [0, 0, 0];
+  try {
+    assert.equal((await run('POST git/trees: 422 {"message":"tree.sha abc is not a valid blob"}')).state, "pr");
+    await assert.rejects(() => run("POST git/trees: 422 Invalid tree"), /Invalid tree/);
+  } finally {
+    BLOB_SETTLE.delays = saved;
+  }
 });

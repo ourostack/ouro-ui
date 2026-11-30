@@ -36,7 +36,8 @@ jobs:
         with:
           node-version: 24
       - name: Main's docs and /adoption/ are current
-        # Exits 1 when a page is stale (stale=true), 2 when GitHub cannot be read, which is not staleness.
+        # The script exits 1 when a page is stale (stale=true) and 2 when GitHub cannot be read. A stale page is
+        # reported by the issue below, so only a check that could not run fails this job.
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
@@ -44,9 +45,7 @@ jobs:
           set +e
           node scripts/stale-pages.mjs | tee "$RUNNER_TEMP/stale.txt"
           code=${PIPESTATUS[0]}
-          if [ "$code" = 1 ]; then echo "stale=true" >> "$GITHUB_OUTPUT"; fi
-          # A pull request only proves the check runs; staleness on main is reported below, not as a failed PR.
-          if [ "${{ github.event_name }}" = pull_request ] && [ "$code" = 1 ]; then exit 0; fi
+          if [ "$code" = 1 ]; then echo "stale=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           exit "$code"
   report:
     # One issue while a page on main is stale, opened or commented on at most daily (scripts/scheduled-failure.sh).

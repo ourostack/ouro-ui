@@ -51,7 +51,7 @@ jobs:
     # the numbers). Pages is a later job with its own.
     timeout-minutes: 30
     outputs:
-      new: ${{ steps.check.outputs.new }}
+      new: ${{ steps.push.outputs.superseded == 'true' && 'false' || steps.check.outputs.new }}
       producers: ${{ steps.check.outputs.producers }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -74,14 +74,15 @@ jobs:
               echo "new=false" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            # Only a missing release means the tag is orphaned; any other error (a rate limit,
-            # an API outage) must never lead to deleting a published tag.
-            if grep -q 'release not found' <<<"$out"; then
-              echo "::error::Tag $TAG exists but has no GitHub release. Delete the tag (git push origin :refs/tags/$TAG) and run Release again."
-            else
+            # Only a missing release means the tag is orphaned, and only Release (one run at a time)
+            # tags, so an orphan is a release that never finished: delete it and release again. Any
+            # other error (a rate limit, an API outage) must never lead to deleting a published tag.
+            if ! grep -q 'release not found' <<<"$out"; then
               echo "::error::Could not check the release for $TAG: $out"
+              exit 1
             fi
-            exit 1
+            echo "::warning::Tag $TAG exists but has no GitHub release, so it is deleted and $TAG released again."
+            git push origin ":refs/tags/$TAG"
           fi
           # The commit to release: the one Release auto named, or main's head. It must be main's own,
           # an earlier commit of it when merges came after.
@@ -116,18 +117,14 @@ jobs:
             if [ -n "$proof" ]; then runs="$runs $proof"; fi
           fi
           # A failed check is retried once when a quarantined test, and only a quarantined test,
-          # explains it (scripts/quarantine.mjs retry); required-ci.sh then waits for the retry and
-          # judges the runs again.
+          # explains it (scripts/quarantine.mjs retry, which says why when it does not retry);
+          # required-ci.sh then waits for any retry and judges the runs again.
           # shellcheck disable=SC2086 # one argument per run
           if ! scripts/required-ci.sh $runs; then
             # shellcheck disable=SC2086 # one argument per run
-            if node scripts/quarantine.mjs retry $runs; then
-              # shellcheck disable=SC2086 # one argument per run
-              scripts/required-ci.sh $runs || { echo "::error::CI on main ($sha) did not pass the checks main's rules require, even after retrying its quarantined tests"; exit 1; }
-            else
-              echo "::error::CI on main ($sha) did not pass the checks main's rules require"
-              exit 1
-            fi
+            node scripts/quarantine.mjs retry $runs || exit 1
+            # shellcheck disable=SC2086 # one argument per run
+            scripts/required-ci.sh $runs || { echo "::error::CI on main ($sha) did not pass the checks main's rules require"; exit 1; }
           fi
           # install-github, the install a user runs today (`shadcn add` at the newest release tag), runs only in main's
           # own CI run (a push, or a dispatch on main), and the rules cannot require it: the queue's
@@ -188,7 +185,8 @@ jobs:
           else
             node scripts/changes.mjs check changes
           fi
-      - if: steps.check.outputs.new == 'true'
+      - id: push
+        if: steps.check.outputs.new == 'true'
         name: Push the release branch
         run: |
           git config user.name "github-actions[bot]"
@@ -206,6 +204,20 @@ jobs:
           git fetch --quiet --no-tags --depth=1 origin main
           touched=$(git diff --name-only "$MAIN_SHA" HEAD -- .github/workflows)
           moved=$(git diff --name-only "$MAIN_SHA" FETCH_HEAD -- .github/workflows)
+          if [ -z "$touched" ] && [ -n "$moved" ]; then
+            # Main moved its workflows after this dispatch, and the release commit touched none: a newer commit of main
+            # is the one to release, and Release auto does that once its runs end. This run ends without a push and without
+            # a red main.
+            {
+              echo "### Release superseded: main moved its workflows"
+              echo "main's \`.github/workflows\` moved past \`$MAIN_SHA\` (main is now \`$(git rev-parse --short FETCH_HEAD)\`), in these files:"
+              printf '%s\n' "$moved" | sed 's/^/- /'
+              echo "Nothing was pushed (ourostack/ouro-ui#1951); Release auto releases the newer commit once its runs end."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=Release superseded::main moved its workflows past $MAIN_SHA to $(git rev-parse --short FETCH_HEAD); nothing was pushed, and Release auto releases the newer commit once its runs end."
+            echo "superseded=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [ -n "$touched$moved" ]; then
             names=$(printf '%s\n' "$touched" "$moved" | grep . | sort -u | paste -sd' ' -)
             {
@@ -225,7 +237,7 @@ jobs:
             exit 1
           fi
           git push --force origin "$BRANCH"
-      - if: steps.check.outputs.new == 'true'
+      - if: steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true'
         name: Build and check the @ouro namespace for the release commit
         run: |
           # What Pages will serve at /r/ for this release: the namespace built from this commit
@@ -233,7 +245,7 @@ jobs:
           # byte, every item and no other (scripts/public-registry.mjs), before the tag.
           scripts/namespace.sh "$RUNNER_TEMP/ns" "$TAG"
           node scripts/public-registry.mjs verify-build "$RUNNER_TEMP/ns" HEAD
-      - if: steps.check.outputs.new == 'true'
+      - if: steps.check.outputs.new == 'true' && steps.push.outputs.superseded != 'true'
         name: Tag and publish the release
         run: |
           # The main runs this release rests on, written by "Check the version, the tag and main's CI":
@@ -297,9 +309,12 @@ jobs:
         name: Clean up after a failure
         run: |
           git push origin --delete "$BRANCH" || true
+          # This run pushed the tag (new=true): when its release was not created, the tag goes too,
+          # so the next run starts clean.
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null && ! out=$(gh release view "$TAG" --json tagName 2>&1); then
             if grep -q 'release not found' <<<"$out"; then
-              echo "::error::Tag $TAG was pushed but the release was not created. Delete the tag (git push origin :refs/tags/$TAG) and run Release again."
+              echo "::warning::Tag $TAG was pushed but the release was not created, so the tag is deleted."
+              git push origin ":refs/tags/$TAG"
             else
               echo "::error::Could not check the release for $TAG: $out"
             fi
@@ -351,7 +366,13 @@ jobs:
           done
           [ "$run" != "$before" ] || { echo "::error::Pages did not start. Run it by hand: gh workflow run pages.yml --ref main"; exit 1; }
           gh run watch "$run" --interval 30 || true
-          conclusion=$(gh run view "$run" --json conclusion --jq .conclusion)
+          # gh run watch ends early when the API errors (a 502 mid-watch), with the run still going: wait for its conclusion.
+          conclusion=
+          for _ in $(seq "${CONCLUSION_TRIES:-120}"); do
+            conclusion=$(gh run view "$run" --json conclusion --jq .conclusion 2>/dev/null) || conclusion=
+            [ -n "$conclusion" ] && break
+            sleep "${POLL_SECONDS:-5}"
+          done
           case "$conclusion" in
             success) ;;
             cancelled)

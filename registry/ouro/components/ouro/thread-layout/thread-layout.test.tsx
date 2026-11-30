@@ -1,6 +1,7 @@
 import { type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { page } from "vitest/browser";
 import { ThreadLayout, type ThreadLayoutProps } from "@/registry/ouro/components/ouro/thread-layout/thread-layout";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { MessageList } from "@/registry/ouro/components/ouro/message/message-list";
@@ -106,11 +107,52 @@ describe("ThreadLayout", () => {
     expect(rail!.getBoundingClientRect().left).toBeCloseTo(conversation.getBoundingClientRect().left, 0);
   });
 
-  it("drops the rail's own border-s below 32rem, where it would double the box's own edge, and keeps it from 32rem up", async () => {
+  it("separates the rail with a surface step instead of a line at both widths", async () => {
     const { host, rail } = await render(<ThreadLayout conversation={<Conversation />} thread={<Thread />} />, 640);
-    expect(getComputedStyle(rail!).borderInlineStartWidth).not.toBe("0px");
+    const surface = document.createElement("div");
+    surface.style.backgroundColor = "var(--accent)";
+    host.append(surface);
+    expect(getComputedStyle(rail!).backgroundColor).toBe(getComputedStyle(surface).backgroundColor);
+    expect(getComputedStyle(rail!).borderInlineStartWidth).toBe("0px");
     host.style.width = "360px";
     await expect.poll(() => getComputedStyle(rail!).borderInlineStartWidth).toBe("0px");
+  });
+
+  it.each(["light", "dark"])("keeps a surface step beside a plain or scrolling conversation (%s)", async (scheme) => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains("dark");
+    root.classList.toggle("dark", scheme === "dark");
+    const thread = (
+      <ThreadRail label="Thread" autoFocus={false} onClose={() => {}}>
+        <MessageList label="Replies" className="min-h-0 flex-1">
+          <Message role="assistant" name="Assistant">A reply</Message>
+        </MessageList>
+      </ThreadRail>
+    );
+    try {
+      const { host, rerender } = await render(<ThreadLayout conversation={<Conversation />} thread={thread} />, 800);
+      host.style.height = "400px";
+      const pane = host.querySelector<HTMLElement>("[data-ouro-thread-layout-conversation]")!;
+      const rail = host.querySelector<HTMLElement>('[data-ouro="thread-rail"]')!;
+      const railScroller = () => host.querySelector<HTMLElement>('[data-ouro="thread-rail"] [data-ouro-message-list-scroller]')!;
+      const surface = document.createElement("div");
+      surface.style.backgroundColor = "var(--background)";
+      host.append(surface);
+      expect(getComputedStyle(pane).backgroundColor).toBe(getComputedStyle(surface).backgroundColor);
+      expect(getComputedStyle(pane).backgroundColor).not.toBe(getComputedStyle(rail).backgroundColor);
+
+      await rerender(
+        <ThreadLayout
+          conversation={<MessageList label="Conversation"><Message role="assistant" name="Assistant">A note</Message></MessageList>}
+          thread={thread}
+        />,
+      );
+      const conversationScroller = pane.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
+      expect(getComputedStyle(conversationScroller).backgroundColor).not.toBe(getComputedStyle(railScroller()).backgroundColor);
+      expect(pane.getBoundingClientRect().right - conversationScroller.getBoundingClientRect().right).toBeGreaterThanOrEqual(20);
+    } finally {
+      root.classList.toggle("dark", wasDark);
+    }
   });
 
   it("keeps the conversation mounted and its draft while a narrow box hides it", async () => {
@@ -222,6 +264,37 @@ describe("ThreadLayout", () => {
     // Out of the tab order: only a script takes focus there.
     expect(pane.tabIndex).toBe(-1);
     expect(pane.contains(host.querySelector("button"))).toBe(true);
+  });
+
+  it("keeps the conversation pane's focus ring above its content without taking its pointer", async () => {
+    const { host } = await render(
+      <ThreadLayout conversation={<div data-pane-content="" style={{ position: "relative", height: "100%", background: "red" }} />} thread={null} />,
+      320,
+    );
+    host.style.height = "160px";
+    const pane = host.querySelector<HTMLElement>("[data-ouro-thread-layout-conversation]")!;
+    const content = host.querySelector<HTMLElement>("[data-pane-content]")!;
+    pane.focus();
+    expect(pane.matches(":focus-visible")).toBe(true);
+    const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    probe.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--ring");
+    probe.fillRect(0, 0, 1, 1);
+    const ring = [...probe.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+    const image = new Image();
+    image.src = `data:image/png;base64,${await page.screenshot({ save: false, element: pane, animations: "disabled" })}`;
+    await image.decode();
+    const shot = document.createElement("canvas");
+    shot.width = image.naturalWidth;
+    shot.height = image.naturalHeight;
+    const pixels = shot.getContext("2d", { willReadFrequently: true })!;
+    pixels.drawImage(image, 0, 0);
+    const scale = shot.width / pane.getBoundingClientRect().width;
+    for (const [x, y] of [[shot.width / 2, scale], [shot.width / 2, shot.height - scale], [scale, shot.height / 2], [shot.width - scale, shot.height / 2]]) {
+      const pixel = [...pixels.getImageData(Math.floor(x!), Math.floor(y!), 1, 1).data.slice(0, 3)];
+      expect(pixel.every((value, index) => Math.abs(value - ring[index]!) <= 24), `${x},${y}: ${pixel} versus ${ring}`).toBe(true);
+    }
+    const box = content.getBoundingClientRect();
+    expect(document.elementFromPoint(box.left + box.width / 2, box.top + 1)).toBe(content);
   });
 
   it.each([

@@ -141,6 +141,23 @@ describe("Command recents", () => {
     expect(chips()[1]!.querySelector('[data-testid="pie-icon"]')).toBeNull();
   });
 
+  it("shows a chip's labelContent in place of its label, and screen readers hear the label", async () => {
+    await render(
+      <Command
+        title="Go to"
+        open
+        onOpenChange={() => {}}
+        recents={[{ label: "Launch", labelContent: <b data-testid="drawn">🚀 Launch</b>, onSelect: () => {} }, { label: "Soup", onSelect: () => {} }]}
+        items={[]}
+      />,
+    );
+    const [launch, soup] = chips();
+    expect(launch!.querySelector('[aria-hidden="true"] [data-testid="drawn"]')).not.toBeNull();
+    expect(launch!.querySelector(".sr-only")!.textContent).toBe("Launch");
+    await expect.element(page.getByRole("button", { name: "Launch", exact: true })).toBeInTheDocument();
+    expect(soup!.textContent).toBe("Soup");
+  });
+
   it("runs a chip when it is pressed, and gives way to the search once something is typed", async () => {
     const onSelect = vi.fn();
     await open(onSelect);
@@ -258,3 +275,17 @@ describe("Command recents", () => {
     expect(fairShare([100, 90, 300], 300)).toBe(110);
   });
 });
+
+describe("Command recents rule", () => {
+  const rule = () => parseFloat(getComputedStyle(document.querySelector("[data-ouro-command-recents]")!).borderBottomWidth);
+
+  it("draws its rule only while rows follow it", async () => {
+    await render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[]} />);
+    await expect.poll(chips).toHaveLength(1);
+    expect(rule()).toBe(0);
+    await act(async () => root().render(<Command title="Go to" open onOpenChange={() => {}} recents={[{ label: "Pie", onSelect: () => {} }]} items={[{ label: "Bread", onSelect: () => {} }]} />));
+    await expect.poll(rule).toBeGreaterThan(0);
+  });
+});
+
+const root = () => roots[roots.length - 1]!;

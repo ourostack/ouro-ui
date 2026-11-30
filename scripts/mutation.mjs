@@ -14,10 +14,11 @@ import { parse } from "@babel/parser";
 import traverse from "@babel/traverse";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { availableParallelism } from "node:os";
 import { dirname, join, relative, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
-import { componentsDir, hangRates, libDir, planShards, pruneChangedFiles, recordSources, recordTests, runtimeSource, scopeReport, shardCost, shardCount, testFilesFor, testSeconds, unmeasuredSeconds } from "./mutation/cache.mjs";
+import { componentsDir, dryRunKey, hangRates, libDir, planShards, pruneChangedFiles, recordSources, recordTests, runtimeSource, scopeReport, shardCost, shardCount, testFilesFor, testSeconds, unmeasuredSeconds } from "./mutation/cache.mjs";
 import { ignoreReason } from "./mutation/plugins.mjs";
 
 export { runtimeSource, testFilesFor };
@@ -116,7 +117,7 @@ export const HANG_UNIT_MUTANTS = 3;
  * The seconds of its own tests above which a file's units are cut as small as a hang-prone file's:
  * every mutant reruns those tests, so one short range of them ran past the job limit (CI run 44972900462).
  */
-export const HEAVY_TEST_SECONDS = 120;
+export const HEAVY_TEST_SECONDS = 60;
 
 /** The nodes that lie wholly in a range (1-based, inclusive), each with whether it counts as a mutant (`estimateMutants`). */
 function nodesIn(text, path, range) {
@@ -178,6 +179,20 @@ export function spanningMutants(text, path, range, parts) {
   return spanning.length === 0 ? null : spanning.filter((node) => node.counts).length;
 }
 
+/** A slow test's partition with the smallest largest unit, including the spanning unit. */
+function splitSlowRange(text, path, range) {
+  let best;
+  for (const long of [HANG_UNIT_MUTANTS, HANG_UNIT_MUTANTS * 4, LONG_UNIT_MUTANTS]) {
+    const parts = splitRange(text, path, range, HANG_UNIT_MUTANTS, long);
+    const largest = parts.reduce(
+      (size, part) => Math.max(size, estimateMutants(text, path, [part])),
+      spanningMutants(text, path, range, parts) ?? 0,
+    );
+    if (!best || largest < best.largest) best = { parts, largest };
+  }
+  return best.parts;
+}
+
 /**
  * The units the CI shards share out: each changed range of runtime source, a long one cut into
  * parts (`splitRange`), with its estimated mutants and its file's tests (`own`, `wider`), keyed as
@@ -191,10 +206,16 @@ export function shardUnits(changed, { read = (path) => readFileSync(join(root, p
   for (const [path, ranges] of Object.entries(changed)) {
     if (!runtimeSource(path)) continue;
     const text = read(path);
+    const body = parse(text, { sourceType: "module", sourceFilename: path, errorRecovery: true, plugins: ["typescript", "jsx"] }).program.body;
     const tests = testsFor(path);
     const heavy = tests.own.reduce((sum, file) => sum + (seconds[file] ?? unmeasuredSeconds), 0) >= HEAVY_TEST_SECONDS;
     for (const range of ranges) {
-      const parts = path in hangRates || heavy ? splitRange(text, path, range, HANG_UNIT_MUTANTS, HANG_UNIT_MUTANTS) : splitRange(text, path, range);
+      const statements = body.filter(({ loc }) => loc.start.line <= range[1] && loc.end.line >= range[0]);
+      // Static imports have no Stryker mutants; their empty shards otherwise dry-run the entire component.
+      if (statements.length && statements.every((node) => node.type === "ImportDeclaration" && !node.attributes?.length && !node.assertions?.length)) continue;
+      const parts = path in hangRates
+        ? splitRange(text, path, range, HANG_UNIT_MUTANTS, HANG_UNIT_MUTANTS)
+        : heavy ? splitSlowRange(text, path, range) : splitRange(text, path, range);
       for (const part of parts) units[`${path}:${part[0]}-${part[1]}`] = { path, range: part, mutants: estimateMutants(text, path, [part]), ...tests };
       const spanning = parts.length > 1 ? spanningMutants(text, path, range, parts) : null;
       if (spanning !== null) units[`${path}:${range[0]}-${range[1]}`] = { path, range, parts, mutants: spanning, ...tests };
@@ -228,12 +249,12 @@ export function unitExclusions(ids, units) {
 
 /**
  * The estimated seconds (`shardCost`) a CI shard is planned to at most. A mutation shard is on the pull
- * request's critical path, which ci-budget holds to 10 minutes (scripts/ci-budget.mjs). With a 1500 s
- * target, #287's thirteen shards took up to 15.5 minutes (run 41171948948; at most 0.62 times their
- * estimates, where the cold run before took up to 0.72), past ci-budget's 15-minute work ceiling. At 900 s the same ratio gives about 9.3 minutes,
- * so the shard, plus the plan jobs before it, fits the budget.
+ * request's critical path (scripts/ci-budget.mjs), and the fitted `shardCost` ran 0.6 to 2.2 times the
+ * actual time over the 22 longest shards of 11 pull request runs. A Combobox change (CI run 46136739670) planned
+ * 633 s for its costliest shard, which ran 16.7 minutes and put the critical path at 18.4 minutes, so the target
+ * is 400 s: only a change big enough to plan the 24-shard cap is unaffected.
  */
-export const SHARD_TARGET_SECONDS = 900;
+export const SHARD_TARGET_SECONDS = 400;
 
 /**
  * Minutes Stryker gives the first run, which runs every test file the mutated files name, the
@@ -323,6 +344,26 @@ export function describeSurvivor(mutant) {
   return `${mutant.fileName}:${line}:${column + 1} ${mutant.mutatorName}: ${mutant.replacement ?? ""}`.trim();
 }
 
+/**
+ * What the dry run's tests run on besides the repository: Node, the runner image and the browser
+ * builds Playwright would launch (its `browsers.json`), so a new browser or image misses the
+ * stored dry run's key.
+ */
+export function runtimeIdentity(env = process.env, node = process.version, browsers = browserBuilds()) {
+  return JSON.stringify({ node, image: env["ImageVersion"] ?? "", browsers });
+}
+
+function browserBuilds() {
+  try {
+    const fromRoot = createRequire(join(root, "package.json"));
+    // pnpm keeps playwright-core out of the root: find it from @playwright/test's own folder.
+    const path = join(dirname(createRequire(fromRoot.resolve("@playwright/test")).resolve("playwright-core")), "browsers.json");
+    return JSON.parse(readFileSync(path, "utf8")).browsers.map(({ name, revision, browserVersion }) => [name, revision, browserVersion]);
+  } catch {
+    return null;
+  }
+}
+
 async function main(args) {
   // `--only <path>` mutates one file's changed lines, while you work on it; `--shard <i>/<n>`
   // mutates the ith of n groups of the changed ranges, balanced by their estimated mutants and
@@ -396,6 +437,16 @@ async function main(args) {
   );
   process.env["OURO_MUTATION_TESTS"] = JSON.stringify(testsByFile);
   process.env["OURO_MUTATION_EXCLUDED"] = JSON.stringify(excluded);
+  // The dry run is kept under a key over everything it reads (`dryRunKey`), so a later push to the
+  // same pull request whose files, tests and settings are unchanged reuses it.
+  const mutatedFiles = Object.keys(testsByFile);
+  process.env["OURO_MUTATION_DRYRUN_KEY"] = dryRunKey(
+    mutatedFiles,
+    [...new Set(Object.values(testsByFile).flatMap(({ own, wider }) => [...own, ...wider]))],
+    mutate,
+    [readFileSync(fileURLToPath(import.meta.url), "utf8"), runtimeIdentity()].join("\0"),
+  );
+  process.env["OURO_MUTATION_DRYRUN_FILE"] = join(root, ".tmp/stryker-dry-run.json");
   const incrementalFile = join(root, ".tmp/stryker-incremental.json");
   const kept = existsSync(incrementalFile) ? JSON.parse(readFileSync(incrementalFile, "utf8")) : null;
   // Every runtime file the pull request changes, a deletion-only change too: what pruneChangedFiles

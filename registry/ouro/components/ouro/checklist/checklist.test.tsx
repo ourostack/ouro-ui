@@ -206,7 +206,8 @@ describe("Checklist", () => {
         expectMotion(value, { stem: "checklist", state, properties: color, reduced }),
       ]);
       if (checking) {
-        expect(Number.parseFloat(getComputedStyle(strike).scale) || 1).toBe(1);
+        // WebKit can report a composited property's last sampled value (0.998916) after its transition ended, until its next style update.
+        await expect.poll(() => Number.parseFloat(getComputedStyle(strike).scale) || 1).toBe(1);
         expect(getComputedStyle(label).color).toBe(themeColor("--muted-foreground"));
         expect(getComputedStyle(value).color).toBe(themeColor("--muted-foreground"));
       } else {

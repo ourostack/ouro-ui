@@ -5,12 +5,34 @@
 Effect classes: a command either touches only the person's own space ("private") or reaches other people ("others"). Help groups commands under those headings, an "others" command needs `--why` and previews its audience before it acts, and its result says who can see it. `readOnly` marks reads, which change nothing.
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ax-effects#v1.3.570
+npx shadcn@latest add ourostack/ouro-ui/ax-effects#v1.3.680
 ```
 
 It installs `lib/ouro/ax/effects.ts`. Its tests are `ax-effects-tests`. Every item runs on Node 22.18 or later as it is copied: the files import each other as `./<file>.ts`. The [Ouro AX guide](../guides/ax.md) shows how they fit together.
 
 ## Exports
+
+### `AGENT_KINDS`
+
+What kind of agent acts: `as-person` works as the person, so others see the person's name (with a label at most); `own-identity` is a colleague with its own account, so others see it as itself. A tool declares its agents' kinds with `defineCli({ agents })`, and a receipt says which one acted.
+
+```ts
+const AGENT_KINDS: readonly ["as-person", "own-identity"]
+```
+
+### `AgentKind`
+
+```ts
+type AgentKind = (typeof AGENT_KINDS)[number];
+```
+
+### `agentKindWords`
+
+A kind in words a person reads: "works as the person" or "has its own identity".
+
+```ts
+function agentKindWords(kind: "as-person" | "own-identity"): string
+```
 
 ### `Audience`
 

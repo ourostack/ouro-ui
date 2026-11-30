@@ -132,6 +132,8 @@ interface Turn {
 /** A frame sampled while watching: when it began (its requestAnimationFrame time), and the list's scroll and how far it could go. */
 interface Seen {
   at: number;
+  /** When the frame was sampled, which can be after a wheel event that came after the frame began. */
+  read: number;
   top: number;
   max: number;
 }
@@ -416,7 +418,7 @@ function install(): OuroFeel {
     const list = listOf(options);
     if (list === null) {
       blankFramesInset += 1;
-      seen.push({ at: frameAt, top: 0, max: 0 });
+      seen.push({ at: frameAt, read: performance.now(), top: 0, max: 0 });
       // As the meter does, the list that comes back is followed from its first frame: no reader's row, and no input, carry over.
       anchor = undefined;
       inputSinceSample = 0;
@@ -469,7 +471,7 @@ function install(): OuroFeel {
     anchor = next?.[0];
     anchorTop = next?.[1] ?? 0;
 
-    seen.push({ at: frameAt, top: list.scrollTop, max: list.scrollHeight - list.clientHeight });
+    seen.push({ at: frameAt, read: performance.now(), top: list.scrollTop, max: list.scrollHeight - list.clientHeight });
     const keep = wheels.filter((wheel) => now - wheel.at <= INPUT_WINDOW_MS);
     wheels.length = 0;
     wheels.push(...keep);
@@ -530,19 +532,23 @@ function install(): OuroFeel {
     for (const turn of turns) {
       const first = seen.findIndex((frame) => frame.at >= turn.at);
       if (first < 0) continue;
-      const before = seen[first - 1] ?? seen[first]!;
+      // The list as it stood when the wheel came: the last frame sampled before it. A frame that began before the wheel can be
+      // sampled after it, once the list has moved, and that frame shows the wheel's motion, not where the list was.
+      let sampled = first - 1;
+      while (sampled > 0 && seen[sampled]!.read > turn.at) sampled -= 1;
+      const before = seen[Math.max(0, sampled)] ?? seen[first]!;
       if ((turn.direction < 0 && before.top <= MOVE_PX) || (turn.direction > 0 && before.top >= before.max - MOVE_PX)) {
         inputAtEdge += 1;
         continue;
       }
       let moved = -1;
-      for (let index = first; index < seen.length && moved < 0; index++) {
+      for (let index = Math.max(1, sampled + 1); index < seen.length && moved < 0; index++) {
         const step = seen[index]!.top - (seen[index - 1] ?? before).top;
         if (Math.sign(step) === turn.direction && Math.abs(step) >= MOVE_PX) moved = index;
       }
       const took = Math.max(0, seen[moved < 0 ? seen.length - 1 : moved]!.at - turn.at);
       ms.push(took);
-      counted.push(moved < 0 ? Infinity : moved - first + 1);
+      counted.push(moved < 0 ? Infinity : Math.max(1, moved - first + 1));
       if (moved < 0) inputNeverMoved += 1;
       if (moved < 0 || took >= DEAD_INPUT_MS) dead += 1;
     }
@@ -598,7 +604,7 @@ function install(): OuroFeel {
       // before any frame is sampled is measured from it. Its time is before every wheel's, so it is never a wheel's first frame.
       const [top, max] = list === null ? [0, 0] : quietly(() => [list.scrollTop, list.scrollHeight - list.clientHeight]);
       seen.length = 0;
-      seen.push({ at: -Infinity, top, max });
+      seen.push({ at: -Infinity, read: -Infinity, top, max });
       anchor = start?.[0];
       anchorTop = start?.[1] ?? 0;
       writePending();
@@ -673,7 +679,7 @@ function install(): OuroFeel {
 const POLL_FLOOR_MS = 1000;
 
 /** A command from the runner, by long-poll. */
-type Command = { id: number; type: "run"; case: string } | { id: number; type: "title"; title: string };
+type Command = { id: number; type: "run"; case: string } | { id: number; type: "title"; title: string } | { id: number; type: "call"; name: string; args: unknown[] };
 
 /** Takes commands from the runner at `base` until it stops answering. */
 async function bridge(feel: OuroFeel, base: string): Promise<void> {
@@ -697,7 +703,12 @@ async function bridge(feel: OuroFeel, base: string): Promise<void> {
     let reply: object;
     try {
       if (command.type === "run") reply = { ok: true, result: JSON.parse(await feel.run(command.case)) as RunResult };
-      else {
+      else if (command.type === "call") {
+        // A page's own function, which a measure other than the cases drives (the corner measure's page, feel/fixture/corners.tsx).
+        const call = (window as unknown as { ouroFeelCalls?: Record<string, (...args: unknown[]) => unknown> }).ouroFeelCalls?.[command.name];
+        if (call === undefined) throw new Error(`Ouro Feel: this page defines no call "${command.name}".`);
+        reply = { ok: true, value: await call(...command.args) };
+      } else {
         document.title = command.title;
         await feel.painted();
         reply = { ok: true };

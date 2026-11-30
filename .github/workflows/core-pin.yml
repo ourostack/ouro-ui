@@ -31,6 +31,7 @@ jobs:
       actions: write # approve the pull request's held runs
       contents: write # push the branch, and delete it when main already names core's newest release
       pull-requests: write # open, retitle, close and auto-merge the pull request
+      issues: write # say so when the pin has no human enqueuer
     timeout-minutes: 30
     env:
       GH_REPO: ${{ github.repository }}
@@ -49,7 +50,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
-          token: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}
+          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -63,6 +64,7 @@ jobs:
           if [ "$code" = 2 ]; then
             echo "::notice::Core's newest release could not be read, so main keeps the copies it has."
             echo "result=unreadable" >> "$GITHUB_OUTPUT"
+            echo "number=$number" >> "$GITHUB_OUTPUT"
             exit 0
           elif [ "$code" != 0 ]; then
             exit "$code"
@@ -96,19 +98,30 @@ jobs:
         name: Commit the pages and push their branch
         env:
           TAG: ${{ steps.pin.outputs.tag }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          PIN_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Author the commit as the DOCS_PIN_TOKEN account, so the queue's squash credits a person (see scripts/pin-author.sh).
+          bash scripts/pin-author.sh
           git switch -q -c "$BRANCH"
           git add -A
           git commit -q -m "Point the Platforms pages at core $TAG"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          git push -q --force origin "$BRANCH"
-      - if: steps.pin.outputs.result == 'changed' && steps.queued.outputs.queued != 'true'
+          # A branch that already pins this release or a newer one (rebuilt by hand under the attributed account) is never overwritten (#4116).
+          if git fetch -q --depth=1 origin "$BRANCH" 2>/dev/null && node scripts/branch-holds-pin.mjs core "$TAG"; then
+            echo "::notice::$BRANCH already pins core $TAG or newer, so it is not pushed over."
+            echo "sha=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            bash scripts/push-pin-branch.sh "$BRANCH"
+          fi
+      - if: steps.pin.outputs.result == 'changed' && steps.queued.outputs.queued != 'true' && steps.push.outputs.queued != 'true'
         id: pr
         name: Open or update the pull request, and turn auto-merge on
         env:
           GH_TOKEN: ${{ steps.app.outputs.token || secrets.DOCS_PIN_TOKEN || github.token }}
+          ARM_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
+          ISSUE_TOKEN: ${{ github.token }}
           TAG: ${{ steps.pin.outputs.tag }}
         run: |
           title="Point the Platforms pages at a core release"
@@ -120,6 +133,24 @@ jobs:
             gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
             number=$(gh pr view "$BRANCH" --json number --jq .number)
           fi
+          # GitHub's squash credits whoever last enqueued the pull request, and the ruleset refuses a bot credit, so the
+          # pin is enqueued with a person's token (DOCS_PIN_TOKEN), never the app's. Without it the pull request stays out of
+          # the queue, and one issue says so.
+          if [ -z "$ARM_TOKEN" ]; then
+            issue_title="Core pin needs a person to enqueue it"
+            issue_body="The Core pin pull request #$number is not in the merge queue: the queue credits whoever enqueues a pull request, and the no-ai-credit-trailer ruleset refuses a bot's credit. Add the DOCS_PIN_TOKEN secret (a token of a person's account with Pull requests read and write on this repository), or enqueue #$number by hand."
+            issue=$(GH_TOKEN="$ISSUE_TOKEN" gh issue list --state open --search "\"$issue_title\" in:title" --json number --jq '.[0].number // empty') || issue=""
+            if [ -n "$issue" ]; then
+              GH_TOKEN="$ISSUE_TOKEN" gh issue edit "$issue" --body "$issue_body" || true
+            else
+              GH_TOKEN="$ISSUE_TOKEN" gh issue create --title "$issue_title" --body "$issue_body" || true
+            fi
+            echo "::warning::DOCS_PIN_TOKEN is not set, so #$number is not enqueued: a bot's enqueue is refused by the ruleset."
+            echo "#$number is not in the merge queue: DOCS_PIN_TOKEN is not set." >> "$GITHUB_STEP_SUMMARY"
+            echo "number=$number" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          export GH_TOKEN="$ARM_TOKEN"
           # Merge with an explicit message: GitHub's default appends bot Co-authored-by lines, which the ruleset rejects.
           subject=$(gh pr view "$number" --json title,number --jq '"\(.title) (#\(.number))"')
           message=$(gh pr view "$number" --json body --jq .body | tr -d '\r' | grep -v -i -E '^[[:space:]]*[A-Za-z-]+-by[[:space:]]*:.*(\[bot\]|(^|[^A-Za-z0-9])(copilot|claude|anthropic|openai|chatgpt|gpt|codex|gemini|cursor|devin|aider)([^A-Za-z]|$))' || true)
@@ -135,7 +166,7 @@ jobs:
           [ -n "$on" ] || { echo "::error::Could not turn auto-merge on for #$number after 5 tries."; exit 1; }
           echo "Auto-merge is on for #$number: it merges once the checks main's ruleset requires pass." >> "$GITHUB_STEP_SUMMARY"
           echo "number=$number" >> "$GITHUB_OUTPUT"
-      - if: steps.pin.outputs.result == 'changed' && steps.queued.outputs.queued != 'true'
+      - if: steps.pin.outputs.result == 'changed' && steps.queued.outputs.queued != 'true' && steps.push.outputs.queued != 'true'
         name: Start the pull request's CI, and fail when it has not started
         env:
           GH_TOKEN: ${{ github.token }}

@@ -83,6 +83,8 @@ describe("Lightbox fit", () => {
     const host = await render(true);
     const small = thumbnail(host).getBoundingClientRect().width;
     await userEvent.click(thumbnail(host));
+    // The dialog's code loads on the first press, so the popup mounts after the click returns.
+    await expect.poll(popup).not.toBeNull();
     const scale = Number(popup()!.style.getPropertyValue("--ouro-lightbox-from-scale"));
     expect(scale).toBeGreaterThan(0.05);
     expect(scale).toBeLessThan(0.5);
@@ -360,10 +362,9 @@ describe("Lightbox fit", () => {
       await act(async () => root.render(<Lightbox label="Photos" images={list} open={false} onOpenChange={() => {}} fit />));
       await act(async () => root.render(<Lightbox label="Photos" images={list} open onOpenChange={() => {}} fit />));
       const pics = [...popup()!.querySelectorAll<HTMLImageElement>("[data-ouro-lightbox-figure] > img")];
-      const group = popup()!.querySelector<HTMLElement>("[data-ouro-lightbox-header]")!;
       if (list === images) {
         // In the same task as the viewer opened: the controls are placed before any observer runs.
-        expect(group.style.top).not.toBe("");
+        expect(onCorner(popup()!)).toEqual({ right: true, top: true });
       } else {
         await settled();
         for (const pic of pics) expect([pic.style.width, pic.style.height]).toEqual(["", ""]);
@@ -403,12 +404,132 @@ describe("Lightbox fit", () => {
     // Wider, at the same height: the picture keeps its size and moves, and the controls with it, placed in the viewer's
     // own pixels while it is drawn at half its size, as it is partway through growing from the thumbnail.
     const header = dialog.querySelector<HTMLElement>("[data-ouro-lightbox-header]")!;
-    const before = header.style.insetInlineEnd;
+    const before = getComputedStyle(header).insetInlineEnd;
     dialog.style.scale = "0.5";
     await page.viewport(1500, 800);
-    await expect.poll(() => header.style.insetInlineEnd).not.toBe(before);
+    await expect.poll(() => getComputedStyle(header).insetInlineEnd).not.toBe(before);
     dialog.style.scale = "";
     expect(onCorner(dialog)).toEqual({ right: true, top: true });
+  });
+
+  it.skipIf(!CSS.supports("(anchor-scope: --ouro-lightbox-viewport) and (position-anchor: --ouro-lightbox-viewport) and (top: anchor(--ouro-lightbox-picture top)) and (inset-inline-end: calc(anchor(end) + (anchor-size(width) - anchor-size(--ouro-lightbox-picture width)) / 2 + 12px))"))(
+    "keeps the controls on a picture as it grows within a frame",
+    async () => {
+      const host = await render(true);
+      await userEvent.click(thumbnail(host));
+      await settled();
+      const dialog = popup()!;
+      const img = dialog.querySelector<HTMLImageElement>("[data-ouro-lightbox-figure] > img")!;
+      const width = parseFloat(img.style.width);
+      expect(width).toBeGreaterThan(16);
+      img.style.width = `${width - 16}px`;
+      await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
+      img.style.width = `${width}px`;
+      expect(onCorner(dialog)).toEqual({ right: true, top: true });
+    },
+  );
+
+  it.each(["ltr", "rtl"])("keeps the controls centered when a resized picture moves back into its slide, %s", async (direction) => {
+    document.documentElement.dir = direction;
+    try {
+      const host = await render(true);
+      await userEvent.click(thumbnail(host));
+      await settled();
+      const dialog = popup()!;
+      const viewport = dialog.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!;
+      const img = dialog.querySelector<HTMLImageElement>("[data-ouro-lightbox-figure] > img")!;
+      const header = dialog.querySelector<HTMLElement>("[data-ouro-lightbox-header]")!;
+      await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
+
+      viewport.style.scrollSnapType = "none";
+      viewport.scrollLeft = direction === "rtl" ? -32 : 32;
+      expect(Math.abs(viewport.scrollLeft)).toBe(32);
+      const width = img.style.width;
+      expect(parseFloat(width)).toBeGreaterThan(2);
+      const before = getComputedStyle(header).insetInlineEnd;
+      img.style.width = `${parseFloat(width) - 2}px`;
+      await expect.poll(() => getComputedStyle(header).insetInlineEnd).not.toBe(before);
+      const during = getComputedStyle(header).insetInlineEnd;
+      img.style.width = width;
+      await expect.poll(() => getComputedStyle(header).insetInlineEnd).not.toBe(during);
+      viewport.scrollLeft = 0;
+      await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
+    } finally {
+      document.documentElement.dir = "";
+    }
+  });
+
+  it.each(["ltr", "rtl"])("keeps the controls on a picture whose stage is off centre, %s", async (direction) => {
+    document.documentElement.dir = direction;
+    try {
+      const host = await render(true);
+      await userEvent.click(thumbnail(host));
+      await settled();
+      const dialog = popup()!;
+      const viewport = dialog.querySelector<HTMLElement>("[data-ouro-carousel-viewport]")!;
+      const stage = viewport.closest<HTMLElement>('[data-ouro="carousel"]')!;
+      const img = dialog.querySelector<HTMLImageElement>("[data-ouro-lightbox-figure] > img")!;
+      const header = dialog.querySelector<HTMLElement>("[data-ouro-lightbox-header]")!;
+      stage.style.paddingInlineStart = "48px";
+      stage.style.paddingInlineEnd = "8px";
+      await expect.poll(() => {
+        const pic = img.getBoundingClientRect();
+        const box = dialog.getBoundingClientRect();
+        return Math.abs((pic.left + pic.right - box.left - box.right) / 2);
+      }).toBeGreaterThan(10);
+      await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
+      const before = getComputedStyle(header).insetInlineEnd;
+      img.style.width = `${parseFloat(img.style.width) - 2}px`;
+      await expect.poll(() => getComputedStyle(header).insetInlineEnd).not.toBe(before);
+      await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
+    } finally {
+      document.documentElement.dir = "";
+    }
+  });
+
+  it("keeps the controls on the picture without CSS anchor positioning", async () => {
+    const supports = CSS.supports.bind(CSS);
+    vi.spyOn(CSS, "supports").mockImplementation(((condition: string, value?: string) =>
+      condition.includes("anchor-scope: --ouro-lightbox-viewport") ? false :
+        value === undefined ? supports(condition) : supports(condition, value)) as typeof CSS.supports);
+    const host = await render(true);
+    await userEvent.click(thumbnail(host));
+    await settled();
+    const dialog = popup()!;
+    expect(dialog.querySelector<HTMLElement>("[data-ouro-lightbox-header]")!.style.top).not.toBe("");
+    await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
+  });
+
+  it("keeps the fitted viewer usable when its last image is removed without CSS anchors", async () => {
+    const supports = CSS.supports.bind(CSS);
+    vi.spyOn(CSS, "supports").mockImplementation(((condition: string, value?: string) =>
+      condition.includes("anchor-scope: --ouro-lightbox-viewport") ? false :
+        value === undefined ? supports(condition) : supports(condition, value)) as typeof CSS.supports);
+    const host = await render(true);
+    await userEvent.click(thumbnail(host));
+    await settled();
+    const root = roots.at(-1)!;
+    await act(async () => root.render(<Lightbox label="Photos" images={[]} layout="mosaic" fit />));
+    expect(popup()!.querySelector("[data-ouro-lightbox-figure]")).toBeNull();
+    await act(async () => root.render(<Lightbox label="Photos" images={images} layout="mosaic" fit />));
+    await expect.poll(() => onCorner(popup()!)).toEqual({ right: true, top: true });
+  });
+
+  it("follows the displayed picture when navigating without CSS anchor positioning", async () => {
+    const supports = CSS.supports.bind(CSS);
+    vi.spyOn(CSS, "supports").mockImplementation(((condition: string, value?: string) =>
+      condition.includes("anchor-scope: --ouro-lightbox-viewport") ? false :
+        value === undefined ? supports(condition) : supports(condition, value)) as typeof CSS.supports);
+    const wide: LightboxImage = { src: picture(1600, 600, "#68a"), alt: "Wide", width: 1600, height: 600 };
+    const tall: LightboxImage = { src: picture(600, 1600, "#ec7"), alt: "Tall", width: 600, height: 1600 };
+    const host = await render(true, [wide, tall]);
+    await userEvent.click(thumbnail(host));
+    await settled();
+    const dialog = popup()!;
+    await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => dialog.querySelector("[data-ouro-lightbox-position]")!.textContent).toBe("2 of 2");
+    await expect.poll(() => onCorner(dialog)).toEqual({ right: true, top: true });
   });
 
   it("puts the controls on the picture's top-left corner right to left", async () => {

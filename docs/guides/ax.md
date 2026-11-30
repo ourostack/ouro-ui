@@ -13,8 +13,8 @@ Already have an app and no Ouro HX? [Add Ouro AX to it](ax-standalone.md): a pai
 ## Install
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-ax#v1.3.570         # the kit and the X-ray
-npx shadcn@latest add ourostack/ouro-ui/ouro-ax-tests#v1.3.570   # with their node:test tests
+npx shadcn@latest add ourostack/ouro-ui/ouro-ax#v1.3.680         # the kit and the X-ray
+npx shadcn@latest add ourostack/ouro-ui/ouro-ax-tests#v1.3.680   # with their node:test tests
 ```
 
 The shadcn CLI copies the shared files into `lib/ouro/ax/` under your lib alias. The X-ray, the flow runner, the surfaces check and their tests go to `scripts/ouro/ax/`, outside your TypeScript project, so `tsc -b` never reads their Node imports.[^ax-outside] Node runs them as they are: they are TypeScript that imports its siblings as `./<file>.ts`, and the shared files as `#ouro-ax/<file>`, which package.json names once: `npm pkg set "imports.#ouro-ax/*=./src/lib/ouro/ax/*"`, with `src/lib` as your lib folder. Node strips the types.[^node] Add single items by name (`ax-command`, `ax-xray`) when you need only some of them; each brings the items it imports.[^deps]
@@ -69,13 +69,13 @@ Would give "Book the room" to Ana; the team will see it.
 $ tasks assign t1 Ana --why "Jo asked"
 Gave "Book the room" to Ana.
 Checked: read the task back.
-Receipt: a-t1
+Receipt: a-t1 (seen by the team)
 ```
 
 - `--help` lists the commands under "Only you see these" and "Other people see these"; `help --json` gives the same as data, with the commands' input schemas.
 - A command other people see takes `--why` and `--dry-run`. The dry run calls `plan()` and never `run()`.[^dry-run]
 - A refusal is one line that ends with `Fix:` and the command to run instead, and exits with the usage code.
-- `--json` prints the outcome: its state, who can see it, the postcondition the tool checked, the receipt and the next commands.
+- `--json` prints the outcome: its state, who can see it, the postcondition the tool checked, the receipt (which names who else sees an effect other people see) and the next commands.
 
 A tool with one thing to do defines `command` instead of `commands`. That command [takes no command word](registry/ouro/ax/ax-command.test.mts "verify:testExists(registry/ouro/ax/ax-command.test.mts::a tool with one command reads every token as the command's arguments and flags, with no command word)"), so every token is its own argument or flag: `images site/showcase --out x` runs it with `site/showcase`. `--help` shows the command, and `help` still gives the overview. A tool with `commands` still refuses a word it doesn't know.
 
@@ -97,6 +97,7 @@ A tool can also define `command` beside `commands`. That default [runs when no c
 | [`ax-cli`](../ax/ax-cli.md) | `runCli`: parse, help, run or plan, print text or `--json`, and the exit code. |
 | [`ax-problem`](../ax/ax-problem.md) | The one error shape: `<tool>: <thing>: <problem>. Fix: <command>.` |
 | [`ax-exit-codes`](../ax/ax-exit-codes.md) | A tool's exit-code table, which starts with ok, error and usage. |
+| [`ax-settings`](../ax/ax-settings.md) | A tool's settings declared once in JSON, which a tool's CLIs read for help, status and refusals. |
 | [`ax-effects`](../ax/ax-effects.md) | Who sees an effect: only the person, or other people; `--why` and `--dry-run`. |
 | [`ax-output`](../ax/ax-output.md) | Text and `--json` from one result; cutting long text; pages with a cursor. |
 | [`ax-outcome`](../ax/ax-outcome.md) | What an action returns: state, audience, checked postcondition, receipt, next commands. |
@@ -281,6 +282,10 @@ export const ui = [
 A read of what people say (`consent: "listening"`) gives nothing until the person asks the agent to follow that meeting: the inbox-agent runs `call follow m1 --why "<who asked>"` only at the person's direction, and before that the read answers `needs-human`, with the follow as the step that resumes. Its stream (`push: "filtered"`) delivers lines only on a words trigger, such as a mention, a question or a topic, so no agent gets every line of a meeting, and a read takes `--cursor` to pull only what is new.[^listening]
 
 The CLI declares the words a person-only action answers to with `defineCli({ personOnly: { unmute: { reason, how } } })`. They refuse with one line that says why and where the person does it, a refused outcome under `--json`, and `help --json` lists them under `personOnly`, so the prep-agent learns them before it tries.[^person-only] In the `call` tool, `join` is person-only too: the person joins, and agents read from the app's one capture.[^join]
+
+A command can need a switch the person owns, such as Sending. Declare it with `defineCli({ switches: { Sending: { reason, how, on } } })` and name it on the command with `needs: "Sending"`. The overview and the command's help say which commands need it, `help --json` lists it under `switches`, and while `on()` is false the call is refused before it runs, with `switch-off`, the reason and where the person turns it on (a refused outcome under `--json`). A status command shows the switches' states with `switchStatus(cli, ctx)`. `--dry-run` still previews.
+
+An agent works as the person or has an identity of its own, and others see these differently. Declare an agent's kind with `defineCli({ agents: { Copilot: "as-person", Autopilot: "own-identity" } })`: `help` lists them ("Copilot works as the person; Autopilot has its own identity"), `help --json` carries them under `agents`, and an outcome's receipt takes `kind` and says it in the text: `Receipt: a1b2 (Autopilot has its own identity)`.
 
 Some actions an agent may take only on its own item. In AgentPresence, an agent may stop its own listening, never another agent's: the person asked that agent to listen. Declare such an action `scope: "self"`. `bindAx` then needs its twin to say who is calling, with `--agent <me>`.[^self-bind] The twin's command declares whose item a call names, with `self: { owner }`, and takes `--agent <you>`. Before `plan()` or `run()`, the kit refuses a call on an item that is not the caller's. The refusal names whose item it is and who called. It gives the command for the caller's own item when the command names one with `instead`, or says to ask the person:[^self-refuse]
 

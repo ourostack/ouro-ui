@@ -213,6 +213,13 @@ describe("findSizeIssues: clipped-text, cut by an ancestor's box", () => {
   const title = (margin: string) => `<h3 style="margin:${margin};height:26px;font:600 20px/26px system-ui">Card title</h3>`;
   const clipped = async () => (await findSizeIssues()).filter((issue) => issue.rule === "clipped-text");
 
+  it("ignores boxless overflow ancestors but still finds clipping by a real outer box", async () => {
+    render(card(`<div style="display:contents;overflow:hidden">${title("16px 0 0")}</div>`));
+    expect(await clipped()).toEqual([]);
+    host.querySelector("h3")!.style.marginTop = "-18px";
+    expect(await clipped()).toMatchObject([{ rule: "clipped-text", element: 'h3 "Card title"', detail: expect.stringMatching(/^shown \d+px\/26px$/) }]);
+  });
+
   it("finds a title pushed partly out of the card that hides its overflow, named with how much shows", async () => {
     render(card(`${title("-18px 0 0")}<p>Body</p>`));
     expect(await clipped()).toMatchObject([{ rule: "clipped-text", element: 'h3 "Card title"', detail: expect.stringMatching(/^shown \d+px\/26px$/) }]);
@@ -873,13 +880,15 @@ describe("findOverlaps", () => {
       `<section style="display:grid;width:100px"><img src="${url}" alt="${text}" style="grid-area:1/1;width:100px;height:100px;display:block"><div style="grid-area:1/1;align-self:end;display:grid"><div style="grid-area:1/1;z-index:1;${glass}"></div><span style="grid-area:1/1;z-index:2;padding:4px">${text}</span></div></section>`;
     render(
       band("background:rgba(255,255,255,0.78);backdrop-filter:blur(12px)", "Glass") +
+      band("background:color(srgb 0.1 0.2 0.3 / 0.78);backdrop-filter:blur(12px)", "Profiled glass") +
         band("background:rgba(255,255,255,0.95)", "Solid") +
         band("background:rgba(255,255,255,0.78)", "Faint") +
         band("background:rgba(255,255,255,0.4);backdrop-filter:blur(12px)", "Thin") +
+      band("background:color(display-p3 0.1 0.2 0.3 / 0.4);backdrop-filter:blur(12px)", "Profiled thin") +
         `<section style="position:relative"><img src="${url}" alt="Around" style="width:100px;height:100px;display:block"><span style="position:absolute;bottom:4px;left:4px;background:rgba(255,255,255,0.7);backdrop-filter:blur(8px);padding:2px">Glass chip</span></section>`,
     );
     await decodeImages();
-    expect(findOverlaps().map((issue) => issue.element)).toEqual(['span "Faint" × img "Faint"', 'span "Thin" × img "Thin"']);
+    expect(findOverlaps().map((issue) => issue.element)).toEqual(['span "Faint" × img "Faint"', 'span "Thin" × img "Thin"', 'span "Profiled thin" × img "Profiled thin"']);
   });
 
   it("reads a glass band only where it covers the whole overlap on the screen, never a picture's own box or a chip on it", async () => {
@@ -908,6 +917,9 @@ describe("findOverlaps", () => {
         over('role="dialog"', "background:rgb(30 30 30)"),
         over('data-popover=""', "", '<div style="background:#fff">On a box of its own</div>'),
         over("", "background:oklch(0.98 0 0 / 0.95)"),
+        over("", "background:color(srgb 0.1 0.2 0.3 / 0.95)"),
+        over("", "background:color(display-p3 0.1 0.2 0.3)"),
+        over("", "background:color-mix(in srgb, rgb(24 88 164) 90%, transparent)"),
       ].join(""),
     );
     expect(findOverlaps()).toEqual([]);
@@ -916,10 +928,12 @@ describe("findOverlaps", () => {
   it("finds page text under a see-through overlay, a small badge, or a floating box with no fill", () => {
     render(`
       <div style="position:relative"><p style="margin:0">Under a see-through menu</p><div role="menu" style="position:absolute;top:0;left:0;width:240px;height:60px;background:rgba(255,255,255,0.5)">A see-through menu</div></div>
+      <div style="position:relative"><p style="margin:0">Under a profiled menu</p><div role="menu" style="position:absolute;top:0;left:0;width:240px;height:60px;background:color(srgb 0.1 0.2 0.3 / 0.5)">A profiled menu</div></div>
       <div style="position:relative"><p style="margin:0">Under a badge</p><span style="position:absolute;top:0;left:0;width:40px;height:20px;background:#fff">99+</span></div>
       <div style="position:relative"><p style="margin:0">Under a clear panel</p><div style="position:absolute;top:0;left:0;width:240px;height:60px">A clear panel</div></div>`);
     expect(findOverlaps().map((issue) => issue.element)).toEqual([
       'p "Under a see-through menu" × div "A see-through menu"',
+      'p "Under a profiled menu" × div "A profiled menu"',
       'p "Under a badge" × span "99+"',
       'p "Under a clear panel" × div "A clear panel"',
     ]);
@@ -965,6 +979,22 @@ describe("findOverlaps", () => {
 
 describe("findImageFades", () => {
   const box = "width:200px;height:100px;display:block";
+  it.each([
+    ["opacity:0", false],
+    ["visibility:hidden", false],
+    ["opacity:0", true],
+    ["visibility:hidden", true],
+  ] as const)("ignores an unpainted gradient overlay (%s, ancestor: %s)", async (hidden, ancestor) => {
+    const url = await picture(200, 100);
+    const overlay = `<div id="overlay" style="position:absolute;inset:0;background:linear-gradient(transparent,#fff);${ancestor ? "" : hidden}"></div>`;
+    render(`<div style="position:relative;${box}"><img id="picture" src="${url}" alt="" style="${box}">${ancestor ? `<div id="overlay-host" style="position:absolute;inset:0;${hidden}">${overlay}</div>` : overlay}</div>`);
+    expect(findImageFades()).toEqual([]);
+    const invisible = host.querySelector<HTMLElement>(ancestor ? "#overlay-host" : "#overlay")!;
+    invisible.style.opacity = "0.01";
+    invisible.style.visibility = "visible";
+    expect(findImageFades()).toMatchObject([{ rule: "image-fade", element: "img#picture" }]);
+  });
+
   it("reads a linear mask's ramp along its line and finds only a picture in the part it fades, and any picture under a mask it can't read so", async () => {
     const url = await picture(200, 40);
     // A 200px square masked box, with one picture placed in it.

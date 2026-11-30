@@ -43,6 +43,7 @@ import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-present
 import { holdPageAtPress } from "@/registry/ouro/lib/ouro/page-scroll-hold";
 import { PortalScope, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
+import { oneText } from "@/registry/ouro/lib/ouro/one-text";
 import {
   menuBackdropClass,
   menuBarClass,
@@ -504,8 +505,7 @@ function MenuSurface({
           className={sheet ? menuSheetPositionerClass : menuPositionerClass}
           sideOffset={context || point ? 0 : 4}
           collisionPadding={8}
-          // Stryker disable next-line ConditionalExpression: Base UI reads an anchor of undefined as none, as it reads no anchor.
-          {...(anchor !== undefined ? { anchor } : {})}
+          anchor={anchor}
           // Placed fixed from its first frame, as every floating layer is (see floatingPositionMethod): placed absolutely, a
           // popup's first frame could be drawn offset by where the portal layer sits on the page, then corrected a frame later.
           positionMethod={floatingPositionMethod}
@@ -516,8 +516,7 @@ function MenuSurface({
             data-ouro="menu"
             data-ouro-presentation={sheet ? "sheet" : "menu"}
             aria-label={label}
-            // Stryker disable next-line ConditionalExpression: Base UI reads a finalFocus of undefined as none, as it reads no finalFocus.
-            {...(finalFocus !== undefined ? { finalFocus } : {})}
+            finalFocus={finalFocus}
             className={cn(sheet ? menuSheetPopupClass : menuPopupClass, sheet ? undefined : className)}
           >
             <MenuContext.Provider value={{ sheet }}>{children}</MenuContext.Provider>
@@ -962,7 +961,7 @@ function ItemBody({ children, shortcut }: { children: ReactNode; shortcut: MenuS
   return (
     <>
       <span data-ouro-menu-label="" className="flex min-w-0 flex-1 items-center gap-2">
-        {children}
+        {oneText(children)}
       </span>
       {keys && <Kbd keys={keys} aria-hidden="true" className="ms-auto" />}
     </>

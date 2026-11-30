@@ -452,6 +452,20 @@ describe("audit", () => {
     }
   });
 
+  it("ends its Tab walk when focus has been all the way around, not after a press for every focusable element", async () => {
+    behindModal(Array.from({ length: 30 }, (_, i) => `<button type="button">Item ${i}</button>`).join(""));
+    let landed = 0;
+    const count = () => landed++;
+    document.addEventListener("focusin", count);
+    try {
+      expect(rules(await scanPage())).toContain("undecided aria-hidden-focus");
+    } finally {
+      document.removeEventListener("focusin", count);
+    }
+    expect(landed).toBeGreaterThan(30);
+    expect(landed).toBeLessThan(40);
+  });
+
   it("puts back a field's caret and selected text, which Tab into a field selects whole, and the page's selection", async () => {
     behindModal('<input aria-label="Title" value="Short ribs braised"><textarea aria-label="Notes">Low and slow</textarea><p id="words">Some words</p>');
     const title = document.querySelector("input")!;
@@ -807,6 +821,30 @@ describe("audit", () => {
   const tallParagraph = (background: string, id = "tall") =>
     `<p id="${id}" style="margin:0;color:#767676;background:${background};font-size:16px;line-height:24px;white-space:nowrap">${"Every line of it is text.<br>".repeat(62)}</p>`;
   const darkBelowTheFold = "linear-gradient(#fff 85%,#555)";
+
+  it("measures a tall paragraph below a sticky header where its text can be read", async () => {
+    await atPhone(async () => {
+      mountPage(
+        '<header style="position:sticky;top:0;height:80px;background:#111;color:#fff">Header</header>' +
+          `<div style="height:1200px"></div>${tallParagraph("#fff")}<div style="height:1200px"></div>`,
+      );
+      window.scrollTo({ top: 200, behavior: "instant" });
+      expect(await measureTextContrast(document.querySelector("#tall")!, 4.5)).toEqual({ pass: true });
+      expect(window.scrollY).toBe(200);
+    });
+  });
+
+  it("still fails a line drawn over a tall paragraph below a sticky header", async () => {
+    await atPhone(async () => {
+      mountPage(
+        '<header style="position:sticky;top:0;height:80px;background:#111;color:#fff">Header</header>' +
+          `<div style="height:1200px"></div><div style="position:relative">${tallParagraph("#fff")}` +
+          '<div aria-hidden="true" style="position:absolute;top:960px;left:0;width:300px;height:24px;background:#767676"></div></div>' +
+          '<div style="height:1200px"></div>',
+      );
+      expect(await measureTextContrast(document.querySelector("#tall")!, 4.5)).toEqual({ pass: false, reason: expect.stringMatching(/^measured/) });
+    });
+  });
 
   it("fails a tall paragraph whose gradient darkens below the fold, and names the part below the fold that fails", async () => {
     await atPhone(async () => {

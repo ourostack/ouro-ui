@@ -2,7 +2,7 @@ import { oneEditApart } from "@/registry/ouro/components/ouro/command/command-st
 import type { SidebarSection } from "@/registry/ouro/components/ouro/sidebar/sidebar";
 import { siteGroups } from "../../../scripts/catalog-groups.mts";
 import { docsItems } from "../docs/items";
-import pageIndex from "../docs/page-index.json";
+import pageIndex from "../docs/pages.json";
 import { href } from "../paths";
 import { otherNameHint, otherNamesFor, otherNamesStarting } from "./other-names";
 

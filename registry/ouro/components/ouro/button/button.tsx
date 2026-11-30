@@ -26,6 +26,8 @@ import { RouterLink } from "@/registry/ouro/lib/ouro/router-link";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { toneWarning } from "@/registry/ouro/lib/ouro/tones";
+import { oneText } from "@/registry/ouro/lib/ouro/one-text";
+import { visibleAnimation } from "@/registry/ouro/lib/ouro/visible-animation";
 
 /** An icon component, such as one from `lucide-react` or `@heroicons/react`. */
 export type ButtonIcon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -309,7 +311,7 @@ const glass =
 // shares one pair of generated rules instead of one pair per tone per component.
 const softToneClass =
   "[--ouro-bd:transparent] [--ouro-bg:color-mix(in_oklab,var(--ouro-tone)_10%,transparent)] text-[color-mix(in_oklab,var(--ouro-tone)_80%,var(--foreground))] contrast-more:[--ouro-bd:currentColor]";
-const outlineToneClass = "[--ouro-bd:color-mix(in_oklab,var(--ouro-tone)_45%,transparent)] [--ouro-bg:transparent]";
+const outlineToneClass = "[--ouro-bd:color-mix(in_oklab,var(--ouro-tone)_80%,transparent)] [--ouro-bg:transparent]";
 const looks = {
   solid: {
     primary:
@@ -333,7 +335,7 @@ const looks = {
   },
   outline: {
     primary: `${outlineToneClass} [--ouro-tone:var(--primary)] text-foreground`,
-    secondary: "[--ouro-bd:var(--border)] [--ouro-bg:transparent] text-foreground",
+    secondary: `${outlineToneClass} [--ouro-tone:var(--foreground)] text-foreground`,
     destructive: `${outlineToneClass} [--ouro-tone:var(--destructive)] text-destructive`,
     success: `${outlineToneClass} [--ouro-tone:var(--success)] text-success`,
     warning: `${outlineToneClass} [--ouro-tone:var(--warning)] text-warning`,
@@ -412,6 +414,7 @@ function Spinner({ fadeIn }: { fadeIn: boolean }): JSX.Element {
     >
       <svg
         data-slot="button-spinner-icon"
+        ref={visibleAnimation}
         data-ouro-spinner=""
         viewBox="0 0 24 24"
         fill="none"
@@ -615,7 +618,7 @@ export function Button(props: ButtonProps): JSX.Element {
         className={cn("inline-flex grow items-center gap-[inherit] [justify-content:inherit]", fade)}
       >
         {StartIcon && <StartIcon aria-hidden="true" className={cn(iconClass, "-ms-0.5")} />}
-        {children}
+        {oneText(children)}
       </span>
       {EndIcon && <EndIcon aria-hidden="true" className={cn(iconClass, fade, "-me-0.5")} />}
       {loading && <Spinner fadeIn={!initialLoading} />}

@@ -10,11 +10,16 @@ import { PORTHOLE_ANNOUNCE_GAP_MS, portholeAx } from "@/registry/ouro/components
 import type { PortholeArea, PortholeItem, PortholeSnapshot, PortholeSource } from "@/registry/ouro/lib/ouro/porthole-view";
 import { announce } from "@/registry/ouro/lib/ouro/announce";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { expectHiddenSpinner } from "@/registry/ouro/lib/ouro/testing/hidden-spinner";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { expectMotion, parseDuration } from "@/registry/ouro/lib/ouro/testing/motion";
 
 const SECOND = 1_000;
+it("Porthole pauses its loading animation while hidden and resumes when shown", async () => {
+  const { porthole } = await render(<div style={{ opacity: 0 }}>{base(fixed([item("work", "working")]))}</div>);
+  await expectHiddenSpinner(porthole.querySelector("[data-ouro-spinner]")!, porthole.parentElement!);
+});
 const MINUTE = 60 * SECOND;
 const START = Date.UTC(2026, 10, 3, 18, 40);
 
@@ -193,6 +198,9 @@ describe("Porthole", () => {
     expect(view.spot.getAttribute("aria-expanded")).toBe("true");
     expect(view.spot.getAttribute("aria-controls")).toBe(view.panel!.id);
     expect([...view.panel!.querySelectorAll("li:not([data-porthole-part])")].map((li) => li.textContent)).toEqual(["Chats: verified just now", "Calendar: verified 4 min ago"]);
+    // WebKit on macOS leaves a pressed button unfocused; wherever a press does focus, it must stay on the spot
+    if (document.activeElement !== document.body) expect(document.activeElement).toBe(view.spot);
+    view.spot.focus();
     expect(document.activeElement).toBe(view.spot);
     await userEvent.click(view.spot);
     expect(view.panel).toBeNull();
@@ -202,6 +210,7 @@ describe("Porthole", () => {
     const onKeyDown = vi.fn();
     const view = await render(base(fixed(), { onKeyDown }));
     await userEvent.click(view.spot);
+    view.spot.focus();
     await userEvent.keyboard("{Escape}");
     expect(view.panel).toBeNull();
     expect(document.activeElement).toBe(view.spot);
@@ -537,6 +546,7 @@ describe("Porthole", () => {
           report = callback;
         }
         observe() {}
+        unobserve() {}
         disconnect() {}
       },
     );
@@ -622,6 +632,7 @@ describe("Porthole", () => {
         observe(target: Element) {
           observed.push(target);
         }
+        unobserve() {}
         disconnect() {}
       },
     );
