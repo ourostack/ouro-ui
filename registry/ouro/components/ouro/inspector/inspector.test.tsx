@@ -523,7 +523,7 @@ describe("Inspector geometry", () => {
     const hits = () => [20, 60].map((x) => curve.isPointInStroke(new DOMPoint(x, 0.5)));
     button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
     await expect.poll(hits).toEqual([false, false]);
-    for (const shadow of ["0 0 1px 2px blue", "0 0 0 0 blue", "0 0 0 -2px blue"]) {
+    for (const shadow of ["0 0 1px 2px blue", "0 0 0 0 blue", "0 0 0 -2px blue", "inset 0 0 0 2px blue"]) {
       await act(async () => {
         button.style.boxShadow = shadow;
         await frame();
