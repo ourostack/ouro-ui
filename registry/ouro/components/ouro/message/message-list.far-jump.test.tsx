@@ -520,6 +520,9 @@ it("draws a reader's scroll that leaves a drawn row in view as the view first, t
   const exposed = () => count() - drawn;
   expect(exposed()).toBeLessThanOrEqual(6);
   flushSync(() => frames.step());
+  // The first frame draws no more than a view's height of the rows the scroll exposed (7 of the 12), the next the rest.
+  await act(async () => frames.step(16));
+  expect(exposed()).toBeLessThanOrEqual(10);
   frames.release();
   await expect.poll(exposed).toBeGreaterThanOrEqual(12);
 });
