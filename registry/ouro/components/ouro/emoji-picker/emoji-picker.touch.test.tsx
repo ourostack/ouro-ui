@@ -89,6 +89,9 @@ describe("EmojiPicker on a phone", () => {
     const sheet = panel()!.closest<HTMLElement>('[data-ouro="sheet"]')!;
     await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations({ subtree: true }).length === 0).toBe(true);
     const search = panel()!.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const emoji = panel()!.querySelectorAll<HTMLElement>('[data-ouro-part="emoji"]');
+    const scroller = emoji[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    expect(scroller.getBoundingClientRect().bottom - emoji[emoji.length - 1]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(4.1);
     const place = () => ({ sheet: sheet.getBoundingClientRect().top, search: search.getBoundingClientRect().top });
     const before = place();
     // It lost the category bar's height on the first letter, and with it the bar's 57px of the screen (ourostack/ouro-ui#696).

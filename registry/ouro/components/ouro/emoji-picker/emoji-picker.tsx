@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type JSX,
   type KeyboardEvent,
   type MouseEvent,
@@ -1126,6 +1127,16 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   useAnnouncement(searching ? (total ? fillCount(labels.resultsLabel, total) : labels.noResultsLabel) : "");
 
   const tonesShown = offersTones(frequent) || offersTones(quick) || categories.some((category) => offersTones(category.emoji));
+  const gridHeight = useMemo(() => {
+    let rows = frequent?.length ? Math.ceil(frequent.length / COLUMNS) : 0;
+    let headings = frequent?.length ? 1 : 0;
+    for (const category of categories) {
+      if (!category.emoji.length) continue;
+      rows += Math.ceil(category.emoji.length / COLUMNS);
+      headings++;
+    }
+    return `min(18rem, max(calc(17 * var(--spacing)), calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing))))`;
+  }, [categories, frequent]);
   // Whether there is a category bar, searching or not: while there is a search its row stays, unseen, and the results
   // take it, so the panel keeps its height and the search field stays where it is (a sheet is held at its foot, and lost
   // the bar's height on the first letter typed: ourostack/ouro-ui#696).
@@ -1176,7 +1187,10 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
         )}
       </div>
       {quick?.length ? <QuickRow quick={quick} tone={tone} render={render} label={labels.quickLabel} onChoose={onChoose} /> : null}
-      <div className={cn(bodyClass, barShown ? "grid-rows-[auto_18rem]" : "grid-rows-[18rem]")}>
+      <div
+        className={cn(bodyClass, "[--ouro-emoji-row:var(--ouro-size-10)] pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)]", barShown ? "grid-rows-[auto_var(--ouro-emoji-grid-h)]" : "grid-rows-[var(--ouro-emoji-grid-h)]")}
+        style={{ "--ouro-emoji-grid-h": gridHeight } as CSSProperties}
+      >
         {barShown &&
           (searching ? (
             <div aria-hidden="true" inert className={cn(barClass, "invisible")}>
