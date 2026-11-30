@@ -1408,12 +1408,22 @@ describe("Resizable slide", () => {
   });
 
   it("hides at once a panel that was not measured, was yielded, or started hidden", async () => {
-    // Hidden before the group has reported anything.
+    // Hidden before the group has reported anything: an observer that never reports makes that so on every run, where a real one
+    // reports on its own schedule and a panel it had measured by then would slide out instead.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
     const early = await render(tree(false));
     await early.rerender(tree(true));
     expect(getComputedStyle(early.panels[1]!).display).toBe("none");
     expect(early.panels.flatMap((panel) => panel.getAnimations())).toHaveLength(0);
     await early.unmount();
+    vi.unstubAllGlobals();
     // Out of the row for want of room, so its box is not read.
     const yielded = (hidden: boolean) => (
       <Resizable>
