@@ -1924,11 +1924,11 @@ export function MessageList(props: MessageListProps): JSX.Element {
       taken = readTop(scroller);
     };
     const farthest = () => pastEnd(scroller);
-    // At the bottom as the list was before this change, or as it is now: growth at the end, or the
-    // view getting shorter, leaves a list that was at the bottom still there, and a scroll anywhere
-    // else (the reader's, a key's, or code going to a message) leaves it.
+    // At the bottom as the list was last measured: growth at the end, or the view getting shorter, leaves a list
+    // that was at the bottom still there, and a scroll anywhere else (the reader's, a key's, or code going to a
+    // message) leaves it. Where the content now ends is read by the hold that follows any change of it.
     // Stryker disable next-line EqualityOperator: a list exactly as far from the bottom as counts as at it is at its end either way.
-    const atBottom = () => Math.abs(end - readTop(scroller)) <= AT_BOTTOM || farthest() - readTop(scroller) <= AT_BOTTOM;
+    const atBottom = () => Math.abs(end - readTop(scroller)) <= AT_BOTTOM;
     // Jump to latest shows only with more than a line below the view: a list opened at a message among the last (an app's
     // first unread) sits at its end without following it, and a jump there would only cover the newest message.
     // Stryker disable next-line EqualityOperator: exactly a line from the end shows or hides the jump, a pixel either way.
