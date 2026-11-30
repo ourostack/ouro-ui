@@ -211,7 +211,7 @@ interface Postcondition {
 
 ### `Receipt`
 
-A durable record of the request: the id that finds it again, when, by whom and why.
+A durable record of the request: the id that finds it again, when, by whom and why. `kind` says how the agent acted: as the person, or with its own identity, so a reader knows whose name others see.
 
 ```ts
 interface Receipt {
@@ -219,6 +219,7 @@ interface Receipt {
   at: string;
   by: string;
   why: string | null;
+  kind?: AgentKind;
 }
 ```
 

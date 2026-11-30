@@ -395,6 +395,32 @@ describe("Inspector geometry", () => {
     expect(alpha(199, 0)).toBe(0);
   });
 
+  it("keeps a focused control's ring clear of an enclosing outline and restores it on blur", async () => {
+    const surface = component(100, 200, 200, 100);
+    const button = surface.appendChild(document.createElement("button"));
+    Object.assign(button.style, { position: "absolute", left: "0", top: "0", width: "40px", height: "20px", outline: "2px solid blue" });
+    await xray();
+    await drawn(1);
+    const curve = outlines()[0]!.querySelector<SVGPathElement>("path")!;
+    expect(curve.isPointInStroke(new DOMPoint(0.5, 21))).toBe(true);
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(() => curve.isPointInStroke(new DOMPoint(0.5, 21))).toBe(false);
+    expect(curve.isPointInStroke(new DOMPoint(0.5, 60))).toBe(true);
+    const tag = tags()[0]!;
+    const target = button.getBoundingClientRect();
+    const label = tag.getBoundingClientRect();
+    expect(!live(tag) || label.right <= target.left - 2 || label.left >= target.right + 2 ||
+      label.bottom <= target.top - 2 || label.top >= target.bottom + 2).toBe(true);
+    button.blur();
+    await expect.poll(() => curve.isPointInStroke(new DOMPoint(0.5, 21))).toBe(true);
+    button.style.outline = "none";
+    button.style.boxShadow = "0 0 0 2px blue";
+    button.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    await expect.poll(() => curve.isPointInStroke(new DOMPoint(0.5, 21))).toBe(false);
+    button.blur();
+    await expect.poll(() => curve.isPointInStroke(new DOMPoint(0.5, 21))).toBe(true);
+  });
+
   it("breaks each edge of an outline where a line of text crosses it, a pixel wider on each side, and nowhere else", async () => {
     component(100, 200, 200, 100);
     // Across the top edge: a short line inside a long one, before it in the page; a line that
