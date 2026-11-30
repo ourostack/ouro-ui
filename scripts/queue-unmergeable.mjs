@@ -34,6 +34,17 @@ export function conflictedPaths(output) {
   return [...new Set(paths.filter(Boolean))];
 }
 
+/**
+ * The entry to act on: `first` when `second`, read after a pause, is still UNMERGEABLE on the same pull request and
+ * head. A queue entry reads UNMERGEABLE for a moment while the entries ahead of it change, and removing it then sends
+ * it to the back and cancels every group behind it (#4573 at 11:42Z, queued 55 minutes, updated and re-armed 15 s later).
+ */
+export function settledUnmergeable(first, second) {
+  if (!first || !second || second.state !== "UNMERGEABLE") return undefined;
+  const same = first.pullRequest.id === second.pullRequest.id && first.pullRequest.headRefOid === second.pullRequest.headRefOid;
+  return same ? first : undefined;
+}
+
 /** What to do with a dequeued entry: re-arm only when the branch update succeeded and GitHub says MERGEABLE. */
 export function outcome({ verdict, updated, mergeable }) {
   if (verdict === "conflict") return "conflict";
@@ -100,8 +111,11 @@ function waitMergeable(id, attempts = 12) {
 }
 
 export function run(repo) {
-  const entry = pickUnmergeable(readQueue(repo));
-  if (!entry) return console.log("No UNMERGEABLE entry in the queue.");
+  const seen = pickUnmergeable(readQueue(repo));
+  if (!seen) return console.log("No UNMERGEABLE entry in the queue.");
+  execFileSync("sleep", [process.env.QUEUE_UNMERGEABLE_SETTLE_SECONDS ?? "180"]);
+  const entry = settledUnmergeable(seen, readQueue(repo).find((node) => node.pullRequest.id === seen.pullRequest.id));
+  if (!entry) return console.log(`#${seen.pullRequest.number} was UNMERGEABLE only briefly: left in the queue.`);
   const { number, id, author } = entry.pullRequest;
   gh(["api", "graphql", "-f", `query=mutation($id:ID!){dequeuePullRequest(input:{id:$id}){clientMutationId}}`, "-F", `id=${id}`]);
   console.log(`Dequeued #${number}.`);
