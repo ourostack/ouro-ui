@@ -25,9 +25,15 @@ async function render(node: ReactNode) {
   mounted.push(host);
   const root = createRoot(host);
   roots.push(root);
+  // A Toaster's live regions take their first text 100ms after they appear (Safari drops it sooner),
+  // so its settle timer runs on a clock the test moves on, unless the test already holds one.
+  const own = !vi.isFakeTimers();
+  if (own) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   await act(async () => root.render(node));
-  // A Toaster's live regions take their first text 100ms after they appear (Safari drops it sooner).
-  if (viewport()) await elapse(150);
+  if (viewport()) await act(async () => void (await vi.advanceTimersByTimeAsync(150)));
+  if (own) vi.useRealTimers();
+  // The Toaster reads its edge on the page's next frame.
+  if (viewport()) await until(() => viewport()!.hasAttribute("data-edge"), true);
   return { host, root, unmount: () => act(async () => root.unmount()) };
 }
 
@@ -60,13 +66,15 @@ const fakeClock = () => vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clear
 const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
 /** Shows a toast inside act, so React commits it. */
-async function show(message: string, options?: ToastOptions) {
+async function show(message: string, options?: ToastOptions, { play = false } = {}) {
   await act(async () => {
     toast(message, options);
   });
   await until(() => showing(message), true);
   const item = toastNamed(message)!;
   // Wait for it to finish sliding in, so a pointer lands where the test measured.
+  // Most tests read the stack once it is in place; one that reads it as it settles passes `play`.
+  if (!play) viewport()?.getAnimations({ subtree: true }).forEach((animation) => animation.finish());
   await until(() => item.getAnimations().length, 0);
   return item;
 }
@@ -75,7 +83,12 @@ async function show(message: string, options?: ToastOptions) {
 const titles = () => toasts().map((item) => item.querySelector("[data-ouro-toast-title]")!.textContent);
 
 /** Waits until the toast is gone from the page. */
-const gone = (message: string) => until(() => toastNamed(message) === undefined, true);
+const gone = async (message: string) => {
+  // Let the exit animation end now instead of waiting it out.
+  await new Promise((resolve) => requestAnimationFrame(resolve));
+  viewport()?.getAnimations({ subtree: true }).forEach((animation) => animation.finish());
+  await until(() => toastNamed(message) === undefined, true);
+};
 
 /** Waits on real frames until `ms` milliseconds have passed, leaving a fake clock where it is. */
 async function elapse(ms: number) {
@@ -1097,6 +1110,9 @@ describe("toast()", () => {
       await moveMouseAway();
       await show("Older", { duration: Infinity });
       await show("Newer", { duration: Infinity });
+      // Rest the pointer on Before with a real move, so the page has heard where it is before counting: a pointer the
+      // layout moved under, as the corner's removal leaves it, is reported only a frame or a timer later.
+      await userEvent.hover(page.getByRole("button", { name: "Before" }));
       Object.assign(outside, { enter: 0, leave: 0, page: [] });
       await act(async () => toastNamed("Older")!.querySelector<HTMLElement>('[data-ouro-part="close"]')!.focus());
       await until(() => viewport()!.hasAttribute("data-expanded"), true);
@@ -1977,7 +1993,7 @@ describe("keyboard focus under the stack", () => {
         <Toaster />
       </>,
     );
-    await show("Recording saved", { duration: Infinity });
+    await show("Recording saved", { duration: Infinity }, { play: true });
     const mid = caseOf("mid");
     expect(covered(mid)).toBe(true);
     caseOf("before").focus();
