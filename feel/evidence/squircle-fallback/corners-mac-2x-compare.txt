@@ -1,0 +1,46 @@
+main: measured 28492 findings 14900 pixels 1185862 stories 114
+branch: measured 29028 findings 14821 pixels 714704 stories 117
+
+worse on branch:
+sync-status/InContext 1915 4824
+chart/Areas 1096 2674
+command/EmojiInLabels 2168 2724
+popover/AutoPresentation 2168 2724
+hover-card/InText 0 316
+link/Current 0 316
+typing-indicator/Writers 3534 3744
+image-field/InContext 3007 3114
+section-header/InContext 0 60
+carousel/DrivenByAddress 6690 6700
+live-captions/Labelled 228 232
+
+best gains:
+calendar/Locales 148616 80632
+message-list/Actions 64910 33534
+conversation-find/LongConversation 62328 33455
+time-grid/BackgroundEvents 73842 52363
+app-window/InContext 34326 13717
+theme-picker/Controlled 42488 21968
+read-receipt/InAChat 62086 43836
+inspector/InContext 52582 36303
+queue-dock/InAConversation 21516 10757
+checkbox/Indeterminate 12816 2792
+toolbar/AutoHide 23389 13888
+pagination/Buttons 10764 1756
+attachment/Files 24652 15650
+composed-surface/Fields 15582 7148
+ouro-mcp-app/InHost 11045 3619
+
+branch top:
+calendar/Locales 148616 80632
+time-grid/BackgroundEvents 73842 52363
+read-receipt/InAChat 62086 43836
+inspector/InContext 52582 36303
+message-list/Actions 64910 33534
+conversation-find/LongConversation 62328 33455
+segmented-control/Glass 27354 23243
+theme-picker/Controlled 42488 21968
+snap-pip/ControlledCorner 19241 16545
+attachment/Files 24652 15650
+toolbar/AutoHide 23389 13888
+app-window/InContext 34326 13717

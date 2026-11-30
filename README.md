@@ -575,6 +575,7 @@ Components:
 `page-header`,
 `page-shell`,
 `pagination`,
+`pane-header`,
 `permission-prompt`,
 `plan-approval`,
 `popover`,
@@ -733,7 +734,6 @@ Helpers, one item per file in `lib/ouro`, each installed with the components tha
 `lib-server-element`,
 `lib-share`,
 `lib-spring`,
-`lib-squircle-capsules`,
 `lib-squircle-corners`,
 `lib-squircle-curve`,
 `lib-stretched-link`,
@@ -950,6 +950,7 @@ Each component has a page in `docs/` with its purpose, an example, every prop, i
 - **PageHeader** — The top of a page: its title with an optional line above it (`eyebrow`), a description under it, the page's actions beside it, and a trail and an image above. [Docs](docs/PageHeader.md)
 - **PageSection** — One section of a page: generous space above and below, and a hairline on top that separates it from the one before. [Docs](docs/PageSection.md)
 - **PageShell** — The page column of a site: centred content with a side gutter that grows with the screen, and a wider column on big screens. [Docs](docs/PageShell.md)
+- **PaneHeader** — The one header at the top of a pane (a chat, a folder's list, a calendar, a feed, a side pane): a title, the pane's own controls and its actions on one row, with the actions pinned to the end. [Docs](docs/PaneHeader.md)
 - **Resizable** — Panels side by side (or stacked) with a draggable handle between each pair: a file list beside an editor, a preview above a console. [Docs](docs/Resizable.md)
 - **ResizableHandle** — The draggable line between two panels in a `ResizablePanelGroup`, a focusable window splitter (`role="separator"`) for the panel before it. [Docs](docs/ResizableHandle.md)
 - **ResizablePanel** — One resizable area of a `Resizable` (or `ResizablePanelGroup`), sized in percent of the group. [Docs](docs/ResizablePanel.md)
