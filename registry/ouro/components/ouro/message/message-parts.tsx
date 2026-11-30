@@ -697,12 +697,17 @@ export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { ha
     onStart: ({ delta, event }) => {
       if (!slide.begin(delta)) return false;
       if (event.pointerType === "mouse") {
+        // Stryker disable next-line OptionalChaining: getSelection() is null only in a document with no browsing context, where no pointer event fires.
         getSelection()?.removeAllRanges();
         slide.grab();
       }
       return undefined;
     },
-    onMove: ({ delta }) => slide.draw(slide.shape(Math.max(0, slide.base() - delta * slide.sign()))),
+    onMove: ({ delta }) => {
+      // Stryker disable next-line ArithmeticOperator: sign is 1 or -1, so multiplying by it is dividing by it.
+      const pulled = delta * slide.sign();
+      slide.draw(slide.shape(Math.max(0, slide.base() - pulled)));
+    },
     onEnd: ({ velocity }) => slide.release(slide.sign() === 1 ? -velocity : velocity),
   });
   useLayoutEffect(() => {
