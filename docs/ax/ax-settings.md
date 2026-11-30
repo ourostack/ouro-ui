@@ -14,7 +14,7 @@ It installs `lib/ouro/ax/settings.ts`, with `ax-problem`. Its tests are `ax-sett
 
 ### `defineSettings`
 
-One declaration of a tool's settings, read by every CLI of the tool, so help, status and a refusal never disagree. Pass the parsed manifest; a malformed one throws when the tool starts, not in an agent's run.
+One declaration of a tool's settings that its CLIs read, so help, status and a refusal come from the same place. Pass the parsed manifest; a malformed one throws when the tool starts, not in an agent's run.
 
 ```ts
 function defineSettings(manifest: SettingsManifest): SettingsTable

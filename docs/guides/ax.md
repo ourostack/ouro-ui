@@ -97,7 +97,7 @@ A tool can also define `command` beside `commands`. That default [runs when no c
 | [`ax-cli`](../ax/ax-cli.md) | `runCli`: parse, help, run or plan, print text or `--json`, and the exit code. |
 | [`ax-problem`](../ax/ax-problem.md) | The one error shape: `<tool>: <thing>: <problem>. Fix: <command>.` |
 | [`ax-exit-codes`](../ax/ax-exit-codes.md) | A tool's exit-code table, which starts with ok, error and usage. |
-| [`ax-settings`](../ax/ax-settings.md) | A tool's settings declared once in JSON, so every CLI of the tool reads the same help, status and refusals. |
+| [`ax-settings`](../ax/ax-settings.md) | A tool's settings declared once in JSON, which a tool's CLIs read for help, status and refusals. |
 | [`ax-effects`](../ax/ax-effects.md) | Who sees an effect: only the person, or other people; `--why` and `--dry-run`. |
 | [`ax-output`](../ax/ax-output.md) | Text and `--json` from one result; cutting long text; pages with a cursor. |
 | [`ax-outcome`](../ax/ax-outcome.md) | What an action returns: state, audience, checked postcondition, receipt, next commands. |

@@ -38,13 +38,13 @@ interface SettingsTable {
 const oneOf = (values: readonly string[]) => values.join(", ");
 
 /**
- * One declaration of a tool's settings, read by every CLI of the tool, so help, status and a refusal never disagree.
+ * One declaration of a tool's settings that its CLIs read, so help, status and a refusal come from the same place.
  * Pass the parsed manifest; a malformed one throws when the tool starts, not in an agent's run.
  *
  * @example
  * const settings = defineSettings(JSON.parse(readFileSync("settings.json", "utf8")));
  * settings.check("sending", "on");
- * @claim "never disagree" registry/ouro/ax/settings.test.mts verify:testExists(registry/ouro/ax/settings.test.mts::lines and refusals read the same declaration)
+ * @claim "come from the same place" registry/ouro/ax/settings.test.mts verify:testExists(registry/ouro/ax/settings.test.mts::lines and refusals read the same declaration)
  */
 function defineSettings(manifest: SettingsManifest): SettingsTable {
   const byName = new Map<string, SettingDeclaration>();
