@@ -111,7 +111,8 @@ describe("Composer conversation", () => {
     };
     await userEvent.hover(view.send);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
-    await act(async () => view.send.focus());
+    await act(async () => view.send.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    expect(view.send.matches(":focus-visible")).toBe(true);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
   });
 
