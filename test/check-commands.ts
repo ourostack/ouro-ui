@@ -36,21 +36,6 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
   let finish!: () => void;
   const done = new Promise<void>((resolve) => { finish = resolve; });
   walks.set(frame, { controller, done });
-  const profile = process.env.OURO_CHECK_PROFILE === "1";
-  const timings = new Map<string, { count: number; ms: number }>();
-  const paths = new Map<string, { count: number; ms: number }>();
-  const measured = async <T>(name: string, work: () => Promise<T>): Promise<T> => {
-    if (!profile) return work();
-    const start = performance.now();
-    try { return await work(); }
-    finally {
-      const current = timings.get(name) ?? { count: 0, ms: 0 };
-      current.count++;
-      current.ms += performance.now() - start;
-      timings.set(name, current);
-    }
-  };
-  let initial = "";
   try {
     const offset = offsets.get(frame);
     if (!offset) throw new Error("Ouro check: prepare the story pointer before walking states");
@@ -66,16 +51,12 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
       try {
         await walkStates({
           batchedTargets: true,
-          targets: async () => {
-            const targets = await measured("targets", () => driver.evaluate((value) => value.targets()));
-            if (profile && !initial) initial = JSON.stringify({ total: targets.length, focus: targets.filter((target) => target.focus).length, rows: targets.filter((target) => target.row).length, overlays: targets.filter((target) => target.overlay).length });
-            return targets;
-          },
+          targets: () => driver.evaluate((value) => value.targets()),
           available: (ref) => driver.evaluate((value, name) => value.available(name), ref),
-          prepare: (target, state, visibleOnly) => measured(`prepare:${state}`, () => driver.evaluate((value, args) => value.prepare(args.target, args.state, args.visibleOnly), { target, state, visibleOnly })),
-          beginFocus: () => measured("beginFocus", () => driver.evaluate((value) => value.beginFocus())),
+          prepare: (target, state, visibleOnly) => driver.evaluate((value, args) => value.prepare(args.target, args.state, args.visibleOnly), { target, state, visibleOnly }),
+          beginFocus: () => driver.evaluate((value) => value.beginFocus()),
           endFocus: (refresh) => driver.evaluate((value, refreshTargets) => value.endFocus(refreshTargets), refresh),
-          beginHover: () => measured("beginHover", () => driver.evaluate((value) => value.beginHover())),
+          beginHover: () => driver.evaluate((value) => value.beginHover()),
           endHover: () => driver.evaluate((value) => value.endHover()),
           rebase: () => driver.evaluate((value) => value.rebase()),
           point: (ref, visibleOnly) => driver.evaluate((value, args) => value.point(args.ref, args.visibleOnly), { ref, visibleOnly }),
@@ -84,21 +65,10 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
           inspect: async (target, state, context, relative, _fast, judge, discoverBefore, observePaint, scrolled) => {
             await driver.evaluate((value) => value.settle());
             const fast = await shadow.safe();
-            const start = performance.now();
-            try {
-              return await measured(`inspect:${state}:${judge === false ? "discover" : "judge"}:depth${context.length}:scroll${Boolean(scrolled)}`, () => driver.evaluate(
-                (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast, args.judge, args.discoverBefore, args.observePaint, args.scrolled),
-                { target, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled },
-              ));
-            } finally {
-              if (profile) {
-                const key = context[0] ?? `${state} of ${target.element}`;
-                const current = paths.get(key) ?? { count: 0, ms: 0 };
-                current.count++;
-                current.ms += performance.now() - start;
-                paths.set(key, current);
-              }
-            }
+            return driver.evaluate(
+              (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast, args.judge, args.discoverBefore, args.observePaint, args.scrolled),
+              { target, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled },
+            );
           },
           park: () => ctx.page.mouse.move(-1, -1),
           restore: (keepScroll, refreshTargets) => driver.evaluate((value, args) => value.restore(args.keepScroll, args.refreshTargets), { keepScroll, refreshTargets }),
@@ -110,7 +80,6 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
       await driver.dispose();
     }
   } finally {
-    if (profile) process.stderr.write(`OURO_CHECK_PROFILE ${JSON.stringify({ initial, timings: Object.fromEntries(timings), paths: [...paths].sort((a, b) => b[1].ms - a[1].ms).slice(0, 20) })}\n`);
     walks.delete(frame);
     finish();
   }
