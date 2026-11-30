@@ -162,6 +162,8 @@ describe("Resizable layout", () => {
     const state = (screen: Awaited<ReturnType<typeof render>>) => screen.panels.map((panel) => [panel.hasAttribute("data-yielded"), panel.hasAttribute("inert"), getComputedStyle(panel).display === "none"]);
     // At exactly its length the panel still shows.
     const exact = await render(tree("horizontal"), { width: 500 });
+    // Let the observer report the group's length before reading.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     expect(state(exact)).toEqual([[false, false, false], [false, false, false], [false, false, false]]);
     expect(exact.handles).toHaveLength(2);
     // The group's own length decides, not the window's: growing and shrinking the host moves the panel in and out.
