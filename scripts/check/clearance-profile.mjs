@@ -10,6 +10,12 @@ const wrap = (page) => {
   const evaluate = page.evaluate.bind(page);
   page.evaluate = async (fn, arg) => {
     if (Date.now() - start > 75_000) throw new Error("profile complete");
+    const compare = fn?.name === "stateChanges" && arg?.finish && await evaluate((ref) => {
+      const target = document.querySelector(`[data-ouro-check-ref~="${ref}"]`);
+      if (target?.localName !== "a" || !/benchmark|errand|reviews|adoption|current|company|borrowed/i.test(target.textContent ?? "")) return false;
+      window.__ouroProfileLooks = window.__ouroCheckLooks;
+      return Boolean(window.__ouroProfileLooks);
+    }, arg.finish);
     const option = fn?.name === "stateChanges" && arg && typeof arg === "object"
       ? arg.capture ? ":capture" : arg.discoverOnly ? ":discover" : arg.finish ? ":finish" : ":scroll"
       : fn?.name === "findOverlaps" ? `:${JSON.stringify(arg)}` : "";
@@ -18,20 +24,39 @@ const wrap = (page) => {
     try {
       const result = await evaluate(fn, arg);
       if (fn?.name === "stateChanges" && arg?.finish && result?.layout && samples.length < 80) {
-        const state = await evaluate((ref) => {
+        const state = await evaluate(({ ref, compare }) => {
           const target = document.querySelector(`[data-ouro-check-ref~="${ref}"]`);
           const describe = (element) => element && ({
             tag: element.tagName,
             id: element.id,
             text: (element.getAttribute("aria-label") || element.textContent || "").trim().slice(0, 60),
           });
+          const differences = [];
+          if (compare) for (const [element, before] of window.__ouroProfileLooks) {
+            if (!element.isConnected) {
+              differences.push({ ...describe(element), removed: true });
+              continue;
+            }
+            const style = getComputedStyle(element);
+            const rect = element.getBoundingClientRect();
+            const visible = rect.width > 1 && rect.height > 1 && Number(style.opacity) > 0.05 &&
+              !element.closest('[hidden], [inert], [aria-hidden=true]') &&
+              element.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+            const oldBox = before.layout.split("|").slice(0, 4).map(Number);
+            const box = [rect.x, rect.y, rect.width, rect.height];
+            const tabIndex = element.getAttribute("tabindex");
+            if (visible !== before.visible || tabIndex !== before.tabIndex || box.some((value, index) => value !== oldBox[index])) {
+              differences.push({ ...describe(element), visible: [before.visible, visible], tabIndex: [before.tabIndex, tabIndex], box: [oldBox, box] });
+            }
+          }
           return {
             target: describe(target),
             active: describe(document.activeElement),
             hovered: [...document.querySelectorAll(":hover")].slice(-4).map(describe),
             elements: document.body.querySelectorAll("*").length,
+            differences: differences.slice(0, 20),
           };
-        }, arg.finish);
+        }, { ref: arg.finish, compare });
         samples.push({ ...state, changes: result, stack: new Error().stack?.split("\n").slice(2, 6) });
       }
       return result;
