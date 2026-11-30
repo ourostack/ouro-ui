@@ -1,0 +1,1 @@
+- Fixed: where a browser lacks `corner-shape`, a focus ring on a bordered element (a calendar day) is drawn from the border's outer edge, so neighbouring rings meet as native outlines do.
