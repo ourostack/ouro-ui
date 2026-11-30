@@ -81,7 +81,9 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   const initial = await driver.targets();
   signal?.throwIfAborted();
   const shareRoots = Boolean(partition && partition.count > 1 && partition.count < 6 && initial.length <= partition.count);
-  const groupCount = partition && !shareRoots && partition.count >= 6
+  const manyRows = Boolean(partition && partition.count >= 9 &&
+    initial.filter((target) => target.row).length * 2 >= partition.count * 3);
+  const groupCount = partition && !shareRoots && !manyRows && partition.count >= 6
     ? Math.min(Math.max(initial.length, 1), Math.ceil(partition.count / 3))
     : partition?.count ?? 1;
   const group = partition ? partition.index % groupCount : 0;

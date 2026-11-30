@@ -67,7 +67,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
           batchedTargets: true,
           targets: async () => {
             const targets = await measured("targets", () => driver.evaluate((value) => value.targets()));
-            if (profile && !initial) initial = JSON.stringify({ total: targets.length, focus: targets.filter((target) => target.focus).length, overlays: targets.filter((target) => target.overlay).length });
+            if (profile && !initial) initial = JSON.stringify({ total: targets.length, focus: targets.filter((target) => target.focus).length, rows: targets.filter((target) => target.row).length, overlays: targets.filter((target) => target.overlay).length });
             return targets;
           },
           available: (ref) => driver.evaluate((value, name) => value.available(name), ref),

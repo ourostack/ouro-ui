@@ -181,14 +181,14 @@ test("shares focused controls beneath a painted hover between a root's partition
   }
 });
 
-test("visits each row once when many rows already fill the partitions", async () => {
-  const rows = Array.from({ length: 30 }, (_, index) => ({ ref: `row-${index}`, element: `row-${index}`, row: true, focus: false }));
+for (const [rowCount, count] of [[30, 9], [100, 54]] as const) test(`visits each row once when ${rowCount} rows fill ${count} partitions`, async () => {
+  const rows = Array.from({ length: rowCount }, (_, index) => ({ ref: `row-${index}`, element: `row-${index}`, row: true, focus: false }));
   const actions = rows.map((row) => Array.from({ length: 2 }, (_, index) => ({
     ref: `${row.ref}-action-${index}`, element: `${row.ref}-action-${index}`, row: false, focus: true, ancestors: [row.ref],
   })));
   const visited: string[] = [];
   const judged: string[] = [];
-  for (let index = 0; index < 9; index++) {
+  for (let index = 0; index < count; index++) {
     let active = -1;
     const saved: number[] = [];
     await walkStates({
@@ -213,7 +213,7 @@ test("visits each row once when many rows already fill the partitions", async ()
       settle: async () => {},
       park: async () => { active = -1; },
       restore: async () => { active = saved.pop()!; },
-    }, undefined, { index, count: 9 });
+    }, undefined, { index, count });
   }
   assert.deepEqual(visited.sort(), rows.map(({ ref }) => ref).sort());
   const expected = actions.flatMap((group) => group.flatMap(({ ref }) => [`focus:${ref}`, `hover:${ref}`]));
