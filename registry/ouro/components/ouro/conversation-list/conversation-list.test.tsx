@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -60,6 +60,28 @@ describe("ConversationList", () => {
       "Garden clubMonSeed swap moved to Sunday.",
     ]);
     expect(rows.every((row) => row.type === "button")).toBe(true);
+  });
+
+  it("keeps a title's picture clear of the following line at the theme's spacing", async () => {
+    const { host } = await render(
+      <div style={{ "--spacing": "8px" } as CSSProperties}>
+        <ConversationList
+          label="Conversations"
+          items={[{
+            id: "launch",
+            name: "Launch",
+            title: <>Launch <span data-picture="" style={{ display: "inline-block", width: "1.25em", height: "1.25em", verticalAlign: "-0.3em" }} /></>,
+            preview: "The notes are ready",
+          }]}
+          onSelect={() => {}}
+        />
+      </div>,
+    );
+    const picture = host.querySelector<HTMLElement>("[data-picture]")!.getBoundingClientRect();
+    const preview = host.querySelector<HTMLElement>("[data-ouro-conversation-preview]")!;
+    const ink = document.createRange();
+    ink.selectNodeContents(preview);
+    expect(ink.getBoundingClientRect().top - picture.bottom).toBeGreaterThanOrEqual(4);
   });
 
   it("calls onSelect with the row's id on a click, Enter and Space", async () => {
