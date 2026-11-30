@@ -973,6 +973,26 @@ test("verify --network fails when an address no longer answers as the cache says
   }
 });
 
+test("verify --network keeps the cached good answer when the host is briefly down, and still fails a gone address", async () => {
+  let statusCode = 503;
+  const server = createServer((request, response) => {
+    response.statusCode = statusCode;
+    response.end();
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const url = `http://127.0.0.1:${server.address().port}/spec`;
+  const root = fixture({ "claims-urls.json": JSON.stringify({ [url]: { status: 200, checked: "2026-10-01" } }) });
+  try {
+    const down = await verify([{ urlOk: url }], { root, urlCache: "claims-urls.json", network: true });
+    assert.deepEqual(down.map((failure) => failure.message), []);
+    statusCode = 404;
+    const gone = (await verify([{ urlOk: url }], { root, urlCache: "claims-urls.json", network: true })).map((failure) => failure.message);
+    assert.match(gone[0], /answered 404, where the cache had 200/);
+  } finally {
+    server.close();
+  }
+}, { timeout: 60000 });
+
 test("verify --network fails on a committed answer older than the cache's age limit, so the weekly run asks for a refresh", async () => {
   const server = createServer((request, response) => {
     response.statusCode = 200;
