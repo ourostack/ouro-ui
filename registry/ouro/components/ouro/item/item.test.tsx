@@ -356,6 +356,7 @@ describe("Item", () => {
 
 describe("Item with href", () => {
   it.each(["ltr", "rtl"] as const)("keeps a plain linked row's text clear of its focus ring in %s", async (direction) => {
+    await page.viewport(390, 844);
     const { item } = await render(
       <div dir={direction}>
         <Item href="#soup" title="Lentil soup" description="Forty minutes" />
@@ -374,6 +375,7 @@ describe("Item with href", () => {
       expect(box.left - row.left).toBeGreaterThanOrEqual(edge);
       expect(row.right - box.right).toBeGreaterThanOrEqual(edge);
     }
+    await page.screenshot({ element: item, path: `../../../../../test/.tmp-proof/item-${direction}.png`, save: true, animations: "disabled" });
   });
 
   it("opens its link from a click on its media, though the app positions its text, which the link's layer then covers alone", async () => {
