@@ -781,7 +781,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
             presenceBoxes[size],
           )}
         >
-          <svg data-slot="avatar-agent-glyph" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" className="size-[70%]">
+          <svg data-slot="avatar-agent-glyph" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false" width="70%" height="70%">
             <path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z" />
             {agent === "own" && <path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z" />}
           </svg>
