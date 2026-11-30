@@ -38,6 +38,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
   walks.set(frame, { controller, done });
   const profile = process.env.OURO_CHECK_PROFILE === "1";
   const timings = new Map<string, { count: number; ms: number }>();
+  const paths = new Map<string, { count: number; ms: number }>();
   const measured = async <T>(name: string, work: () => Promise<T>): Promise<T> => {
     if (!profile) return work();
     const start = performance.now();
@@ -83,10 +84,21 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
           inspect: async (target, state, context, relative, _fast, judge, discoverBefore, observePaint, scrolled) => {
             await driver.evaluate((value) => value.settle());
             const fast = await shadow.safe();
-            return measured(`inspect:${state}:${judge === false ? "discover" : "judge"}:depth${context.length}:scroll${Boolean(scrolled)}`, () => driver.evaluate(
-              (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast, args.judge, args.discoverBefore, args.observePaint, args.scrolled),
-              { target, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled },
-            ));
+            const start = performance.now();
+            try {
+              return await measured(`inspect:${state}:${judge === false ? "discover" : "judge"}:depth${context.length}:scroll${Boolean(scrolled)}`, () => driver.evaluate(
+                (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast, args.judge, args.discoverBefore, args.observePaint, args.scrolled),
+                { target, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled },
+              ));
+            } finally {
+              if (profile) {
+                const key = context[0] ?? `${state} of ${target.element}`;
+                const current = paths.get(key) ?? { count: 0, ms: 0 };
+                current.count++;
+                current.ms += performance.now() - start;
+                paths.set(key, current);
+              }
+            }
           },
           park: () => ctx.page.mouse.move(-1, -1),
           restore: (keepScroll, refreshTargets) => driver.evaluate((value, args) => value.restore(args.keepScroll, args.refreshTargets), { keepScroll, refreshTargets }),
@@ -98,7 +110,7 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
       await driver.dispose();
     }
   } finally {
-    if (profile) process.stderr.write(`OURO_CHECK_PROFILE ${JSON.stringify({ initial, timings: Object.fromEntries(timings) })}\n`);
+    if (profile) process.stderr.write(`OURO_CHECK_PROFILE ${JSON.stringify({ initial, timings: Object.fromEntries(timings), paths: [...paths].sort((a, b) => b[1].ms - a[1].ms).slice(0, 20) })}\n`);
     walks.delete(frame);
     finish();
   }
