@@ -146,7 +146,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   const restoredKey = (target: StateTarget, state: StateKind) =>
     `\0${JSON.stringify([state, target.route ?? keyOf(target), target.identity ?? target.element])}`;
   type VisitResult = { revealed: boolean; rebase?: boolean; targets?: StateTarget[]; recovered?: StateTarget[]; missing?: boolean; visited?: boolean; judged?: boolean };
-  const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>, owner?: number, origins?: Map<string, StateTarget>, before: readonly StateTarget[] = [], replayed = false, visibleOnly = false, refreshAfter = false): Promise<VisitResult> => {
+  const visit = async (target: StateTarget, state: StateKind, parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, visible: ReadonlyMap<string, StateTarget>, owner?: number, origins?: Map<string, StateTarget>, before: readonly StateTarget[] = [], replayed = false, visibleOnly = false, refreshAfter = false, localRoot = false): Promise<VisitResult> => {
     signal?.throwIfAborted();
     const outcome: VisitResult = { revealed: false };
     if ((ancestors.has(target.ref) && !(state === "focus" && parentHover?.ref === target.ref)) || ancestors.has(restoredKey(target, state))) return outcome;
@@ -155,7 +155,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
     let keepScroll = false;
     let prepared = true;
     try {
-      const judge = owner === undefined ? owns(target, state, route, !ancestors.size) : true;
+      const judge = owner === undefined ? owns(target, state, route, !ancestors.size && !localRoot) : true;
       const preparation = await driver.prepare(target, state, visibleOnly);
       let { point } = preparation;
       const { focused, revealed = false, changes, relative, scrolled } = preparation;
@@ -222,7 +222,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
               const found = replacement(candidate, candidate.focus ? "focus" : "hover", before, current);
               return found ? [found.ref] : [];
             }));
-            const result = await visit(next, state, parent, context, route, ancestors, new Map(current.map((candidate) => [candidate.ref, candidate])), owner, origins, before, true, visibleOnly, refreshAfter);
+            const result = await visit(next, state, parent, context, route, ancestors, new Map(current.map((candidate) => [candidate.ref, candidate])), owner, origins, before, true, visibleOnly, refreshAfter, localRoot);
             return { ...result, recovered: [...current.filter((candidate) => known.has(candidate.ref)), ...(result.recovered ?? [])] };
           }
         }
@@ -323,9 +323,10 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
   const visitAll = async (targets: readonly StateTarget[], parentHover: StateTarget | null, context: string[], route: string[], ancestors: ReadonlySet<string>, owner?: number, focusOnly = false, snapshot?: readonly StateTarget[], visibleOnly = false, splitTargets = false) => {
     signal?.throwIfAborted();
     const partitionRoots = Boolean(partition && partition.count > 1 && !ancestors.size && owner === undefined);
+    const localRoot = splitTargets && !ancestors.size;
     const belongs = (candidate: StateTarget, state: StateKind) => partitionRoots && shareGroup && !splitTargets
       ? hashOf(candidate, state, route) % groupCount === group
-      : owns(candidate, state, route, !ancestors.size);
+      : owns(candidate, state, route, !ancestors.size && !localRoot);
     const focusTargets = targets.filter((candidate) => candidate.focus &&
       (!(splitTargets || partitionRoots) || belongs(candidate, "focus")));
     // Every member of the group follows a revealed row, so a deeper reveal can be shared too.
@@ -351,7 +352,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
       if (!next) return { result, visible };
       return {
         visible,
-        result: await visit(next, state, parentHover, context, route, ancestors, visible, currentOwner, origins, current, true, visibleOnly, more),
+        result: await visit(next, state, parentHover, context, route, ancestors, visible, currentOwner, origins, current, true, visibleOnly, more, localRoot),
       };
     };
     const checkRestore = async (target: StateTarget, state: StateKind, previous: Map<string, StateTarget>, judge: boolean, shared: boolean) => {
@@ -396,7 +397,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         let visible = new Map(before.map((candidate) => [candidate.ref, candidate]));
         for (const [index, target] of focusTargets.entries()) {
           const more = index < focusTargets.length - 1;
-          let result = await visit(target, "focus", parentHover, context, route, ancestors, visible, visitOwner, undefined, before, false, visibleOnly, more);
+          let result = await visit(target, "focus", parentHover, context, route, ancestors, visible, visitOwner, undefined, before, false, visibleOnly, more, localRoot);
           const retried = await recover(result, target, "focus", before, visitOwner, undefined, more, async () => {
             active = false;
             await driver.endFocus();
@@ -442,7 +443,7 @@ async function walkStates(driver: StateDriver, signal?: AbortSignal, partition?:
         const more = index < hoverTargets.length - 1;
         const currentOwner = splitTargets && target.row ? owner : visitOwner;
         parked = false;
-        let result = await visit(target, "hover", parentHover, context, route, ancestors, visible, currentOwner, origins, hoverBefore, false, visibleOnly, more);
+        let result = await visit(target, "hover", parentHover, context, route, ancestors, visible, currentOwner, origins, hoverBefore, false, visibleOnly, more, localRoot);
         const retried = await recover(result, target, "hover", hoverBefore, currentOwner, origins, more, async () => {
           active = false;
           await driver.endHover();

@@ -1105,6 +1105,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       restore,
       inspect: async (control, state, context, relative, _fast, judge, _discoverBefore, observePaint, scrolled, after) => {
         await frame();
+        await requests.settle(frame);
         const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
         const request = { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover" && !after, discoverOnly, captureAfter: Boolean(after) };
         let changes = await page.evaluate(stateChanges, request);

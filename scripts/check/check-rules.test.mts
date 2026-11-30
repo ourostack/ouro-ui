@@ -147,6 +147,14 @@ describe("Ouro check's server", () => {
   });
 });
 
+function assertSharedRoot(visits: { ref: string; partition: number }[], ref: string, count: number) {
+  const actual = visits.filter((visit) => visit.ref === ref).map((visit) => visit.partition).sort((a, b) => a - b);
+  assert.ok(actual.length, ref);
+  const groups = Math.max(1, Math.floor(count / 2));
+  const group = actual[0]! % groups;
+  assert.deepEqual(actual, Array.from({ length: count }, (_, index) => index).filter((index) => index % groups === group), ref);
+}
+
 test("shares focused controls beneath a painted hover between a root's partitions", async () => {
   const rows = Array.from({ length: 12 }, (_, index) => ({ ref: `row-${index}`, element: `row-${index}`, row: true, focus: false }));
   const actions = rows.flatMap((row) => Array.from({ length: 12 }, (_, index) => ({
@@ -183,12 +191,13 @@ test("shares focused controls beneath a painted hover between a root's partition
   }
 });
 
-for (const [rowCount, count] of [[30, 9], [100, 54]] as const) test(`visits each row once when ${rowCount} rows fill ${count} partitions`, async () => {
+for (const [rowCount, count] of [[30, 9], [100, 54]] as const) test(`judges each row and its revealed actions once when ${rowCount} rows fill ${count} partitions`, async () => {
   const rows = Array.from({ length: rowCount }, (_, index) => ({ ref: `row-${index}`, element: `row-${index}`, row: true, focus: false }));
   const actions = rows.map((row) => Array.from({ length: 2 }, (_, index) => ({
     ref: `${row.ref}-action-${index}`, element: `${row.ref}-action-${index}`, row: false, focus: true, ancestors: [row.ref],
   })));
-  const visited: string[] = [];
+  const visited: { ref: string; partition: number }[] = [];
+  const judgedRoots: string[] = [];
   const judged: string[] = [];
   for (let index = 0; index < count; index++) {
     let active = -1;
@@ -203,7 +212,10 @@ for (const [rowCount, count] of [[30, 9], [100, 54]] as const) test(`visits each
       point: async () => ({ x: active, y: 0 }),
       hover: async ({ x }) => { active = x; },
       inspect: async (target, state, context, _relative, _fast, judge = true) => {
-        if (target.row && state === "hover") visited.push(target.ref);
+        if (target.row && state === "hover") {
+          visited.push({ ref: target.ref, partition: index });
+          if (judge && !context.length) judgedRoots.push(target.ref);
+        }
         if (judge && context.length) judged.push(`${state}:${target.ref}`);
         return { layout: false, paint: false, ring: false, reach: false, added: false,
           revealed: target.row && state === "hover", attributes: false, stylesheets: false };
@@ -217,7 +229,8 @@ for (const [rowCount, count] of [[30, 9], [100, 54]] as const) test(`visits each
       restore: async () => { active = saved.pop()!; },
     }, undefined, { index, count });
   }
-  assert.deepEqual(visited.sort(), rows.map(({ ref }) => ref).sort());
+  for (const { ref } of rows) assertSharedRoot(visited, ref, count);
+  assert.deepEqual(judgedRoots.sort(), rows.map(({ ref }) => ref).sort());
   const expected = actions.flatMap((group) => group.flatMap(({ ref }) => [`focus:${ref}`, `hover:${ref}`]));
   assert.deepEqual(judged.sort(), expected.sort());
 });
@@ -228,7 +241,7 @@ test("shares sparse roots only within their partition group without losing revea
     ref: `${row.ref}-action-${index}`, element: `${row.ref}-action-${index}`, row: false, focus: true, ancestors: [row.ref],
   })));
   for (const count of [12, 18]) {
-    const visited: string[] = [];
+    const visited: { ref: string; partition: number }[] = [];
     const scans: string[][] = [];
     for (let index = 0; index < count; index++) {
       let active = -1;
@@ -244,7 +257,7 @@ test("shares sparse roots only within their partition group without losing revea
         point: async () => ({ x: active, y: 0 }),
         hover: async ({ x }) => { active = x; },
         inspect: async (target, state, _context, _relative, _fast, judge = true) => {
-          if (target.row && state === "hover") visited.push(target.ref);
+          if (target.row && state === "hover") visited.push({ ref: target.ref, partition: index });
           if (judge) judged.push(`${state}:${target.ref}`);
           return { layout: false, paint: false, ring: false, reach: false, added: false,
             revealed: target.row && state === "hover", attributes: false, stylesheets: false };
@@ -260,7 +273,7 @@ test("shares sparse roots only within their partition group without losing revea
       scans.push(judged);
     }
     for (const [index, row] of rows.entries()) {
-      assert.equal(visited.filter((ref) => ref === row.ref).length, 3);
+      assertSharedRoot(visited, row.ref, count);
       assert.equal(scans.flat().filter((entry) => entry === `hover:${row.ref}`).length, 1);
       for (const state of ["focus", "hover"]) {
         const expected = actions[index]!.map(({ ref }) => `${state}:${ref}`).sort();
