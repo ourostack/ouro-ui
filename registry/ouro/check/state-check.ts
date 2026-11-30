@@ -1105,7 +1105,12 @@ function markStateTargets(): StateTarget[] {
       if (!siblings) {
         const counts = new Map<string, number>();
         siblings = new Map([...parent.children].map((sibling, index) => {
-          const tag = sibling.tagName.toLowerCase();
+          const tag = JSON.stringify([
+            sibling.tagName.toLowerCase(),
+            sibling.getAttribute("role"),
+            sibling.getAttribute("type"),
+            sibling.matches(":disabled"),
+          ]);
           const tagIndex = counts.get(tag) ?? 0;
           counts.set(tag, tagIndex + 1);
           return [sibling, { index, tagIndex }];
