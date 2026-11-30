@@ -31,6 +31,15 @@ const parkStoryPointer: BrowserCommand<[]> = async (ctx) => {
 
 const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition) => {
   const frame = await ctx.frame();
+  const timings = new Map<string, { count: number; ms: number }>();
+  const measured = async <T>(name: string, work: () => Promise<T>): Promise<T> => {
+    const start = performance.now();
+    try { return await work(); }
+    finally {
+      const prior = timings.get(name) ?? { count: 0, ms: 0 };
+      timings.set(name, { count: prior.count + 1, ms: prior.ms + performance.now() - start });
+    }
+  };
   if (walks.has(frame)) throw new Error("Ouro check: a story state walk is already running");
   const controller = new AbortController();
   let finish!: () => void;
@@ -51,35 +60,37 @@ const walkStoryStates: BrowserCommand<[StatePartition?]> = async (ctx, partition
       try {
         await walkStates({
           batchedTargets: true,
-          targets: () => driver.evaluate((value) => value.targets()),
+          targets: () => measured("targets", () => driver.evaluate((value) => value.targets())),
           available: (ref) => driver.evaluate((value, name) => value.available(name), ref),
-          prepare: (target, state, visibleOnly) => driver.evaluate((value, args) => value.prepare(args.target, args.state, args.visibleOnly), { target, state, visibleOnly }),
-          beginFocus: () => driver.evaluate((value) => value.beginFocus()),
+          prepare: (target, state, visibleOnly) => measured(`prepare:${state}`, () => driver.evaluate((value, args) => value.prepare(args.target, args.state, args.visibleOnly), { target, state, visibleOnly })),
+          beginFocus: () => measured("beginFocus", () => driver.evaluate((value) => value.beginFocus())),
           endFocus: (refresh) => driver.evaluate((value, refreshTargets) => value.endFocus(refreshTargets), refresh),
-          beginHover: () => driver.evaluate((value) => value.beginHover()),
+          beginHover: () => measured("beginHover", () => driver.evaluate((value) => value.beginHover())),
           endHover: () => driver.evaluate((value) => value.endHover()),
           rebase: () => driver.evaluate((value) => value.rebase()),
           point: (ref, visibleOnly) => driver.evaluate((value, args) => value.point(args.ref, args.visibleOnly), { ref, visibleOnly }),
-          hover: ({ x, y }) => movePointer(ctx.page, offset.x + x, offset.y + y),
+          hover: ({ x, y }) => measured("hover", () => movePointer(ctx.page, offset.x + x, offset.y + y)),
           settle: () => driver.evaluate((value) => value.settle()),
           inspect: async (target, state, context, relative, _fast, judge, discoverBefore, observePaint, scrolled) => {
             await driver.evaluate((value) => value.settle());
             const fast = await shadow.safe();
-            return driver.evaluate(
+            return measured(`inspect:${state}:${judge === false ? "discover" : "judge"}`, () => driver.evaluate(
               (value, args) => value.inspect(args.target, args.state, args.context, args.relative, args.fast, args.judge, args.discoverBefore, args.observePaint, args.scrolled),
               { target, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled },
-            );
+            ));
           },
           park: () => ctx.page.mouse.move(-1, -1),
-          restore: (keepScroll, refreshTargets) => driver.evaluate((value, args) => value.restore(args.keepScroll, args.refreshTargets), { keepScroll, refreshTargets }),
+          restore: (keepScroll, refreshTargets) => measured("restore", () => driver.evaluate((value, args) => value.restore(args.keepScroll, args.refreshTargets), { keepScroll, refreshTargets })),
         }, controller.signal, partition);
       } finally {
         await shadow.close();
       }
     } finally {
       await driver.dispose();
+      process.stderr.write(`STATE_PAGE ${JSON.stringify(await frame.evaluate(() => (window as unknown as { __stateTimings?: Record<string, number> }).__stateTimings))}\n`);
     }
   } finally {
+    process.stderr.write(`STATE_TIMINGS ${JSON.stringify(Object.fromEntries(timings))}\n`);
     walks.delete(frame);
     finish();
   }

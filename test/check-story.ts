@@ -131,6 +131,8 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     await act(async () => {});
     await commands.prepareStoryPointer();
     signal.throwIfAborted();
+    const profiling = window as unknown as { __stateTimings?: Record<string, number> };
+    profiling.__stateTimings = {};
     const driver: StoryStateDriver = {
       cancelled: () => signal.aborted,
       targets: async () => markStateTargets(),
@@ -174,6 +176,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       restore,
       settle: async () => { await act(nextFrame); },
       inspect: async (control, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled) => {
+        const started = performance.now();
         const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
         const request = { finish: control.ref, relative, fast: Boolean(fast), hover: state === "hover", discoverOnly };
         let changes = stateChanges(request);
@@ -182,6 +185,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           await act(nextFrame);
           changes = stateChanges(request);
         }
+        profiling.__stateTimings!.changes = (profiling.__stateTimings!.changes ?? 0) + performance.now() - started;
         if (scrolled) {
           if (state === "hover") changes.hoverChanged = changes.layout || changes.paint || changes.ring || changes.stylesheets;
           changes.layout = true;
@@ -191,6 +195,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           return changes;
         };
         if (judge === false) return withTargets();
+        const scanStarted = performance.now();
         const current: PageIssue[] = [...findHiddenAnimations()];
         try {
           if (changes.layout || (changes.paint && !changes.focusStackOnly)) {
@@ -225,6 +230,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
           })));
           return withTargets();
         } finally {
+          profiling.__stateTimings!.rules = (profiling.__stateTimings!.rules ?? 0) + performance.now() - scanStarted;
           releaseStateFindings(current.map((issue) => issue.ref));
         }
       },
