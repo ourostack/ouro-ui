@@ -913,6 +913,7 @@ jobs:
         # The watchdog ends a hang a little before the step's limit and names what was running
         # (subsets (4/5), run 46350540824, went silent for most of the step and was cut off with nothing named).
         timeout-minutes: 12
+        shell: bash
         run: |
           if [ "$FULL" = true ]; then args=(--shard "$SHARD"); else args=(--touching "$COMPONENTS" --shard "$SHARD"); fi
           scripts/watchdog.sh 660 "$RUNNER_TEMP/watchdog/report.txt" node scripts/subset-coverage.mjs "${args[@]}"
