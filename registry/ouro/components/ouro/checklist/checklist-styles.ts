@@ -148,7 +148,7 @@ const textClass = "flex min-w-0 flex-1 flex-col gap-0.5";
 const softens =
   "text-foreground group-data-checked/row:text-muted-foreground " +
   "motion-safe:[transition:color_var(--ouro-duration-fast)_ease] " +
-  "motion-safe:group-data-checked/row:[transition:color_var(--ouro-duration-draw)_ease_calc(var(--ouro-duration-fast)*2)] " +
+  "motion-safe:group-data-checked/row:ouro-ta8 " +
   "motion-reduce:[transition:color_var(--ouro-duration-fast)_ease]";
 
 /** The label's text, as wide as its words so the strike ends where they do. @internal */
@@ -166,8 +166,8 @@ const strikeClass =
   "pointer-events-none absolute inset-0 " +
   "[background-image:linear-gradient(transparent_calc(50%_-_0.75px),currentColor_calc(50%_-_0.75px)_calc(50%_+_0.75px),transparent_calc(50%_+_0.75px))] [background-size:100%_1lh] [background-repeat:repeat-y] " + // gradient-ok: a hard-stop line the strike draws, no blend
   "[transform-origin:left_center] rtl:[transform-origin:right_center] [scale:0_1] group-data-checked/row:[scale:1] " +
-  "motion-safe:[transition:scale_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
-  "motion-safe:group-data-checked/row:[transition:scale_var(--ouro-duration-draw)_var(--ouro-ease-out)_calc(var(--ouro-duration-fast)*2)] " +
+  "motion-safe:ouro-ta9 " +
+  "motion-safe:group-data-checked/row:ouro-ta3 " +
   "motion-reduce:[scale:none] motion-reduce:opacity-0 motion-reduce:group-data-checked/row:opacity-100 motion-reduce:ouro-tr11";
 
 /**

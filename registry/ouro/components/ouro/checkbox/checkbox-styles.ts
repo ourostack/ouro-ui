@@ -47,8 +47,8 @@ const indicatorClass = "pointer-events-none flex size-full items-center justify-
  */
 const tickClass =
   "[stroke-dasharray:1_2] [stroke-dashoffset:1] group-data-checked:[stroke-dashoffset:0] group-data-indeterminate:hidden " +
-  "motion-safe:[transition:stroke-dashoffset_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
-  "motion-safe:group-data-checked:[transition:stroke-dashoffset_var(--ouro-duration-draw)_var(--ouro-ease-out)_var(--ouro-duration-fast)] " +
+  "motion-safe:ouro-ta7 " +
+  "motion-safe:group-data-checked:ouro-ta1 " +
   "motion-reduce:[stroke-dashoffset:0] motion-reduce:opacity-0 motion-reduce:group-data-checked:opacity-100 " +
   "motion-reduce:ouro-tr9";
 

@@ -623,6 +623,42 @@
   transition: opacity var(--ouro-duration-fast) ease;
 }
 
+@utility ouro-ta1 {
+  transition: stroke-dashoffset var(--ouro-duration-draw) var(--ouro-ease-out) var(--ouro-duration-fast);
+}
+
+@utility ouro-ta2 {
+  transition: scale var(--ouro-duration-press) var(--ouro-ease-out),border-color var(--ouro-duration-fast) ease;
+}
+
+@utility ouro-ta3 {
+  transition: scale var(--ouro-duration-draw) var(--ouro-ease-out) calc(var(--ouro-duration-fast)*2);
+}
+
+@utility ouro-ta4 {
+  animation: ouro-message-received var(--ouro-duration-bounce) var(--ouro-ease-bounce);
+}
+
+@utility ouro-ta5 {
+  animation: ouro-message-sent var(--ouro-duration-bounce) var(--ouro-ease-bounce);
+}
+
+@utility ouro-ta6 {
+  animation: ouro-moment-arrive var(--ouro-duration-sheet) var(--ouro-ease-out);
+}
+
+@utility ouro-ta7 {
+  transition: stroke-dashoffset var(--ouro-duration-fast) var(--ouro-ease-out);
+}
+
+@utility ouro-ta8 {
+  transition: color var(--ouro-duration-draw) ease calc(var(--ouro-duration-fast)*2);
+}
+
+@utility ouro-ta9 {
+  transition: scale var(--ouro-duration-fast) var(--ouro-ease-out);
+}
+
 @utility press {
   transition:
     scale var(--ouro-duration-press) var(--ouro-ease-out),
