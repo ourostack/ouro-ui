@@ -768,8 +768,8 @@ export function Command(props: CommandProps): JSX.Element {
   // instead of drawing it in one task as the page loads. Opening it first mounts it in that task, as when it is not kept.
   const [kept, setKept] = useState(false);
   useEffect(() => {
-    if (keepMounted) startTransition(() => setKept(true));
-  }, [keepMounted]);
+    startTransition(() => setKept(true));
+  });
   const emptyOnceClosed = (next: boolean) => {
     if (next || !keepMounted) return;
     setQuery("");
