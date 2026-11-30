@@ -1029,6 +1029,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   };
   const judgeStates = async (page: Page, target: Target, width: number, height: number, theme: string, atRest: ReadonlySet<string>, opening?: string) => {
     let found = 0;
+    const started = Date.now();
+    let inspected = 0;
+    console.log("STATE START", target.page, width, height, theme, opening ?? "page");
     const frame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     const restore = async (keepScroll = false) => {
       if (await page.evaluate(restoreState, keepScroll)) await frame();
@@ -1076,6 +1079,8 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       park: () => page.mouse.move(-1, -1),
       restore,
       inspect: async (control, state, context, relative, _fast, judge, _discoverBefore, observePaint, scrolled) => {
+        inspected++;
+        if (inspected % 25 === 0) console.log("STATE PROGRESS", target.page, opening ?? "page", inspected, Date.now() - started, state, control.element);
         await frame();
         const discoverOnly = judge === false && !observePaint && (state === "focus" || !relative || context.length > 0);
         const request = { finish: control.ref, relative, fast: await shadow.safe(), hover: state === "hover", discoverOnly };
@@ -1149,6 +1154,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       });
     } finally {
       await shadow.close();
+      console.log("STATE END", target.page, opening ?? "page", inspected, Date.now() - started);
     }
     return found;
   };
