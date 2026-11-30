@@ -943,7 +943,16 @@ if [ -n "${CI:-}" ] && [ -n "${OURO_SHARD:-}" ] && [ -f "$root/scripts/stall-rep
     echo "Shipped Vitest browser tests: a stall fails within ${vitest_budget_ms}ms (this job's own remaining budget), naming what is in flight."
   fi
 fi
-npx vitest run ${workers[@]+"${workers[@]}"} ${stall[@]+"${stall[@]}"} ${lenient_vitest[@]+"${lenient_vitest[@]}"} ${vitest_shard[@]+"${vitest_shard[@]}"} ${vitest_filters[@]+"${vitest_filters[@]}"}
+# A sharded run in CI also writes how long each shipped file took in this app, which `node scripts/shard.mjs refresh`
+# reads (the install times), so the next split is balanced by the app's own times.
+timings=()
+if [ -n "${OURO_TIMINGS_DIR:-}" ] && [ -n "${OURO_SHARD:-}" ]; then
+  mkdir -p "$OURO_TIMINGS_DIR"
+  [ "${#stall[@]}" -gt 0 ] || timings=(--reporter=default)
+  timings+=(--reporter=json "--outputFile.json=$OURO_TIMINGS_DIR/install-vitest.json")
+  export PLAYWRIGHT_JSON_OUTPUT_FILE="$OURO_TIMINGS_DIR/install-playwright.json"
+fi
+npx vitest run ${workers[@]+"${workers[@]}"} ${stall[@]+"${stall[@]}"} ${timings[@]+"${timings[@]}"} ${lenient_vitest[@]+"${lenient_vitest[@]}"} ${vitest_shard[@]+"${vitest_shard[@]}"} ${vitest_filters[@]+"${vitest_filters[@]}"}
 echo "::endgroup::"
 
 echo "::group::Shipped Playwright specs"
@@ -951,6 +960,7 @@ if [ "${#spec_filters[@]}" -gt 0 ]; then
   # A sharded run lists each test with its time, so the log shows which specs the installed app runs slowly.
   reporter=()
   [ -z "${OURO_SHARD:-}" ] || reporter=(--reporter=list)
+  [ -z "${PLAYWRIGHT_JSON_OUTPUT_FILE:-}" ] || reporter=(--reporter=list,json)
   # Playwright has no reporter of its own that names a hang outside a test body (worker launch, teardown,
   # between specs): a globalTimeout bounds the whole run instead, to what is actually left of the job's
   # budget here, with margin for Playwright's own report to flush and the process to exit before the job's
