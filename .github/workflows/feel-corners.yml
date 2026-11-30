@@ -1,24 +1,17 @@
 name: Feel corners
-# Ouro Feel's corner measure (feel/corners.mts, feel/README.md#corners) on a pull request that touches styles: every component's
-# first story in Playwright's WebKit, in rest, hover, focus, active and disabled, light and dark, one scale per job, its squircle
-# corners drawn by squircleCorners()' fallback compared pixel by pixel with WebKit's own corner-shape. The report and the crops
-# are in the job summary and the `feel-corners-<scale>x` artifact.
-# Report-only: not a required check (not in .github/required-checks.json), because main's fallback still differs from
-# corner-shape today (the safari-true-squircles lane's fix). Flip to blocking in that fix's pull request: delete the job's
-# `continue-on-error: true`, add "Feel corners (1x)", "(2x)" and "(3x)" to .github/required-checks.json and the main ruleset,
-# and remove this paragraph. The real engine, the system's WKWebView, runs nightly in feel.yml.
+# Ouro Feel's corner measure (feel/corners.mts, feel/README.md#corners): every component's first story in Playwright's WebKit,
+# in rest, hover, focus, active and disabled, light and dark, one scale per job, its squircle corners drawn by
+# squircleCorners()' fallback compared pixel by pixel with WebKit's own corner-shape. A story whose corners differ by more
+# pixels than its budget in feel/corners-known.json fails it; the report and the crops are in the job summary and the
+# `feel-corners-<scale>x` artifact. The `Feel corners` job passes when every scale passed, or when the plan found nothing the
+# measure reads in the change. It goes required the way a check goes workflow-first (contributing/ci.md): once main's runs
+# show it quiet, the main ruleset and .github/required-checks.json name `Feel corners`. The real engine, the system's
+# WKWebView, runs nightly in feel.yml.
 on:
   pull_request:
-    paths:
-      - "registry/ouro/components/**/*.tsx"
-      - "registry/ouro/lib/ouro/**"
-      - "registry/ouro/theme/**"
-      - "app.css"
-      - "feel/**"
-      - "test/squircle-fallback.ts"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - ".github/workflows/feel-corners.yml"
+  merge_group:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,11 +19,43 @@ concurrency:
   group: feel-corners-${{ github.event_name }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  plan:
+    name: Feel corners plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.reach.outputs.run }}
+    steps:
+      - if: github.event_name == 'pull_request' || github.event_name == 'push'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # A pull request's merge commit and the base it merges into, or a push and the commit before it.
+          fetch-depth: 2
+      # The measure reads the components, lib, the theme, app.css, its own files and the fallback the tests force. A merge
+      # group was checked on its pull request; a dispatch, and a diff that cannot be read, run it.
+      - id: reach
+        name: Can the change reach a corner?
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          case "$EVENT" in
+            merge_group) echo "Checked on the pull request."; echo "run=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
+            workflow_dispatch) echo "run=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          if ! changed=$(git diff --name-only HEAD^1 HEAD); then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if printf '%s\n' "$changed" | grep -qE '^(registry/ouro/components/.*\.tsx|registry/ouro/lib/ouro/.*|registry/ouro/theme/.*|app\.css|feel/.*|test/squircle-fallback\.ts|package\.json|pnpm-lock\.yaml|\.github/workflows/feel-corners\.yml)$'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nothing the corner measure reads changed."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
   corners:
     name: Feel corners (${{ matrix.scale }}x)
+    needs: [plan]
+    if: ${{ needs.plan.outputs.run == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -56,3 +81,19 @@ jobs:
           name: feel-corners-${{ matrix.scale }}x
           path: .tmp/feel/corners
           if-no-files-found: warn
+  gate:
+    name: Feel corners
+    needs: [plan, corners]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Every scale passed, or the plan skipped them
+        env:
+          RUN: ${{ needs.plan.outputs.run }}
+          PLAN: ${{ needs.plan.result }}
+          CORNERS: ${{ needs.corners.result }}
+        run: |
+          if [ "$PLAN" != success ]; then echo "::error::The plan did not pass ($PLAN)."; exit 1; fi
+          if [ "$RUN" = false ] && [ "$CORNERS" = skipped ]; then echo "Nothing the corner measure reads changed."; exit 0; fi
+          if [ "$CORNERS" != success ]; then echo "::error::A scale's corners did not pass ($CORNERS): see the Feel corners (n x) jobs."; exit 1; fi

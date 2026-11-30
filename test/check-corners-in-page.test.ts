@@ -1463,7 +1463,8 @@ it.each([
     const hit = root.querySelector<HTMLElement>("#hit")!;
     const found = async () => (await findSquirclePaint()).some((issue) => issue.element.startsWith("div#hit.rounded-ouro-xl"));
     if (effect === "transparent" || effect === "border") hit.style.border = `2px solid ${effect === "border" ? "#345" : "transparent"}`;
-    if (effect === "outline") hit.style.outline = "2px solid #345";
+    // Important, as an app's own outline must be to beat the fallback's transparent one, which its focus ring layer replaces.
+    if (effect === "outline") hit.style.setProperty("outline", "2px solid #345", "important");
     if (effect === "backdrop" || effect === "pseudo" || effect === "canvas" || effect === "empty") {
       root.style.background = "repeating-linear-gradient(90deg, #000 0 2px, #fff 2px 4px)";
     }
@@ -2107,7 +2108,8 @@ it("keeps overlapping fallback surfaces separate while checking each one's paint
 }, paintTimeout);
 
 it.each([
-  ["outline", "outline:6px solid #c65"],
+  // Important, as an app's own outline must be to beat the fallback's transparent one, which its focus ring layer replaces.
+  ["outline", "outline:6px solid #c65 !important"],
   ["shadow", "box-shadow:0 0 0 6px #c65"],
 ] as const)("finds a fallback surface's square %s without changing its inline style", async (_description, effect) => {
   const restore = forceSquircleFallback();

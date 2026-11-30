@@ -73,7 +73,10 @@ The runner builds what it needs, opens the page, and writes `feel-report.json`, 
 node feel/run.mts --engine wkwebview --runs 3   # the real engine, on a Mac
 node feel/run.mts --engine webkit               # Playwright's WebKit: a quick first look
 node feel/run.mts --engine chromium --case history-prepend
+OURO_FEEL_FALLBACK=1 node feel/run.mts --engine webkit   # the page as an engine without corner-shape reads it
 ```
+
+With `OURO_FEEL_FALLBACK=1` the page is built as an engine without `corner-shape` reads it, so the measures time the squircle fallback's CSS in an engine that has `corner-shape`.[^fallback-build]
 
 The WKWebView leg runs nightly and by hand in [the Feel workflow](../.github/workflows/feel.yml), on GitHub's standard macOS runner. Playwright's engines are a quick first look only: the real engine decides.
 
@@ -87,7 +90,7 @@ npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#<tag>
 
 That writes `scripts/ouro/feel/ouro-feel-probe.js`, the probe built from [`probe/probe.ts`](probe/probe.ts), which `pnpm i` and `pnpm registry` build from it, and only a release commit commits; it runs as it is in a page, and keeps its own names out of the page's.[^built] The app puts it first in the page's `<head>`, or injects it into its web view before the page's own scripts. Served with `data-ouro-feel-bridge` on its script tag, it also polls that address for commands. `watch` takes the list as an element, or as a selector that the probe looks up again each frame, so an app that puts a new list in the old one's place (another conversation opened) is measured in the new list.[^watch-selector] Its own driver sends real input from outside the page, and calls `window.ouroFeel` from its own cases. An entry in `feel-report.json` carries the value of a measure in each run that reported it, so the app can take its own medians and bands.[^runs]
 
-[^corner-build]: feel/fixture/vite.config.ts verify:fileLine(feel/fixture/vite.config.ts, /css: \{ postcss: \{ plugins: \[squircleCorners\(\)\] \} \}/) verify:fileLine(feel/corners.mts, /story\.split\("\/"\)\[0\] !== info\.stories\[i - 1\]/)
+[^corner-build]: feel/fixture/vite.config.ts verify:fileLine(feel/fixture/vite.config.ts, /css: \{ postcss: \{ plugins: \[squircleCorners\(\)/) verify:fileLine(feel/corners.mts, /story\.split\("\/"\)\[0\] !== info\.stories\[i - 1\]/)
 [^corner-states]: feel/corners.mts verify:fileLine(feel/corners.mts, /^const states: CornerState\[\] = \["rest", "hover", "focus", "active", "disabled"\];$/) verify:fileLine(feel/corners.mts, /^const schemes = \["light", "dark"\] as const;$/)
 [^corner-classes]: test:scripts/feel-corners.test.mjs::Ouro Feel's corner page draws hover, focus and active as classes, so a host with no pointer pictures them verify:testExists(scripts/feel-corners.test.mjs::Ouro Feel's corner page draws hover, focus and active as classes, so a host with no pointer pictures them)
 [^corner-force]: test:scripts/feel-corners.test.mjs::Ouro Feel's corner page forces the squircle fallback as an engine without corner-shape reads the stylesheet verify:testExists(scripts/feel-corners.test.mjs::Ouro Feel's corner page forces the squircle fallback as an engine without corner-shape reads the stylesheet) verify:fileLine(test/check-corners-in-page.test.ts, /from "\.\/squircle-fallback"/)
@@ -96,6 +99,7 @@ That writes `scripts/ouro/feel/ouro-feel-probe.js`, the probe built from [`probe
 [^corner-report]: test:scripts/feel-corners.test.mjs::Ouro Feel's corner measure names each differing corner's story, element, state, scheme and scale, with its crop, and fails on any verify:testExists(scripts/feel-corners.test.mjs::Ouro Feel's corner measure names each differing corner's story, element, state, scheme and scale, with its crop, and fails on any)
 [^corner-cross]: feel/corners.mts verify:fileLine(feel/corners.mts, /const reference = await sweep\("webkit", own\.scale, \["own"\], pictured\);/)
 [^corner-ci]: .github/workflows/feel-corners.yml verify:fileLine(.github/workflows/feel-corners.yml, /node feel\/corners\.mts --engine webkit/) verify:fileLine(.github/workflows/feel.yml, /node feel\/corners\.mts --engine wkwebview/)
+[^fallback-build]: feel/fixture/vite.config.ts verify:fileLine(feel/fixture/vite.config.ts, /process\.env\.OURO_FEEL_FALLBACK === "1" \? \[fallback\]/)
 [^built]: test:scripts/registry.test.mjs::ouro-feel-probe ships the probe built as one plain script, kept the same as feel/probe/probe.ts, that a page runs as it is verify:testExists(scripts/registry.test.mjs::ouro-feel-probe ships the probe built as one plain script, kept the same as feel/probe/probe.ts, that a page runs as it is)
 [^seed]: test:scripts/feel.test.mjs::Ouro Feel's data is the same for the same seed, and made up verify:testExists(scripts/feel.test.mjs::Ouro Feel's data is the same for the same seed, and made up)
 [^service]: test:scripts/feel.test.mjs::Ouro Feel's probe service puts the probe first in the page's head and drives the page by long-poll, page after page verify:testExists(scripts/feel.test.mjs::Ouro Feel's probe service puts the probe first in the page's head and drives the page by long-poll, page after page)

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { webkit } from "playwright";
+import { judge, readKnown, totals, writeKnown } from "../feel/corners-known.mts";
 import { stateCss } from "../feel/fixture/states.ts";
 import { fallbackCss } from "../test/squircle-fallback.ts";
 import { scratchDir } from "./scratch.mjs";
@@ -40,7 +41,10 @@ test("Ouro Feel's corner measure sees no difference between two pictures of the 
 });
 
 test("Ouro Feel's corner measure names each differing corner's story, element, state, scheme and scale, with its crop, and fails on any", { timeout: 300_000 }, () => {
-  const { status, output, out, report } = corners();
+  // An empty known file gives every story a budget of none.
+  const none = join(scratchDir("feel-corners-known-"), "known.json");
+  writeFileSync(none, JSON.stringify({ reason: "", issue: 0, budgets: {} }));
+  const { status, output, out, report } = corners("--known", none);
   assert.ok(report, output);
   assert.ok(report.measured > 0, "it measured squircle corners");
   for (const finding of report.findings) {
@@ -51,4 +55,25 @@ test("Ouro Feel's corner measure names each differing corner's story, element, s
     if (finding.crop) assert.ok(existsSync(join(out, finding.crop)), finding.crop);
   }
   assert.equal(status, report.findings.length > 0 ? 1 : 0, output);
+});
+
+test("Ouro Feel's corner budgets fail a story over its budget or unlisted with differences, name one under, and judge only what was measured", () => {
+  const found = totals([{ story: "a/S", scale: 2, pixels: 30 }, { story: "a/S", scale: 2, pixels: 20 }, { story: "b/S", scale: 2, pixels: 5 }, { story: "c/S", scale: 2, pixels: 1 }]);
+  assert.deepEqual(found.get(2), { "a/S": 50, "b/S": 5, "c/S": 1 });
+  const known = { reason: "r", issue: 1, budgets: { webkit: { 2: { "a/S": 50, "b/S": 9, "d/S": 7 } } } };
+  const measured = new Map([[2, new Set(["a/S", "b/S", "c/S", "d/S"])]]);
+  const verdict = judge(known, "webkit", measured, found);
+  assert.deepEqual(verdict.over, [{ story: "c/S", scale: 2, pixels: 1, budget: 0 }]);
+  assert.deepEqual(verdict.under.map((r) => r.story), ["b/S", "d/S"]);
+  // Another engine's budgets, or a scale that was not measured, are not this run's.
+  assert.equal(judge(known, "wkwebview", measured, found).over.length, 3);
+  assert.deepEqual(judge(known, "webkit", new Map([[1, new Set(["a/S"])]]), found), { over: [], under: [] });
+  // Writing keeps the reason and other scales, drops a story with no difference, and the written file passes the same run.
+  const path = join(scratchDir("feel-corners-known-"), "known.json");
+  writeFileSync(path, JSON.stringify({ ...known, budgets: { webkit: { 1: { "x/S": 3 }, 2: { "d/S": 7 } } } }));
+  writeKnown(path, "webkit", measured, found);
+  const written = readKnown(path);
+  assert.equal(written.reason, "r");
+  assert.deepEqual(written.budgets.webkit, { 1: { "x/S": 3 }, 2: { "a/S": 50, "b/S": 5, "c/S": 1 } });
+  assert.deepEqual(judge(written, "webkit", measured, found), { over: [], under: [] });
 });

@@ -9,12 +9,14 @@
 //   node feel/corners.mts --scale 3 --shard 2/3    (the second of three even shares of the stories)
 //
 // It takes each component's first story, or every story with --all. It writes corners-report.json, corners-report.md and a
-// picture of each differing corner (reference, fallback, difference) to --out (.tmp/feel/corners), and exits 1 when any corner
-// differs or none was measured.
+// picture of each differing corner (reference, fallback, difference) to --out (.tmp/feel/corners), and exits 1 when a story's
+// corners differ by more pixels than its budget in --known (feel/corners-known.json; a story it does not list has none), or
+// none was measured. --write-known writes this run's totals into that file.
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import sharp from "sharp";
+import { judge as judgeKnown, readKnown, totals, writeKnown, type Verdict } from "./corners-known.mts";
 import { buildAll, engineNames, open, work, type EngineName, type Opened } from "./engines.mts";
 import { serveWithProbe, type ProbeService } from "./service.mts";
 import type { Corner, CornerMode, CornerState } from "./fixture/corners.tsx";
@@ -38,6 +40,8 @@ const { values } = parseArgs({
     "noise-check": { type: "boolean", default: false },
     width: { type: "string", default: "900" },
     height: { type: "string", default: "700" },
+    known: { type: "string", default: "feel/corners-known.json" },
+    "write-known": { type: "boolean", default: false },
   },
 });
 const engine = values.engine as EngineName;
@@ -203,6 +207,8 @@ async function judgeShot(reference: Shot, test: Shot, scale: number): Promise<vo
   const [a, b] = await Promise.all([raw(reference.path), raw(test.path)]);
   const theirs = new Map(test.corners.map((corner) => [`${corner.element} ${corner.corner}`, corner]));
   let worst: { finding: CornerFinding; crop: Crop; cropB: Crop } | undefined;
+  const seen = judged.get(scale) ?? new Set<string>();
+  judged.set(scale, seen.add(reference.story));
   for (const corner of reference.corners) {
     measured++;
     const other = theirs.get(`${corner.element} ${corner.corner}`);
@@ -225,6 +231,8 @@ async function judgeShot(reference: Shot, test: Shot, scale: number): Promise<vo
 const probe = await buildAll();
 const service = await serveWithProbe(join(work, "page"), probe);
 const findings: CornerFinding[] = [];
+/** The stories whose corners were compared, by scale. */
+const judged = new Map<number, Set<string>>();
 let measured = 0;
 let engineVersion = "", os = "", against = "";
 try {
@@ -258,15 +266,26 @@ try {
 
 const line = (f: CornerFinding) => `| ${f.story} | \`${f.element}\` | ${f.corner} | ${f.state} | ${f.scheme} | ${f.scale}x | ${f.pixels} | ${f.most} | ${f.crop ? `[crop](${f.crop})` : ""} |`;
 const table = (rows: CornerFinding[]) => ["| Story | Element | Corner | State | Scheme | Scale | Pixels | Most | Crop |", "| --- | --- | --- | --- | --- | --- | ---: | ---: | --- |", ...rows.map(line)].join("\n");
-const pass = findings.length === 0;
+const knownPath = resolve(values.known);
+const found = totals(findings);
+// The budgets are read after they are written, so a run with --write-known passes against its own totals.
+if (values["write-known"]) writeKnown(knownPath, engine, judged, found);
+const known = readKnown(knownPath);
+const verdict = judgeKnown(known, engine, judged, found);
+const pass = verdict.over.length === 0;
+const budgetRow = (r: { story: string; scale: number; pixels: number; budget: number }) => `| ${r.story} | ${r.scale}x | ${r.pixels} | ${r.budget} |`;
+const budgetTable = (rows: Verdict["over"]) => ["| Story | Scale | Pixels | Budget |", "| --- | --- | ---: | ---: |", ...rows.map(budgetRow)].join("\n");
 const md = [
   `## Ouro Feel corners: ${pass ? "pass" : "fail"}`,
   "",
-  `${engine} ${engineVersion} on ${os}: ${measured} squircle corners measured, ${findings.length} differ from ${against} by more than ${CHANNEL}/255.`,
+  `${engine} ${engineVersion} on ${os}: ${measured} squircle corners measured, ${findings.length} differ from ${against} by more than ${CHANNEL}/255, ${findings.reduce((sum, f) => sum + f.pixels, 0)} pixels in all.`,
   "",
+  verdict.over.length ? `Over their budget in \`${values.known}\` (a story it does not list has none): fix the corners, or, for a gap the fallback cannot close, raise the budget with the reason in the pull request.\n\n${budgetTable(verdict.over)}\n` : "",
+  verdict.under.length ? `Under their budget, which can come down (\`node feel/corners.mts --write-known\`):\n\n${budgetTable(verdict.under)}\n` : "",
+  known.issue ? `The known gaps: ${known.reason} (ourostack/ouro-ui#${known.issue}).\n` : "",
   findings.length ? `The worst corner of each story, state and scheme, with its picture (all ${findings.length} are in corners-report.json):\n\n${table(findings.filter((f) => f.crop).slice(0, 300))}\n` : "",
 ].filter(Boolean).join("\n");
-writeFileSync(join(out, "corners-report.json"), `${JSON.stringify({ engine, engineVersion, os, measured, pass, findings }, null, 2)}\n`);
+writeFileSync(join(out, "corners-report.json"), `${JSON.stringify({ engine, engineVersion, os, measured, pass, over: verdict.over, under: verdict.under, findings }, null, 2)}\n`);
 writeFileSync(join(out, "corners-report.md"), md);
 if (process.env.GITHUB_STEP_SUMMARY) writeFileSync(process.env.GITHUB_STEP_SUMMARY, md, { flag: "a" });
 console.log(md);

@@ -16,13 +16,13 @@ interface Node {
   nodes?: Node[];
   walkDecls?: (cb: (decl: Node) => void) => void;
   append: (node: object) => unknown;
+  insertAfter?: (old: Node, node: object) => unknown;
   prepend: (node: object) => unknown;
   walkRules: (cb: (rule: Node) => void) => void;
 }
 
 const CLIP = "(clip-path: shape(from 0 0, close))";
 const MISSING = `(not (corner-shape: squircle)) and ${CLIP}`;
-const ENCLOSING_CIRCLE = 0.6;
 const KEYS = ["tl", "tr", "br", "bl"] as const;
 const LONGHANDS: Record<string, number> = {
   "border-top-left-radius": 0, "border-start-start-radius": 0,
@@ -62,6 +62,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       const root = input as Node;
       root.walkDecls?.((decl) => {
         if (decl.value?.includes("squircle-stroke()")) decl.value = decl.value.replaceAll("squircle-stroke()", strokePath());
+        if (decl.parent?.type === "rule" && !skipped(decl.parent)) for (const [prop, value] of mirrored(decl.prop!, decl.value!)) decl.parent!.insertAfter!(decl, { prop, value });
       });
       const selectors = new Set<string>();
       const lone = new Set<string>();
@@ -78,7 +79,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         const radii = corners.map((c, i) => {
           const round = c === null || isRound(c, rule);
           vars.push(`--sq-${KEYS[i]}: ${round ? "0px" : c}`);
-          return round ? (c ?? "0") : `calc(${c} * ${ENCLOSING_CIRCLE})`;
+          return round ? (c ?? "0") : held(c!);
         });
         let byBody = groups.get(rule.parent!);
         if (!byBody) groups.set(rule.parent!, (byBody = new Map()));
@@ -109,15 +110,118 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         params: "squircle-corners",
         nodes: [
           { name: "supports", params: "(corner-shape: squircle)", nodes: lists.map((selector) => ({ selector, nodes: [{ prop: "corner-shape", value: "squircle" }] })) },
-          { name: "supports", params: MISSING, nodes: lists.map((selector) => ({ selector, nodes: [{ prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" }] })) },
+          { name: "supports", params: MISSING, nodes: [
+            ...lists.map((selector) => ({ selector, nodes: [
+              { prop: "--sq-clip", value: clipPath() }, { prop: "clip-path", value: "var(--sq-clip)" },
+              { prop: "position", value: "relative" }, { prop: "isolation", value: "isolate" }, { prop: "opacity", value: "0.9999" },
+            ] })),
+            ...guarded(lists, "after", "", [{ prop: "outline-color", value: "transparent", important: true }]),
+            { name: "container", params: DRAWS_BORDER, nodes: layered(lists, "before", borderLayer()) },
+            { name: "container", params: DRAWS_RING, nodes: layered(lists, "after", ringLayer()) },
+            ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED})`, nodes: replacedHost() }] : []),
+          ] },
         ],
       };
       root.append(layer);
       for (const k of KEYS) root.prepend({ name: "property", params: `--sq-${k}`, nodes: [{ prop: "syntax", value: '"<length-percentage>"' }, { prop: "inherits", value: "false" }, { prop: "initial-value", value: "0px" }] });
+      for (const [name, syntax, initial] of PROPERTIES) root.prepend({ name: "property", params: name, nodes: [{ prop: "syntax", value: syntax }, { prop: "inherits", value: "false" }, ...(initial ? [{ prop: "initial-value", value: initial }] : [])] });
       root.prepend({ name: "property", params: "--sq-notch", nodes: [{ prop: "syntax", value: '"*"' }, { prop: "inherits", value: "false" }] });
       root.prepend({ name: "layer", params: "squircle-corners" });
     },
   };
+}
+
+// The layers draw from the host's border and outline, which their pseudo-elements cannot read, so every rule that sets one also
+// sets a copy the layers can: widths, offset, colours, and whether the style draws at all (Tailwind's via --tw-*-style).
+const PROPERTIES: [string, string, string | null][] = [
+  ["--sq-ow", '"<length>"', "0px"], ["--sq-oo", '"<length>"', "0px"], ["--sq-on", '"<number>"', "0"], ["--sq-tw-on", '"<number>"', "1"], ["--sq-oc", '"*"', null],
+  ["--sq-wt", '"<length>"', "0px"], ["--sq-wr", '"<length>"', "0px"], ["--sq-wb", '"<length>"', "0px"], ["--sq-wl", '"<length>"', "0px"],
+  ["--sq-bon", '"<number>"', "0"], ["--sq-tw-bon", '"<number>"', "1"], ["--sq-bc", '"*"', null],
+];
+const WIDTHS: Record<string, string> = { thin: "1px", medium: "3px", thick: "5px" };
+const STYLES = /^(none|hidden|dotted|dashed|solid|double|groove|ridge|inset|outset|auto)$/;
+// 0 draws nothing, 1 is solid, which the layers can draw, and 2 is any other style, which the host draws itself.
+const on = (style: string, tw: string) => (/^var\(--tw-(outline|border)-style/.test(style) ? `var(${tw})` : /^(none|hidden)$/.test(style) ? "0" : /^solid$/.test(style) ? "1" : "2");
+const sideNames = ["top", "right", "bottom", "left"];
+const LOGICAL: Record<string, number[]> = { inline: [1, 3], block: [0, 2], "inline-start": [3], "inline-end": [1], "block-start": [0], "block-end": [2] };
+
+// The copies one declaration sets, if it sets an outline or a border.
+function mirrored(prop: string, value: string): [string, string][] {
+  const v = value.trim();
+  if (prop === "--tw-outline-style") return [["--sq-tw-on", on(v, "")]];
+  if (prop === "--tw-border-style") return [["--sq-tw-bon", on(v, "")]];
+  if (prop === "outline-width") return [["--sq-ow", WIDTHS[v] ?? v]];
+  if (prop === "outline-offset") return [["--sq-oo", v]];
+  if (prop === "outline-color") return [["--sq-oc", v]];
+  if (prop === "outline-style") return [["--sq-on", on(v, "--sq-tw-on")]];
+  if (prop === "outline") {
+    const out: [string, string][] = [];
+    const colour: string[] = [];
+    for (const token of splitCornerRadii(v)) {
+      if (STYLES.test(token) || token.startsWith("var(--tw-outline-style")) out.push(["--sq-on", on(token, "--sq-tw-on")]);
+      else if (WIDTHS[token] || /^(-?[\d.]+[a-z%]*|calc\(.*)$/.test(token)) out.push(["--sq-ow", WIDTHS[token] ?? token]);
+      else colour.push(token);
+    }
+    if (!out.some(([p]) => p === "--sq-on")) out.push(["--sq-on", "0"]);
+    if (colour.length) out.push(["--sq-oc", colour.join(" ")]);
+    return out;
+  }
+  const side = /^border(?:-(top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?-(width|style|color)$/.exec(prop);
+  if (side) {
+    const [, where, what] = side;
+    const sides = !where ? [0, 1, 2, 3] : sideNames.includes(where) ? [sideNames.indexOf(where)] : LOGICAL[where]!;
+    if (what === "style") return [["--sq-bon", on(v.split(/\s+/)[0]!, "--sq-tw-bon")]];
+    if (what === "color") return where ? [] : [["--sq-bc", v]];
+    const parts = splitCornerRadii(v).map((w) => WIDTHS[w] ?? w);
+    const [a, b = a, c = a, d = b] = parts;
+    const all = [a, b, c, d];
+    return sides.map((i) => [`--sq-w${"trbl"[i]}`, where && !sideNames.includes(where) && LOGICAL[where]!.length === 2 ? parts[LOGICAL[where]!.indexOf(i)] ?? a! : where ? a! : all[i]!]);
+  }
+  const shorthand = /^border(?:-(top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?$/.exec(prop);
+  if (shorthand) {
+    const where = shorthand[1];
+    const sides = !where ? [0, 1, 2, 3] : sideNames.includes(where) ? [sideNames.indexOf(where)] : LOGICAL[where]!;
+    const out: [string, string][] = [];
+    const colour: string[] = [];
+    let width = "3px";
+    for (const token of splitCornerRadii(v)) {
+      if (STYLES.test(token) || token.startsWith("var(--tw-border-style")) out.push(["--sq-bon", on(token, "--sq-tw-bon")]);
+      else if (WIDTHS[token] || /^(-?[\d.]+[a-z%]*|calc\(.*)$/.test(token)) width = WIDTHS[token] ?? token;
+      else colour.push(token);
+    }
+    if (!out.length) out.push(["--sq-bon", "0"]);
+    // One side's style is that side's alone: a side drawn with none is a side of width 0, and its style leaves the others be.
+    if (where) {
+      const drawn = out[0]![1] !== "0";
+      out.splice(0, out.length, ...(drawn ? [["--sq-bon", out[0]![1]] as [string, string]] : []));
+      if (!drawn) width = "0px";
+    }
+    for (const i of sides) out.push([`--sq-w${"trbl"[i]}`, width]);
+    if (colour.length && prop === "border") out.push(["--sq-bc", colour.join(" ")]);
+    return out;
+  }
+  return [];
+}
+
+/**
+ * A layer's rule on the host selectors' pseudo-element. Its copies of the host's values are important, because this plugin's
+ * cascade layer comes first, and Tailwind's preflight, which resets the pseudo-elements' borders, would otherwise win.
+ */
+function layered(lists: string[], pseudo: "before" | "after", layer: object[]): object[] {
+  const nodes = [...["--sq-tl", "--sq-tr", "--sq-br", "--sq-bl", ...PROPERTIES.map(([name]) => name)].map((prop) => ({ prop, value: "inherit", important: true })), ...layer];
+  return guarded(lists, pseudo, `::${pseudo}`, nodes);
+}
+
+/**
+ * A rule on the host selectors whose element leaves `pseudo` to the plugin. An element whose own classes style that
+ * pseudo-element (an avatar's initials, a current-page bar, a hit area) keeps it, and keeps its own border or outline too.
+ * @claim "An element whose own classes style that pseudo-element (an avatar's initials, a current-page bar, a hit area) keeps it, and keeps its own border or outline too." scripts/squircle-corners.test.mjs verify:testExists(scripts/squircle-corners.test.mjs::squircle corners: a rounded rule gets a sibling that records its radii and shrinks its own, and one --sq-clip shape in the lowest layer, which and the fallback clip)
+ */
+function guarded(lists: string[], pseudo: "before" | "after", suffix: string, nodes: object[]): object[] {
+  return lists.flatMap((list) => {
+    const own = splitSelectors(list).filter((s) => !/::|:(before|after|first-line|first-letter|marker|placeholder|selection|backdrop)\b/.test(s));
+    return own.length ? [{ selector: own.map((s) => `${s.trim()}:not([class*="${pseudo}:"], [class*="::${pseudo}"])${suffix}`).join(",\n"), nodes }] : [];
+  });
 }
 
 interface CssAsset { type: string; fileName: string; source: string | Uint8Array }
@@ -175,10 +279,12 @@ function splitSelectors(list: string): string[] {
   return out.map((s) => s.trim()).filter(Boolean);
 }
 
-// Merges adjacent `selectors{declBody}` rules that share one exact declBody, within one already-bundled span.
+// Merges adjacent `selectors{declBody}` rules that share one exact declBody, within one already-bundled span. A nested
+// at-rule (the layers' @container) gathers every block with its prelude into one, deduped the same way.
 function dedupeStyleRules(body: string): string {
   const order: string[] = [];
   const bySelectors = new Map<string, string[]>();
+  const nested = new Map<string, string>();
   let i = 0;
   while (i < body.length) {
     const open = body.indexOf("{", i);
@@ -187,12 +293,19 @@ function dedupeStyleRules(body: string): string {
     if (close === -1) break;
     const selectorText = body.slice(i, open);
     const declBody = body.slice(open + 1, close);
+    i = close + 1;
+    const prelude = selectorText.trim().replace(/\s+/g, " ");
+    if (prelude.startsWith("@")) {
+      if (!nested.has(prelude)) { nested.set(prelude, ""); order.push(`\0${prelude}`); }
+      nested.set(prelude, nested.get(prelude)! + declBody);
+      continue;
+    }
     let selectors = bySelectors.get(declBody);
     if (!selectors) { bySelectors.set(declBody, (selectors = [])); order.push(declBody); }
     selectors.push(...splitSelectors(selectorText));
-    i = close + 1;
   }
   return order.map((declBody) => {
+    if (declBody.startsWith("\0")) return `${declBody.slice(1)}{${dedupeStyleRules(nested.get(declBody.slice(1))!)}}`;
     const seen = new Set<string>();
     const merged = bySelectors.get(declBody)!.filter((s) => (seen.has(s) ? false : (seen.add(s), true)));
     return `${merged.join(",")}{${declBody}}`;
@@ -294,79 +407,143 @@ function isRound(value: string, rule: Node): boolean {
   return (rule.nodes ?? []).some((d) => (d.prop === "corner-shape" && d.value === "round") || ((d.prop === "height" || d.prop === "width") && px(value) >= px(d.value!) / 2 - 0.5));
 }
 
-type Insets = Record<"top" | "right" | "bottom" | "left", string>;
+/** A length for the top, right, bottom and left sides. */
+type Sides = [string, string, string, string];
 
-function boundedCorner(): [number, number][] {
-  const [a, b, c, d] = squircleCorner;
-  const t = -3 * c[0] / (d[0] - 3 * c[0]);
-  const mix = (p: readonly number[], q: readonly number[]): [number, number] => [p[0]! + (q[0]! - p[0]!) * t, p[1]! + (q[1]! - p[1]!) * t];
-  const ab = mix(a, b), bc = mix(b, c), cd = mix(c, d);
-  const abc = mix(ab, bc), bcd = mix(bc, cd);
-  const start = mix(abc, bcd);
-  start[0] = 0;
-  return [start, bcd, cd, [...d], [cd[1], cd[0]], [bcd[1], bcd[0]], [start[1], 0]];
-}
-
-function squirclePath(insets?: Insets, zeroFallback = false): string[] {
-  const radius = (k: string, axis: "x" | "y") => {
-    const side = axis === "x" ? (k === "tl" || k === "bl" ? "left" : "right") : (k === "tl" || k === "tr" ? "top" : "bottom");
-    const value = `var(--sq-${k}${zeroFallback ? ", 0px" : ""})`;
-    return insets ? `max(0px, calc(${value} - ${insets[side]}))` : value;
+/**
+ * One closed squircle subpath round the host's border box, grown by `out` (a negative length shrinks it), in a box whose
+ * edges sit `shift` outside the host's. A corner keeps its curve's centre: its box runs from `out` outside the edge to the
+ * radius inside it, as an engine grows a squircle for an outline and shrinks it for a border's inner edge.
+ */
+function squircle(out: Sides, shift = "0px", start = "move to", reverse = false): string {
+  const [top, right, bottom, left] = out;
+  // Each corner as [key, its vertical side's growth, its horizontal side's growth, right?, bottom?, the order of its own axes].
+  const corners = [["tl", left, top, false, false], ["tr", right, top, true, false], ["br", right, bottom, true, true], ["bl", left, bottom, false, true]] as const;
+  // Terms that are zero are left out, which keeps the compiled clip short.
+  const zero = (v: string) => v === "0px";
+  const at = (offset: string, far: boolean) => {
+    const terms = [...(zero(shift) ? [] : [shift]), ...(offset ? [offset] : [])];
+    if (far) return `calc(100% - ${terms.join(" - ") || "0px"})`;
+    return terms.length ? `calc(${terms.join(" + ")})` : "0px";
   };
-  const n = (x: number, k: string, axis: "x" | "y") => `calc(${radius(k, axis)} * ${Number(x.toFixed(4))})`;
-  const curves = KEYS.map((k, i) => {
-    const place = ([u, v]: readonly number[]): [number, number] => [i === 1 || i === 2 ? -u! : u!, i >= 2 ? -v! : v!];
-    const full = squircleCorner.map(place);
-    // The element box clips the fitted curve's tiny overshoot, but an inner hole has no box of its own.
-    const placed = (insets ? boundedCorner() : squircleCorner).map(place);
-    if (i === 1 || i === 3) full.reverse();
-    if (i === 1 || i === 3) placed.reverse();
-    const rel = (p: [number, number], from: [number, number]) => `${n(p[0] - from[0], k, "x")} ${n(p[1] - from[1], k, "y")}`;
-    const midpoint = (a: [number, number], b: [number, number]): [number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-    const segments = [0, 3].flatMap(s => {
-      const a = placed[s]!, b = placed[s + 1]!, c = placed[s + 2]!, d = placed[s + 3]!;
-      if (!insets) return [[a, b, c, d]];
-      const ab = midpoint(a, b), bc = midpoint(b, c), cd = midpoint(c, d);
-      const abc = midpoint(ab, bc), bcd = midpoint(bc, cd), centre = midpoint(abc, bcd);
-      return [[a, ab, abc, centre], [centre, bcd, cd, d]];
-    }).map(([a, b, c, d]) => `curve by ${rel(d!, a!)} with ${rel(b!, a!)} / ${rel(c!, a!)}`);
-    if (insets) {
-      segments.unshift(`line by ${rel(placed[0]!, full[0]!)}`);
-      segments.push(`line by ${rel(full[6]!, placed[6]!)}`);
-    }
-    return segments.join(", ");
+  const points = corners.flatMap(([k, ex, ey, far, low], i) => {
+    // A radius past half the box is drawn at half, as the engines scale radii that overlap (exact for a square box), and one
+    // shrunk past zero is a square corner.
+    const radius = `min(var(--sq-${k}, 0px), ${zero(shift) ? "50%" : `50% - ${shift}`})`;
+    const axis = (grow: string, t: number) => {
+      const size = zero(grow) ? radius : `max(0px, ${radius} + ${grow})`;
+      const scaled = t === 0 ? "" : t === 1 ? size : `${t} * ${size}`;
+      if (zero(grow)) return scaled && `(${scaled})`;
+      return scaled ? `(${scaled} - ${grow})` : `(-1 * ${grow})`;
+    };
+    const corner = squircleCorner.map(([u, v]) => (i % 2 ? [v, u] : [u, v]) as [number, number]);
+    return corner.map(([u, v]) => `${at(axis(ex, u), far)} ${at(axis(ey, v), low)}`);
   });
-  const forward = (axis: "x" | "y", a: string, b: string) => {
-    const edge = insets ? axis === "x" ? `${insets.left} - ${insets.right} - ` : `${insets.top} - ${insets.bottom} - ` : "";
-    return `calc(100% - ${edge}${radius(a, axis)} - ${radius(b, axis)})`;
-  };
-  const backward = (axis: "x" | "y", a: string, b: string) => {
-    const edge = insets ? axis === "x" ? ` + ${insets.left} + ${insets.right}` : ` + ${insets.top} + ${insets.bottom}` : "";
-    return `calc(${radius(a, axis)} + ${radius(b, axis)}${edge} - 100%)`;
-  };
-  return [
-    `move to ${insets?.left ?? "0"} ${insets ? `calc(${insets.top} + ${radius("tl", "y")})` : radius("tl", "y")}`,
-    curves[0]!, `hline by ${forward("x", "tl", "tr")}`, curves[1]!,
-    `vline by ${forward("y", "tr", "br")}`, curves[2]!, `hline by ${backward("x", "br", "bl")}`, curves[3]!,
-    `vline by ${backward("y", "bl", "tl")}`, "close",
-  ];
+  // points holds four corners of seven points: a start, then two cubic segments of three.
+  const order = reverse ? [0, 3, 2, 1] : [0, 1, 2, 3];
+  const parts: string[] = [];
+  for (const c of order) {
+    const p = points.slice(c * 7, c * 7 + 7);
+    if (reverse) p.reverse();
+    parts.push(parts.length ? `line to ${p[0]}` : `${start} ${p[0]}`, `curve to ${p[3]} with ${p[1]} / ${p[2]}`, `curve to ${p[6]} with ${p[4]} / ${p[5]}`);
+  }
+  return [...parts, "close"].join(", ");
 }
+
+const uniform = (length: string): Sides => [length, length, length, length];
+const negate = (sides: Sides): Sides => sides.map((s) => `(-1 * ${s})`) as Sides;
+const BIG = "from -9999px -9999px, hline to calc(100% + 9999px), vline to calc(100% + 9999px), hline to -9999px, close";
+
+/** The host's border widths and focus ring, as the mirrored custom properties carry them; a width whose style is unset counts for nothing. */
+const BORDER: Sides = (["t", "r", "b", "l"] as const).map((s) => `(var(--sq-w${s}) * min(var(--sq-bon), 1))`) as Sides;
+const RING_WIDTH = "(var(--sq-ow) * var(--sq-on))";
+const RING_OUTER = `(var(--sq-oo) + ${RING_WIDTH})`;
+/** How far the ring's layer reaches outside the host's border box: room for any ring Ouro draws. */
+const REACH = "16px";
 
 function strokePath(): string {
   const width = (side: string) => `clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%)`;
-  const insets: Insets = { top: width("top"), right: width("right"), bottom: width("bottom"), left: width("left") };
-  return `shape(evenodd ${squirclePath(undefined, true).join(", ").replace(/^move to/, "from")}, ${squirclePath(insets, true).join(", ")})`;
+  return `shape(evenodd ${squircle(uniform("0px"), "0px", "from")}, ${squircle(negate([width("top"), width("right"), width("bottom"), width("left")]))})`;
 }
 
-// One path: a rectangle far outside, minus the box, plus the squircle. Under the nonzero rule the slivers a plain circular corner
-// leaves are the only part cut, so a shadow, an outline and overflow outside the corners survive. --sq-notch is one more subpath an
-// element may set (a circle wound like the box cuts a hole, as an avatar's presence dot does); unset, it is an empty one. The caller
-// reads this shape() back through --sq-clip rather than writing it straight into clip-path: Chromium 149 to 157 drops every later
-// rule in the stylesheet when a shape() segment is a bare var(), and --sq-notch's fallback here is exactly that (ourostack/ouro-ui#3491).
+// The host's clip, nonzero: everything outside its box (a shadow, an outline, overflow), the squircle inside it, and the focus
+// ring's band, wound so a ring over the fill or outside the box adds rather than cancels. With no ring the band's two edges
+// meet and cancel. --sq-notch is one more subpath an element may set (an avatar's presence dot); unset, it is an empty one. The
+// caller reads this shape() back through --sq-clip: Chromium 149 to 157 drops every later rule when a shape() segment is a bare
+// var(), and --sq-notch's fallback here is exactly that (ourostack/ouro-ui#3491).
 function clipPath(): string {
   return [
-    "shape(nonzero from -9999px -9999px", "hline to calc(100% + 9999px)", "vline to calc(100% + 9999px)", "hline to -9999px", "close",
-    "move to 0 0", "vline to 100%", "hline to 100%", "vline to 0", "close",
-    ...squirclePath(), "var(--sq-notch, move to 0 0, close))",
+    `shape(nonzero ${BIG}`, "move to 0 0, vline to 100%, hline to 100%, vline to 0, close",
+    squircle(uniform("0px")), squircle(uniform(RING_OUTER)), squircle(uniform("var(--sq-oo)"), "0px", "move to", true),
+    "var(--sq-notch, move to 0 0, close))",
   ].join(", ");
+}
+
+// A layer takes its pseudo-element only while the host draws what the layer finishes (a pseudo-element queries the element it
+// belongs to), so a component's own ::before and ::after (an avatar's initials, a current-page bar) are left alone otherwise.
+const DRAWS_BORDER = "style(--sq-bon: 1) and (not (style(--sq-wt: 0px) and style(--sq-wr: 0px) and style(--sq-wb: 0px) and style(--sq-wl: 0px)))";
+const DRAWS_RING = "style(--sq-on: 1) and (not style(--sq-ow: 0px))";
+
+/** Replaced elements, which cannot carry the border and ring layers in a ::before or ::after. */
+const REPLACED = "input, textarea, select, img, video, iframe, canvas";
+/**
+ * How much of a squircle's radius a circle needs to hold it. A host is rounded by that circle and clipped to the squircle, so
+ * its fill is exact and what follows its radius (a shadow, an inset shadow, a box-shadow ring) stays close to the squircle.
+ */
+const HOLDING = 0.6;
+const held = (radius: string) => `calc(${HOLDING} * min(${radius}, 50%))`;
+
+/**
+ * A replaced element keeps its own outline and border, rounded by the circle that holds the squircle, and clips its box to the
+ * squircle: its fill is exact, and its ring's and border's inner corners stay close to the squircle.
+ */
+function replacedHost(): object[] {
+  return [
+    { prop: "outline-color", value: "var(--sq-oc, currentColor)", important: true },
+    { prop: "--sq-clip", value: `shape(nonzero ${BIG}, move to 0 0, vline to 100%, hline to 100%, vline to 0, close, ${squircle(uniform("0px"))}, var(--sq-notch, move to 0 0, close))` },
+  ];
+}
+
+/**
+ * The host's padding box, from its rounded border's inner edge: the layer starts where that border stops, overlapping it by
+ * SEAM along the arcs so the background cannot show between them, and stays inside the padding box, which an
+ * overflow: hidden host clips to.
+ */
+function paddingBox(): string {
+  const [t, r, b, l] = BORDER;
+  const inner = (k: string, side: string) => `max(0px, ${held(`var(--sq-${k})`)} - ${side} - ${SEAM})`;
+  const x = (offset: string, far: boolean) => (far ? `calc(100% - ${r} - ${offset})` : `calc(${l} + ${offset})`);
+  const y = (offset: string, far: boolean) => (far ? `calc(100% - ${b} - ${offset})` : `calc(${t} + ${offset})`);
+  const arc = (k: string, w: string, h: string) => `of ${inner(k, w)} ${inner(k, h)} cw`;
+  return [
+    `from ${x(inner("tl", l), false)} ${y("0px", false)}`,
+    `hline to ${x(inner("tr", r), true)}`, `arc to ${x("0px", true)} ${y(inner("tr", t), false)} ${arc("tr", r, t)}`,
+    `vline to ${y(inner("br", b), true)}`, `arc to ${x(inner("br", r), true)} ${y("0px", true)} ${arc("br", r, b)}`,
+    `hline to ${x(inner("bl", l), false)}`, `arc to ${x("0px", false)} ${y(inner("bl", b), true)} ${arc("bl", l, b)}`,
+    `vline to ${y(inner("tl", t), false)}`, `arc to ${x(inner("tl", l), false)} ${y("0px", false)} ${arc("tl", l, t)}`, "close",
+  ].join(", ");
+}
+
+const SEAM = "1px";
+
+/** The border's inner corners: the border's colour between the rounded border's inner edge and the inner squircle. */
+function borderLayer(): object[] {
+  const [t, r, b, l] = BORDER;
+  return [
+    { prop: "content", value: '""' }, { prop: "position", value: "absolute" }, { prop: "z-index", value: "-1" }, { prop: "pointer-events", value: "none" },
+    { prop: "inset", value: `calc(-1 * ${t}) calc(-1 * ${r}) calc(-1 * ${b}) calc(-1 * ${l})` },
+    { prop: "background", value: "var(--sq-bc, currentColor)" },
+    { prop: "clip-path", value: `shape(evenodd ${paddingBox()}, ${squircle(negate(BORDER))})` },
+  ];
+}
+
+/** The focus ring: its colour between the squircles at its offset and at its outer edge. */
+function ringLayer(): object[] {
+  const [t, r, b, l] = BORDER;
+  return [
+    { prop: "content", value: '""' }, { prop: "position", value: "absolute" }, { prop: "pointer-events", value: "none" },
+    { prop: "inset", value: `calc(-1 * ${t} - ${REACH}) calc(-1 * ${r} - ${REACH}) calc(-1 * ${b} - ${REACH}) calc(-1 * ${l} - ${REACH})` },
+    { prop: "background", value: "var(--sq-oc, currentColor)" },
+    { prop: "clip-path", value: `shape(evenodd ${squircle(uniform(RING_OUTER), REACH, "from")}, ${squircle(uniform("var(--sq-oo)"), REACH)})` },
+  ];
 }

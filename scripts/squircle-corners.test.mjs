@@ -9,18 +9,10 @@ test("squircle corners: stroke macros inset each inner corner on its own axes an
   const out = await run(".edge{--ouro-squircle-stroke-bottom:2px;clip-path:squircle-stroke()}.other{clip-path:squircle-stroke()}");
   assert.doesNotMatch(out, /squircle-stroke\(\)/);
   assert.equal((out.match(/shape\(evenodd from/g) ?? []).length, 2);
-  assert.equal((out.match(/curve by/g) ?? []).length, 48);
-  const start = "move to clamp(0px, var(--ouro-squircle-stroke-left, 1px), 50%) calc(clamp(0px, var(--ouro-squircle-stroke-top, 1px), 50%) + ";
-  assert.ok(out.includes(start));
-  const inner = out.slice(out.indexOf(start)).split(", close")[0];
-  const deltas = [...inner.matchAll(/curve by (.*?) with /g)].map((match) => match[1]);
-  for (const [i, [corner, x, y]] of [
-    ["tl", "left", "top"], ["tr", "right", "top"], ["br", "right", "bottom"], ["bl", "left", "bottom"],
-  ].entries()) {
-    for (const side of [x, y]) {
-      assert.ok(deltas[i * 4].includes(`max(0px, calc(var(--sq-${corner}, 0px) - clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%)))`), `${corner}: inner ${side} radius`);
-    }
-  }
+  // Two Bézier halves a corner, four corners, outer and inner, in each of the two declarations.
+  assert.equal((out.match(/curve to/g) ?? []).length, 32);
+  assert.match(out, /0\.55995 \* min\(var\(--sq-tl, 0px\), 50%\)/);
+  for (const side of ["top", "right", "bottom", "left"]) assert.match(out, new RegExp(`clamp\\(0px, var\\(--ouro-squircle-stroke-${side}, 1px\\), 50%\\)`));
 });
 
 // Runs the dedupe plugin's generateBundle hook over one fake CSS asset, as Vite would call it.
@@ -33,10 +25,18 @@ const dedupe = (source) => {
 test("squircle corners: a rounded rule gets a sibling that records its radii and shrinks its own, and one --sq-clip shape in the lowest layer, which and the fallback clip", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}}");
   assert.match(out, /^@layer squircle-corners;@property --sq-notch/);
-  assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:calc\(12px \* 0\.6\)/);
+  assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:calc\(0\.6 \* min\(12px, 50%\)\) calc\(0\.6 \* min\(12px, 50%\)\) calc\(0\.6 \* min\(12px, 50%\)\) calc\(0\.6 \* min\(12px, 50%\)\)\}/);
   assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{\.card\{corner-shape:squircle\}\}/);
-  assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0 var\(--sq-tl\), curve by/);
-  assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\)\}/);
+  assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0px calc\(\(min\(var\(--sq-tl, 0px\), 50%\)\)\), curve to/);
+  assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\);/);
+  // A solid border's inner corners and the focus ring are each a layer of their own, clipped to its squircle, while the host
+  // draws them and its own classes leave that pseudo-element free; the host's own outline then goes transparent.
+  const free = (p) => `\\.card:not\\(\\[class\\*="${p}:"\\], \\[class\\*="::${p}"\\]\\)`;
+  assert.match(out, new RegExp(`@container style\\(--sq-bon: 1\\)[^{]*\\{${free("before")}::before\\{--sq-tl:inherit !important;[^}]*z-index:-1;[^}]*clip-path:shape\\(evenodd `));
+  assert.match(out, new RegExp(`@container style\\(--sq-on: 1\\)[^{]*\\{${free("after")}::after\\{--sq-tl:inherit !important;[^}]*background:var\\(--sq-oc, currentColor\\);[^}]*clip-path:shape\\(evenodd `));
+  assert.match(out, new RegExp(`${free("after")}\\{outline-color:transparent !important\\}`));
+  // An element with no pseudo-elements draws its own outline and border, and its clip leaves them be.
+  assert.match(out, /:is\(\.card\):is\(input, textarea, select, img, video, iframe, canvas\)\{outline-color:var\(--sq-oc, currentColor\) !important;--sq-clip:shape/);
 });
 
 test("squircle corners: pills, circles, half a set height and corner-shape: round stay round, and a mixed rule squares only its squircle corners", async () => {
@@ -55,7 +55,7 @@ test("squircle corners: keyframes, nested rules, slash radii, longhands and var 
 
 test("squircle corners: two rules in the same place that round to the same radii share one fallback sibling, written once", async () => {
   const out = await run("@layer utilities{.a{border-radius:8px}.b{color:red}.c{border-radius:8px}}");
-  const sibling = /\.a,\.c\{--sq-tl:8px;--sq-tr:8px;--sq-br:8px;--sq-bl:8px;border-radius:calc\(8px \* 0\.6\)[^}]*\}/;
+  const sibling = /\.a,\.c\{--sq-tl:8px;--sq-tr:8px;--sq-br:8px;--sq-bl:8px;border-radius:(calc\(0\.6 \* min\(8px, 50%\)\) ?){4}\}/;
   assert.match(out, sibling);
   // written once: no second, separate .a{...} or .c{...} fallback sibling remains
   assert.equal((out.match(/--sq-tl:8px/g) ?? []).length, 1);
@@ -73,10 +73,10 @@ test("squircleCornersDedupe: merges two source files' complete squircle-corners 
   const b = await run("@layer utilities{.b{border-radius:8px}.c{border-radius:4px}}");
   const bundled = a + b;
   const out = dedupe(bundled);
-  // one merged layer, one corner-shape rule and one --sq-clip rule, covering every selector from both files
+  // one merged layer, one corner-shape rule and one --sq-clip rule each for hosts and for hosts with no pseudo-elements, covering every selector from both files
   assert.equal((out.match(/@layer squircle-corners\{/g) ?? []).length, 1);
   assert.equal((out.match(/corner-shape:squircle\}/g) ?? []).length, 1);
-  assert.equal((out.match(/--sq-clip:/g) ?? []).length, 1);
+  assert.equal((out.match(/--sq-clip:/g) ?? []).length, 2);
   for (const sel of [".a", ".b", ".c"]) assert.match(out, new RegExp(`${sel}[,{]`));
 });
 
@@ -85,9 +85,11 @@ test("squircleCornersDedupe: within one chunk, collapses the same selector list 
   const out = dedupe(a + a);
   assert.equal((out.match(/@layer squircle-corners\{/g) ?? []).length, 1);
   assert.equal((out.match(/corner-shape:squircle\}/g) ?? []).length, 1);
-  assert.equal((out.match(/--sq-clip:/g) ?? []).length, 1);
+  assert.equal((out.match(/--sq-clip:/g) ?? []).length, 2);
   const layer = out.match(/@layer squircle-corners\{(.*?)\}\}(?=@layer squircle-corners;|$)/s)[1];
-  assert.equal((layer.match(/\.a/g) ?? []).length, 2); // once per @supports fallback group, not once per source file
+  // once per @supports group, once for each of the fallback's two layers, once for the host's outline and once for an
+  // element with no pseudo-elements, not once per source file
+  assert.equal((layer.match(/\.a/g) ?? []).length, 6);
 });
 
 test("squircleCornersDedupe: a CSS file with no squircle-corners layer, and a non-CSS asset, pass through unchanged", () => {
@@ -105,4 +107,13 @@ test("squircle corners: a vendor pseudo-element selector gets a rule of its own,
   const layer = out.slice(out.indexOf("@layer squircle-corners{"));
   assert.match(layer, /\.a\{corner-shape:squircle\}\.b::-moz-color-swatch\{corner-shape:squircle\}/);
   assert.match(layer, /\.a\{--sq-clip:[^}]*\}\.b::-moz-color-swatch\{--sq-clip:/);
+});
+
+test("squircle corners: every outline and border declaration also sets the copy the fallback's layers read", async () => {
+  const out = await run(".x{outline:2px solid blue;outline-offset:-1px}.y{border-width:2px 3px}.v{border-inline-start:4px solid red}.l{border-left:none}.w{outline-style:none}");
+  assert.match(out, /\.x\{outline:2px solid blue;--sq-oc:blue;--sq-on:1;--sq-ow:2px;outline-offset:-1px;--sq-oo:-1px\}/);
+  assert.match(out, /\.y\{border-width:2px 3px;--sq-wl:3px;--sq-wb:2px;--sq-wr:3px;--sq-wt:2px\}/);
+  assert.match(out, /\.v\{border-inline-start:4px solid red;--sq-wl:4px;--sq-bon:1\}/);
+  assert.match(out, /\.l\{border-left:none;--sq-wl:0px\}/);
+  assert.match(out, /\.w\{outline-style:none;--sq-on:0\}/);
 });

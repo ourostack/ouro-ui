@@ -7,6 +7,7 @@ import { commands, page, userEvent } from "vitest/browser";
 import { OuroProvider, type OuroLinkComponent } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { isTransparent, paintedColor } from "@/registry/ouro/lib/ouro/testing/color";
 import { expectHiddenSpinner } from "@/registry/ouro/lib/ouro/testing/hidden-spinner";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
@@ -641,7 +642,7 @@ describe("appearance", () => {
     expect(style.boxSizing).toBe("border-box");
     expect(style.borderTopStyle).toBe("solid");
     expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
-    expect(style.borderTopColor).toBe("rgba(0, 0, 0, 0)");
+    expect(isTransparent(style.borderTopColor)).toBe(true);
   });
 
   it("orders sizes sm < md < lg", async () => {
@@ -1424,10 +1425,10 @@ describe("Button under a parent's spacing", () => {
 describe("Button under more contrast", () => {
   it("gives the soft look a visible border with prefers-contrast: more", async () => {
     const { button } = await render(<Button variant="soft">Soft</Button>);
-    expect(getComputedStyle(button).borderTopColor).toBe("rgba(0, 0, 0, 0)");
+    expect(isTransparent(getComputedStyle(button).borderTopColor)).toBe(true);
     await commands.emulateMedia({ contrast: "more" });
     try {
-      await expect.poll(() => getComputedStyle(button).borderTopColor).toBe(getComputedStyle(button).color);
+      await expect.poll(() => paintedColor(getComputedStyle(button).borderTopColor)).toEqual(paintedColor(getComputedStyle(button).color));
     } finally {
       await commands.emulateMedia({ contrast: "no-preference" });
     }
@@ -1437,7 +1438,7 @@ describe("Button under more contrast", () => {
 describe("Button state layer", () => {
   it("shows the deeper pressed wash, not the hover wash, while a mouse presses a hovered button", async () => {
     const { button } = await render(<Button>Save</Button>);
-    const wash = () => getComputedStyle(button, "::before").opacity;
+    const wash = () => String(parseFloat(getComputedStyle(button).getPropertyValue("--ouro-state")) / 100);
     const token = (name: string) =>
       String(parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) / 100);
     await userEvent.hover(button);
