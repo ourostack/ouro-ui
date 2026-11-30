@@ -1,0 +1,18 @@
+{
+  "allowedRegressions": [
+    {
+      "fingerprint": "src/pages/Settings.tsx::Settings::third-party-control::@mantine/core.Button::",
+      "count": 1,
+      "reason": "the incumbent page's pay button takes an action's controls props, still Mantine's Button until the page moves"
+    }
+  ],
+  "offenders": {
+    "src/pages/Settings.tsx::Settings::third-party-control::@mantine/core.Button::": 3,
+    "src/pages/Settings.tsx::Settings::third-party-control::@mantine/core.Modal::": 1,
+    "src/pages/Settings.tsx::Settings::third-party-control::@mantine/core.Select::": 1,
+    "src/pages/Settings.tsx::Settings::third-party-control::@mantine/core.Switch::": 1,
+    "src/pages/Settings.tsx::Settings::third-party-control::@mantine/core.TextInput::": 1,
+    "src/settings-main.tsx::(module)::third-party-control::@mantine/core.MantineProvider::": 1,
+    "src/settings-main.tsx::(module)::uses-hand-rolled-control::src/pages/Settings#Settings::": 1
+  }
+}

@@ -1,0 +1,44 @@
+name: Browser cache
+# Keeps Playwright's browsers, and their system packages' .deb files (scripts/browser-deps.sh), in
+# main's Actions cache (.github/actions/playwright-browsers), where every pull request, merge-queue
+# and release run can restore them: a cache a pull request saves is visible to that pull request
+# only. Runs when the Playwright version or the action changes, daily, since the .deb files are
+# kept per runner image version and GitHub moves the images on, and by hand.
+on:
+  push:
+    branches: [main]
+    paths:
+      - pnpm-lock.yaml
+      - .github/actions/playwright-browsers/**
+      - .github/workflows/browser-cache.yml
+      - scripts/retry.sh
+      - scripts/browser-deps.sh
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browsers:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The sets the workflows install, on each runner they use: the key holds the runner's image,
+        # so while ubuntu-latest moves to a new Ubuntu release, each image has its own browsers.
+        browsers: [chromium, chromium webkit]
+        runner: [ubuntu-latest, ubuntu-24.04]
+    name: browsers (${{ matrix.browsers }}, ${{ matrix.runner }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm i --frozen-lockfile
+      - uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: ${{ matrix.browsers }}

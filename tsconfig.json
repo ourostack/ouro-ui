@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node", "vite/client", "@vitest/browser-playwright"],
+    "paths": { "@/*": ["./*"] }
+  },
+  "include": ["registry", "test", "stories", ".storybook", "site", "feel", "*.ts", "*.config.ts"],
+  "exclude": ["test/install-fixture", "test/install-fixture-tests", "test/install-fixture-upgrade", "test/install-fixture-next", "test/install-fixture-themes", "test/incumbent-fixture", "test/ax-standalone-fixture"]
+}

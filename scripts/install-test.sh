@@ -769,9 +769,7 @@ add_parts=4
 add_pids=()
 for part in $(seq 0 $((add_parts - 1))); do
   mapfile -t part_items < <(printf '%s\n' "${test_items[@]}" | node "$root/scripts/split-items.mjs" "$registry/r" "$add_parts" "$part")
-  # Always --overwrite: parts that share the ax items skip a file another part wrote, and a part that skips one leaves the imports of
-  # its tests unmapped (~/components/ax/* instead of ~/lib/ouro/ax/*; #4762).
-  PATH="$registry/serial-npm:$PATH" "${shadcn[@]}" add --yes --overwrite "${part_items[@]}" > "$registry/add-$part.log" 2>&1 &
+  PATH="$registry/serial-npm:$PATH" "${shadcn[@]}" add --yes ${OURO_DELTA:+--overwrite} "${part_items[@]}" > "$registry/add-$part.log" 2>&1 &
   add_pids+=($!)
 done
 add_failed=0

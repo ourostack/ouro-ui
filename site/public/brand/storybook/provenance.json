@@ -1,0 +1,3223 @@
+{
+  "about": "Byte-for-byte copies of the storybook brand (ourostack/.github, brand/), served at /brand/storybook/<same path>. Never re-encoded, resized or optimised: the brand audit compares each file's sha256 with the canonical brand/provenance.json. site/scripts/brand.test.mjs holds every file here to its checksum.",
+  "origin": "ourostack/.github@24ea5878da0bdf57648b7286d38154ceebdbd7b7:brand/",
+  "canonical": "https://github.com/ourostack/.github/blob/main/brand/provenance.json",
+  "files": [
+    {
+      "file": "headers/nautilus-dark.webp",
+      "sha256": "97461eeab7b8b03a66ef769e213d75fccc1e7c341b388bb8be043d7109a304ef"
+    },
+    {
+      "file": "headers/nautilus-library-dark.webp",
+      "sha256": "d247afd11f9cdef639f7575a8cf7db3c0fa566e132e1f121a4e7ef5d5d5a9a64"
+    },
+    {
+      "file": "headers/nautilus-library.webp",
+      "sha256": "57fe0a52df711d066013c9c7a77b6bdfdc53114eace092d5412e99328ddbee21"
+    },
+    {
+      "file": "headers/nautilus-shipyard-dark.webp",
+      "sha256": "ca16741394dbda0e301d4b55171342fcf07856ca69bad1f4580521c78b67d464"
+    },
+    {
+      "file": "headers/nautilus-shipyard.webp",
+      "sha256": "9ae288df78b58b5100ab8aa4edb0c5939479a5887e969efb75dda6b65acf9669"
+    },
+    {
+      "file": "headers/nautilus-squid-dark.webp",
+      "sha256": "c08cfd1b244eb1f0a07f9b1be5e66dbc7f4809f47faf8eb5809304b96ba7d41a"
+    },
+    {
+      "file": "headers/nautilus-squid.webp",
+      "sha256": "ae632942110a35432cdf9d6e94a427e122df75f9ba64b93fd9a11eb3248d8449"
+    },
+    {
+      "file": "headers/nautilus.webp",
+      "sha256": "360dc3b1a7dbb2ee146e1e9fa0edd97543975cefb9a26fb89677ba41ef50d2a4"
+    },
+    {
+      "file": "headers/ouro-hx-dark.webp",
+      "sha256": "4e879a49c43f923ed5316f5594f7467c3871ad5eb6a463e931872c248943b96f"
+    },
+    {
+      "file": "headers/ouro-hx.webp",
+      "sha256": "7ec588b0d9e89b68c974977102ff2ff68710ee272c6caa14c3cb25a4809680aa"
+    },
+    {
+      "file": "headers/ouro-ui-apple-dark.webp",
+      "sha256": "29cc5504d03606c48abdd12a325d47ef4a08506aafe8921487711dc67120ccc3"
+    },
+    {
+      "file": "headers/ouro-ui-apple.webp",
+      "sha256": "3aacf419714196de8b27e8938f78057ede6d2fec99ef7ac677137772657b24f3"
+    },
+    {
+      "file": "headers/ouro-ui-core-dark.webp",
+      "sha256": "f01edc5dad84a97397c9fc19c3ab6e1dd0e9cd7565430963a1040f1d407c048d"
+    },
+    {
+      "file": "headers/ouro-ui-core.webp",
+      "sha256": "df90f19da9da34986186ae7c89e3bab216090406521f6abab5373326c6a279a1"
+    },
+    {
+      "file": "headers/ouroboros-skills-dark.webp",
+      "sha256": "613ae99bb2a9c1ab60bbda29e57f780f08ae0c8224e5b742390cee6893a83aca"
+    },
+    {
+      "file": "headers/ouroboros-skills.webp",
+      "sha256": "bd44d40f49e6c6ea86cb41e36ef09d89d092cc24059245cde3dbf3843b1652f1"
+    },
+    {
+      "file": "headers/ourostack-dark.webp",
+      "sha256": "e078897f9a64c69e9db98e56e3def0f21110efbc95bc89bf0eaec3ca85f98076"
+    },
+    {
+      "file": "headers/ourostack.webp",
+      "sha256": "95bf279dd58ac8d1c49172c111b43efba03a71a58527a450862c6e95bba98e8f"
+    },
+    {
+      "file": "headers/playwright-focus-proof-dark.webp",
+      "sha256": "4004f0238d2b33721558a9130efbeecd1d7a0e5c85098153369a3fc0dfd7edc7"
+    },
+    {
+      "file": "headers/playwright-focus-proof.webp",
+      "sha256": "cae1d8319298466b480b6e6fb8a9b8073308d451087543b232f1fac1fb531716"
+    },
+    {
+      "file": "icons/ouro-hx-180.png",
+      "sha256": "539c05ffc81233169ceba9baff41d68037b1619d1802cf7dd5cb896185a8e6e0"
+    },
+    {
+      "file": "icons/ouro-hx-192.png",
+      "sha256": "2014652dac30ac11857ebfda89175a970d148b58261ec6c4d94f75148cafe8f4"
+    },
+    {
+      "file": "icons/ouro-hx-512.png",
+      "sha256": "ad2d5d471437e4a5ee25117c47bd3131b196b73acbf8267851f07c23ad23309a"
+    },
+    {
+      "file": "icons/ouro-hx.svg",
+      "sha256": "bee6f97cf7370682fbcda69a0e874acf24eb1bf7f2eb82856ce38790fed2b7ec"
+    },
+    {
+      "file": "og/nautilus.jpg",
+      "sha256": "84b39f1f2aba52d202bb955419291b046690cbe71456ecadabce5a2827f7ba32"
+    },
+    {
+      "file": "og/ouro-hx.jpg",
+      "sha256": "ffb3c1d57abd446b6910d7045ca96c54e9b76cff212f63bb9dd65ca277742b01"
+    },
+    {
+      "file": "og/ouro-ui-apple.jpg",
+      "sha256": "59c3e5c8bf3b9b412b53b19f590b120ccebdc6d794277bc777c88bad4e27a8d0"
+    },
+    {
+      "file": "og/ouro-ui-core.jpg",
+      "sha256": "2d7596bcf2bf061dc7a8e2bb65ac045493fee275df4dda46583b9a256de1a869"
+    },
+    {
+      "file": "og/ouroboros-skills.jpg",
+      "sha256": "d03b1049d4bb20be41f4baa0f22561b086df00a9684a19745af5daab3267386b"
+    },
+    {
+      "file": "og/playwright-focus-proof.jpg",
+      "sha256": "65dcd0ed707512f9384630151b049def4069acbd6411421e8dc23a15b4422e13"
+    },
+    {
+      "file": "phone/nautilus-1152.avif",
+      "sha256": "ac74b9877a98417109f19082b06bb75e6f0447048b5a51ac4a27c19f29b11862"
+    },
+    {
+      "file": "phone/nautilus-1152.webp",
+      "sha256": "1f028baabd64171b4062d8da9389725f70349a75a5db17e847ce2fd3bfc17972"
+    },
+    {
+      "file": "phone/nautilus-1536.avif",
+      "sha256": "823ac0ca9f967d0007a6abc2bd4712186923326608c44aa2450e2e8b3c482b57"
+    },
+    {
+      "file": "phone/nautilus-1536.webp",
+      "sha256": "e2663c5db6089caad8752adff91c94c053927af372ef5b8144953f4ed602020f"
+    },
+    {
+      "file": "phone/nautilus-384.avif",
+      "sha256": "462dc75ec36144a5b7d82506f2e2584f026be8035258cb6eee7ff03b3c0bd4ef"
+    },
+    {
+      "file": "phone/nautilus-384.webp",
+      "sha256": "9534fd7c5b74ad0d05225f14a3474047abcad7c52a2dde71c143fed550ab1d93"
+    },
+    {
+      "file": "phone/nautilus-768.avif",
+      "sha256": "23fa562ed8b8a9691fc57eeb510b78b1e4066c948537ed91804e0e30016b4eb7"
+    },
+    {
+      "file": "phone/nautilus-768.webp",
+      "sha256": "cb045322f93293a93a5a3f34ae64d8f1da0836e79cc1db0168a3ab20d9831de7"
+    },
+    {
+      "file": "phone/nautilus-dark-1152.avif",
+      "sha256": "b8daad398cfada6a905b7ba608c23d03038beca9efc55a48852eab7fae70b3f8"
+    },
+    {
+      "file": "phone/nautilus-dark-1152.webp",
+      "sha256": "6d0ca8e5004f390dd2cf765d0b0f0506409eb41ec5629df1eea35039aee35bd2"
+    },
+    {
+      "file": "phone/nautilus-dark-1536.avif",
+      "sha256": "7551f1500cb816266d0bf4b6ce2e275df85f4297e5d0256ae406a673a8e631ef"
+    },
+    {
+      "file": "phone/nautilus-dark-1536.webp",
+      "sha256": "b064be3a90aec1f831404ae10d2c17d0f1e33ea44b496436a00b105042ca3e3d"
+    },
+    {
+      "file": "phone/nautilus-dark-384.avif",
+      "sha256": "8319df0747120b593383ae79643a42a9e7cdaf95ebcac15292bc753201e62401"
+    },
+    {
+      "file": "phone/nautilus-dark-384.webp",
+      "sha256": "62a22430e3be1fab7981af708da677baa7a97ac5b9b286f3b805c406e90c0e5d"
+    },
+    {
+      "file": "phone/nautilus-dark-768.avif",
+      "sha256": "87d991e7e386d8041f3073e7f61841b86e3a59767ed0be5d6f013ce2ac60763f"
+    },
+    {
+      "file": "phone/nautilus-dark-768.webp",
+      "sha256": "8321337eb76192f39d3c3a8d4a4a2be01b0770a93129e68053c4c657403cae52"
+    },
+    {
+      "file": "phone/nautilus-library-1152.avif",
+      "sha256": "66bba45a62cd0d2323d11ba498ca39f9345513dc77c03f1f7e05d76b0dd30b8b"
+    },
+    {
+      "file": "phone/nautilus-library-1152.webp",
+      "sha256": "e161973c6edad6457451e24cf42130bcaba2478206b267fc1f7ed8cdb47ed1c0"
+    },
+    {
+      "file": "phone/nautilus-library-1536.avif",
+      "sha256": "e1c19620f02ecf04f52e1a5f22c2daf7e43ebfba24bf9ff1df8100ad5e344813"
+    },
+    {
+      "file": "phone/nautilus-library-1536.webp",
+      "sha256": "dc472a90e2fdfde8a300bdcd750e6e711c32954be2224fdb4d8cafb5625545ac"
+    },
+    {
+      "file": "phone/nautilus-library-384.avif",
+      "sha256": "64ae7398ce362aed371b3d1e79c15ff91dc29d917a839816ca1f7ab761826480"
+    },
+    {
+      "file": "phone/nautilus-library-384.webp",
+      "sha256": "3798571eebbc9b0c5758cf4723c40582a9515fc4a0ede02c529f333105b9c6a1"
+    },
+    {
+      "file": "phone/nautilus-library-768.avif",
+      "sha256": "5781958ef6241fad0b7869272d71103f7a4abc61b14e851cb97b64fc304ccc2d"
+    },
+    {
+      "file": "phone/nautilus-library-768.webp",
+      "sha256": "2d39c94e36404a9f6104e798508aa745e64b653863db035d3f815d6e6be5ec7b"
+    },
+    {
+      "file": "phone/nautilus-library-dark-1152.avif",
+      "sha256": "9d34193fc2938579277a5d1e68ae88dcf09f0efdeac85f092e15dfd55a8a6230"
+    },
+    {
+      "file": "phone/nautilus-library-dark-1152.webp",
+      "sha256": "52081fc8db3b5e1aac358bb7541f1d73627d19a1eee84bec6f412040d5b26a6d"
+    },
+    {
+      "file": "phone/nautilus-library-dark-1536.avif",
+      "sha256": "ee153633b60129284a38f534469fdf6fb0629ba4c69f32651a525e4896e9da3b"
+    },
+    {
+      "file": "phone/nautilus-library-dark-1536.webp",
+      "sha256": "f2399248058e4c848c94351e1f9a430d43df176efc864d8e15636816bc7e325f"
+    },
+    {
+      "file": "phone/nautilus-library-dark-384.avif",
+      "sha256": "2282573f731fd5ab17a0e97a838846f48029040ab03b401c322ab4e998e8702c"
+    },
+    {
+      "file": "phone/nautilus-library-dark-384.webp",
+      "sha256": "a7c68aa884f8ed1a91656ab54689c3e47b7f1fafecacde56048239fb911385cf"
+    },
+    {
+      "file": "phone/nautilus-library-dark-768.avif",
+      "sha256": "53056296ea0b750433e46983b2ebe01799563ac98c7fadec79b3de38c262faa8"
+    },
+    {
+      "file": "phone/nautilus-library-dark-768.webp",
+      "sha256": "6e251294502644cc23d59c79d9dcc7f5d968f7133f34c88091fb909546e49b67"
+    },
+    {
+      "file": "phone/nautilus-shipyard-1152.avif",
+      "sha256": "a0f94665913b21d5e707b59248b70c99bb34d2bf0928e00ebb1f63e95674037c"
+    },
+    {
+      "file": "phone/nautilus-shipyard-1152.webp",
+      "sha256": "bb54dae79874d100bf7610a39bf923df07ed0765393ed325495510eb084248ec"
+    },
+    {
+      "file": "phone/nautilus-shipyard-1536.avif",
+      "sha256": "e977291b42cd40502336d409bfe53d2fb764f4ca6a5687f4f8698d5ef8d383e9"
+    },
+    {
+      "file": "phone/nautilus-shipyard-1536.webp",
+      "sha256": "d08075081fb8da2a3cc153062c04e285b3dd9e014880f163509f6bb161e4dd77"
+    },
+    {
+      "file": "phone/nautilus-shipyard-384.avif",
+      "sha256": "023e4c83b9abd1cfd13f9b9b08cb96e04915e1b6dadb280706dfcfd6c4f7a4be"
+    },
+    {
+      "file": "phone/nautilus-shipyard-384.webp",
+      "sha256": "9b0cb605899193c99927ee090b0426d93b74532034f857893a093d679c824e1e"
+    },
+    {
+      "file": "phone/nautilus-shipyard-768.avif",
+      "sha256": "8b476967019734790bc50a2f1b62f3823811ee3835ae06edacdedbe400f64b89"
+    },
+    {
+      "file": "phone/nautilus-shipyard-768.webp",
+      "sha256": "5fa1ae3b2c98e306c6b7414f4977a2a98436642537a16fa94cd69168425943fa"
+    },
+    {
+      "file": "phone/nautilus-shipyard-dark-1152.avif",
+      "sha256": "737d9c2e9fa088cd22a9c1168ba92871a9028feb81da450905be8e02b1ef98b2"
+    },
+    {
+      "file": "phone/nautilus-shipyard-dark-1152.webp",
+      "sha256": "80da1ef13478cb818f6d11b7ace556e490fc9b6a01ba2d4565564978ba84a0f6"
+    },
+    {
+      "file": "phone/nautilus-shipyard-dark-1536.avif",
+      "sha256": "36dbf498667e583ee1484065ac5abad1ae79abd760927a62aee2585b1194ad7c"
+    },
+    {
+      "file": "phone/nautilus-shipyard-dark-1536.webp",
+      "sha256": "c66d626171788ecb75f67e01de85c76ae35f0f1940886c25ca8b0d9b572fb27c"
+    },
+    {
+      "file": "phone/nautilus-shipyard-dark-384.avif",
+      "sha256": "8e292318f47a432c1b64ab7d5255f58f01be3cf8bc1ebea0b58b4f5d41fc012d"
+    },
+    {
+      "file": "phone/nautilus-shipyard-dark-384.webp",
+      "sha256": "70df1bb0c026474feb0dc7386fec2f58d44475a17ab73ebe95b8c63fe38ccbf7"
+    },
+    {
+      "file": "phone/nautilus-shipyard-dark-768.avif",
+      "sha256": "a85f62f5b19e5de16e55f20511dd7dbe70f8dedd0a21aaf789c4e2001d56c59d"
+    },
+    {
+      "file": "phone/nautilus-shipyard-dark-768.webp",
+      "sha256": "095709877515da0d78c0345458f6f6a061f77efbcc6216821b120f67028af795"
+    },
+    {
+      "file": "phone/nautilus-squid-1152.avif",
+      "sha256": "c13474cb805f892471ee496d7485d5d24281b68f77ff86eca6264fb13c276b52"
+    },
+    {
+      "file": "phone/nautilus-squid-1152.webp",
+      "sha256": "551f6ae887e0523ccb13cbfff6d8145c436f99386b2a11beba7bd4e8abe7fe5f"
+    },
+    {
+      "file": "phone/nautilus-squid-1536.avif",
+      "sha256": "97ec80b62c5f60032938e72a7694f9feec26dcb291b2ccbd5dfb953c4459a9bd"
+    },
+    {
+      "file": "phone/nautilus-squid-1536.webp",
+      "sha256": "f40ef19cc6bf075245d8c92850dc6f07e053b703df61b82d4ed5c9cb071d4401"
+    },
+    {
+      "file": "phone/nautilus-squid-384.avif",
+      "sha256": "5247f9b5de5849c07dd64abb37b3465d7a75f57754495ccd6f7720a6ad17826c"
+    },
+    {
+      "file": "phone/nautilus-squid-384.webp",
+      "sha256": "5f835bab8c688b8e9c3ffcaea5a3cfd7135441101f3083d19402039936602064"
+    },
+    {
+      "file": "phone/nautilus-squid-768.avif",
+      "sha256": "3e4210f00651090d0e469612467d16b5cad70c2e78567eb8ca8025f0a4d5cdf7"
+    },
+    {
+      "file": "phone/nautilus-squid-768.webp",
+      "sha256": "b93b9fb81f119948ccd4558cf4940b6cf78971c6edeb861c8cbb5ae6dd81b68d"
+    },
+    {
+      "file": "phone/nautilus-squid-dark-1152.avif",
+      "sha256": "65ca2509fad532014ef9efbee3c47c713fadc45ac1c1fa1eaace695d1608167f"
+    },
+    {
+      "file": "phone/nautilus-squid-dark-1152.webp",
+      "sha256": "6125855af0bac55f9a086d37e9cbf04cdf5f7c44e7e0c4b78043c5d58e65f1d3"
+    },
+    {
+      "file": "phone/nautilus-squid-dark-1536.avif",
+      "sha256": "3ca2e3df99555041d72dbd68d05cf6a50974f1f91a95b5efbc0a34dfe02632cf"
+    },
+    {
+      "file": "phone/nautilus-squid-dark-1536.webp",
+      "sha256": "eb170962139cd5b0eda3fb86aa0ed2e653760af8e8164197efd9c6e3437ad909"
+    },
+    {
+      "file": "phone/nautilus-squid-dark-384.avif",
+      "sha256": "da744a0d6c322a3e917362566707390291b0ef65e22b076e4cbe8ffb54e90871"
+    },
+    {
+      "file": "phone/nautilus-squid-dark-384.webp",
+      "sha256": "91b801f8e8b1a4682d562b70961d261be5366467a0a56c997a93d8ff0dbf1b38"
+    },
+    {
+      "file": "phone/nautilus-squid-dark-768.avif",
+      "sha256": "03b908337dca16aa2ca5bab31873235fad3096263867d997fa490789126c2569"
+    },
+    {
+      "file": "phone/nautilus-squid-dark-768.webp",
+      "sha256": "9e46479173a396ef383c3731bab2a484bbafb40da74e648690ca822a2adc2c0f"
+    },
+    {
+      "file": "phone/ouro-hx-1152.avif",
+      "sha256": "79ea7b4e323a2e472c7f4c5e6f88e09e4008b50bfd9f803d5066696baf85c9c5"
+    },
+    {
+      "file": "phone/ouro-hx-1152.webp",
+      "sha256": "0611cbd0713f3f4dc590cc065d14e1bf6fe49b82a07cec18b4ee5c0de274bd63"
+    },
+    {
+      "file": "phone/ouro-hx-1536.avif",
+      "sha256": "0ef197ad8a0a2a4365102144d2e826783fe8ceafe4cca4ac5f59a5ece9540963"
+    },
+    {
+      "file": "phone/ouro-hx-1536.webp",
+      "sha256": "d33d64155a77796f0b3610a0a686dd1e7b35f83b04681622460e2ca89b906a00"
+    },
+    {
+      "file": "phone/ouro-hx-384.avif",
+      "sha256": "5ce0a812cf4159569ac31b8d778c6824725fe2dba679e39b4710f17a451319ab"
+    },
+    {
+      "file": "phone/ouro-hx-384.webp",
+      "sha256": "87e2f6df64274b3ee7273f2b2413304ae118495ac5fb309ff0f2376eb43ff15c"
+    },
+    {
+      "file": "phone/ouro-hx-768.avif",
+      "sha256": "3a2d0bca45784140b061f93a5ed6721d55047a7c27495c29d912e7171e51fa17"
+    },
+    {
+      "file": "phone/ouro-hx-768.webp",
+      "sha256": "3ab0eaf312feaf2f2eeae547a7135c1677a5333d51ede252d202752ed1c40b01"
+    },
+    {
+      "file": "phone/ouro-hx-dark-1152.avif",
+      "sha256": "ae8299927bb4f4cf1a11597e8f969a8020155005342da0cf7edfe76155753ef1"
+    },
+    {
+      "file": "phone/ouro-hx-dark-1152.webp",
+      "sha256": "c46727cd5b848045c9379978ebba6df7744f97a40a54dd7b16cc75b34738ccb3"
+    },
+    {
+      "file": "phone/ouro-hx-dark-1536.avif",
+      "sha256": "3e06d86a151be4bf6226519440176448bbc86d4d55e3e36c5e8e3e8c4f9e1f5e"
+    },
+    {
+      "file": "phone/ouro-hx-dark-1536.webp",
+      "sha256": "d81de063f68e8dd4f1724535ff61f38c1c67c8cc5e4a21e8b99863bdfb9fcdd7"
+    },
+    {
+      "file": "phone/ouro-hx-dark-384.avif",
+      "sha256": "48c9e6edbcf627573aba498f016e41494a206913fc9ace5545ea6411563a0066"
+    },
+    {
+      "file": "phone/ouro-hx-dark-384.webp",
+      "sha256": "6e3065361642f51734b8bebd2c6edf1a0ec8c253fa6bca3cbb4f38f319faea16"
+    },
+    {
+      "file": "phone/ouro-hx-dark-768.avif",
+      "sha256": "255f33b52a8ed6f93c6e2e7ad98114dfaa769b954d0601e936de92829f6a6f60"
+    },
+    {
+      "file": "phone/ouro-hx-dark-768.webp",
+      "sha256": "89a3e91d5c4b89d87f4ac8d27fdc19bdfc5b6d9c219cf6f4b579fb969139dff2"
+    },
+    {
+      "file": "phone/ouro-ui-apple-1152.avif",
+      "sha256": "c15636f0b370435b61ac88f889d034859f0b88ce677a7212b46d334b767b57a0"
+    },
+    {
+      "file": "phone/ouro-ui-apple-1152.webp",
+      "sha256": "0b4f9342c7dd7ce207f44ed945621b2c5fa135776338a58e8e9d83ddc84790d4"
+    },
+    {
+      "file": "phone/ouro-ui-apple-1536.avif",
+      "sha256": "8c1483ee9fb725b23fb777e20c3204546b855c0a890ed8ad3a7ba9d6e5d86e56"
+    },
+    {
+      "file": "phone/ouro-ui-apple-1536.webp",
+      "sha256": "37a2122cc2bd3f3620ffeeb569dca9d0fe2bdfb56b988adcc9c035085ad9bcf8"
+    },
+    {
+      "file": "phone/ouro-ui-apple-384.avif",
+      "sha256": "fcdb4ecc48bddc16a89a632e605d9474559f7ebfad8497716c3a1b906ea2520d"
+    },
+    {
+      "file": "phone/ouro-ui-apple-384.webp",
+      "sha256": "f103823cb0e518d640becd1dacd73b13efed81d5d16b1b3d8db171a4e4158957"
+    },
+    {
+      "file": "phone/ouro-ui-apple-768.avif",
+      "sha256": "41671ce85e1503afb2592f1021766ece71a35eee3ee7d970f4d6453317ec4636"
+    },
+    {
+      "file": "phone/ouro-ui-apple-768.webp",
+      "sha256": "a99bd81c0d6a6176858f40f1782be8993cb519f927d0c26462719893b6393e65"
+    },
+    {
+      "file": "phone/ouro-ui-apple-dark-1152.avif",
+      "sha256": "4aa50c64d290d30382b3c6d2178e93aba66b6e518c7a6612a42d03a780554580"
+    },
+    {
+      "file": "phone/ouro-ui-apple-dark-1152.webp",
+      "sha256": "0deb8ffb0b54057795b27beb609c1aa0c6f7f09e850cd9712613989fadc05006"
+    },
+    {
+      "file": "phone/ouro-ui-apple-dark-1536.avif",
+      "sha256": "02fc44ea394bc48a416fd75aafd9316a30de92f4e0aaf30567daad05122a67db"
+    },
+    {
+      "file": "phone/ouro-ui-apple-dark-1536.webp",
+      "sha256": "94d54a9b07617c2457b49833a843dbed7dcd87fa646efea2a22eb713ee06c2fc"
+    },
+    {
+      "file": "phone/ouro-ui-apple-dark-384.avif",
+      "sha256": "ecfd7b5c321be66b024e1ee1e3ce21ff617bebadb82127350cafc44051289a85"
+    },
+    {
+      "file": "phone/ouro-ui-apple-dark-384.webp",
+      "sha256": "26831a8956d67515c3c339ce63af750a617810dac689dd0893b4a4ff0f131a0b"
+    },
+    {
+      "file": "phone/ouro-ui-apple-dark-768.avif",
+      "sha256": "dc22d8026c951dade189f8d161aeb108211cc4466aafc2c3f6386b26ab9ca8f4"
+    },
+    {
+      "file": "phone/ouro-ui-apple-dark-768.webp",
+      "sha256": "3180b8724be0820f797469e94fed0b1e07cab91b33da56cc51421688fc0e772c"
+    },
+    {
+      "file": "phone/ouro-ui-core-1152.avif",
+      "sha256": "f097b096b797f719334b4ecb315073c75c3d115b113955ba9818e0c6576ac2eb"
+    },
+    {
+      "file": "phone/ouro-ui-core-1152.webp",
+      "sha256": "7d78f067156938e9ce159096d5b88be364dc36f17bb850e7a344a264ebafd6ac"
+    },
+    {
+      "file": "phone/ouro-ui-core-1536.avif",
+      "sha256": "f6758a419a998b37c76f463addb9625ace81f320f6ba738c3045a56bfcbcda2f"
+    },
+    {
+      "file": "phone/ouro-ui-core-1536.webp",
+      "sha256": "dca4df7a584c275afb89e2988b77a69bfea445c125a7c79ab343590eb1afbd96"
+    },
+    {
+      "file": "phone/ouro-ui-core-384.avif",
+      "sha256": "e9e6f516a582a9f41626407a33a12689aeeb7ea662733c1b4b1dc053967f1b91"
+    },
+    {
+      "file": "phone/ouro-ui-core-384.webp",
+      "sha256": "82b6bca1c40749b438d4232c4761adb18150f9931eb5e41f4588dc1ed6fe179a"
+    },
+    {
+      "file": "phone/ouro-ui-core-768.avif",
+      "sha256": "60417c80ec4aef946c0a5a11487c8fd02916db6feafb47231cbfdfe57e1ec4dc"
+    },
+    {
+      "file": "phone/ouro-ui-core-768.webp",
+      "sha256": "b7c426ba3208a629fd1ab6e1daceb682e7d18c99e3ab29c106fe9513685fbb12"
+    },
+    {
+      "file": "phone/ouro-ui-core-dark-1152.avif",
+      "sha256": "e656305f11758219a7541f248b55fc75844ffae679c94431b82be747af64eb44"
+    },
+    {
+      "file": "phone/ouro-ui-core-dark-1152.webp",
+      "sha256": "e74e90237379b509ed24c05920f220118f74772a686ee2e8384833f4e9a2f9b0"
+    },
+    {
+      "file": "phone/ouro-ui-core-dark-1536.avif",
+      "sha256": "12d69bfe4a0c5c7f2c86c0cdb087b72897320be61ca834ee7c976fd98663c19c"
+    },
+    {
+      "file": "phone/ouro-ui-core-dark-1536.webp",
+      "sha256": "edcbc68104cc34c3cb56eb7e5ba6047887c2195fdcff86b9aa1a6ac83dc09375"
+    },
+    {
+      "file": "phone/ouro-ui-core-dark-384.avif",
+      "sha256": "09a8d7433bb909fa9d6828140192cbcd5207f36a4d769edd88231cb1dca3bab4"
+    },
+    {
+      "file": "phone/ouro-ui-core-dark-384.webp",
+      "sha256": "60291ed2cdb28a1438ffb2e7a778c38e9b270bd4a489b8d7158e94af55c4bd76"
+    },
+    {
+      "file": "phone/ouro-ui-core-dark-768.avif",
+      "sha256": "1802a3f17eb37934505369b33ad39b3dd828d3718b8d6e0569d708d1f0e189f3"
+    },
+    {
+      "file": "phone/ouro-ui-core-dark-768.webp",
+      "sha256": "060331e79ac26ab728294f237913e2fa7f1f3bdf0f38517eaa83b589929d5bd9"
+    },
+    {
+      "file": "phone/ouroboros-skills-1152.avif",
+      "sha256": "4e0356b8018ffcf595dd5ad718ab605d6ad0af4edf88ccf0e24ba31f6117d741"
+    },
+    {
+      "file": "phone/ouroboros-skills-1152.webp",
+      "sha256": "99bbf765dfaa0a2cdd962cd370bd11300d196f1a86acad87d38e0ca5336b0709"
+    },
+    {
+      "file": "phone/ouroboros-skills-1536.avif",
+      "sha256": "7b88b3c724e8ee8e8d0dd61da4fca9c44b0fdef019bfbe7e608452755e03658a"
+    },
+    {
+      "file": "phone/ouroboros-skills-1536.webp",
+      "sha256": "746641da6f4186351d77b5c7f68bf8d687a8e831f5651b3c4f5722f0d9511bfd"
+    },
+    {
+      "file": "phone/ouroboros-skills-384.avif",
+      "sha256": "40e0c99bdac688c1180025775cb968418be97ec726c3c5a5e64c7ad2d6acfb46"
+    },
+    {
+      "file": "phone/ouroboros-skills-384.webp",
+      "sha256": "8fd48c02608a93b93ca6ba801e5af768b3c04ad8d10a40804166155e7cba0ca2"
+    },
+    {
+      "file": "phone/ouroboros-skills-768.avif",
+      "sha256": "0e638d417474a48cf26cbd8f89fe0c084b261e5930543b9b2a8f08c3e56589b2"
+    },
+    {
+      "file": "phone/ouroboros-skills-768.webp",
+      "sha256": "adff0eace98d2c52f096ff485806e26a96743399e224f9cd1444515185c6fd9c"
+    },
+    {
+      "file": "phone/ouroboros-skills-dark-1152.avif",
+      "sha256": "4e468e4252e5b56baedc441aad31d815da8f551f488c95007c7f66e61e6c2f91"
+    },
+    {
+      "file": "phone/ouroboros-skills-dark-1152.webp",
+      "sha256": "b19d305ce3c7cea2d2ca9719d9b6aff666f0f6fbcf26abecb4285fb14f44a5c5"
+    },
+    {
+      "file": "phone/ouroboros-skills-dark-1536.avif",
+      "sha256": "ba7bcaf90055f5112bc45c2ae2581735c66bceb06b479699e333a5f9dc8b3d39"
+    },
+    {
+      "file": "phone/ouroboros-skills-dark-1536.webp",
+      "sha256": "1caa62fe1a161d9ac483e1ca1bcdf0b1a7c85959e657f6fd330c7eeea5871fc5"
+    },
+    {
+      "file": "phone/ouroboros-skills-dark-384.avif",
+      "sha256": "e5be22e3a4826ddf3bb98d8dd746f2f20a2ae3c0e0a3adc2a5b521d963f7d491"
+    },
+    {
+      "file": "phone/ouroboros-skills-dark-384.webp",
+      "sha256": "53510b54e5d67b6bb88a650bed5b7ac88a6030779114ec92589ab3a79123c900"
+    },
+    {
+      "file": "phone/ouroboros-skills-dark-768.avif",
+      "sha256": "b00c8d5c17b5cc8730329d6dfe8b6023a457d1b4c2ab226903e61f0a445cf831"
+    },
+    {
+      "file": "phone/ouroboros-skills-dark-768.webp",
+      "sha256": "4e29330951a732644a52bad09f8949b39049b4f2149da84a4e214a417ee4b0e1"
+    },
+    {
+      "file": "phone/ourostack-1152.avif",
+      "sha256": "6797d3cd97f1df532d9be509343f9755baa2505e36e966bb60b964b9b0bb64fc"
+    },
+    {
+      "file": "phone/ourostack-1152.webp",
+      "sha256": "5c6676034a2fc99fc3e20cf7325ae464571d2b1a833766d0d727ac499200c532"
+    },
+    {
+      "file": "phone/ourostack-1536.avif",
+      "sha256": "4854049fe13bdb9d5b42c62a66a506d326246ed45614d0e4f87140d3dd1c23e3"
+    },
+    {
+      "file": "phone/ourostack-1536.webp",
+      "sha256": "5325b3bee0a07a3cdb5f33b26d21f5507df4cbda0057c0a93c0c801936918bed"
+    },
+    {
+      "file": "phone/ourostack-384.avif",
+      "sha256": "c3b574bd740670c993e3b6600f0c98c4c868d1ea49990a3701688f282e8974f7"
+    },
+    {
+      "file": "phone/ourostack-384.webp",
+      "sha256": "7ed6579e46e39c1809e89d06883cfff655a3df73a3e0c196f947d27dffe60f1c"
+    },
+    {
+      "file": "phone/ourostack-768.avif",
+      "sha256": "41bca129c5680d0191c23bfa74b752b8a33b6b18ae756b09913dd1ad857b9b93"
+    },
+    {
+      "file": "phone/ourostack-768.webp",
+      "sha256": "b6fcfdc8ba1357ff0d9a17965390d54c330056f4ba430d98d0ef75ab3148d202"
+    },
+    {
+      "file": "phone/ourostack-dark-1152.avif",
+      "sha256": "e3088136d7aee7eaeb9d7bcfeef88a7bb6e01e095f09e09135350a3081d46b6d"
+    },
+    {
+      "file": "phone/ourostack-dark-1152.webp",
+      "sha256": "8ca7353df1bdc8d3d1d1be79bff140fe16ecf571338b8e749d48b931dcf20e4c"
+    },
+    {
+      "file": "phone/ourostack-dark-1536.avif",
+      "sha256": "7d6b8b9fdc89a338da7da07a2f1ae558c6344b45652f502250ccb153d51ad92c"
+    },
+    {
+      "file": "phone/ourostack-dark-1536.webp",
+      "sha256": "2cb81aa235a36571450475c3c80617b053fe79ce45d2b8e931b160b84abde483"
+    },
+    {
+      "file": "phone/ourostack-dark-384.avif",
+      "sha256": "33bdd3bbb39c35ae7ca35bc5c3c87bf1b3d33c7fd1682368c8708f3e326c92ba"
+    },
+    {
+      "file": "phone/ourostack-dark-384.webp",
+      "sha256": "2ffbcac696a8daa9bae1ef7116c040003d5b6ed5356806081cc4d34a52f93c01"
+    },
+    {
+      "file": "phone/ourostack-dark-768.avif",
+      "sha256": "f1fe0b65062cb178f8a83a060e62f31c0f1c1d1f666cec248a0ed51f3acb510d"
+    },
+    {
+      "file": "phone/ourostack-dark-768.webp",
+      "sha256": "9defbfe3149745161574a799baa19f45cd345c265792c8a4caf7e9f7078bdfa0"
+    },
+    {
+      "file": "phone/playwright-focus-proof-1152.avif",
+      "sha256": "d0293386a3da3bfe088b872cd3193b2577b1e898c34ba28c6e8cede0b2944c70"
+    },
+    {
+      "file": "phone/playwright-focus-proof-1152.webp",
+      "sha256": "9e71cc729d29db48d0c506f978affa669774f601bc041d95f802a3e89f1d2bd4"
+    },
+    {
+      "file": "phone/playwright-focus-proof-1536.avif",
+      "sha256": "280cf93a961abd33818924269e84c3b0048dd4f1bb78bd9556ac1eb8e498a264"
+    },
+    {
+      "file": "phone/playwright-focus-proof-1536.webp",
+      "sha256": "a3b81deee967de6f63cd607e190ed798764409a668fc4558f25c9db4341c7553"
+    },
+    {
+      "file": "phone/playwright-focus-proof-384.avif",
+      "sha256": "c8bacbede991e53d72bc4ff4f83deb693b7d19707a1c43a732660efa0f7684cb"
+    },
+    {
+      "file": "phone/playwright-focus-proof-384.webp",
+      "sha256": "47c8f9069aca2aea024bd3b83a11cddbf4ff0950d27c557a9ff1acd1c744ee3b"
+    },
+    {
+      "file": "phone/playwright-focus-proof-768.avif",
+      "sha256": "fa4e02e59443934c7b6074ddd9299f2f2c3dc8001e6c50a411c6d97430e813a2"
+    },
+    {
+      "file": "phone/playwright-focus-proof-768.webp",
+      "sha256": "184f0f842ad9aea55e392b727d2ba5994c41eec7cc9158c033cbe1ca525510be"
+    },
+    {
+      "file": "phone/playwright-focus-proof-dark-1152.avif",
+      "sha256": "cdee9943cbed55bc67a9c21fb80fb9b37687b6053668b07bda1aaec472de9e25"
+    },
+    {
+      "file": "phone/playwright-focus-proof-dark-1152.webp",
+      "sha256": "a3d927183f221c4a4475b61dc5c79b3eedf47a15ec9b9a6cf0a0620aa3e460a0"
+    },
+    {
+      "file": "phone/playwright-focus-proof-dark-1536.avif",
+      "sha256": "b8648fbd803202cd3c5ab536346815e9b0084c6acf800c01019d35015b28bc3d"
+    },
+    {
+      "file": "phone/playwright-focus-proof-dark-1536.webp",
+      "sha256": "c75e5510f586621884e6a76c0020341444652820d80e723003348d6118eee784"
+    },
+    {
+      "file": "phone/playwright-focus-proof-dark-384.avif",
+      "sha256": "cffe9ce5c219309ffa6271b2f4a1b62b62fdbe4859bf31801a06622f34949201"
+    },
+    {
+      "file": "phone/playwright-focus-proof-dark-384.webp",
+      "sha256": "8e1f59609de000712251d3c300df93512558793fc5b39d5c3628091403f0e147"
+    },
+    {
+      "file": "phone/playwright-focus-proof-dark-768.avif",
+      "sha256": "864e049306b63dab3d84153a9b6bf2ab48bec2fe8131ef7a1eecad8986105195"
+    },
+    {
+      "file": "phone/playwright-focus-proof-dark-768.webp",
+      "sha256": "fff8c06e83136275faece10c682f9156dc5fd3d60920c78f2581fe3e6781e696"
+    },
+    {
+      "file": "scenes/nautilus-1536.avif",
+      "sha256": "69b3037fb4186d27786e1ffe26326dbdfca9d6ca2b1688620e9cd2f96df9070e"
+    },
+    {
+      "file": "scenes/nautilus-3072.avif",
+      "sha256": "fc894e83aaa3441b6fa57d388cae424a2ef91650dc1ea226b40c8a467caa4068"
+    },
+    {
+      "file": "scenes/nautilus-3072.webp",
+      "sha256": "ccbe7344ab53d074c70181cfcbbcacd7fe5ef37a9cde9d76bd5f937c1177bf78"
+    },
+    {
+      "file": "scenes/nautilus-640.avif",
+      "sha256": "840209b08c14dfe840672897fe41c895b06a90c000aeb8a763b269e9ef6ecdd3"
+    },
+    {
+      "file": "scenes/nautilus-640.webp",
+      "sha256": "0415b5d5f6c35bafdbf00ac83a2885d0492280a5802baeb78bc179da1809e670"
+    },
+    {
+      "file": "scenes/nautilus-960.avif",
+      "sha256": "f6c286331dba6d5cfb97480513b3775a660c0efb14369156b9dce1c20ba09c3a"
+    },
+    {
+      "file": "scenes/nautilus-960.webp",
+      "sha256": "5f2b621d3f3ff43e315a4dc9ec79eb11968aa8079953d54b1e50fd6d45020c1c"
+    },
+    {
+      "file": "scenes/nautilus-dark-1536.avif",
+      "sha256": "ad2ea2a910f9afed221e2a753a657a7d84234f77166e377cb20df6d7bfd8b1ff"
+    },
+    {
+      "file": "scenes/nautilus-dark-3072.avif",
+      "sha256": "fc6948f0daf1d9ee3d2ff6b4898ef91c846cb8e869b362fa06c56644c8c26776"
+    },
+    {
+      "file": "scenes/nautilus-dark-3072.webp",
+      "sha256": "540618b97ff64068523a562d43601f6fcc74d0689aa19e7fca6e6245a337a65f"
+    },
+    {
+      "file": "scenes/nautilus-dark-640.avif",
+      "sha256": "251162a90f110bfd074f029e055a8f8bfec27faa05b6009ca64114b7c9e1f9c2"
+    },
+    {
+      "file": "scenes/nautilus-dark-640.webp",
+      "sha256": "d8ea2986eacb87ab41535c3d0e8b88e0a3624d15eb28e0564f39722eb093d88c"
+    },
+    {
+      "file": "scenes/nautilus-dark-960.avif",
+      "sha256": "ed902b1cca084381dc29eb4b0ce6c3045f987b657c8a7e35f5418c0857751e18"
+    },
+    {
+      "file": "scenes/nautilus-dark-960.webp",
+      "sha256": "920109e0da9cf7420484a20f1c835c6f5032e4fd24021f8be285677dd3e75e8d"
+    },
+    {
+      "file": "scenes/nautilus-library-1536.avif",
+      "sha256": "c226cab5c56ab7eecb1a7a2c41fe15813d569155fa3dccfcbb6de1a6cc2d82ea"
+    },
+    {
+      "file": "scenes/nautilus-library-3072.avif",
+      "sha256": "a5cb18b34c7b366a687a462b96e39097566ac4095e50358ae4db62cead9a5026"
+    },
+    {
+      "file": "scenes/nautilus-library-3072.webp",
+      "sha256": "c965eab91ece24456a39495a8cc95791331bd692a28a32d4c176f4cfa35f8d1c"
+    },
+    {
+      "file": "scenes/nautilus-library-640.avif",
+      "sha256": "16e813a1fb8fb7d74097ef47294ce56d1b563a55bd3ee585ccdd0c201cd1cb0e"
+    },
+    {
+      "file": "scenes/nautilus-library-640.webp",
+      "sha256": "a7f6a3c383fb147a20c832b5332b407460d08b51840e77ea97a03725def4565b"
+    },
+    {
+      "file": "scenes/nautilus-library-960.avif",
+      "sha256": "0a32ecb9cf071773b326891f026fb8261ab659a3531c6e1445716f6fadcc6ca8"
+    },
+    {
+      "file": "scenes/nautilus-library-960.webp",
+      "sha256": "431bc95344c473b90f7d8e7eb510668e82dbd12c91165dbfae2901cfe250b4b6"
+    },
+    {
+      "file": "scenes/nautilus-library-dark-1536.avif",
+      "sha256": "e132d971a9582d2f4fab490c30509aeb44aea688a68d3be161c252a94444a79e"
+    },
+    {
+      "file": "scenes/nautilus-library-dark-3072.avif",
+      "sha256": "af3684aaa9e23f8bd9870fb0c48b3db63a6c9696c0d1123db239767b713b91f0"
+    },
+    {
+      "file": "scenes/nautilus-library-dark-3072.webp",
+      "sha256": "cc38ef81542b8be0ad157ae4139f58b45d5c912e01478d679e1aea5b0c0d5dee"
+    },
+    {
+      "file": "scenes/nautilus-library-dark-640.avif",
+      "sha256": "e300f1b0b6948ef4e2842a35d02de4ed87b864f4b44556eb1b79834319a7c720"
+    },
+    {
+      "file": "scenes/nautilus-library-dark-640.webp",
+      "sha256": "4b2a77e0debe020ad93bce1e933b48a945508122c741601f0c369e7cdfa34ee5"
+    },
+    {
+      "file": "scenes/nautilus-library-dark-960.avif",
+      "sha256": "140f202c64100d74a8d3c590967a147e57d20426fed4f8ab0ac6afcafd4bf4af"
+    },
+    {
+      "file": "scenes/nautilus-library-dark-960.webp",
+      "sha256": "cd6221077ad39e464b29dd33164dc6c781385161c536004912ba983868dd7dd9"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-1536.avif",
+      "sha256": "8c8de9d1784c2b9d170a24d3d473d528f3436bb79f352c915db5006bd1bbda47"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-3072.avif",
+      "sha256": "6077d900367cf9e3f3002e561b929ca1dedaa47cfdf6c38bc4a382a16b48bcb7"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-3072.webp",
+      "sha256": "e1e728228ffaf892ca660fde6b963c42c86729135d94d3fc534fa7515ceafcf7"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-640.avif",
+      "sha256": "45655f887e282ff7de7866ddbf14309908d34249a36b0a4247a2b4d585ff570f"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-640.webp",
+      "sha256": "f11576c1c82308e66a4f5be540780bdbf2f553b95da489b9e67ae12b39779dff"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-960.avif",
+      "sha256": "cbf05c5c59cd5419861180380e4b8e69d4392c2c8c523b68b8259c6ef1c1e750"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-960.webp",
+      "sha256": "00f52dd7ffc74007dda16487dc8f04e2cfadee11eb2377116967b3f2b4985d04"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-dark-1536.avif",
+      "sha256": "abb0f3f26fab636271902e08be21b07c8c8b60a9f478faf014ddda4ac91db727"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-dark-3072.avif",
+      "sha256": "922e9a4a5c89415e1d5c797809706e10eef797d7652e32989d22bd06a19fb91d"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-dark-3072.webp",
+      "sha256": "feea1a6ef0e47e61e2ae7dec61b1283a6f8ab19a7bfcd0664545c2d1fb7530e0"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-dark-640.avif",
+      "sha256": "658c3ed6cae392c0912990d40e9a816fc61d1f5bfd40cd6a45cc9af6e6fba056"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-dark-640.webp",
+      "sha256": "10f839c3fd2417e1d4b1712d012361518102c4604f53040d1f291172ccc186d5"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-dark-960.avif",
+      "sha256": "846c77a65094021082b481bce58d8111f662590f6a4370866b5ba1a8a6628893"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-dark-960.webp",
+      "sha256": "4447369e994f629560ee81626982dd684f89b18387c19caba87f682c5581c980"
+    },
+    {
+      "file": "scenes/nautilus-squid-1536.avif",
+      "sha256": "3e6564bbbff3f89bc5b5761ad998e19bb18e40c7c38e17b470fd5c1665668d6e"
+    },
+    {
+      "file": "scenes/nautilus-squid-3072.avif",
+      "sha256": "9b232df293760fefa48d8230bdcfa37b1df2abdad3a764567e462833b5c81198"
+    },
+    {
+      "file": "scenes/nautilus-squid-3072.webp",
+      "sha256": "2ba2aee944fe728ad25b244989ed8b53f03b0771eb7ea1ba5317468e4b9cc96f"
+    },
+    {
+      "file": "scenes/nautilus-squid-640.avif",
+      "sha256": "2a3c8768f18cc2c025552d2f4055a0ca7d3d227a9fe9d85062fff08f2f74d2a8"
+    },
+    {
+      "file": "scenes/nautilus-squid-640.webp",
+      "sha256": "f5294a21a502a8dcd98a8521ced5b3f08d3f3ef98ba134df0f6056645a3e3cca"
+    },
+    {
+      "file": "scenes/nautilus-squid-960.avif",
+      "sha256": "6e0a6b562453aea12b9eeee1ee992c6a521b319caeb1195adf46c69a184d01e7"
+    },
+    {
+      "file": "scenes/nautilus-squid-960.webp",
+      "sha256": "d54c6d6d96f6df1718ccdd8727a594cf1da46aa2a60b6d06087e16014850bffb"
+    },
+    {
+      "file": "scenes/nautilus-squid-dark-1536.avif",
+      "sha256": "9ca56413ae355eca2203b795fe41bb47e671f1e51b060774d603557e166d9d77"
+    },
+    {
+      "file": "scenes/nautilus-squid-dark-3072.avif",
+      "sha256": "2f32130af420f168308bebdec022506be72cf280de860ab6a5f548ac2a4fc637"
+    },
+    {
+      "file": "scenes/nautilus-squid-dark-3072.webp",
+      "sha256": "92167f9a61261baf2c6284224cb32c2ebf171c6ba9c30310b5fe8f3b13f8b34a"
+    },
+    {
+      "file": "scenes/nautilus-squid-dark-640.avif",
+      "sha256": "77093bd243625b27457097ad9b0488fee8cfadaa123318aa99fb78c38e7f3589"
+    },
+    {
+      "file": "scenes/nautilus-squid-dark-640.webp",
+      "sha256": "6ca4c2cc1d1ea56e416bf71726d9134633be71ee5910666a4b6579f59b71b37b"
+    },
+    {
+      "file": "scenes/nautilus-squid-dark-960.avif",
+      "sha256": "f9f70b09a35daaee8334fae98d35386e86224e1cc92d383292eb17a5c64b27a1"
+    },
+    {
+      "file": "scenes/nautilus-squid-dark-960.webp",
+      "sha256": "b5640cdcdfc36841092e581d675f09a237a45e4598c72a925307b0e42f78ad08"
+    },
+    {
+      "file": "scenes/ouro-hx-1536.avif",
+      "sha256": "adc69b7430d595be87cd7f56c4df1646cc11145951ba3ccd7a863318a18662b3"
+    },
+    {
+      "file": "scenes/ouro-hx-3072.avif",
+      "sha256": "cb530b64edc71ca7a641acda2bd5660d15f0e17693191ebb8416ed46f12145e7"
+    },
+    {
+      "file": "scenes/ouro-hx-3072.webp",
+      "sha256": "6702c3ff4a459d2551743782689afbeff532889fa2a6f203a41d3e4ca6c21b77"
+    },
+    {
+      "file": "scenes/ouro-hx-640.avif",
+      "sha256": "9707767d7a8a6c6f4387d85c43353e9f1f233a139495807ecd4c744c4ebb49d7"
+    },
+    {
+      "file": "scenes/ouro-hx-640.webp",
+      "sha256": "fea6c85d66ffb4bfdddf1335b7532088cb01f982e74b4a287573af2719fdfd0d"
+    },
+    {
+      "file": "scenes/ouro-hx-960.avif",
+      "sha256": "6554e1dacfbf0e20869ffbe30265ae23c4b65d70302b99899ab7a592e1311e04"
+    },
+    {
+      "file": "scenes/ouro-hx-960.webp",
+      "sha256": "797eaf3571a7d0cdf10ade9e5833f8c1d8d2440aeb0787c7ade2a682bbd55f5d"
+    },
+    {
+      "file": "scenes/ouro-hx-dark-1536.avif",
+      "sha256": "8278e6660603b0c3a5297c2bac8e1fec997520f221eb244eb641fb5d81fb3bad"
+    },
+    {
+      "file": "scenes/ouro-hx-dark-3072.avif",
+      "sha256": "c90f5b03b4f8a68b628986e419908ddf89e44e505d132ad42b57b2ee1f4c4c59"
+    },
+    {
+      "file": "scenes/ouro-hx-dark-3072.webp",
+      "sha256": "10f8215d0043dce6ec1e04cef84c3980567033d5af28c652dd6e0dc50f95f007"
+    },
+    {
+      "file": "scenes/ouro-hx-dark-640.avif",
+      "sha256": "c1a4f066a91f05d6fba1d2fd1de1052d78510a63a331e04ee8afdbc4bb924dbc"
+    },
+    {
+      "file": "scenes/ouro-hx-dark-640.webp",
+      "sha256": "93caaeb6a621d8f225a57383dd1199495dad5ade4af53e013e0cc0d8a6209081"
+    },
+    {
+      "file": "scenes/ouro-hx-dark-960.avif",
+      "sha256": "94378d68fafc8b700b6b32e51a836023d02ff1837f8ba1d01134fd95d578dbe8"
+    },
+    {
+      "file": "scenes/ouro-hx-dark-960.webp",
+      "sha256": "0fd19090a64abc767fc06f6b7435b0f47d420693e52cd223dad47720f9ae48d6"
+    },
+    {
+      "file": "scenes/ouro-ui-apple-1536.avif",
+      "sha256": "5a2481b0b3db145fa4e74676abde55cf1ac1d7de3eced69a37951913fb9ab450"
+    },
+    {
+      "file": "scenes/ouro-ui-apple-3072.avif",
+      "sha256": "109e550fd29fcd7600ad2ddc4253d5e737ecfd7886ee558d2428f1893aee0d6e"
+    },
+    {
+      "file": "scenes/ouro-ui-apple-3072.webp",
+      "sha256": "4d038c679fbd161746d75ae4dc1a6f09d5dc4d5834c73e1af3c6e1ecc3c533b1"
+    },
+    {
+      "file": "scenes/ouro-ui-apple-640.avif",
+      "sha256": "f58f57521bd548fc86dc9f48af2639429401200ead77daa653ea92915616aee1"
+    },
+    {
+      "file": "scenes/ouro-ui-apple-640.webp",
+      "sha256": "90b76feac760c40f195137b116ef2c249c663b4144514920a085e0f594cd3c82"
+    },
+    {
+      "file": "scenes/ouro-ui-apple-960.avif",
+      "sha256": "e3f6ca26bf72b1a3656dfd9e1655ef0b2e3ffa226d2b737643925ecd34d43a8f"
+    },
+    {
+      "file": "scenes/ouro-ui-apple-960.webp",
+      "sha256": "5c5ff2affee6cad6c8beb56915ab12f1e702f65d873412cc637f3eea0dd1ecb0"
+    },
+    {
+      "file": "scenes/ouro-ui-apple-dark-1536.avif",
+      "sha256": "3507633b932e455a71b81b25c9a1d4410d7d8e5c17686b4831458b4043beacfd"
+    },
+    {
+      "file": "scenes/ouro-ui-apple-dark-3072.avif",
+      "sha256": "5b5ad6e68707eea2c5cc63828c0db5a9cf5167b3bde79d7c56762363a586f6b0"
+    },
+    {
+      "file": "scenes/ouro-ui-apple-dark-3072.webp",
+      "sha256": "0159d0a56b4b8898b9480e1858aaa0f707470517d080cc52b9af10c27b6ccf63"
+    },
+    {
+      "file": "scenes/ouro-ui-apple-dark-640.avif",
+      "sha256": "6dd867a61c01530452b76769f88a196506c4eb1cfb0c3e669afc8fdca1e419f1"
+    },
+    {
+      "file": "scenes/ouro-ui-apple-dark-640.webp",
+      "sha256": "c21990d5db92251936a7706ab39c15a3c99e331955026257e725b99556209fc4"
+    },
+    {
+      "file": "scenes/ouro-ui-apple-dark-960.avif",
+      "sha256": "50a64fc508e868c1e7c69426cc29e38dcdbc427f73afcd77f281f096d25aa410"
+    },
+    {
+      "file": "scenes/ouro-ui-apple-dark-960.webp",
+      "sha256": "cdecce29c19f8f80792e8325aa6b505d7f4aeaf1d18df24f01bff1f079e1907a"
+    },
+    {
+      "file": "scenes/ouro-ui-core-1536.avif",
+      "sha256": "e668907272081a9a475b3b538a2ba4b9173de3781d473d6d6ca706adb037f20e"
+    },
+    {
+      "file": "scenes/ouro-ui-core-3072.avif",
+      "sha256": "6b9b986b18dd73a6d5d828cfc72eaf7b2ff723a4142d24f5b7bc608acb22e8d4"
+    },
+    {
+      "file": "scenes/ouro-ui-core-3072.webp",
+      "sha256": "1fc2265fe1b38880fb78e0be573e398759f0d2d44a11ab769eadacada7129817"
+    },
+    {
+      "file": "scenes/ouro-ui-core-640.avif",
+      "sha256": "d9fd04b9ec9848ab5ab2b970db73f4a05c7d336dc984c5d4cfd03f93c81ba0a2"
+    },
+    {
+      "file": "scenes/ouro-ui-core-640.webp",
+      "sha256": "40d482b1360cd119a1dbe1b0aee84e7b4cfb414b3d81332d2ba11e42033c47d1"
+    },
+    {
+      "file": "scenes/ouro-ui-core-960.avif",
+      "sha256": "d47ace20716e91008b617ac50557c537f2d6e93154282c799bd4dc5fde5676c3"
+    },
+    {
+      "file": "scenes/ouro-ui-core-960.webp",
+      "sha256": "1ece7c8d05069f2651198f63c5815c2e7060268a6e26cd214a51fc962971ea86"
+    },
+    {
+      "file": "scenes/ouro-ui-core-dark-1536.avif",
+      "sha256": "e116dddc7ba13853750f52e973d98e4ef8c4e54fe52d71bb631fa388f747d016"
+    },
+    {
+      "file": "scenes/ouro-ui-core-dark-3072.avif",
+      "sha256": "cde0efb5c0cb87f163b976cf580026b3e9e9891db8fc085df34567cf3e501c94"
+    },
+    {
+      "file": "scenes/ouro-ui-core-dark-3072.webp",
+      "sha256": "06e952bca0f73e5287eaa3fd96859e7c42c299a40f15974636011ed527bb453b"
+    },
+    {
+      "file": "scenes/ouro-ui-core-dark-640.avif",
+      "sha256": "fb590ab21bfbd1cda4f01b2ba800dfb4b32798f000805dfd3bfe8bc6e4d94348"
+    },
+    {
+      "file": "scenes/ouro-ui-core-dark-640.webp",
+      "sha256": "62061de4aab1e4bbebc72e098ea4174d1cd5a0b4fbf3b5a2bd832b081dee45fa"
+    },
+    {
+      "file": "scenes/ouro-ui-core-dark-960.avif",
+      "sha256": "34b3b5bf01c23aef75434246652d4eaceb0cddc72078010755a498044e0cd86e"
+    },
+    {
+      "file": "scenes/ouro-ui-core-dark-960.webp",
+      "sha256": "401cee42d1612283a103ba3aee0355b3dfafaf8b555873ec96903f4e76d46913"
+    },
+    {
+      "file": "scenes/ouroboros-skills-1536.avif",
+      "sha256": "0cd5fd95c6ffd2a2b4b7d3273c3d466de141f2e06ba671fd909d0c93d705ccbe"
+    },
+    {
+      "file": "scenes/ouroboros-skills-3072.avif",
+      "sha256": "6274417cde2894726d450f57521e8851bd188a5a9df74a1a02c473f18caff782"
+    },
+    {
+      "file": "scenes/ouroboros-skills-3072.webp",
+      "sha256": "f4fcaeb1e5989d2724ba8edef19b1dea521038bb9d29f8dca5a179e30315115a"
+    },
+    {
+      "file": "scenes/ouroboros-skills-640.avif",
+      "sha256": "dae525c26e07883ba49a59a4eeaa6dd711b922909bdb91df786eefe13766bf27"
+    },
+    {
+      "file": "scenes/ouroboros-skills-640.webp",
+      "sha256": "adf6975d1ddd494eba4877d0ab2210e58868bb29879795a0143850a41118887e"
+    },
+    {
+      "file": "scenes/ouroboros-skills-960.avif",
+      "sha256": "b98ada406f029d6bfe8b302fa57277f2031f7ac068dd589fc02fa1612b295ae9"
+    },
+    {
+      "file": "scenes/ouroboros-skills-960.webp",
+      "sha256": "93d51462d2061d2d2d27c2a659e1e3b267eaa7d3eeb6cb81a0639ba94360d60b"
+    },
+    {
+      "file": "scenes/ouroboros-skills-dark-1536.avif",
+      "sha256": "f9c2a53240eab298298c9bdaef6900dcb632c22db7ecab07145fd0a4114a0097"
+    },
+    {
+      "file": "scenes/ouroboros-skills-dark-3072.avif",
+      "sha256": "016fe35c945c42b6b77d9d4a0adaa6673dde6b2931e84c3d4f639f19b6f7cb19"
+    },
+    {
+      "file": "scenes/ouroboros-skills-dark-3072.webp",
+      "sha256": "377be4667766724f2cded85faf898ae599040c33d63b1c7d6d008872c800c5d5"
+    },
+    {
+      "file": "scenes/ouroboros-skills-dark-640.avif",
+      "sha256": "f53331110706f52861a1d4bda46f042066c6fb2fc3f423fddf49694673733470"
+    },
+    {
+      "file": "scenes/ouroboros-skills-dark-640.webp",
+      "sha256": "e69dabb4699e40c003b2b1ddb5396f769c88c9c762718d18d6731da1b10feadc"
+    },
+    {
+      "file": "scenes/ouroboros-skills-dark-960.avif",
+      "sha256": "95dcc1eee50f777386c64639873183aaedd28ee791597a749267e8d4fc4b5f3f"
+    },
+    {
+      "file": "scenes/ouroboros-skills-dark-960.webp",
+      "sha256": "c05eadbd56c6c7fcffefda0c3467cdb9f6f94dfbd91fb52f80154294db124d17"
+    },
+    {
+      "file": "scenes/ourostack-1536.avif",
+      "sha256": "5c61d5b7257ef329bf877f68f23d5ad99b541027aad769251f86a60a13f79edb"
+    },
+    {
+      "file": "scenes/ourostack-3072.avif",
+      "sha256": "7636fe2087277bf1a7c2671c6feccf3e598eaec922979a9549762e32d8724825"
+    },
+    {
+      "file": "scenes/ourostack-3072.webp",
+      "sha256": "bc37f90a633467f6c9f7b770c2920999eca766e664feda19cdf9735e05eb3faa"
+    },
+    {
+      "file": "scenes/ourostack-640.avif",
+      "sha256": "5ef9bd4e527deebecb40893e5da7863feb33e3fea164a97abf48a014205dace3"
+    },
+    {
+      "file": "scenes/ourostack-640.webp",
+      "sha256": "1e7e76e06ecd7460d656ff73108e4eafbb24827cbda88a1132e1879ca1206a24"
+    },
+    {
+      "file": "scenes/ourostack-960.avif",
+      "sha256": "f3fe696c9611ae1ad93c2da51d7ce6741984ae18524dd8f0530bd5152e0beef4"
+    },
+    {
+      "file": "scenes/ourostack-960.webp",
+      "sha256": "0ead40df27c1c8192fd77832d18bf810f32019535c8a778cff8d1c137e0e997b"
+    },
+    {
+      "file": "scenes/ourostack-dark-1536.avif",
+      "sha256": "0d58f9f43134cdb1bf445ad8ad71197e8384090a38a321adb69536864e777501"
+    },
+    {
+      "file": "scenes/ourostack-dark-3072.avif",
+      "sha256": "43d5fa0a7ec4dd7de7953c154662e94abdc646618bf3762b4facb4bbf9434ba0"
+    },
+    {
+      "file": "scenes/ourostack-dark-3072.webp",
+      "sha256": "5db44e801d42ed43b100acd946d4084ee0dbb5b380a603d0d2cfc3be0621398d"
+    },
+    {
+      "file": "scenes/ourostack-dark-640.avif",
+      "sha256": "a2bb2faf538c15d1a82a39b59a3b4ad1c1ab4e9fbe4f87472c9edc1741fa0883"
+    },
+    {
+      "file": "scenes/ourostack-dark-640.webp",
+      "sha256": "a368d41106a7cf0b333dd70e7b02a8d301a47d3ad71108f20ec48cc47396b504"
+    },
+    {
+      "file": "scenes/ourostack-dark-960.avif",
+      "sha256": "ad416ea98a62f05951b5084e3c385a1e25b0bea7ac35b1e9fb60899d153b9c09"
+    },
+    {
+      "file": "scenes/ourostack-dark-960.webp",
+      "sha256": "119078c74c4d5184ec3528e0b484e0f44bac4e66ceac392e6748d413f9672ec3"
+    },
+    {
+      "file": "scenes/playwright-focus-proof-1536.avif",
+      "sha256": "d36af20172a63d31373aaf27f8d8d16d89ccfe326d68eccdeb9ba19610acbab7"
+    },
+    {
+      "file": "scenes/playwright-focus-proof-3072.avif",
+      "sha256": "763dceda174e88326d085044264df64861381526e9bd525c626b76936e849950"
+    },
+    {
+      "file": "scenes/playwright-focus-proof-3072.webp",
+      "sha256": "0aff2c953577fecbb98470436df6799b6fa84b0122f65d4342247ab2f034d4b7"
+    },
+    {
+      "file": "scenes/playwright-focus-proof-640.avif",
+      "sha256": "4e351923faf4fbce79b1e97fac0b44dff30d1201fc65144e04e97032952d9166"
+    },
+    {
+      "file": "scenes/playwright-focus-proof-640.webp",
+      "sha256": "a4e2f7531b8fbe526e34f36c665cb0384e2a90a7436e2a0d64c2ff6e817ac1ed"
+    },
+    {
+      "file": "scenes/playwright-focus-proof-960.avif",
+      "sha256": "b033dc46245d3427469b83d7b91f5c5487c431ac5a319e346ea5f855d531a336"
+    },
+    {
+      "file": "scenes/playwright-focus-proof-960.webp",
+      "sha256": "71e8573f774f9bf94b6b325edc8ff4e28b8c8cef1b63cc0708b59597266cd5fd"
+    },
+    {
+      "file": "scenes/playwright-focus-proof-dark-1536.avif",
+      "sha256": "61a972086c478e6cbc155d6d92513b13ff7c3815f972ca8b857e65d7cad0eb0e"
+    },
+    {
+      "file": "scenes/playwright-focus-proof-dark-3072.avif",
+      "sha256": "d2a2ef0ae162bf0f6571243719f30787128d19445c2670b995c22aeb3fe24515"
+    },
+    {
+      "file": "scenes/playwright-focus-proof-dark-3072.webp",
+      "sha256": "fe139f7e141d0f22e1ac7978c27aa82eed2a64b074f02d787e699046be7aa931"
+    },
+    {
+      "file": "scenes/playwright-focus-proof-dark-640.avif",
+      "sha256": "faf63a282d6dc59a871cf1f4737f77c10f380696b6a88ddebb4c37461d842e7d"
+    },
+    {
+      "file": "scenes/playwright-focus-proof-dark-640.webp",
+      "sha256": "1c10381548aebcba2f37494682ebe11169bf7f49227daa96bee83937da8a83b1"
+    },
+    {
+      "file": "scenes/playwright-focus-proof-dark-960.avif",
+      "sha256": "fbce10cbeae587c3972ca6e1ddfb61b720223bd2b131692f7ebec0219e9490ec"
+    },
+    {
+      "file": "scenes/playwright-focus-proof-dark-960.webp",
+      "sha256": "17344900105399f9c7b545c2cf90c6b914098c40d26ab6d139c3dea5232684ab"
+    },
+    {
+      "file": "headers/nautilus-shipyard-afloat-dark.webp",
+      "sha256": "a9520bdb6c602b49ab7354ba4df3905d05c6139630fa0881fecd2e562e4c57f4"
+    },
+    {
+      "file": "headers/nautilus-shipyard-afloat.webp",
+      "sha256": "297ae6eae745d2821d1c35cf8180c2c6c677d12ae9f5b9617d25fc4edf0c95fa"
+    },
+    {
+      "file": "phone/nautilus-shipyard-afloat-1152.avif",
+      "sha256": "5bbab603fcaffc53938ed94011766f8f7db698f81db2a6b0b723c3a61cedf9a2"
+    },
+    {
+      "file": "phone/nautilus-shipyard-afloat-1152.webp",
+      "sha256": "3b93fdafc60679e84f99612f922033c7e43dd66b7aa4859e48826d29b90e1e64"
+    },
+    {
+      "file": "phone/nautilus-shipyard-afloat-1536.avif",
+      "sha256": "9834feb5ea36f84b011da390fd0256a038077380483fe09116e0cf168dca134b"
+    },
+    {
+      "file": "phone/nautilus-shipyard-afloat-1536.webp",
+      "sha256": "fcef3d424f0ab8a5271afc7ccd0dca1d3d7fc3431672bd15feeeab5bbddc9e65"
+    },
+    {
+      "file": "phone/nautilus-shipyard-afloat-384.avif",
+      "sha256": "15dfb774f4f6feeb3b7de67a15bc27fb303342d4536972fbec556b3dbc5102ed"
+    },
+    {
+      "file": "phone/nautilus-shipyard-afloat-384.webp",
+      "sha256": "9e561e96b42607e721dd218c6db21708ce43994a046f814bcc9967475627a3bd"
+    },
+    {
+      "file": "phone/nautilus-shipyard-afloat-768.avif",
+      "sha256": "6fb22fb429ca895ef8cd092ef9b4b0f19d022816097d2053e9a3edf10978a08e"
+    },
+    {
+      "file": "phone/nautilus-shipyard-afloat-768.webp",
+      "sha256": "45b4393ac8c50f2f23216edf425755fe0e1ca16b7b72c4f0f02fb64f7a79cd64"
+    },
+    {
+      "file": "phone/nautilus-shipyard-afloat-dark-1152.avif",
+      "sha256": "3756a4dc853925c7b1706ae77781ff4d6069b9eff47d829e49b6edd30ee39953"
+    },
+    {
+      "file": "phone/nautilus-shipyard-afloat-dark-1152.webp",
+      "sha256": "d0e00523951d5ab4812c2c69b06ab127e701d6abdfda45735a15c3eada4d24e9"
+    },
+    {
+      "file": "phone/nautilus-shipyard-afloat-dark-1536.avif",
+      "sha256": "47ff7a2282b452a0b62cafbd7ac7ecebea4c741d7877f2acc3659cb0ec581f3c"
+    },
+    {
+      "file": "phone/nautilus-shipyard-afloat-dark-1536.webp",
+      "sha256": "763e12beee5c24aa2a51abce18f8553481c5fdda88fc8875ad20b4d9669f1abf"
+    },
+    {
+      "file": "phone/nautilus-shipyard-afloat-dark-384.avif",
+      "sha256": "c4011169759c497e072b5767e0b3a16f9a2e6d43129718a5ba24757b09ee957e"
+    },
+    {
+      "file": "phone/nautilus-shipyard-afloat-dark-384.webp",
+      "sha256": "8eccdee7f89f7b62c1e25fdefeae780040356b7deaf789a62ace9bd320dd97a7"
+    },
+    {
+      "file": "phone/nautilus-shipyard-afloat-dark-768.avif",
+      "sha256": "c2425f077f599878830df15d23233146e0ae4a4136a90c65129a8b413b378279"
+    },
+    {
+      "file": "phone/nautilus-shipyard-afloat-dark-768.webp",
+      "sha256": "312b31589069efa1d74daa54d85f843ab6e68d240bb9f2e9cfa165e821d041fb"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-afloat-1536.avif",
+      "sha256": "23719c8afed1a7a48b8ec91d50b5365f54679d0ab328df6ab694d5de80a45261"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-afloat-3072.avif",
+      "sha256": "c2447f5f7bb2402452d365b0b692135c09c5900e17786cc08e58d9ade6cf58f2"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-afloat-3072.webp",
+      "sha256": "924784d5dc4405cae6a364f127048300f4bfbc28b6a1e9e2abd62aae73ac8e4b"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-afloat-640.avif",
+      "sha256": "668644b1a56b0e03127783cb625b9698a2ae4cd6667f0f59e96cd38afd9b0f38"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-afloat-640.webp",
+      "sha256": "a56e2332e7613ad8b287e7f2ac89301c800fe6755277213793029bfda46c524c"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-afloat-960.avif",
+      "sha256": "50a4b158387ce4c550149983e284a93a48f7da33744f8e944e5bc2b5b335dfe4"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-afloat-960.webp",
+      "sha256": "be3e7f1c59a0724215545e841bca3dfe954ceb4598360f42df681206ea009dcc"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-afloat-dark-1536.avif",
+      "sha256": "a930d675841bbfe7c1236db18cb6e4bc53a8582673e4edfb6e0fd944fcc1f8d6"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-afloat-dark-3072.avif",
+      "sha256": "43ee791b3fb7573e578f33185ee370b5f38bf336f6e340d1ebec7d9975e96edf"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-afloat-dark-3072.webp",
+      "sha256": "e8e54087d295caf92b158f56fe745dbf366929770678d13ca52e159dde610d63"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-afloat-dark-640.avif",
+      "sha256": "7af9c2b412418d3e0b7a5d481d5bb78ee6796817f492e88db647ee72db7a2a81"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-afloat-dark-640.webp",
+      "sha256": "4652deb708b04de202de61d84b2f530db8cda6cd4938ee7b0654946e09cf64a8"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-afloat-dark-960.avif",
+      "sha256": "0807ec08bf3f5c9278f047a264df23e762a10ba0d114cfc0e39e3d42cde57905"
+    },
+    {
+      "file": "scenes/nautilus-shipyard-afloat-dark-960.webp",
+      "sha256": "80ab062b0574660701ec42a518f92eef4969bf09194ed8a1f497571ef1a9b48b"
+    },
+    {
+      "file": "headers/nautilus-library-planned-dark.webp",
+      "sha256": "3075720c982a4063b52d811a08e4dcefb21a1cf9d0c6e2cd71f6c01f03c0c9f4"
+    },
+    {
+      "file": "headers/nautilus-library-planned.webp",
+      "sha256": "e77dfca6cb44abb45af66dcf4d86bbec855006f3966bc799861902d738435cea"
+    },
+    {
+      "file": "phone/nautilus-library-planned-1152.avif",
+      "sha256": "f26d982846b748a514085eae2fa6499d9af6194b1e8cd1452d985cbb48381ed9"
+    },
+    {
+      "file": "phone/nautilus-library-planned-1152.webp",
+      "sha256": "1428ec2bf4c8a2237764f999fc22faeb79467883e34a84ea1f31a70293ddf0f0"
+    },
+    {
+      "file": "phone/nautilus-library-planned-1536.avif",
+      "sha256": "8431a6155d7fd1c328bfeeedfefe172fdf6475d446d905c0dbcc204b26d98b71"
+    },
+    {
+      "file": "phone/nautilus-library-planned-1536.webp",
+      "sha256": "8a5a45ed05d90ba21e5656794ce5a170e3c29276ef90939c4786059f7e4835fd"
+    },
+    {
+      "file": "phone/nautilus-library-planned-384.avif",
+      "sha256": "592cf1be10bb7c6bc35ef58875c27f8efab2d5eab83076fb4be43f787e2c03ad"
+    },
+    {
+      "file": "phone/nautilus-library-planned-384.webp",
+      "sha256": "ddeee2a58c809993c0fe135d7c998cf1582f6182ba656492191b87053798b427"
+    },
+    {
+      "file": "phone/nautilus-library-planned-768.avif",
+      "sha256": "4db8df91b5324a7eab2b1c7b1a157a1219a87d2cc9685b422ee5914eb343f286"
+    },
+    {
+      "file": "phone/nautilus-library-planned-768.webp",
+      "sha256": "35d164b1659e695f08c1fd3329a236e59c5215ff7a9eb190450bfdb30b289d21"
+    },
+    {
+      "file": "phone/nautilus-library-planned-dark-1152.avif",
+      "sha256": "8d740f9252771baed2c731f748c0e52e5106adf168b3cbd1af0d3c8f94349437"
+    },
+    {
+      "file": "phone/nautilus-library-planned-dark-1152.webp",
+      "sha256": "60a8afa319f1e1e8ff226779ab7d65a9c3c90270997da352a17add23434f78e6"
+    },
+    {
+      "file": "phone/nautilus-library-planned-dark-1536.avif",
+      "sha256": "d9373f4adba751e9c7f15fa1460c91635071d543e4a42ffbb02690bacd628d77"
+    },
+    {
+      "file": "phone/nautilus-library-planned-dark-1536.webp",
+      "sha256": "4941260d2b75d9bfde542c55f31948b722214a5b96ecf8188b795bacc36c061f"
+    },
+    {
+      "file": "phone/nautilus-library-planned-dark-384.avif",
+      "sha256": "32455a386aa79d533f12498b3b9855bf8d697f82d9619b091d9ae97c5ccfab35"
+    },
+    {
+      "file": "phone/nautilus-library-planned-dark-384.webp",
+      "sha256": "29f67a496b779092655d9a41345a2c4a888bc30137a6c56a1ef9a9965b4d5e5d"
+    },
+    {
+      "file": "phone/nautilus-library-planned-dark-768.avif",
+      "sha256": "88f55f328abccd9f09bf236ce2da2b872f6b14b5af731d477c83f4c0b7db9df1"
+    },
+    {
+      "file": "phone/nautilus-library-planned-dark-768.webp",
+      "sha256": "4eb7401c179fe407cd907ff594e0141db6aa1303967da8b0941aad7cbc4fb627"
+    },
+    {
+      "file": "scenes/nautilus-library-planned-1536.avif",
+      "sha256": "a4495fddde3126acbba6bf74c8b1192ff96f0c5d41764503c05da2c1ecc68f4e"
+    },
+    {
+      "file": "scenes/nautilus-library-planned-3072.avif",
+      "sha256": "0acc908d553397f317fc4b00d614f28a44e6cd664fb1f38154eb0f955e0ae9fe"
+    },
+    {
+      "file": "scenes/nautilus-library-planned-3072.webp",
+      "sha256": "cdfcc916a1964b422daa8bbcfaac2c779f0b1f77a8bdb21f81931bf258dafd36"
+    },
+    {
+      "file": "scenes/nautilus-library-planned-640.avif",
+      "sha256": "5716cb449fd43d16a66d3a3d48342d84f106dff756fe050c4a5fcf399aeef996"
+    },
+    {
+      "file": "scenes/nautilus-library-planned-640.webp",
+      "sha256": "c98152e408bd21247fe6c39f26f938ce82746ce44eb081a107008b5d84e36ece"
+    },
+    {
+      "file": "scenes/nautilus-library-planned-960.avif",
+      "sha256": "e83ad9206107bac4095b0a12b3fb5a936a236e16a1c179ee8da3a5e21db68015"
+    },
+    {
+      "file": "scenes/nautilus-library-planned-960.webp",
+      "sha256": "5302c2ccb78acb187850832c42f98616191bcf13b995ed93087302d83912d70e"
+    },
+    {
+      "file": "scenes/nautilus-library-planned-dark-1536.avif",
+      "sha256": "a8b1900ab1014116664bb8d2c25f5995bced7e35a6743e3dc0291ab4a9ec3eb8"
+    },
+    {
+      "file": "scenes/nautilus-library-planned-dark-3072.avif",
+      "sha256": "8ce19c476cd4074ae54e60c47daed81299951714ea3f4a68932c070c57aacac4"
+    },
+    {
+      "file": "scenes/nautilus-library-planned-dark-3072.webp",
+      "sha256": "506c199ba2e19069f8615ed73f8b7f4e03827c8edbc3e2a8e214e4f0277114f7"
+    },
+    {
+      "file": "scenes/nautilus-library-planned-dark-640.avif",
+      "sha256": "16e8613d5c56f9d854f56894e767bcb12dd700c1c4bbd56bfe5cfda207e7d4e2"
+    },
+    {
+      "file": "scenes/nautilus-library-planned-dark-640.webp",
+      "sha256": "a2958e3159d8209f98bf1510634bf48d71828e8145d3cde818d8d918506217bd"
+    },
+    {
+      "file": "scenes/nautilus-library-planned-dark-960.avif",
+      "sha256": "8bf26eefd17340d7bff1aba94cc74bb2301e61fd6b75faa7acee9436eac512dc"
+    },
+    {
+      "file": "scenes/nautilus-library-planned-dark-960.webp",
+      "sha256": "cf2da5ca29bf01047016188998188b5b2b8ca8a5357c12c70dc89f290527b0ca"
+    },
+    {
+      "file": "headers/nautilus-squid-free-dark.webp",
+      "sha256": "451517879cf247dc4080099b2200396a58cacf9d3f3fac04fbe614e7041790d6"
+    },
+    {
+      "file": "headers/nautilus-squid-free.webp",
+      "sha256": "69fd3c593ca7f62cc03471dbea505e83c0d7727eb32a7d2cb23c3c2d5594b1ca"
+    },
+    {
+      "file": "phone/nautilus-squid-free-1152.avif",
+      "sha256": "d1bf0af4faf7b64aee2df501ed96ce0801c23898937db53bed7b21fe57534847"
+    },
+    {
+      "file": "phone/nautilus-squid-free-1152.webp",
+      "sha256": "a1109e69b5177cb582033e8c57a5acd602c19e35526a05b40e9ae4e437c642df"
+    },
+    {
+      "file": "phone/nautilus-squid-free-1536.avif",
+      "sha256": "4cc4f44ccd6e7cd5fba4c80b8656fa0d01b7e57c21f94c4bccd3e424476efd0d"
+    },
+    {
+      "file": "phone/nautilus-squid-free-1536.webp",
+      "sha256": "e6864e3ed85cab174e933c0c7c7e76b803e7b5a107600f63a92c1eb2af224d95"
+    },
+    {
+      "file": "phone/nautilus-squid-free-384.avif",
+      "sha256": "6d7d831a99e9db50d40f54cdca2ba97b3dcea400e259aef3b6e24920657933dd"
+    },
+    {
+      "file": "phone/nautilus-squid-free-384.webp",
+      "sha256": "4c4a6f89daad5ae89f7849b04e3c33892bf2430126091d1ef74d1a6791127bfe"
+    },
+    {
+      "file": "phone/nautilus-squid-free-768.avif",
+      "sha256": "e4e6ff27f3ae3fe5f03aba49d10d1df2598cb7bed8f1c2117016abddbc257a24"
+    },
+    {
+      "file": "phone/nautilus-squid-free-768.webp",
+      "sha256": "cb6ffd5ff11ab37aa56d27e4a5330ee6a0e7c6ee693f5aa8319e532d698040e7"
+    },
+    {
+      "file": "phone/nautilus-squid-free-dark-1152.avif",
+      "sha256": "0d99bd350e5132437b9b2428ca885d2b8e3020832e6a211034ae8a903bd15c4e"
+    },
+    {
+      "file": "phone/nautilus-squid-free-dark-1152.webp",
+      "sha256": "081a0d4ec325bd5ea600d1c4e308811354fc6aa31fd729d432a0cf538999a9a3"
+    },
+    {
+      "file": "phone/nautilus-squid-free-dark-1536.avif",
+      "sha256": "78fcfa37eb349aff2e86102b2f7d7dee0e09d8e139d25b81b436bdf21efcd3cf"
+    },
+    {
+      "file": "phone/nautilus-squid-free-dark-1536.webp",
+      "sha256": "027c105fa4fd13102a46cf7a36265de224c645ae7efb40343555390702706e63"
+    },
+    {
+      "file": "phone/nautilus-squid-free-dark-384.avif",
+      "sha256": "687b03567b577f8ee5720fce1322f0fffa7772e0a4b3d9fa2b0e4166175ff6c0"
+    },
+    {
+      "file": "phone/nautilus-squid-free-dark-384.webp",
+      "sha256": "036b21af8975375c939c237d6279981b41a4dadf239d01d74029208938d3578a"
+    },
+    {
+      "file": "phone/nautilus-squid-free-dark-768.avif",
+      "sha256": "70717188e23de6fb4d209147edff54d146a4eb0e7e9fb4fb213496d5ee6ccdfb"
+    },
+    {
+      "file": "phone/nautilus-squid-free-dark-768.webp",
+      "sha256": "14ecd389fb78be6687cc8a3ed835d4aa505e8edd21cb6f3f1de62672fddccc12"
+    },
+    {
+      "file": "scenes/nautilus-squid-free-1536.avif",
+      "sha256": "fdbc38e3491a5e93e4961e9adbd571f769ecb7ad64f0eae92e652f49aab268fa"
+    },
+    {
+      "file": "scenes/nautilus-squid-free-3072.avif",
+      "sha256": "923da7057c09a91e67fa17f8ac17630daabce9475600c2cd76cda67d6c246141"
+    },
+    {
+      "file": "scenes/nautilus-squid-free-3072.webp",
+      "sha256": "919c00a72c55517f8c9245a54b5b7da08ca936716d986d8eed603f79f90818c5"
+    },
+    {
+      "file": "scenes/nautilus-squid-free-640.avif",
+      "sha256": "888fb212b2890110c8eb4ed1d0db78cf8a16d3206aa1012a4c54124f94c23d3e"
+    },
+    {
+      "file": "scenes/nautilus-squid-free-640.webp",
+      "sha256": "14fce5debfe325344784cccfaf431c26f0b13ddd962d7ec1932c6e464fbe5c73"
+    },
+    {
+      "file": "scenes/nautilus-squid-free-960.avif",
+      "sha256": "eed72c5134bf18c85295ba6c47277ac31fd3b18008ba5297e2a1c05bb6296c0b"
+    },
+    {
+      "file": "scenes/nautilus-squid-free-960.webp",
+      "sha256": "5e8ebb572d2e66027fa872ef542d324a8cea3ef831d59422c48894bffec13f0e"
+    },
+    {
+      "file": "scenes/nautilus-squid-free-dark-1536.avif",
+      "sha256": "d2cb678451e809bde01c2ed34b81e767fb1c4d8108b865c3f0e81ea73a46b025"
+    },
+    {
+      "file": "scenes/nautilus-squid-free-dark-3072.avif",
+      "sha256": "d0253a7ad25a7bb46e57e56c55fd398288dcb9ff59916a0b25e6b0358cd65639"
+    },
+    {
+      "file": "scenes/nautilus-squid-free-dark-3072.webp",
+      "sha256": "569f07a07f2d00b3bafd2426ad8b49f45bd54f49e7c358101c91b89f0086537f"
+    },
+    {
+      "file": "scenes/nautilus-squid-free-dark-640.avif",
+      "sha256": "efdbc7003ef5b43590fc2515c6a25536fccb43de6f41e559ccecce5f0c2c1299"
+    },
+    {
+      "file": "scenes/nautilus-squid-free-dark-640.webp",
+      "sha256": "b52e13eb31a82cb9334980797746813116df6e2be432b868c8a80a988cda5d68"
+    },
+    {
+      "file": "scenes/nautilus-squid-free-dark-960.avif",
+      "sha256": "5afb0b66df2dfafc751acf078c6584e0747f400395777023029269f8fa286849"
+    },
+    {
+      "file": "scenes/nautilus-squid-free-dark-960.webp",
+      "sha256": "738be5417c73ca8583ddc9e3e5cebe6333414dfe06ce596b782e5aecf0eb7a79"
+    },
+    {
+      "file": "headers/nautilus-porthole-dark.webp",
+      "sha256": "b5ec25ed23f5c04090f2ae9f7efac2773a678d80779701724fdf9acadbfc9d10"
+    },
+    {
+      "file": "headers/nautilus-porthole.webp",
+      "sha256": "f9696b70d3e3563323ff219ac74b929f2dc5473bfdde279a0410cfdb8edf791c"
+    },
+    {
+      "file": "phone/nautilus-porthole-1152.avif",
+      "sha256": "2b613f2f0653107011ddc753d4669397127312cc64108d8b09044cf1d56646e4"
+    },
+    {
+      "file": "phone/nautilus-porthole-1152.webp",
+      "sha256": "173bfb37702b9a8c346418bfd2094f9444b14be38a76be8a0012a75486f97e38"
+    },
+    {
+      "file": "phone/nautilus-porthole-1536.avif",
+      "sha256": "8c6f87f87f6ac9b6f4f516bc2b50b51a29620ffba71059037f6eca7b355303a4"
+    },
+    {
+      "file": "phone/nautilus-porthole-1536.webp",
+      "sha256": "98ef6cfa825f810e6daef50428f828b35727e5fe96ce585143f73cdde40b0660"
+    },
+    {
+      "file": "phone/nautilus-porthole-384.avif",
+      "sha256": "9c36ff50839f0803dc95c2bbaffab058cd43b61663edcfe873dcfa5cfc72e109"
+    },
+    {
+      "file": "phone/nautilus-porthole-384.webp",
+      "sha256": "3f8da9221f6826e393e7f4f8b81e28df96ce5808ac51906efc959bab47978ba3"
+    },
+    {
+      "file": "phone/nautilus-porthole-768.avif",
+      "sha256": "5bb336789d4df48307c41b5604f1f9a351ff154bc435192fa96788117f06674c"
+    },
+    {
+      "file": "phone/nautilus-porthole-768.webp",
+      "sha256": "c5b1ca2a713da399582199aa8f6ae07141621fbe08251a79d264abfdcac47560"
+    },
+    {
+      "file": "phone/nautilus-porthole-dark-1152.avif",
+      "sha256": "719e0a20f150e65b98ddc94e8e65c5bcb278630955bd782000fc97809e269077"
+    },
+    {
+      "file": "phone/nautilus-porthole-dark-1152.webp",
+      "sha256": "1c20ea57f252d2ceee65c065d9e69c342d42230cbbcd711545671136b1cf30ab"
+    },
+    {
+      "file": "phone/nautilus-porthole-dark-1536.avif",
+      "sha256": "af6feea1bb6bcfb8e7b51ab54d1197a733efbe2f6bcebd1dfc4abf2730872b30"
+    },
+    {
+      "file": "phone/nautilus-porthole-dark-1536.webp",
+      "sha256": "0df89883996f0d047a2549be5c397d8c2867f1560b36342beedd6dcf283cd269"
+    },
+    {
+      "file": "phone/nautilus-porthole-dark-384.avif",
+      "sha256": "dcba960547b528cf5fa52d04cb19571e4bfd079ce873637e60db99878fb45477"
+    },
+    {
+      "file": "phone/nautilus-porthole-dark-384.webp",
+      "sha256": "9de521dbc4f08d7eee78db26077b206646414d4156d5aff431e1cccd33182256"
+    },
+    {
+      "file": "phone/nautilus-porthole-dark-768.avif",
+      "sha256": "aa4c746ea9a1d6004f8338b3c8072d574821aff5adc73bf832453a2554a39da1"
+    },
+    {
+      "file": "phone/nautilus-porthole-dark-768.webp",
+      "sha256": "12859b03fccbb63d5a85080276bd2ef811b1891216ef0f99cd993940e8939dc3"
+    },
+    {
+      "file": "scenes/nautilus-porthole-1536.avif",
+      "sha256": "2a29bece8bdff34c81d552c2acc8fb012bf364022e40f2584015f18a5e422e8f"
+    },
+    {
+      "file": "scenes/nautilus-porthole-3072.avif",
+      "sha256": "0ba6f1d9abcce2e9461c6adda512ecafd5dae84c8d795e0c5bc7aa6bd28e740c"
+    },
+    {
+      "file": "scenes/nautilus-porthole-3072.webp",
+      "sha256": "18af321bf7741ee3963d8a549dd4e3fa0ddff9c369ec6052b6d4a70c37c67139"
+    },
+    {
+      "file": "scenes/nautilus-porthole-640.avif",
+      "sha256": "9a27e945b95a86ba4660a7d82ca64ec4dfb3c205261545714340d43706794382"
+    },
+    {
+      "file": "scenes/nautilus-porthole-640.webp",
+      "sha256": "6cc00188995f0a831f5e96854dbf2fd6bcb5ecdba62e9fb2794f3e6f51f643a4"
+    },
+    {
+      "file": "scenes/nautilus-porthole-960.avif",
+      "sha256": "555cb9c0ca435cfafa910ab47aa9de385db880c7e60cb3c53493828a54947ed3"
+    },
+    {
+      "file": "scenes/nautilus-porthole-960.webp",
+      "sha256": "d3d613cd56b50143b23a13ef9b724cb0772561b129a88af5621f8719bf7153ce"
+    },
+    {
+      "file": "scenes/nautilus-porthole-dark-1536.avif",
+      "sha256": "72dbcdf1bcaf9715038426767e0f33744be2fbbd758e3fc56d56ef637da8d4e2"
+    },
+    {
+      "file": "scenes/nautilus-porthole-dark-3072.avif",
+      "sha256": "49004b0e1cc19d12b75b9d70c6db7cdd776f153fa5223724f36cdf2d5fb2c43a"
+    },
+    {
+      "file": "scenes/nautilus-porthole-dark-3072.webp",
+      "sha256": "0f36411e0af4e79b57cca3651cab5f91e4787a5c230f25d25d82461bad75be1f"
+    },
+    {
+      "file": "scenes/nautilus-porthole-dark-640.avif",
+      "sha256": "b4aca24da4d8f4bd26aba33c269795a415529aaba95b9109b08cccf1679040bb"
+    },
+    {
+      "file": "scenes/nautilus-porthole-dark-640.webp",
+      "sha256": "353854b8a07c4587183a8e8dae72183f9566651427a5d2cb608486f3eb0ab06e"
+    },
+    {
+      "file": "scenes/nautilus-porthole-dark-960.avif",
+      "sha256": "7fd373a3e176101d53282961b55f8590332a486a4d33a714d3571cc38c435fd3"
+    },
+    {
+      "file": "scenes/nautilus-porthole-dark-960.webp",
+      "sha256": "55d6e21d39f3c39173f5827b8789c6bda440daaa5d1a6b8495ca0cafc4e74f63"
+    },
+    {
+      "file": "headers/nautilus-porthole-free-dark.webp",
+      "sha256": "f549769cb83c956dea907f1904029fa1e79f3cdae0719fc7f2211538324742f5"
+    },
+    {
+      "file": "headers/nautilus-porthole-free.webp",
+      "sha256": "d435a296106059d7ab86034e207d45693d67bb0f2c37120d658fc74e0e0b9dfd"
+    },
+    {
+      "file": "phone/nautilus-porthole-free-1152.avif",
+      "sha256": "cad9b7e6514ecd811b0791ec25d97df4354f84a2c3b1001eca902c373e4ebfbe"
+    },
+    {
+      "file": "phone/nautilus-porthole-free-1152.webp",
+      "sha256": "268fb882450a3f361dded9756714e35ba8f64248859a0709de667b47442a40a9"
+    },
+    {
+      "file": "phone/nautilus-porthole-free-1536.avif",
+      "sha256": "09f5d231b6ff554ec846c47e9d3aa374bdec34820a26815c20a93eaf9b76a861"
+    },
+    {
+      "file": "phone/nautilus-porthole-free-1536.webp",
+      "sha256": "6a345667a1474ad2163b3940126d16b01746dc2403c0eee039f3c261f443fc2d"
+    },
+    {
+      "file": "phone/nautilus-porthole-free-384.avif",
+      "sha256": "68504398b5ca22b58cd6ffd1730f78ba99b860cbfcee19c4ab9b8ddb5dd134e1"
+    },
+    {
+      "file": "phone/nautilus-porthole-free-384.webp",
+      "sha256": "b1b150bed2a12308476a6d1cd20093630d70ff0d8f389cb0e9ee55a69d4d8507"
+    },
+    {
+      "file": "phone/nautilus-porthole-free-768.avif",
+      "sha256": "8c5774cce4518300f68f08a3d924c22d43ab7a3fdc24521768e88a373916b2b0"
+    },
+    {
+      "file": "phone/nautilus-porthole-free-768.webp",
+      "sha256": "fd9c55988c306d2cee455f9f2c3cc7086b384b340e1bb71c5474dda0c4df0f83"
+    },
+    {
+      "file": "phone/nautilus-porthole-free-dark-1152.avif",
+      "sha256": "2b24d9ec4e9ad2385344f49b5b1968fefefbb4c9f668aee2527aa1433cac3be6"
+    },
+    {
+      "file": "phone/nautilus-porthole-free-dark-1152.webp",
+      "sha256": "c220906d137315d4a9926c386332cee9d3adfeea5ce8a8da03275adf90313a0d"
+    },
+    {
+      "file": "phone/nautilus-porthole-free-dark-1536.avif",
+      "sha256": "b24559602e4ff7fa4cb6352c632c3f248802cdb7912a7b7c96d5b408e8e08747"
+    },
+    {
+      "file": "phone/nautilus-porthole-free-dark-1536.webp",
+      "sha256": "62417b8d07b6b095f65d819dde7d5b9bb9b22c15c90502556f870a59da80ddfb"
+    },
+    {
+      "file": "phone/nautilus-porthole-free-dark-384.avif",
+      "sha256": "ad91182b7ae86a2760ba9d61852d0d50a95ec2d0d7e4b0ef17b548abee2421b1"
+    },
+    {
+      "file": "phone/nautilus-porthole-free-dark-384.webp",
+      "sha256": "0a0b2049192a42e3c3e6bbccf813945da4292ee6d9193bac86001034a97a4b6f"
+    },
+    {
+      "file": "phone/nautilus-porthole-free-dark-768.avif",
+      "sha256": "f83c41bb0b8efa47a61ee67e2cadbc4290eaec0f523b3336b310c29c5e679695"
+    },
+    {
+      "file": "phone/nautilus-porthole-free-dark-768.webp",
+      "sha256": "6b3341f764128cba4aeaef6eb7cf1cc3c63ea3e67c348ae92f5e9ad5c066a7a3"
+    },
+    {
+      "file": "scenes/nautilus-porthole-free-1536.avif",
+      "sha256": "7ae1220cb1a4fa28107f1e18673bc9648a2000c1b0554e591b2012dad24dda61"
+    },
+    {
+      "file": "scenes/nautilus-porthole-free-3072.avif",
+      "sha256": "a80b4ea99d3796f7b05d61f4cad70a4ae7a297b24ef378397dccd170e3577ca2"
+    },
+    {
+      "file": "scenes/nautilus-porthole-free-3072.webp",
+      "sha256": "7e3a52b7f060297eab3f1656eae245356cf47f7df45d630f6312af8b22467218"
+    },
+    {
+      "file": "scenes/nautilus-porthole-free-640.avif",
+      "sha256": "dcf85a8d0d7c8bc6623a177fce34c66ad5081aa46e8eeade53271c355e5fc05f"
+    },
+    {
+      "file": "scenes/nautilus-porthole-free-640.webp",
+      "sha256": "18e3186f719e1c6fcc73839507b9dc6247cfb4c30359f21cae9348a21393f7d8"
+    },
+    {
+      "file": "scenes/nautilus-porthole-free-960.avif",
+      "sha256": "1a954e7e23f6d5e440b1bead98cb8be409719b42489f3afd874a96e8799c4c41"
+    },
+    {
+      "file": "scenes/nautilus-porthole-free-960.webp",
+      "sha256": "ed5dd497ce46b712037cf62a4b6693ea655baef84b6336017c3c4c5b5b9b375a"
+    },
+    {
+      "file": "scenes/nautilus-porthole-free-dark-1536.avif",
+      "sha256": "04b5d45683957ffed2e326881cfcc43e031ceb143ee0d5f84063ca9d88494e2e"
+    },
+    {
+      "file": "scenes/nautilus-porthole-free-dark-3072.avif",
+      "sha256": "e743548a0264824f647be155ef04e90c4a90aac80b56e2150de4bee70c1fc569"
+    },
+    {
+      "file": "scenes/nautilus-porthole-free-dark-3072.webp",
+      "sha256": "380434b7aa0f7a7acd73141a8fb94856703cb62bfc97779ee0739159b0229849"
+    },
+    {
+      "file": "scenes/nautilus-porthole-free-dark-640.avif",
+      "sha256": "ce0663a9af5b41228c9793883d9c678c48cfcb2b8ac81da2d649e1c2041a7d55"
+    },
+    {
+      "file": "scenes/nautilus-porthole-free-dark-640.webp",
+      "sha256": "108367815236cd130b841f8be3411e2b38228d1d6be859ab4912dbd61e966f17"
+    },
+    {
+      "file": "scenes/nautilus-porthole-free-dark-960.avif",
+      "sha256": "c559071f30c3d71076dec5da4c4193865e2bdb697a519fc3deb90dce970e78bc"
+    },
+    {
+      "file": "scenes/nautilus-porthole-free-dark-960.webp",
+      "sha256": "bb8f0c2ce32cf3e9bd38942dae98f14311e8082500dc04a30ef84b0eb0d2b96b"
+    },
+    {
+      "file": "headers/nautilus-organ-dark.webp",
+      "sha256": "ea9798b8d4c4068bb931e41661ed376a4144145d7f3ca2ff2cc439f412b875f7"
+    },
+    {
+      "file": "headers/nautilus-organ.webp",
+      "sha256": "1f51fec5d0ce6819b107125417bf17a7f03f407e16d0b2e2acf181b723a6609c"
+    },
+    {
+      "file": "phone/nautilus-organ-1152.avif",
+      "sha256": "37c51e0c6f0bd3b953b2adf37bd428b4f6408cb3849cb57a2dbc0a560bfc9843"
+    },
+    {
+      "file": "phone/nautilus-organ-1152.webp",
+      "sha256": "09bf4bc982813f807de5cd017385ab8eb01b9e3b4ddfa92a222ceb6c71b23a23"
+    },
+    {
+      "file": "phone/nautilus-organ-1536.avif",
+      "sha256": "0aa183114d8b0733b36d846a14cc26c1d47b6f9d213b4dca25f5ef175ec4d975"
+    },
+    {
+      "file": "phone/nautilus-organ-1536.webp",
+      "sha256": "35c2195ab0bf18b336287cc0a998aa5160b217df7a52ddf698fba49dfd0c3013"
+    },
+    {
+      "file": "phone/nautilus-organ-384.avif",
+      "sha256": "107da0080af3809749443207ed1db7f41a510fafadfed9efa90e2fe7a1f10570"
+    },
+    {
+      "file": "phone/nautilus-organ-384.webp",
+      "sha256": "6258c47a163fdcb94e99b245fa3dc1a0456f87ff20438878762f654cd1225de6"
+    },
+    {
+      "file": "phone/nautilus-organ-768.avif",
+      "sha256": "a84fabd8b691d9e0c4cbdd283ff4211efb0ebce365db31835a815396f5b9d799"
+    },
+    {
+      "file": "phone/nautilus-organ-768.webp",
+      "sha256": "cef7ba9a50d17bfb2c2eba2b726afb45c104763102c8693d2b98c326ed3dd491"
+    },
+    {
+      "file": "phone/nautilus-organ-dark-1152.avif",
+      "sha256": "cf304d453def22b73b22e6d760a6f55a8653e3f8d000038bee5a5ad40ce25623"
+    },
+    {
+      "file": "phone/nautilus-organ-dark-1152.webp",
+      "sha256": "0ce2dc914235b59d31851118b5f6ae4096483fcd5e03530aa512d879b9faa9f6"
+    },
+    {
+      "file": "phone/nautilus-organ-dark-1536.avif",
+      "sha256": "042d1c13e83af208728f387892893a4804fdd165557f99f46cc5c64d9f1ba68a"
+    },
+    {
+      "file": "phone/nautilus-organ-dark-1536.webp",
+      "sha256": "585ff3afeceb7db8b165196993821b420b431255202f2d884ab3fe56b002cdbd"
+    },
+    {
+      "file": "phone/nautilus-organ-dark-384.avif",
+      "sha256": "928044f51c148e5d23e6f53ff7eb67026541cca062e56c2bc23389472ef6468d"
+    },
+    {
+      "file": "phone/nautilus-organ-dark-384.webp",
+      "sha256": "8f91b867279576f1fdc44257f3b7b8a708c412f61531142810722113049756c9"
+    },
+    {
+      "file": "phone/nautilus-organ-dark-768.avif",
+      "sha256": "e50fbb6eca518db18a2596e95de25347e6b1dab2046afc5cce8c70e8d6f7b19f"
+    },
+    {
+      "file": "phone/nautilus-organ-dark-768.webp",
+      "sha256": "69b846e95f9daa859f983e17aa97533b19ce13b72a5fe6189863e4d9bb843a21"
+    },
+    {
+      "file": "scenes/nautilus-organ-1536.avif",
+      "sha256": "27b97b59d159cb94accdfff97170702da1b227e5a5f43e0d126e0519b40c02ca"
+    },
+    {
+      "file": "scenes/nautilus-organ-3072.avif",
+      "sha256": "3016c1ef37c826e9c43f8ca9947ec8608fe84144860c122ad66e047e4644ac69"
+    },
+    {
+      "file": "scenes/nautilus-organ-3072.webp",
+      "sha256": "983d08ddeb826768f49328c51f8fd92bdd272df83b6a140e546b02d905f43ba6"
+    },
+    {
+      "file": "scenes/nautilus-organ-640.avif",
+      "sha256": "bc9f1069aaee9cf0e6c38d1fa7615241cf9cbd2b7ca005445a680e7cca386a21"
+    },
+    {
+      "file": "scenes/nautilus-organ-640.webp",
+      "sha256": "f2c09675c23efd61149c53124a4258b7ed7953020651d30b3c74f2b7608d1c5b"
+    },
+    {
+      "file": "scenes/nautilus-organ-960.avif",
+      "sha256": "f70ff4e67725963dcd93b759ee5fb1370fc695cc6c439202201c1a6c12ed70cb"
+    },
+    {
+      "file": "scenes/nautilus-organ-960.webp",
+      "sha256": "92f74f00ffcf59923856fb35cbb68c87633c23c3c0eee5af052041949ace1e96"
+    },
+    {
+      "file": "scenes/nautilus-organ-dark-1536.avif",
+      "sha256": "22262563ac2792c6e5b02d50a26a9315a4c0c194ef12e4d7e43a1ce092f3fef0"
+    },
+    {
+      "file": "scenes/nautilus-organ-dark-3072.avif",
+      "sha256": "b4ef076a3333c19d504c6a56fb5179bfc46835b6b474cd5bbae30df84e1be683"
+    },
+    {
+      "file": "scenes/nautilus-organ-dark-3072.webp",
+      "sha256": "7a363bed21d8a1067e7b78a56c9d4b245c00be8f6fa0ba99b57d4ff02be645dd"
+    },
+    {
+      "file": "scenes/nautilus-organ-dark-640.avif",
+      "sha256": "5ed160177139c6ee6f30db55300d9a0a62cd5e7ed5b2ff772e00a2e0cde9c01c"
+    },
+    {
+      "file": "scenes/nautilus-organ-dark-640.webp",
+      "sha256": "32c75090e50d4396d362061bd966ffc91f84890d39b2f5a9a08b910663f20af6"
+    },
+    {
+      "file": "scenes/nautilus-organ-dark-960.avif",
+      "sha256": "091f338ffbbe260113ec68d6081635adff8f1e0de8f99312fff93db994624495"
+    },
+    {
+      "file": "scenes/nautilus-organ-dark-960.webp",
+      "sha256": "3143fec6cc5249dde38150ebf56863d024ff15c5a3cc67ba67d3b418963ed9e0"
+    },
+    {
+      "file": "headers/nautilus-organ-playing-dark.webp",
+      "sha256": "fe1a5eb3ddb3883db9124c23400eb019ae59c6b96ee3c4a72099a274a60876b1"
+    },
+    {
+      "file": "headers/nautilus-organ-playing.webp",
+      "sha256": "52a50531f9f6722c275234d6df37da5ee903dd9bd30b40f91610d837928e3044"
+    },
+    {
+      "file": "phone/nautilus-organ-playing-1152.avif",
+      "sha256": "fcc83b7df97f0cddb8e392927e8bc6b83cd45d6a020fb92c00449557b0938abd"
+    },
+    {
+      "file": "phone/nautilus-organ-playing-1152.webp",
+      "sha256": "cbd043783a64d9369671c6d39e263e384849017b416f3dcec5bf4b06e9d7eb8f"
+    },
+    {
+      "file": "phone/nautilus-organ-playing-1536.avif",
+      "sha256": "2491079475fa27415bb0b40353377ae3b805823b038d04ef36ff1585e60463b6"
+    },
+    {
+      "file": "phone/nautilus-organ-playing-1536.webp",
+      "sha256": "35ffe216b562d191d556f8737f3b72feab0c56d72b4c7fa037f3c15666ab7096"
+    },
+    {
+      "file": "phone/nautilus-organ-playing-384.avif",
+      "sha256": "fb1342272a2da717f44d2a6dfacbc4dfc3c68758606bbdee0d29b048bb37b63f"
+    },
+    {
+      "file": "phone/nautilus-organ-playing-384.webp",
+      "sha256": "4ceea55468083a22736bc7cb092a2984261e6630ec9c26605a838e19f853ad8a"
+    },
+    {
+      "file": "phone/nautilus-organ-playing-768.avif",
+      "sha256": "db56b1ad338c7387ebf1dab91b78911d162d1786585948500219961e6e7a5c24"
+    },
+    {
+      "file": "phone/nautilus-organ-playing-768.webp",
+      "sha256": "dd508cc9f7afa95780ba57f27019b9e0b50b718b4315ea0beefb37dddda25aed"
+    },
+    {
+      "file": "phone/nautilus-organ-playing-dark-1152.avif",
+      "sha256": "e55df1864e23796c0d6751f75335ce4829e7d5e350ce1b2e90da96fdad6df89a"
+    },
+    {
+      "file": "phone/nautilus-organ-playing-dark-1152.webp",
+      "sha256": "a25460a5917289b52e12112339525beb56446be921320d89cbc642121cc69e20"
+    },
+    {
+      "file": "phone/nautilus-organ-playing-dark-1536.avif",
+      "sha256": "2606fd1b3e873547ddeae1288cc57d8972670fcb16e3097c4c236d0caec04058"
+    },
+    {
+      "file": "phone/nautilus-organ-playing-dark-1536.webp",
+      "sha256": "f89970074f1bde3c659fdb2621d087d9ccf752cec30801657f89cfc723d0cf04"
+    },
+    {
+      "file": "phone/nautilus-organ-playing-dark-384.avif",
+      "sha256": "39f0d679889dba148b1e819c3ab91f839a824110a1b9f5f7efc4260f0de5c6e9"
+    },
+    {
+      "file": "phone/nautilus-organ-playing-dark-384.webp",
+      "sha256": "0b3ed453115ee92f65ab1a4bc155e4c3d4c8e26101f8f0ff9f2e80faa49f1fed"
+    },
+    {
+      "file": "phone/nautilus-organ-playing-dark-768.avif",
+      "sha256": "177fa71eeaca7830e95ea19461f26d752e2008f9ddbb17db12235b414bcfb452"
+    },
+    {
+      "file": "phone/nautilus-organ-playing-dark-768.webp",
+      "sha256": "fbeeed94685ebb76e6bba8c41b242c96e1c28e119ba377b8636027202f72299e"
+    },
+    {
+      "file": "scenes/nautilus-organ-playing-1536.avif",
+      "sha256": "df3924f08a17c481c9c82490e8ac96789b0e149dc95241fb5bec518153569271"
+    },
+    {
+      "file": "scenes/nautilus-organ-playing-3072.avif",
+      "sha256": "ec385030e3123b3cb8ecd21dafb938fd68ac083786e55bde7759759a2ae10f75"
+    },
+    {
+      "file": "scenes/nautilus-organ-playing-3072.webp",
+      "sha256": "87d5c88bb69604c50d7917aa1081321547493f338e4dfbb9fa1c3a2b321355ab"
+    },
+    {
+      "file": "scenes/nautilus-organ-playing-640.avif",
+      "sha256": "0e6c1de94fa285bf560c4ccbe88383bdd688165a2372b247a81d030151d880fc"
+    },
+    {
+      "file": "scenes/nautilus-organ-playing-640.webp",
+      "sha256": "5729e54ab4dde2b005909a777c52fe56c04d28d06b1c5b2b1cea541d19e86acd"
+    },
+    {
+      "file": "scenes/nautilus-organ-playing-960.avif",
+      "sha256": "30da6d53294dd1648eb3e0fa3c3988b0325cae3375c10101dde8a19f9c670db3"
+    },
+    {
+      "file": "scenes/nautilus-organ-playing-960.webp",
+      "sha256": "ab9bfd8515f015377e065e5e9ec0ea30fdd4b223ac5962a7a37cc5d04daca566"
+    },
+    {
+      "file": "scenes/nautilus-organ-playing-dark-1536.avif",
+      "sha256": "4682268d8ff57ecf5ddd72a5ac94ebf9ff61498d2a658b6fb5b7a8ced6edcb0f"
+    },
+    {
+      "file": "scenes/nautilus-organ-playing-dark-3072.avif",
+      "sha256": "37e948373214b0afbccdd93b4e5535e4ad22abb70485da9fc348a0be1239af78"
+    },
+    {
+      "file": "scenes/nautilus-organ-playing-dark-3072.webp",
+      "sha256": "d2cbcf2f562ce2d66b4d2a2df593f074ef432f0e72f6430705a6ec6312a336fa"
+    },
+    {
+      "file": "scenes/nautilus-organ-playing-dark-640.avif",
+      "sha256": "4f31936b4cf14a765606f60fea260e3b5ac1fad5558a772fdcfd5b966c9a7a8d"
+    },
+    {
+      "file": "scenes/nautilus-organ-playing-dark-640.webp",
+      "sha256": "8a72f823eb9f967f2c2f26550863916d5e1c5bf9b30daa8af7b9a5e92ceef0d2"
+    },
+    {
+      "file": "scenes/nautilus-organ-playing-dark-960.avif",
+      "sha256": "59ee5da09380f2a9166b98d8b707532da5d8936e82ba8b1ecd4448878a83188c"
+    },
+    {
+      "file": "scenes/nautilus-organ-playing-dark-960.webp",
+      "sha256": "43b9e65fa0a41aea218d5f5a4c597151830174fd51310357a2182b8a1d787e6c"
+    },
+    {
+      "file": "headers/nautilus-organ-asleep-dark.webp",
+      "sha256": "fab519dd3eb7be0414dfb80d1a75f83a441ebff9fbc7c046c78f6c1c0e0d829b"
+    },
+    {
+      "file": "headers/nautilus-organ-asleep.webp",
+      "sha256": "85ccd5da5af1d6dfbc7f4850b3abbf057ba1cb97b4bd60297205edf6c6bb0652"
+    },
+    {
+      "file": "phone/nautilus-organ-asleep-1152.avif",
+      "sha256": "b096b9779a0c0985e9cbe00472aec60639a84a3b3562372926ffd0227db8fe9b"
+    },
+    {
+      "file": "phone/nautilus-organ-asleep-1152.webp",
+      "sha256": "cf44f90e1e704d0c2d99ff6199886b56816967c412de6a25b2720bb926df0d86"
+    },
+    {
+      "file": "phone/nautilus-organ-asleep-1536.avif",
+      "sha256": "d56df0910ac583d0792d479867dc59020f0bdc9ee8cb66e857dada767dfc62cb"
+    },
+    {
+      "file": "phone/nautilus-organ-asleep-1536.webp",
+      "sha256": "fc7f261a77af9c8d70a4336c95ea7591f65a80e8aad43f527d69a63ab0ff6d88"
+    },
+    {
+      "file": "phone/nautilus-organ-asleep-384.avif",
+      "sha256": "05e3bbb6c3eac4d5f156572f6cac7150e5d4e110e56295b258d0bd93dbdbb92a"
+    },
+    {
+      "file": "phone/nautilus-organ-asleep-384.webp",
+      "sha256": "0bfac8be11640bce1ca7c578d2cc03f0e271d84a35b15f7fe8ec2010a5b09d02"
+    },
+    {
+      "file": "phone/nautilus-organ-asleep-768.avif",
+      "sha256": "71af6238f961877c31641a03a791abbf1b0886f8d61b636bf448db89f6c00c31"
+    },
+    {
+      "file": "phone/nautilus-organ-asleep-768.webp",
+      "sha256": "a5f663e7112da1a594097af058f8bfda2b21820bdce86d1f22a423e3cf1c1be7"
+    },
+    {
+      "file": "phone/nautilus-organ-asleep-dark-1152.avif",
+      "sha256": "73275bae25a1307104fdc9270356a4391d18ba66747201d4915e08edc4a199da"
+    },
+    {
+      "file": "phone/nautilus-organ-asleep-dark-1152.webp",
+      "sha256": "df143e880b206c6acc6593eacc46e54bf05527a5db1ea6596da7c2c8197d78b6"
+    },
+    {
+      "file": "phone/nautilus-organ-asleep-dark-1536.avif",
+      "sha256": "975cd02403a09c93c3e61288288f458fa1eacd412e8ae9d453ebdd17188107a8"
+    },
+    {
+      "file": "phone/nautilus-organ-asleep-dark-1536.webp",
+      "sha256": "9c3721ac65c06d697535fa0b10ed0938e7da0d9d7c72b330bb453933aa5e4572"
+    },
+    {
+      "file": "phone/nautilus-organ-asleep-dark-384.avif",
+      "sha256": "3452f3d91a576a616d3c6212d1f7cfb85011fa5963e6a66cb2981377a32da737"
+    },
+    {
+      "file": "phone/nautilus-organ-asleep-dark-384.webp",
+      "sha256": "e8240ec300be27ce1a6247d8e84eb3d0dbdebc794dc26b57f722c643594adf6b"
+    },
+    {
+      "file": "phone/nautilus-organ-asleep-dark-768.avif",
+      "sha256": "9a24b0613b520292c6f35081e3b297894a4c4cd9da10455b30307d431a012eda"
+    },
+    {
+      "file": "phone/nautilus-organ-asleep-dark-768.webp",
+      "sha256": "fc16215b4bd240e12409fca9ccee5f22a4961b2b7b2dcbd9cdca8409e2b9cfdb"
+    },
+    {
+      "file": "scenes/nautilus-organ-asleep-1536.avif",
+      "sha256": "18a3d76b37d6784cdc8c899f34dced3740d8447c106b9151e70dd87dc020d332"
+    },
+    {
+      "file": "scenes/nautilus-organ-asleep-3072.avif",
+      "sha256": "f8cac4e5b08fb12df01f2d357e21a76150d8a55e2487d1288d083603651cee39"
+    },
+    {
+      "file": "scenes/nautilus-organ-asleep-3072.webp",
+      "sha256": "e355daede7aaeb401231bb701388e99727c0de25162bdd8714bdd25fcb4f4079"
+    },
+    {
+      "file": "scenes/nautilus-organ-asleep-640.avif",
+      "sha256": "e312c80fae89401059c7a8083cdf3edde44a72a80515e3ec5a3b96c232130d6b"
+    },
+    {
+      "file": "scenes/nautilus-organ-asleep-640.webp",
+      "sha256": "ba9fd6e7f41bb8abd8422c11b8723ea7f507bd5cd55477ab532b4c4d65b519ed"
+    },
+    {
+      "file": "scenes/nautilus-organ-asleep-960.avif",
+      "sha256": "de930d18715e91e433e5d82fddac4d6d962a9d2339658bf87d401383033e5ae7"
+    },
+    {
+      "file": "scenes/nautilus-organ-asleep-960.webp",
+      "sha256": "50853d342737f6ce52e174b34d7634d8e0a6fe0e33d12830dbd134bce18f9de8"
+    },
+    {
+      "file": "scenes/nautilus-organ-asleep-dark-1536.avif",
+      "sha256": "f01f2adfaa294b203d701f11ba4f8daecefcb3ca0e0ef0147b5b668f12329736"
+    },
+    {
+      "file": "scenes/nautilus-organ-asleep-dark-3072.avif",
+      "sha256": "7ab209d6d266fc5e4a8ae0ac3198f4df7ee7c5d53af87abd994e08999ed73765"
+    },
+    {
+      "file": "scenes/nautilus-organ-asleep-dark-3072.webp",
+      "sha256": "e88a6ebec3bfafd8f79a52cacaab6ec004d4e04e99f412dffddbede1b028534e"
+    },
+    {
+      "file": "scenes/nautilus-organ-asleep-dark-640.avif",
+      "sha256": "8d5280cec946051f1bd02f57486eade87f3467ce178fd7cadfb2002dac9fb2ed"
+    },
+    {
+      "file": "scenes/nautilus-organ-asleep-dark-640.webp",
+      "sha256": "ae69e6ca24c6106fd1f00cc2e2cc5784b5a81f6eb1a0354db39dfbf2cf6eb148"
+    },
+    {
+      "file": "scenes/nautilus-organ-asleep-dark-960.avif",
+      "sha256": "4de03514643b94e89459d77b2d7624a230b86243e2c71b446d4f38d96026bd85"
+    },
+    {
+      "file": "scenes/nautilus-organ-asleep-dark-960.webp",
+      "sha256": "116a5c70ca784e6985bd7c58299a3b447c5e65106d959a89c8ea7aa5cac17d2f"
+    },
+    {
+      "file": "stage/anglerfish-160.webp",
+      "sha256": "cea3026c44e0164ca95d8c6fe86e2bbc5722ef49c28dbb31131ddd18a893a607"
+    },
+    {
+      "file": "stage/bg-midnight-480.webp",
+      "sha256": "1d6a3f5f631c4feaa74a7a9f85a0039be2dd59c7358a85347b0e8a680ef77815"
+    },
+    {
+      "file": "stage/bg-midnight-720.webp",
+      "sha256": "d010b1b7e80c9a0a78c33a52dd59e2317f14af818d4febac0b5c8611dbf8a656"
+    },
+    {
+      "file": "stage/bg-sunlit-480.webp",
+      "sha256": "4b926f4c6e4ef7f02dfa7c060eda69335e8fb429a666d268f8e7ae265f2e6398"
+    },
+    {
+      "file": "stage/bg-sunlit-720.webp",
+      "sha256": "3b2fca60fec5563fdc5fbc7429fe4fe3157b2abfc443e702fc700c01dc8e0a84"
+    },
+    {
+      "file": "stage/bg-sunlit-dark-480.webp",
+      "sha256": "9fa36c7000efd355697ed8c378f2516d4826ccfc9cc97f19ad061ab72ec12b80"
+    },
+    {
+      "file": "stage/bg-sunlit-dark-720.webp",
+      "sha256": "edc4ba2eb53bfb48457ff89763672f38885073f1441f5151e3a4e6aa903e7442"
+    },
+    {
+      "file": "stage/bg-twilight-480.webp",
+      "sha256": "de2c5f8a5102e5d286d6df032e73f2b99491c48f15ec20c5f813827bfc5ec842"
+    },
+    {
+      "file": "stage/bg-twilight-720.webp",
+      "sha256": "b25cbc284333cd9e006d9753ced9af1f207fbfbc947d05d8ff11aa2bf9baee69"
+    },
+    {
+      "file": "stage/bg-twilight-dark-480.webp",
+      "sha256": "e1335655307fb9fe3b1ed2c5ef22c2e5704b979bd3bc74ccf34b4fa96910d59b"
+    },
+    {
+      "file": "stage/bg-twilight-dark-720.webp",
+      "sha256": "18578146174ce0137ce1abbf91689690ec8740ff0d5094a491d32ceb5915adad"
+    },
+    {
+      "file": "stage/jellyfish-64.webp",
+      "sha256": "7dbd345ce190b387ecc7d628059dce4ae80e9cb1335511452cf389db9f19660b"
+    },
+    {
+      "file": "stage/lanternfish-56.webp",
+      "sha256": "98f572b0f3d7829f37c6bc974354cf04d2f81ecfbe7f569e57304dfc89f26e57"
+    },
+    {
+      "file": "stage/nautilus-660.webp",
+      "sha256": "8c7a1f7a0f21e043e4e84fe88ee9794f37f73c0c7efe6d5402fa920eda273ef4"
+    },
+    {
+      "file": "stage/nautilus-lit-660.webp",
+      "sha256": "f613d18b3d09d3db82b85f2667a7bd825c9ee0d12bdd4281a21491a5c01e8add"
+    },
+    {
+      "file": "stage/octopus-112.webp",
+      "sha256": "fe0f7116df58f4206bc56d5ca5746c4ed8cba12f9b3473c327750792215c03ef"
+    },
+    {
+      "file": "stage/ray-256.webp",
+      "sha256": "e28fbb68283c19c4a72ff48a2d19851f372e3890cbbd8c750720225631b503d3"
+    },
+    {
+      "file": "stage/sardine-72.webp",
+      "sha256": "ef8c5475f985b7de4d8d18d8703e82cbee68d0d06434a897c683bc52bacadba5"
+    },
+    {
+      "file": "headers/ouro-ui-windows-dark.webp",
+      "sha256": "dd0fc7ccfc660fd1d3c44e6107f3436caae0dc10994a9991cb2fd668cf90c76f"
+    },
+    {
+      "file": "headers/ouro-ui-windows.webp",
+      "sha256": "216418b352e230d07154bad605e7e373d9db9dfdeaab8980b3612f62d0ded5ca"
+    },
+    {
+      "file": "og/ouro-ui-windows.jpg",
+      "sha256": "05a31adc991b7c5c183cb9ae1b458684debe620aaf7071a181011af0ade76d04"
+    },
+    {
+      "file": "phone/ouro-ui-windows-1152.avif",
+      "sha256": "0da0e78b1a72603bd680aa24496a5c0bd854c1d0093fa606eea8a5db429c890e"
+    },
+    {
+      "file": "phone/ouro-ui-windows-1152.webp",
+      "sha256": "ca24ce2caa1b31c07902cbee00a9a0251bd7362cdbc39d9c310ee0ffb7e98e92"
+    },
+    {
+      "file": "phone/ouro-ui-windows-1536.avif",
+      "sha256": "1bb85ac7c7dddb99cc2fb9c608e0a29390c12513251e838c3774d6f761d324e1"
+    },
+    {
+      "file": "phone/ouro-ui-windows-1536.webp",
+      "sha256": "d8a85fb024b65a8c0fa25a8f126e23100bc47f4edf2b136376d2d7e4cb0c9250"
+    },
+    {
+      "file": "phone/ouro-ui-windows-384.avif",
+      "sha256": "3673b16ffd7d05e9c539677679305223d586c4a5a2710e5433e95a5697ced348"
+    },
+    {
+      "file": "phone/ouro-ui-windows-384.webp",
+      "sha256": "07fc29ff312e75181e99ebc7667964c708024ea01999ebb134259cf865e35a70"
+    },
+    {
+      "file": "phone/ouro-ui-windows-768.avif",
+      "sha256": "324c3d98dc99f06d0be9fa6d1d3f6d3f2d2ed0c0e1e4f275abc07a432bd3b62b"
+    },
+    {
+      "file": "phone/ouro-ui-windows-768.webp",
+      "sha256": "132357c13a1e671e513670e2c5bb29f4568c62ce46499eb0ad1b417b93423e3c"
+    },
+    {
+      "file": "phone/ouro-ui-windows-dark-1152.avif",
+      "sha256": "56272ee082aec6e5ee11ffce7b00a44a11a07512c3f15a7df8193d410e7ab8db"
+    },
+    {
+      "file": "phone/ouro-ui-windows-dark-1152.webp",
+      "sha256": "397323f4dc48288c5a7a85dabd4aa3e53cc4fbf5bf274203e1281eb3eb5882cc"
+    },
+    {
+      "file": "phone/ouro-ui-windows-dark-1536.avif",
+      "sha256": "338c2b0eb732ef72f71445fa028fe10944012a95b9bb901fedc59b2f78026a1f"
+    },
+    {
+      "file": "phone/ouro-ui-windows-dark-1536.webp",
+      "sha256": "ba889e8fab16782595e90d26cc5157ca306e8f64f6dce6e3a05d20823420b806"
+    },
+    {
+      "file": "phone/ouro-ui-windows-dark-384.avif",
+      "sha256": "104ce1d36279a8d0bd3b592233a5e8b163ab87fd8419ffb1cb0c03356c87884d"
+    },
+    {
+      "file": "phone/ouro-ui-windows-dark-384.webp",
+      "sha256": "21e35fce4c60b67780d753bdf05050071accce8f40a187d8f7ac9940e6f37d38"
+    },
+    {
+      "file": "phone/ouro-ui-windows-dark-768.avif",
+      "sha256": "c5072d8917ee3d9e4823e27ad64baa228852aea9db3521bb5b4c98018daa0e82"
+    },
+    {
+      "file": "phone/ouro-ui-windows-dark-768.webp",
+      "sha256": "4d50d53fff3e519f0ff3cf54a37912bcf7e289f70f61d4eb5f20890fca49689d"
+    },
+    {
+      "file": "scenes/ouro-ui-windows-1536.avif",
+      "sha256": "4ae535dc91120559e499c8095c2faa9be18149d9e1d16e6e8e465521333ad6d5"
+    },
+    {
+      "file": "scenes/ouro-ui-windows-3072.avif",
+      "sha256": "aca2cd0948ce16e50c494208dcf000c43aa93f5c1d4a34540bb7708dfd0f1bce"
+    },
+    {
+      "file": "scenes/ouro-ui-windows-3072.webp",
+      "sha256": "e9ad36c8a39e3a790c7196cb8aa5313c37896060b550bcc186f1f3c43cd2a749"
+    },
+    {
+      "file": "scenes/ouro-ui-windows-640.avif",
+      "sha256": "46af303e6b181be136c4f8d15e4310cfaca383f4aaabab7c5a9097d3829bfaac"
+    },
+    {
+      "file": "scenes/ouro-ui-windows-640.webp",
+      "sha256": "196886a29c31d1d96b0202c30a9f639819ab45d7faefa8beef4ae31e20908c72"
+    },
+    {
+      "file": "scenes/ouro-ui-windows-960.avif",
+      "sha256": "71f42fcf19540ea3ede2a671372f096640a5fc8dd339be07d11d954566857b5e"
+    },
+    {
+      "file": "scenes/ouro-ui-windows-960.webp",
+      "sha256": "d452da9acf253ca25a0a94a4f6daceb09a7c80da0898e54232e2104a05bdf45b"
+    },
+    {
+      "file": "scenes/ouro-ui-windows-dark-1536.avif",
+      "sha256": "c14c400f06049615670af595975501f85a264f2a484f696fe7732e8c05339bea"
+    },
+    {
+      "file": "scenes/ouro-ui-windows-dark-3072.avif",
+      "sha256": "3c571c84453082c85d409b6ab1053b7b4f19f0969ba74c3c5459789679c4c87b"
+    },
+    {
+      "file": "scenes/ouro-ui-windows-dark-3072.webp",
+      "sha256": "13f9ff67642fe7f9e754330a675884f58a5a405088f6fcb697bb11c004ab7a1b"
+    },
+    {
+      "file": "scenes/ouro-ui-windows-dark-640.avif",
+      "sha256": "c7725ce06b3c51d738ee380309be63646568c5a7784eb39c7f27d2636566df78"
+    },
+    {
+      "file": "scenes/ouro-ui-windows-dark-640.webp",
+      "sha256": "7bad6de47591536148e632c0fb8e1c03f760ae90114f2f8137a012155bba4104"
+    },
+    {
+      "file": "scenes/ouro-ui-windows-dark-960.avif",
+      "sha256": "861f35b2b942a0c8b559f3ff392c6b1724994097e766f783fffc58a21bad5a2a"
+    },
+    {
+      "file": "scenes/ouro-ui-windows-dark-960.webp",
+      "sha256": "866376dedaf9accc37f9b1b89fad865985cf29c5ba4259a7eef3bc6dc8ceb15c"
+    },
+    {
+      "file": "headers/ouro-ui-android-dark.webp",
+      "sha256": "fb96fdb38fa86c447037ec6c838d4ff72c1dc76ca80218f5ea666a1482e2d9ad"
+    },
+    {
+      "file": "headers/ouro-ui-android.webp",
+      "sha256": "b50b226af76f11fa3e5fb29f3e48424a96390914630ae2cb37ef8467faf3e988"
+    },
+    {
+      "file": "og/ouro-ui-android.jpg",
+      "sha256": "51e48183840f408bb4989ee092de9c1be5ec57a1c4c8b609309c5dd22dea00a4"
+    },
+    {
+      "file": "phone/ouro-ui-android-1152.avif",
+      "sha256": "fbe3086aef443262248eba592a38f2339c39c8bbeb6884d91d306b5b10f3073e"
+    },
+    {
+      "file": "phone/ouro-ui-android-1152.webp",
+      "sha256": "db176fc66f803f2f63f353e203f7d3fe84cf6d88d4088536a7536bfb5fe03c09"
+    },
+    {
+      "file": "phone/ouro-ui-android-1536.avif",
+      "sha256": "87d2e28d78ce4f410da71d3d73009d72294476668b31277d37427a0bc492dd37"
+    },
+    {
+      "file": "phone/ouro-ui-android-1536.webp",
+      "sha256": "d365af4fedce8d58f16f79b860dce656d2e94085616a0a84c930776fefe1cb0a"
+    },
+    {
+      "file": "phone/ouro-ui-android-384.avif",
+      "sha256": "1a937717360afdcbf1dcac871149995da0708306cad185e02fef0a1281bc5563"
+    },
+    {
+      "file": "phone/ouro-ui-android-384.webp",
+      "sha256": "63b76740321720d9d026d5c64de1af393d87cac6300ecbed551dad63352c4023"
+    },
+    {
+      "file": "phone/ouro-ui-android-768.avif",
+      "sha256": "77e827d8bb10388bd5059cc1394fd5ef9e038f802792f5bfcac419031cc26dfe"
+    },
+    {
+      "file": "phone/ouro-ui-android-768.webp",
+      "sha256": "f075d857ac0f369a88e84fa2e8b3f6884274e6565315b9434c8e1399a1f9a64c"
+    },
+    {
+      "file": "phone/ouro-ui-android-dark-1152.avif",
+      "sha256": "ed554cab39e3ffd2764036d1adf510a4c42b3f22c9762d2c18187526bca0414a"
+    },
+    {
+      "file": "phone/ouro-ui-android-dark-1152.webp",
+      "sha256": "2acca37b65c06fa434fe9254d49effe3da831c7ab434467be0b7704eeacaed88"
+    },
+    {
+      "file": "phone/ouro-ui-android-dark-1536.avif",
+      "sha256": "e24ec9365023ceda340301d59cb69e6588387c0ce62afc9465ac4dc4fc7ab7fa"
+    },
+    {
+      "file": "phone/ouro-ui-android-dark-1536.webp",
+      "sha256": "8cfe2ca88ec9b95e1ffc96af833f6fc40040ebda43bfe3b85a5b649ad6a9a745"
+    },
+    {
+      "file": "phone/ouro-ui-android-dark-384.avif",
+      "sha256": "2c04ed58a352de8744ae2cdf627168e307619c297bd943ece55f5eaa358e4d07"
+    },
+    {
+      "file": "phone/ouro-ui-android-dark-384.webp",
+      "sha256": "f397a536c4841d237777203d8122e1e502d2d340d0df1ece153a4d9f9061ccbb"
+    },
+    {
+      "file": "phone/ouro-ui-android-dark-768.avif",
+      "sha256": "27482d83887653fbf6406534c70aed4c1b1c840d8d7baedbb1ed42cb2800355d"
+    },
+    {
+      "file": "phone/ouro-ui-android-dark-768.webp",
+      "sha256": "57703992cef7d65c7e7c0cc4d07777d1c7f29a42d47272556fea88a1623bce41"
+    },
+    {
+      "file": "scenes/ouro-ui-android-1536.avif",
+      "sha256": "c916213c0c995203d77e2d845ad760a0865270fd0a54d4ecca602bf14b2b3593"
+    },
+    {
+      "file": "scenes/ouro-ui-android-3072.avif",
+      "sha256": "f5cdc895f48839d2a28d63382d97bd378415ef09b2ff7b99c1c148082a1238d8"
+    },
+    {
+      "file": "scenes/ouro-ui-android-3072.webp",
+      "sha256": "99b3d9a55bcb57143f85c782c4e831c65b82d026dc09de5f255a248cbb1f8e8f"
+    },
+    {
+      "file": "scenes/ouro-ui-android-640.avif",
+      "sha256": "c63e367050e1aec342d655bb1351f36c0d36a71dae16275c447b6e421c957a02"
+    },
+    {
+      "file": "scenes/ouro-ui-android-640.webp",
+      "sha256": "1108b3f5643d46e675c204c03f73728d9a67d796b0110b48446d047980b82188"
+    },
+    {
+      "file": "scenes/ouro-ui-android-960.avif",
+      "sha256": "77c87f52d96c61efa2a3b8276c8f459c9cf2e0f1d1849df1ee6e6758ac89417a"
+    },
+    {
+      "file": "scenes/ouro-ui-android-960.webp",
+      "sha256": "2cb1d0326f68532652ac4fc6148192f7b7cc02bbbad99243aad1ab55fff1701f"
+    },
+    {
+      "file": "scenes/ouro-ui-android-dark-1536.avif",
+      "sha256": "47486b861c4be2efb52c2a34ef51ba5a5f34a8de46abbcbda1127347b637b1f1"
+    },
+    {
+      "file": "scenes/ouro-ui-android-dark-3072.avif",
+      "sha256": "2ce79ee0b8ec8cdd596733849b8258004d65ec997fa744cf6e02c6edffe6745a"
+    },
+    {
+      "file": "scenes/ouro-ui-android-dark-3072.webp",
+      "sha256": "61077caeffa1c5a3126be9a5dfd094d8602c0869b722d7ab097efc647455d293"
+    },
+    {
+      "file": "scenes/ouro-ui-android-dark-640.avif",
+      "sha256": "bc82971a8a08af433092acc07c5cab338c2dde69fc2d66cd0a60b85174abf3dc"
+    },
+    {
+      "file": "scenes/ouro-ui-android-dark-640.webp",
+      "sha256": "b29cfd208637c4986e2797599b4282ce3adce68ab73482351d6d9103b426a23c"
+    },
+    {
+      "file": "scenes/ouro-ui-android-dark-960.avif",
+      "sha256": "98fc0415965b4350c72107ad4cd653a1efdc45cfff6cc67b0067b83bf9fc6c0e"
+    },
+    {
+      "file": "scenes/ouro-ui-android-dark-960.webp",
+      "sha256": "b9624f641a3aa382b83ece581c7eaf731d575ebc3a383291baa57d95610d403d"
+    },
+    {
+      "file": "headers/actions.webp",
+      "sha256": "40b1913e06aabc5b8911775fab9c74b4dad6eda7b12c106a05ffaab0f2d0d953"
+    },
+    {
+      "file": "headers/actions-dark.webp",
+      "sha256": "0ca3750f2c99a87f1ca2149bde2afb9ff92fb42241bd56cf3b25b0c808c7c165"
+    },
+    {
+      "file": "headers/composed-ui.webp",
+      "sha256": "62cfd8472f4c16a08b794bda19c8d219ac2fc169e2147bb27be7e16e40e86c73"
+    },
+    {
+      "file": "headers/composed-ui-dark.webp",
+      "sha256": "c57b65db87e1cba47a33960a76bd6ede0e3a0c6f27578269a28ff2981dbc0f3a"
+    },
+    {
+      "file": "headers/xray.webp",
+      "sha256": "0d1afb3a7a7ff245feae2e43c36865c99d5945aa85df9983fb245d1dcf3251b0"
+    },
+    {
+      "file": "headers/xray-dark.webp",
+      "sha256": "8940ad3cb246424900821af7ddffe2550ae0d073e9b13b0c25626ecfac4bb8a9"
+    },
+    {
+      "file": "headers/hackamore.webp",
+      "sha256": "f2402311c2af47c8e747903bacabb47bf32b5b34043e393cb0c0093817f4f89c"
+    },
+    {
+      "file": "headers/hackamore-dark.webp",
+      "sha256": "40022134b68ce24b95428a996fd0d9f6a7b5392825b9ec0fdb57e8ccf1c620de"
+    },
+    {
+      "file": "scenes/actions-640.webp",
+      "sha256": "2f077a7ee37a1bdfa4cf27ad3ece62d0b98cbe4a786f93096453cb01b9555834"
+    },
+    {
+      "file": "scenes/actions-640.avif",
+      "sha256": "8bbb7b9a4fa2e5cf14cb6349f08bb981dbb3b611de04ac84b3901870a71767ce"
+    },
+    {
+      "file": "scenes/actions-960.webp",
+      "sha256": "ba7c25715c84fd9054e976d4f4e2d6854f6e43f5e4e9eb6c5bfa9c269b3ff8cb"
+    },
+    {
+      "file": "scenes/actions-960.avif",
+      "sha256": "8fbdaa35f1b57cda35708db5c0036e3e444acc3e8303f2f92893087bf220cdd0"
+    },
+    {
+      "file": "scenes/actions-1536.avif",
+      "sha256": "f5b1b971a40f3dfb1fc6629c44820dc66adc1cb7730cac6438c90bf0b34c971a"
+    },
+    {
+      "file": "scenes/actions-3072.avif",
+      "sha256": "04ae0a750f56980ea5098388492fccddc0c2e853271ec96ff8a7aa5c5704fb71"
+    },
+    {
+      "file": "scenes/actions-3072.webp",
+      "sha256": "b8f589ece9eeb7f428f48b73b4a30d4f18458b055b32fe3ef310304083e0b97d"
+    },
+    {
+      "file": "phone/actions-384.webp",
+      "sha256": "6a5c890e15f19cd74ba0f6e9406d2d25a7d30f47c4a89734480cc7e460ae2aa3"
+    },
+    {
+      "file": "phone/actions-384.avif",
+      "sha256": "b7fab67e47ba486af8ac9eb766cfd96b3e695de20fe21d9f835f38b3186c33ca"
+    },
+    {
+      "file": "phone/actions-768.webp",
+      "sha256": "44ca9f815336c09dc5975a4aaeb23404d0aebe619f43caafb0b63bf65fd8ad9e"
+    },
+    {
+      "file": "phone/actions-768.avif",
+      "sha256": "27b1620f12bf34c00f35cc09ab35025c8011e2a736213b213496c320eef97196"
+    },
+    {
+      "file": "phone/actions-1152.webp",
+      "sha256": "cebffa20f7b1c0b25ba3c420a741099a4c6ad6919e378fe3ad4be4d21f627190"
+    },
+    {
+      "file": "phone/actions-1152.avif",
+      "sha256": "b801b1431930b172a76abbd5ae42daf0d3f48a793ada743618b24a0d7ef7db24"
+    },
+    {
+      "file": "phone/actions-1536.webp",
+      "sha256": "7bff2b76c12c4d8cdaf10c652088c15ceb6625022371818a904c49bf473c1a93"
+    },
+    {
+      "file": "phone/actions-1536.avif",
+      "sha256": "b990558bb4b40dca3dd9dda82c3a88e5dccfdb03876bf184594dcf65f3409c20"
+    },
+    {
+      "file": "scenes/composed-ui-640.webp",
+      "sha256": "9e4d330eeac76c086e13f5ffcd3ac2570acf2d0fe0dd8982633aae637cb7e08c"
+    },
+    {
+      "file": "scenes/composed-ui-640.avif",
+      "sha256": "ece0c95e96dd05a69bfd3c05165a7a53edd70f6d1b3ea849000b1d11fd44c921"
+    },
+    {
+      "file": "scenes/composed-ui-960.webp",
+      "sha256": "aa00e8f4da0af002579e3d90f1887f68dee6ac6d540b608fa7fff017b2be807c"
+    },
+    {
+      "file": "scenes/composed-ui-960.avif",
+      "sha256": "3c477aa39e548271aa9dd0a2f61bccb91973387c496a126bb26c1b0ea2a2a658"
+    },
+    {
+      "file": "scenes/composed-ui-1536.avif",
+      "sha256": "03f405957233eeea28135332be0fea5ba63310b1653dd30e8cbd3791a518b1b8"
+    },
+    {
+      "file": "scenes/composed-ui-3072.avif",
+      "sha256": "79832cfec1b13711af2777bb74d01d0b7d3b6916120b2d5e5a95877d89e8792c"
+    },
+    {
+      "file": "scenes/composed-ui-3072.webp",
+      "sha256": "45d203f410d2a80e49d4ffb227b718ce24e1f486a6b791308b2c4f411301aa68"
+    },
+    {
+      "file": "phone/composed-ui-384.webp",
+      "sha256": "a8cfb14614d34797286391b107b76133025bd29711463626edd9da7cb77d6e03"
+    },
+    {
+      "file": "phone/composed-ui-384.avif",
+      "sha256": "874729dde930f941ecb967b942ed24aee67a9fe605204283087d424757becdd4"
+    },
+    {
+      "file": "phone/composed-ui-768.webp",
+      "sha256": "b63b85d2f33e96003fe4f0b96a4a4e29620e89a7d5c74979c25e45578f00dd1c"
+    },
+    {
+      "file": "phone/composed-ui-768.avif",
+      "sha256": "b449fde592851332717e1d273aa5d9fd0eb1accb804174c9d92611e727103c4b"
+    },
+    {
+      "file": "phone/composed-ui-1152.webp",
+      "sha256": "7a8e32e5c6f566c7d0d4c3a56108be828778f231abd5e57069b351db1ec5e4d5"
+    },
+    {
+      "file": "phone/composed-ui-1152.avif",
+      "sha256": "1c0a60f815000e8a9e53bec8720ded67cf755ae12f301a49ed201afaffd04048"
+    },
+    {
+      "file": "phone/composed-ui-1536.webp",
+      "sha256": "08b5c79630defd6a4dfa823c7a76ca8f9ad347354e389c98ba6cf0b705eb931e"
+    },
+    {
+      "file": "phone/composed-ui-1536.avif",
+      "sha256": "7f99553b65e0a661468109ed7d89ecf4e01674809c6ed7c548038fb405917127"
+    },
+    {
+      "file": "scenes/hackamore-640.webp",
+      "sha256": "abb3fd61a5eebc1d68ea4ed63ce2370ae4c77015f337bfdcd6873a39ba2edf8f"
+    },
+    {
+      "file": "scenes/hackamore-640.avif",
+      "sha256": "046a8ca6ba1d2389459587e151ba13227fda1f4175390bb124d0194787f315e5"
+    },
+    {
+      "file": "scenes/hackamore-960.webp",
+      "sha256": "463a9ba81e5e12aead1c694993e2ea45bf1917343e1afbc664b5018fc64c5160"
+    },
+    {
+      "file": "scenes/hackamore-960.avif",
+      "sha256": "1b8896670a352419c686b5d2c1082e40abdd88b79228b0e89ed56f3e4100ee40"
+    },
+    {
+      "file": "scenes/hackamore-1536.avif",
+      "sha256": "85616d6d641d9906cdb928ca4612f28bdbde8c12f10f6551d112c10e64130aab"
+    },
+    {
+      "file": "scenes/hackamore-3072.avif",
+      "sha256": "9e86791bb031e981968dfab248ff68fd88fbeb6f5400eb29f2ce60ab22dfe578"
+    },
+    {
+      "file": "scenes/hackamore-3072.webp",
+      "sha256": "2b87c1f4c877de718b22ba9f9b228f22b99df4724670bfe7c9d649d091b49b2f"
+    },
+    {
+      "file": "phone/hackamore-384.webp",
+      "sha256": "2ffffafb3324b5fdf3b4780d96ae57420c4ec91d4e5d45532f2c81ee5124dc0d"
+    },
+    {
+      "file": "phone/hackamore-384.avif",
+      "sha256": "952f4bbfcec1ba23fcd8224f210fbefb23d3922ec1995461f7884e91878c0875"
+    },
+    {
+      "file": "phone/hackamore-768.webp",
+      "sha256": "56160774d5590c038b561b68e3bd254c0d94f99b516e7d13b1c08161f62f5dd8"
+    },
+    {
+      "file": "phone/hackamore-768.avif",
+      "sha256": "f5e4f54633d3b0c5295aca8ef4b8bbfc56207625f570af13d02647668f76943f"
+    },
+    {
+      "file": "phone/hackamore-1152.webp",
+      "sha256": "bbc8d8a8f256ae95e6c89ec4bb2534e78897c1ea78be13fbd8898f52f9f9f33a"
+    },
+    {
+      "file": "phone/hackamore-1152.avif",
+      "sha256": "147f274153550a4799efe4eae42bc79c3990d17ff103ad4f16f9ca83af30fa71"
+    },
+    {
+      "file": "phone/hackamore-1536.webp",
+      "sha256": "cf6fcf0c56fab9ab64f67861188b7d65be2ffaa8a2e0190c77565596b06b7120"
+    },
+    {
+      "file": "phone/hackamore-1536.avif",
+      "sha256": "4eb9a8d708842ea5cc3e55fac48fd907bf31cf35e37f739a3c811790da21d721"
+    },
+    {
+      "file": "scenes/xray-640.webp",
+      "sha256": "5581dafd2934f24f297f9cb6f04b70ba3044ba42c9bcf02adc95a1f3a1a68ced"
+    },
+    {
+      "file": "scenes/xray-640.avif",
+      "sha256": "c8628a4f80edf05d3367eb7de2297d7d8131969a67e550db360fea429dabc315"
+    },
+    {
+      "file": "scenes/xray-960.webp",
+      "sha256": "81b582513de2c574d5286b50d15a93cf00164f5308e1a87c24deddf279b02a36"
+    },
+    {
+      "file": "scenes/xray-960.avif",
+      "sha256": "9e76f2b9cd5284cd1e5c87a5f03f5f1f2367cab80125b35f544410784a1f8c02"
+    },
+    {
+      "file": "scenes/xray-1536.avif",
+      "sha256": "dd6fb6e6c918499b33932d05c53110b65eac47dfa26746119e838687594eb4c4"
+    },
+    {
+      "file": "scenes/xray-3072.avif",
+      "sha256": "1be6b6bc8ea3811e52c20ff6f02f839bddf0128e7b8485aabff00c156d84c535"
+    },
+    {
+      "file": "scenes/xray-3072.webp",
+      "sha256": "414296c7dd716ce5bc90f5d28891bbe882412f59ecf23a0fa908ef1475657fa7"
+    },
+    {
+      "file": "phone/xray-384.webp",
+      "sha256": "1b4d450a93cb455d398c62670713f27a3fca2b2f9deef809eb5f167bd073c1b5"
+    },
+    {
+      "file": "phone/xray-384.avif",
+      "sha256": "48e5eea7d01d9e5e647168a0e4da800348889b0642b1ad2ac961bbd91641c617"
+    },
+    {
+      "file": "phone/xray-768.webp",
+      "sha256": "c9736dcfd93fe578e755ce15f3941d2506017b89d8de739c1d28c05d5084ffb4"
+    },
+    {
+      "file": "phone/xray-768.avif",
+      "sha256": "9c21719457be2bee170ebb3c3a7d0f8c931546d0d1a1bcd2f24e04273aee7cad"
+    },
+    {
+      "file": "phone/xray-1152.webp",
+      "sha256": "cf022b11e4a16f3b853f5bf8d01fb00bb23dcaa5e2aed6ae7b167d9642d56b75"
+    },
+    {
+      "file": "phone/xray-1152.avif",
+      "sha256": "c7bb689a980bff4301ae6e1b58dd4f80fd483dcda8ae50ac6836a9990e937200"
+    },
+    {
+      "file": "phone/xray-1536.webp",
+      "sha256": "576267bb4b1ab75bbc685f7bcc9bf13a72cdfadbb2b85c3df5780035949b6199"
+    },
+    {
+      "file": "phone/xray-1536.avif",
+      "sha256": "729d754d073cdddbbbae66f560d444c079e43ebfb7019591207ae0248cf2a77e"
+    },
+    {
+      "file": "scenes/actions-dark-640.webp",
+      "sha256": "9bc93fd5b76bb828cb6788486f68387a6b0a794fdaae9d6a77f88578f46c3221"
+    },
+    {
+      "file": "scenes/actions-dark-640.avif",
+      "sha256": "2fcf335395ba33299428fefb89feac8640e12707089184b9e7df6abfd18eb8a2"
+    },
+    {
+      "file": "scenes/actions-dark-960.webp",
+      "sha256": "23fcfae406333f7ff1433b0bec196b5d877bf71ba7f2b6f97d2554df3d0958a1"
+    },
+    {
+      "file": "scenes/actions-dark-960.avif",
+      "sha256": "60239eaf9172ee156f32ad61c10a47066433417be2fc05e45f1677775b67cdaa"
+    },
+    {
+      "file": "scenes/actions-dark-1536.avif",
+      "sha256": "4e1d3b1bf0d2060fd0a5c9f20a32db0a1b8d8664dd2dd4db6f4f4f5454fa29d3"
+    },
+    {
+      "file": "scenes/actions-dark-3072.avif",
+      "sha256": "910c46ea18a7075efde8a6dda0d472f8d61df495614b7288c7b1d8e2a7f8c6af"
+    },
+    {
+      "file": "scenes/actions-dark-3072.webp",
+      "sha256": "69cc5dd45eac19c090e5d0af82ee8ef1f31330da5f91ccf460b1238ee911b4b4"
+    },
+    {
+      "file": "phone/actions-dark-384.webp",
+      "sha256": "5b26c2b2b0f8c2724186748ff1091402f1654773eb2901da0b77b0b8ed988d73"
+    },
+    {
+      "file": "phone/actions-dark-384.avif",
+      "sha256": "06cce0012c6881821f3ded8057b5388135d9a6769cf23894d35b62a0fc3d527b"
+    },
+    {
+      "file": "phone/actions-dark-768.webp",
+      "sha256": "341d91bd7dc010184f3d85d9e589d5a1f66b845341c447ba7461748cfc41c136"
+    },
+    {
+      "file": "phone/actions-dark-768.avif",
+      "sha256": "73fdf013b64bc8493ee2b331e617e9ae0e094a565a81727a0a6072d981c2771e"
+    },
+    {
+      "file": "phone/actions-dark-1152.webp",
+      "sha256": "2e286059640be6236261cb192b9f23f30015e238e9960ae8a24b79d2d4c62461"
+    },
+    {
+      "file": "phone/actions-dark-1152.avif",
+      "sha256": "5c428c383a1d9bbb46462a656b68f98f7df4f7e798f8d526ab97c5c5e331c2ec"
+    },
+    {
+      "file": "phone/actions-dark-1536.webp",
+      "sha256": "01564d6bc3b03fe0cef7633dd0bddf7fb33285540287305b1564aebab57f859e"
+    },
+    {
+      "file": "phone/actions-dark-1536.avif",
+      "sha256": "561e4f53c79dba15fec5875dfadfae3151e8893dae014ed205f8e825c1371f17"
+    },
+    {
+      "file": "scenes/composed-ui-dark-640.webp",
+      "sha256": "92110e34a10ceb440b98e1c013fac955921a4572fbc29caf73c62b4f7b175941"
+    },
+    {
+      "file": "scenes/composed-ui-dark-640.avif",
+      "sha256": "f26dc464153072fa722159584b38d646474da113d2dbd478bcb53bf3ac27001a"
+    },
+    {
+      "file": "scenes/composed-ui-dark-960.webp",
+      "sha256": "40ca63879326feca74fb781731171fa8cbff177ea5ead62ba27ff4cb4a280df2"
+    },
+    {
+      "file": "scenes/composed-ui-dark-960.avif",
+      "sha256": "953b667cfedab08dd66e0e1a72a83810b4f5a8101eb996bd287b032be7cfce66"
+    },
+    {
+      "file": "scenes/composed-ui-dark-1536.avif",
+      "sha256": "ebb320dde20501ed5def9ec17c39559410b16d96ee23ba9d021708b23f9fb4c0"
+    },
+    {
+      "file": "scenes/composed-ui-dark-3072.avif",
+      "sha256": "b4a8a08c2c65bef70d414d592a8e433df82165e8f3c1a0d015bc184d0a77d3f1"
+    },
+    {
+      "file": "scenes/composed-ui-dark-3072.webp",
+      "sha256": "a7f799eb81f0747cd456dde3e9efc1931d01fc712b6f9d5f862c40d146c1d3f9"
+    },
+    {
+      "file": "phone/composed-ui-dark-384.webp",
+      "sha256": "5d1872d810a8453a1da33e5241175bab931b7288b326039ebb4569e79784f978"
+    },
+    {
+      "file": "phone/composed-ui-dark-384.avif",
+      "sha256": "b30b61ecdbc46536d2acb2824e9e6e96f8ce8820910465bf38856dd85a73cbab"
+    },
+    {
+      "file": "phone/composed-ui-dark-768.webp",
+      "sha256": "0a7feff15f59dcc5ea1779c807ecd0fe6a585b44ace5033bfea36386e9d08d69"
+    },
+    {
+      "file": "phone/composed-ui-dark-768.avif",
+      "sha256": "5d00145b4984efd965108a308e5d85b050f79be5df0970bcc3c9b02980aa56e8"
+    },
+    {
+      "file": "phone/composed-ui-dark-1152.webp",
+      "sha256": "76512abe0495e1df48cfb50448f15004f9d68e984ab47cd37d834cb1f57d4952"
+    },
+    {
+      "file": "phone/composed-ui-dark-1152.avif",
+      "sha256": "b16fa382b4aa6035eb787d75256f6799ae1f0645e01e95341124f39596404a80"
+    },
+    {
+      "file": "phone/composed-ui-dark-1536.webp",
+      "sha256": "d4d0a3ed5d8bba9779cdad5e04a89510ef986c82b3f4a36f9d91affa15793f71"
+    },
+    {
+      "file": "phone/composed-ui-dark-1536.avif",
+      "sha256": "69bd2cd52b3761ead42862f99f911634c939fda427161b382cc121c7d2e95bb8"
+    },
+    {
+      "file": "scenes/hackamore-dark-640.webp",
+      "sha256": "f192ea8a912935ad546f41d7277fc66a098c47c8bfcbeb3264e15daf74dd78c3"
+    },
+    {
+      "file": "scenes/hackamore-dark-640.avif",
+      "sha256": "0e3a003855eb1d7c4dbcd109d1987d4493ae24ec4a220da578a57f7de0cf49a1"
+    },
+    {
+      "file": "scenes/hackamore-dark-960.webp",
+      "sha256": "dd2329a7148ce9ecee3f5105a4f727df65467f4ef208916f927ffa892e4fae68"
+    },
+    {
+      "file": "scenes/hackamore-dark-960.avif",
+      "sha256": "f2aeee4cf88b2443618edf76d344a0a7e763f8f11ed77fb1581ae3b6aea4ebfb"
+    },
+    {
+      "file": "scenes/hackamore-dark-1536.avif",
+      "sha256": "108062e90b68a14aebcbb7e14eee9f4ed33649aaf8f2f51b32d7e8776ccc00f9"
+    },
+    {
+      "file": "scenes/hackamore-dark-3072.avif",
+      "sha256": "0930d40787cd46e5674a18531739f8cc51ff5aeeda48d670a9678d035bd41221"
+    },
+    {
+      "file": "scenes/hackamore-dark-3072.webp",
+      "sha256": "f6d5e2ea81be3b3d06cdceacd46ef1fbd3e8f469beef7622182567a137061ee0"
+    },
+    {
+      "file": "phone/hackamore-dark-384.webp",
+      "sha256": "f37f47055436b522178192af6e3d65272801dda9c0e89b0f3dabe319c0415b72"
+    },
+    {
+      "file": "phone/hackamore-dark-384.avif",
+      "sha256": "26063022118fafcb28a7bdd99d67c858f6c114537f9215c7890fcfdf22c1c7fa"
+    },
+    {
+      "file": "phone/hackamore-dark-768.webp",
+      "sha256": "a63e597aadd682be3a51ed71fcfbca14fda05efb54e47a062b14008fc5c6d6b7"
+    },
+    {
+      "file": "phone/hackamore-dark-768.avif",
+      "sha256": "bc2396fb329eca341be53c0805603b77769e30a854a5a2db973438dafbb156bb"
+    },
+    {
+      "file": "phone/hackamore-dark-1152.webp",
+      "sha256": "f5f2dad5aa5baf9199f61f26fdff5bb5597604ad2a043c09a96aa10cadb66fae"
+    },
+    {
+      "file": "phone/hackamore-dark-1152.avif",
+      "sha256": "caa8ef9a7e1f2794717375dd8a9500aa9c7c69e00b0761061544569cb3a4d876"
+    },
+    {
+      "file": "phone/hackamore-dark-1536.webp",
+      "sha256": "7529e9b3b57aefd98fb24bf656e6d90fb677af9138909dd3149ee8ea0c2a6d46"
+    },
+    {
+      "file": "phone/hackamore-dark-1536.avif",
+      "sha256": "1ac711ef5f2e6d02254904c2640e3243e4440139fe6f353720f75e2ed1307675"
+    },
+    {
+      "file": "scenes/xray-dark-640.webp",
+      "sha256": "682908b840c995afa47b8d412801e687d9fb02391ecb7e0b256e6ccaf9e40c47"
+    },
+    {
+      "file": "scenes/xray-dark-640.avif",
+      "sha256": "19a80e9c77a7baa31a267f329819eef123fff4919cfa642383a5e592f1e8d6be"
+    },
+    {
+      "file": "scenes/xray-dark-960.webp",
+      "sha256": "d8bbb3f157c8e12df91a11589c3a2c71a32ed5ca4935255333071a1362813459"
+    },
+    {
+      "file": "scenes/xray-dark-960.avif",
+      "sha256": "600dcf872d565400d83fdfe3a161c44708375df776faecee21faca97175bf3e3"
+    },
+    {
+      "file": "scenes/xray-dark-1536.avif",
+      "sha256": "4b1e3d382a170219ee9231b8c0aca8cc6841594036b422d47878717a7c694adf"
+    },
+    {
+      "file": "scenes/xray-dark-3072.avif",
+      "sha256": "ee5805b23c5ef5811676875e4ae86d4c2e2ac7a9f4ceec3ca92e1e28193ce3b6"
+    },
+    {
+      "file": "scenes/xray-dark-3072.webp",
+      "sha256": "a9e966c8ff92121f5dc8fbafe5e83fc18081b664576ca14c2c838993c339d674"
+    },
+    {
+      "file": "phone/xray-dark-384.webp",
+      "sha256": "de3ab196e249d9204e3874df76e9408d0249610271a75c7d3c06fb9a36c5a347"
+    },
+    {
+      "file": "phone/xray-dark-384.avif",
+      "sha256": "217c15e9de56752b23c40eff0ba6c89d311c99a26f20c7791af67198daf8e247"
+    },
+    {
+      "file": "phone/xray-dark-768.webp",
+      "sha256": "e064e7c2f9bda74c0fe3a6b66b70df5a713b3813738305fb9453f94fa28013c8"
+    },
+    {
+      "file": "phone/xray-dark-768.avif",
+      "sha256": "c7275073003fb6d0aaaf91e65262a7461d69b1823b6fbd4b37c1a3de516ef31a"
+    },
+    {
+      "file": "phone/xray-dark-1152.webp",
+      "sha256": "f3aabf90c7d9167440ee0d21d98cc3764660b0d8ce8a47570adba855e6699b28"
+    },
+    {
+      "file": "phone/xray-dark-1152.avif",
+      "sha256": "32c80d104411b6758ce5d75da560e446350e7fa16b4bf0f4ccd312e680be7fc8"
+    },
+    {
+      "file": "phone/xray-dark-1536.webp",
+      "sha256": "d6e9c7984666ff1a5e778e4ca124fabb90abd542546226bbc21b5e231ef7e968"
+    },
+    {
+      "file": "phone/xray-dark-1536.avif",
+      "sha256": "c2ac9277822f39edacede6e83f76197594a888df30364b7d5c7f08a9ae31fa7f"
+    },
+    {
+      "file": "spot/empty-call.webp",
+      "sha256": "25d015d0d5d91698ea44e6806c44f9ee69ec315043a74858e2f7637cc473d79a"
+    },
+    {
+      "file": "spot/empty-call-dark.webp",
+      "sha256": "0a997b8d4a176b89838638273741cb4bca829999c81c587e5a9aec2fc64e6aa9"
+    },
+    {
+      "file": "spot/empty-chat.webp",
+      "sha256": "645b2a93efed1370900739c64958012d8c244a8e7d2f635d7ecb9ac2987ec016"
+    },
+    {
+      "file": "spot/empty-chat-dark.webp",
+      "sha256": "7c345734c3d633407f7be061d9bf5e1661f3a366ab2ea34591c8ad6b22560f0c"
+    },
+    {
+      "file": "spot/empty-week.webp",
+      "sha256": "641be9c2970ef92655c5da3a93f0f907ae77aa3175ad6c635997bf93d004ded2"
+    },
+    {
+      "file": "spot/empty-week-dark.webp",
+      "sha256": "5477b5eeca8879c3ee56b312ae660aa90e3392ea865cd956195a26b51a79813c"
+    }
+  ]
+}

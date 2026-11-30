@@ -1,0 +1,86 @@
+// Retries a fetch from raw.githubusercontent.com on its own, so one dropped request costs one retry, and
+// answers shadcn's GitHub ref lookup for a tag (withTagFallback).
+// shadcn add fetches each file of a release with the global fetch; the preload
+// (raw-fetch-retry-preload.mjs) wraps it for that shadcn process only.
+import { setTimeout as sleepFor } from "node:timers/promises";
+import { URL } from "node:url";
+
+const { Response } = globalThis;
+
+export const RAW_HOST = "raw.githubusercontent.com";
+const API_HOST = "api.github.com";
+const BRANCH_LOOKUP = /^\/repos\/[^/]+\/[^/]+\/commits\/heads\//;
+
+/** Waits before the 2nd, 3rd and 4th tries. */
+export const RETRY_DELAYS_MS = [500, 1500, 4000];
+
+const retriableStatus = (status) => status === 429 || status >= 500;
+
+function reasonOf(error) {
+  return String(error.cause?.code ?? error.cause?.message ?? error.message ?? error);
+}
+
+function urlOf(input) {
+  const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  try {
+    return new URL(href);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Wraps `fetchImpl` for shadcn's ref lookup. When `git ls-remote` fails, shadcn resolves `owner/repo#ref` through
+ * GitHub's API and reads the branch lookup (commits/heads/<ref>) first, reading the tag only after a 404. GitHub
+ * answers 422, not 404, for a tag looked up as a branch, so that lookup failed for every tag whatever GitHub's
+ * state. A 422 on a branch lookup is therefore answered by the tag lookup. A ref that is neither still gets 422.
+ * Every other request and answer passes through.
+ */
+export function withTagFallback(fetchImpl) {
+  return async function tagFallbackFetch(input, init) {
+    const response = await fetchImpl(input, init);
+    const url = urlOf(input);
+    if (response.status !== 422 || url?.hostname !== API_HOST || !BRANCH_LOOKUP.test(url.pathname)) return response;
+    response.body?.cancel().catch(() => {});
+    const tag = new URL(url.href);
+    tag.pathname = url.pathname.replace("/commits/heads/", "/commits/tags/");
+    return fetchImpl(tag.href, init);
+  };
+}
+
+/**
+ * Wraps `fetchImpl` so a request to one of `hosts` is tried again after a network error, a 429 or a 5xx,
+ * or when a 2xx body ends early (shadcn reads registry.json that way, and the headers have already come).
+ * A 2xx body is read here, so the caller gets a complete response. A 404 and other non-retriable statuses
+ * return at once. After the last try, the last error is thrown and the last response is returned, so the
+ * caller reports the failure it always did.
+ */
+export function withRetry(fetchImpl, { hosts = [RAW_HOST], delays = RETRY_DELAYS_MS, log = () => {}, sleep = sleepFor } = {}) {
+  const tries = delays.length + 1;
+  return async function retryingFetch(input, init) {
+    const url = urlOf(input);
+    if (!url || !hosts.includes(url.hostname)) return fetchImpl(input, init);
+    for (let attempt = 1; ; attempt++) {
+      let reason;
+      try {
+        const response = await fetchImpl(input, init);
+        if (retriableStatus(response.status)) {
+          if (attempt === tries) return response;
+          reason = `HTTP ${response.status}`;
+          response.body?.cancel().catch(() => {});
+        } else if (!response.ok || response.body === null) {
+          return response;
+        } else {
+          const body = await response.arrayBuffer();
+          return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
+        }
+      } catch (error) {
+        if (attempt === tries || init?.signal?.aborted) throw error;
+        reason = reasonOf(error);
+      }
+      const delay = delays[attempt - 1];
+      log(`raw-fetch-retry: ${url.pathname} failed (${reason}); try ${attempt + 1} of ${tries} in ${delay / 1000}s`);
+      await sleep(delay);
+    }
+  };
+}

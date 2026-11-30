@@ -1,0 +1,137 @@
+/*
+ * The storybook world (story-world.tsx): the page's first words on the page's own plain background, then the
+ * scene below them, full width and ending on its own hard edges, with no frame or card around it. Nothing is painted
+ * behind the words: no gradient and no glow, so they keep the theme's own contrast in light and dark. In dark mode the
+ * scene is the same place at night, its own file.
+ * The layers are named in Tailwind's order first, as in voyage/voyage.css: the bundler can place this file ahead of the
+ * page's Tailwind build, and a first @layer components would otherwise rank below Tailwind's base.
+ */
+@layer properties, theme, base, components, utilities;
+
+@layer components {
+  .story-world {
+    --story-max-h: none;
+    position: relative;
+    isolation: isolate;
+  }
+  /*
+   * The scene files are 1536px at their widest, so on a screen wider than that the world stops growing and becomes a
+   * window onto the meadow: centred, its corners rounded, the page around it. It never draws a scene larger than its
+   * file at 1x (a 4K screen at 100% would otherwise stretch it two and a half times).
+   */
+  @media (width >= 100rem) {
+    .story-world {
+      max-width: max(1536px, 79rem);
+      margin: 1.5rem auto 0;
+      border-radius: calc(var(--radius) * 4 / 3);
+      overflow: clip;
+    }
+  }
+  .story-world-sky {
+    position: relative;
+    z-index: 0;
+    padding-block: clamp(1.25rem, 3.6vw, 3rem) clamp(1rem, 2.4vw, 2rem);
+    background: var(--background);
+    color: var(--foreground);
+  }
+  .story-world-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.25rem;
+    color: var(--foreground);
+    border-radius: calc(var(--radius) * 0.222);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+  }
+  .story-world-link:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+  @media (pointer: coarse) {
+    .story-world-link {
+      min-height: 2.75rem;
+    }
+  }
+  @media (hover: hover) {
+    .story-world-link:hover {
+      text-decoration-thickness: 2px;
+    }
+  }
+  /* One line above the scene: what is going on in the scene below, told as a story. */
+  .story-world-line {
+    margin: 0;
+    font-family: var(--font-heading);
+    /* Steps on the type scale as the screen widens, not a size between them (Ouro check's type-scale). */
+    font-size: 1.125rem;
+    line-height: 1.35;
+    font-weight: var(--site-heading-weight, 600);
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  @media (width >= 48rem) {
+    .story-world-line {
+      font-size: 1.25rem;
+    }
+  }
+  @media (width >= 90rem) {
+    .story-world-line {
+      font-size: 1.375rem;
+    }
+  }
+
+  .story-world-view {
+    position: relative;
+    z-index: 1;
+    overflow: clip;
+  }
+  /* Day or night, by the site's theme (the stored toggle's `.dark`): the other picture is not drawn, so a screen reader hears only the shown one, and the night picture loads lazily, so a page by day skips it. */
+  .story-world-picture {
+    display: block;
+  }
+  .story-world-night,
+  .dark .story-world-day {
+    display: none;
+  }
+  .dark .story-world-night {
+    display: block;
+  }
+  .story-world-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: var(--story-max-h);
+    object-fit: cover;
+    object-position: 50% var(--story-short-y, 42%);
+    user-select: none;
+  }
+
+  /*
+   * A page's section scene opens a page that has its own hero below: a little shorter. On a very wide screen the
+   * cap grows with the width, so the scene never thins to a strip that cuts off its friends' heads.
+   */
+  .story-world-short {
+    --story-max-h: min(max(min(48vh, 34rem), 26vw), 62vh, 576px);
+  }
+  @media (max-width: 40rem) {
+    .story-world-short {
+      --story-max-h: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    /* The meadow leans in once, as the page arrives, then holds: nothing keeps moving beside the words. */
+    .story-world-img {
+      transform-origin: 50% 62%;
+      animation: ouro-story-drift 3.6s cubic-bezier(0.2, 0, 0, 1) both;
+    }
+  }
+  @keyframes ouro-story-drift {
+    from {
+      transform: scale(1.045);
+    }
+    to {
+      transform: scale(1);
+    }
+  }
+}
