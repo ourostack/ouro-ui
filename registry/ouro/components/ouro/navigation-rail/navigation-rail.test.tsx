@@ -229,6 +229,24 @@ describe("NavigationRail", () => {
     for (const link of rail.items) expect(link.getBoundingClientRect().height).toBe(44);
   });
 
+  it.each([false, true])("keeps hovered items clear of the rail's surface with hideLabels=%s", async (hideLabels) => {
+    const rail = await render(<NavigationRail label="Main" items={items} hideLabels={hideLabels} />);
+    const item = rail.shown[0]!;
+    const surface = item.querySelector<HTMLElement>("[data-ouro-navigation-rail-hover]")!;
+    expect(getComputedStyle(surface).opacity).toBe("0");
+    await userEvent.hover(item);
+    expect(getComputedStyle(surface).opacity).toBe("1");
+    const probe = document.createElement("div");
+    probe.style.width = "var(--ouro-gap-min)";
+    rail.host.append(probe);
+    const gap = probe.getBoundingClientRect().width;
+    const outer = rail.nav.getBoundingClientRect();
+    const box = surface.getBoundingClientRect();
+    expect(isTransparent(getComputedStyle(surface).backgroundColor)).toBe(false);
+    expect(box.left - outer.left).toBeGreaterThanOrEqual(gap);
+    expect(outer.right - box.right).toBeGreaterThanOrEqual(gap);
+  });
+
   it("keeps the rail's own edge under forced colours, with an item drawing none of its own, and the current item's bar in the highlight colour", async () => {
     const { nav, items: links } = await render(<NavigationRail label="Main" items={items} currentPath="/chat" />);
     expect(parseFloat(getComputedStyle(nav).borderTopWidth)).toBe(0);
@@ -275,6 +293,43 @@ describe("NavigationRail separators", () => {
 });
 
 describe("NavigationRail counts", () => {
+  it.each([false, true])("keeps item and More counts clear of their focus rings with hideLabels=%s", async (hideLabels) => {
+    const counted: NavigationRailEntry[] = [
+      { label: "Activity", href: "/activity", icon: icon("activity"), count: 5 },
+      { label: "Chat", href: "/chat", icon: icon("chat"), count: 128 },
+      { label: "Calendar", href: "/calendar", icon: icon("calendar"), count: 1 },
+      { label: "Files", href: "/files", icon: icon("files"), count: 1 },
+      { label: "Notes", href: "/notes", icon: icon("notes"), count: 1 },
+      { label: "Tasks", href: "/tasks", icon: icon("tasks"), count: 1 },
+    ];
+    const rail = await render(<NavigationRail label="Main" items={counted} hideLabels={hideLabels} />, 200);
+    const modality = document.documentElement.getAttribute("data-ouro-modality");
+    try {
+      await pressTab();
+      expect(rail.nav.contains(document.activeElement)).toBe(true);
+      for (const dir of ["ltr", "rtl"]) {
+        rail.host.setAttribute("dir", dir);
+        for (const item of [...rail.shown.filter((link) => link.querySelector("[data-ouro-navigation-rail-count]"))]) {
+          await act(async () => item.focus());
+          const badge = item.querySelector<HTMLElement>("[data-ouro-navigation-rail-count]")!.getBoundingClientRect();
+          const box = item.getBoundingClientRect();
+          const style = getComputedStyle(item);
+          const inset = -parseFloat(style.outlineOffset);
+          expect(document.activeElement).toBe(item);
+          expect(style.outlineStyle).not.toBe("none");
+          expect(badge.top).toBeGreaterThanOrEqual(box.top + inset);
+          expect(badge.bottom).toBeLessThanOrEqual(box.bottom - inset);
+          expect(badge.left).toBeGreaterThanOrEqual(box.left + inset);
+          expect(badge.right).toBeLessThanOrEqual(box.right - inset);
+        }
+      }
+      expect(rail.more).not.toBeNull();
+    } finally {
+      if (modality === null) document.documentElement.removeAttribute("data-ouro-modality");
+      else document.documentElement.setAttribute("data-ouro-modality", modality);
+    }
+  });
+
   it("shows a count on the icon, capped at 99+, and speaks the whole number after the label", async () => {
     const counted: NavigationRailEntry[] = [
       { label: "Activity", href: "/activity", icon: icon("activity"), count: 5 },

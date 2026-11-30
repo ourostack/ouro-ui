@@ -40,3 +40,19 @@ it("gives every item at least 44px for a finger, labels or not, and opens no too
   await act(async () => {});
   expect(document.querySelector('[data-ouro="tooltip"]')).toBeNull();
 });
+
+it.each(["ltr", "rtl"] as const)("keeps the selected indicator on the rail's start edge for touch in %s", async (direction) => {
+  const host = document.createElement("div");
+  host.dir = direction;
+  host.style.cssText = "display:flex;height:600px";
+  document.body.append(host);
+  nodes.push(host);
+  root = createRoot(host);
+  const items = [{ label: "Activity", onClick: () => {}, icon, current: true }];
+  for (const hideLabels of [false, true]) {
+    await act(async () => root!.render(<NavigationRail label="Main" items={items} hideLabels={hideLabels} />));
+    const rail = host.querySelector("nav")!.getBoundingClientRect();
+    const indicator = host.querySelector('[data-ouro-part="indicator"]')!.getBoundingClientRect();
+    expect(direction === "ltr" ? indicator.left - rail.left : rail.right - indicator.right).toBeCloseTo(0, 1);
+  }
+});
