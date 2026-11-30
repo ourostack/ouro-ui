@@ -117,6 +117,20 @@ async function renderTooltip(props: Partial<TooltipProps> = {}) {
 }
 
 describe("Tooltip", () => {
+  it.each(["top", "bottom", "left", "right"] as const)("keeps a tooltip outside a marked surface on its %s side", async (side) => {
+    const host = await render(
+      <div data-ouro-tooltip-boundary="" style={{ width: 200, padding: 32 }}>
+        <Tooltip content="Save" side={side}><Button>Save</Button></Tooltip>
+      </div>,
+    );
+    await pressTab();
+    const tip = (await shown()).getBoundingClientRect();
+    const surface = host.querySelector<HTMLElement>("[data-ouro-tooltip-boundary]")!.getBoundingClientRect();
+    const gap = side === "top" ? surface.top - tip.bottom : side === "bottom" ? tip.top - surface.bottom
+      : side === "left" ? surface.left - tip.right : tip.left - surface.right;
+    expect(gap).toBeGreaterThanOrEqual(5.5);
+  });
+
   it.each([["empty", ""], ["null", null]] as const)(
     "leaves its trigger and Escape alone when content is %s",
     async (_label, content) => {

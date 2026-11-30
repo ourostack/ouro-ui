@@ -339,7 +339,26 @@ export function Tooltip(props: TooltipProps): JSX.Element {
       >
         <BaseTooltip.Portal data-slot="tooltip-portal" {...portal} data-ouro="tooltip-portal" className={floatingPortalClass}>
           <PortalScope>
-            <BaseTooltip.Positioner anchor={triggerRef} positionMethod={floatingPositionMethod} side={side} align={align} sideOffset={6} collisionPadding={8} data-ouro="tooltip-positioner">
+            <BaseTooltip.Positioner
+              anchor={triggerRef}
+              positionMethod={floatingPositionMethod}
+              side={side}
+              align={align}
+              sideOffset={({ side: placed }) => {
+                const trigger = triggerRef.current;
+                const marked = trigger?.closest("[data-ouro-tooltip-boundary]");
+                const boundary = marked?.getAttribute("data-ouro-tooltip-boundary") === "overlay"
+                  ? marked.closest('[data-ouro="popover"], [data-ouro="sheet"]') ?? marked : marked;
+                if (!trigger || !boundary) return 6;
+                const box = trigger.getBoundingClientRect();
+                const outer = boundary.getBoundingClientRect();
+                const inset = placed === "top" ? box.top - outer.top : placed === "bottom" ? outer.bottom - box.bottom
+                  : placed === "left" ? box.left - outer.left : placed === "right" ? outer.right - box.right : 0;
+                return 6 + Math.max(0, inset);
+              }}
+              collisionPadding={8}
+              data-ouro="tooltip-positioner"
+            >
               <BaseTooltip.Popup
                 data-slot="tooltip-content"
                 ref={checkContent}
