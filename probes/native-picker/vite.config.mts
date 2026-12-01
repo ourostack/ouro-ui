@@ -8,4 +8,5 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": resolve(".") } },
   css: { postcss: { plugins: [squircleCorners()] } },
+  build: { rollupOptions: { input: resolve("probes/native-picker/index.html") } },
 });
