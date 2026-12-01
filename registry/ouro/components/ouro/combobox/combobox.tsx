@@ -4,7 +4,7 @@ import "@/registry/ouro/lib/ouro/last-input";
 import { Autocomplete as BaseAutocomplete } from "@base-ui/react/autocomplete";
 import { Combobox as BaseCombobox } from "@base-ui/react/combobox";
 import { mergeProps } from "@base-ui/react/merge-props";
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type JSX, type KeyboardEvent, type ReactNode, type Ref, type RefCallback, type RefObject } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent, type ReactNode, type Ref, type RefCallback, type RefObject } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { contractWarnings } from "@/registry/ouro/components/ouro/field/field-styles";
@@ -826,7 +826,15 @@ function EndButtons({ clearLabel, readOnly }: { clearLabel: string; readOnly: bo
 }
 
 /** Clears only the search, returning focus to its input. */
-function SearchClear({ label, part, onClear, disabled, ref }: { label: string; part: "clear" | "search-clear"; onClear: () => void; disabled: boolean | undefined; ref?: Ref<HTMLButtonElement> }): JSX.Element {
+function SearchClear({ label, part, onClear, disabled, ref, onKeyDown, onBlur }: {
+  label: string;
+  part: "clear" | "search-clear";
+  onClear: () => void;
+  disabled: boolean | undefined;
+  ref?: Ref<HTMLButtonElement>;
+  onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
+  onBlur?: (event: ReactFocusEvent<HTMLButtonElement>) => void;
+}): JSX.Element {
   return (
     <Button
       ref={ref}
@@ -840,6 +848,8 @@ function SearchClear({ label, part, onClear, disabled, ref }: { label: string; p
       className="aspect-square px-0"
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClear}
+      onKeyDown={onKeyDown}
+      onBlur={onBlur}
     >
       <CrossIcon />
       <span className="sr-only">{label}</span>
@@ -924,6 +934,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const resetInputRef = useRef<HTMLInputElement>(null);
   const searchClearRef = useRef<HTMLButtonElement>(null);
+  const selectionClearRef = useRef<HTMLButtonElement>(null);
   const setInputRef = useMergedRef(inputRef, resetInputRef);
   // Combobox always passes its own handler, which calls the app's.
   const report = onValueChange as (value: string | string[] | null) => void;
@@ -1093,10 +1104,34 @@ function ComboboxControl(props: ControlProps): JSX.Element {
     />
   );
 
+  const canClearSelections = () => selectionClearRef.current?.hasAttribute("data-visible") && !disabled;
+  const selectionAction = multiple && !readOnly && (
+    <div className="flex justify-end p-2 empty:hidden">
+      <BaseCombobox.Clear
+        ref={selectionClearRef}
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (sheet || event.key !== "Tab" || event.ctrlKey || event.metaKey) return;
+          if (event.shiftKey) event.preventDefault();
+          (searchClearRef.current ?? resetInputRef.current)?.focus();
+          if (!event.shiftKey) setOpen(false);
+        }}
+        render={<Button variant="plain" tone="secondary" size="sm" data-ouro-control="combobox" data-ouro-part="clear-selections">{clearLabel}</Button>}
+      />
+    </div>
+  );
+
   const input = (className: string, extra: { "aria-label"?: string } = {}) => (
     <BaseCombobox.Input
       {...extra}
-      {...inputHandlers(tokenHandlers.onKeyDown)}
+      {...inputHandlers((event) => {
+        tokenHandlers.onKeyDown(event);
+        if (!event.defaultPrevented && !sheet && multiple && open && currentText === "" && canClearSelections() &&
+          event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey && selectionClearRef.current) {
+          event.preventDefault();
+          selectionClearRef.current.focus();
+        }
+      })}
       onPaste={tokenHandlers.onPaste}
       onBlur={() => setPending(null)}
       readOnly={readOnly}
@@ -1241,11 +1276,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
               </div>
             </div>
             {body(sheetListClass)}
-            {multiple && !readOnly && (
-              <div className="flex justify-end p-2 empty:hidden">
-                <BaseCombobox.Clear tabIndex={0} render={<Button variant="plain" tone="secondary" size="sm" data-ouro-control="combobox" data-ouro-part="clear-selections">{clearLabel}</Button>} />
-              </div>
-            )}
+            {selectionAction}
           </SheetFrame>
         </div>
       ) : (
@@ -1260,7 +1291,24 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                       <div data-slot="combobox-input-row" className="flex min-w-32 flex-1 items-center">
                         {input(chipsInputClass)}
                         <span className={endSlotClass}>
-                          {!readOnly && currentText !== "" && <SearchClear ref={searchClearRef} label={clearSearchLabel} part="clear" onClear={clearSearch} disabled={disabled} />}
+                          {!readOnly && currentText !== "" && (
+                            <SearchClear
+                              ref={searchClearRef}
+                              label={clearSearchLabel}
+                              part="clear"
+                              onClear={clearSearch}
+                              disabled={disabled}
+                              onKeyDown={(event) => {
+                                if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey && open && canClearSelections() && selectionClearRef.current) {
+                                  event.preventDefault();
+                                  selectionClearRef.current.focus();
+                                }
+                              }}
+                              onBlur={(event) => {
+                                if (event.relatedTarget !== resetInputRef.current && event.relatedTarget !== selectionClearRef.current) setOpen(false);
+                              }}
+                            />
+                          )}
                           <BaseCombobox.Icon data-ouro-combobox-icon="" className="flex size-ouro-8 items-center justify-center text-muted-foreground sm:pointer-fine:size-ouro-6">
                             <ChevronIcon />
                           </BaseCombobox.Icon>
@@ -1277,11 +1325,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           </BaseCombobox.InputGroup>
           <Popup input={resetInputRef} loading={busy}>
             {body(listClass)}
-            {multiple && !readOnly && (
-              <div className="flex justify-end p-2 empty:hidden">
-                <BaseCombobox.Clear tabIndex={0} render={<Button variant="plain" tone="secondary" size="sm" data-ouro-control="combobox" data-ouro-part="clear-selections">{clearLabel}</Button>} />
-              </div>
-            )}
+            {selectionAction}
           </Popup>
         </>
       )}

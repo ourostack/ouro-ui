@@ -504,7 +504,7 @@ describe("Combobox multiple", () => {
 
   it("lets Tab leave the query clear action", async () => {
     const { host, input } = await render(
-      <><Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} /><button type="button">Next</button></>,
+      <><Combobox label="Herbs" multiple items={herbs} /><button type="button">Next</button></>,
     );
     await userEvent.click(input);
     await userEvent.type(input, "di");
@@ -512,6 +512,60 @@ describe("Combobox multiple", () => {
     expect(document.activeElement).toBe(host.querySelector('[data-ouro-part="clear"]'));
     await pressTab();
     expect(document.activeElement?.textContent).toBe("Next");
+    await expect.poll(popup).toBeNull();
+  });
+
+  it("reaches selection clear by Tab without discarding the search", async () => {
+    const changed = vi.fn();
+    const { host, input } = await render(
+      <><Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} /><button type="button">Next</button></>,
+    );
+    await userEvent.click(input);
+    await userEvent.type(input, "di");
+    await pressTab();
+    expect(document.activeElement).toBe(host.querySelector('[data-ouro-part="clear"]'));
+    await pressTab();
+    expect(document.activeElement?.textContent).toBe("Clear selections");
+    await pressTab({ shift: true });
+    expect(document.activeElement).toBe(host.querySelector('[data-ouro-part="clear"]'));
+    await pressTab();
+    await userEvent.keyboard("{Enter}");
+    expect(changed).toHaveBeenLastCalledWith([]);
+    expect(input.value).toBe("di");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("returns from selection clear to the next control in page order", async () => {
+    const { input } = await render(
+      <><Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} /><button type="button">Next</button></>,
+    );
+    await userEvent.click(input);
+    await pressTab();
+    expect(document.activeElement?.textContent).toBe("Clear selections");
+    await pressTab();
+    expect(document.activeElement?.textContent).toBe("Next");
+    await expect.poll(popup).toBeNull();
+  });
+
+  it("returns from selection clear to the next control with a search present", async () => {
+    const { input } = await render(
+      <><Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} /><button type="button">Next</button></>,
+    );
+    await userEvent.click(input);
+    await userEvent.type(input, "di");
+    await pressTab();
+    await pressTab();
+    expect(document.activeElement?.textContent).toBe("Clear selections");
+    await pressTab();
+    expect(document.activeElement?.textContent).toBe("Next");
+    await expect.poll(popup).toBeNull();
+  });
+
+  it("does not enable the search clear action on a disabled field", async () => {
+    const searched = vi.fn();
+    const { button } = await render(<Combobox label="Herbs" multiple disabled items={herbs} inputValue="di" onInputChange={searched} />);
+    expect(button("Clear search")!.disabled).toBe(true);
+    expect(searched).not.toHaveBeenCalled();
   });
 
   it("keeps its fixed sizes at a compact --spacing: a chip's remove glyph, the chevron's glyph, a chosen option's check and the loading spinner", async () => {
