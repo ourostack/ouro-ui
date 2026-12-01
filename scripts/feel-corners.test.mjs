@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { webkit } from "playwright";
-import { judge, readKnown, totals, writeKnown } from "../feel/corners-known.mts";
+import { judge, readKnown, storiesToMeasure, totals, writeKnown } from "../feel/corners-known.mts";
 import { gaps } from "../feel/gaps.mts";
 import { stateCss } from "../feel/fixture/states.ts";
 import { fallbackCss } from "../test/squircle-fallback.ts";
@@ -86,6 +86,14 @@ test("Ouro Feel's corner budgets fail a story over its budget in gap pixels or u
   assert.equal(written.reason, "r");
   assert.deepEqual(written.budgets.webkit, { 1: { "x/S": 3 }, 2: { "a/S": 50, "b/S": 5, "c/S": 1 } });
   assert.deepEqual(judge(written, "webkit", measured, found), { over: [], under: [] });
+});
+
+test("Ouro Feel's corner measure covers each component's first story, the extras and every story a budget lists, so no budget goes unmeasured", () => {
+  const stories = ["a/One", "a/Two", "a/Three", "b/One", "b/Two"];
+  const known = { reason: "r", issue: 1, budgets: { webkit: { 1: { "a/Two": 4 }, 2: { "b/Two": 9 } }, other: { 1: { "a/Three": 1 } } } };
+  assert.deepEqual(storiesToMeasure(stories, known, "webkit", ["b/Two"], false), ["a/One", "a/Two", "b/One", "b/Two"]);
+  assert.deepEqual(storiesToMeasure(stories, { ...known, budgets: {} }, "webkit", [], false), ["a/One", "b/One"]);
+  assert.deepEqual(storiesToMeasure(stories, known, "webkit", [], true), stories);
 });
 
 test("Ouro Feel's gap count ignores an edge one pixel off and the antialiasing along a curve, and counts a line a pixel wide, background inside the edge and an edge two pixels off", () => {
