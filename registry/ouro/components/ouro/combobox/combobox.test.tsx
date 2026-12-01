@@ -425,22 +425,21 @@ describe("Combobox async", () => {
 });
 
 describe("Combobox multiple", () => {
-  it("keeps the search clear beside the query while the chevron stays at the end", async () => {
+  it("keeps the search clear at the trailing edge without growing the field", async () => {
     const { host, input, button } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
     host.style.maxWidth = "388px";
+    const group = host.querySelector<HTMLElement>("[data-ouro-input-group]")!;
+    const height = group.getBoundingClientRect().height;
     await userEvent.click(input);
     await userEvent.type(input, "mi");
-    const text = document.createElement("canvas").getContext("2d")!;
-    const style = getComputedStyle(input);
-    text.font = style.font;
-    const inkEnd = input.getBoundingClientRect().left + parseFloat(style.paddingLeft) + text.measureText(input.value).width;
     const clear = button("Clear search")!.getBoundingClientRect();
     const arrow = host.querySelector<HTMLElement>("[data-ouro-combobox-icon]")!.getBoundingClientRect();
-    const group = host.querySelector<HTMLElement>("[data-ouro-input-group]")!.getBoundingClientRect();
-    expect(clear.left - inkEnd).toBeLessThan(32);
-    expect(group.right - arrow.right).toBeGreaterThanOrEqual(0);
-    expect(group.right - arrow.right).toBeLessThan(12);
+    const box = group.getBoundingClientRect();
+    expect(box.height).toBeCloseTo(height, 0);
+    expect(box.right - arrow.right).toBeGreaterThanOrEqual(0);
+    expect(box.right - arrow.right).toBeLessThan(12);
     expect(clear.right).toBeLessThanOrEqual(arrow.left);
+    expect(arrow.left - clear.right).toBeLessThanOrEqual(8);
   });
 
   it("keeps a long search and its clear action inside a narrow field", async () => {
@@ -457,23 +456,19 @@ describe("Combobox multiple", () => {
     expect(input.value).toBe("");
   });
 
-  it("keeps search clear beside the query and the chevron at the end in right-to-left layouts", async () => {
+  it("keeps search clear at the trailing edge in right-to-left layouts", async () => {
     const { host, input, button } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
     host.dir = "rtl";
     host.style.maxWidth = "388px";
     await userEvent.click(input);
     await userEvent.type(input, "mi");
-    const text = document.createElement("canvas").getContext("2d")!;
-    const style = getComputedStyle(input);
-    text.font = style.font;
-    const inkStart = input.getBoundingClientRect().right - parseFloat(style.paddingRight) - text.measureText(input.value).width;
     const clear = button("Clear search")!.getBoundingClientRect();
     const arrow = host.querySelector<HTMLElement>("[data-ouro-combobox-icon]")!.getBoundingClientRect();
     const group = host.querySelector<HTMLElement>("[data-ouro-input-group]")!.getBoundingClientRect();
-    expect(inkStart - clear.right).toBeLessThan(32);
     expect(arrow.left - group.left).toBeGreaterThanOrEqual(0);
     expect(arrow.left - group.left).toBeLessThan(12);
     expect(arrow.right).toBeLessThanOrEqual(clear.left);
+    expect(clear.left - arrow.right).toBeLessThanOrEqual(8);
   });
 
   it("uses only the pressed border after clicking the multiple input, and keeps the keyboard outline", async () => {
@@ -539,7 +534,7 @@ describe("Combobox multiple", () => {
     );
     await userEvent.click(input);
     await userEvent.type(input, "di");
-    await userEvent.click(page.getByRole("button", { name: "Clear selections" }));
+    await userEvent.click(page.getByRole("button", { name: "Clear all selections" }));
     expect(changed).toHaveBeenLastCalledWith([]);
     expect(host.querySelectorAll("[data-ouro-combobox-chip]")).toHaveLength(0);
     expect(input.value).toBe("di");
@@ -603,7 +598,7 @@ describe("Combobox multiple", () => {
     await pressTab();
     expect(document.activeElement).toBe(host.querySelector('[data-ouro-part="clear"]'));
     await pressTab();
-    expect(document.activeElement?.textContent).toBe("Clear selections");
+    expect(document.activeElement?.textContent).toBe("Clear all selections");
     await pressTab({ shift: true });
     expect(document.activeElement).toBe(host.querySelector('[data-ouro-part="clear"]'));
     await pressTab();
@@ -619,7 +614,7 @@ describe("Combobox multiple", () => {
     );
     await userEvent.click(input);
     await pressTab();
-    expect(document.activeElement?.textContent).toBe("Clear selections");
+    expect(document.activeElement?.textContent).toBe("Clear all selections");
     await pressTab();
     expect(document.activeElement?.textContent).toBe("Next");
     await expect.poll(popup).toBeNull();
@@ -633,7 +628,7 @@ describe("Combobox multiple", () => {
     await userEvent.type(input, "di");
     await pressTab();
     await pressTab();
-    expect(document.activeElement?.textContent).toBe("Clear selections");
+    expect(document.activeElement?.textContent).toBe("Clear all selections");
     await pressTab();
     expect(document.activeElement?.textContent).toBe("Next");
     await expect.poll(popup).toBeNull();

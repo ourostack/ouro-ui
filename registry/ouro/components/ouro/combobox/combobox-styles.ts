@@ -40,13 +40,13 @@ const chipsGroupClass =
   "dark:bg-input/30";
 
 /**
- * The input after the chips: it grows with the query and wraps when the chips leave it
+ * The input after the chips: it takes the rest of the row and wraps when the chips leave it
  * too little room.
  *
  * @internal
  */
 const chipsInputClass =
-  "m-0 box-border h-8 min-w-[4ch] max-w-full field-sizing-content border-0 bg-transparent ps-1.5 py-0 sm:pointer-fine:h-6 " +
+  "m-0 box-border h-8 min-w-0 flex-1 border-0 bg-transparent ps-1.5 py-0 sm:pointer-fine:h-6 " +
   "text-[length:inherit] text-inherit font-[inherit] outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed";
 
 /**
@@ -109,6 +109,8 @@ const itemClass =
   "text-base leading-5 outline-ring -outline-offset-2 select-none sm:pointer-fine:min-h-8 sm:pointer-fine:text-sm " +
   "data-highlighted:bg-accent data-highlighted:text-accent-foreground data-highlighted:outline-2 data-highlighted:outline-solid " +
   "[[data-ouro=sheet]:is([data-ouro-pressed-focus],[data-ouro-pressed-within])_&]:outline-none " +
+  "[[data-ouro=sheet]:is([data-ouro-pressed-focus],[data-ouro-pressed-within])_&]:not-active:bg-transparent " +
+  "[[data-ouro=sheet]:is([data-ouro-pressed-focus],[data-ouro-pressed-within])_&]:not-active:text-inherit " +
   "not-data-disabled:active:bg-accent not-data-disabled:active:text-accent-foreground " +
   // Forced colours drop the fill, so the highlight takes the system's pair; its own outline still shows the option apart.
   "forced-colors:data-highlighted:bg-[Highlight] forced-colors:data-highlighted:text-[HighlightText] " +

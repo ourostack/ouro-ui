@@ -316,8 +316,6 @@ export interface SheetFrameProps {
   initialFocus?: SheetPopupProps["initialFocus"];
   /** Disables the close button, as `EditSheet` does while a save is pending. */
   closeDisabled?: boolean | undefined;
-  /** Omits the corner close when a footer action already closes the sheet. */
-  closeInFooter?: boolean | undefined;
   /** Keeps the closed sheet's content in the page, hidden, so an open only shows it (`Navbar` builds its sheet ahead of the press). */
   keepMounted?: boolean | undefined;
   /** Called once an open or a close has finished, its slide included (`Navbar` builds its kept sheet afresh after a close). */
@@ -354,7 +352,6 @@ export function SheetFrame({
   finalFocus,
   initialFocus,
   closeDisabled,
-  closeInFooter,
   keepMounted,
   onOpenChangeComplete,
 }: SheetFrameProps): JSX.Element {
@@ -399,20 +396,18 @@ export function SheetFrame({
               </div>
             )}
             {side === "top" && <SheetHandle />}
-            {!closeInFooter && (
-              <SheetClose
-                data-ouro-sheet-close=""
-                disabled={closeDisabled}
-                // Level with the title, which a bottom sheet's handle puts 21px lower; at the top corner when there is no title row.
-                className={`${closeClass} ${side === "bottom" && showHeader ? "top-8.25" : "top-3"}`}
-              >
-                <TouchTarget />
-                <svg data-slot="sheet-close-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-ouro-4">
-                  <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                </svg>
-                <span data-slot="sheet-close-label" className="sr-only">{closeLabel}</span>
-              </SheetClose>
-            )}
+            <SheetClose
+              data-ouro-sheet-close=""
+              disabled={closeDisabled}
+              // Level with the title, which a bottom sheet's handle puts 21px lower; at the top corner when there is no title row.
+              className={`${closeClass} ${side === "bottom" && showHeader ? "top-8.25" : "top-3"}`}
+            >
+              <TouchTarget />
+              <svg data-slot="sheet-close-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-ouro-4">
+                <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+              <span data-slot="sheet-close-label" className="sr-only">{closeLabel}</span>
+            </SheetClose>
           </SheetPopupUnchecked>
         </SheetViewport>
       </SheetPortal>

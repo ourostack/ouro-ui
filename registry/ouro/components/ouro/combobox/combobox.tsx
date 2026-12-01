@@ -171,7 +171,7 @@ export interface ComboboxBaseProps {
    * The name of the button that clears the selected value, as text rather than an `aria-label`,
    * so a test's label lookup for the field finds the field alone. With `multiple`, it clears all
    * selections without clearing the search. Translate it with your app.
-   * @default "Clear" (one value), "Clear selections" (multiple)
+   * @default "Clear" (one value), "Clear all selections" (multiple)
    */
   clearLabel?: string | undefined;
   /**
@@ -186,9 +186,8 @@ export interface ComboboxBaseProps {
    */
   doneLabel?: string | undefined;
   /**
-   * The name of the sheet's close button on a phone with one selection: an icon button in the
-   * top corner. With `multiple`, the visible `doneLabel` button closes it instead.
-   * Translate it with your app.
+   * The name of the sheet's close button on a phone: an icon button in the top corner,
+   * distinct from `doneLabel`'s visible footer button with `multiple`. Translate it with your app.
    * @default "Close"
    */
   closeLabel?: string | undefined;
@@ -636,7 +635,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
     loadingLabel,
     emptyLabel,
     empty,
-    clearLabel: clearLabel ?? (multiple ? "Clear selections" : "Clear"),
+    clearLabel: clearLabel ?? (multiple ? "Clear all selections" : "Clear"),
     clearSearchLabel,
     selectedLabel,
     doneLabel,
@@ -863,7 +862,7 @@ function SearchClear({ label, part, onClear, disabled, ref, onKeyDown, onBlur }:
       data-ouro-control="combobox"
       data-ouro-part={part}
       disabled={disabled}
-      className="aspect-square px-0"
+      className={part === "clear" ? "aspect-square h-8 px-0 sm:pointer-fine:h-6" : "aspect-square px-0"}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClear}
       onKeyDown={onKeyDown}
@@ -1126,12 +1125,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const canClearSelections = () => selectionClearRef.current?.hasAttribute("data-visible") && !disabled;
   const selectedLabels = (tokens ? picked : selectedValues).map((selected) => toSelected(selected).label);
   const selectionAction = multiple && !readOnly && (
-    <div className={cn("flex items-center gap-2 p-2 empty:hidden", !sheet && "justify-end")}>
-      {sheet && selectedLabels.length > 0 && (
-        <p data-ouro-combobox-selected="" className="m-0 max-h-24 min-w-0 flex-1 overflow-y-auto break-words text-sm text-muted-foreground">
-          {selectedLabel}: {selectedLabels.join(", ")}
-        </p>
-      )}
+    <div className={cn("flex items-center gap-2 empty:hidden", sheet ? "p-2" : "justify-end p-3")}>
       <BaseCombobox.Clear
         ref={selectionClearRef}
         tabIndex={0}
@@ -1141,8 +1135,13 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           (searchClearRef.current ?? resetInputRef.current)?.focus();
           if (!event.shiftKey) setOpen(false);
         }}
-        render={<Button variant={sheet ? "outline" : "plain"} tone="secondary" size="sm" data-ouro-control="combobox" data-ouro-part="clear-selections">{clearLabel}</Button>}
+        render={<Button variant="plain" tone="secondary" size="sm" data-ouro-control="combobox" data-ouro-part="clear-selections">{clearLabel}</Button>}
       />
+      {sheet && selectedLabels.length > 0 && (
+        <p data-ouro-combobox-selected="" data-ouro-control="combobox" data-ouro-part="selected" role="region" aria-label={selectedLabel} tabIndex={0} className="m-0 max-h-24 min-w-0 flex-1 overflow-y-auto break-words rounded-ouro-sm text-sm text-muted-foreground outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid">
+          {selectedLabel}: {selectedLabels.join(", ")}
+        </p>
+      )}
     </div>
   );
 
@@ -1268,7 +1267,6 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           <SheetFrame
             title={label}
             closeLabel={closeLabel}
-            closeInFooter={multiple}
             side="bottom"
             // One tall snap point: the sheet keeps its height as results filter and load, so the
             // search input stays where the thumb left it.
@@ -1322,7 +1320,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                       {picked.map(renderChip)}
                       <div data-slot="combobox-input-row" className="flex min-w-32 flex-1 items-center">
                         {input(chipsInputClass)}
-                        <span className={cn(endSlotClass, "grow")}>
+                        <span className={endSlotClass}>
                           {!readOnly && currentText !== "" && (
                             <SearchClear
                               ref={searchClearRef}
@@ -1341,7 +1339,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                               }}
                             />
                           )}
-                          <BaseCombobox.Icon data-ouro-combobox-icon="" className="ms-auto flex size-ouro-8 items-center justify-center text-muted-foreground sm:pointer-fine:size-ouro-6">
+                          <BaseCombobox.Icon data-ouro-combobox-icon="" className="flex size-ouro-8 items-center justify-center text-muted-foreground sm:pointer-fine:size-ouro-6">
                             <ChevronIcon />
                           </BaseCombobox.Icon>
                         </span>
