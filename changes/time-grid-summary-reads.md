@@ -1,1 +1,0 @@
-- TimeGrid with day summaries reads its header and viewport sizes once, and again only when they resize.

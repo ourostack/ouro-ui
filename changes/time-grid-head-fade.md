@@ -1,1 +1,0 @@
-- Fixed: [TimeGrid draws its sticky day header as glass over the hours scrolled beneath it, with no fade](registry/ouro/components/ouro/time-grid/time-grid.test.tsx "verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid > draws its day header as glass over the hours scrolled beneath it, with no mask on the scroller)").

@@ -1,9 +1,0 @@
-{
-  "order": 50,
-  "components": ["field", "fieldset"],
-  "controls": {
-    "field": [
-      {"part": "control", "role": "textbox", "portal": false}
-    ]
-  }
-}

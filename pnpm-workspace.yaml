@@ -1,4 +1,0 @@
-# The root package is the registry and its own app. The landing site (`site/`) builds from the
-# root package's dependencies, so it is not listed here.
-packages:
-  - "."

@@ -1,1 +1,0 @@
-- Changed: TimeGrid draws its hour and half-hour lines as borders instead of a gradient.

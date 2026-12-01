@@ -1,9 +1,0 @@
-{
-  "order": 1220,
-  "components": ["accordion"],
-  "controls": {
-    "accordion": [
-      {"part": "trigger", "role": "button", "portal": false}
-    ]
-  }
-}
