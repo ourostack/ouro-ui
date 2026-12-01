@@ -1260,7 +1260,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
             ))}
           <div
             ref={scrollerRef}
-            className={cn(scrollerClass, asSheet && "@max-[320px]:-me-1", searching && "flex flex-col [&>*:first-child]:my-auto", searching && (barShown || Boolean(quick?.length)) && "absolute inset-0")}
+            className={cn(scrollerClass, asSheet && "@max-[320px]:-me-1", searching && total === 0 && "flex flex-col [&>*:first-child]:my-auto", searching && (barShown || Boolean(quick?.length)) && "absolute inset-0")}
             onScroll={onScroll}
             onKeyDown={onGridKey}
             onClick={(event) => {

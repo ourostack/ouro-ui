@@ -529,7 +529,7 @@ describe("EmojiPicker categories", () => {
     const result = cells()[0]!.getBoundingClientRect();
     const results = scroller.getBoundingClientRect();
     expect(cells()).toHaveLength(1);
-    expect(results.bottom - result.bottom).toBeLessThan(results.height / 2);
+    expect(result.top - results.top).toBeLessThan(44);
     await userEvent.clear(search());
     expect(toolbar.inert).toBe(false);
     expect(getComputedStyle(toolbar).visibility).toBe("visible");
