@@ -123,10 +123,10 @@ function fillCount(template: string, count: number): string {
 /** The panel inside the popover or the sheet. @internal */
 const panelClass = "@container relative box-border flex w-full min-w-0 flex-col gap-(--ouro-gap-min) p-1";
 
-/** The category bar: its buttons spread across the panel, or scrolling sideways when they do not fit, over a rule. @internal */
+/** The category bar: a labelled, scrolling row over a rule. @internal */
 const barClass =
-  "flex min-w-0 shrink-0 items-center justify-between gap-0.5 overflow-x-auto [scrollbar-width:none] " +
-  "border-0 border-b border-solid border-border pb-1";
+  "flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min) " +
+  "border-0 border-b border-solid border-border pb-(--ouro-gap-min)";
 
 /**
  * The quick row: on the grid's columns, so its emoji line up with the grid's, over a rule. @internal

@@ -865,7 +865,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
   return (
     <div
       data-slot="emoji-picker-tone-choices"
-      className="flex min-w-0 flex-1 items-center gap-1 @max-[320px]:flex-wrap @max-[320px]:gap-(--ouro-emoji-tone-gap)"
+      className="flex min-w-0 flex-1 items-center gap-1 pointer-coarse:flex-wrap pointer-coarse:gap-(--ouro-emoji-tone-gap)"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onDone(false);
       }}
@@ -911,7 +911,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
               onDone(true);
             }}
           >
-            <span aria-hidden="true" data-slot="emoji-picker-tone-glyph" className="flex size-ouro-6 items-center justify-center [filter:drop-shadow(1px_0_0_var(--foreground))_drop-shadow(-1px_0_0_var(--foreground))_drop-shadow(0_1px_0_var(--foreground))_drop-shadow(0_-1px_0_var(--foreground))]">{glyph(option)}</span>
+            <span aria-hidden="true" data-slot="emoji-picker-tone-glyph" className="flex size-ouro-6 items-center justify-center rounded-full bg-muted [filter:drop-shadow(0_0_1px_color-mix(in_oklab,var(--foreground)_30%,transparent))]">{glyph(option)}</span>
             {option === tone && (
               <svg aria-hidden="true" data-slot="emoji-picker-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-3 text-primary forced-colors:text-[Highlight]">
                 <path d="m3 6 2 2 4-4" fill="none" stroke="var(--popover)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -921,7 +921,9 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
           </button>
         ))}
       </div>
-      <ToneButton tone={tone} labels={labels} glyph={glyph} buttonRef={buttonRef} expanded onOpen={() => onDone(true)} />
+      <div className="contents pointer-coarse:flex pointer-coarse:w-full pointer-coarse:justify-end">
+        <ToneButton tone={tone} labels={labels} glyph={glyph} buttonRef={buttonRef} expanded onOpen={() => onDone(true)} />
+      </div>
     </div>
   );
 }
@@ -1048,19 +1050,14 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
       className={cn(
         "h-ouro-10 min-w-0 gap-1 px-2 pointer-coarse:h-ouro-11",
         expanded
-          ? "min-w-ouro-10 max-w-24 flex-1 pointer-coarse:min-w-ouro-11 @max-[320px]:ms-auto @max-[320px]:max-w-full @max-[320px]:flex-none"
+          ? "min-w-0 max-w-full flex-1 pointer-coarse:ms-auto pointer-coarse:flex-none"
           : "max-w-[50%] shrink-0",
       )}
       onClick={onOpen}
     >
       {!expanded && <span aria-hidden="true" className="text-xl leading-none">{glyph(tone)}</span>}
-      <span aria-hidden="true" data-slot="emoji-picker-tone-label" className="truncate">
-        {expanded ? (
-          <>
-            <span className="hidden @max-[320px]:inline">{labels.skinToneLabel}: </span>
-            {labels.skinToneNames[tone]}
-          </>
-        ) : labels.skinToneLabel}
+      <span aria-hidden="true" data-slot="emoji-picker-tone-label" className={expanded ? "min-w-0 whitespace-normal text-start leading-4" : "truncate"}>
+        {expanded ? `${labels.skinToneLabel}: ${labels.skinToneNames[tone]}` : labels.skinToneLabel}
       </span>
       <svg aria-hidden="true" data-slot="emoji-picker-tone-chevron" viewBox="0 0 16 16" fill="none" className="size-3 shrink-0">
         <path d={expanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -1070,18 +1067,36 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
 }
 
 /** The quick row: a toolbar of emoji for a reaction, one Tab stop. */
-function QuickRow({ quick, tone, render, label, onChoose }: { quick: readonly EmojiPickerEmoji[]; tone: EmojiSkinTone; render: GlyphRender | undefined; label: string; onChoose: PanelProps["onChoose"] }) {
+function QuickRow({ quick, tone, render, label, hidden, onChoose, onPreview, onFocusItem }: { quick: readonly EmojiPickerEmoji[]; tone: EmojiSkinTone; render: GlyphRender | undefined; label: string; hidden: boolean; onChoose: PanelProps["onChoose"]; onPreview: (item: EmojiPickerEmoji | undefined) => void; onFocusItem: (item: EmojiPickerEmoji | undefined) => void }) {
   const [quickActive, setQuickActive] = useState(0);
   return (
     <div
       role="toolbar"
       aria-label={label}
-      className={quickClass}
+      aria-hidden={hidden || undefined}
+      inert={hidden || undefined}
+      className={cn(quickClass, hidden && "invisible")}
       onKeyDown={(event) => onRowKey(event, quick.length, quickActive, setQuickActive)}
       onClick={(event) => {
         const cell = cellOf(event);
         if (cell) onChoose(quick[Number(cell.dataset.cell)]!, event);
       }}
+      onPointerOver={(event) => {
+        const cell = cellOf(event);
+        if (cell && event.pointerType === "mouse") onPreview(quick[Number(cell.dataset.cell)]);
+      }}
+      onPointerDown={(event) => {
+        const cell = cellOf(event);
+        if (cell && event.pointerType !== "mouse") onPreview(quick[Number(cell.dataset.cell)]);
+      }}
+      onPointerUp={(event) => { if (event.pointerType !== "mouse") onPreview(undefined); }}
+      onPointerCancel={() => onPreview(undefined)}
+      onPointerLeave={() => onPreview(undefined)}
+      onFocus={(event) => {
+        const cell = cellOf(event);
+        if (cell) onFocusItem(quick[Number(cell.dataset.cell)]);
+      }}
+      onBlur={() => onFocusItem(undefined)}
     >
       {quick.map((item, index) => (
         <Cell key={index} item={item} tone={tone} render={render} index={index} active={index === quickActive} quick priority="high" />
@@ -1094,23 +1109,26 @@ function QuickRow({ quick, tone, render, label, onChoose }: { quick: readonly Em
 function CategoryBar({ sections, label, active, inView, setActive, onJump }: { sections: readonly Section[]; label: string; active: number; inView: number; setActive: (index: number) => void; onJump: (index: number) => void }) {
   return (
     <div role="toolbar" aria-label={label} className={barClass} onKeyDown={(event) => onRowKey(event, sections.length, active, setActive)}>
-      {sections.map((section, index) => (
-        <button
-          key={index}
-          type="button"
-          aria-label={section.label}
-          aria-current={index === inView ? "true" : undefined}
-          tabIndex={index === active ? 0 : -1}
-          data-ouro-control="emoji-picker"
-          data-ouro-part="category"
-          className={barButtonClass}
-          onClick={() => onJump(index)}
-        >
-          <span aria-hidden="true" className="flex items-center justify-center">
-            {section.icon}
-          </span>
-        </button>
-      ))}
+      <span aria-hidden="true" className="shrink-0 text-xs font-medium text-muted-foreground">{label}</span>
+      <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
+        {sections.map((section, index) => (
+          <button
+            key={index}
+            type="button"
+            aria-label={section.label}
+            aria-current={index === inView ? "true" : undefined}
+            tabIndex={index === active ? 0 : -1}
+            data-ouro-control="emoji-picker"
+            data-ouro-part="category"
+            className={barButtonClass}
+            onClick={() => onJump(index)}
+          >
+            <span aria-hidden="true" className="flex items-center justify-center">
+              {section.icon}
+            </span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -1134,6 +1152,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const [query, setQuery] = useState("");
   const [activeCell, setActive] = useState(0);
   const [hovered, setHovered] = useState<EmojiPickerEmoji | undefined>(undefined);
+  const [quickFocus, setQuickFocus] = useState<EmojiPickerEmoji | undefined>(undefined);
   // Focus is on an emoji in the grid, so the preview of the one in focus plays.
   const [gridFocus, setGridFocus] = useState(false);
   const { choosingTone, openTones, doneChoosingTone, toneButtonRef } = useToneChoice();
@@ -1178,7 +1197,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const onGridKey = useGridKeys(rows, sections.length, () => searchRef.current!.focus(), focusCell);
   const { categoryActive, setCategoryActive, inView, onScroll, jumpTo } = useCategoryScroll(scrollerRef, sectionRefs, (index) => focusCell(sections[index]!.start));
 
-  const preview = hovered ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
+  const preview = hovered ?? quickFocus ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
   const compactGridHeight = `max(${gridHeight}, min(18rem, calc(${gridHeight} + var(--ouro-emoji-row) + var(--ouro-emoji-tone-gap))), calc(2 * var(--ouro-emoji-row) + var(--ouro-emoji-tone-gap)))`;
 
   // Subtract the sheet's handle and padding, or the popover's own padding, before the grid fills the available height.
@@ -1199,6 +1218,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
             setQuery(event.currentTarget.value);
             setActive(0);
             setHovered(undefined);
+            setQuickFocus(undefined);
             scrollerRef.current!.scrollTop = 0;
             scrollerRef.current!.scrollLeft = 0;
           }}
@@ -1213,56 +1233,65 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           }}
         />
       </div>
-      {quick?.length ? <QuickRow quick={quick} tone={tone} render={render} label={labels.quickLabel} onChoose={onChoose} /> : null}
-      <div
-        className={cn(
-          bodyClass,
-          "[--ouro-emoji-row:var(--ouro-size-10)] pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)]",
-          barShown ? "grid-rows-[auto_minmax(var(--ouro-emoji-row),var(--ouro-emoji-grid-h))]" : "grid-rows-[minmax(var(--ouro-emoji-row),var(--ouro-emoji-grid-h))]",
-          tonesShown && (barShown ? "@max-[320px]:grid-rows-[auto_minmax(var(--ouro-emoji-row),var(--ouro-emoji-compact-grid-h))]" : "@max-[320px]:grid-rows-[minmax(var(--ouro-emoji-row),var(--ouro-emoji-compact-grid-h))]"),
-        )}
-        style={{
-          "--ouro-emoji-grid-h": gridHeight,
-          "--ouro-emoji-compact-grid-h": choosingTone
-            ? `calc(${compactGridHeight} - var(--ouro-emoji-row) - var(--ouro-emoji-tone-gap))`
-            : compactGridHeight,
-        } as CSSProperties}
-      >
-        {barShown &&
-          (searching ? (
-            <div aria-hidden="true" inert className={cn(barClass, "invisible")}>
-              <span className={barButtonClass} />
-            </div>
-          ) : (
-            <CategoryBar sections={sections} label={labels.categoriesLabel} active={categoryActive} inView={inView} setActive={setCategoryActive} onJump={jumpTo} />
-          ))}
+      <div className="relative flex min-h-0 flex-col gap-(--ouro-gap-min)">
+        {quick?.length ? <QuickRow quick={quick} tone={tone} render={render} label={labels.quickLabel} hidden={searching} onChoose={onChoose} onPreview={setHovered} onFocusItem={setQuickFocus} /> : null}
         <div
-          ref={scrollerRef}
-          className={cn(scrollerClass, asSheet && "@max-[320px]:-me-1", searching && barShown && "absolute inset-0")}
-          onScroll={onScroll}
-          onKeyDown={onGridKey}
-          onClick={(event) => {
-            const cell = cellOf(event);
-            if (cell) onChoose(itemAt(Number(cell.dataset.cell)), event);
-          }}
-          onPointerOver={(event) => {
-            const cell = cellOf(event);
-            if (cell && event.pointerType === "mouse") setHovered(itemAt(Number(cell.dataset.cell)));
-          }}
-          onPointerLeave={() => setHovered(undefined)}
-          onFocus={(event) => {
-            const cell = cellOf(event);
-            if (cell) setActive(Number(cell.dataset.cell));
-            setGridFocus(Boolean(cell));
-          }}
-          // Focus moving on to another emoji is this blur and its focus in one render, so the preview never stops between them.
-          onBlur={() => setGridFocus(false)}
-        >
-          {total === 0 ? (
-            <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
-          ) : (
-            <Grids id={id} sections={sections} rows={rows} columns={columns} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} />
+          className={cn(
+            bodyClass,
+            searching && (barShown || Boolean(quick?.length)) && "static",
+            "[--ouro-emoji-row:var(--ouro-size-10)] pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)]",
+            barShown ? "grid-rows-[auto_minmax(var(--ouro-emoji-row),var(--ouro-emoji-grid-h))]" : "grid-rows-[minmax(var(--ouro-emoji-row),var(--ouro-emoji-grid-h))]",
+            tonesShown && (barShown ? "pointer-coarse:grid-rows-[auto_minmax(var(--ouro-emoji-row),var(--ouro-emoji-compact-grid-h))]" : "pointer-coarse:grid-rows-[minmax(var(--ouro-emoji-row),var(--ouro-emoji-compact-grid-h))]"),
           )}
+          style={{
+            "--ouro-emoji-grid-h": gridHeight,
+            "--ouro-emoji-compact-grid-h": choosingTone
+              ? `calc(${compactGridHeight} - var(--ouro-emoji-row) - var(--ouro-emoji-tone-gap))`
+              : compactGridHeight,
+          } as CSSProperties}
+        >
+          {barShown &&
+            (searching ? (
+              <div aria-hidden="true" inert className={cn(barClass, "invisible")}>
+                <span className={barButtonClass} />
+              </div>
+            ) : (
+              <CategoryBar sections={sections} label={labels.categoriesLabel} active={categoryActive} inView={inView} setActive={setCategoryActive} onJump={jumpTo} />
+            ))}
+          <div
+            ref={scrollerRef}
+            className={cn(scrollerClass, asSheet && "@max-[320px]:-me-1", searching && "flex flex-col [&>*:first-child]:my-auto", searching && (barShown || Boolean(quick?.length)) && "absolute inset-0")}
+            onScroll={onScroll}
+            onKeyDown={onGridKey}
+            onClick={(event) => {
+              const cell = cellOf(event);
+              if (cell) onChoose(itemAt(Number(cell.dataset.cell)), event);
+            }}
+            onPointerOver={(event) => {
+              const cell = cellOf(event);
+              if (cell && event.pointerType === "mouse") setHovered(itemAt(Number(cell.dataset.cell)));
+            }}
+            onPointerDown={(event) => {
+              const cell = cellOf(event);
+              if (cell && event.pointerType !== "mouse") setHovered(itemAt(Number(cell.dataset.cell)));
+            }}
+            onPointerUp={(event) => { if (event.pointerType !== "mouse") setHovered(undefined); }}
+            onPointerCancel={() => setHovered(undefined)}
+            onPointerLeave={() => setHovered(undefined)}
+            onFocus={(event) => {
+              const cell = cellOf(event);
+              if (cell) setActive(Number(cell.dataset.cell));
+              setGridFocus(Boolean(cell));
+            }}
+            // Focus moving on to another emoji is this blur and its focus in one render, so the preview never stops between them.
+            onBlur={() => setGridFocus(false)}
+          >
+            {total === 0 ? (
+              <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
+            ) : (
+              <Grids id={id} sections={sections} rows={rows} columns={columns} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} />
+            )}
+          </div>
         </div>
       </div>
       <div className={cn(previewClass, !tonesShown && !preview && "invisible")}>
@@ -1270,7 +1299,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           <ToneChoice tone={tone} setTone={setTone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onDone={doneChoosingTone} />
         ) : (
           <>
-            <Preview item={preview} tone={tone} render={render} play={hovered !== undefined || gridFocus} />
+            <Preview item={preview} tone={tone} render={render} play={hovered !== undefined || quickFocus !== undefined || gridFocus} />
             {tonesShown && <ToneButton tone={tone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onOpen={openTones} />}
           </>
         )}

@@ -512,6 +512,43 @@ describe("EmojiPicker content", () => {
 });
 
 describe("EmojiPicker categories", () => {
+  it("replaces quick reactions with results while keeping the search in place", async () => {
+    await open({ quick, categories: many });
+    const toolbar = panel()!.querySelector<HTMLElement>('[role="toolbar"][aria-label="Quick reactions"]')!;
+    const before = search().getBoundingClientRect();
+    const height = panel()!.getBoundingClientRect().height;
+    await type("sample");
+    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    expect(toolbar.inert).toBe(true);
+    expect(getComputedStyle(toolbar).visibility).toBe("hidden");
+    expect(scroller.getBoundingClientRect().top).toBeLessThanOrEqual(toolbar.getBoundingClientRect().top);
+    expect(search().getBoundingClientRect().top).toBe(before.top);
+    expect(panel()!.getBoundingClientRect().height).toBe(height);
+    await userEvent.clear(search());
+    await type("Animals 24");
+    const result = cells()[0]!.getBoundingClientRect();
+    const results = scroller.getBoundingClientRect();
+    expect(cells()).toHaveLength(1);
+    expect(results.bottom - result.bottom).toBeLessThan(results.height / 2);
+    await userEvent.clear(search());
+    expect(toolbar.inert).toBe(false);
+    expect(getComputedStyle(toolbar).visibility).toBe("visible");
+  });
+
+  it("groups the named category controls with equal space above and below the rail", async () => {
+    await open({ quick, categories: many });
+    const toolbar = page.getByRole("toolbar", { name: "Categories" }).element() as HTMLElement;
+    const buttons = categoryButtons();
+    const first = buttons[0]!.getBoundingClientRect();
+    const second = buttons[1]!.getBoundingClientRect();
+    const previous = page.getByRole("toolbar", { name: "Quick reactions" }).element();
+    expect(toolbar.textContent).toContain("Categories");
+    expect(second.left - first.right).toBeLessThanOrEqual(8);
+    const box = toolbar.getBoundingClientRect();
+    const bottomBorder = parseFloat(getComputedStyle(toolbar).borderBottomWidth);
+    expect(first.top - previous.getBoundingClientRect().bottom).toBeCloseTo(box.bottom - bottomBorder - first.bottom, 0);
+  });
+
   it("scrolls the search results without marking a category", async () => {
     await open({ categories: many });
     await type("sample");

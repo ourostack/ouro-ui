@@ -1,6 +1,6 @@
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { commands, userEvent } from "vitest/browser";
 import { EmojiPicker, type EmojiPickerCategory } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
@@ -29,6 +29,75 @@ afterEach(async () => {
 });
 
 describe("EmojiPicker on a phone", () => {
+  it.each(["emoji", "quick"] as const)("shows a %s emoji's name while a finger rests on it", async (part) => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    const onSelect = vi.fn();
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={categories} quick={[categories[0]!.emoji[0]!]} trigger={<Button aria-label="React">+</Button>} onSelect={onSelect} />));
+    await userEvent.click(host.querySelector("button")!);
+    const panel = document.querySelector<HTMLElement>('[data-ouro="emoji-picker"]')!;
+    const sheet = panel.closest<HTMLElement>('[data-ouro="sheet"]')!;
+    await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations().length === 0).toBe(true);
+    const emoji = panel.querySelector<HTMLElement>(`[data-ouro-part="${part}"]`)!;
+    const box = emoji.getBoundingClientRect();
+    try {
+      await commands.touchStep({ type: "touchStart", x: box.left + box.width / 2, y: box.top + box.height / 2 });
+      await expect.poll(() => panel.querySelector('[data-slot="emoji-picker-preview"]')!.textContent).toContain("thumbs up");
+    } finally {
+      await commands.touchStep({ type: "touchEnd" });
+    }
+    expect(onSelect).toHaveBeenCalledOnce();
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ name: "thumbs up" }), expect.anything());
+  });
+
+  it("clears the preview when a finger scrolls instead of choosing", async () => {
+    const many: EmojiPickerCategory[] = [{
+      label: "Faces",
+      emoji: Array.from({ length: 60 }, (_, index) => ({ emoji: "😀", name: `face ${index}` })),
+    }];
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    const onSelect = vi.fn();
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={many} trigger={<Button aria-label="React">+</Button>} onSelect={onSelect} />));
+    await userEvent.click(host.querySelector("button")!);
+    const panel = document.querySelector<HTMLElement>('[data-ouro="emoji-picker"]')!;
+    const sheet = panel.closest<HTMLElement>('[data-ouro="sheet"]')!;
+    await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations().length === 0).toBe(true);
+    const emoji = panel.querySelector<HTMLElement>('[data-ouro-part="emoji"]')!;
+    const scroller = emoji.closest<HTMLElement>(".overflow-y-auto")!;
+    const box = emoji.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    try {
+      await commands.touchStep({ type: "touchStart", x, y });
+      await expect.poll(() => panel.querySelector('[data-slot="emoji-picker-preview"]')!.textContent).toContain("face 0");
+      await commands.touchStep({ type: "touchMove", x, y: y - 70 });
+      await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+      expect(panel.querySelector('[data-slot="emoji-picker-preview"]')!.textContent).toBe("");
+    } finally {
+      await commands.touchStep({ type: "touchEnd" });
+    }
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("names the expanded skin-tone setting on a wider phone", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={categories} trigger={<Button aria-label="React">+</Button>} onSelect={() => {}} />));
+    await userEvent.click(host.querySelector("button")!);
+    const panel = document.querySelector<HTMLElement>('[data-ouro="emoji-picker"]')!;
+    await userEvent.click(panel.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!);
+    const label = panel.querySelector<HTMLElement>('[data-slot="emoji-picker-tone-label"]')!;
+    expect(label.innerText).toContain("Skin tone");
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth);
+  });
+
   it.each([320, 390])("keeps the emoji and quick targets distinct at %spx and moves between their visual rows", async (width) => {
     await rotate(width, 844);
     try {
