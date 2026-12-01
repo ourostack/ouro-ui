@@ -7,7 +7,7 @@ export const modalSelector = '[data-ouro="dialog"], [data-ouro="sheet"], [data-o
 
 const controlSelector = 'button, a[href], input, textarea, select, [role="button"], [role="checkbox"], [role="switch"], [role="tab"], [role="menuitem"], [role="option"], [contenteditable="true"], img, video, canvas, [role="img"]';
 const chromeSelector = '[data-slot$="-title"], [data-slot$="-close"], [data-slot$="-handle"]';
-const placeholderSelector = '[data-ouro="skeleton"], [data-ouro="spinner"], [aria-busy="true"], [role="progressbar"], [role="alert"], [role="status"]';
+const placeholderSelector = '[data-ouro="skeleton"], [data-ouro="spinner"], [aria-busy="true"], [role="progressbar"], [role="alert"]';
 const placeholderWords = /^\s*(loading\W{0,3}|please wait\W{0,3}|something went wrong\W?|an error occurred\W?|error\W?|failed to load\W?|could not load\W?|unavailable\W?|n\/a|undefined|null|\[object object\])\s*$/i;
 
 function shown(element: Element): boolean {
