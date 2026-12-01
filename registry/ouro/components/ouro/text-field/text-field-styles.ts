@@ -134,7 +134,8 @@ const groupClass = `${groupBaseClass} ${groupVariants.outline} ${groupSizes.md}`
 const inputClass =
   "m-0 box-border block h-full min-w-0 flex-1 self-stretch border-0 bg-transparent p-0 " +
   "text-[length:inherit] text-inherit font-[inherit] outline-none placeholder:text-muted-foreground " +
-  "disabled:cursor-not-allowed dark:scheme-dark [&::-webkit-date-and-time-value]:text-start " +
+  "disabled:cursor-not-allowed dark:[&:is([type=date],[type=time])]:scheme-dark " +
+  "[&::-webkit-date-and-time-value]:flex [&::-webkit-date-and-time-value]:h-full [&::-webkit-date-and-time-value]:items-center [&::-webkit-date-and-time-value]:text-start " +
   "[&::-webkit-datetime-edit]:inline-flex [&::-webkit-datetime-edit]:h-full [&::-webkit-datetime-edit]:items-center";
 
 /**

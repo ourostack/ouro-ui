@@ -147,7 +147,7 @@ describe("TextField types", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it.each(["date", "time"] as const)("keeps the native %s picker legible in the field's dark theme", async (type) => {
+  it.each(["date", "time"] as const)("uses the dark color scheme for the native %s input in a dark theme", async (type) => {
     const { host, input } = await render(<TextField label="Value" type={type} />);
     host.classList.add("dark");
     expect(getComputedStyle(input).colorScheme).toBe("dark");
