@@ -783,7 +783,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
           data-ouro-allow="nested-frame"
           data-ouro-allow-why="An overlay mark that overhangs the avatar's upper end corner, not a frame drawn inside it."
           className={cn(
-            "pointer-events-none absolute box-border flex items-center justify-center rounded-full bg-primary text-primary-foreground outline-2 outline-(--ouro-avatar-ring,var(--background)) [--corner-shape:round] [corner-shape:round] top-0 -translate-y-[22%]",
+            "pointer-events-none absolute box-border flex items-center justify-center rounded-[44%] supports-[corner-shape:squircle]:[corner-shape:squircle] bg-primary text-primary-foreground outline-2 outline-(--ouro-avatar-ring,var(--background)) top-0 -translate-y-[22%]",
             presenceBoxes[size],
           )}
         >
