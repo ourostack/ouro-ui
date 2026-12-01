@@ -1,0 +1,1 @@
+- Fixed: [Sheet keeps its handle visible against the surface in light and dark](registry/ouro/components/ouro/sheet/sheet.test.tsx "verify:fileLine(registry/ouro/components/ouro/sheet/sheet.test.tsx, /keeps the sheet handle visible against its surface/)").

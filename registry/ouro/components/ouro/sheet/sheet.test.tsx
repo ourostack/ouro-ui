@@ -22,6 +22,7 @@ import {
 import { registerSheetProperties } from "@/registry/ouro/components/ouro/sheet/sheet-styles";
 import { Sheet, SheetFrame, type SheetProps, type SheetSnapPoint } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { paintedColor } from "@/registry/ouro/lib/ouro/testing/color";
 import { pageCss } from "@/registry/ouro/lib/ouro/testing/page-css";
 import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
@@ -93,6 +94,28 @@ async function settled() {
     .toBe(true);
 }
 const getAnimations = (element: HTMLElement) => element.getAnimations().length;
+
+it.each(["light", "dark"] as const)("keeps the sheet handle visible against its surface in %s", async (scheme) => {
+  const root = document.documentElement;
+  const wasDark = root.classList.contains("dark");
+  root.classList.toggle("dark", scheme === "dark");
+  try {
+    await openUncontrolled();
+    const handle = document.querySelector<HTMLElement>('[data-slot="sheet-handle-bar"]')!;
+    const luminance = (color: string) => {
+      const channels = paintedColor(color).slice(0, 3).map((value) => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * channels[0]! + 0.7152 * channels[1]! + 0.0722 * channels[2]!;
+    };
+    const a = luminance(getComputedStyle(handle).backgroundColor);
+    const b = luminance(getComputedStyle(popup()!).backgroundColor);
+    expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(3);
+  } finally {
+    root.classList.toggle("dark", wasDark);
+  }
+});
 
 function Body() {
   return (
