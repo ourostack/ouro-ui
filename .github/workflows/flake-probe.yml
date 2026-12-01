@@ -7,7 +7,7 @@ on:
         required: true
         default: "4641"
         type: choice
-        options: ["4641", "4477"]
+        options: ["4641", "4477", "visual"]
       repeats:
         description: Repeats in each mode
         required: false
@@ -17,6 +17,7 @@ permissions:
   contents: read
 jobs:
   picker:
+    if: inputs.target != 'visual'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     continue-on-error: true
@@ -65,4 +66,48 @@ jobs:
           name: clearance-${{ matrix.name }}
           path: verdict.txt
           if-no-files-found: error
+          retention-days: 7
+  visual:
+    if: inputs.target == 'visual'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: picker
+            captures: picker picker-tones
+          - name: popover
+            captures: popover popover-action
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.0.1
+        with:
+          node-version: 24
+          cache: ""
+      - run: pnpm i --frozen-lockfile
+      - name: Check synthetic component states
+        run: node .tmp/component-check-proof.mjs "${{ matrix.name }}"
+      - name: Capture the synthetic renderer
+        run: node .tmp/component-beauty-proof.mjs ${{ matrix.captures }}
+      - name: Save the proof
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clearance-visual-${{ matrix.name }}
+          path: |
+            .tmp/component-beauty-${{ matrix.name }}*.png
+            .tmp/component-check-proof/report.json
+          include-hidden-files: true
+          if-no-files-found: warn
           retention-days: 7
