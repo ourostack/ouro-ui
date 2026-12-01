@@ -79,6 +79,13 @@ async function show(message: string, options?: ToastOptions, { play = false } = 
   return item;
 }
 
+/** Like expect.poll, but lets every running animation end first, so a leaving toast is gone at once instead of after its exit. */
+const settled = <T,>(read: () => T) =>
+  expect.poll(() => {
+    viewport()?.getAnimations({ subtree: true }).forEach((animation) => animation.finish());
+    return read();
+  });
+
 /** The toasts' messages, in page order. */
 const titles = () => toasts().map((item) => item.querySelector("[data-ouro-toast-title]")!.textContent);
 
@@ -690,12 +697,12 @@ describe("toast()", () => {
       toast("Second", { duration: 0 });
       toast("Third", { duration: 0 });
     });
-    await expect.poll(() => toasts().length).toBe(3);
+    await settled(() => toasts().length).toBe(3);
     await act(async () => toast.dismiss(first));
     await gone("First");
     expect(showing("Second") && showing("Third")).toBe(true);
     await act(async () => toast.dismiss());
-    await expect.poll(() => toasts().length).toBe(0);
+    await settled(() => toasts().length).toBe(0);
   });
 
   it("replaces a showing toast that has the same id", async () => {
@@ -789,12 +796,12 @@ describe("toast()", () => {
     await act(async () => {
       for (const n of [1, 2, 3, 4, 5]) ids.push(toast(`Toast ${n}`, { duration: 0 }));
     });
-    await expect.poll(() => titles()).toEqual(["Toast 3", "Toast 2", "Toast 1"]);
+    await settled(() => titles()).toEqual(["Toast 3", "Toast 2", "Toast 1"]);
     expect(toasts().some((item) => item.inert || item.hasAttribute("data-limited"))).toBe(false);
     await act(async () => toast.dismiss(ids[1]));
-    await expect.poll(() => titles()).toEqual(["Toast 4", "Toast 3", "Toast 1"]);
+    await settled(() => titles()).toEqual(["Toast 4", "Toast 3", "Toast 1"]);
     await act(async () => toast.dismiss(ids[0]));
-    await expect.poll(() => titles()).toEqual(["Toast 5", "Toast 4", "Toast 3"]);
+    await settled(() => titles()).toEqual(["Toast 5", "Toast 4", "Toast 3"]);
   });
 
   it("starts a waiting toast's countdown only when it shows, so it shows for its full duration and is announced once", async () => {
@@ -848,9 +855,9 @@ describe("toast()", () => {
     });
     await act(async () => toast.dismiss(waiting));
     await act(async () => toast.dismiss(ids[0]));
-    await expect.poll(() => titles()).toEqual(["Shown later", "Kept 3", "Kept 2"]);
+    await settled(() => titles()).toEqual(["Shown later", "Kept 3", "Kept 2"]);
     await act(async () => toast.dismiss(ids[1]));
-    await expect.poll(() => titles()).toEqual(["Shown later", "Kept 3"]);
+    await settled(() => titles()).toEqual(["Shown later", "Kept 3"]);
     expect(toastNamed("Never shown")).toBeUndefined();
   });
 
@@ -863,13 +870,13 @@ describe("toast()", () => {
       toast("Not saved: you're offline", { tone: "destructive", duration: 0 });
       toast("Upload stopped: the disk is full", { tone: "destructive", duration: 0 });
     });
-    await expect.poll(() => titles()).toEqual(["Undo 3", "Undo 2", "Undo 1"]);
+    await settled(() => titles()).toEqual(["Undo 3", "Undo 2", "Undo 1"]);
     await act(async () => toast.dismiss(ids[0]));
-    await expect.poll(() => titles()).toEqual(["Not saved: you're offline", "Undo 3", "Undo 2"]);
+    await settled(() => titles()).toEqual(["Not saved: you're offline", "Undo 3", "Undo 2"]);
     await act(async () => toast.dismiss(ids[1]));
-    await expect.poll(() => titles()).toEqual(["Upload stopped: the disk is full", "Not saved: you're offline", "Undo 3"]);
+    await settled(() => titles()).toEqual(["Upload stopped: the disk is full", "Not saved: you're offline", "Undo 3"]);
     await act(async () => toast.dismiss(ids[2]));
-    await expect.poll(() => titles()).toEqual(["Synced", "Upload stopped: the disk is full", "Not saved: you're offline"]);
+    await settled(() => titles()).toEqual(["Synced", "Upload stopped: the disk is full", "Not saved: you're offline"]);
   });
 
   /** Shows three kept toasts, runs `queue` while they show, then frees all three slots and returns what showed next. */
@@ -880,11 +887,11 @@ describe("toast()", () => {
       for (const n of [1, 2, 3]) ids.push(toast(`Kept ${n}`, { duration: 0 }));
       queue();
     });
-    await expect.poll(() => titles()).toEqual(["Kept 3", "Kept 2", "Kept 1"]);
+    await settled(() => titles()).toEqual(["Kept 3", "Kept 2", "Kept 1"]);
     await act(async () => {
       for (const id of ids) toast.dismiss(id);
     });
-    await expect.poll(() => titles().filter((title) => !title!.startsWith("Kept"))).toHaveLength(3);
+    await settled(() => titles().filter((title) => !title!.startsWith("Kept"))).toHaveLength(3);
     return titles().reverse();
   }
 
@@ -923,7 +930,7 @@ describe("toast()", () => {
     await act(async () => {
       for (const id of ids.slice(0, 13)) toast.dismiss(id);
     });
-    await expect.poll(() => titles()).toEqual(["Toast 16", "Toast 15", "Toast 14"]);
+    await settled(() => titles()).toEqual(["Toast 16", "Toast 15", "Toast 14"]);
   });
 
   it("replaces a waiting toast that has the same id, in its place in the queue", async () => {
@@ -936,7 +943,7 @@ describe("toast()", () => {
       toast("Uploaded", { id: "upload", duration: 0 });
     });
     await act(async () => toast.dismiss(ids[0]));
-    await expect.poll(() => titles()).toEqual(["Uploaded", "Kept 3", "Kept 2"]);
+    await settled(() => titles()).toEqual(["Uploaded", "Kept 3", "Kept 2"]);
   });
 
   it("puts the newest toast first in the page, where F6 then Tab reaches it, then each older one", async () => {
@@ -948,7 +955,7 @@ describe("toast()", () => {
     await act(async () => {
       toast("Third", { duration: 0 });
     });
-    await expect.poll(() => toasts().length).toBe(3);
+    await settled(() => toasts().length).toBe(3);
     expect(titles()).toEqual(["Third", "Second", "First"]);
     // The newest is in front.
     expect(Number(getComputedStyle(toastNamed("Third")!).zIndex)).toBeGreaterThan(Number(getComputedStyle(toastNamed("First")!).zIndex));
@@ -1270,9 +1277,9 @@ describe("toast()", () => {
     for (let n = 1; n <= 22; n++) toast(`Waiting ${n}`, { duration: 0 });
     await render(<Toaster />);
     // The oldest two were dropped; the next three show, and the other fifteen wait their turn.
-    await expect.poll(() => titles()).toEqual(["Waiting 5", "Waiting 4", "Waiting 3"]);
+    await settled(() => titles()).toEqual(["Waiting 5", "Waiting 4", "Waiting 3"]);
     await act(async () => toast.dismiss());
-    await expect.poll(() => toasts().length).toBe(0);
+    await settled(() => toasts().length).toBe(0);
     roots.splice(0).forEach((root) => root.unmount());
     toast("Dropped", { duration: 0 });
     toast.dismiss();
@@ -1381,13 +1388,6 @@ describe("pausing", () => {
 });
 
 describe("swiping", () => {
-  async function swipe(item: HTMLElement, dx: number, dy: number) {
-    const rect = item.getBoundingClientRect();
-    const x = rect.left + rect.width / 2;
-    const y = rect.top + rect.height / 2;
-    await commands.drag({ from: [x, y], to: [x + dx, y + dy], steps: 12, durationMs: 200 });
-  }
-
   /**
    * A pointer on the toast's message whose events carry the times the test gives them, so
    * a release velocity is exact on any machine and in every browser. `send(type, dx, at)`
@@ -1445,9 +1445,10 @@ describe("swiping", () => {
   chromiumOnly("springs back after a short swipe, and a swipe up does not dismiss", async () => {
     await render(<Toaster />);
     const item = await show("Stays", { duration: 0 });
-    await swipe(item, 0, -120);
-    await swipe(item, 0, 4);
-    await elapse(300);
+    await act(async () => void mouseDrag(item, 0, -120, { steps: 12, durationMs: 200 }));
+    await atRest(item);
+    await act(async () => void mouseDrag(item, 0, 4, { steps: 12, durationMs: 200 }));
+    await atRest(item);
     expect(showing("Stays")).toBe(true);
   });
 
