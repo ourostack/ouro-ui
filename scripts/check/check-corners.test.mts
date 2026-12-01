@@ -1696,3 +1696,21 @@ test("squircle-paint restores inline styles and scroll positions when a capture 
     await browser.close();
   }
 });
+
+test("corners-nest finds a popover whose footer paints square corners outside its rounded shape, and passes once it clips", async () => {
+  for (const engine of [chromium, webkit]) {
+    const browser = await engine.launch({ headless: true });
+    const tab = await browser.newPage();
+    try {
+      await tab.setContent(readFileSync(join(fixtures, "popover-square-corners-fail.html"), "utf8"));
+      const broken = await tab.evaluate(findCornerIssues);
+      assert.equal(broken.length, 1, engine.name());
+      assert.match(broken[0]!.element, /div\.footer in div\.popover/);
+      assert.match(broken[0]!.detail, /bottom left: 0px, expected/);
+      await tab.setContent(readFileSync(join(fixtures, "popover-square-corners-pass.html"), "utf8"));
+      assert.deepEqual(await tab.evaluate(findCornerIssues), [], engine.name());
+    } finally {
+      await browser.close();
+    }
+  }
+});
