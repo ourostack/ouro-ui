@@ -9,6 +9,7 @@ export {
   groupVariants,
   inputClass,
   nativeClearClass,
+  nativeInputClass,
   textFieldTypes,
   typeDefaults,
   typeWarning,
@@ -90,9 +91,8 @@ const groupBaseClass =
  */
 const groupVariants = {
   outline:
-    "isolate px-(--ouro-control-px) [--ouro-control-px:calc(var(--spacing)*3)] border border-solid border-(--ouro-bd) bg-(--ouro-bg) " +
-    "[--ouro-bg:transparent] dark:[--ouro-bg:color-mix(in_oklab,var(--input)_30%,transparent)] [--ouro-bd:var(--input)] " +
-    "has-[input[aria-invalid=true]]:[--ouro-bd:var(--destructive)] " +
+    "isolate px-(--ouro-control-px) [--ouro-control-px:calc(var(--spacing)*3)] border border-solid border-input bg-transparent dark:bg-input/30 " +
+    "has-[input[aria-invalid=true]]:border-destructive " +
     "" +
     "transition-[border-color] duration-(--ouro-duration-fast) ease-[ease] ",
   plain: "px-0 border-0 bg-transparent",
@@ -126,17 +126,17 @@ const groupSizes = {
 const groupClass = `${groupBaseClass} ${groupVariants.outline} ${groupSizes.md}`;
 
 /**
- * The input inside the box: borderless, filling it, in the box's font size. Date and time
- * values start at the inline start and stay vertically centered, as text does.
+ * The input inside the box: borderless, filling it, in the box's font size.
  *
  * @internal
  */
 const inputClass =
   "m-0 box-border block h-full min-w-0 flex-1 self-stretch border-0 bg-transparent p-0 " +
   "text-[length:inherit] text-inherit font-[inherit] outline-none placeholder:text-muted-foreground " +
-  "disabled:cursor-not-allowed dark:[&:is([type=date],[type=time])]:scheme-dark " +
-  "[&::-webkit-date-and-time-value]:flex [&::-webkit-date-and-time-value]:h-full [&::-webkit-date-and-time-value]:items-center [&::-webkit-date-and-time-value]:text-start " +
-  "[&::-webkit-datetime-edit]:inline-flex [&::-webkit-datetime-edit]:h-full [&::-webkit-datetime-edit]:items-center";
+  "disabled:cursor-not-allowed [&::-webkit-date-and-time-value]:text-start";
+
+/** Centers native date and time values and sets their color scheme in a dark theme. @internal */
+const nativeInputClass = "flex items-center dark:scheme-dark";
 
 /**
  * The browser's own clear button on a search input, hidden when TextField draws its own.

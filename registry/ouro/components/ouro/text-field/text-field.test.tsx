@@ -155,6 +155,12 @@ describe("TextField types", () => {
     expect(getComputedStyle(input).colorScheme).not.toBe("dark");
   });
 
+  it("leaves the color scheme of a text input to the app", async () => {
+    const { host, input } = await render(<TextField label="Value" />);
+    host.classList.add("dark");
+    expect(getComputedStyle(input).colorScheme).toBe(getComputedStyle(host).colorScheme);
+  });
+
   it.each([["date", "2026-10-11"], ["time", "18:30"]] as const)("centers the native %s value in the field", async (type, value) => {
     const { input } = await render(<TextField label="Value" type={type} defaultValue={value} />);
     input.style.color = "white";
@@ -598,6 +604,25 @@ describe("TextField looks", () => {
     const [valid, invalid, disabled] = [...host.querySelectorAll<HTMLElement>("[data-ouro-input-group]")];
     expect(getComputedStyle(invalid!).borderTopColor).not.toBe(getComputedStyle(valid!).borderTopColor);
     expect(getComputedStyle(disabled!).opacity).toBe("0.5");
+  });
+
+  it("keeps the theme's frame colors in light and dark, including a pressed invalid field", async () => {
+    const { host } = await render(<><TextField label="Valid" /><TextField label="Invalid" error="Required." /></>);
+    const [valid, invalid] = [...host.querySelectorAll<HTMLElement>("[data-ouro-input-group]")];
+    const reference = document.createElement("div");
+    host.append(reference);
+    for (const group of [valid!, invalid!]) group.style.transition = "none";
+    for (const dark of [false, true]) {
+      host.classList.toggle("dark", dark);
+      reference.style.borderColor = "var(--input)";
+      reference.style.backgroundColor = dark ? "color-mix(in oklab, var(--input) 30%, transparent)" : "transparent";
+      expect(getComputedStyle(valid!).borderTopColor).toBe(getComputedStyle(reference).borderTopColor);
+      expect(getComputedStyle(valid!).backgroundColor).toBe(getComputedStyle(reference).backgroundColor);
+      reference.style.borderColor = "var(--destructive)";
+      invalid!.setAttribute("data-ouro-pressed-within", "");
+      expect(getComputedStyle(invalid!).borderTopColor).toBe(getComputedStyle(reference).borderTopColor);
+      invalid!.removeAttribute("data-ouro-pressed-within");
+    }
   });
 });
 

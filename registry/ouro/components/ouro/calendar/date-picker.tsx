@@ -17,7 +17,8 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/registry/ouro/components/ouro/popover/popover-parts";
-import { endSlotClass, groupClass, inputClass } from "@/registry/ouro/components/ouro/text-field/text-field-styles";
+import { endSlotClass, groupClass, inputClass, nativeInputClass } from "@/registry/ouro/components/ouro/text-field/text-field-styles";
+import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { FieldOwnerContext, useFormErrors, type ReadonlyErrorMessages } from "@/registry/ouro/lib/ouro/use-field";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -418,7 +419,7 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
                 setChosen(next);
                 commit(allowedOrEmpty(isIsoDate(next) ? next : null));
               }}
-              render={(controlProps) => <input {...controlProps} name={undefined} data-ouro-control="date-picker" data-ouro-part="input" className={inputClass} />}
+              render={(controlProps) => <input {...controlProps} name={undefined} data-ouro-control="date-picker" data-ouro-part="input" className={cn(inputClass, nativeInputClass)} />}
             />
           ) : (
             <>
