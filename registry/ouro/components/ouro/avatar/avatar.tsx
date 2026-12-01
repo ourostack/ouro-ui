@@ -805,7 +805,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
       {presence && (
         <span
           data-ouro-avatar-presence=""
-          className={cn("pointer-events-none absolute box-border flex rounded-[44%] [corner-shape:squircle]", presenceBoxes[size], presenceBottoms[size], !drawn && "invisible")}
+          className={cn("pointer-events-none absolute box-border flex rounded-[44%]", presenceBoxes[size], presenceBottoms[size], !drawn && "invisible")}
         >
           {drawn && <PresenceGlyph presence={presence} plain={plainSizes.includes(size)} />}
         </span>
