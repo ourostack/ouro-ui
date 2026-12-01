@@ -618,7 +618,7 @@ function borderLayer(): object[] {
     { prop: "content", value: '""' }, { prop: "position", value: "absolute" }, { prop: "z-index", value: "-1" }, { prop: "pointer-events", value: "none" },
     { prop: "inset", value: `calc(-1 * ${t}) calc(-1 * ${r}) calc(-1 * ${b}) calc(-1 * ${l})` },
     { prop: "background", value: "var(--sq-bc, currentColor)" },
-    { prop: "clip-path", value: `shape(evenodd ${squircle(uniform("0px"), "0px", "from")}, ${squircle(negate(DRAWN))})` },
+    { prop: "clip-path", value: `shape(evenodd ${paddingBox()}, ${squircle(negate(DRAWN))})` },
   ];
 }
 
