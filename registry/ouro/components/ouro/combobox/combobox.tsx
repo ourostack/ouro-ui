@@ -1124,14 +1124,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const input = (className: string, extra: { "aria-label"?: string } = {}) => (
     <BaseCombobox.Input
       {...extra}
-      {...inputHandlers((event) => {
-        tokenHandlers.onKeyDown(event);
-        if (!event.defaultPrevented && !sheet && multiple && open && currentText === "" && canClearSelections() &&
-          event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey && selectionClearRef.current) {
-          event.preventDefault();
-          selectionClearRef.current.focus();
-        }
-      })}
+      {...inputHandlers(tokenHandlers.onKeyDown)}
       onPaste={tokenHandlers.onPaste}
       onBlur={() => setPending(null)}
       readOnly={readOnly}
@@ -1281,7 +1274,19 @@ function ComboboxControl(props: ControlProps): JSX.Element {
         </div>
       ) : (
         <>
-          <BaseCombobox.InputGroup ref={markDismiss} data-ouro-input-group="" className={multiple ? chipsGroupClass : groupClass}>
+          <BaseCombobox.InputGroup
+            ref={markDismiss}
+            data-ouro-input-group=""
+            className={multiple ? chipsGroupClass : groupClass}
+            onKeyDown={(event) => {
+              if (!event.defaultPrevented && event.target === resetInputRef.current && multiple && open && currentText === "" &&
+                event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey &&
+                canClearSelections() && selectionClearRef.current) {
+                event.preventDefault();
+                selectionClearRef.current.focus();
+              }
+            }}
+          >
             {multiple ? (
               <BaseCombobox.Chips className="contents">
                 <BaseCombobox.Value>
