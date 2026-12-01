@@ -95,7 +95,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         const radii = corners.map((c, i) => {
           const round = c === null || isRound(c, rule);
           vars.push(`--sq-${KEYS[i]}: ${round ? "0px" : c}`);
-          return round ? (c ?? "0") : held(c!, `var(--sq-hold, ${HOLDING})`);
+          return round ? (c ?? "0") : held(c!);
         });
         let byBody = groups.get(rule.parent!);
         if (!byBody) groups.set(rule.parent!, (byBody = new Map()));
@@ -117,6 +117,18 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
           const wrap = { name: "supports", params: MISSING, nodes: [sibling] };
           parent.append(wrap);
         }
+      }
+      // A host that sets --sq-hold on itself holds its squircle by that share: only its own rule reads the variable, so every other host keeps the literal factor.
+      const holds = new Map<Node, Set<string>>();
+      root.walkRules((rule) => {
+        if (skipped(rule) || !(rule.nodes ?? []).some((d) => d.type === "decl" && d.prop === "--sq-hold")) return;
+        const set = holds.get(rule.parent!) ?? new Set<string>();
+        for (const s of rule.selectors ?? [rule.selector!]) set.add(s);
+        holds.set(rule.parent!, set);
+      });
+      for (const [parent, set] of holds) {
+        const radius = ["tl", "tr", "br", "bl"].map((k) => held(`var(--sq-${k})`, "var(--sq-hold)")).join(" ");
+        parent.append({ name: "supports", params: MISSING, nodes: [{ selector: [...set].join(","), nodes: [{ prop: "border-radius", value: radius }] }] });
       }
       if (selectors.size + lone.size + native.size + nativeLone.size === 0) return;
       // A selector list is dropped whole by an engine that cannot parse one of its selectors (WebKit on ::-moz-color-swatch), so a vendor pseudo-element gets a rule of its own.
