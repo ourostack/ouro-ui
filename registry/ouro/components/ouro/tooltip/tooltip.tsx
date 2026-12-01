@@ -346,15 +346,11 @@ export function Tooltip(props: TooltipProps): JSX.Element {
               align={align}
               sideOffset={({ side: placed }) => {
                 const trigger = triggerRef.current;
-                const marked = trigger?.closest("[data-ouro-tooltip-boundary]");
-                const boundary = marked?.getAttribute("data-ouro-tooltip-boundary") === "overlay"
-                  ? marked.closest('[data-ouro="popover"], [data-ouro="sheet"]') ?? marked : marked;
+                const boundary = trigger?.closest("[data-ouro-tooltip-boundary]");
                 if (!trigger || !boundary || placed === "inline-start" || placed === "inline-end") return 6;
-                const box = trigger.getBoundingClientRect();
-                const outer = boundary.getBoundingClientRect();
-                const delta = box[placed] - outer[placed];
-                const inset = placed === "top" || placed === "left" ? delta : -delta;
-                return 6 + Math.max(0, inset);
+                const edge = trigger.getBoundingClientRect()[placed];
+                const outer = boundary.getBoundingClientRect()[placed];
+                return 6 + Math.max(0, placed === "top" || placed === "left" ? edge - outer : outer - edge);
               }}
               collisionPadding={8}
               data-ouro="tooltip-positioner"
