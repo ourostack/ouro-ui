@@ -110,7 +110,8 @@ describe("MessageList slide to see times, by touch", () => {
     const { host, content, at } = await render(true);
     const [x, y] = at;
     await commands.touchStep({ type: "touchStart", x, y });
-    for (const dx of [12, 24, 36, 48, 60]) await commands.touchStep({ type: "touchMove", x: x - dx, y });
+    // Each step is a round trip to the browser, so two: one to begin the drag and one to carry it on.
+    for (const dx of [16, 48]) await commands.touchStep({ type: "touchMove", x: x - dx, y });
     const row = host.querySelector<HTMLElement>('[data-ouro="swipe-actions"]')!;
     await expect.poll(() => row.hasAttribute("data-dragging")).toBe(true);
     expect(slid(content)).toBe(0);
