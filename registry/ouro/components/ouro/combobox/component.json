@@ -6,6 +6,8 @@
       {"part": "input", "role": "combobox", "portal": false},
       {"part": "option", "role": "option", "portal": true},
       {"part": "clear", "role": "button", "portal": false},
+      {"part": "search-clear", "role": "button", "portal": true, "touch": true},
+      {"part": "clear-selections", "role": "button", "portal": true},
       {"part": "chip-remove", "role": "button", "portal": false},
       {"part": "hidden-input", "role": "textbox", "portal": false},
       {"part": "dismiss", "role": "button", "portal": false},

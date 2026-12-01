@@ -467,6 +467,53 @@ describe("Combobox multiple", () => {
     expect(input.value).toBe("di");
   });
 
+  it("clears search text when there are no selected chips", async () => {
+    const changed = vi.fn();
+    const searched = vi.fn();
+    const { input, button } = await render(<Combobox label="Herbs" multiple items={herbs} onValueChange={changed} onInputChange={searched} />);
+    await userEvent.click(input);
+    await userEvent.type(input, "di");
+    await userEvent.click(button("Clear search")!);
+    expect(input.value).toBe("");
+    expect(searched).toHaveBeenLastCalledWith("");
+    expect(changed).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("keeps controlled search and selections separate, with translated clear actions", async () => {
+    function Herbs() {
+      const [picked, setPicked] = useState(["Basil", "Mint"]);
+      const [query, setQuery] = useState("");
+      return (
+        <Combobox label="Kräuter" multiple items={herbs} value={picked} onValueChange={setPicked}
+          inputValue={query} onInputChange={setQuery} clearLabel="Auswahl löschen" clearSearchLabel="Suche löschen" />
+      );
+    }
+    const { host, input, button } = await render(<Herbs />);
+    const chipLabels = () => [...host.querySelectorAll("[data-ouro-combobox-chip] > span")].map((chip) => chip.textContent);
+    await userEvent.click(input);
+    await userEvent.type(input, "di");
+    await userEvent.click(button("Suche löschen")!);
+    expect(input.value).toBe("");
+    expect(chipLabels()).toEqual(["Basil", "Mint"]);
+    await userEvent.type(input, "di");
+    await userEvent.click(page.getByRole("button", { name: "Auswahl löschen" }));
+    expect(chipLabels()).toEqual([]);
+    expect(input.value).toBe("di");
+  });
+
+  it("lets Tab leave the query clear action", async () => {
+    const { host, input } = await render(
+      <><Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} /><button type="button">Next</button></>,
+    );
+    await userEvent.click(input);
+    await userEvent.type(input, "di");
+    await pressTab();
+    expect(document.activeElement).toBe(host.querySelector('[data-ouro-part="clear"]'));
+    await pressTab();
+    expect(document.activeElement?.textContent).toBe("Next");
+  });
+
   it("keeps its fixed sizes at a compact --spacing: a chip's remove glyph, the chevron's glyph, a chosen option's check and the loading spinner", async () => {
     await page.viewport(1024, 768);
     const { host } = await render(
@@ -511,9 +558,11 @@ describe("Combobox multiple", () => {
 
   it("removes a chip with its remove button", async () => {
     const onValueChange = vi.fn();
-    const { button } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Dill"]} onValueChange={onValueChange} />);
+    const { button, input } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Dill"]} onValueChange={onValueChange} />);
+    await userEvent.click(input);
+    await userEvent.type(input, "m");
     const removeIcon = button("Remove Basil")!.querySelector("svg")!;
-    const clearIcon = button("Clear")!.querySelector("svg")!;
+    const clearIcon = button("Clear search")!.querySelector("svg")!;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     expect(removeIcon.getBoundingClientRect().width).toBe(rem * 0.875);
     expect(clearIcon.getBoundingClientRect().width).toBe(rem);

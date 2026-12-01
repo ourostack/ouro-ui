@@ -72,6 +72,18 @@ export const Tags: Story = {
   ),
 };
 
+/** A search with selected chips: clearing the search leaves the picks in place. */
+export const SearchWithChips: Story = {
+  render: function Render() {
+    const [text, setText] = useState("di");
+    return (
+      <Surface>
+        <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} inputValue={text} onInputChange={setText} />
+      </Surface>
+    );
+  },
+};
+
 /**
  * On a phone's touch screen: each tag is a chip with a Remove button, the chips wrap onto more
  * lines and the field grows, and a tap anywhere else on the field opens the sheet.
