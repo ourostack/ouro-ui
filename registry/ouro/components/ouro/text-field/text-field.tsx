@@ -13,7 +13,6 @@ import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { FieldOwnerContext, type ReadonlyErrorMessages } from "@/registry/ouro/lib/ouro/use-field";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import {
-  actionButtonClass,
   adornmentClass,
   controlSizeWarning,
   controlVariantWarning,
@@ -23,7 +22,6 @@ import {
   groupVariants,
   inputClass,
   nativeClearClass,
-  plainEndSlotClass,
   textFieldTypes,
   typeDefaults,
   typeWarning,
@@ -465,7 +463,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
               label text, so a label lookup for the field ("Password") would also find a button
               whose label contains it ("Show password"). */}
           {showActions && (
-            <span data-slot="text-field-actions" className={insetActions ? endSlotClass : plainEndSlotClass}>
+            <span data-slot="text-field-actions" className={cn(endSlotClass, !insetActions && "me-0")}>
               {showClear && (
                 <Button
                   variant="plain"
@@ -474,7 +472,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
                   data-ouro-clear=""
                   data-ouro-control="text-field"
                   data-ouro-part="clear"
-                  className={actionButtonClass}
+                  className="aspect-square max-h-full -outline-offset-2 px-0"
                   onMouseDown={preventFocusMove}
                   onClick={clear}
                 >
@@ -494,7 +492,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
                   data-ouro-part="show-password"
                   aria-pressed={revealed}
                   disabled={disabled}
-                  className={actionButtonClass}
+                  className="aspect-square max-h-full -outline-offset-2 px-0"
                   onMouseDown={preventFocusMove}
                   onClick={toggle}
                 >

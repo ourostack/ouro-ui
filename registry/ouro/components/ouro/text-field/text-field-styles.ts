@@ -1,5 +1,4 @@
 export {
-  actionButtonClass,
   actionGroupClass,
   adornmentClass,
   controlSizeWarning,
@@ -79,7 +78,7 @@ const typeDefaults: Readonly<Record<TextFieldType, TypeDefaults>> = {
  * @internal
  */
 const groupBaseClass =
-  "relative m-0 box-border flex w-full min-w-0 items-center gap-[max(calc(var(--spacing)*2),var(--ouro-gap-min))] h-(--ouro-control-h) py-0 cursor-text " +
+  "relative m-0 box-border flex w-full min-w-0 items-center gap-[max(var(--spacing)*2,var(--ouro-gap-min))] h-(--ouro-control-h) py-0 cursor-text " +
   "has-[button]:pointer-fine:min-h-[calc(var(--ouro-size-6)+4px)] " +
   "rounded-ouro-control-md text-foreground " +
   "ouro-field-cue outline-ring outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid " +
@@ -166,7 +165,6 @@ const adornmentClass = "flex shrink-0 items-center whitespace-nowrap text-muted-
  */
 const plainEndSlotClass = "box-border flex h-full shrink-0 items-center gap-1 py-px pointer-coarse:gap-3";
 const endSlotClass = `me-(--ouro-gap-min) ${plainEndSlotClass}`;
-const actionButtonClass = "aspect-square max-h-full -outline-offset-2 px-0";
 
 /** Types that are another component's job, with why and the fix. */
 const otherComponents: Readonly<Record<string, (label: string) => readonly [string, string]>> = {

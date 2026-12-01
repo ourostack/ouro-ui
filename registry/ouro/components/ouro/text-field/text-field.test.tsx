@@ -269,6 +269,16 @@ describe("TextField password toggle", () => {
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
   });
 
+  it.each([
+    ["8px", "12px", 16],
+    ["1px", "12px", 12],
+  ])("keeps the group gap at the larger of spacing %s and minimum %s", async (spacing, minimum, expected) => {
+    const { host, group } = await render(<TextField label="Password" type="password" endAdornment="!" />);
+    host.style.setProperty("--spacing", spacing);
+    host.style.setProperty("--ouro-gap-min", minimum);
+    expect(parseFloat(getComputedStyle(group).columnGap)).toBe(expected);
+  });
+
   it("shows and hides the password with a pressed toggle button", async () => {
     const { input, button } = await render(<TextField label="Password" type="password" defaultValue="hunter22" />);
     const show = button("Show password")!;
