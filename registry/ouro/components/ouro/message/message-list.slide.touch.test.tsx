@@ -109,9 +109,18 @@ describe("MessageList slide to see times, by touch", () => {
   it("leaves a swipe on a swipe-actions row to the row", async () => {
     const { host, content, at } = await render(true);
     const [x, y] = at;
-    await commands.touchStep({ type: "touchStart", x, y });
-    // Each step is a round trip to the browser, so two: one to begin the drag and one to carry it on.
-    for (const dx of [16, 48]) await commands.touchStep({ type: "touchMove", x: x - dx, y });
+    // Command latency is not a held finger: a slow runner once took over half a second to send the first move, the
+    // long press opened the actions menu, and the row never began to drag. Keep that clock still until the moves land.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await commands.touchStep({ type: "touchStart", x, y });
+      // Each step is a round trip to the browser, so two: one to begin the drag and one to carry it on.
+      for (const dx of [16, 48]) await commands.touchStep({ type: "touchMove", x: x - dx, y });
+      await act(async () => vi.advanceTimersByTime(600));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(document.querySelector('[role="menu"]'), "a long press opened the actions menu").toBeNull();
     const row = host.querySelector<HTMLElement>('[data-ouro="swipe-actions"]')!;
     await expect.poll(() => row.hasAttribute("data-dragging")).toBe(true);
     expect(slid(content)).toBe(0);
