@@ -473,6 +473,7 @@ function findFocusRingIssues(): PageIssue[] {
     for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
       const s = getComputedStyle(n);
       if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) <= 0.05) return false;
+      if (n === el && s.clipPath === "inset(50%)") return false;
     }
     return true;
   };
