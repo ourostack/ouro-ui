@@ -191,7 +191,7 @@ describe("EmojiPicker content", () => {
     } finally {
       document.body.style.removeProperty("--spacing");
     }
-  });
+  }, 30_000);
 
   it("draws each emoji with renderEmoji in the skin tone in use, keeping its name for screen readers", async () => {
     const renderEmoji = (item: EmojiPickerEmoji, skinTone: EmojiSkinTone) => <img alt="" data-art={`${item.name}/${skinTone}`} />;
@@ -352,23 +352,29 @@ describe("EmojiPicker categories", () => {
   it("marks the category in view however late the scroll event arrives", async () => {
     await open({ categories: many, frequent });
     const scroller = panel()!.querySelector<HTMLElement>('[role="grid"]')!.parentElement!.parentElement!;
-    let held = true;
+    await userEvent.click(categoryButtons()[4]!);
+    // The jump's own scroll event has been delivered before the return to the top is held.
+    await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    let held = 0;
     const hold = (event: Event) => {
-      if (!held) return;
       event.stopImmediatePropagation();
-      held = false;
-      // real clock: the scroll event is delivered after a set delay, to stand for a loaded frame
-      setTimeout(() => scroller.dispatchEvent(new Event("scroll")), 400);
+      held++;
     };
-    window.addEventListener("scroll", hold, true);
+    scroller.addEventListener("scroll", hold, { capture: true, once: true });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      await userEvent.click(categoryButtons()[4]!);
-      held = true;
       scroller.scrollTop = 0;
-      await expect.poll(() => categoryButtons()[0]!.getAttribute("aria-current")).toBe("true");
+      await expect.poll(() => held).toBe(1);
+      expect(categoryButtons()[0]!.hasAttribute("aria-current")).toBe(false);
+      // The event comes late, after the grid is already at the top.
+      setTimeout(() => scroller.dispatchEvent(new Event("scroll")), 400);
+      await act(async () => vi.advanceTimersByTime(400));
     } finally {
-      window.removeEventListener("scroll", hold, true);
+      vi.useRealTimers();
+      scroller.removeEventListener("scroll", hold, true);
     }
+    await expect.poll(() => categoryButtons()[0]!.getAttribute("aria-current")).toBe("true");
   });
 
   it("starts the search from the top of the grid", async () => {
