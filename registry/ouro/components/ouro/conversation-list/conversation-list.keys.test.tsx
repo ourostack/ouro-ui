@@ -75,4 +75,18 @@ describe("ConversationList keys that arrive before a render", () => {
     });
     expect(onSectionsReorder).toHaveBeenLastCalledWith(["work", "favorites", "club"], { id: "work", from: 1, to: 0 });
   });
+
+  it("steps from the order the app passes after it changes the sections", async () => {
+    const onSectionsReorder = vi.fn();
+    const props = { label: "Chats", items, onSelect: () => {}, onSectionsReorder };
+    const { host, rerender } = await render(<ConversationList {...props} sections={sections} />);
+    await rerender(<ConversationList {...props} sections={[sections[2]!, sections[0]!, sections[1]!]} />);
+    const grip = host.querySelector<HTMLButtonElement>('[data-ouro-part="section-handle"][data-ouro-reorder="club"]')!;
+    await act(async () => {
+      key(grip, " ");
+      key(grip, "ArrowUp");
+      key(grip, " ");
+    });
+    expect(onSectionsReorder).toHaveBeenLastCalledWith(["work", "club", "favorites"], { id: "club", from: 2, to: 1 });
+  });
 });
