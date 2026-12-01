@@ -1,0 +1,1 @@
+- Fixed: ThemePicker's trigger draws the chosen look's wordmark with the button's corner radius less its inset, so the corners nest.

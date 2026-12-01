@@ -3118,6 +3118,11 @@ describe("TimeGrid background events", () => {
     // A slim bar in the event's tone, which widens under a mouse.
     const swatch = bar.querySelector<HTMLElement>("[data-ouro-time-grid-bar]")!;
     expect([swatch.getAttribute("aria-hidden"), swatch.offsetWidth]).toEqual(["true", 4]);
+    // Rounded by half its width, not a pill radius: a percentage radius is half the height on a tall box, which a squircle
+    // fallback would draw as a long taper that loses the bar's lower end.
+    expect(getComputedStyle(swatch).borderTopLeftRadius).toBe("2px");
+    // The press target rounds the same way, so a fallback clip on it cannot cut the bar short of its own corner.
+    expect(getComputedStyle(bar).borderTopLeftRadius).toBe("2px");
     await userEvent.hover(bar);
     expect(swatch.offsetWidth).toBe(6);
     await expect.poll(() => plain(document.querySelector('[data-ouro="tooltip"]')?.textContent)).toBe("10:00 – 11:00 AMAll hands");

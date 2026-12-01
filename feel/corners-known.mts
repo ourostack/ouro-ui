@@ -23,6 +23,15 @@ export function readKnown(path: string): Known {
   return JSON.parse(readFileSync(path, "utf8")) as Known;
 }
 
+/**
+ * The stories to measure: each component's first, `extra` ones the first leaves out, and every story `known` lists for the
+ * engine, so a budget is always enforced and never a number nothing measures. `all` measures every story.
+ */
+export function storiesToMeasure(stories: string[], known: Known, engine: string, extra: string[], all: boolean): string[] {
+  const listed = new Set(Object.values(known.budgets[engine] ?? {}).flatMap((row) => Object.keys(row)));
+  return stories.filter((story, i) => all || story.split("/")[0] !== stories[i - 1]?.split("/")[0] || extra.includes(story) || listed.has(story));
+}
+
 /** Sums each story's gap pixels by scale. */
 export function totals(findings: { story: string; scale: number; gaps: number }[]): Map<number, Totals> {
   const by = new Map<number, Totals>();

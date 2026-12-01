@@ -108,9 +108,11 @@ const squareClass =
   "bg-(--ouro-bg) [--ouro-bg:var(--primary)]";
 
 /** A look's wordmark: its name in its heading face and ink, on its paper, ending in a square of its primary. */
-function Wordmark({ preset, size }: { preset: ThemePreset; size: keyof typeof tileSizes }): JSX.Element {
+function Wordmark({ preset, size, inset }: { preset: ThemePreset; size: keyof typeof tileSizes; inset?: boolean }): JSX.Element {
+  // Stryker disable next-line ConditionalExpression,LogicalOperator: the inset radius is a class string; its nesting in WebKit is measured by Feel corners, not by a unit test
+  const insetClass = inset && "rounded-[max(0px,calc(var(--ouro-control-r)-var(--ouro-size-1)-0.5px))]";
   return (
-    <span aria-hidden="true" data-slot="theme-picker-wordmark" data-theme={preset.theme ?? preset.name} data-preset={preset.name} className={cn(tileClass, tileSizes[size])}>
+    <span aria-hidden="true" data-slot="theme-picker-wordmark" data-theme={preset.theme ?? preset.name} data-preset={preset.name} className={cn(tileClass, tileSizes[size], insetClass)}>
       <span data-slot="theme-picker-name" className={nameClass}>{preset.label}</span>
       <span data-slot="theme-picker-square" className={squareClass} />
     </span>
@@ -120,14 +122,20 @@ function Wordmark({ preset, size }: { preset: ThemePreset; size: keyof typeof ti
 // The option is the tile's frame: no paint of its own, the page's ink as a flat ring with a gap of page paper while
 // chosen, and keyboard focus as an outline in the page's ring colour 6px out, beyond the chosen ring, so a focused look never reads as the chosen one. Forced colours draw the choice as
 // a Highlight outline, since they drop box shadows.
+// The chosen ring and the focus ring are two layers of one rule: a native border, or in the fallback a stroke clipped to the squircle, so both nest with the tile's corner in WebKit.
+const layerClass =
+  "pointer-events-none absolute hidden inset-[calc(var(--ouro-tp-o)*-1)] rounded-[calc(var(--ouro-tp-r)+var(--ouro-tp-o))] border-2 border-solid border-(--ouro-tp-c) " +
+  "not-supports-[corner-shape:squircle]:border-0 not-supports-[corner-shape:squircle]:bg-(--ouro-tp-c) not-supports-[corner-shape:squircle]:[--ouro-squircle-stroke-top:2px] not-supports-[corner-shape:squircle]:[--ouro-squircle-stroke-right:2px] not-supports-[corner-shape:squircle]:[--ouro-squircle-stroke-bottom:2px] not-supports-[corner-shape:squircle]:[--ouro-squircle-stroke-left:2px] not-supports-[corner-shape:squircle]:[clip-path:squircle-stroke()]";
+const chosenLayerClass = "[--ouro-tp-o:4px] [--ouro-tp-c:var(--ouro-tp-ink)] group-aria-selected/tp:block";
+const focusLayerClass = "[--ouro-tp-o:8px] [--ouro-tp-c:var(--ouro-tp-ring)] group-focus-visible/tp:block";
+
 const optionClass =
-  "press relative m-0 inline-flex shrink-0 cursor-pointer rounded-(--ouro-tp-r) border-0 bg-transparent p-0 text-start select-none " +
+  "group/tp press relative m-0 inline-flex shrink-0 cursor-pointer rounded-(--ouro-tp-r) border-0 bg-transparent p-0 text-start select-none " +
   "touch-manipulation [-webkit-tap-highlight-color:transparent] " +
-  "outline-(--ouro-tp-ring) outline-offset-6 focus-visible:outline-2 focus-visible:outline-solid " +
-  "aria-selected:shadow-[0_0_0_2px_var(--ouro-tp-paper),0_0_0_4px_var(--ouro-tp-ink)] " +
+  "outline-none " +
+  "isolate aria-selected:before:absolute aria-selected:before:-inset-0.5 aria-selected:before:-z-10 aria-selected:before:rounded-[calc(var(--ouro-tp-r)+2px)] aria-selected:before:bg-(--ouro-tp-paper) aria-selected:before:content-[''] " +
   "pointer-fine:hover:[--ouro-tp-edge:var(--ouro-tp-muted)] motion-safe:active:scale-(--ouro-press-scale) " +
-  "forced-colors:aria-selected:outline-2 forced-colors:aria-selected:outline-solid forced-colors:aria-selected:outline-offset-2 forced-colors:aria-selected:outline-[Highlight] " +
-  "forced-colors:focus-visible:outline-[CanvasText]";
+  "forced-colors:aria-selected:outline-2 forced-colors:aria-selected:outline-solid forced-colors:aria-selected:outline-offset-2 forced-colors:aria-selected:outline-[Highlight] ";
 
 function Looks({
   presets,
@@ -188,6 +196,8 @@ function Looks({
             className={optionClass}
           >
             <TouchTarget />
+            <span aria-hidden="true" data-slot="theme-picker-ring" className={cn(layerClass, chosenLayerClass)} />
+            <span aria-hidden="true" data-slot="theme-picker-focus" className={cn(layerClass, focusLayerClass)} />
             <Wordmark preset={item} size={size} />
           </button>
         ))}
@@ -265,7 +275,7 @@ function ThemePickerView(
               {/* Every look's wordmark and name, the chosen one shown, so a page's own head script can show the kept one before hydration (data-shows). */}
               {presets.map((item) => (
                 <span key={item.name} data-shows={item.name} hidden={item !== current}>
-                  <Wordmark preset={item} size="sm" />
+                  <Wordmark preset={item} size="sm" inset />
                   <span data-slot="theme-picker-trigger-label" className="sr-only">
                     {label}: {item.label}
                   </span>

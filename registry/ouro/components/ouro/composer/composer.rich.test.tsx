@@ -548,6 +548,23 @@ describe("Composer rich mode", () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
+  it("leaves focus where the person is when the editor fills in while they are elsewhere", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const elsewhere = document.createElement("button");
+    elsewhere.textContent = "Menu";
+    document.body.append(elsewhere);
+    mounted.push(elsewhere);
+    elsewhere.focus();
+    await act(async () => root.render(rich({ defaultValue: "hi" })));
+    await expect.poll(() => host.querySelector("[data-ouro-composer-editor][data-lexical-editor]")).not.toBeNull();
+    await act(async () => {});
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
   it("follows a value the app sets, and reports only what the person types", async () => {
     const onValueChange = vi.fn();
     const { editor, rerender } = await render(rich({ value: "one", onValueChange }));
