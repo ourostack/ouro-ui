@@ -125,6 +125,12 @@ describe("Popover", () => {
     expect(width()).toBeCloseTo(288);
   });
 
+  it("draws no description part, and describes nothing, when it has none", async () => {
+    const element = await openUncontrolled({});
+    expect(element.querySelector("[data-ouro-popover-description]")).toBeNull();
+    expect(element.getAttribute("aria-describedby")).toBeNull();
+  });
+
   it("opens below its trigger as a dialog named by its title", async () => {
     const element = await openUncontrolled({ description: "Anyone with the link can view it." });
     await expect.element(page.getByRole("dialog", { name: "Share recipe" })).toBeVisible();
@@ -312,6 +318,7 @@ describe("Popover", () => {
       closeLabel: "Close this detailed panel and return to the previous screen",
     });
     element.style.width = "192px";
+    element.style.setProperty("--ouro-gap-min", "12px");
     const input = element.querySelector<HTMLInputElement>("input")!;
     const close = element.querySelector<HTMLElement>("[data-ouro-popover-close]")!;
     await act(async () => input.focus());
@@ -322,7 +329,13 @@ describe("Popover", () => {
     const content = element.querySelector<HTMLElement>("[data-ouro-popover-content]")!.getBoundingClientRect();
     expect(button.left).toBeGreaterThanOrEqual(frame.left);
     expect(button.right).toBeLessThanOrEqual(frame.right);
-    if (hideTitle) expect(button.top).toBeGreaterThan(content.bottom);
+    if (hideTitle) {
+      expect(button.top).toBeGreaterThan(content.bottom);
+      const style = getComputedStyle(close);
+      const ringOutset = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      expect(button.left - frame.left - ringOutset).toBeGreaterThanOrEqual(12);
+      expect(frame.right - button.right - ringOutset).toBeGreaterThanOrEqual(12);
+    }
     else expect(button.bottom).toBeLessThan(content.top);
     expect(close.scrollWidth).toBeLessThanOrEqual(close.clientWidth);
     if (!hideTitle) {
