@@ -145,6 +145,21 @@ describe("Tooltip", () => {
     expect(edge - tip.bottom).toBeGreaterThanOrEqual(5.5);
   });
 
+  it("measures a plain marked surface inside a popover from that surface, not from the popover", async () => {
+    const host = await render(
+      <div data-ouro="popover" style={{ width: 300, padding: 24 }}>
+        <div data-ouro-tooltip-boundary="" style={{ width: 200, padding: 32 }}>
+          <Tooltip content="Save"><Button>Save</Button></Tooltip>
+        </div>
+      </div>,
+    );
+    await pressTab();
+    const tip = (await shown()).getBoundingClientRect();
+    const edge = host.querySelector<HTMLElement>("[data-ouro-tooltip-boundary]")!.getBoundingClientRect().top;
+    expect(edge - tip.bottom).toBeGreaterThanOrEqual(5.5);
+    expect(edge - tip.bottom).toBeLessThanOrEqual(6.5);
+  });
+
   it("keeps a tooltip outside a marked overlay with no enclosing popover or sheet", async () => {
     const host = await render(
       <div data-ouro-tooltip-boundary="overlay" style={{ width: 200, padding: 32 }}>
@@ -766,6 +781,19 @@ describe("Tooltip dev messages", () => {
     expect(warnings()).toEqual([
       '[ouro-ui] Tooltip: the trigger has no accessible name, and a tooltip is not one. Fix: <Button aria-label="Add to cookbook">.',
     ]);
+  });
+
+  it("warns for a trigger whose only text is whitespace", async () => {
+    await renderTooltip({ children: <button type="button">{"  \n "}</button> });
+    expect(warnings()).toHaveLength(1);
+  });
+
+  it.each([
+    ["aria-label", <button type="button" aria-label="Save" />],
+    ["aria-labelledby", <button type="button" aria-labelledby="save-name" />],
+  ] as const)("does not warn for an icon-only trigger named by %s", async (_attribute, child) => {
+    await renderTooltip({ children: child });
+    expect(warnings()).toEqual([]);
   });
 
   it("names no label in the fix when the content is not text", async () => {
