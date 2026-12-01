@@ -20,14 +20,16 @@ const rows = [
   { key: "c", text: "a last fox" },
 ];
 
-function Harness({ query, current, reduced = false, tall = false, roomy = false, none = false, stray = false, shortA = false, hideLast = false, fold, locale, reserveJumpRoom = () => {} }: { hideLast?: boolean; stray?: boolean; shortA?: boolean; none?: boolean; fold?: "none" | "case" | "accents" | "all"; locale?: string; query: string; current: number; reduced?: boolean; tall?: boolean; roomy?: boolean; reserveJumpRoom?: (room: boolean) => void }) {
-  const scroller = useRef<HTMLDivElement>(null);
+function Harness({ second = false, query, current, reduced = false, tall = false, roomy = false, none = false, stray = false, shortA = false, hideLast = false, fold, locale, reserveJumpRoom = () => {} }: { second?: boolean; hideLast?: boolean; stray?: boolean; shortA?: boolean; none?: boolean; fold?: "none" | "case" | "accents" | "all"; locale?: string; query: string; current: number; reduced?: boolean; tall?: boolean; roomy?: boolean; reserveJumpRoom?: (room: boolean) => void }) {
+  const first = useRef<HTMLDivElement>(null);
+  const other = useRef<HTMLDivElement>(null);
+  const scroller = second ? other : first;
   const content = useRef<HTMLDivElement>(null);
   const find = { query, ...(fold ? { fold } : {}), ...(locale ? { locale } : {}) };
   const result = findInMessages(rows, find);
   useFindHighlights({ scroller, content, slot: "data-key", find: none ? undefined : find, result, current, reduced, reserveJumpRoom });
   return (
-    <div ref={scroller} data-testid="scroller" style={{ height: roomy ? 300 : 80, overflow: "auto" }}>
+    <div key={second ? "other" : "first"} ref={scroller} data-testid="scroller" style={{ height: roomy ? 300 : 80, overflow: "auto" }}>
       <div ref={content}>
         {rows.filter((row) => !(hideLast && row.key === "c")).map((row, index) => (
           <p key={row.key} data-key={row.key} style={{ margin: 0, height: tall ? 400 : roomy ? 60 : undefined }}>
@@ -239,6 +241,100 @@ describe("useFindHighlights", () => {
     const [options] = scrollTo.mock.calls[0] as unknown as [ScrollToOptions];
     const match = ([...CSS.highlights.get(CURRENT_MATCH)!][0] as Range).getBoundingClientRect();
     expect(options.top).toBeCloseTo(view.scrollTop + match.top - view.getBoundingClientRect().top - 48, 0);
+  });
+
+  describe("bringing the match back once the scroll comes to rest", () => {
+    const frames: FrameRequestCallback[] = [];
+    const step = (count = 1) => {
+      for (let n = 0; n < count; n++) for (const run of frames.splice(0)) run(0);
+    };
+    const hold = async () => {
+      vi.spyOn(window, "requestAnimationFrame").mockImplementation((run) => frames.push(run));
+      vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+        const callback = frames[id - 1];
+        if (callback) frames.splice(frames.indexOf(callback), 1);
+      });
+      const scrollTo = vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(() => undefined);
+      const { host, root } = await mount({ query: "last", current: 0, tall: true });
+      return { scrollTo, root, view: host.querySelector<HTMLElement>("[data-testid=scroller]")! };
+    };
+    afterEach(() => {
+      frames.length = 0;
+    });
+
+    it("brings it back at once after exactly eight frames of standing still, and not a frame sooner", async () => {
+      const { scrollTo } = await hold();
+      scrollTo.mockClear();
+      step(7);
+      expect(scrollTo).not.toHaveBeenCalled();
+      step();
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: "instant" }));
+    });
+
+    it("waits while the scroll still moves, counting the still frames again from each move", async () => {
+      const { scrollTo, view } = await hold();
+      scrollTo.mockClear();
+      let top = 0;
+      for (let n = 0; n < 20; n++) {
+        view.scrollTop = ++top;
+        step();
+      }
+      expect(scrollTo).not.toHaveBeenCalled();
+      step(6);
+      view.scrollTop = 21;
+      step(8);
+      expect(scrollTo).not.toHaveBeenCalled();
+      step();
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+    });
+
+    it("gives up after four tries, until the reader's own gesture clears the count", async () => {
+      const { scrollTo, view, root } = await hold();
+      scrollTo.mockClear();
+      step(8);
+      step(8);
+      step(8);
+      step(8);
+      expect(scrollTo).toHaveBeenCalledTimes(4);
+      step(40);
+      expect(scrollTo).toHaveBeenCalledTimes(4);
+      scrollTo.mockClear();
+      view.dispatchEvent(new Event("wheel"));
+      await act(async () => root.render(<Harness query="foxes" current={0} tall />));
+      scrollTo.mockClear();
+      step(8);
+      expect(scrollTo.mock.calls.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it("stops watching the moment the reader's own gesture lands, and when the list goes", async () => {
+      const { scrollTo, view } = await hold();
+      scrollTo.mockClear();
+      step(5);
+      view.dispatchEvent(new Event("touchstart"));
+      step(20);
+      expect(scrollTo).not.toHaveBeenCalled();
+      expect(frames).toHaveLength(0);
+    });
+  });
+
+  it("listens for the reader's own gestures passively, on whichever element the list scrolls in", async () => {
+    const added: { target: EventTarget; type: string; options: unknown }[] = [];
+    const add = HTMLElement.prototype.addEventListener;
+    vi.spyOn(HTMLElement.prototype, "addEventListener").mockImplementation(function (this: HTMLElement, type: string, listener: never, options?: never) {
+      added.push({ target: this, type, options });
+      return add.call(this, type, listener, options);
+    } as typeof add);
+    const { host, root } = await mount({ query: "fox", current: 0 });
+    const gestures = ["wheel", "touchstart", "keydown"];
+    const on = (view: Element) => added.filter((entry) => entry.target === view && gestures.includes(entry.type));
+    const first = host.querySelector("[data-testid=scroller]")!;
+    expect(on(first).map((entry) => entry.type).sort()).toEqual(["keydown", "touchstart", "wheel"]);
+    expect(on(first).every((entry) => (entry.options as AddEventListenerOptions).passive === true)).toBe(true);
+    await act(async () => root.render(<Harness second none query="fox" current={0} />));
+    const next = host.querySelector("[data-testid=scroller]")!;
+    expect(next).not.toBe(first);
+    expect(on(next)).toHaveLength(3);
   });
 
   it("does nothing where the browser has no highlight API", async () => {
