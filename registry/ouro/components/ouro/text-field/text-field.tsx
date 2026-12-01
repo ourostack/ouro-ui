@@ -14,6 +14,7 @@ import { FieldOwnerContext, type ReadonlyErrorMessages } from "@/registry/ouro/l
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import {
   adornmentClass,
+  adornmentSizes,
   controlSizeWarning,
   controlVariantWarning,
   endSlotClass,
@@ -434,7 +435,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
           onMouseDown={focusInput}
         >
           {hasStart && (
-            <span data-slot="text-field-adornment" id={startId} data-ouro-adornment="start" className={adornmentClass}>
+            <span data-slot="text-field-adornment" id={startId} data-ouro-adornment="start" className={cn(adornmentClass, adornmentSizes[size])}>
               {startAdornment}
             </span>
           )}
@@ -506,7 +507,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
             </span>
           )}
           {hasEnd && (
-            <span data-slot="text-field-adornment" id={endId} data-ouro-adornment="end" className={adornmentClass}>
+            <span data-slot="text-field-adornment" id={endId} data-ouro-adornment="end" className={cn(adornmentClass, adornmentSizes[size])}>
               {endAdornment}
             </span>
           )}
