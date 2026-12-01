@@ -235,16 +235,20 @@ describe("Popover", () => {
       const frame = element.getBoundingClientRect();
       const button = close.getBoundingClientRect();
       const title = element.querySelector<HTMLElement>("[data-ouro-popover-title]")!.getBoundingClientRect();
-      const content = element.querySelector<HTMLElement>("[data-ouro-popover-content]")!.getBoundingClientRect();
+      const scroller = element.querySelector<HTMLElement>("[data-ouro-popover-content]")!;
+      const content = scroller.getBoundingClientRect();
+      const contentStyle = getComputedStyle(scroller);
       const style = getComputedStyle(close);
       const ringOutset = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
       expect(ringOutset).toBeGreaterThanOrEqual(4);
       expect(button.top - frame.top).toBeGreaterThanOrEqual(11.9);
       expect(direction === "ltr" ? frame.right - button.right : button.left - frame.left).toBeGreaterThanOrEqual(ringOutset);
-      expect(direction === "ltr" ? button.right : button.left).toBeCloseTo(direction === "ltr" ? content.right : content.left, 0);
+      expect(direction === "ltr" ? button.right : button.left).toBeCloseTo(
+        direction === "ltr" ? content.right - parseFloat(contentStyle.paddingRight) : content.left + parseFloat(contentStyle.paddingLeft), 0,
+      );
       expect(direction === "ltr" ? button.left - title.right : title.left - button.right).toBeGreaterThanOrEqual(4);
       expect(Math.abs((button.top + button.bottom - title.top - title.bottom) / 2)).toBeLessThanOrEqual(1);
-      expect(content.top - button.bottom).toBeGreaterThanOrEqual(4);
+      expect(content.top + parseFloat(contentStyle.paddingTop) - button.bottom).toBeGreaterThanOrEqual(4);
       expect(frame.height - restHeight).toBeLessThanOrEqual(24);
     } finally {
       if (gap) root.style.setProperty("--ouro-gap-min", gap);
@@ -341,10 +345,10 @@ describe("Popover", () => {
     const body = element.querySelector<HTMLElement>("[data-ouro-popover-content]")!;
     const overlay = element.querySelector<HTMLElement>("[data-popover-focus-ring]")!;
     await expect.poll(() => body.tabIndex).toBe(0);
-    // Scrolled, the header sticks to the body's top edge, over the ring's place.
+    // Scrolled, the header sticks to the content edge inside the focus-ring gutter.
     body.scrollTop = 200;
     const header = body.querySelector<HTMLElement>("[style*='sticky']")!;
-    await expect.poll(() => header.getBoundingClientRect().top).toBe(body.getBoundingClientRect().top);
+    await expect.poll(() => header.getBoundingClientRect().top).toBe(body.getBoundingClientRect().top + parseFloat(getComputedStyle(body).paddingTop));
     // At rest nothing lies over the content, so a contrast check sees the text's own background.
     expect(getComputedStyle(overlay).display).toBe("none");
     body.focus();
