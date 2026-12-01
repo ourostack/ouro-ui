@@ -350,7 +350,7 @@ export function Popover(props: PopoverProps): JSX.Element {
                 data-ouro-popover-content=""
                 data-ouro-control="popover"
                 data-ouro-part="content"
-                className="peer box-border min-h-0 flex-auto overflow-y-auto overscroll-contain text-sm leading-5 outline-none focus-visible:isolate"
+                className="peer -m-[4px] box-border min-h-0 flex-auto overflow-y-auto overscroll-contain p-[4px] text-sm leading-5 outline-none focus-visible:isolate"
               >
                 {children}
               </div>
@@ -358,7 +358,7 @@ export function Popover(props: PopoverProps): JSX.Element {
                 aria-hidden="true"
                 data-slot="popover-focus-ring"
                 data-popover-focus-ring=""
-                className="pointer-events-none absolute inset-0 hidden rounded-[inherit] outline-ring -outline-offset-2 peer-focus-visible:block peer-focus-visible:outline-2 peer-focus-visible:outline-solid"
+                className="pointer-events-none absolute -inset-[4px] hidden rounded-[inherit] outline-ring -outline-offset-2 peer-focus-visible:block peer-focus-visible:outline-2 peer-focus-visible:outline-solid"
               />
             </div>
             <PopoverClose

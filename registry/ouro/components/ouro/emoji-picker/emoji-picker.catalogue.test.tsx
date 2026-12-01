@@ -409,7 +409,7 @@ describe("EmojiPicker with a catalogue", () => {
     // The skin tone button and its choices show the first emoji with tones, in each tone, and no hand character.
     const toneButton = panel().querySelector<HTMLButtonElement>('[data-ouro-part="skin-tone"]')!;
     expect(art(toneButton)).toBe("thumbs up/medium/-");
-    expect(toneButton.textContent).toBe("");
+    expect(toneButton.textContent).toBe("Skin tone");
     await userEvent.click(toneButton);
     expect([...panel().querySelectorAll('[role="radio"]')].map(art)).toEqual(["default", "light", "medium-light", "medium", "medium-dark", "dark"].map((tone) => `thumbs up/${tone}/-`));
   });

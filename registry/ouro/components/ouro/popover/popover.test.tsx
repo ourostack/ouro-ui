@@ -238,6 +238,7 @@ describe("Popover", () => {
       const content = element.querySelector<HTMLElement>("[data-ouro-popover-content]")!.getBoundingClientRect();
       const style = getComputedStyle(close);
       const ringOutset = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
+      expect(ringOutset).toBeGreaterThanOrEqual(4);
       expect(button.top - frame.top).toBeGreaterThanOrEqual(11.9);
       expect(direction === "ltr" ? frame.right - button.right : button.left - frame.left).toBeGreaterThanOrEqual(ringOutset);
       expect(direction === "ltr" ? button.right : button.left).toBeCloseTo(direction === "ltr" ? content.right : content.left, 0);
@@ -297,6 +298,32 @@ describe("Popover", () => {
     expect(element.getBoundingClientRect().bottom).toBeLessThanOrEqual(innerHeight);
     const body = element.querySelector<HTMLElement>("[data-ouro-popover-content]")!;
     expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+  });
+
+  it.each(["default", "compact"] as const)("keeps all four edges of a full-width action's focus ring inside the scrollport at %s spacing", async (spacing) => {
+    const root = document.documentElement;
+    const previous = root.style.getPropertyValue("--spacing");
+    if (spacing === "compact") root.style.setProperty("--spacing", "0.2rem");
+    try {
+      const element = await openUncontrolled({ children: <Button fullWidth>Copy link</Button> });
+      const body = element.querySelector<HTMLElement>("[data-ouro-popover-content]")!;
+      const button = body.querySelector<HTMLElement>("button")!;
+      await userEvent.keyboard("{ArrowRight}");
+      await act(async () => button.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+      const style = getComputedStyle(button);
+      const outset = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      expect(style.outlineStyle).toBe("solid");
+      expect(outset).toBeGreaterThan(0);
+      const scrollport = body.getBoundingClientRect();
+      const action = button.getBoundingClientRect();
+      expect(action.left - scrollport.left).toBeGreaterThanOrEqual(outset);
+      expect(scrollport.right - action.right).toBeGreaterThanOrEqual(outset);
+      expect(action.top - scrollport.top).toBeGreaterThanOrEqual(outset);
+      expect(scrollport.bottom - action.bottom).toBeGreaterThanOrEqual(outset);
+    } finally {
+      if (previous) root.style.setProperty("--spacing", previous);
+      else root.style.removeProperty("--spacing");
+    }
   });
 
   it("draws its focus ring whole over content that sticks to an edge, and leaves the pointer to the content", async () => {
