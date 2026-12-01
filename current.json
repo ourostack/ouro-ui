@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-01T06:51:54.293Z",
+  "generatedAt": "2026-12-01T07:14:18.584Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -134,7 +134,7 @@
     },
     {
       "repo": "ourostack/friends",
-      "state": "pr",
+      "state": "current",
       "pins": [
         {
           "file": "tools/ouro-actions/dist-manifest.json",
@@ -146,15 +146,12 @@
         {
           "file": "upstream-sources.lock.json",
           "follows": "web",
-          "current": "commit 7d2d633",
+          "current": "commit 53d8e66",
           "latest": "v1.3.782",
-          "behind": true
+          "behind": false
         }
       ],
-      "pr": {
-        "number": 556,
-        "url": "https://github.com/ourostack/friends/pull/556"
-      }
+      "pr": null
     },
     {
       "repo": "ourostack/gatefold",
