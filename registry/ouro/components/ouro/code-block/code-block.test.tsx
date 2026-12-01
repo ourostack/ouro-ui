@@ -116,6 +116,18 @@ describe("CodeBlock", () => {
     expect(parseFloat(getComputedStyle(pre).borderBottomRightRadius)).toBeCloseTo(outer - 1, 2);
   });
 
+  it("keeps the standalone copy control at the theme's compact square step", async () => {
+    const { host, block } = await render(<CodeBlock code="echo hello" />);
+    const copy = block.querySelector<HTMLButtonElement>('[data-ouro-part="copy"]')!;
+    const step = document.createElement("span");
+    step.style.display = "block";
+    step.style.width = "var(--ouro-size-8)";
+    host.append(step);
+    const size = step.getBoundingClientRect().width;
+    expect(copy.getBoundingClientRect().width).toBeCloseTo(size, 2);
+    expect(copy.getBoundingClientRect().height).toBeCloseTo(size, 2);
+  });
+
   it.each(["ltr", "rtl"] as const)("keeps the standalone copy button clear of its frame in %s", async (direction) => {
     const { host, block } = await render(<CodeBlock dir={direction} language="bash" code="echo hello" />);
     host.style.setProperty("--ouro-gap-min", "12px");
