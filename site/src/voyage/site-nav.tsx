@@ -126,7 +126,7 @@ export const row =
 function Here(): JSX.Element {
   return (
     <span aria-hidden="true" className="relative ms-auto inline-flex size-2.5 shrink-0">
-      <span className="absolute inset-0 animate-ping rounded-full bg-primary/50 [animation-iteration-count:2] [corner-shape:round] motion-reduce:hidden" />
+      <span className="absolute inset-0 animate-ping rounded-full bg-primary/50 [corner-shape:round] motion-reduce:hidden" style={{ animationIterationCount: 2 }} />
       <span className="relative size-2.5 rounded-full border-2 border-solid border-primary bg-primary/30 [corner-shape:round]" />
     </span>
   );

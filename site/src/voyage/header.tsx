@@ -295,6 +295,7 @@ export function VoyageHeader({
         currentPath={href(pageNav ? `${path}~` : path)}
         menu={
           <SiteMenuFrame
+            wrapToolsOnNarrow={menu === undefined}
             tools={
               <>
                 {/* The docs' menu has its own search; elsewhere this opens the palette the bar's Search opens. */}
