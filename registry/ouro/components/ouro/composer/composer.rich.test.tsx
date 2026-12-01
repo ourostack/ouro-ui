@@ -559,7 +559,8 @@ describe("Composer rich mode", () => {
     elsewhere.textContent = "Menu";
     document.body.append(elsewhere);
     mounted.push(elsewhere);
-    await act(async () => root.render(rich({ defaultValue: "hi" })));
+    // The first render is the plain box: the module has been forgotten, so the editor arrives after it.
+    flushSync(() => root.render(rich({ defaultValue: "hi" })));
     const plain = host.querySelector("textarea")!;
     plain.focus();
     elsewhere.focus();
