@@ -3807,7 +3807,7 @@ test("Docs pin points main's docs at the newest release through one pull request
   const push = stepScript(pin, "Commit the docs and push their branch");
   assert.match(push, /push-pin-branch\.sh "\$BRANCH"/);
   assert.match(push, /bash scripts\/pin-author\.sh/, "the commit's author comes from the shared script");
-  assert.match(pin, /PIN_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}/, "which reads the token's account from DOCS_PIN_TOKEN");
+  assert.doesNotMatch(push, /PIN_TOKEN|APP_SLUG/, "which no longer picks the author from a token or the app: the maintainer authors every pin");
   for (const name of ["core-pin.yml", "kit-pin.yml"]) {
     const text = workflow(name);
     assert.ok(text.includes("\n          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}\n"), `${name} checks out with DOCS_PIN_TOKEN first`);
