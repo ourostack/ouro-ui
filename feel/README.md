@@ -67,7 +67,7 @@ It writes `corners-report.json`, `corners-report.md` and `crops/` to `.tmp/feel/
 
 ## Modal bodies
 
-An open Dialog, ConfirmDialog, Sheet, EditSheet or Popover should open onto its content. The modal-body check ([`checks/modal-body.ts`](checks/modal-body.ts)) opens each modal a story offers and reads its body as a person sees it: text or a control with a size, the title and close button left out. It faults a body that is empty, and one that shows a loading word, skeleton, spinner, busy region or alert, unless the story says so in `parameters.conformance.placeholderBody`.[^modal-body] A finding that stays for now goes in [`checks/modal-body-known.ts`](checks/modal-body-known.ts) with its reason and an open issue.
+The modal-body check ([`checks/modal-body.ts`](checks/modal-body.ts)) opens the modals a story offers and reads the body as a person sees it: text or a control with a size, the title and close button left out. It faults a body that is empty, or one that shows a loading word, skeleton, spinner, busy region or alert, unless the story says so in `parameters.conformance.placeholderBody`.[^modal-body] A finding that stays for now goes in [`checks/modal-body-known.ts`](checks/modal-body-known.ts) with its reason and an open issue.
 
 [^modal-body]: test:test/feel-modal-body.test.tsx::modal body check proves it can fail > faults a body with no text and no control verify:testExists(test/feel-modal-body.test.tsx::modal body check proves it can fail > faults a body with no text and no control) verify:testExists(test/feel-modal-body.test.tsx::modal body check proves it can fail > lets a declared placeholder through, but never an empty body)
 
