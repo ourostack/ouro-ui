@@ -2062,6 +2062,8 @@ describe("findDesignIssues: person-shape", () => {
   it("passes the avatar's squircle for a person, a team and a dot, and what is opted out or hidden", () => {
     render(`${css}
 <span data-ouro="avatar" data-shape="circle"><span data-ouro-avatar-surface class="p" style="border-radius:44%"></span><span data-ouro-avatar-presence class="p" style="border-radius:44%"></span></span>
+<span data-ouro="avatar" data-shape="circle"><span data-ouro-avatar-presence class="p"><svg><path data-ouro-presence-shape d="M0 0"></path></svg></span></span>
+<span data-ouro="avatar"><span data-ouro-avatar-surface class="p" style="border-radius:44%"></span></span>
 <span data-ouro="avatar" data-shape="square"><span data-ouro-avatar-surface class="p" style="border-radius:24%"></span></span>
 <span data-ouro="avatar" data-shape="circle"><span data-ouro-avatar-surface class="p" style="border-radius:9999px" data-ouro-allow="person-shape" data-ouro-allow-why="a deliberate dot"></span></span>
 <span data-ouro="avatar" data-shape="circle"><span data-ouro-avatar-surface class="p" style="border-radius:9999px;display:none"></span></span>`);

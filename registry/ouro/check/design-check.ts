@@ -1279,6 +1279,8 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   for (const el of document.querySelectorAll<HTMLElement>("[data-ouro-avatar-surface], [data-ouro-avatar-presence], [data-ouro-avatar-more], [data-ouro-person-shape]")) {
     const box = el.getBoundingClientRect();
     if (box.width <= 0 || box.height <= 0 || !el.checkVisibility({ visibilityProperty: true }) || optedOut(el, "person-shape")) continue;
+    // A presence dot the Avatar draws as its own squircle path has no radius to measure.
+    if (el.hasAttribute("data-ouro-avatar-presence") && el.querySelector("[data-ouro-presence-shape]") !== null) continue;
     const owner = el.closest<HTMLElement>('[data-ouro="avatar"]');
     const team = owner !== null && ["square", "agent"].includes(owner.dataset["shape"] ?? "") && el.hasAttribute("data-ouro-avatar-surface");
     const wanted = team ? 0.24 : 0.44;
