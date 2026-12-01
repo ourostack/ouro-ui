@@ -95,7 +95,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         const radii = corners.map((c, i) => {
           const round = c === null || isRound(c, rule);
           vars.push(`--sq-${KEYS[i]}: ${round ? "0px" : c}`);
-          return round ? (c ?? "0") : held(c!);
+          return round ? (c ?? "0") : held(c!, `var(--sq-hold, ${HOLDING})`);
         });
         let byBody = groups.get(rule.parent!);
         if (!byBody) groups.set(rule.parent!, (byBody = new Map()));
@@ -567,7 +567,7 @@ const CLIPPER = [...["", "-x", "-y"].flatMap((axis) => ["hidden", "clip"].map((v
  * its fill is exact and what follows its radius (a shadow, an inset shadow, a box-shadow ring) stays close to the squircle.
  */
 const HOLDING = 0.55;
-const held = (radius: string) => `calc(var(--sq-hold, ${HOLDING}) * min(${radius}, 50%))`;
+const held = (radius: string, hold: string = `${HOLDING}`) => `calc(${hold} * min(${radius}, 50%))`;
 
 /**
  * A replaced element keeps its own outline and border, rounded by the circle that holds the squircle, and clips its box to the
