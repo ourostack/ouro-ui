@@ -67,6 +67,64 @@ it("converts an interaction timer's delay once, including a nested timer", async
   expect(fired).toEqual(["nested", "outer"]);
 });
 
+it("preserves numeric delays for a timer installed by the page", async () => {
+  const nativeSet = window.setTimeout;
+  const button = addButton();
+  window.setTimeout = (handler, timeout, ...args) => {
+    if (timeout !== undefined && typeof timeout !== "number") throw new Error("expected a numeric delay");
+    return nativeSet.call(window, handler, timeout, ...args);
+  };
+  try {
+    startStateTimers();
+    button.dispatchEvent(new Event("focus"));
+    let fired = false;
+    window.setTimeout(() => { fired = true; }, 5);
+    await settleStateTimers();
+    expect(fired).toBe(true);
+  } finally {
+    stopStateTimers();
+    window.setTimeout = nativeSet;
+  }
+});
+
+it("preserves the identity of an object delay for a timer installed by the page", async () => {
+  const nativeSet = window.setTimeout;
+  const button = addButton();
+  const delay = { valueOf: () => 5 };
+  window.setTimeout = (handler, timeout, ...args) => {
+    if (typeof timeout === "object") expect(timeout).toBe(delay);
+    return nativeSet.call(window, handler, timeout, ...args);
+  };
+  try {
+    startStateTimers();
+    button.dispatchEvent(new Event("focus"));
+    let fired = false;
+    Reflect.apply(window.setTimeout, window, [() => { fired = true; }, delay]);
+    await settleStateTimers();
+    expect(fired).toBe(true);
+  } finally {
+    stopStateTimers();
+    window.setTimeout = nativeSet;
+  }
+});
+
+it("settles timers from a window capture listener installed before the watch", async () => {
+  const button = addButton();
+  let fired = false;
+  let timer: number | undefined;
+  const onFocus = () => { timer = window.setTimeout(() => { fired = true; }, 5); };
+  window.addEventListener("focus", onFocus, true);
+  try {
+    startStateTimers();
+    button.dispatchEvent(new Event("focus"));
+    expect(await settleStateTimers()).toBe(true);
+    expect(fired).toBe(true);
+  } finally {
+    window.removeEventListener("focus", onFocus, true);
+    window.clearTimeout(timer);
+  }
+});
+
 it("does not hold unrelated timers and handles a timer cancelled through a previously saved clearTimeout", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const clear = window.clearTimeout;
