@@ -1,20 +1,11 @@
 #!/usr/bin/env bash
-# Sets the git identity a pin's commit is written with. The merge queue's squash credits a commit's author, and the
-# no-ai-credit-trailer ruleset refuses a bot's credit, so with PIN_TOKEN (DOCS_PIN_TOKEN) the commit is authored by the
-# account that token belongs to, and the checkout pushes it with that same token. Without it the commit is the app's
-# (APP_SLUG), else github-actions[bot], and the pull request is not enqueued (the pin workflows open an issue instead).
+# Sets the git identity a pin's commit is written with: always the maintainer's noreply identity, whatever token pushes
+# it. The merge queue's squash credits every commit author other than whoever enqueues the pull request, and the
+# no-ai-credit-trailer ruleset refuses a bot's credit, so a bot-authored pin sinks the merge group (#4383).
+# Authorship needs no secret; only enqueueing does (DOCS_PIN_TOKEN, see the pin workflows).
 set -uo pipefail
-name="github-actions[bot]"
-email="41898282+github-actions[bot]@users.noreply.github.com"
-if [ -n "${PIN_TOKEN:-}" ] && account=$(GH_TOKEN="$PIN_TOKEN" gh api /user --jq '[.login, .id] | @tsv') && [ -n "$account" ]; then
-  login=${account%%$'\t'*}
-  id=${account##*$'\t'}
-  name=$login
-  email="${id}+${login}@users.noreply.github.com"
-elif [ -n "${APP_SLUG:-}" ] && uid=$(GH_TOKEN="${APP_TOKEN:-}" gh api "/users/${APP_SLUG}%5Bbot%5D" --jq .id); then
-  name="${APP_SLUG}[bot]"
-  email="${uid}+${APP_SLUG}[bot]@users.noreply.github.com"
-fi
+name="arimendelow"
+email="16390116+arimendelow@users.noreply.github.com"
 git config user.name "$name"
 git config user.email "$email"
 echo "Pin commit author: $name <$email>"
