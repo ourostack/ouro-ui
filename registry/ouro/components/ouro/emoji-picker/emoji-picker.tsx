@@ -915,7 +915,8 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
           >
             <span aria-hidden="true" data-slot="emoji-tone-glyph" className="flex size-ouro-7 items-center justify-center rounded-full dark:bg-muted-foreground">{glyph(option)}</span>
             {option === tone && (
-              <svg aria-hidden="true" data-slot="emoji-tone-selected" viewBox="0 0 12 12" className="absolute end-0 bottom-0 size-3 rounded-full bg-primary text-primary-foreground forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]">
+              <svg aria-hidden="true" data-slot="emoji-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-3 text-primary forced-colors:text-[Highlight]">
+                <path d="m3 6 2 2 4-4" fill="none" stroke="var(--popover)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
                 <path d="m3 6 2 2 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             )}
@@ -1152,8 +1153,10 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
       rows += Math.ceil(category.emoji.length / COLUMNS);
       headings++;
     }
-    return `min(18rem, max(calc(17 * var(--spacing)), calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing))))`;
-  }, [categories, frequent]);
+    const minimum = "max(var(--ouro-emoji-row), calc(17 * var(--spacing)))";
+    const floor = tonesShown ? `calc(${minimum} + var(--ouro-tone-row))` : minimum;
+    return `max(${floor}, min(18rem, calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing))))`;
+  }, [categories, frequent, tonesShown]);
   // Whether there is a category bar, searching or not: while there is a search its row stays, unseen, and the results
   // take it, so the panel keeps its height and the search field stays where it is (a sheet is held at its foot, and lost
   // the bar's height on the first letter typed: ourostack/ouro-ui#696).
@@ -1167,7 +1170,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const preview = hovered ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
 
   return (
-    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[21rem] max-w-full", className)}>
+    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)}>
       <div className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
         <TextField
           ref={searchRef}
@@ -1198,8 +1201,13 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
       </div>
       {quick?.length ? <QuickRow quick={quick} tone={tone} render={render} label={labels.quickLabel} onChoose={onChoose} /> : null}
       <div
-        className={cn(bodyClass, "[--ouro-emoji-row:var(--ouro-size-10)] pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)]", barShown ? "grid-rows-[auto_var(--ouro-emoji-grid-h)]" : "grid-rows-[var(--ouro-emoji-grid-h)]")}
-        style={{ "--ouro-emoji-grid-h": gridHeight } as CSSProperties}
+        className={cn(
+          bodyClass,
+          "[--ouro-emoji-row:var(--ouro-size-10)] [--ouro-tone-row:calc(var(--ouro-size-10)+var(--spacing))]",
+          "pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)] pointer-coarse:[--ouro-tone-row:calc(var(--ouro-size-11)+var(--spacing))]",
+          barShown ? "grid-rows-[auto_var(--ouro-emoji-grid-h)]" : "grid-rows-[var(--ouro-emoji-grid-h)]",
+        )}
+        style={{ "--ouro-emoji-grid-h": choosingTone ? `calc(${gridHeight} - var(--ouro-tone-row))` : gridHeight } as CSSProperties}
       >
         {barShown &&
           (searching ? (
@@ -1211,7 +1219,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           ))}
         <div
           ref={scrollerRef}
-          className={cn(scrollerClass, searching && barShown && "absolute inset-0")}
+          className={cn(scrollerClass, searching && barShown && "absolute inset-0", choosingTone && "border-0 border-b border-solid border-border")}
           onScroll={onScroll}
           onKeyDown={onGridKey}
           onClick={(event) => {
@@ -1238,7 +1246,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           )}
         </div>
       </div>
-      <div className={cn(previewClass, !tonesShown && !preview && "invisible")}>
+      <div className={cn(previewClass, choosingTone && "border-t-0", !tonesShown && !preview && "invisible")}>
         {choosingTone ? (
           <ToneChoice tone={tone} setTone={setTone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onDone={doneChoosingTone} />
         ) : (

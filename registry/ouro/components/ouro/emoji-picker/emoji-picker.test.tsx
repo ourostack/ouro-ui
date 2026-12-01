@@ -99,6 +99,53 @@ const trigger = (host: Element) => host.querySelector<HTMLButtonElement>("button
 const focused = () => document.activeElement as HTMLElement;
 
 describe("EmojiPicker surfaces", () => {
+  it.each(["ltr", "rtl"] as const)("keeps hovered emoji clear of the popup with a classic scrollbar (%s)", async (direction) => {
+    const root = document.documentElement;
+    const gap = root.style.getPropertyValue("--ouro-gap-min");
+    const dir = root.getAttribute("dir");
+    const style = document.createElement("style");
+    style.textContent = ".test-classic-scrollbar::-webkit-scrollbar { width: 15px; }";
+    document.head.append(style);
+    root.style.setProperty("--ouro-gap-min", "12px");
+    root.setAttribute("dir", direction);
+    try {
+      await open({ categories: many });
+      const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+      scroller.classList.add("test-classic-scrollbar");
+      expect(scroller.offsetWidth - scroller.clientWidth).toBeGreaterThanOrEqual(15);
+      const frame = popup()!.getBoundingClientRect();
+      for (const emoji of cells().slice(0, 8)) {
+        await userEvent.hover(emoji);
+        const box = emoji.getBoundingClientRect();
+        expect(Math.min(box.left - frame.left, frame.right - box.right)).toBeGreaterThanOrEqual(11.99);
+      }
+    } finally {
+      style.remove();
+      if (gap) root.style.setProperty("--ouro-gap-min", gap);
+      else root.style.removeProperty("--ouro-gap-min");
+      if (dir === null) root.removeAttribute("dir");
+      else root.setAttribute("dir", dir);
+    }
+  });
+
+  it.each(["light", "dark"] as const)("marks the clipped grid edge when choosing a tone in %s", async (scheme) => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains("dark");
+    root.classList.toggle("dark", scheme === "dark");
+    try {
+      await open({ categories: [{ label: "People", emoji: people }, ...many] });
+      const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+      await userEvent.click(toneButton()!);
+      expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+      const edge = getComputedStyle(scroller);
+      expect(edge.borderBottomStyle).toBe("solid");
+      expect(parseFloat(edge.borderBottomWidth)).toBeGreaterThanOrEqual(1);
+      expect(edge.borderBottomColor).not.toBe(edge.backgroundColor);
+    } finally {
+      root.classList.toggle("dark", wasDark);
+    }
+  });
+
   it("names the skin tone control without showing an unrelated emoji or idle count", async () => {
     await open();
     expect(toneButton()!.textContent).toContain("Skin tone");
@@ -791,7 +838,13 @@ describe("EmojiPicker skin tones", () => {
     await userEvent.click(toneButton()!);
     expect(toneButton()!.getAttribute("aria-expanded")).toBe("true");
     expect(panel()!.textContent).toContain("Default");
-    expect(toneOptions()[0]!.querySelector('[data-slot="emoji-tone-selected"]')).not.toBeNull();
+    const selected = toneOptions()[0]!.querySelector<SVGElement>('[data-slot="emoji-tone-selected"]')!;
+    expect(selected).not.toBeNull();
+    const buttonBox = toneOptions()[0]!.getBoundingClientRect();
+    const markBox = selected.getBoundingClientRect();
+    const dx = Math.max(Math.abs(markBox.left - (buttonBox.left + buttonBox.width / 2)), Math.abs(markBox.right - (buttonBox.left + buttonBox.width / 2)));
+    const dy = Math.max(Math.abs(markBox.top - (buttonBox.top + buttonBox.height / 2)), Math.abs(markBox.bottom - (buttonBox.top + buttonBox.height / 2)));
+    expect(Math.hypot(dx, dy)).toBeLessThan(buttonBox.width / 2 - 2);
     expect(toneOptions()[1]!.querySelector('[data-slot="emoji-tone-selected"]')).toBeNull();
 
     await userEvent.keyboard("{ArrowRight}");
@@ -1228,7 +1281,7 @@ describe("EmojiPicker opening and closing", () => {
   it("lets app layout classes win on the panel", async () => {
     await open({ className: "w-96" });
     expect(panel()!.className).toContain("w-96");
-    expect(panel()!.className).not.toContain("w-[21rem]");
+    expect(panel()!.className).not.toContain("w-[22rem]");
   });
 
   it("puts focus in the search after a keyboard open, and back on the trigger after Escape", async () => {
@@ -1253,7 +1306,7 @@ describe("EmojiPicker opening and closing", () => {
     await open();
     expect(popup()!.getAttribute("data-ouro")).toBe("sheet");
     expect(panel()!.className).toContain("w-full");
-    expect(panel()!.className).not.toContain("w-[21rem]");
+    expect(panel()!.className).not.toContain("w-[22rem]");
   });
 
   it("keeps the sheet's close control clear of the skin tone controls and their focus rings", async () => {
@@ -1288,7 +1341,7 @@ describe("EmojiPicker opening and closing", () => {
     await phone();
     await open({ presentation: "popover" });
     expect(popup()!.getAttribute("data-ouro")).toBe("popover");
-    expect(panel()!.className).toContain("w-[21rem]");
+    expect(panel()!.className).toContain("w-[22rem]");
     await act(async () => roots.splice(0).forEach((root) => root.unmount()));
     await open({ presentation: "drawer" } as unknown as EmojiPickerProps);
     expect(popup()!.getAttribute("data-ouro")).toBe("popover");
