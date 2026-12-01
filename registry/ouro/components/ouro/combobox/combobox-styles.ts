@@ -31,7 +31,7 @@ export {
  * @claim "The chips start past its corner's curve" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox chips clear the field's corner > starts one chip and wrapped rows of chips past %s, with a gap between the rows)
  */
 const chipsGroupClass =
-  "relative m-0 box-border flex w-full min-w-0 flex-wrap items-center gap-[max(calc(var(--spacing)*2),var(--ouro-gap-min))] py-2 px-[max(var(--ouro-control-px),var(--ouro-gap-min))] [--ouro-control-px:calc(var(--spacing)*3)] ps-[max(calc(var(--spacing)*2),var(--ouro-sq-r))] cursor-text " +
+  "relative m-0 box-border flex w-full min-w-0 flex-wrap items-center gap-[max(calc(var(--spacing)*2),var(--ouro-gap-min))] py-[max(calc(var(--spacing)*2),var(--ouro-gap-min))] px-[max(var(--ouro-control-px),var(--ouro-gap-min))] [--ouro-control-px:calc(var(--spacing)*3)] ps-[max(calc(var(--spacing)*2),var(--ouro-sq-r),var(--ouro-gap-min))] cursor-text " +
   "min-h-(--ouro-control-h) [--ouro-control-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*9)] " +
   "rounded-ouro-control-md border border-solid border-input bg-transparent text-base text-foreground sm:pointer-fine:text-sm " +
   "ouro-field-cue outline-ring outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid " +
