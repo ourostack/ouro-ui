@@ -314,6 +314,13 @@ describe("Popover", () => {
     expect(top - element.getBoundingClientRect().top).toBeCloseTo(parseFloat(getComputedStyle(element).paddingTop), 1);
   });
 
+  it("starts a description at the padding when the title is hidden", async () => {
+    const element = await openUncontrolled({ hideTitle: true, description: "Anyone can view this." });
+    const description = element.querySelector<HTMLElement>("[data-ouro-popover-description]")!;
+    expect(description.getBoundingClientRect().top - element.getBoundingClientRect().top)
+      .toBeCloseTo(parseFloat(getComputedStyle(element).paddingTop), 1);
+  });
+
   it("is 18rem wide by default, and className sets layout", async () => {
     expect((await openUncontrolled()).getBoundingClientRect().width).toBe(288);
     await act(async () => roots.splice(0).forEach((root) => root.unmount()));
