@@ -417,7 +417,8 @@ describe("EmojiPicker content", () => {
 
   it("shows the quick row, the frequently used emoji and every category, each emoji named for screen readers", async () => {
     await open({ quick, frequent });
-    expect(page.getByRole("toolbar", { name: "Quick reactions" }).element()).toBeTruthy();
+    const toolbar = page.getByRole("toolbar", { name: "Quick reactions" }).element();
+    expect(toolbar.contains(page.getByText("Quick reactions", { exact: true }).element())).toBe(true);
     expect(names(quickCells())).toEqual(["thumbs up", "face with tears of joy", "face with open mouth"]);
     expect(glyphs(quickCells())).toEqual(["👍", "😂", "😮"]);
     expect(headings()).toEqual(["Frequently used", "Smileys", "People", "Food"]);
@@ -950,6 +951,7 @@ describe("EmojiPicker skin tones", () => {
       const outlines = toneOptions().map((option) => {
         const glyph = option.querySelector<HTMLElement>('[data-slot="emoji-picker-tone-glyph"]')!;
         expect(glyph).not.toBeNull();
+        expect(getComputedStyle(glyph).backgroundColor).toBe("rgba(0, 0, 0, 0)");
         return getComputedStyle(glyph).filter;
       });
       expect(outlines).toHaveLength(6);
@@ -958,6 +960,17 @@ describe("EmojiPicker skin tones", () => {
     } finally {
       root.classList.toggle("dark", wasDark);
     }
+  });
+
+  it("uses the focus outline without a second selection border", async () => {
+    await open();
+    await userEvent.click(toneButton()!);
+    await userEvent.keyboard("{ArrowRight}");
+    const selected = toneOptions()[1]!;
+    const style = getComputedStyle(selected);
+    expect(style.outlineStyle).not.toBe("none");
+    expect(style.borderColor).toBe("rgba(0, 0, 0, 0)");
+    expect(selected.querySelector('[data-slot="emoji-picker-tone-selected"]')).not.toBeNull();
   });
 
   it("opens the tones as a radio group on the checked tone, and changes the tone live with the arrow keys", async () => {

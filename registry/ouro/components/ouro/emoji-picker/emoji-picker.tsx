@@ -911,7 +911,9 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
               onDone(true);
             }}
           >
-            <span aria-hidden="true" data-slot="emoji-picker-tone-glyph" className="flex size-ouro-6 items-center justify-center rounded-full bg-muted [filter:drop-shadow(0_0_1px_color-mix(in_oklab,var(--foreground)_30%,transparent))]">{glyph(option)}</span>
+            <span className="flex size-ouro-6 items-center justify-center rounded-full bg-muted">
+              <span aria-hidden="true" data-slot="emoji-picker-tone-glyph" className="[filter:drop-shadow(0_0_1px_var(--foreground))]">{glyph(option)}</span>
+            </span>
             {option === tone && (
               <svg aria-hidden="true" data-slot="emoji-picker-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-3 text-primary forced-colors:text-[Highlight]">
                 <path d="m3 6 2 2 4-4" fill="none" stroke="var(--popover)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -1075,7 +1077,7 @@ function QuickRow({ quick, tone, render, label, hidden, onChoose, onPreview, onF
       aria-label={label}
       aria-hidden={hidden || undefined}
       inert={hidden || undefined}
-      className={cn(quickClass, hidden && "invisible")}
+      className={cn("min-w-0 shrink-0", hidden && "invisible")}
       onKeyDown={(event) => onRowKey(event, quick.length, quickActive, setQuickActive)}
       onClick={(event) => {
         const cell = cellOf(event);
@@ -1098,9 +1100,12 @@ function QuickRow({ quick, tone, render, label, hidden, onChoose, onPreview, onF
       }}
       onBlur={() => onFocusItem(undefined)}
     >
-      {quick.map((item, index) => (
-        <Cell key={index} item={item} tone={tone} render={render} index={index} active={index === quickActive} quick priority="high" />
-      ))}
+      <span aria-hidden="true" className="block truncate text-xs font-medium text-muted-foreground">{label}</span>
+      <div className={quickClass}>
+        {quick.map((item, index) => (
+          <Cell key={index} item={item} tone={tone} render={render} index={index} active={index === quickActive} quick priority="high" />
+        ))}
+      </div>
     </div>
   );
 }

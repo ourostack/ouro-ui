@@ -165,12 +165,12 @@ const barButtonClass =
   "forced-colors:aria-current:bg-[Highlight] forced-colors:aria-current:text-[HighlightText] " +
   "outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid";
 
-/** A skin tone choice: the emoji in that tone, ringed while it is the chosen one. @internal */
+/** A skin tone choice: the emoji in that tone, marked while it is the chosen one. @internal */
 const toneOptionClass =
   "press relative box-border flex size-ouro-9 shrink-0 cursor-pointer items-center justify-center m-0 p-0 " +
   "pointer-coarse:size-ouro-11 rounded-full border-2 border-solid border-transparent bg-transparent text-xl leading-none [-webkit-tap-highlight-color:transparent] " +
   "pointer-fine:hover:bg-accent motion-safe:active:scale-(--ouro-press-scale) " +
-  "aria-checked:border-primary forced-colors:aria-checked:border-[Highlight] " +
+  "aria-checked:bg-accent forced-colors:aria-checked:border-[Highlight] " +
   "outline-ring outline-offset-1 focus-visible:outline-2 focus-visible:outline-solid";
 
 /**
