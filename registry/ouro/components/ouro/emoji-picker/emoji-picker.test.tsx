@@ -133,7 +133,7 @@ describe("EmojiPicker surfaces", () => {
     const wasDark = root.classList.contains("dark");
     root.classList.toggle("dark", scheme === "dark");
     try {
-      await open({ categories: many });
+      await open({ categories: [{ label: "People", emoji: people }, ...many] });
       const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
       await userEvent.click(toneButton()!);
       expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
@@ -1281,7 +1281,7 @@ describe("EmojiPicker opening and closing", () => {
   it("lets app layout classes win on the panel", async () => {
     await open({ className: "w-96" });
     expect(panel()!.className).toContain("w-96");
-    expect(panel()!.className).not.toContain("w-[21rem]");
+    expect(panel()!.className).not.toContain("w-[22rem]");
   });
 
   it("puts focus in the search after a keyboard open, and back on the trigger after Escape", async () => {
@@ -1306,7 +1306,7 @@ describe("EmojiPicker opening and closing", () => {
     await open();
     expect(popup()!.getAttribute("data-ouro")).toBe("sheet");
     expect(panel()!.className).toContain("w-full");
-    expect(panel()!.className).not.toContain("w-[21rem]");
+    expect(panel()!.className).not.toContain("w-[22rem]");
   });
 
   it("keeps the sheet's close control clear of the skin tone controls and their focus rings", async () => {
@@ -1341,7 +1341,7 @@ describe("EmojiPicker opening and closing", () => {
     await phone();
     await open({ presentation: "popover" });
     expect(popup()!.getAttribute("data-ouro")).toBe("popover");
-    expect(panel()!.className).toContain("w-[21rem]");
+    expect(panel()!.className).toContain("w-[22rem]");
     await act(async () => roots.splice(0).forEach((root) => root.unmount()));
     await open({ presentation: "drawer" } as unknown as EmojiPickerProps);
     expect(popup()!.getAttribute("data-ouro")).toBe("popover");
