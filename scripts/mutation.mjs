@@ -114,8 +114,10 @@ export const LONG_UNIT_MUTANTS = 32;
 export const HANG_UNIT_MUTANTS = 3;
 
 /**
- * The seconds of its own tests above which a file's units are cut as small as a hang-prone file's:
- * every mutant reruns those tests, so one short range of them ran past the job limit (CI run 44972900462).
+ * The seconds of its tests, its importers' included, above which a file's units are cut as small as a
+ * hang-prone file's: every mutant reruns those tests, so one short range of them ran past the job limit
+ * (CI run 44972900462), and so did 20 mutants of a lib/ file whose own tests took 5 s and its importers'
+ * 526 s (CI run 46520677700).
  */
 export const HEAVY_TEST_SECONDS = 60;
 
@@ -210,7 +212,7 @@ export function shardUnits(changed, { read = (path) => readFileSync(join(root, p
     const body = ast.program.body;
     const code = ast.tokens.filter((token) => token.type !== "CommentLine" && token.type !== "CommentBlock" && token.type.label !== "eof");
     const tests = testsFor(path);
-    const heavy = tests.own.reduce((sum, file) => sum + (seconds[file] ?? unmeasuredSeconds), 0) >= HEAVY_TEST_SECONDS;
+    const heavy = [...tests.own, ...tests.wider].reduce((sum, file) => sum + (seconds[file] ?? unmeasuredSeconds), 0) >= HEAVY_TEST_SECONDS;
     for (const range of ranges) {
       if (!code.some(({ loc }) => loc.start.line <= range[1] && loc.end.line >= range[0])) continue;
       const statements = body.filter(({ loc }) => loc.start.line <= range[1] && loc.end.line >= range[0]);

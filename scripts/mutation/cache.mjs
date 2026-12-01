@@ -73,9 +73,12 @@ export const mutantShare = 0.12;
 export const testShare = 0.5;
 
 /**
- * What a shard of files costs, in seconds: each mutant's overhead and its share of its own file's
- * tests, plus the first run over every test file the shard needs, the importers' of a lib/ file
- * included. `files` maps each path, or a unit's `path:start-end` id, to `{ mutants, own, wider }`,
+ * What a shard of files costs, in seconds: each mutant's overhead and its share of its file's tests,
+ * its importers' (`wider`) included, plus the first run over every test file the shard needs. A
+ * mutant its own tests miss runs the importers' tests too, and a lib/ file's change is often tested
+ * only there: each of the 20 mutants of use-find-highlights.ts in CI run 46520677700 (job
+ * `mutation (1/7)`) took about 72 s, 8 + 0.12 x its 5 s of own and 526 s of importers' tests, where
+ * counting the importers' only in the first run planned 536 s and the shard hit the 30-minute limit. `files` maps each path, or a unit's `path:start-end` id, to `{ mutants, own, wider }`,
  * with the unit's `path` when the key is an id.
  */
 export function shardCost(paths, files, seconds) {
@@ -85,7 +88,7 @@ export function shardCost(paths, files, seconds) {
   const tests = new Set();
   for (const path of paths) {
     const { mutants, own, wider, path: source = path } = files[path];
-    total += mutants * (mutantOverhead + mutantShare * own.reduce((sum, file) => sum + time(file), 0));
+    total += mutants * (mutantOverhead + mutantShare * [...own, ...wider].reduce((sum, file) => sum + time(file), 0));
     hangs += mutants * (hangRates[source] ?? timeoutRate);
     for (const file of [...own, ...wider]) tests.add(file);
   }
