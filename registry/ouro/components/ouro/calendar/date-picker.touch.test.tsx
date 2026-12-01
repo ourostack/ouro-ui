@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { DatePicker } from "@/registry/ouro/components/ouro/calendar/date-picker";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { rotate } from "@/registry/ouro/lib/ouro/testing/rotate";
@@ -49,6 +50,21 @@ it("keeps the phone's native date indicator legible in the field's dark theme", 
   expect(getComputedStyle(input).colorScheme).toBe("dark");
   host.classList.remove("dark");
   expect(getComputedStyle(input).colorScheme).not.toBe("dark");
+});
+
+it("keeps the native date picker operable in the dark theme", async () => {
+  const changed = vi.fn();
+  const host = await render(
+    <form><DatePicker label="Delivery date" name="date" defaultValue="2026-03-12" onValueChange={changed} /></form>,
+  );
+  host.classList.add("dark");
+  const input = host.querySelector("input")!;
+  await userEvent.click(input);
+  input.showPicker();
+  await userEvent.keyboard("{ArrowRight}{Enter}");
+  expect(input.value).toBe("2026-03-13");
+  expect(changed).toHaveBeenLastCalledWith("2026-03-13");
+  expect(new FormData(host.querySelector("form")!).get("date")).toBe("2026-03-13");
 });
 
 it("keeps the native picker, 16px text and a 44px box on a landscape phone, past the sm breakpoint", async () => {
