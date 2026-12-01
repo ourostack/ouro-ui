@@ -181,14 +181,15 @@ const traced = new WeakSet<object>();
 /**
  * Starts a Playwright trace chunk for the test that is about to run. The kit traces by itself
  * and names the file by the test's short id (see `endTrace`), because Vitest's own `trace` option
- * names the file after the title, and a long title then fails with ENAMETOOLONG.
+ * names the file after the title, and a long title then fails with ENAMETOOLONG. The trace keeps
+ * DOM snapshots and leaves out screencast frames, which slow WebKit tests down a great deal.
  */
 async function startTrace(ctx: Parameters<BrowserCommand<[]>>[0]): Promise<void> {
   const tracing = (ctx as unknown as { context?: BrowserContext }).context?.tracing;
   if (!tracing) return;
   if (!traced.has(ctx.context)) {
     traced.add(ctx.context);
-    await tracing.start({ screenshots: true, snapshots: true });
+    await tracing.start({ screenshots: false, snapshots: true });
   }
   await tracing.startChunk();
 }
