@@ -3,6 +3,7 @@ import type { CDPSession, Frame, Page } from "playwright";
 import type { BrowserCommand } from "vitest/node";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import { hrtime } from "node:process";
+import { mkdir, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 
 export interface EmulateMediaOptions {
@@ -173,6 +174,16 @@ export const snapshotEnvironment: BrowserCommand<[]> = async (ctx) => ({
  */
 export const restoreEnvironment: BrowserCommand<[EnvironmentState]> = async (ctx, state) => {
   await Promise.all([restoreMedia(ctx, state.media), restoreViewport(ctx, state.viewport)]);
+};
+
+/**
+ * Writes a failed test's performance timeline to `.vitest/timelines/`, which CI uploads with the
+ * trace and the screenshot. Vitest refuses an annotation once a test has failed, so the file is
+ * written here instead.
+ */
+export const saveTimeline: BrowserCommand<[name: string, json: string]> = async (_ctx, name, json) => {
+  await mkdir(".vitest/timelines", { recursive: true });
+  await writeFile(`.vitest/timelines/${name.replace(/[^\w.-]+/g, "-").slice(0, 150)}.json`, json);
 };
 
 /** `resetMedia` and `resetViewport` together, in one round trip, for the start of a test file. */
@@ -1695,6 +1706,7 @@ export const throttleCpu: BrowserCommand<[number]> = async (ctx, rate) => {
 };
 
 export const commands = {
+  saveTimeline,
   compositedLayers,
   emulateMedia,
   mediaState,
@@ -1733,6 +1745,7 @@ declare module "vitest/browser" {
     restoreViewport: (size: ViewportSize) => Promise<void>;
     resetViewport: () => Promise<void>;
     snapshotEnvironment: () => Promise<EnvironmentState>;
+    saveTimeline: (name: string, json: string) => Promise<void>;
     restoreEnvironment: (state: EnvironmentState) => Promise<void>;
     resetEnvironment: () => Promise<void>;
     parkPointer: () => Promise<void>;
