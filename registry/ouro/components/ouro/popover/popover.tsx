@@ -376,7 +376,7 @@ export function Popover(props: PopoverProps): JSX.Element {
               data-ouro-popover-close=""
               className={hasHeader
                 ? "pointer-events-none col-start-2 row-start-1 box-border min-w-0 max-w-full self-center justify-self-end rounded-ouro-md border-0 bg-muted px-2 py-1 text-xs leading-4 font-medium text-foreground whitespace-normal opacity-0 [overflow-wrap:anywhere] focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
-                : cn(popoverCloseClass, "focus-visible:box-border focus-visible:max-w-[calc(100%-max(var(--ouro-gap-min),var(--spacing)*2))] focus-visible:me-[max(var(--ouro-gap-min),var(--spacing)*2)] focus-visible:whitespace-normal focus-visible:[overflow-wrap:anywhere]")}
+                : cn(popoverCloseClass, "box-border focus-visible:max-w-[calc(100%-max(var(--ouro-gap-min),var(--spacing)*2))] focus-visible:me-[max(var(--ouro-gap-min),var(--spacing)*2)] focus-visible:whitespace-normal [overflow-wrap:anywhere]")}
             >{closeLabel}</PopoverClose>
           </PopoverPopupUnchecked>
         </PopoverPositionerUnchecked>
