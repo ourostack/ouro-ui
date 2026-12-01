@@ -552,10 +552,12 @@
   background-clip: padding-box, border-box;
   --sq-bc: color-mix(in srgb, currentColor calc(var(--ouro-state) * var(--ouro-bdm, 0)), var(--ouro-bd));
   --sq-seam: calc(1px - 0.4px * var(--ouro-bdm, 0));
+  --sq-press: calc(1px - 0.4px * var(--ouro-bdm, 0));
   @media (min-resolution: 2dppx) {
-    &:active {
-      --sq-seam: calc(1px - var(--ouro-bdm, 0) * 1px);
-    }
+    --sq-press: calc(1px - var(--ouro-bdm, 0) * 1px);
+  }
+  &:active {
+    --sq-seam: var(--sq-press);
   }
 }
 /* Composer's expand and collapse: a clip over the frame opens or closes by --ouro-composer-gap, and the toolbar comes and goes.
