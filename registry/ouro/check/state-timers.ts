@@ -29,8 +29,15 @@ function startStateTimers(): void {
     let resolve!: () => void;
     const done = new Promise<void>((complete) => { resolve = complete; });
     let id: number;
+    let converted = 0;
+    const delay = {
+      [Symbol.toPrimitive]() {
+        converted = +(timeout ?? 0);
+        return converted;
+      },
+    };
     if (typeof handler === "function") {
-      id = set.call(window, function (this: Window, ...values: unknown[]) {
+      id = Reflect.apply(set, window, [function (this: Window, ...values: unknown[]) {
         const previous = collecting;
         collecting = true;
         try {
@@ -39,12 +46,12 @@ function startStateTimers(): void {
           collecting = previous;
           finish(id);
         }
-      }, timeout, ...args);
+      }, delay, ...args]);
     } else {
-      id = set.call(window, handler, timeout, ...args);
+      id = Reflect.apply(set, window, [handler, delay, ...args]);
     }
     // A page may have saved the original clearTimeout before the watcher was installed.
-    const sentinel = set.call(window, () => finish(id), timeout);
+    const sentinel = set.call(window, () => finish(id), converted);
     pending.set(id, { done, finish: resolve, sentinel });
     return id;
   };
