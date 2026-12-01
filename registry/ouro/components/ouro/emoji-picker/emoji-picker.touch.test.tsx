@@ -4,6 +4,7 @@ import { userEvent } from "vitest/browser";
 import { EmojiPicker, type EmojiPickerCategory } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { rotate } from "@/registry/ouro/lib/ouro/testing/rotate";
 
 // Runs in the `touch` project: Chromium as a 390x844 phone with a coarse pointer.
 
@@ -28,6 +29,37 @@ afterEach(async () => {
 });
 
 describe("EmojiPicker on a phone", () => {
+  it("keeps all tone choices and their close control inside a narrow phone", async () => {
+    await rotate(320, 844);
+    try {
+      const host = document.createElement("div");
+      document.body.append(host);
+      nodes.push(host);
+      root = createRoot(host);
+      await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={categories} trigger={<Button aria-label="React">+</Button>} onSelect={() => {}} />));
+      await userEvent.click(host.querySelector("button")!);
+      const panel = document.querySelector<HTMLElement>('[data-ouro="emoji-picker"]')!;
+      const sheet = panel.closest<HTMLElement>('[data-ouro="sheet"]')!;
+      await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations({ subtree: true }).length === 0).toBe(true);
+      const search = panel.querySelector<HTMLInputElement>('input[type="search"]')!;
+      const top = search.getBoundingClientRect().top;
+      await userEvent.click(panel.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!);
+      expect(search.getBoundingClientRect().top).toBe(top);
+      const frame = panel.getBoundingClientRect();
+      const controls = [...panel.querySelectorAll<HTMLElement>('[data-ouro-part="tone"], [data-ouro-part="skin-tone"]')];
+      expect(controls).toHaveLength(7);
+      for (const control of controls) {
+        const box = control.getBoundingClientRect();
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.left).toBeGreaterThanOrEqual(frame.left);
+        expect(box.right).toBeLessThanOrEqual(frame.right);
+      }
+    } finally {
+      await rotate(390, 844);
+    }
+  });
+
   it("keeps each emoji, category and tone 44px to a finger at a compact --spacing", async () => {
     const host = document.createElement("div");
     document.body.append(host);

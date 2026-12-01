@@ -5,7 +5,6 @@ import {
   memo,
   useEffect,
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -864,7 +863,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
   useEffect(() => group.current!.querySelector<HTMLElement>('[aria-checked="true"]')!.focus(), []);
   return (
     <div
-      className="flex min-w-0 flex-1 flex-col gap-1"
+      className="flex min-w-0 flex-1 items-center gap-1"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onDone(false);
       }}
@@ -877,15 +876,11 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
         }
       }}
     >
-      <div className="flex min-w-0 items-center justify-between gap-2">
-        <span aria-hidden="true" className="min-w-0 truncate">{labels.skinToneNames[tone]}</span>
-        <ToneButton tone={tone} labels={labels} glyph={glyph} buttonRef={buttonRef} expanded onOpen={() => onDone(true)} />
-      </div>
       <div
         ref={group}
         role="radiogroup"
         aria-label={labels.skinToneLabel}
-        className="flex min-h-ouro-10 min-w-0 items-center justify-between gap-1 pointer-coarse:min-h-ouro-11"
+        className="flex min-h-ouro-10 shrink-0 items-center gap-1 pointer-coarse:min-h-ouro-11 pointer-coarse:gap-0"
         // Safari does not focus a pressed button; keep focus in the group until its click lands.
         onMouseDown={(event) => event.preventDefault()}
         onKeyDown={(event) => {
@@ -914,7 +909,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
               onDone(true);
             }}
           >
-            <span aria-hidden="true" data-slot="emoji-tone-glyph" className="flex size-ouro-7 items-center justify-center rounded-full dark:bg-muted-foreground">{glyph(option)}</span>
+            <span aria-hidden="true" data-slot="emoji-tone-glyph" className="flex size-ouro-6 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--muted-foreground)_85%,var(--background))]">{glyph(option)}</span>
             {option === tone && (
               <svg aria-hidden="true" data-slot="emoji-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-3 text-primary forced-colors:text-[Highlight]">
                 <path d="m3 6 2 2 4-4" fill="none" stroke="var(--popover)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -924,6 +919,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
           </button>
         ))}
       </div>
+      <ToneButton tone={tone} labels={labels} glyph={glyph} buttonRef={buttonRef} expanded onOpen={() => onDone(true)} />
     </div>
   );
 }
@@ -1047,11 +1043,16 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
       title={name}
       data-ouro-control="emoji-picker"
       data-ouro-part="skin-tone"
-      className="h-ouro-10 min-w-0 max-w-[50%] shrink-0 gap-1 px-2 pointer-coarse:h-ouro-11"
+      className={cn(
+        "h-ouro-10 min-w-0 gap-1 px-2 pointer-coarse:h-ouro-11",
+        expanded
+          ? "min-w-ouro-10 max-w-24 flex-1 pointer-coarse:min-w-ouro-11 @max-[320px]:absolute @max-[320px]:end-1 @max-[320px]:top-(--ouro-emoji-tone-top) @max-[320px]:w-ouro-11 @max-[320px]:min-w-ouro-11 @max-[320px]:max-w-ouro-11 @max-[320px]:px-1"
+          : "max-w-[50%] shrink-0",
+      )}
       onClick={onOpen}
     >
       {!expanded && <span aria-hidden="true" className="text-xl leading-none">{glyph(tone)}</span>}
-      <span aria-hidden="true" className="truncate">{labels.skinToneLabel}</span>
+      <span aria-hidden="true" className={cn("truncate", expanded && "@max-[320px]:sr-only")}>{expanded ? labels.skinToneNames[tone] : labels.skinToneLabel}</span>
       <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-3 shrink-0">
         <path d={expanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
@@ -1119,31 +1120,6 @@ function Preview({ item, tone, render, play }: { item: EmojiPickerEmoji | undefi
   );
 }
 
-/** An unobtrusive cue below the grid while more emoji remain out of view. */
-function MoreEmojiCue({ scrollerRef, sections }: { scrollerRef: RefObject<HTMLDivElement | null>; sections: readonly Section[] }) {
-  const [more, setMore] = useState(false);
-  const cueRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const scroller = scrollerRef.current!;
-    const update = () => setMore(scroller.scrollTop + scroller.clientHeight + (cueRef.current?.offsetHeight ?? 0) < scroller.scrollHeight - 1);
-    const observer = new ResizeObserver(update);
-    observer.observe(scroller);
-    scroller.addEventListener("scroll", update, { passive: true });
-    update();
-    return () => {
-      observer.disconnect();
-      scroller.removeEventListener("scroll", update);
-    };
-  }, [scrollerRef, sections]);
-  return (
-    <div ref={cueRef} data-slot="emoji-picker-more" aria-hidden="true" hidden={!more} className={cn("h-3 shrink-0 items-center justify-center text-muted-foreground", more ? "flex" : "hidden")}>
-      <svg viewBox="0 0 16 16" fill="none" className="size-3">
-        <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </div>
-  );
-}
-
 function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, asSheet, labels, className, onChoose }: PanelProps): JSX.Element {
   const id = useId();
   const [query, setQuery] = useState("");
@@ -1179,10 +1155,8 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
       rows += Math.ceil(category.emoji.length / COLUMNS);
       headings++;
     }
-    const minimum = "max(var(--ouro-emoji-row), calc(17 * var(--spacing)))";
-    const floor = tonesShown ? `calc(${minimum} + var(--ouro-tone-row))` : minimum;
-    return `max(${floor}, min(18rem, calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing))))`;
-  }, [categories, frequent, tonesShown]);
+    return `max(var(--ouro-emoji-row), calc(17 * var(--spacing)), min(18rem, calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing))))`;
+  }, [categories, frequent]);
   // Whether there is a category bar, searching or not: while there is a search its row stays, unseen, and the results
   // take it, so the panel keeps its height and the search field stays where it is (a sheet is held at its foot, and lost
   // the bar's height on the first letter typed: ourostack/ouro-ui#696).
@@ -1196,8 +1170,8 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const preview = hovered ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
 
   return (
-    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)}>
-      <div className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
+    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7 [--ouro-emoji-tone-top:var(--ouro-size-7)]" : "w-[22rem] max-w-full [--ouro-emoji-tone-top:var(--spacing)]", className)}>
+      <div className={cn("flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)", choosingTone && "@max-[320px]:pe-[calc(var(--ouro-size-11)+var(--ouro-gap-min))]")}>
         <TextField
           ref={searchRef}
           type="search"
@@ -1229,11 +1203,10 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
       <div
         className={cn(
           bodyClass,
-          "[--ouro-emoji-row:var(--ouro-size-10)] [--ouro-tone-row:calc(var(--ouro-size-10)+var(--spacing))]",
-          "pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)] pointer-coarse:[--ouro-tone-row:calc(var(--ouro-size-11)+var(--spacing))]",
+          "[--ouro-emoji-row:var(--ouro-size-10)] pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)]",
           barShown ? "grid-rows-[auto_var(--ouro-emoji-grid-h)]" : "grid-rows-[var(--ouro-emoji-grid-h)]",
         )}
-        style={{ "--ouro-emoji-grid-h": choosingTone ? `calc(${gridHeight} - var(--ouro-tone-row))` : gridHeight } as CSSProperties}
+        style={{ "--ouro-emoji-grid-h": gridHeight } as CSSProperties}
       >
         {barShown &&
           (searching ? (
@@ -1243,39 +1216,36 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           ) : (
             <CategoryBar sections={sections} label={labels.categoriesLabel} active={categoryActive} inView={inView} setActive={setCategoryActive} onJump={jumpTo} />
           ))}
-        <div className={cn("relative flex min-h-0 flex-col", searching && barShown && "absolute inset-0")}>
-          <div
-            ref={scrollerRef}
-            className={cn(scrollerClass, "flex-1", choosingTone && "border-0 border-b border-solid border-border")}
-            onScroll={onScroll}
-            onKeyDown={onGridKey}
-            onClick={(event) => {
-              const cell = cellOf(event);
-              if (cell) onChoose(itemAt(Number(cell.dataset.cell)), event);
-            }}
-            onPointerOver={(event) => {
-              const cell = cellOf(event);
-              if (cell && event.pointerType === "mouse") setHovered(itemAt(Number(cell.dataset.cell)));
-            }}
-            onPointerLeave={() => setHovered(undefined)}
-            onFocus={(event) => {
-              const cell = cellOf(event);
-              if (cell) setActive(Number(cell.dataset.cell));
-              setGridFocus(Boolean(cell));
-            }}
-            // Focus moving on to another emoji is this blur and its focus in one render, so the preview never stops between them.
-            onBlur={() => setGridFocus(false)}
-          >
-            {total === 0 ? (
-              <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
-            ) : (
-              <Grids id={id} sections={sections} rows={rows} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} />
-            )}
-          </div>
-          {choosingTone && <MoreEmojiCue scrollerRef={scrollerRef} sections={sections} />}
+        <div
+          ref={scrollerRef}
+          className={cn(scrollerClass, searching && barShown && "absolute inset-0")}
+          onScroll={onScroll}
+          onKeyDown={onGridKey}
+          onClick={(event) => {
+            const cell = cellOf(event);
+            if (cell) onChoose(itemAt(Number(cell.dataset.cell)), event);
+          }}
+          onPointerOver={(event) => {
+            const cell = cellOf(event);
+            if (cell && event.pointerType === "mouse") setHovered(itemAt(Number(cell.dataset.cell)));
+          }}
+          onPointerLeave={() => setHovered(undefined)}
+          onFocus={(event) => {
+            const cell = cellOf(event);
+            if (cell) setActive(Number(cell.dataset.cell));
+            setGridFocus(Boolean(cell));
+          }}
+          // Focus moving on to another emoji is this blur and its focus in one render, so the preview never stops between them.
+          onBlur={() => setGridFocus(false)}
+        >
+          {total === 0 ? (
+            <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
+          ) : (
+            <Grids id={id} sections={sections} rows={rows} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} />
+          )}
         </div>
       </div>
-      <div className={cn(previewClass, choosingTone && "border-t-0", !tonesShown && !preview && "invisible")}>
+      <div className={cn(previewClass, !tonesShown && !preview && "invisible")}>
         {choosingTone ? (
           <ToneChoice tone={tone} setTone={setTone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onDone={doneChoosingTone} />
         ) : (

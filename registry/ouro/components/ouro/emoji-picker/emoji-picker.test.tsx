@@ -112,6 +112,9 @@ describe("EmojiPicker surfaces", () => {
       await open({ categories: many });
       const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
       scroller.classList.add("test-classic-scrollbar");
+      // WebKit on macOS keeps scrollbars overlayed; reserve the same gutter there.
+      const reserved = scroller.offsetWidth - scroller.clientWidth;
+      if (reserved < 15) scroller.style.borderInlineEnd = `${15 - reserved}px solid transparent`;
       expect(scroller.offsetWidth - scroller.clientWidth).toBeGreaterThanOrEqual(15);
       const frame = popup()!.getBoundingClientRect();
       for (const emoji of cells().slice(0, 8)) {
@@ -128,58 +131,29 @@ describe("EmojiPicker surfaces", () => {
     }
   });
 
-  it.each(["light", "dark"] as const)("marks the clipped grid edge when choosing a tone in %s", async (scheme) => {
-    const root = document.documentElement;
-    const wasDark = root.classList.contains("dark");
-    root.classList.toggle("dark", scheme === "dark");
-    try {
-      await open({ categories: [{ label: "People", emoji: people }, ...many] });
-      const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
-      await userEvent.click(toneButton()!);
-      expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
-      const edge = getComputedStyle(scroller);
-      expect(edge.borderBottomStyle).toBe("solid");
-      expect(parseFloat(edge.borderBottomWidth)).toBeGreaterThanOrEqual(1);
-      expect(edge.borderBottomColor).not.toBe(edge.backgroundColor);
-    } finally {
-      root.classList.toggle("dark", wasDark);
-    }
-  });
-
-  it("shows a more-emoji cue only while the open tone chooser hides a scrollable grid", async () => {
-    const { rerender } = await open({ categories: [{ label: "People", emoji: people }, ...many] });
-    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
-    expect(panel()!.querySelector('[data-slot="emoji-picker-more"]')).toBeNull();
-    await userEvent.click(toneButton()!);
-    const cue = panel()!.querySelector<HTMLElement>('[data-slot="emoji-picker-more"]')!;
-    await expect.poll(() => cue.hidden).toBe(false);
-    await act(async () => { scroller.scrollTop = scroller.scrollHeight; });
-    await expect.poll(() => cue.hidden).toBe(true);
-    await act(async () => { scroller.scrollTop = 0; });
-    await expect.poll(() => cue.hidden).toBe(false);
-    await rerender(picker({ categories: [{ label: "People", emoji: [people[0]!] }] }));
-    await expect.poll(() => cue.hidden).toBe(true);
-  });
-
-  it.each(["ltr", "rtl"] as const)("keeps the more-emoji cue outside the grid with a classic scrollbar (%s)", async (direction) => {
+  it.each(["ltr", "rtl"] as const)("keeps the grid and search in place and the tone choices clear in %s", async (direction) => {
     const root = document.documentElement;
     const dir = root.getAttribute("dir");
-    const style = document.createElement("style");
-    style.textContent = ".test-classic-scrollbar::-webkit-scrollbar { width: 15px; }";
-    document.head.append(style);
     root.setAttribute("dir", direction);
     try {
       await open({ categories: [{ label: "People", emoji: people }, ...many] });
       const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+      const measure = () => {
+        const grid = scroller.getBoundingClientRect();
+        return [grid.top, grid.bottom, search().getBoundingClientRect().top, popup()!.getBoundingClientRect().height];
+      };
+      const before = measure();
       await userEvent.click(toneButton()!);
-      scroller.classList.add("test-classic-scrollbar");
-      const cue = panel()!.querySelector<HTMLElement>('[data-slot="emoji-picker-more"]')!;
-      await expect.poll(() => cue.hidden).toBe(false);
-      expect(scroller.offsetWidth - scroller.clientWidth).toBeGreaterThanOrEqual(15);
-      expect(cue.getBoundingClientRect().top).toBeGreaterThanOrEqual(scroller.getBoundingClientRect().bottom);
-      expect(cue.getBoundingClientRect().bottom).toBeLessThanOrEqual(toneOptions()[0]!.getBoundingClientRect().top);
+      expect(measure()).toEqual(before);
+      const frame = popup()!.getBoundingClientRect();
+      const controls = [...toneOptions(), toneButton()!];
+      for (const control of controls) {
+        const box = control.getBoundingClientRect();
+        expect(box.left).toBeGreaterThanOrEqual(frame.left + 4);
+        expect(box.right).toBeLessThanOrEqual(frame.right - 4);
+        expect(box.top).toBeGreaterThanOrEqual(scroller.getBoundingClientRect().bottom + 4);
+      }
     } finally {
-      style.remove();
       if (dir === null) root.removeAttribute("dir");
       else root.setAttribute("dir", dir);
     }
@@ -319,6 +293,10 @@ describe("EmojiPicker surfaces", () => {
     expect(scroller.getBoundingClientRect().bottom - last.bottom).toBeLessThanOrEqual(4.1);
     const place = () => ({ height: panel()!.getBoundingClientRect().height, search: search().getBoundingClientRect().y });
     const before = place();
+    await userEvent.click(toneButton()!);
+    expect(place()).toEqual(before);
+    expect(scroller.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(last.bottom);
+    await userEvent.click(toneButton()!);
     await type("no matches");
     const message = panel()!.querySelector("p")!.getBoundingClientRect();
     expect(message.bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom);
@@ -899,19 +877,21 @@ describe("EmojiPicker skin tones", () => {
     expect(panel()).not.toBeNull();
   });
 
-  it.each(["light", "dark"] as const)("backs skin tone glyphs against contrasting surfaces in %s", async (scheme) => {
+  it.each(["light", "dark"] as const)("backs every skin tone consistently in %s", async (scheme) => {
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
     root.classList.toggle("dark", scheme === "dark");
     try {
       await open();
       await userEvent.click(toneButton()!);
-      for (const [index, option] of toneOptions().entries()) {
+      const backgrounds = toneOptions().map((option) => {
         const backing = option.querySelector<HTMLElement>('[data-slot="emoji-tone-glyph"]')!;
         expect(backing).not.toBeNull();
-        const hasBacking = getComputedStyle(backing).backgroundColor !== "rgba(0, 0, 0, 0)";
-        expect(hasBacking).toBe(scheme === "dark" ? index >= 4 : index < 4);
-      }
+        return getComputedStyle(backing).backgroundColor;
+      });
+      expect(backgrounds).toHaveLength(6);
+      expect(backgrounds.every((background) => background !== "rgba(0, 0, 0, 0)")).toBe(true);
+      expect(new Set(backgrounds).size).toBe(1);
     } finally {
       root.classList.toggle("dark", wasDark);
     }
