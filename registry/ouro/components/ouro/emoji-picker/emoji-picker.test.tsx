@@ -99,16 +99,14 @@ const trigger = (host: Element) => host.querySelector<HTMLButtonElement>("button
 const focused = () => document.activeElement as HTMLElement;
 
 describe("EmojiPicker surfaces", () => {
-  it("explains the skin tone control without showing an unrelated emoji preview", async () => {
+  it("names the skin tone control without showing an unrelated emoji or idle count", async () => {
     await open();
-    expect(preview()).toBe("19 emoji");
+    expect(toneButton()!.textContent).toContain("Skin tone");
+    expect(preview()).not.toContain("19 emoji");
     await userEvent.keyboard("{ArrowRight}");
     await act(async () => toneButton()!.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
-    await expect.poll(() => document.querySelector<HTMLElement>('[data-ouro="tooltip"]')?.textContent).toBe("Skin tone: Default");
-    const tip = document.querySelector<HTMLElement>('[data-ouro="tooltip"]')!.getBoundingClientRect();
-    const frame = popup()!.getBoundingClientRect();
-    expect(tip.bottom <= frame.top || tip.top >= frame.bottom || tip.right <= frame.left || tip.left >= frame.right).toBe(true);
-    expect(preview()).toBe("19 emoji");
+    expect(toneButton()!.getAttribute("aria-label")).toBe("Skin tone: Default");
+    expect(preview()).not.toContain("19 emoji");
   });
 
   it.each(["ltr", "rtl"] as const)("keeps its controls and grid clear of the popup edge in %s", async (direction) => {
