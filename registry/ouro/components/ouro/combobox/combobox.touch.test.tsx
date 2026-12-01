@@ -91,6 +91,34 @@ describe("Combobox on a phone", () => {
     expect(panel.querySelector<HTMLInputElement>('input[role="combobox"]')!.placeholder).toBe("Find an herb");
   });
 
+  it("keeps long selected labels clear of the selection action when search results change", async () => {
+    const longLabel = "Supercalifragilisticexpialidocious".repeat(3);
+    function Picker() {
+      const [query, setQuery] = useState("");
+      const [value, setValue] = useState(["long"]);
+      return (
+        <Combobox
+          label="Herbs" multiple value={value} onValueChange={setValue}
+          inputValue={query} onInputChange={setQuery} selectedLabel="Chosen"
+          items={query ? [] : [{ value: "long", label: longLabel }]}
+        />
+      );
+    }
+    await render(<Picker />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    await userEvent.type(input, "di");
+    const selected = panel.querySelector<HTMLElement>("[data-ouro-combobox-selected]")!;
+    const clear = page.getByRole("dialog").getByRole("button", { name: "Clear selections" }).element() as HTMLElement;
+    expect(selected.textContent).toBe(`Chosen: ${longLabel}`);
+    expect(selected.scrollWidth).toBeLessThanOrEqual(selected.clientWidth);
+    expect(selected.getBoundingClientRect().right).toBeLessThanOrEqual(clear.getBoundingClientRect().left);
+    await userEvent.click(clear);
+    expect(input.value).toBe("di");
+    expect(panel.querySelector("[data-ouro-combobox-selected]")).toBeNull();
+  });
+
   it("keeps the chevron's box and glyph, and each option, to a finger at a compact --spacing", async () => {
     const host = await render(<Combobox label="Herb" name="herb" items={herbs} placeholder="Pick a herb" />);
     await commands.tap(TRIGGER);
@@ -118,6 +146,14 @@ describe("Combobox on a phone", () => {
     const panel = await opened();
     await expect.element(page.getByRole("dialog", { name: "Herb" })).toBeVisible();
     expect(panel.querySelectorAll('[role="option"]')).toHaveLength(herbs.length);
+  });
+
+  it("keeps a single picker's translated corner close action", async () => {
+    await render(<Combobox label="Herb" items={herbs} closeLabel="Close picker" />);
+    await commands.tap(TRIGGER);
+    await opened();
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Close picker" }));
+    await expect.poll(sheet).toBeNull();
   });
 
   it("pins the search input at the top, with 16px text, and filters as you type", async () => {

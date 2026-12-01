@@ -1128,7 +1128,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const selectionAction = multiple && !readOnly && (
     <div className={cn("flex items-center gap-2 p-2 empty:hidden", !sheet && "justify-end")}>
       {sheet && selectedLabels.length > 0 && (
-        <p data-ouro-combobox-selected="" className="m-0 min-w-0 flex-1 text-sm text-muted-foreground">
+        <p data-ouro-combobox-selected="" className="m-0 min-w-0 flex-1 break-words text-sm text-muted-foreground">
           {selectedLabel}: {selectedLabels.join(", ")}
         </p>
       )}
