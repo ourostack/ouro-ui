@@ -17,6 +17,44 @@ afterEach(async () => {
   mounted = [];
 });
 
+/**
+ * Logs every scrollTo on the scroller and every scrollIntoView on the page, each with the time since the
+ * test's start and a short stack naming its caller, so a failed count says who scrolled.
+ */
+function logScrolls(scroller: HTMLElement) {
+  const startedAt = performance.now();
+  const lines: string[] = [];
+  const note = (kind: string, options?: unknown) => {
+    const stack = (new Error().stack ?? "").split("\n").slice(3, 8).map((line) => line.trim().replace(/^at /, ""));
+    lines.push(`${(performance.now() - startedAt).toFixed(0)} ms ${kind} ${JSON.stringify(options)}\n    ${stack.join("\n    ")}`);
+  };
+  const scrollTo = scroller.scrollTo.bind(scroller) as (options: ScrollToOptions) => void;
+  scroller.scrollTo = ((options: ScrollToOptions) => {
+    note("scrollTo", options);
+    scrollTo(options);
+  }) as typeof scroller.scrollTo;
+  const intoView = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (this: Element, options?: boolean | ScrollIntoViewOptions) {
+    note("scrollIntoView", options);
+    return intoView.call(this, options as ScrollIntoViewOptions);
+  };
+  return {
+    lines,
+    restore: () => {
+      Element.prototype.scrollIntoView = intoView;
+    },
+    /** Runs the assertions, and adds the call log to the failure they throw. */
+    async report(check: () => unknown) {
+      try {
+        await check();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(`${message}\nScroll calls:\n${lines.join("\n") || "none"}`, { cause: error });
+      }
+    },
+  };
+}
+
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 function Chat({ current, hasOlder, twice, tall, at, shape, report }: { current: number; hasOlder?: boolean; twice?: boolean; tall?: boolean; at?: number; shape?: "pair" | "heading" | undefined; report: MessageListFindReport[] }) {
@@ -258,7 +296,8 @@ describe("MessageList find in a windowed list", () => {
     const report: MessageListFindReport[] = [];
     await act(async () => root.render(<Chat tall current={0} report={report} />));
     const scroller = host.querySelector<HTMLElement>("[data-ouro='message-list']")!.querySelector<HTMLElement>("[data-ouro-message-list-scroller]") ?? host.querySelector<HTMLElement>("[data-ouro='message-list']")!;
-    const scrollTo = scroller.scrollTo.bind(scroller) as (options: ScrollToOptions) => void;
+    const log = logScrolls(scroller);
+    const scrollTo = scroller.scrollTo;
     let calls = 0;
     scroller.scrollTo = ((options: ScrollToOptions) => {
       scrollTo(options);
@@ -266,10 +305,14 @@ describe("MessageList find in a windowed list", () => {
       // The match's text changes under the find, so nothing is drawn as the current match once the scroll rests.
       for (const part of host.querySelectorAll("#m200 [data-ouro-message-content]")) part.textContent = "gone";
     }) as typeof scroller.scrollTo;
-    await act(async () => root.render(<Chat tall current={1} report={report} />));
-    await expect.poll(() => calls).toBe(1);
-    for (let count = 0; count < 40; count += 1) await frame();
-    expect(calls).toBe(1);
+    try {
+      await act(async () => root.render(<Chat tall current={1} report={report} />));
+      await log.report(() => expect.poll(() => calls).toBe(1));
+      for (let count = 0; count < 40; count += 1) await frame();
+      await log.report(() => expect(calls).toBe(1));
+    } finally {
+      log.restore();
+    }
   });
 
   it("does not scroll back to a match that was in the window, once the reader has moved away", async () => {
