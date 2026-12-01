@@ -101,6 +101,11 @@ export interface ConformanceParameters {
    * that adds one names the story in its description (scripts/conformance-exemptions.mjs).
    */
   clientOnly?: string;
+  /**
+   * Why the story opens a modal onto a loading or error body on purpose, so Ouro Feel's modal-body check
+   * (feel/checks/modal-body.ts) does not read the placeholder as a fault. An empty body still fails.
+   */
+  placeholderBody?: string;
 }
 
 export type ComposedStory = ComponentType & {
