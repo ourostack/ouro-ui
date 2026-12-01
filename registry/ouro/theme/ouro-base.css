@@ -551,7 +551,7 @@
   background-clip: padding-box, border-box;
   --sq-seam: 0.6px;
   &:active {
-    --sq-seam: 0.3px;
+    --sq-seam: 0px;
   }
 }
 /* Composer's expand and collapse: a clip over the frame opens or closes by --ouro-composer-gap, and the toolbar comes and goes.
