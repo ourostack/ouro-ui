@@ -117,6 +117,70 @@ async function renderTooltip(props: Partial<TooltipProps> = {}) {
 }
 
 describe("Tooltip", () => {
+  it.each(["top", "bottom", "left", "right"] as const)("keeps a tooltip outside a marked surface on its %s side", async (side) => {
+    const host = await render(
+      <div data-ouro-tooltip-boundary="" style={{ width: 200, padding: 32 }}>
+        <Tooltip content="Save" side={side}><Button>Save</Button></Tooltip>
+      </div>,
+    );
+    await pressTab();
+    const tip = (await shown()).getBoundingClientRect();
+    const surface = host.querySelector<HTMLElement>("[data-ouro-tooltip-boundary]")!.getBoundingClientRect();
+    const gap = side === "top" ? surface.top - tip.bottom : side === "bottom" ? tip.top - surface.bottom
+      : side === "left" ? surface.left - tip.right : tip.left - surface.right;
+    expect(gap).toBeGreaterThanOrEqual(5.5);
+  });
+
+  it.each(["popover", "sheet"] as const)("keeps a tooltip outside the enclosing %s, not just its marked content", async (surface) => {
+    const host = await render(
+      <div data-ouro={surface} style={{ width: 200, padding: 32 }}>
+        <div data-ouro-tooltip-boundary="overlay" style={{ padding: 16 }}>
+          <Tooltip content="Save"><Button>Save</Button></Tooltip>
+        </div>
+      </div>,
+    );
+    await pressTab();
+    const tip = (await shown()).getBoundingClientRect();
+    const edge = host.querySelector<HTMLElement>(`[data-ouro="${surface}"]`)!.getBoundingClientRect().top;
+    expect(edge - tip.bottom).toBeGreaterThanOrEqual(5.5);
+  });
+
+  it("measures a plain marked surface inside a popover from that surface, not from the popover", async () => {
+    const host = await render(
+      <div data-ouro="popover" style={{ width: 300, padding: 24 }}>
+        <div data-ouro-tooltip-boundary="" style={{ width: 200, padding: 32 }}>
+          <Tooltip content="Save"><Button>Save</Button></Tooltip>
+        </div>
+      </div>,
+    );
+    await pressTab();
+    const tip = (await shown()).getBoundingClientRect();
+    const edge = host.querySelector<HTMLElement>("[data-ouro-tooltip-boundary]")!.getBoundingClientRect().top;
+    expect(edge - tip.bottom).toBeGreaterThanOrEqual(5.5);
+    expect(edge - tip.bottom).toBeLessThanOrEqual(6.5);
+  });
+
+  it("keeps a tooltip outside a marked overlay with no enclosing popover or sheet", async () => {
+    const host = await render(
+      <div data-ouro-tooltip-boundary="overlay" style={{ width: 200, padding: 32 }}>
+        <Tooltip content="Save"><Button>Save</Button></Tooltip>
+      </div>,
+    );
+    await pressTab();
+    const tip = (await shown()).getBoundingClientRect();
+    const edge = host.querySelector<HTMLElement>("[data-ouro-tooltip-boundary]")!.getBoundingClientRect().top;
+    expect(edge - tip.bottom).toBeGreaterThanOrEqual(5.5);
+  });
+
+  it("keeps a tooltip six pixels from its trigger with no marked surface", async () => {
+    const host = await render(<Tooltip content="Save" side="bottom"><Button>Save</Button></Tooltip>);
+    await pressTab();
+    const tip = (await shown()).getBoundingClientRect();
+    const gap = tip.top - host.querySelector<HTMLElement>("button")!.getBoundingClientRect().bottom;
+    expect(gap).toBeGreaterThanOrEqual(5.5);
+    expect(gap).toBeLessThanOrEqual(6.5);
+  });
+
   it.each([["empty", ""], ["null", null]] as const)(
     "leaves its trigger and Escape alone when content is %s",
     async (_label, content) => {
@@ -699,6 +763,10 @@ describe("Tooltip dev messages", () => {
     await userEvent.hover(trigger());
     await shown();
     expect(warnings()).toEqual([essential("content holds a link or control, which no one can reach")]);
+    await act(async () => roots.at(-1)!.render(
+      <Tooltip content={<a href="/help">Help</a>}><Button>Save</Button></Tooltip>,
+    ));
+    expect(warnings()).toEqual([essential("content holds a link or control, which no one can reach")]);
   });
 
   it("does not count an element with tabindex -1 as a control", async () => {
@@ -713,6 +781,19 @@ describe("Tooltip dev messages", () => {
     expect(warnings()).toEqual([
       '[ouro-ui] Tooltip: the trigger has no accessible name, and a tooltip is not one. Fix: <Button aria-label="Add to cookbook">.',
     ]);
+  });
+
+  it("warns for a trigger whose only text is whitespace", async () => {
+    await renderTooltip({ children: <button type="button">{"  \n "}</button> });
+    expect(warnings()).toHaveLength(1);
+  });
+
+  it.each([
+    ["aria-label", <button type="button" aria-label="Save" />],
+    ["aria-labelledby", <button type="button" aria-labelledby="save-name" />],
+  ] as const)("does not warn for an icon-only trigger named by %s", async (_attribute, child) => {
+    await renderTooltip({ children: child });
+    expect(warnings()).toEqual([]);
   });
 
   it("names no label in the fix when the content is not text", async () => {

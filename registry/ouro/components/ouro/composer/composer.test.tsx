@@ -1,4 +1,4 @@
-import { createRef, useLayoutEffect, useState, type ReactNode } from "react";
+import { createRef, useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -96,6 +96,82 @@ function onPlatform(platform: "macOS" | "Windows") {
 }
 
 describe("Composer conversation", () => {
+  it.each([
+    ["send alone", false, false],
+    ["send with actions", true, false],
+    ["expandable send", false, true],
+    ["expandable send with actions", true, true],
+  ] as const)("centres the text beside %s and keeps its edge inset", async (_name, hasActions, expandable) => {
+    const view = await render(
+      <div style={{ "--spacing": "4px", "--ouro-gap-min": "2px" } as CSSProperties}>
+        <Composer
+          label="Reply"
+          defaultValue="Ready"
+          defaultExpanded={expandable ? false : undefined}
+          actions={hasActions ? <Button variant="plain" aria-label="Attach">+</Button> : undefined}
+          onSend={() => {}}
+        />
+      </div>,
+    );
+    const text = view.textarea.getBoundingClientRect();
+    const textStyle = getComputedStyle(view.textarea);
+    const textCentre = text.top + parseFloat(textStyle.paddingTop) + parseFloat(textStyle.lineHeight) / 2;
+    const send = view.send.getBoundingClientRect();
+    expect(Math.abs(textCentre - (send.top + send.height / 2))).toBeLessThan(1);
+    const frame = view.frame.getBoundingClientRect();
+    const border = parseFloat(getComputedStyle(view.frame).borderRightWidth);
+    expect(frame.right - border - send.right).toBeCloseTo(expandable ? 8 : 4, 0);
+  });
+
+  it("gives the action row more height with actions and more padding when it expands, than a plain composer", async () => {
+    const read = (host: HTMLElement, name: string) =>
+      getComputedStyle(host.querySelector<HTMLElement>("[data-ouro-composer-body]")!).getPropertyValue(name).replace(/\s/g, "");
+    const plain = await render(<Composer label="Plain" onSend={() => {}} />);
+    const withActions = await render(
+      <Composer label="Actions" onSend={() => {}} actions={<Button variant="plain" aria-label="Emoji">:)</Button>} />,
+    );
+    const expandable = await render(<Composer label="Expandable" defaultExpanded={false} onSend={() => {}} />);
+    expect(read(withActions.host, "--ouro-composer-action-h")).not.toBe(read(plain.host, "--ouro-composer-action-h"));
+    expect(read(plain.host, "--ouro-composer-action-pad")).not.toBe(read(expandable.host, "--ouro-composer-action-pad"));
+    expect(read(expandable.host, "--ouro-composer-action-h")).toBe(read(plain.host, "--ouro-composer-action-h"));
+    expect(read(withActions.host, "--ouro-composer-action-pad")).toBe(read(plain.host, "--ouro-composer-action-pad"));
+  });
+
+  it.each(["hover", "focus"] as const)("keeps the send tooltip outside its frame on %s", async (state) => {
+    const view = await render(<Composer label="Reply" defaultValue="Ready" onSend={() => {}} />);
+    if (state === "hover") await userEvent.hover(view.send);
+    else {
+      await userEvent.keyboard("{ArrowRight}");
+      await act(async () => view.send.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    }
+    const tooltip = () => document.querySelector<HTMLElement>('[data-ouro="tooltip"]');
+    await expect.poll(tooltip).not.toBeNull();
+    await settled(tooltip()!);
+    const tip = tooltip()!.getBoundingClientRect();
+    const frame = view.frame.getBoundingClientRect();
+    expect(tip.bottom <= frame.top || tip.top >= frame.bottom || tip.right <= frame.left || tip.left >= frame.right).toBe(true);
+  });
+
+  it.each(["ltr", "rtl"] as const)("keeps the send button clear of its frame on hover and focus (%s)", async (direction) => {
+    const view = await render(<Composer label="Reply" defaultValue="Ready" quote={{ author: "Ana", excerpt: "Thanks", onRemove: () => {} }} onSend={() => {}} />);
+    view.root.dir = direction;
+    view.root.style.setProperty("--ouro-gap-min", "12px");
+    const clearance = () => {
+      const frame = view.frame.getBoundingClientRect();
+      const button = view.send.getBoundingClientRect();
+      const style = getComputedStyle(view.frame);
+      const end = direction === "ltr"
+        ? frame.right - parseFloat(style.borderRightWidth) - button.right
+        : button.left - frame.left - parseFloat(style.borderLeftWidth);
+      return Math.min(end, frame.bottom - parseFloat(style.borderBottomWidth) - button.bottom);
+    };
+    await userEvent.hover(view.send);
+    expect(clearance()).toBeGreaterThanOrEqual(11.9);
+    await act(async () => view.send.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    expect(view.send.matches(":focus-visible")).toBe(true);
+    expect(clearance()).toBeGreaterThanOrEqual(11.9);
+  });
+
   it("starts an uncontrolled draft over when conversation changes, and keeps it while it stays", async () => {
     const view = await render(<Composer label="Message" conversation="a" onSend={() => {}} />);
     await userEvent.fill(view.textarea, "half a thought");
@@ -460,8 +536,9 @@ describe("Composer presses around the text", () => {
     expect(textarea.selectionStart).toBe(text.length);
   });
 
-  it("puts the caret at the end of a line on a press between the line and the send button", async () => {
-    const { frame, textarea, send } = await render(<Composer label="Reply" defaultValue={text} onSend={() => {}} />);
+  it.each(["default", "wide"] as const)("puts the caret at the end of a line on a press between the line and the send button (%s gap)", async (gap) => {
+    const { host, frame, textarea, send } = await render(<Composer label="Reply" defaultValue={text} onSend={() => {}} />);
+    if (gap === "wide") host.style.setProperty("--ouro-gap-min", "12px");
     const box = frame.getBoundingClientRect();
     const firstLine = textarea.getBoundingClientRect().top + parseFloat(getComputedStyle(textarea).paddingTop) + parseFloat(getComputedStyle(textarea).lineHeight) / 2;
     await press(frame, send.getBoundingClientRect().left - box.left - 6, firstLine - box.top);
@@ -2218,6 +2295,17 @@ describe("Composer with a catalogue", () => {
 });
 
 describe("Composer text at rest", () => {
+  it.each([["default", 56], ["wide", 64]] as const)("keeps a single-line composer compact with the %s gap on a phone", async (gap, height) => {
+    await page.viewport(390, 844);
+    try {
+      const { host, frame } = await render(<Composer label="Reply" defaultValue="Ready" onSend={() => {}} />, 320);
+      if (gap === "wide") host.style.setProperty("--ouro-gap-min", "12px");
+      expect(frame.getBoundingClientRect().height).toBeLessThanOrEqual(height);
+    } finally {
+      await page.viewport(1280, 800);
+    }
+  });
+
   /** Where the placeholder's capital letters centre: the line's baseline from the font's ascent and descent, less half a cap height. */
   function capCentre(textarea: HTMLTextAreaElement) {
     const style = getComputedStyle(textarea);
@@ -2236,6 +2324,13 @@ describe("Composer text at rest", () => {
 
   it("centres the placeholder on its cap height in the box, level with the send button", async () => {
     const { frame, textarea, send } = await render(<Composer label="Reply" placeholder="Message Mia" onSend={() => {}} />);
+    expect(Math.abs(capCentre(textarea) - middle(frame))).toBeLessThanOrEqual(0.75);
+    expect(Math.abs(middle(send) - middle(frame))).toBeLessThanOrEqual(0.75);
+  });
+
+  it.each([false, true])("centres text and actions with a wider theme gap, expandable %s", async (expandable) => {
+    const { host, frame, textarea, send } = await render(<Composer label="Reply" placeholder="Message Mia" defaultExpanded={expandable ? false : undefined} onSend={() => {}} />);
+    host.style.setProperty("--ouro-gap-min", "12px");
     expect(Math.abs(capCentre(textarea) - middle(frame))).toBeLessThanOrEqual(0.75);
     expect(Math.abs(middle(send) - middle(frame))).toBeLessThanOrEqual(0.75);
   });
