@@ -1982,8 +1982,9 @@ test("every installation runs, a failing repository is reported while the rest g
     if (/\/commits\//.test(path)) return ok({ sha: "a".repeat(40) });
     if (path.startsWith("app/installations?")) return ok([{ id: 1, account: { login: "o" } }]);
     if (path === "app/installations/1/access_tokens") return ok({ token: "inst" });
-    if (path.startsWith("installation/repositories")) return ok({ repositories: [{ full_name: "o/broken", private: false }, { full_name: "o/secret", private: true }, { full_name: "o/old", archived: true }, { full_name: "ourostack/ouro-ui" }] });
+    if (path.startsWith("installation/repositories")) return ok({ repositories: [{ full_name: "o/broken", private: false }, { full_name: "o/secret", private: true }, { full_name: "o/hidden", private: true }, { full_name: "o/old", archived: true }, { full_name: "ourostack/ouro-ui" }] });
     if (path === "repos/o/broken") return { status: 500, headers: new Map(), text: async () => "boom" };
+    if (path === "repos/o/hidden") return { status: 422, headers: new Map(), text: async () => JSON.stringify({ message: "Update is not a fast forward for o/hidden" }) };
     if (path === "repos/o/secret") return ok({ default_branch: "main", private: true, owner: { login: "o" } });
     if (path === "repos/o/secret/git/ref/heads/main") return ok({ object: { sha: "s" } });
     if (path.startsWith("repos/o/secret/git/trees/")) return ok({ sha: "t", tree: [] });
@@ -1992,11 +1993,13 @@ test("every installation runs, a failing repository is reported while the rest g
   };
   const lines = [];
   const report = await keepCurrent({ appId: 1, privateKey, makeGitHub: (options) => createGitHub({ ...options, fetch, sleep: async () => {} }), log: (line) => lines.push(line), now: () => new Date("2026-11-15T20:00:00Z") });
-  assert.deepEqual(report.repos.map((repo) => [repo.repo, repo.state]), [["o/broken", "failed"], ["o/secret", "no-pins"]], "archived repositories and Ouro UI itself are skipped");
+  assert.deepEqual(report.repos.map((repo) => [repo.repo, repo.state]), [["o/broken", "failed"], ["o/secret", "no-pins"], ["o/hidden", "failed"]], "archived repositories and Ouro UI itself are skipped");
   assert.match(report.repos[0].error, /500/);
   assert.ok(!lines.join("\n").includes("o/secret"), "the public log never names a private repository");
+  assert.ok(!lines.join("\n").includes("hidden"), "a private repository's failure is explained without its name");
+  assert.match(lines.join("\n"), /a private repository: failed: GET repos\/<repo>: 422 Update is not a fast forward for <repo>/);
   const view = publicView({ ...report, repos: [...report.repos, { repo: "o/secret2", private: true, state: "pr", pins: [] }] });
-  assert.equal(view.privateRepos, 2);
+  assert.equal(view.privateRepos, 3);
   assert.ok(!JSON.stringify(view).includes("secret"));
 });
 
