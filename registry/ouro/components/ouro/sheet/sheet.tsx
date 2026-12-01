@@ -400,13 +400,8 @@ export function SheetFrame({
               data-ouro-sheet-close=""
               disabled={closeDisabled}
               // Align with the title's first line, including the bottom sheet's handle.
-              className={`${closeClass} ${
-                hideTitle
-                  ? side === "bottom" && showHeader ? "top-8.25" : "top-3"
-                  : side === "bottom"
-                    ? "top-[calc(var(--spacing)*11.25_-_var(--ouro-size-8)*0.5)]"
-                    : "top-[calc(var(--spacing)*6_-_var(--ouro-size-8)*0.5)]"
-              }`}
+              className={`${closeClass} ${side === "bottom" && showHeader ? "top-8.25" : "top-3"}`}
+              style={hideTitle ? undefined : { translate: "0 calc(var(--spacing)*3 - var(--ouro-size-8)*0.5)" }}
             >
               <TouchTarget />
               <svg data-slot="sheet-close-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-ouro-4">
