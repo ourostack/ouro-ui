@@ -336,8 +336,8 @@
   },
   "ourostack/gatefold": {
     "OuroButton": {
-      "commit": "6308936de14ab688ceff953ae4294de47c8c3f56",
-      "at": "2026-12-01T19:18:55.739Z",
+      "commit": "2c7ff15ea787b65972b264a5ae3498c832c8a283",
+      "at": "2026-12-01T20:21:43.983Z",
       "total": 4,
       "paths": [
         "Gatefold/Design/OuroTheme+Gatefold.swift",
@@ -346,9 +346,67 @@
         "scripts/app-store/test/gatefold_listing_test.rb"
       ]
     },
+    "OuroToast": {
+      "commit": "2c7ff15ea787b65972b264a5ae3498c832c8a283",
+      "at": "2026-12-01T20:21:57.005Z",
+      "total": 2,
+      "paths": [
+        "Gatefold/App/GatefoldApp.swift",
+        "Gatefold/Library/LibraryView.swift"
+      ]
+    },
+    "OuroBanner": {
+      "commit": "2c7ff15ea787b65972b264a5ae3498c832c8a283",
+      "at": "2026-12-01T20:22:10.039Z",
+      "total": 4,
+      "paths": [
+        "Gatefold/Design/OuroTheme+Gatefold.swift",
+        "GatefoldUITests/SyncSafetyUITests.swift",
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Library/LibraryView.swift"
+      ]
+    },
+    "OuroSheet": {
+      "commit": "2c7ff15ea787b65972b264a5ae3498c832c8a283",
+      "at": "2026-12-01T20:22:22.976Z",
+      "total": 2,
+      "paths": [
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Library/LibraryView.swift"
+      ]
+    },
+    "OuroEmptyState": {
+      "commit": "2c7ff15ea787b65972b264a5ae3498c832c8a283",
+      "at": "2026-12-01T20:22:35.973Z",
+      "total": 2,
+      "paths": [
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Library/LibraryView.swift"
+      ]
+    },
+    "OuroHX": {
+      "commit": "2c7ff15ea787b65972b264a5ae3498c832c8a283",
+      "at": "2026-12-01T20:23:01.889Z",
+      "total": 13,
+      "paths": [
+        "GatefoldTests/OuroThemeTests.swift",
+        "Gatefold/Design/OuroTheme+Gatefold.swift",
+        "Gatefold/Library/AddBooks.swift",
+        "project.yml",
+        "GatefoldTests/CoverCornerTests.swift",
+        "Gatefold/App/GatefoldApp.swift",
+        "Gatefold/Reader/ReaderChrome.swift",
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Reader/SettingsPanel.swift",
+        "Gatefold/Library/LibraryView.swift",
+        "GatefoldUITests/HitchUITests.swift",
+        "GatefoldUITests/FeelReaderUITests.swift",
+        "Packages/GatefoldCore/Tests/GatefoldCoreTests/CornerStyleTests.swift"
+      ]
+    },
     "\"import OuroAX\"": {
-      "commit": "6308936de14ab688ceff953ae4294de47c8c3f56",
-      "at": "2026-12-01T19:26:05.410Z",
+      "commit": "2c7ff15ea787b65972b264a5ae3498c832c8a283",
+      "at": "2026-12-01T20:23:15.489Z",
       "total": 0,
       "paths": []
     }
