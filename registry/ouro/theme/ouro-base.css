@@ -550,8 +550,10 @@
   background-image: linear-gradient(color-mix(in srgb, currentColor var(--ouro-state), transparent) 0 0), none;
   background-clip: padding-box, border-box;
   --sq-seam: 0.6px;
-  &:active {
-    --sq-seam: 0.3px;
+  @media (min-resolution: 2dppx) {
+    &:active {
+      --sq-seam: 0px;
+    }
   }
 }
 /* Composer's expand and collapse: a clip over the frame opens or closes by --ouro-composer-gap, and the toolbar comes and goes.
