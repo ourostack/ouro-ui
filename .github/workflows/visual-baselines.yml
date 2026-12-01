@@ -36,17 +36,19 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:4173/probes/native-picker/ > /dev/null
-          for scheme in light dark; do
-            xcrun simctl ui "$device" appearance "$scheme"
-            for version in before after; do
-              xcrun simctl openurl "$device" "http://127.0.0.1:4173/probes/native-picker/?$version"
-              result="$RUNNER_TEMP/picker-$scheme-$version.xcresult"
+          for system in light dark; do
+            xcrun simctl ui "$device" appearance "$system"
+            for version in before after value-flex input-flex; do
+              theme=dark
+              if [ "$system" = dark ]; then theme=light; fi
+              xcrun simctl openurl "$device" "http://127.0.0.1:4173/probes/native-picker/?theme=$theme&$version"
+              result="$RUNNER_TEMP/picker-$system-$version.xcresult"
               xcodebuild test -project PickerProof.xcodeproj -scheme PickerProof \
                 -destination "platform=iOS Simulator,id=$device" -resultBundlePath "$result" \
                 CODE_SIGNING_ALLOWED=NO
-              mkdir -p "$RUNNER_TEMP/picker-evidence/$scheme-$version"
+              mkdir -p "$RUNNER_TEMP/picker-evidence/$system-$version"
               xcrun xcresulttool export attachments --path "$result" \
-                --output-path "$RUNNER_TEMP/picker-evidence/$scheme-$version"
+                --output-path "$RUNNER_TEMP/picker-evidence/$system-$version"
             done
           done
       - name: Record verdict
