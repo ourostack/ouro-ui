@@ -6,7 +6,7 @@ export { popoverCloseClass };
 
 /**
  * The popover's close button: always present for screen readers (a phone has no Escape
- * key), hidden from view until it has keyboard focus, then shown below the content.
+ * key), hidden from view until it has keyboard focus.
  *
  * @internal
  * @claim "The popover's close button: always present" registry/ouro/components/ouro/popover/popover.test.tsx verify:testExists(registry/ouro/components/ouro/popover/popover.test.tsx::Popover > has a close button for screen readers, hidden until it has keyboard focus, labelled by closeLabel)

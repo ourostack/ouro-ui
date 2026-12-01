@@ -182,12 +182,13 @@ describe("Popover", () => {
     const element = await openUncontrolled({ closeLabel: "Done" });
     const close = element.querySelector<HTMLElement>("[data-ouro-popover-close]")!;
     expect(close.textContent).toBe("Done");
-    expect(close.getBoundingClientRect().width).toBeLessThanOrEqual(1);
+    expect(getComputedStyle(close).opacity).toBe("0");
+    expect(getComputedStyle(close).pointerEvents).toBe("none");
     // Focus starts on the first control; Tab reaches the close button last.
     await expect.poll(() => document.activeElement?.getAttribute("aria-label")).toBe("Link");
     await pressTab();
     expect(document.activeElement).toBe(close);
-    await expect.poll(() => close.getBoundingClientRect().width).toBeGreaterThan(1);
+    await expect.poll(() => getComputedStyle(close).opacity).toBe("1");
     await userEvent.keyboard("{Enter}");
     await expect.poll(() => popup()).toBeNull();
   });
