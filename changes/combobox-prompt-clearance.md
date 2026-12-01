@@ -1,0 +1,1 @@
+- Fixed: [a multiple Combobox wraps its input before chips and trailing actions crowd out its prompt](registry/ouro/components/ouro/combobox/combobox.test.tsx "verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox rich items > wraps the input before its prompt is clipped by trailing actions at %spx (%s))").

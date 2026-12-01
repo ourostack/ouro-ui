@@ -1295,17 +1295,31 @@ const people: ComboboxItem[] = [
 ];
 
 describe("Combobox rich items", () => {
-  it.each([220, 340])("wraps the input before its prompt is clipped by trailing actions at %spx", async (width) => {
+  it.each([[220, "ltr"], [340, "ltr"], [220, "rtl"], [340, "rtl"]] as const)("wraps the input before its prompt is clipped by trailing actions at %spx (%s)", async (width, direction) => {
     const { input } = await render(
-      <div style={{ width }}>
+      <div dir={direction} style={{ width }}>
         <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} placeholder="Add a herb" />
       </div>,
     );
+    const group = input.closest<HTMLElement>("[data-ouro-input-group]")!;
+    const row = input.closest<HTMLElement>("[data-slot=combobox-input-row]")!;
     const style = getComputedStyle(input);
     const canvas = document.createElement("canvas").getContext("2d")!;
     canvas.font = style.font;
     const available = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     expect(available + 0.5).toBeGreaterThanOrEqual(canvas.measureText(input.placeholder).width);
+    expect(group.scrollWidth).toBeLessThanOrEqual(group.clientWidth);
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
+  });
+
+  it("keeps the input row within a field narrower than its preferred width", async () => {
+    const { input } = await render(
+      <div style={{ width: 120 }}>
+        <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} placeholder="Add a herb" />
+      </div>,
+    );
+    const group = input.closest<HTMLElement>("[data-ouro-input-group]")!;
+    expect(group.scrollWidth).toBeLessThanOrEqual(group.clientWidth);
   });
 
   it("keeps the input and its clear button on one row as people chips wrap", async () => {
