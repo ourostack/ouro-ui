@@ -197,9 +197,9 @@ test("squircle corners: in the fallback only a host whose rules set an outline h
   }
 });
 
-test("squircle corners: the border layer's overlap with the padding box is --sq-seam, and a state wash mixes the state into the layer, and thins the overlap, only for a translucent outline border (--ouro-bd-mix)", async () => {
+test("squircle corners: the border layer's overlap with the padding box is --sq-seam, and a state wash mixes the state into the layer, and thins the overlap, only for a translucent outline border (--ouro-bdm)", async () => {
   const out = await run(".r{border:1px solid red;border-radius:12px}");
   assert.match(out, /::before\{[^}]*clip-path:shape\(evenodd [^}]*var\(--sq-seam, 1px\)/);
   const base = readFileSync(new URL("../registry/ouro/theme/ouro-base.css", import.meta.url), "utf8");
-  assert.match(base, /@utility state-wash \{[^}]*--sq-bc: color-mix\(in srgb, currentColor calc\(var\(--ouro-state\) \* var\(--ouro-bd-mix, 0\)\), var\(--ouro-bd\)\);/);
+  assert.match(base, /@utility state-wash \{[^}]*--sq-bc: color-mix\(in srgb, currentColor calc\(var\(--ouro-state\) \* var\(--ouro-bdm, 0\)\), var\(--ouro-bd\)\);/);
 });
