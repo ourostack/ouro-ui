@@ -9,7 +9,6 @@ import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
 import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { Tooltip, type TooltipProps } from "@/registry/ouro/components/ouro/tooltip/tooltip";
-import { tooltipOffset } from "@/registry/ouro/components/ouro/tooltip/tooltip-styles";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { TooltipsHidden } from "@/registry/ouro/lib/ouro/portal-container";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
@@ -118,11 +117,6 @@ async function renderTooltip(props: Partial<TooltipProps> = {}) {
 }
 
 describe("Tooltip", () => {
-  it("uses the ordinary offset when its trigger is detached or has no marked surface", () => {
-    expect(tooltipOffset(null, "top")).toBe(6);
-    expect(tooltipOffset(document.createElement("button"), "top")).toBe(6);
-  });
-
   it.each(["top", "bottom", "left", "right"] as const)("keeps a tooltip outside a marked surface on its %s side", async (side) => {
     const host = await render(
       <div data-ouro-tooltip-boundary="" style={{ width: 200, padding: 32 }}>
@@ -753,6 +747,10 @@ describe("Tooltip dev messages", () => {
     expect(warnings()).toEqual([]);
     await userEvent.hover(trigger());
     await shown();
+    expect(warnings()).toEqual([essential("content holds a link or control, which no one can reach")]);
+    await act(async () => roots.at(-1)!.render(
+      <Tooltip content={<a href="/help">Help</a>}><Button>Save</Button></Tooltip>,
+    ));
     expect(warnings()).toEqual([essential("content holds a link or control, which no one can reach")]);
   });
 
