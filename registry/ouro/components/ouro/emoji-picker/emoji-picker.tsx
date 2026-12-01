@@ -1246,7 +1246,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           )}
         </div>
       </div>
-      <div className={cn(previewClass, choosingTone && "border-t-0", !tonesShown && !preview && "invisible")}>
+      <div className={cn(previewClass, choosingTone && "border-transparent", !tonesShown && !preview && "invisible")}>
         {choosingTone ? (
           <ToneChoice tone={tone} setTone={setTone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onDone={doneChoosingTone} />
         ) : (
