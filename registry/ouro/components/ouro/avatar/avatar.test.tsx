@@ -1184,7 +1184,7 @@ describe("Avatar presence", () => {
       // do not disturb's bar) is a rounded stroke too except do not disturb's bar, drawn as a
       // filled rect in the tone's foreground instead, since a stroke that thin would blur at a
       // rect's short, straight edges.
-      const marks = [...glyph.querySelectorAll("path:not([data-ouro-presence-shape])"), ...glyph.querySelectorAll("rect")];
+      const marks = [...glyph.querySelectorAll<SVGPathElement>("path:not([data-ouro-presence-shape])"), ...glyph.querySelectorAll("rect")];
       for (const mark of marks) {
         const line = getComputedStyle(mark);
         const filled = mark.tagName.toLowerCase() === "rect";
