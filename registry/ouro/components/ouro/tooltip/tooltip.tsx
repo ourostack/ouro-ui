@@ -344,10 +344,11 @@ export function Tooltip(props: TooltipProps): JSX.Element {
               positionMethod={floatingPositionMethod}
               side={side}
               align={align}
-              sideOffset={({ side: placed }) => {
+              sideOffset={({ side }) => {
+                const placed = side as "top" | "bottom" | "left" | "right";
                 const trigger = triggerRef.current;
                 const boundary = trigger?.closest("[data-ouro-tooltip-boundary]");
-                if (!trigger || !boundary || placed === "inline-start" || placed === "inline-end") return 6;
+                if (!trigger || !boundary) return 6;
                 const edge = trigger.getBoundingClientRect()[placed];
                 const outer = boundary.getBoundingClientRect()[placed];
                 return 6 + Math.max(0, placed === "top" || placed === "left" ? edge - outer : outer - edge);

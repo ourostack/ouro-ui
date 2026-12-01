@@ -96,6 +96,20 @@ function onPlatform(platform: "macOS" | "Windows") {
 }
 
 describe("Composer conversation", () => {
+
+  it("gives the action row more height with actions and more padding when it expands, than a plain composer", async () => {
+    const read = (host: HTMLElement, name: string) =>
+      getComputedStyle(host.querySelector<HTMLElement>("[data-ouro-composer-body]")!).getPropertyValue(name).replace(/\s/g, "");
+    const plain = await render(<Composer label="Plain" onSend={() => {}} />);
+    const withActions = await render(
+      <Composer label="Actions" onSend={() => {}} actions={<Button variant="plain" aria-label="Emoji">:)</Button>} />,
+    );
+    const expandable = await render(<Composer label="Expandable" defaultExpanded={false} onSend={() => {}} />);
+    expect(read(withActions.host, "--ouro-composer-action-h")).not.toBe(read(plain.host, "--ouro-composer-action-h"));
+    expect(read(plain.host, "--ouro-composer-action-pad")).not.toBe(read(expandable.host, "--ouro-composer-action-pad"));
+    expect(read(expandable.host, "--ouro-composer-action-h")).toBe(read(plain.host, "--ouro-composer-action-h"));
+    expect(read(withActions.host, "--ouro-composer-action-pad")).toBe(read(plain.host, "--ouro-composer-action-pad"));
+  });
   it.each(["hover", "focus"] as const)("keeps the send tooltip outside its frame on %s", async (state) => {
     const view = await render(<Composer label="Reply" defaultValue="Ready" onSend={() => {}} />);
     if (state === "hover") await userEvent.hover(view.send);

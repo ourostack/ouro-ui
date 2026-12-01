@@ -131,6 +131,15 @@ describe("Tooltip", () => {
     expect(gap).toBeGreaterThanOrEqual(5.5);
   });
 
+  it("keeps a tooltip six pixels from its trigger with no marked surface", async () => {
+    const host = await render(<Tooltip content="Save" side="bottom"><Button>Save</Button></Tooltip>);
+    await pressTab();
+    const tip = (await shown()).getBoundingClientRect();
+    const gap = tip.top - host.querySelector<HTMLElement>("button")!.getBoundingClientRect().bottom;
+    expect(gap).toBeGreaterThanOrEqual(5.5);
+    expect(gap).toBeLessThanOrEqual(6.5);
+  });
+
   it.each([["empty", ""], ["null", null]] as const)(
     "leaves its trigger and Escape alone when content is %s",
     async (_label, content) => {
