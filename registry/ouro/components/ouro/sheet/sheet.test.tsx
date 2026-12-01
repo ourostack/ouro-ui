@@ -816,15 +816,26 @@ describe("close control", () => {
     await expect.poll(() => popup()).toBeNull();
   });
 
-  it.each(["bottom", "right"] as const)("puts the Close button level with the title from the %s, and at the top corner with the title hidden", async (side) => {
+  it.each(["bottom", "top", "left", "right"] as const)("puts the Close button level with the title from the %s, and at the top corner with the title hidden", async (side) => {
     const { rerender } = await render(<Sheet title="Filters" side={side} open onOpenChange={() => {}}>Body</Sheet>);
     await settled();
     const middle = (box: DOMRect) => box.top + box.height / 2;
     const close = () => popup()!.querySelector<HTMLElement>("[data-ouro-sheet-close]")!.getBoundingClientRect();
-    const title = popup()!.querySelector("h2")!.getBoundingClientRect();
-    expect(Math.abs(middle(close()) - middle(title))).toBeLessThanOrEqual(4);
+    const titleMiddle = () => {
+      const title = popup()!.querySelector("h2")!;
+      return title.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(title).lineHeight) / 2;
+    };
+    for (const [spacing, size] of [["", ""], ["0.2rem", ""], ["0.2rem", "2.5rem"]]) {
+      popup()!.style.setProperty("--spacing", spacing);
+      popup()!.style.setProperty("--ouro-size-8", size);
+      expect(Math.abs(middle(close()) - titleMiddle())).toBeLessThan(0.5);
+    }
+    popup()!.style.removeProperty("--spacing");
+    popup()!.style.removeProperty("--ouro-size-8");
     await rerender(<Sheet title="Filters" hideTitle side={side} open onOpenChange={() => {}}>Body</Sheet>);
     expect(Math.round(close().top - popup()!.getBoundingClientRect().top)).toBe(12);
+    await rerender(<Sheet title="Filters" hideTitle description="Pick filters" side={side} open onOpenChange={() => {}}>Body</Sheet>);
+    expect(Math.round(close().top - popup()!.getBoundingClientRect().top)).toBe(side === "bottom" ? 33 : 12);
   });
 
   it("takes its label from closeLabel and closes a controlled sheet through onOpenChange", async () => {
