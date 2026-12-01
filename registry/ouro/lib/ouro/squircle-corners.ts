@@ -567,7 +567,7 @@ const CLIPPER = [...["", "-x", "-y"].flatMap((axis) => ["hidden", "clip"].map((v
  * its fill is exact and what follows its radius (a shadow, an inset shadow, a box-shadow ring) stays close to the squircle.
  */
 const HOLDING = 0.55;
-const held = (radius: string) => `calc(${HOLDING} * min(${radius}, 50%))`;
+const held = (radius: string) => `calc(var(--sq-hold, ${HOLDING}) * min(${radius}, 50%))`;
 
 /**
  * A replaced element keeps its own outline and border, rounded by the circle that holds the squircle, and clips its box to the
