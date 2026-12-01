@@ -4,7 +4,6 @@ import { findLayoutIssues } from "@/registry/ouro/check/layout-check";
 import { findOverlaps } from "@/registry/ouro/check/overlap-check";
 import { focusState, markStateTargets, rememberState, restoreState, stateChanges, statePoint, stateScrolled, stateTargetAvailable, stateTargetHovered, walkStates } from "@/registry/ouro/check/state-check";
 import { stateGroupCount, verifyStateShares, type StateProof } from "@/registry/ouro/check/state-proof";
-import { settleStateTimers, startStateTimers, stopStateTimers } from "@/registry/ouro/check/state-timers";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
 
@@ -57,32 +56,6 @@ async function changesOnHover(ref: string, fast = false) {
 }
 
 describe("Ouro check clearance", () => {
-  it("converts an interaction timer's delay once, including a nested timer", async () => {
-    const page = render('<button id="timer-action">Action</button>');
-    const button = page.querySelector<HTMLButtonElement>("#timer-action")!;
-    let conversions = 0;
-    const fired: string[] = [];
-    button.addEventListener("focus", () => {
-      const delay = {
-        valueOf() {
-          conversions++;
-          setTimeout(() => fired.push("nested"), 0);
-          return 5;
-        },
-      };
-      Reflect.apply(window.setTimeout, window, [() => fired.push("outer"), delay]);
-    });
-    startStateTimers();
-    try {
-      button.focus();
-      await settleStateTimers();
-      expect(conversions).toBe(1);
-      expect(fired).toEqual(["nested", "outer"]);
-    } finally {
-      stopStateTimers();
-    }
-  });
-
   it("remeasures a moving clip at each page scroll position", () => {
     const step = Math.max(200, Math.floor(innerHeight * 0.8));
     render(`

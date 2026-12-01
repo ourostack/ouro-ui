@@ -46,6 +46,27 @@ it("settles interaction timers, their arguments, strings and chained callbacks",
   expect(window.clearTimeout).toBe(clear);
 });
 
+it("converts an interaction timer's delay once, including a nested timer", async () => {
+  const button = addButton();
+  let conversions = 0;
+  const fired: string[] = [];
+  button.addEventListener("focus", () => {
+    const delay = {
+      valueOf() {
+        conversions++;
+        setTimeout(() => fired.push("nested"), 0);
+        return 5;
+      },
+    };
+    Reflect.apply(window.setTimeout, window, [() => fired.push("outer"), delay]);
+  });
+  startStateTimers();
+  button.dispatchEvent(new Event("focus"));
+  await settleStateTimers();
+  expect(conversions).toBe(1);
+  expect(fired).toEqual(["nested", "outer"]);
+});
+
 it("does not hold unrelated timers and handles a timer cancelled through a previously saved clearTimeout", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const clear = window.clearTimeout;
