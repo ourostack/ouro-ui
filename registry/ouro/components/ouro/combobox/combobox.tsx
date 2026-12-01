@@ -1201,11 +1201,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                   {(picked: Option[]) => (
                     <>
                       {picked.map(renderChip)}
-                      <div data-slot="combobox-input-row" className="flex min-w-0 max-w-full flex-auto items-center">
-                        <span className="grid min-w-0 flex-auto grid-cols-[minmax(0,1fr)] overflow-hidden">
-                          <span aria-hidden="true" className="invisible col-start-1 row-start-1 whitespace-pre ps-1.5 pe-1">{placeholder}</span>
-                          {input(chipsInputClass, { size: 1 })}
-                        </span>
+                      <div data-slot="combobox-input-row" className="grid min-w-0 max-w-full flex-auto grid-cols-[minmax(0,1fr)_auto] items-center">
+                        {/* The hidden prompt sizes the row without measuring at mount. */}
+                        <span aria-hidden="true" className="invisible col-start-1 row-start-1 min-w-0 overflow-hidden whitespace-pre ps-1.5 pe-1">{placeholder}</span>
+                        {input(chipsInputClass, { size: 1 })}
                         <EndButtons clearLabel={clearLabel} readOnly={readOnly} />
                       </div>
                     </>

@@ -1352,6 +1352,9 @@ describe("Combobox rich items", () => {
     expect(input.matches(":focus-visible")).toBe(true);
     expect(group.hasAttribute("data-ouro-pressed-within")).toBe(true);
     expect(getComputedStyle(group).outlineStyle).toBe("none");
+    await userEvent.keyboard("{End}");
+    expect(group.hasAttribute("data-ouro-pressed-within")).toBe(false);
+    expect(getComputedStyle(group).outlineStyle).toBe("solid");
   });
 
   it("keeps the input and its clear button on one row as people chips wrap", async () => {
