@@ -1153,8 +1153,10 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
       rows += Math.ceil(category.emoji.length / COLUMNS);
       headings++;
     }
-    return `min(18rem, max(calc(17 * var(--spacing)), calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing))))`;
-  }, [categories, frequent]);
+    const minimum = "max(var(--ouro-emoji-row), calc(17 * var(--spacing)))";
+    const floor = tonesShown ? `calc(${minimum} + var(--ouro-tone-row))` : minimum;
+    return `max(${floor}, min(18rem, calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing))))`;
+  }, [categories, frequent, tonesShown]);
   // Whether there is a category bar, searching or not: while there is a search its row stays, unseen, and the results
   // take it, so the panel keeps its height and the search field stays where it is (a sheet is held at its foot, and lost
   // the bar's height on the first letter typed: ourostack/ouro-ui#696).
@@ -1199,8 +1201,13 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
       </div>
       {quick?.length ? <QuickRow quick={quick} tone={tone} render={render} label={labels.quickLabel} onChoose={onChoose} /> : null}
       <div
-        className={cn(bodyClass, "[--ouro-emoji-row:var(--ouro-size-10)] pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)]", barShown ? "grid-rows-[auto_var(--ouro-emoji-grid-h)]" : "grid-rows-[var(--ouro-emoji-grid-h)]")}
-        style={{ "--ouro-emoji-grid-h": gridHeight } as CSSProperties}
+        className={cn(
+          bodyClass,
+          "[--ouro-emoji-row:var(--ouro-size-10)] [--ouro-tone-row:calc(var(--ouro-size-10)+var(--spacing))]",
+          "pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)] pointer-coarse:[--ouro-tone-row:calc(var(--ouro-size-11)+var(--spacing))]",
+          barShown ? "grid-rows-[auto_var(--ouro-emoji-grid-h)]" : "grid-rows-[var(--ouro-emoji-grid-h)]",
+        )}
+        style={{ "--ouro-emoji-grid-h": choosingTone ? `calc(${gridHeight} - var(--ouro-tone-row))` : gridHeight } as CSSProperties}
       >
         {barShown &&
           (searching ? (

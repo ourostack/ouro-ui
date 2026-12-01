@@ -1,4 +1,4 @@
-name: Clearance timer replay probe
+name: EmojiPicker clearance probe
 on:
   workflow_dispatch:
     inputs:
@@ -16,14 +16,25 @@ on:
 permissions:
   contents: read
 jobs:
-  timer:
+  picker:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    continue-on-error: true
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: browsers
+            file: registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx
+            projects: --project ouro-chromium --project ouro-webkit
+          - name: touch
+            file: registry/ouro/components/ouro/emoji-picker/emoji-picker.touch.test.tsx
+            projects: --project ouro-touch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,4 +47,21 @@ jobs:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
-      - run: node scripts/clearance-timer-replay-probe.mjs
+      - name: Run the changed test file
+        id: test
+        continue-on-error: true
+        run: pnpm exec vitest run ${{ matrix.file }} ${{ matrix.projects }}
+      - name: Record the verdict
+        if: always()
+        env:
+          PROBE_NAME: ${{ matrix.name }}
+          PROBE_OUTCOME: ${{ steps.test.outcome }}
+        run: printf '%s: %s\n' "$PROBE_NAME" "${PROBE_OUTCOME:-setup failed}" | tee verdict.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Save the verdict
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clearance-${{ matrix.name }}
+          path: verdict.txt
+          if-no-files-found: error
+          retention-days: 7
