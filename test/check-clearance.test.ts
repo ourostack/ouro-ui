@@ -875,15 +875,48 @@ i</span>
 
   it("finds a clipped input placeholder without treating hidden or fitting hints as paint", () => {
     render(`
+      <style>
+        #large-prompt::placeholder { font-size: 32px }
+        #spaced-prompt::placeholder { letter-spacing: 5px }
+        #upper-prompt::placeholder { text-transform: uppercase }
+        #invisible-prompt::placeholder { color: transparent }
+      </style>
       <input id="narrow-prompt" placeholder="Add a category" style="box-sizing:border-box;width:64px;padding:4px;font:16px sans-serif">
       <input id="wide-prompt" placeholder="Add a category" style="box-sizing:border-box;width:180px;padding:4px;font:16px sans-serif">
+      <input id="rtl-fit-prompt" dir="rtl" placeholder="Herbs" style="box-sizing:border-box;width:180px;padding:4px;font:16px sans-serif;text-align:right">
+      <input id="center-fit-prompt" placeholder="Herbs" style="box-sizing:border-box;width:180px;padding:4px;font:16px sans-serif;text-align:center">
       <input id="filled-prompt" placeholder="Add a category" value="Herb" style="box-sizing:border-box;width:64px;padding:4px;font:16px sans-serif">
-      <input id="date-prompt" type="date" placeholder="Add a category" style="box-sizing:border-box;width:64px;padding:4px;font:16px sans-serif">`);
+      <input id="date-prompt" type="date" placeholder="Add a category" style="box-sizing:border-box;width:64px;padding:4px;font:16px sans-serif">
+      <input id="large-prompt" placeholder="Herbs" style="box-sizing:border-box;width:64px;padding:4px;font:16px sans-serif">
+      <input id="spaced-prompt" placeholder="Herbs" style="box-sizing:border-box;width:64px;padding:4px;font:16px sans-serif">
+      <input id="upper-prompt" placeholder="iiiiii" style="box-sizing:border-box;width:30px;padding:4px;font:16px sans-serif">
+      <input id="rtl-prompt" dir="rtl" placeholder="Add a category" style="box-sizing:border-box;width:64px;padding:4px;font:16px sans-serif">
+      <input id="zero-prompt" placeholder="Herbs" style="box-sizing:border-box;width:8px;padding:4px;border:0;font:16px sans-serif">
+      <div style="width:40px;overflow:hidden"><input id="ancestor-prompt" placeholder="Add a category" style="box-sizing:border-box;width:180px;padding:4px;font:16px sans-serif"></div>
+      <input id="invisible-prompt" placeholder="Add a category" style="box-sizing:border-box;width:64px;padding:4px;font:16px sans-serif">
+      <input id="ellipsized-prompt" placeholder="Add a category" style="box-sizing:border-box;width:64px;padding:4px;font:16px sans-serif;text-overflow:ellipsis">
+      <input id="opted-out-prompt" data-ouro-allow="clearance" data-ouro-allow-why="Demo" placeholder="Add a category" style="box-sizing:border-box;width:64px;padding:4px;font:16px sans-serif">`);
     const issues = clearance();
-    expect(issues).toEqual(expect.arrayContaining([
-      expect.objectContaining({ element: expect.stringMatching(/narrow-prompt/), detail: expect.stringMatching(/placeholder.*clipped.*(increase|fit)/) }),
-    ]));
-    expect(issues.filter(({ element }) => /wide-prompt|filled-prompt|date-prompt/.test(element))).toEqual([]);
+    for (const id of ["narrow-prompt", "large-prompt", "spaced-prompt", "upper-prompt", "rtl-prompt", "zero-prompt", "ancestor-prompt"]) {
+      expect(issues).toEqual(expect.arrayContaining([
+        expect.objectContaining({ element: expect.stringMatching(id), detail: expect.stringMatching(/placeholder.*clipped.*(increase|fit)/) }),
+      ]));
+    }
+    expect(issues.filter(({ element }) => /wide-prompt|rtl-fit-prompt|center-fit-prompt|filled-prompt|date-prompt|invisible-prompt|ellipsized-prompt|opted-out-prompt/.test(element))).toEqual([]);
+  });
+
+  it("finds a placeholder painting across another control's focus ring", () => {
+    const page = render(`
+      <div style="position:relative;height:48px">
+        <input id="ring-prompt" placeholder="MMMMMM" style="position:absolute;left:0;top:10px;width:100px;height:28px;border:0;padding:0;background:transparent;font:20px/24px monospace">
+        <button id="prompt-ring" style="position:absolute;left:30px;top:0;width:60px;height:40px;border:0;background:transparent;outline:2px solid blue;outline-offset:2px"></button>
+      </div>`);
+    page.querySelector<HTMLButtonElement>("#prompt-ring")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    for (const focusOnly of [false, true]) {
+      expect(findOverlaps({ clearance: true, currentOnly: true, focusOnly })).toEqual(expect.arrayContaining([
+        expect.objectContaining({ element: expect.stringMatching(/ring-prompt.*prompt-ring/), detail: expect.stringMatching(/focus ring/) }),
+      ]));
+    }
   });
 
   it("measures wrapped code without treating whitespace beyond a line as ink", () => {

@@ -33,6 +33,7 @@ interface Item {
   raw: { left: number; right: number; top: number; bottom: number };
   cover: Element | null;
   effect?: "shadow" | "pseudo";
+  placeholder?: { left: number; right: number; top: number; bottom: number };
 }
 
 function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly = false, focusOnly = false }: OverlapOptions = {}): PageIssue[] {
@@ -628,6 +629,68 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         if (clearance || (rect.right - rect.left > 1 && rect.bottom - rect.top > 1)) items.push({ kind: pictograph ? "image" : "text", el: parent, block, section: sectionOf(parent), rect, raw, cover });
       }
     }
+    if (canvas) for (const el of document.querySelectorAll<HTMLInputElement>("input[placeholder]:placeholder-shown")) {
+      if (!/^(text|search|email|url|tel|password|number)$/.test(el.type) || !el.placeholder.trim() || !visible(el)) continue;
+      const bounds = rectOf(el);
+      if (!intersects(bounds) || el.offsetWidth <= 0 || el.offsetHeight <= 0) continue;
+      const style = getComputedStyle(el);
+      const hint = getComputedStyle(el, "::placeholder");
+      const fill = hint.getPropertyValue("-webkit-text-fill-color") || hint.color;
+      if (hint.visibility === "hidden" || hint.display === "none" || Number(hint.opacity) <= 0.05 ||
+        (transparentColor(fill) && hint.textShadow === "none" && parseFloat(hint.getPropertyValue("-webkit-text-stroke-width")) === 0)) continue;
+      let text = el.placeholder.replace(/[\r\n]/g, "");
+      if (hint.textTransform !== "none") {
+        const sample = document.createElement("span");
+        sample.style.cssText = "all:initial;position:fixed;left:-100000px;top:-100000px;opacity:0;white-space:pre;pointer-events:none";
+        sample.style.textTransform = hint.textTransform;
+        sample.lang = el.closest("[lang]")?.getAttribute("lang") ?? document.documentElement.lang;
+        sample.setAttribute("aria-hidden", "true");
+        sample.textContent = text;
+        document.body.append(sample);
+        text = sample.innerText;
+        sample.remove();
+      }
+      canvas.font = hint.font || `${hint.fontStyle} ${hint.fontWeight} ${hint.fontSize} ${hint.fontFamily}`;
+      canvas.direction = hint.direction === "rtl" ? "rtl" : "ltr";
+      canvas.textAlign = "left";
+      canvas.letterSpacing = hint.letterSpacing === "normal" ? "0px" : hint.letterSpacing;
+      canvas.wordSpacing = hint.wordSpacing === "normal" ? "0px" : hint.wordSpacing;
+      if (hint.fontKerning === "auto" || hint.fontKerning === "normal" || hint.fontKerning === "none") canvas.fontKerning = hint.fontKerning;
+      const metrics = canvas.measureText(text);
+      const scaleX = bounds.width / el.offsetWidth;
+      const scaleY = bounds.height / el.offsetHeight;
+      const length = (value: string) => parseFloat(value) || 0;
+      const content = {
+        left: bounds.left + (length(style.borderLeftWidth) + length(style.paddingLeft)) * scaleX,
+        right: bounds.right - (length(style.borderRightWidth) + length(style.paddingRight)) * scaleX,
+        top: bounds.top + (length(style.borderTopWidth) + length(style.paddingTop)) * scaleY,
+        bottom: bounds.bottom - (length(style.borderBottomWidth) + length(style.paddingBottom)) * scaleY,
+      };
+      content.right = Math.max(content.left, content.right);
+      content.bottom = Math.max(content.top, content.bottom);
+      const indent = length(hint.textIndent) * scaleX;
+      const left = content.left + (hint.direction === "rtl" ? 0 : indent);
+      const right = content.right - (hint.direction === "rtl" ? indent : 0);
+      const align = hint.textAlign === "start" || hint.textAlign === "match-parent"
+        ? (hint.direction === "rtl" ? "right" : "left")
+        : hint.textAlign === "end" ? (hint.direction === "rtl" ? "left" : "right") : hint.textAlign;
+      const origin = align === "right" ? right - metrics.width * scaleX
+        : align === "center" ? (left + right - metrics.width * scaleX) / 2 : left;
+      const baseline = (content.top + content.bottom + (metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) * scaleY) / 2;
+      const raw = {
+        left: origin - metrics.actualBoundingBoxLeft * scaleX,
+        right: origin + metrics.actualBoundingBoxRight * scaleX,
+        top: baseline - metrics.actualBoundingBoxAscent * scaleY,
+        bottom: baseline + metrics.actualBoundingBoxDescent * scaleY,
+      };
+      if (![raw.left, raw.right, raw.top, raw.bottom].every(Number.isFinite) || raw.right <= raw.left || raw.bottom <= raw.top) continue;
+      const clip = clipOf(el);
+      const rect = {
+        left: Math.max(raw.left, content.left, clip.left), right: Math.min(raw.right, content.right, clip.right),
+        top: Math.max(raw.top, content.top, clip.top), bottom: Math.min(raw.bottom, content.bottom, clip.bottom),
+      };
+      items.push({ kind: "text", el, block: el, section: sectionOf(el), rect, raw, cover: coverOf(el), placeholder: content });
+    }
     for (const el of document.querySelectorAll("img, svg")) {
       if (el.tagName.toLowerCase() === "svg" && el.parentElement?.closest("svg")) continue;
       const box = clearance && el instanceof SVGSVGElement ? svgPaint(el) : rectOf(el);
@@ -1093,6 +1156,14 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         const remaining = { ...item.raw };
         let clippedX = 0;
         let clippedY = 0;
+        if (item.placeholder) {
+          clippedX = Math.min(remaining.right - remaining.left, Math.max(0, item.placeholder.left - remaining.left, remaining.right - item.placeholder.right));
+          clippedY = Math.min(remaining.bottom - remaining.top, Math.max(0, item.placeholder.top - remaining.top, remaining.bottom - item.placeholder.bottom));
+          remaining.left = Math.max(remaining.left, item.placeholder.left);
+          remaining.right = Math.min(remaining.right, item.placeholder.right);
+          remaining.top = Math.max(remaining.top, item.placeholder.top);
+          remaining.bottom = Math.min(remaining.bottom, item.placeholder.bottom);
+        }
         for (let node: Element | null = item.el; node && node !== document.body; node = node.parentElement) {
           const s = getComputedStyle(node);
           const box = rectOf(node);
@@ -1117,7 +1188,7 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
         const spill = Math.max(across, down);
         const clipped = Math.max(clippedX, clippedY);
         if (!intentional && !allowedClip && clipped > 1) {
-          if (!wrappedAway(item)) addClearance(item.el, null, "clip", `text is clipped by ${Math.round(clipped * 10) / 10}px; increase its clipping box or fit the text`);
+          if (!wrappedAway(item)) addClearance(item.el, null, "clip", `${item.placeholder ? "placeholder" : "text"} is clipped by ${Math.round(clipped * 10) / 10}px; increase its clipping box or fit the text`);
         } else if (!intentional && ink.right > ink.left && ink.bottom > ink.top && spill > 1) addClearance(item.el, null, "spill", `text paints ${Math.round(spill * 10) / 10}px outside its box; increase the box or fit the text`);
       }
       const groups = '[role=tablist], [data-ouro="toggle-group"], [data-ouro="button-group"], [data-ouro="segmented-control"], [data-ouro="tabs"], [data-ouro="pagination"], [data-ouro="otp-field"], [data-ouro="avatar-group"], [data-ouro="avatar"][data-shape="group"]';
