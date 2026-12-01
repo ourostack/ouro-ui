@@ -1143,7 +1143,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   // Stryker disable next-line ArrayDeclaration: each section's ref callback fills its own entry before anything reads it.
   const sectionRefs = useRef<(HTMLElement | null)[]>([]);
 
-  const columns = asSheet && typeof window !== "undefined" && typeof window.matchMedia === "function"
+  const columns = asSheet && typeof window.matchMedia === "function"
     && !window.matchMedia("(min-width: 640px)").matches ? SHEET_COLUMNS : COLUMNS;
   const { searching, sections, rows, total } = useSections(categories, frequent, query, labels, render, columns);
   // Read as the panel mounts: it mounts only in the browser, as the picker opens, never on the server.
