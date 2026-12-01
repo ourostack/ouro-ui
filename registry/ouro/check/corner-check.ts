@@ -1,4 +1,4 @@
-export { findCornerIssues };
+export { findCornerIssues, findFocusRingIssues };
 export type { CornerOptions };
 
 import type { PageIssue } from "./size-check.ts";
@@ -437,5 +437,136 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
       });
     }
   }
+  return issues;
+}
+
+/**
+ * Focuses the page's controls the way a keyboard does and checks their focus rings against the corners around them. A browser draws an
+ * outline's outer curve at the element's radius plus the outline's offset and width, so the ring is concentric with the
+ * element by construction; what breaks it is a clip. The ring is reported when the element's own clip-path (a squircle
+ * fallback's) cuts it, or when an ancestor that clips (overflow other than visible, or a clip-path) cuts its sides or its
+ * rounded corner. Reported as `ring-nest`; waive one with `data-ouro-allow="ring-nest"` and a `data-ouro-allow-why`.
+ * Focus returns to where it was, and the controls keep their own outline and transition.
+ */
+// Runs in the page: the runner serializes this function into page.evaluate.
+function findFocusRingIssues(): PageIssue[] {
+  const issues: PageIssue[] = [];
+  const counter = window as unknown as { __ouroCheckRef?: number };
+  const ref = (el: Element) => {
+    counter.__ouroCheckRef = (counter.__ouroCheckRef ?? 0) + 1;
+    const id = `n${counter.__ouroCheckRef}`;
+    el.setAttribute("data-ouro-check-ref", `${el.getAttribute("data-ouro-check-ref") ?? ""} ${id}`.trim());
+    return id;
+  };
+  const describe = (el: Element) => `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}${el.classList.length ? `.${[...el.classList].slice(0, 3).join(".")}` : ""}`;
+  const optedOut = (el: Element) => {
+    for (let n: Element | null = el; n; n = n.parentElement) {
+      const rules = (n.getAttribute("data-ouro-allow") ?? "").split(/\s+/);
+      if ((rules.includes("ring-nest") || rules.includes("all")) && (n.getAttribute("data-ouro-allow-why") ?? "").trim()) return true;
+    }
+    return false;
+  };
+  const shown = (el: Element) => {
+    if (el.closest("[hidden], template, .visually-hidden, .sr-only, [inert], details:not([open]) > :not(summary)")) return false;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return false;
+    for (let n: Element | null = el; n && n !== document.documentElement; n = n.parentElement) {
+      const s = getComputedStyle(n);
+      if (s.display === "none" || s.visibility === "hidden" || Number(s.opacity) <= 0.05) return false;
+      if (n === el && s.clipPath === "inset(50%)") return false;
+    }
+    return true;
+  };
+  const px = (value: string) => parseFloat(value) || 0;
+  // A computed radius is "6px 6px", "50%" or "9999px 9999px": its two radii, before the box scales them down to fit.
+  const radii = (s: CSSStyleDeclaration, width: number, height: number) => {
+    const sides = ["TopLeft", "TopRight", "BottomRight", "BottomLeft"] as const;
+    const raw = sides.map((side) => {
+      const [x, y = x] = s.getPropertyValue(`border-${side.replace(/[A-Z]/g, (c, i) => (i ? "-" : "") + c.toLowerCase())}-radius`).split(" ") as [string, string?];
+      return { x: x.endsWith("%") ? (parseFloat(x) / 100) * width : px(x), y: y.endsWith("%") ? (parseFloat(y) / 100) * height : px(y) };
+    });
+    const f = Math.min(1,
+      width / Math.max(1e-6, raw[0]!.x + raw[1]!.x), width / Math.max(1e-6, raw[3]!.x + raw[2]!.x),
+      height / Math.max(1e-6, raw[0]!.y + raw[3]!.y), height / Math.max(1e-6, raw[1]!.y + raw[2]!.y));
+    return raw.map((r) => ({ x: r.x * f, y: r.y * f }));
+  };
+  const exponent = (s: CSSStyleDeclaration) => (/squircle|superellipse\(2\)/.test(s.getPropertyValue("corner-shape")) ? 4 : 2);
+  const clips = (s: CSSStyleDeclaration) => s.overflowX !== "visible" || s.overflowY !== "visible" || s.clipPath !== "none";
+  const controls = [...document.querySelectorAll<HTMLElement>(
+    'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]',
+  )].filter((el) => !(el as HTMLButtonElement).disabled && shown(el) && !optedOut(el)).slice(0, 400);
+  const before = document.activeElement as HTMLElement | null;
+  const seen = new Set<string>();
+  for (const el of controls) {
+    const quiet = [el.style.getPropertyValue("transition"), el.style.getPropertyPriority("transition")] as const;
+    el.style.setProperty("transition", "none", "important");
+    try {
+      el.focus({ focusVisible: true, preventScroll: true } as FocusOptions);
+      if (document.activeElement !== el) continue;
+      const s = getComputedStyle(el);
+      const width = px(s.outlineWidth);
+      if (s.outlineStyle === "none" || width <= 0) continue;
+      const grow = width + px(s.outlineOffset);
+      if (grow <= 0) continue;
+      const box = el.getBoundingClientRect();
+      const ring = { left: box.left - grow, top: box.top - grow, right: box.right + grow, bottom: box.bottom + grow };
+      const own = radii(s, box.width, box.height).map((r) => ({ x: r.x > 0 ? r.x + grow : 0, y: r.y > 0 ? r.y + grow : 0 }));
+      const ringN = exponent(s);
+      const problems: string[] = [];
+      if (s.clipPath !== "none") problems.push(`its own clip-path cuts the ${Math.round(grow * 10) / 10}px ring off at the element's edge`);
+      for (let a = el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+        const as = getComputedStyle(a);
+        if (!clips(as) || (a as HTMLElement).dataset?.ouroAllow) continue;
+        const r = a.getBoundingClientRect();
+        const bw = { t: px(as.borderTopWidth), r: px(as.borderRightWidth), b: px(as.borderBottomWidth), l: px(as.borderLeftWidth) };
+        // overflow clips at the padding box; a clip-path is taken at the border box, where a squircle fallback draws its curve.
+        const byPath = as.clipPath !== "none" && as.overflowX === "visible" && as.overflowY === "visible";
+        const clip = byPath ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : { left: r.left + bw.l, top: r.top + bw.t, right: r.right - bw.r, bottom: r.bottom - bw.b };
+        const inside = box.left >= clip.left - 0.5 && box.top >= clip.top - 0.5 && box.right <= clip.right + 0.5 && box.bottom <= clip.bottom + 0.5;
+        // A control scrolled partly out of its scroller is cut by the scroll, not by the ring's size.
+        if (!inside) continue;
+        const cuts = [
+          ["left", clip.left - ring.left], ["top", clip.top - ring.top], ["right", ring.right - clip.right], ["bottom", ring.bottom - clip.bottom],
+        ].filter(([, by]) => (by as number) > 0.5);
+        if (cuts.length) {
+          problems.push(`${cuts.map(([side, by]) => `${side} by ${Math.round((by as number) * 10) / 10}px`).join(", ")}: ${describe(a)} clips the ring`);
+          continue;
+        }
+        const ar = radii(as, r.width, r.height).map((v, i) => ({ x: Math.max(0, v.x - (i === 0 || i === 3 ? bw.l : bw.r) * (byPath ? 0 : 1)), y: Math.max(0, v.y - (i < 2 ? bw.t : bw.b) * (byPath ? 0 : 1)) }));
+        const n = exponent(as);
+        const names = ["top left", "top right", "bottom right", "bottom left"];
+        for (let i = 0; i < 4; i++) {
+          const c = ar[i]!, o = own[i]!;
+          if (c.x < 1 || c.y < 1) continue;
+          const left = i === 0 || i === 3, top = i < 2;
+          const cx = left ? clip.left + c.x : clip.right - c.x, cy = top ? clip.top + c.y : clip.bottom - c.y;
+          const rx = o.x, ry = o.y;
+          const ox = left ? ring.left + rx : ring.right - rx, oy = top ? ring.top + ry : ring.bottom - ry;
+          let worst = 0;
+          // Points along the ring's outer corner, tested against the clip's rounded corner.
+          for (let k = 0; k <= 8; k++) {
+            const t = (k / 8) * (Math.PI / 2);
+            const ux = Math.cos(t) ** (2 / ringN), uy = Math.sin(t) ** (2 / ringN);
+            const px_ = left ? ox - rx * ux : ox + rx * ux, py_ = top ? oy - ry * uy : oy + ry * uy;
+            const inZone = left ? px_ < cx : px_ > cx;
+            const inZoneY = top ? py_ < cy : py_ > cy;
+            if (!inZone || !inZoneY) continue;
+            const norm = ((Math.abs(px_ - cx) / c.x) ** n + (Math.abs(py_ - cy) / c.y) ** n) ** (1 / n);
+            worst = Math.max(worst, (norm - 1) * Math.min(c.x, c.y));
+          }
+          if (worst > 0.75) problems.push(`${names[i]} corner by ${Math.round(worst * 10) / 10}px: ${describe(a)}'s rounded corner clips the ring; its radius would have to be at least the ring's ${Math.round(Math.max(rx, ry))}px plus the ring's inset`);
+        }
+      }
+      if (problems.length && !seen.has(describe(el) + problems.join())) {
+        seen.add(describe(el) + problems.join());
+        issues.push({ ref: ref(el), rule: "ring-nest", element: `${describe(el)} focus ring`, detail: `${problems.join("; ")}: round the container no tighter than the ring's outer curve, or inset the control so the ring fits inside` });
+      }
+    } finally {
+      el.blur();
+      if (quiet[0]) el.style.setProperty("transition", quiet[0], quiet[1]);
+      else el.style.removeProperty("transition");
+    }
+  }
+  before?.focus({ preventScroll: true });
   return issues;
 }

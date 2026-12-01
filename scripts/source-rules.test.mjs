@@ -765,6 +765,24 @@ test("spreadRings finds a spread-only box-shadow ring, in a class or a style, an
   ]);
 });
 
+test("spreadRings also finds Tailwind's ring beyond the hairline, a gradient border drawn as a background, and an inline outline", () => {
+  const source = [
+    'const a = "ring-1 ring-border/60 ring-0 contrast-more:ring-2 ring-[1.5px] ring-offset-1 ring-offset-card ring-inset focus-visible:outline-2";',
+    'const b = "[background:linear-gradient(red,red)_padding-box,linear-gradient(blue,blue)_border-box]";',
+    'const c = "[background-image:repeating-linear-gradient(135deg,transparent_0_5px,red_5px_10px)]";',
+    "const d = <i style={{ outline: '2px solid red', color: 'red' }} />;",
+    "const e = <i style={{ outlineOffset: 2 }} className=\"outline-2\" />;",
+  ].join("\n");
+  assert.deepEqual(spreadRings("x.tsx", source), [
+    "1: contrast-more:ring-2",
+    "1: ring-[1.5px]",
+    "1: ring-offset-1",
+    "2: [background:linear-gradient(red,red)_padding-box,linear-gradient(blue,blue)_bord",
+    "4: style outline",
+    "5: style outlineOffset",
+  ]);
+});
+
 test("no component draws a ring as a spread-only box-shadow, which a squircle's fallback clip leaves circular, unless it rings circles", () => {
   const runtime = tracked("registry/ouro/components/*.ts", "registry/ouro/components/*.tsx", "registry/ouro/lib/ouro/*.ts", "registry/ouro/lib/ouro/*.tsx").filter(
     (path) => !/\.(test|test-d|stories)\.tsx?$|\.d\.ts$|\/lib\/ouro\/testing\/|\/e2e\/|\/theme\//.test(path) && !(path in spreadRingCircles),
