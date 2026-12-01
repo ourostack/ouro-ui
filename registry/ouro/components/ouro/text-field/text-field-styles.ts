@@ -79,7 +79,7 @@ const typeDefaults: Readonly<Record<TextFieldType, TypeDefaults>> = {
  */
 const groupBaseClass =
   "relative m-0 box-border flex w-full min-w-0 items-center gap-[max(var(--ouro-gap-min),var(--spacing)*2)] h-(--ouro-control-h) py-0 cursor-text " +
-  "pointer-fine:has-[button]:min-h-[calc(var(--ouro-size-6)+4px)] " +
+  "has-[button]:pointer-fine:min-h-[calc(var(--ouro-size-6)+4px)] " +
   "rounded-ouro-control-md text-foreground " +
   "ouro-field-cue outline-ring outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid " +
   "has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-50";

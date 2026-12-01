@@ -180,7 +180,7 @@ const preventFocusMove = (event: MouseEvent) => event.preventDefault();
 const isText = (node: ReactNode): node is string | number => typeof node === "string" || typeof node === "number";
 
 /** The value prop as text, to know whether there is something to clear. */
-const textOf = (value: unknown): string => (value == null ? "" : String(value));
+const textOf = (value: unknown): string => String(value ?? "");
 
 /**
  * Icons drawn in the text color at 16px, like the other Ouro icons.
