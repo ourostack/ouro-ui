@@ -61,6 +61,7 @@ describe("TextField", () => {
   it("is a labeled text input built on the Field contract", async () => {
     const { root, input } = await render(<TextField label="Recipe name" name="name" />);
     expect(root.getAttribute("data-ouro")).toBe("text-field");
+    expect(input.getAttribute("data-slot")).toBe("input");
     expect(input.type).toBe("text");
     expect(input.name).toBe("name");
     expect(input.labels![0]!.textContent).toBe("Recipe name");
