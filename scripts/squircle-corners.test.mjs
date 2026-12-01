@@ -49,7 +49,14 @@ test("squircle corners: a rounded rule gets a sibling that records its radii and
 test("squircle corners: pills, circles, half a set height and corner-shape: round stay round, and a mixed rule squares only its squircle corners", async () => {
   const out = await run(".a{border-radius:9999px}.b{border-radius:50%}.c{height:2rem;border-radius:1rem}.d{border-radius:8px;corner-shape:round}.e{border-top-left-radius:8px;border-bottom-right-radius:calc(infinity * 1px)}");
   assert.doesNotMatch(out, /\.[abcd]\{--sq/);
-  assert.match(out, /\.e\{--sq-tl:8px;--sq-tr:0px;--sq-br:0px;/);
+  assert.match(out, /\.e\{--sq-tl:8px;--sq-br:0px;/);
+  assert.doesNotMatch(out, /\.e\{--sq-tl:8px;--sq-tr/);
+});
+
+test("squircle corners: a rule that names one corner sets only that corner's radius, so a joined bubble keeps the other three from its base rule", async () => {
+  const out = await run(".b{border-radius:var(--r)}.g:is(.m[data-c] *){border-start-end-radius:var(--j)}");
+  assert.match(out, /\.g:is\(\.m\[data-c\] \*\)\{--sq-tr:var\(--j\);border-top-right-radius:calc\(0\.55 \* min\(var\(--j\), 50%\)\)\}/);
+  assert.doesNotMatch(out, /\.g[^{]*\{--sq-tr:var\(--j\);[^}]*--sq-(tl|br|bl):/);
 });
 
 test("squircle corners: a rule that squares its corners makes no host, so a button Tailwind's preflight squares and a later class rounds fully keeps its own round corners and outline", async () => {

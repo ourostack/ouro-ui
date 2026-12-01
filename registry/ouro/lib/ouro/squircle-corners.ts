@@ -24,6 +24,7 @@ interface Node {
 const CLIP = "(clip-path: shape(from 0 0, close))";
 const MISSING = `(not (corner-shape: squircle)) and ${CLIP}`;
 const KEYS = ["tl", "tr", "br", "bl"] as const;
+const LONG = ["border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"];
 const LONGHANDS: Record<string, number> = {
   "border-top-left-radius": 0, "border-start-start-radius": 0,
   "border-top-right-radius": 1, "border-start-end-radius": 1,
@@ -79,7 +80,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       // same fallback declarations: grouped by parent and by those declarations, they share one sibling rule
       // instead of each writing its own, which is the only duplication this pass can safely remove (a rule's own
       // class is unique, so no other group ever claims its selector).
-      const groups = new Map<Node, Map<string, { vars: string[]; radii: string[]; selectors: string[] }>>();
+      const groups = new Map<Node, Map<string, { vars: string[]; radii: (string | null)[]; selectors: string[] }>>();
       root.walkRules((rule) => {
         if (skipped(rule)) return;
         const corners = cornersOf(rule);
@@ -93,9 +94,10 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         }
         const vars: string[] = [];
         const radii = corners.map((c, i) => {
-          const round = c === null || isRound(c, rule);
+          if (c === null) return null;
+          const round = isRound(c, rule);
           vars.push(`--sq-${KEYS[i]}: ${round ? "0px" : c}`);
-          return round ? (c ?? "0") : held(c!);
+          return round ? c : held(c);
         });
         let byBody = groups.get(rule.parent!);
         if (!byBody) groups.set(rule.parent!, (byBody = new Map()));
@@ -113,7 +115,9 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
         for (const group of byBody.values()) {
           const sibling = { selector: group.selectors.join(","), nodes: [] as object[] };
           for (const v of group.vars) sibling.nodes.push({ prop: v.split(": ")[0], value: v.split(": ")[1] });
-          sibling.nodes.push({ prop: "border-radius", value: group.radii.join(" ") });
+          // A rule that names some corners leaves the others to the rules that name them, so it sets only its own.
+          if (group.radii.every((r) => r !== null)) sibling.nodes.push({ prop: "border-radius", value: group.radii.join(" ") });
+          else group.radii.forEach((r, i) => r !== null && sibling.nodes.push({ prop: LONG[i], value: r }));
           const wrap = { name: "supports", params: MISSING, nodes: [sibling] };
           parent.append(wrap);
         }

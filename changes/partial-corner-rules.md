@@ -1,0 +1,1 @@
+- Fixed: a corner rule that names only some corners, such as a joined message bubble, no longer squares the others in Safari.
