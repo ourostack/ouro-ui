@@ -537,7 +537,7 @@
    contrast checker such as axe can read its label against its background. --ouro-state is registered, so a change of state fades
    over --ouro-duration-fast. Under the squircle fallback the border's layer overlaps the padding box along the corner arcs, so
    the wash paints there too. A border that is flat or transparent paints its own colour in the layer (--sq-bc), so the tint is
-   drawn once; a translucent outline border (bd-wash, which sets --ouro-bdc) keeps the state mix in the layer and a thinner overlap (--sq-seam). */
+   drawn once; a translucent outline border (bdw, which sets --ouro-bdc) keeps the state mix in the layer and a thinner overlap (--sq-seam). */
 @property --ouro-state {
   syntax: "<percentage>";
   inherits: false;
@@ -546,7 +546,13 @@
 @utility state-layer {
   border-color: color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd));
 }
-@utility bd-wash {
+@utility bdw {
+  --ouro-bg: transparent;
+  --ouro-bd: color-mix(in oklab, var(--ouro-tone) 80%, transparent);
+  --sq-seam: 0.6px;
+  &:active {
+    --sq-seam: 0px;
+  }
   --ouro-bdc: color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd));
 }
 @utility state-wash {
@@ -554,7 +560,6 @@
   background-image: linear-gradient(color-mix(in srgb, currentColor var(--ouro-state), transparent) 0 0), none;
   background-clip: padding-box, border-box;
   --sq-bc: var(--ouro-bdc, var(--ouro-bd));
-  --sq-seam: 0.6px;
 }
 /* Composer's expand and collapse: a clip over the frame opens or closes by --ouro-composer-gap, and the toolbar comes and goes.
    The clip's inset is a registered length, so the animation runs on the main thread, which paints under a backdrop-filter;

@@ -307,7 +307,7 @@ const glass =
 // shares one pair of generated rules instead of one pair per tone per component.
 const softToneClass =
   "[--ouro-bd:transparent] [--ouro-bg:color-mix(in_oklab,var(--ouro-tone)_10%,transparent)] text-[color-mix(in_oklab,var(--ouro-tone)_80%,var(--foreground))] contrast-more:[--ouro-bd:currentColor]";
-const outlineToneClass = "bd-wash [--ouro-bd:color-mix(in_oklab,var(--ouro-tone)_80%,transparent)] [--ouro-bg:transparent]";
+const outlineToneClass = "bdw";
 const looks = {
   solid: {
     primary:
