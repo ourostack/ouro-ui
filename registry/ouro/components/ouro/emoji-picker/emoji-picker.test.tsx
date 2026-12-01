@@ -786,6 +786,44 @@ describe("EmojiPicker keyboard", () => {
 });
 
 describe("EmojiPicker skin tones", () => {
+  it("keeps a labelled collapse control and marks the chosen tone separately from hover and focus", async () => {
+    await open();
+    await userEvent.click(toneButton()!);
+    expect(toneButton()!.getAttribute("aria-expanded")).toBe("true");
+    expect(panel()!.textContent).toContain("Default");
+    expect(toneOptions()[0]!.querySelector('[data-slot="emoji-tone-selected"]')).not.toBeNull();
+    expect(toneOptions()[1]!.querySelector('[data-slot="emoji-tone-selected"]')).toBeNull();
+
+    await userEvent.keyboard("{ArrowRight}");
+    expect(panel()!.textContent).toContain("Light");
+    expect(toneOptions()[0]!.querySelector('[data-slot="emoji-tone-selected"]')).toBeNull();
+    expect(toneOptions()[1]!.querySelector('[data-slot="emoji-tone-selected"]')).not.toBeNull();
+
+    await userEvent.click(toneButton()!);
+    expect(toneOptions()).toEqual([]);
+    expect(toneButton()!.getAttribute("aria-expanded")).toBe("false");
+    expect(toneButton()!.getAttribute("aria-label")).toBe("Skin tone: Light");
+    expect(focused()).toBe(toneButton());
+    expect(panel()).not.toBeNull();
+  });
+
+  it("backs each skin tone glyph on a visible surface in dark mode", async () => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains("dark");
+    root.classList.add("dark");
+    try {
+      await open();
+      await userEvent.click(toneButton()!);
+      for (const option of toneOptions()) {
+        const backing = option.querySelector<HTMLElement>('[data-slot="emoji-tone-glyph"]')!;
+        expect(backing).not.toBeNull();
+        expect(getComputedStyle(backing).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+      }
+    } finally {
+      if (!wasDark) root.classList.remove("dark");
+    }
+  });
+
   it("opens the tones as a radio group on the checked tone, and changes the tone live with the arrow keys", async () => {
     const changes: EmojiSkinTone[] = [];
     await open({ onSkinToneChange: (tone) => changes.push(tone), quick });

@@ -218,6 +218,22 @@ describe("Popover", () => {
     expect(element.querySelector("[data-ouro-popover-close]")!.textContent).toBe("Close");
   });
 
+  it.each([false, true])("keeps the content in place when the close button gains focus, hidden title %s", async (hideTitle) => {
+    const element = await openUncontrolled({ hideTitle, closeLabel: "Close this detailed panel" });
+    const content = element.querySelector<HTMLElement>("[data-ouro-popover-content]")!;
+    const measure = () => {
+      const frame = element.getBoundingClientRect();
+      const body = content.getBoundingClientRect();
+      return [frame.height, body.top - frame.top, body.left - frame.left, body.width];
+    };
+    const before = measure();
+    const close = element.querySelector<HTMLElement>("[data-ouro-popover-close]")!;
+    await userEvent.keyboard("{ArrowRight}");
+    await act(async () => close.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    expect(close.matches(":focus-visible")).toBe(true);
+    measure().forEach((value, index) => expect(value).toBeCloseTo(before[index]!, 1));
+  });
+
   it.each(["ltr", "rtl"] as const)("keeps the focused close button beside the title and clear of the popup in %s", async (direction) => {
     const root = document.documentElement;
     const gap = root.style.getPropertyValue("--ouro-gap-min");
