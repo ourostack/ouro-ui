@@ -161,6 +161,30 @@ describe("EmojiPicker surfaces", () => {
     await expect.poll(() => cue.hidden).toBe(true);
   });
 
+  it.each(["ltr", "rtl"] as const)("keeps the more-emoji cue outside the grid with a classic scrollbar (%s)", async (direction) => {
+    const root = document.documentElement;
+    const dir = root.getAttribute("dir");
+    const style = document.createElement("style");
+    style.textContent = ".test-classic-scrollbar::-webkit-scrollbar { width: 15px; }";
+    document.head.append(style);
+    root.setAttribute("dir", direction);
+    try {
+      await open({ categories: [{ label: "People", emoji: people }, ...many] });
+      const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+      await userEvent.click(toneButton()!);
+      scroller.classList.add("test-classic-scrollbar");
+      const cue = panel()!.querySelector<HTMLElement>('[data-slot="emoji-picker-more"]')!;
+      await expect.poll(() => cue.hidden).toBe(false);
+      expect(scroller.offsetWidth - scroller.clientWidth).toBeGreaterThanOrEqual(15);
+      expect(cue.getBoundingClientRect().top).toBeGreaterThanOrEqual(scroller.getBoundingClientRect().bottom);
+      expect(cue.getBoundingClientRect().bottom).toBeLessThanOrEqual(toneOptions()[0]!.getBoundingClientRect().top);
+    } finally {
+      style.remove();
+      if (dir === null) root.removeAttribute("dir");
+      else root.setAttribute("dir", dir);
+    }
+  });
+
   it("names the skin tone control without showing an unrelated emoji or idle count", async () => {
     await open();
     expect(toneButton()!.textContent).toContain("Skin tone");

@@ -5,6 +5,7 @@ import {
   memo,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -1118,6 +1119,31 @@ function Preview({ item, tone, render, play }: { item: EmojiPickerEmoji | undefi
   );
 }
 
+/** An unobtrusive cue below the grid while more emoji remain out of view. */
+function MoreEmojiCue({ scrollerRef, sections }: { scrollerRef: RefObject<HTMLDivElement | null>; sections: readonly Section[] }) {
+  const [more, setMore] = useState(false);
+  const cueRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current!;
+    const update = () => setMore(scroller.scrollTop + scroller.clientHeight + (cueRef.current?.offsetHeight ?? 0) < scroller.scrollHeight - 1);
+    const observer = new ResizeObserver(update);
+    observer.observe(scroller);
+    scroller.addEventListener("scroll", update, { passive: true });
+    update();
+    return () => {
+      observer.disconnect();
+      scroller.removeEventListener("scroll", update);
+    };
+  }, [scrollerRef, sections]);
+  return (
+    <div ref={cueRef} data-slot="emoji-picker-more" aria-hidden="true" hidden={!more} className={cn("h-3 shrink-0 items-center justify-center text-muted-foreground", more ? "flex" : "hidden")}>
+      <svg viewBox="0 0 16 16" fill="none" className="size-3">
+        <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </div>
+  );
+}
+
 function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, asSheet, labels, className, onChoose }: PanelProps): JSX.Element {
   const id = useId();
   const [query, setQuery] = useState("");
@@ -1217,33 +1243,36 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           ) : (
             <CategoryBar sections={sections} label={labels.categoriesLabel} active={categoryActive} inView={inView} setActive={setCategoryActive} onJump={jumpTo} />
           ))}
-        <div
-          ref={scrollerRef}
-          className={cn(scrollerClass, searching && barShown && "absolute inset-0", choosingTone && "border-0 border-b border-solid border-border")}
-          onScroll={onScroll}
-          onKeyDown={onGridKey}
-          onClick={(event) => {
-            const cell = cellOf(event);
-            if (cell) onChoose(itemAt(Number(cell.dataset.cell)), event);
-          }}
-          onPointerOver={(event) => {
-            const cell = cellOf(event);
-            if (cell && event.pointerType === "mouse") setHovered(itemAt(Number(cell.dataset.cell)));
-          }}
-          onPointerLeave={() => setHovered(undefined)}
-          onFocus={(event) => {
-            const cell = cellOf(event);
-            if (cell) setActive(Number(cell.dataset.cell));
-            setGridFocus(Boolean(cell));
-          }}
-          // Focus moving on to another emoji is this blur and its focus in one render, so the preview never stops between them.
-          onBlur={() => setGridFocus(false)}
-        >
-          {total === 0 ? (
-            <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
-          ) : (
-            <Grids id={id} sections={sections} rows={rows} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} />
-          )}
+        <div className={cn("relative flex min-h-0 flex-col", searching && barShown && "absolute inset-0")}>
+          <div
+            ref={scrollerRef}
+            className={cn(scrollerClass, "flex-1", choosingTone && "border-0 border-b border-solid border-border")}
+            onScroll={onScroll}
+            onKeyDown={onGridKey}
+            onClick={(event) => {
+              const cell = cellOf(event);
+              if (cell) onChoose(itemAt(Number(cell.dataset.cell)), event);
+            }}
+            onPointerOver={(event) => {
+              const cell = cellOf(event);
+              if (cell && event.pointerType === "mouse") setHovered(itemAt(Number(cell.dataset.cell)));
+            }}
+            onPointerLeave={() => setHovered(undefined)}
+            onFocus={(event) => {
+              const cell = cellOf(event);
+              if (cell) setActive(Number(cell.dataset.cell));
+              setGridFocus(Boolean(cell));
+            }}
+            // Focus moving on to another emoji is this blur and its focus in one render, so the preview never stops between them.
+            onBlur={() => setGridFocus(false)}
+          >
+            {total === 0 ? (
+              <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
+            ) : (
+              <Grids id={id} sections={sections} rows={rows} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} />
+            )}
+          </div>
+          {choosingTone && <MoreEmojiCue scrollerRef={scrollerRef} sections={sections} />}
         </div>
       </div>
       <div className={cn(previewClass, choosingTone && "border-t-0", !tonesShown && !preview && "invisible")}>
