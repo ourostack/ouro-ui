@@ -11,7 +11,6 @@ import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
 import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
 import { SheetFrame } from "@/registry/ouro/components/ouro/sheet/sheet";
-import { popoverCloseClass } from "@/registry/ouro/components/ouro/popover/popover-styles";
 import {
   PopoverClose,
   PopoverDescription,
@@ -322,7 +321,7 @@ export function Popover(props: PopoverProps): JSX.Element {
           <PopoverPopupUnchecked
             ref={popupRef}
             className={cn(
-              "grid grid-cols-1 has-[[data-ouro-popover-close]:focus-visible]:grid-cols-[minmax(0,1fr)_fit-content(45%)] has-[[data-ouro-popover-close]:focus-visible]:pt-[calc(max(var(--ouro-gap-min),var(--spacing)*2)+var(--spacing))]",
+              "grid grid-cols-[minmax(0,1fr)_fit-content(45%)] has-[[data-ouro-popover-close]]:pt-[calc(max(var(--ouro-gap-min),var(--spacing)*2)+var(--spacing))]",
               description !== undefined ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]",
               className,
             )}
@@ -350,7 +349,7 @@ export function Popover(props: PopoverProps): JSX.Element {
                 data-ouro-popover-content=""
                 data-ouro-control="popover"
                 data-ouro-part="content"
-                className="peer box-border min-h-0 flex-auto overflow-y-auto overscroll-contain text-sm leading-5 outline-none focus-visible:isolate"
+                className="peer -m-[4px] box-border min-h-0 flex-auto overflow-y-auto overscroll-contain p-[4px] text-sm leading-5 outline-none focus-visible:isolate"
               >
                 {children}
               </div>
@@ -358,12 +357,12 @@ export function Popover(props: PopoverProps): JSX.Element {
                 aria-hidden="true"
                 data-slot="popover-focus-ring"
                 data-popover-focus-ring=""
-                className="pointer-events-none absolute inset-0 hidden rounded-[inherit] outline-ring -outline-offset-2 peer-focus-visible:block peer-focus-visible:outline-2 peer-focus-visible:outline-solid"
+                className="pointer-events-none absolute -inset-[4px] hidden rounded-[inherit] outline-ring -outline-offset-2 peer-focus-visible:block peer-focus-visible:outline-2 peer-focus-visible:outline-solid"
               />
             </div>
             <PopoverClose
               data-ouro-popover-close=""
-              className={cn(popoverCloseClass, "focus-visible:col-start-2 focus-visible:row-start-1 focus-visible:min-w-0 focus-visible:self-center focus-visible:mt-0 focus-visible:mb-0 focus-visible:whitespace-normal focus-visible:[overflow-wrap:anywhere]")}
+              className="pointer-events-none col-start-2 row-start-1 box-border min-w-0 max-w-full self-center justify-self-end rounded-ouro-md border-0 bg-muted px-2 py-1 text-xs leading-4 font-medium text-foreground whitespace-normal opacity-0 [overflow-wrap:anywhere] focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
             >{closeLabel}</PopoverClose>
           </PopoverPopupUnchecked>
         </PopoverPositionerUnchecked>
