@@ -3,6 +3,7 @@ export {
   controlSizeWarning,
   controlVariantWarning,
   endSlotClass,
+  fieldActionClass,
   groupBaseClass,
   groupClass,
   groupSizes,
@@ -92,7 +93,7 @@ const groupBaseClass =
  */
 const groupVariants = {
   outline:
-    "isolate px-(--ouro-control-px) [--ouro-control-px:calc(var(--spacing)*3)] border border-solid border-input bg-transparent dark:bg-input/30 " +
+    "isolate px-[max(var(--ouro-control-px),var(--ouro-gap-min))] [--ouro-control-px:calc(var(--spacing)*3)] border border-solid border-input bg-transparent dark:bg-input/30 " +
     "has-[input[aria-invalid=true]]:border-destructive " +
     "transition-[border-color] duration-(--ouro-duration-fast) ease-[ease] ",
   plain: "px-0 border-0 bg-transparent",
@@ -160,7 +161,10 @@ const adornmentClass = "flex shrink-0 items-center whitespace-nowrap text-muted-
  * @claim "On a coarse pointer they sit" registry/ouro/components/ouro/text-field/text-field.touch.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.touch.test.tsx::keeps the clear button's and the toggle's touch areas apart)
  * @claim "A plain box has no padding" registry/ouro/components/ouro/text-field/text-field.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.test.tsx::TextField variant and size > keeps the %s field's last action at its intended edge)
  */
-const endSlotClass = "me-[calc(var(--ouro-gap-min)-var(--ouro-control-px,0px))] box-border flex h-full shrink-0 items-center gap-1 py-px pointer-coarse:gap-3";
+const endSlotClass = "box-border flex h-full shrink-0 items-center gap-1 p-px px-0 pointer-coarse:gap-3";
+
+/** An action that fits within its field's frame. @internal */
+const fieldActionClass = "aspect-square max-h-full -outline-offset-2 px-0";
 
 /** Types that are another component's job, with why and the fix. */
 const otherComponents: Readonly<Record<string, (label: string) => readonly [string, string]>> = {

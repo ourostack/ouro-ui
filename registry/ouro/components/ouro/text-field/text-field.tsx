@@ -17,6 +17,7 @@ import {
   controlSizeWarning,
   controlVariantWarning,
   endSlotClass,
+  fieldActionClass,
   groupBaseClass,
   groupSizes,
   groupVariants,
@@ -411,7 +412,6 @@ export function TextField(props: TextFieldProps): JSX.Element {
   const describedBy =
     [isText(startAdornment) && startId, isText(endAdornment) && endId, describedByProp].filter(Boolean).join(" ") || undefined;
   const showClear = clearable && filled && !disabled && !readOnly;
-  const showActions = showClear || password;
 
   return (
     <FieldOwnerContext.Provider value={constrained ? owner : quietOwner}>
@@ -455,14 +455,14 @@ export function TextField(props: TextFieldProps): JSX.Element {
             enterKeyHint={rest.enterKeyHint ?? defaults.enterKeyHint}
             aria-describedby={describedBy}
             render={(controlProps) => (
-              <input data-slot="input" {...controlProps} data-ouro-control="text-field" data-ouro-part="input" className={cn(inputClass, clearable && type === "search" && nativeClearClass)} />
+              <input {...controlProps} data-ouro-control="text-field" data-ouro-part="input" className={cn(inputClass, clearable && type === "search" && nativeClearClass)} />
             )}
           />
           {/* The buttons are named by visually hidden text, not `aria-label`: an aria-label is
               label text, so a label lookup for the field ("Password") would also find a button
               whose label contains it ("Show password"). */}
-          {showActions && (
-            <span data-slot="text-field-actions" className={cn(endSlotClass, (variant === "plain" || hasEnd) && "me-0")}>
+          {(showClear || password) && (
+            <span data-slot="text-field-actions" className={endSlotClass}>
               {showClear && (
                 <Button
                   variant="plain"
@@ -471,7 +471,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
                   data-ouro-clear=""
                   data-ouro-control="text-field"
                   data-ouro-part="clear"
-                  className="aspect-square max-h-full -outline-offset-2 px-0"
+                  className={fieldActionClass}
                   onMouseDown={preventFocusMove}
                   onClick={clear}
                 >
@@ -491,7 +491,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
                   data-ouro-part="show-password"
                   aria-pressed={revealed}
                   disabled={disabled}
-                  className="aspect-square max-h-full -outline-offset-2 px-0"
+                  className={fieldActionClass}
                   onMouseDown={preventFocusMove}
                   onClick={toggle}
                 >

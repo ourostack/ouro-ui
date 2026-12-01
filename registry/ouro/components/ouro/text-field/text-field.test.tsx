@@ -236,7 +236,7 @@ describe("TextField password toggle", () => {
   it.each(["ltr", "rtl"] as const)("keeps the hovered and focused password button clear of the frame's end (%s)", async (direction) => {
     const { host, group, input, button } = await render(<TextField label="Password" type="password" defaultValue="secret" />);
     host.setAttribute("dir", direction);
-    host.style.setProperty("--ouro-gap-min", "12px");
+    host.style.setProperty("--ouro-gap-min", "20px");
     const show = button("Show password")!;
     const clearance = () => {
       const frame = group.getBoundingClientRect();
@@ -247,9 +247,9 @@ describe("TextField password toggle", () => {
         : control.left - frame.left - parseFloat(style.borderLeftWidth);
     };
     await userEvent.hover(show);
-    expect(clearance()).toBeGreaterThanOrEqual(11.9);
+    expect(clearance()).toBeGreaterThanOrEqual(19.9);
     await focusToggle(input, show);
-    expect(clearance()).toBeGreaterThanOrEqual(11.9);
+    expect(clearance()).toBeGreaterThanOrEqual(19.9);
   });
 
   it.each(["ltr", "rtl"] as const)("keeps the password button clear of a following adornment (%s)", async (direction) => {
@@ -713,8 +713,11 @@ describe("TextField variant and size", () => {
   it("lets only a plain field's last action touch the box's end", async () => {
     const plain = await render(<TextField label="Plain" type="search" variant="plain" clearable defaultValue="x" />);
     const outline = await render(<TextField label="Outline" type="search" clearable defaultValue="x" />);
-    expect(getComputedStyle(plain.group.querySelector("[data-slot=text-field-actions]")!).marginInlineEnd).toBe("0px");
-    expect(getComputedStyle(outline.group.querySelector("[data-slot=text-field-actions]")!).marginInlineEnd).not.toBe("0px");
+    outline.host.style.setProperty("--ouro-gap-min", "12px");
+    const gap = ({ group, button }: typeof plain) =>
+      group.getBoundingClientRect().right - parseFloat(getComputedStyle(group).borderRightWidth) - button("Clear")!.getBoundingClientRect().right;
+    expect(gap(plain)).toBeCloseTo(0, 0);
+    expect(gap(outline)).toBeGreaterThanOrEqual(12);
   });
 
   it("keeps a plain field's buttons inside its box", async () => {
