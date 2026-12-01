@@ -499,7 +499,7 @@ describe("TextField clearable", () => {
 
   it("treats a null value as empty: nothing to clear", async () => {
     // React reports a null value on an input (once per page); the field must still read it as empty.
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const { host } = await render(
       <>
         <TextField label="Controlled" clearable value={null as never} onValueChange={() => {}} />
@@ -507,6 +507,9 @@ describe("TextField clearable", () => {
       </>,
     );
     expect(host.querySelectorAll("button")).toHaveLength(0);
+    expect(errors.mock.calls.every(([message]) =>
+      typeof message === "string" && message.startsWith("`value` prop on `%s` should not be null."),
+    )).toBe(true);
   });
 });
 
@@ -700,8 +703,8 @@ describe("TextField variant and size", () => {
   it("lets only a plain field's last action touch the box's end", async () => {
     const plain = await render(<TextField label="Plain" type="search" variant="plain" clearable defaultValue="x" />);
     const outline = await render(<TextField label="Outline" type="search" clearable defaultValue="x" />);
-    expect(plain.group.querySelector("[data-slot=text-field-actions]")!.className).toContain("last:me-0");
-    expect(outline.group.querySelector("[data-slot=text-field-actions]")!.className).not.toContain("last:me-0");
+    expect(getComputedStyle(plain.group.querySelector("[data-slot=text-field-actions]")!).marginInlineEnd).toBe("0px");
+    expect(getComputedStyle(outline.group.querySelector("[data-slot=text-field-actions]")!).marginInlineEnd).not.toBe("0px");
   });
 
   it("keeps a plain field's buttons inside its box", async () => {

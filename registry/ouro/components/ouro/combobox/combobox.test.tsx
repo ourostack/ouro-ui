@@ -95,7 +95,7 @@ describe("Combobox", () => {
       ? <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />
       : <Combobox label="Herb" items={herbs} defaultValue="Basil" />);
     host.setAttribute("dir", direction);
-    host.style.setProperty("--ouro-gap-min", "12px");
+    host.style.setProperty("--ouro-gap-min", "20px");
     const icon = host.querySelector<HTMLElement>("[data-ouro-combobox-icon]")!;
     const box = group.getBoundingClientRect();
     const end = icon.getBoundingClientRect();
@@ -103,7 +103,7 @@ describe("Combobox", () => {
     const clearance = direction === "ltr"
       ? box.right - parseFloat(style.borderRightWidth) - end.right
       : end.left - box.left - parseFloat(style.borderLeftWidth);
-    expect(clearance).toBeGreaterThanOrEqual(11.9);
+    expect(clearance).toBeGreaterThanOrEqual(19.9);
   });
 
   it("pauses its loading animation while hidden and resumes when shown", async () => {

@@ -1,4 +1,5 @@
 export {
+  actionGroupClass,
   adornmentClass,
   controlSizeWarning,
   controlVariantWarning,
@@ -9,6 +10,7 @@ export {
   groupVariants,
   inputClass,
   nativeClearClass,
+  plainEndSlotClass,
   textFieldTypes,
   typeDefaults,
   typeWarning,
@@ -92,10 +94,8 @@ const groupBaseClass =
  */
 const groupVariants = {
   outline:
-    "isolate px-(--ouro-control-px) [--ouro-control-px:calc(var(--spacing)*3)] border border-solid border-(--ouro-bd) bg-(--ouro-bg) " +
-    "[--ouro-bg:transparent] dark:[--ouro-bg:color-mix(in_oklab,var(--input)_30%,transparent)] [--ouro-bd:var(--input)] " +
-    "has-[input[aria-invalid=true]]:[--ouro-bd:var(--destructive)] " +
-    "" +
+    "isolate px-(--ouro-control-px) [--ouro-control-px:calc(var(--spacing)*3)] border border-solid border-input bg-transparent dark:bg-input/30 " +
+    "has-[input[aria-invalid=true]]:border-destructive " +
     "transition-[border-color] duration-(--ouro-duration-fast) ease-[ease] ",
   plain: "px-0 border-0 bg-transparent",
 } as const;
@@ -126,6 +126,7 @@ const groupSizes = {
  * @internal
  */
 const groupClass = `${groupBaseClass} ${groupVariants.outline} ${groupSizes.md}`;
+const actionGroupClass = `${groupClass} pe-0`;
 
 /**
  * The input inside the box: borderless, filling it, in the box's font size. Date and time
@@ -155,18 +156,15 @@ const adornmentClass = "flex shrink-0 items-center whitespace-nowrap text-muted-
 /**
  * The trailing buttons (clear, show password) sit close to the box's end edge. On a coarse
  * pointer they sit 12px apart, so their 44px touch areas do not overlap. Their inset focus ring
- * stays clear of the field frame. A plain box has no padding to pull them into, so TextField
- * sets `last:me-0` there.
+ * stays clear of the field frame. A plain box has no padding to pull them into.
  *
  * @internal
  * @claim "On a coarse pointer they sit" registry/ouro/components/ouro/text-field/text-field.touch.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.touch.test.tsx::gives the toggle a 44px hit area, though it is smaller than the box)
  * @claim "On a coarse pointer they sit" registry/ouro/components/ouro/text-field/text-field.touch.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.touch.test.tsx::keeps the clear button's and the toggle's touch areas apart)
- * @claim "A plain box has no padding" registry/ouro/components/ouro/text-field/text-field.tsx verify:fileLine(registry/ouro/components/ouro/text-field/text-field.tsx, /variant\s===\s"plain"\s&&\s"last:me-0"/)
+ * @claim "A plain box has no padding" registry/ouro/components/ouro/text-field/text-field.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.test.tsx::TextField variant and size > keeps the %s field's last action at its intended edge)
  */
-const endSlotClass =
-  "last:me-[calc(var(--ouro-gap-min)-var(--ouro-control-px))] " +
-  "flex h-full shrink-0 items-center gap-1 pointer-coarse:gap-3 " +
-  "*:max-h-[calc(100%-2px)] *:-outline-offset-2";
+const plainEndSlotClass = "box-border flex h-full shrink-0 items-center gap-1 py-px pointer-coarse:gap-3";
+const endSlotClass = `me-(--ouro-gap-min) ${plainEndSlotClass}`;
 
 /** Types that are another component's job, with why and the fix. */
 const otherComponents: Readonly<Record<string, (label: string) => readonly [string, string]>> = {
