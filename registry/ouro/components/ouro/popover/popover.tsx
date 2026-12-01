@@ -108,9 +108,10 @@ export interface PopoverBaseProps {
   children: ReactNode;
   /**
    * Layout only, applied to the popover panel: width (18rem, `w-ouro-72`, by default) and
-   * margins. Your classes win over Ouro UI's. The sheet keeps its full width. Appearance
-   * classes warn in development.
+   * margins. Your classes win over Ouro UI's, except the popover keeps a top inset for its
+   * focus ring. The sheet keeps its full width. Appearance classes warn in development.
    * @claim "Layout only, applied to the popover" registry/ouro/components/ouro/popover/popover.test.tsx verify:testExists(registry/ouro/components/ouro/popover/popover.test.tsx::Popover > is 18rem wide by default, and className sets layout)
+   * @claim "Your classes win over Ouro UI's, except the popover keeps a top inset for its focus ring" registry/ouro/components/ouro/popover/popover.test.tsx verify:testExists(registry/ouro/components/ouro/popover/popover.test.tsx::Popover > keeps the focused close button beside the title and clear of the popup in %s)
    */
   className?: string | undefined;
 
@@ -324,9 +325,9 @@ export function Popover(props: PopoverProps): JSX.Element {
           <PopoverPopupUnchecked
             ref={popupRef}
             className={cn(
-              "data-[ouro-presentation=popover]:pt-[max(var(--ouro-gap-min),var(--ouro-size-3))]",
               hasHeader && "grid grid-cols-[minmax(0,1fr)_fit-content(45%)]",
               hasHeader && (hasDescriptionRow ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]"),
+              "pt-[calc(var(--ouro-gap-min)+4px)]!",
               className,
             )}
             data-ouro-presentation="popover"
@@ -343,12 +344,12 @@ export function Popover(props: PopoverProps): JSX.Element {
             {hasHeader ? (
               <div data-slot="popover-header" data-ouro-popover-header="" className="contents">
                 {hideTitle ? <PopoverTitle visuallyHidden>{title}</PopoverTitle> : (
-                  <div className="col-start-1 row-start-1 min-w-0 self-center [overflow-wrap:anywhere]">
+                  <div className="col-start-1 row-start-1 min-w-0 self-center wrap-anywhere">
                     <PopoverTitle>{title}</PopoverTitle>
                   </div>
                 )}
                 {description !== undefined && (
-                  <div className={cn("min-w-0 [overflow-wrap:anywhere]", hasDescriptionRow ? "col-span-full row-start-2" : "col-start-1 row-start-1 self-center")}>
+                  <div className={cn("min-w-0 wrap-anywhere", hasDescriptionRow ? "col-span-full row-start-2" : "col-start-1 row-start-1 self-center")}>
                     <PopoverDescription>{description}</PopoverDescription>
                   </div>
                 )}
@@ -375,8 +376,8 @@ export function Popover(props: PopoverProps): JSX.Element {
             <PopoverClose
               data-ouro-popover-close=""
               className={hasHeader
-                ? "pointer-events-none col-start-2 row-start-1 box-border min-w-0 max-w-full self-center justify-self-end rounded-ouro-md border-0 bg-muted px-2 py-1 text-xs leading-4 font-medium text-foreground whitespace-normal opacity-0 [overflow-wrap:anywhere] focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
-                : cn(popoverCloseClass, "box-border max-w-[calc(100%-max(var(--ouro-gap-min),4px)*2)]")}
+                ? "pointer-events-none col-start-2 row-start-1 box-border min-w-0 max-w-full self-center justify-self-end rounded-ouro-md border-0 bg-muted px-2 py-1 text-xs leading-4 font-medium text-foreground whitespace-normal opacity-0 wrap-anywhere focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+                : cn(popoverCloseClass, "box-border max-w-full")}
             >{closeLabel}</PopoverClose>
           </PopoverPopupUnchecked>
         </PopoverPositionerUnchecked>
