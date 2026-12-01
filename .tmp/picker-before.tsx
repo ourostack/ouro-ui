@@ -25,7 +25,7 @@ import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
-import { Popover, type PopoverAlign, type PopoverPresentation, type PopoverSide } from "@/registry/ouro/components/ouro/popover/popover";
+import { Popover, type PopoverAlign, type PopoverPresentation, type PopoverSide } from "./popover-before";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { Emoji, type EmojiCatalogue, type EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
 import { catalogueIndex, emojiToken } from "@/registry/ouro/components/ouro/emoji/emoji-styles";

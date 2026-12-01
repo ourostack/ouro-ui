@@ -21,6 +21,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/registry/ouro/components/ouro/popover/popover-parts";
+import { popoverCloseClass } from "@/registry/ouro/components/ouro/popover/popover-styles";
 
 export type { PopoverAlign, PopoverSide } from "@/registry/ouro/components/ouro/popover/popover-parts";
 
@@ -286,6 +287,8 @@ export function Popover(props: PopoverProps): JSX.Element {
   const setOpen = controlled ? onOpenChange! : setOwnOpen;
 
   const asSheet = useSheetPresentation(presentation);
+  const hasHeader = !hideTitle || description !== undefined;
+  const hasDescriptionRow = !hideTitle && description !== undefined;
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const bodyRef = useKeyboardScrollable<HTMLDivElement>(true);
@@ -321,8 +324,9 @@ export function Popover(props: PopoverProps): JSX.Element {
           <PopoverPopupUnchecked
             ref={popupRef}
             className={cn(
-              "grid grid-cols-[minmax(0,1fr)_fit-content(45%)] has-[[data-ouro-popover-close]]:pt-[calc(max(var(--ouro-gap-min),var(--spacing)*2)+var(--spacing))]",
-              description !== undefined ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]",
+              "has-[[data-ouro-popover-close]]:pt-[calc(max(var(--ouro-gap-min),var(--spacing)*2)+var(--spacing))]",
+              hasHeader && "grid grid-cols-[minmax(0,1fr)_fit-content(45%)]",
+              hasHeader && (hasDescriptionRow ? "grid-rows-[auto_auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)]"),
               className,
             )}
             data-ouro-presentation="popover"
@@ -336,13 +340,21 @@ export function Popover(props: PopoverProps): JSX.Element {
                 }
               : {})}
           >
-            <div data-slot="popover-header" data-ouro-popover-header="" className="contents">
-              <div className="col-start-1 row-start-1 min-w-0 self-center [overflow-wrap:anywhere]">
-                <PopoverTitle visuallyHidden={hideTitle}>{title}</PopoverTitle>
+            {hasHeader ? (
+              <div data-slot="popover-header" data-ouro-popover-header="" className="contents">
+                {hideTitle ? <PopoverTitle visuallyHidden>{title}</PopoverTitle> : (
+                  <div className="col-start-1 row-start-1 min-w-0 self-center [overflow-wrap:anywhere]">
+                    <PopoverTitle>{title}</PopoverTitle>
+                  </div>
+                )}
+                {description !== undefined && (
+                  <div className={cn("min-w-0 [overflow-wrap:anywhere]", hasDescriptionRow ? "col-span-full row-start-2" : "col-start-1 row-start-1 self-center")}>
+                    <PopoverDescription>{description}</PopoverDescription>
+                  </div>
+                )}
               </div>
-              {description !== undefined && <div className="col-span-full row-start-2"><PopoverDescription>{description}</PopoverDescription></div>}
-            </div>
-            <div data-slot="popover-body" className={cn("relative col-span-full box-border flex min-h-0 flex-col", description !== undefined ? "row-start-3" : "row-start-2")}>
+            ) : <PopoverTitle visuallyHidden>{title}</PopoverTitle>}
+            <div data-slot="popover-body" className={cn("relative box-border flex min-h-0 flex-auto flex-col", hasHeader && "col-span-full", hasHeader && (hasDescriptionRow ? "row-start-3" : "row-start-2"))}>
               <div
                 data-slot="popover-scroller"
                 ref={bodyRef}
@@ -362,7 +374,9 @@ export function Popover(props: PopoverProps): JSX.Element {
             </div>
             <PopoverClose
               data-ouro-popover-close=""
-              className="pointer-events-none col-start-2 row-start-1 box-border min-w-0 max-w-full self-center justify-self-end rounded-ouro-md border-0 bg-muted px-2 py-1 text-xs leading-4 font-medium text-foreground whitespace-normal opacity-0 [overflow-wrap:anywhere] focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+              className={hasHeader
+                ? "pointer-events-none col-start-2 row-start-1 box-border min-w-0 max-w-full self-center justify-self-end rounded-ouro-md border-0 bg-muted px-2 py-1 text-xs leading-4 font-medium text-foreground whitespace-normal opacity-0 [overflow-wrap:anywhere] focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
+                : cn(popoverCloseClass, "focus-visible:box-border focus-visible:max-w-[calc(100%-max(var(--ouro-gap-min),var(--spacing)*2))] focus-visible:me-[max(var(--ouro-gap-min),var(--spacing)*2)] focus-visible:whitespace-normal focus-visible:[overflow-wrap:anywhere]")}
             >{closeLabel}</PopoverClose>
           </PopoverPopupUnchecked>
         </PopoverPositionerUnchecked>

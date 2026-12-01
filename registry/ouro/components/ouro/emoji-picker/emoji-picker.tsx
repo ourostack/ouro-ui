@@ -1170,7 +1170,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const preview = hovered ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
 
   return (
-    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[21rem] max-w-full", className)}>
+    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)}>
       <div className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
         <TextField
           ref={searchRef}
@@ -1219,7 +1219,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           ))}
         <div
           ref={scrollerRef}
-          className={cn(scrollerClass, searching && barShown && "absolute inset-0")}
+          className={cn(scrollerClass, searching && barShown && "absolute inset-0", choosingTone && "border-0 border-b border-solid border-border")}
           onScroll={onScroll}
           onKeyDown={onGridKey}
           onClick={(event) => {
@@ -1246,7 +1246,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           )}
         </div>
       </div>
-      <div className={cn(previewClass, !tonesShown && !preview && "invisible")}>
+      <div className={cn(previewClass, choosingTone && "border-t-0", !tonesShown && !preview && "invisible")}>
         {choosingTone ? (
           <ToneChoice tone={tone} setTone={setTone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onDone={doneChoosingTone} />
         ) : (
