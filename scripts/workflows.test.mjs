@@ -1618,6 +1618,34 @@ function runStep(script, env, { nodeStatus = 0 } = {}) {
   return { status: result.status, stdout: result.stdout, calls: result.stderr, output: Object.fromEntries(readFileSync(output, "utf8").trim().split("\n").filter(Boolean).map((line) => line.split(/=(.*)/).slice(0, 2))) };
 }
 
+test("the coverage job downloads the shards' coverage and motion while pnpm installs, and fails when either download does", () => {
+  const job = ciJobs().coverage;
+  const start = job.indexOf("name: Start the shard artifact downloads");
+  const install = job.indexOf("run: pnpm i --frozen-lockfile");
+  const waited = job.indexOf("name: Shard artifacts downloaded");
+  assert.ok(start !== -1 && start < install && install < waited && waited < job.indexOf("name: Browser test coverage"), "the downloads start before the install, and are waited for after it, before the merge");
+  assert.doesNotMatch(job, /run: node scripts\/download-newest-artifacts\.mjs/, "no download waits for the install to finish");
+  const scripts = stepScript(job, "Start the shard artifact downloads") + "\n" + stepScript(job, "Shard artifacts downloaded");
+  const scratch = scratchDir("ouro-coverage-downloads-");
+  const bin = join(scratch, "bin");
+  mkdirSync(bin);
+  // A stand-in for node: it records the download and fails it for the prefix in $FAIL_PREFIX.
+  writeFileSync(join(bin, "node"), `#!/usr/bin/env bash\nmkdir -p "$3"\necho "downloaded $2 into $3"\n[ "$2" != "\${FAIL_PREFIX-}" ]\n`);
+  chmodSync(join(bin, "node"), 0o755);
+  const run = (temp, env = {}) => mkdirSync(temp) ?? spawnSync("bash", ["-e", "-c", scripts], { cwd: root, encoding: "utf8", env: sandboxEnv({ ...env, RUNNER_TEMP: temp }, [bin]) });
+  const passed = run(join(scratch, "pass"));
+  assert.equal(passed.status, 0, passed.stderr);
+  for (const kind of ["coverage", "motion"]) {
+    assert.match(passed.stdout, new RegExp(`downloaded ${kind}-browser- into ${join(scratch, "pass", kind)}`));
+    assert.ok(existsSync(join(scratch, "pass", kind)));
+  }
+  for (const kind of ["coverage", "motion"]) {
+    const failed = run(join(scratch, `fail-${kind}`), { FAIL_PREFIX: `${kind}-browser-` });
+    assert.equal(failed.status, 1, kind);
+    assert.match(failed.stdout, new RegExp(`^::error::The ${kind}-browser- artifacts did not download`, "m"));
+  }
+});
+
 // A pull request runs the tests its change can affect (scripts/test-impact.mjs); everything else
 // runs every test, and every required check reports either way.
 for (const [event, ref, baseRef, headRef, expected] of [
@@ -2024,7 +2052,6 @@ test("the ci check passes only when its parts passed and the browser shards' mer
   const reduced = runStep(coverage, { FULL: "false", COMPONENTS: "checkbox", RUNNER_TEMP: "/r", BROWSER_SHARDS: "6" });
   assert.match(reduced.calls, /^CALL node scripts\/test-impact\.mjs coverage \/r\/coverage checkbox --shards 6$/m);
   assert.match(coverageJob, /^ {6}reduced: \$\{\{ steps\.tests\.outputs\.reduced \}\}\n {6}stems: \$\{\{ steps\.tests\.outputs\.stems \}\}\n {6}fallback: \$\{\{ steps\.tests\.outputs\.fallback \}\}$/m);
-  assert.match(coverageJob, /run: node scripts\/download-newest-artifacts\.mjs coverage-browser- "\$RUNNER_TEMP\/coverage"\n/);
   // After a fallback, the ci check merges the fallback shards' coverage, the full suite's, and holds it to 100%.
   assert.match(block, /^ {6}reduced: \$\{\{ needs\.coverage\.outputs\.reduced \}\}\n {6}stems: \$\{\{ needs\.coverage\.outputs\.stems \}\}\n {6}fallback: \$\{\{ needs\.coverage\.outputs\.fallback \}\}$/m);
   assert.equal(block.match(/^ {6}FALLBACK_SHARDS: (\d+)$/m)?.[1], String(shardCount(jobs["browser-fallback"])));
