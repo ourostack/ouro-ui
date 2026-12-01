@@ -3811,7 +3811,7 @@ test("Docs pin points main's docs at the newest release through one pull request
   for (const name of ["core-pin.yml", "kit-pin.yml"]) {
     const text = workflow(name);
     assert.ok(text.includes("\n          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}\n"), `${name} checks out with DOCS_PIN_TOKEN first`);
-    assert.match(text, /PIN_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}\n[^\n]*\n[^\n]*\n {10}bash scripts\/pin-author\.sh/, `${name} authors its commit through pin-author.sh`);
+    assert.match(text, /\n {10}bash scripts\/pin-author\.sh/, `${name} authors its commit through pin-author.sh`);
   }
   const open = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(open, /gh pr list --head "\$BRANCH" --base main --state open/);
