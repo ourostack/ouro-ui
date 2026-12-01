@@ -825,7 +825,7 @@ describe("close control", () => {
       const title = popup()!.querySelector("h2")!;
       return title.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(title).lineHeight) / 2;
     };
-    for (const [spacing, size] of [["", ""], ["0.2rem", ""], ["0.2rem", "2.5rem"]]) {
+    for (const [spacing, size] of [["", ""], ["0.2rem", ""], ["0.2rem", "2.5rem"]] as const) {
       popup()!.style.setProperty("--spacing", spacing);
       popup()!.style.setProperty("--ouro-size-8", size);
       expect(Math.abs(middle(close()) - titleMiddle())).toBeLessThan(0.5);
