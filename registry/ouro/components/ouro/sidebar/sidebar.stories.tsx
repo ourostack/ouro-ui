@@ -8,7 +8,7 @@ import { Text } from "@/registry/ouro/components/ouro/text/text";
 
 /**
  * A themed frame. It follows the page's scheme (the `.dark` class on the root). It clips its corners, so below the sm
- * breakpoint, where the menu button sits at its edge, it insets the content by the focus ring's 4px.
+ * breakpoint, where the menu button sits at its edge, it insets the content so the ring clears the rounded corner.
  */
 function Surface({ children, height }: { children: ReactNode; height?: number }) {
   return (
@@ -22,7 +22,7 @@ function Surface({ children, height }: { children: ReactNode; height?: number })
         height,
       }}
     >
-      <div className="h-full max-sm:p-1">{children}</div>
+      <div className="h-full max-sm:p-2">{children}</div>
     </div>
   );
 }
