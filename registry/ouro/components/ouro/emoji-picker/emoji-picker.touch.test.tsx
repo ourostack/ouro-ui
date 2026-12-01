@@ -41,10 +41,14 @@ describe("EmojiPicker on a phone", () => {
       const panel = document.querySelector<HTMLElement>('[data-ouro="emoji-picker"]')!;
       const sheet = panel.closest<HTMLElement>('[data-ouro="sheet"]')!;
       await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations({ subtree: true }).length === 0).toBe(true);
+      panel.style.setProperty("--ouro-gap-min", "12px");
       const search = panel.querySelector<HTMLInputElement>('input[type="search"]')!;
-      const top = search.getBoundingClientRect().top;
-      await userEvent.click(panel.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!);
-      expect(search.getBoundingClientRect().top).toBe(top);
+      const searchBox = search.getBoundingClientRect();
+      const opener = panel.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!;
+      const openerBox = opener.getBoundingClientRect();
+      await userEvent.click(opener);
+      const nextSearchBox = search.getBoundingClientRect();
+      expect([nextSearchBox.left, nextSearchBox.top, nextSearchBox.width]).toEqual([searchBox.left, searchBox.top, searchBox.width]);
       const frame = panel.getBoundingClientRect();
       const controls = [...panel.querySelectorAll<HTMLElement>('[data-ouro-part="tone"], [data-ouro-part="skin-tone"]')];
       expect(controls).toHaveLength(7);
@@ -55,6 +59,13 @@ describe("EmojiPicker on a phone", () => {
         expect(box.left).toBeGreaterThanOrEqual(frame.left);
         expect(box.right).toBeLessThanOrEqual(frame.right);
       }
+      const lastTone = controls[5]!.getBoundingClientRect();
+      const close = controls[6]!;
+      const closeBox = close.getBoundingClientRect();
+      expect(close.textContent).toContain("Default");
+      expect(closeBox.top - lastTone.bottom).toBeGreaterThanOrEqual(14.5);
+      expect(closeBox.top - lastTone.bottom).toBeLessThanOrEqual(15.5);
+      expect(closeBox.bottom).toBeCloseTo(openerBox.bottom, 0);
     } finally {
       await rotate(390, 844);
     }

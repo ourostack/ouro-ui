@@ -864,7 +864,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
   return (
     <div
       data-slot="emoji-picker-tone-choices"
-      className="flex min-w-0 flex-1 items-center gap-1"
+      className="flex min-w-0 flex-1 items-center gap-1 @max-[320px]:flex-wrap @max-[320px]:gap-(--ouro-emoji-tone-gap)"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onDone(false);
       }}
@@ -1047,13 +1047,13 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
       className={cn(
         "h-ouro-10 min-w-0 gap-1 px-2 pointer-coarse:h-ouro-11",
         expanded
-          ? "min-w-ouro-10 max-w-24 flex-1 pointer-coarse:min-w-ouro-11 @max-[320px]:absolute @max-[320px]:end-1 @max-[320px]:top-(--ouro-emoji-tone-top) @max-[320px]:w-ouro-11 @max-[320px]:min-w-ouro-11 @max-[320px]:max-w-ouro-11 @max-[320px]:px-1"
+          ? "min-w-ouro-10 max-w-24 flex-1 pointer-coarse:min-w-ouro-11 @max-[320px]:ms-auto @max-[320px]:flex-none"
           : "max-w-[50%] shrink-0",
       )}
       onClick={onOpen}
     >
       {!expanded && <span aria-hidden="true" className="text-xl leading-none">{glyph(tone)}</span>}
-      <span aria-hidden="true" data-slot="emoji-picker-tone-label" className={cn("truncate", expanded && "@max-[320px]:sr-only")}>{expanded ? labels.skinToneNames[tone] : labels.skinToneLabel}</span>
+      <span aria-hidden="true" data-slot="emoji-picker-tone-label" className="truncate">{expanded ? labels.skinToneNames[tone] : labels.skinToneLabel}</span>
       <svg aria-hidden="true" data-slot="emoji-picker-tone-chevron" viewBox="0 0 16 16" fill="none" className="size-3 shrink-0">
         <path d={expanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
@@ -1169,10 +1169,11 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const { categoryActive, setCategoryActive, inView, onScroll, jumpTo } = useCategoryScroll(scrollerRef, sectionRefs, (index) => focusCell(sections[index]!.start));
 
   const preview = hovered ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
+  const compactGridHeight = `max(${gridHeight}, calc(2 * var(--ouro-emoji-row) + var(--ouro-emoji-tone-gap)))`;
 
   return (
-    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7 [--ouro-emoji-tone-top:var(--ouro-size-7)]" : "w-[22rem] max-w-full [--ouro-emoji-tone-top:var(--spacing)]", className)}>
-      <div className={cn("flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)", choosingTone && "@max-[320px]:pe-[calc(var(--ouro-size-11)+var(--ouro-gap-min))]")}>
+    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, "[--ouro-emoji-tone-gap:max(calc(var(--ouro-gap-min)_+_3px),calc(2*var(--spacing)))]", asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)}>
+      <div className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
         <TextField
           ref={searchRef}
           type="search"
@@ -1206,8 +1207,14 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           bodyClass,
           "[--ouro-emoji-row:var(--ouro-size-10)] pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)]",
           barShown ? "grid-rows-[auto_var(--ouro-emoji-grid-h)]" : "grid-rows-[var(--ouro-emoji-grid-h)]",
+          tonesShown && (barShown ? "@max-[320px]:grid-rows-[auto_var(--ouro-emoji-compact-grid-h)]" : "@max-[320px]:grid-rows-[var(--ouro-emoji-compact-grid-h)]"),
         )}
-        style={{ "--ouro-emoji-grid-h": gridHeight } as CSSProperties}
+        style={{
+          "--ouro-emoji-grid-h": gridHeight,
+          "--ouro-emoji-compact-grid-h": choosingTone
+            ? `calc(${compactGridHeight} - var(--ouro-emoji-row) - var(--ouro-emoji-tone-gap))`
+            : compactGridHeight,
+        } as CSSProperties}
       >
         {barShown &&
           (searching ? (
