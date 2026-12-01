@@ -1,1 +1,1 @@
-- Fixed: a pressed Button, Toggle or Badge under the Safari corner fallback overlaps its border layer by 0.3px instead of 0.6px, so the pressed wash is painted twice over less of the corner arcs.
+- Fixed: a pressed Button, Toggle or Badge under the Safari corner fallback overlaps its border layer less than at rest, so the pressed wash is painted twice over less of the corner arcs.
