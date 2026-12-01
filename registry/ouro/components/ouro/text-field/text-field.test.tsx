@@ -2,7 +2,7 @@ import { createRef, useState, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { commands, page, userEvent } from "vitest/browser";
+import { commands, page, server, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { FieldControl } from "@/registry/ouro/components/ouro/field/field-parts";
@@ -147,12 +147,24 @@ describe("TextField types", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it.each(["date", "time"] as const)("keeps the native %s picker legible in the field's dark theme", async (type) => {
+  it.each(["date", "time"] as const)("uses the dark color scheme for the native %s input in a dark theme", async (type) => {
     const { host, input } = await render(<TextField label="Value" type={type} />);
     host.classList.add("dark");
     expect(getComputedStyle(input).colorScheme).toBe("dark");
     host.classList.remove("dark");
     expect(getComputedStyle(input).colorScheme).not.toBe("dark");
+  });
+
+  it.each(["date", "time"] as const)("keeps the native %s input light in a light theme when the surrounding scheme is dark", async (type) => {
+    const { host, input } = await render(<TextField label="Value" type={type} />);
+    host.style.colorScheme = "dark";
+    expect(getComputedStyle(input).colorScheme).toBe("light");
+  });
+
+  it("leaves the color scheme of a text input to the app", async () => {
+    const { host, input } = await render(<TextField label="Value" />);
+    host.classList.add("dark");
+    expect(getComputedStyle(input).colorScheme).toBe(getComputedStyle(host).colorScheme);
   });
 
   it.each([["date", "2026-10-11"], ["time", "18:30"]] as const)("centers the native %s value in the field", async (type, value) => {
@@ -180,6 +192,34 @@ describe("TextField types", () => {
     const scale = canvas.height / input.getBoundingClientRect().height;
     expect(Math.abs(inkCenter - canvas.height / 2) / scale).toBeLessThanOrEqual(3);
   });
+
+  it.skipIf(server.browser !== "chromium").each([["date", "2026-10-11"], ["time", "18:30"]] as const)(
+    "keeps the native %s picker indicator at the end of the field",
+    async (type, value) => {
+      const { input } = await render(<TextField label="Value" type={type} defaultValue={value} />);
+      input.style.color = "white";
+      input.style.backgroundColor = "black";
+      input.style.colorScheme = "dark";
+      const image = new Image();
+      image.src = `data:image/png;base64,${await page.screenshot({ save: false, element: input, animations: "disabled" })}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext("2d", { willReadFrequently: true })!;
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      const scale = canvas.width / input.getBoundingClientRect().width;
+      let indicatorPixels = 0;
+      for (let y = 0; y < canvas.height; y++) {
+        for (let x = Math.floor(canvas.width - 24 * scale); x < canvas.width; x++) {
+          const index = (y * canvas.width + x) * 4;
+          if (pixels[index]! > 160 && pixels[index + 1]! > 160 && pixels[index + 2]! > 160) indicatorPixels++;
+        }
+      }
+      expect(indicatorPixels).toBeGreaterThan(10);
+    },
+  );
 
   it("turns off capitalization and spell check for email and url", async () => {
     const { host } = await render(
@@ -598,6 +638,25 @@ describe("TextField looks", () => {
     const [valid, invalid, disabled] = [...host.querySelectorAll<HTMLElement>("[data-ouro-input-group]")];
     expect(getComputedStyle(invalid!).borderTopColor).not.toBe(getComputedStyle(valid!).borderTopColor);
     expect(getComputedStyle(disabled!).opacity).toBe("0.5");
+  });
+
+  it("keeps the theme's frame colors in light and dark, including a pressed invalid field", async () => {
+    const { host } = await render(<><TextField label="Valid" /><TextField label="Invalid" error="Required." /></>);
+    const [valid, invalid] = [...host.querySelectorAll<HTMLElement>("[data-ouro-input-group]")];
+    const reference = document.createElement("div");
+    host.append(reference);
+    for (const group of [valid!, invalid!]) group.style.transition = "none";
+    for (const dark of [false, true]) {
+      host.classList.toggle("dark", dark);
+      reference.style.borderColor = "var(--input)";
+      reference.style.backgroundColor = dark ? "color-mix(in oklab, var(--input) 30%, transparent)" : "transparent";
+      expect(getComputedStyle(valid!).borderTopColor).toBe(getComputedStyle(reference).borderTopColor);
+      expect(getComputedStyle(valid!).backgroundColor).toBe(getComputedStyle(reference).backgroundColor);
+      reference.style.borderColor = "var(--destructive)";
+      invalid!.setAttribute("data-ouro-pressed-within", "");
+      expect(getComputedStyle(invalid!).borderTopColor).toBe(getComputedStyle(reference).borderTopColor);
+      invalid!.removeAttribute("data-ouro-pressed-within");
+    }
   });
 });
 

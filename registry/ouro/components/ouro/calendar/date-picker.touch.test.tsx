@@ -43,7 +43,7 @@ it("uses the phone's own date picker on a touch screen, submitting the ISO date"
   expect(host.querySelector<HTMLElement>("[data-ouro-input-group]")!.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
 });
 
-it("keeps the phone's native date indicator legible in the field's dark theme", async () => {
+it("uses the dark color scheme for the phone's native date input in a dark theme", async () => {
   const host = await render(<DatePicker label="Delivery date" />);
   const input = host.querySelector("input")!;
   host.classList.add("dark");
