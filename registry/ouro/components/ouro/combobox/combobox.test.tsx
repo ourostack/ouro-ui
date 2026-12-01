@@ -1302,19 +1302,17 @@ describe("Combobox rich items", () => {
       </div>,
     );
     const group = input.closest<HTMLElement>("[data-ouro-input-group]")!;
-    const row = input.closest<HTMLElement>("[data-slot=combobox-input-row]")!;
     const style = getComputedStyle(input);
     const canvas = document.createElement("canvas").getContext("2d")!;
     canvas.font = style.font;
     const available = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     expect(available + 0.5).toBeGreaterThanOrEqual(canvas.measureText(input.placeholder).width);
     expect(group.scrollWidth).toBeLessThanOrEqual(group.clientWidth);
-    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
   });
 
-  it("keeps the input row within a field narrower than its preferred width", async () => {
+  it.each(["ltr", "rtl"] as const)("keeps the input row within a field narrower than its preferred width (%s)", async (direction) => {
     const { input } = await render(
-      <div style={{ width: 120 }}>
+      <div dir={direction} style={{ width: 120 }}>
         <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} placeholder="Add a herb" />
       </div>,
     );
