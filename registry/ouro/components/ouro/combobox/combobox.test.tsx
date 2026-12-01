@@ -425,6 +425,32 @@ describe("Combobox async", () => {
 });
 
 describe("Combobox multiple", () => {
+  it.each([4, 20])("keeps a hovered sole option's outline apart from the popup frame with a %spx minimum gap", async (minimum) => {
+    const root = document.documentElement;
+    const previous = root.style.getPropertyValue("--ouro-gap-min");
+    try {
+      root.style.setProperty("--ouro-gap-min", `${minimum}px`);
+      const { input } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+      await userEvent.click(input);
+      await userEvent.type(input, "mint");
+      const option = page.getByRole("option", { name: "Mint" });
+      await userEvent.hover(option);
+      await expect.poll(() => option.element().hasAttribute("data-highlighted")).toBe(true);
+      const highlighted = option.element();
+      const frame = popup()!;
+      await settledBox(frame);
+      expect(getComputedStyle(highlighted).outlineStyle).toBe("solid");
+      const box = highlighted.getBoundingClientRect();
+      const outer = frame.getBoundingClientRect();
+      for (const inset of [box.left - outer.left, outer.right - box.right, box.top - outer.top, outer.bottom - box.bottom]) {
+        expect(inset).toBeGreaterThanOrEqual(Math.max(7, minimum));
+      }
+    } finally {
+      if (previous) root.style.setProperty("--ouro-gap-min", previous);
+      else root.style.removeProperty("--ouro-gap-min");
+    }
+  });
+
   it.each(["ltr", "rtl"] as const)("keeps the clear button's focus ring inside the multiple field in %s", async (direction) => {
     const { host, group } = await render(
       <div dir={direction} style={{ width: 220 }}>

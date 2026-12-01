@@ -95,7 +95,7 @@ const popupClass =
  *
  * @internal
  */
-const listClass = "box-border min-h-0 flex-1 overflow-y-auto overscroll-contain p-1 scroll-py-1 outline-none data-empty:p-0";
+const listClass = "box-border min-h-0 flex-1 overflow-y-auto overscroll-contain p-[max(var(--spacing)*2,var(--ouro-gap-min),var(--ouro-size-2))] scroll-py-1 outline-none data-empty:p-0";
 
 /**
  * An item: 44px tall on phones and 32px with a fine pointer from `sm`, with a check before
