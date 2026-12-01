@@ -53,6 +53,19 @@ async function opened() {
 }
 
 describe("Combobox on a phone", () => {
+  it.each([
+    ["4px", "20px"],
+    ["10px", "12px"],
+  ])("keeps selected chips apart at spacing %s and minimum gap %s", async (spacing, minimum) => {
+    const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+    host.style.setProperty("--spacing", spacing);
+    host.style.setProperty("--ouro-gap-min", minimum);
+    const [first, second] = [...host.querySelectorAll<HTMLElement>("[data-ouro-combobox-chip]")]
+      .map((chip) => chip.getBoundingClientRect());
+    const gap = second!.top >= first!.bottom ? second!.top - first!.bottom : second!.left - first!.right;
+    expect(gap).toBeGreaterThanOrEqual(19.9);
+  });
+
   it("keeps the chevron's box and glyph, and each option, to a finger at a compact --spacing", async () => {
     const host = await render(<Combobox label="Herb" name="herb" items={herbs} placeholder="Pick a herb" />);
     await commands.tap(TRIGGER);

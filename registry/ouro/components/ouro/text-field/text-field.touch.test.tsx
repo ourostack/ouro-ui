@@ -158,3 +158,11 @@ it("keeps the clear button's and the toggle's touch areas apart", async () => {
   expect(document.elementFromPoint(a.right + 3, y)?.closest("button")).toBe(clear);
   expect(document.elementFromPoint(b.left - 3, y)?.closest("button")).toBe(toggle);
 });
+
+it("keeps password actions at a wider theme gap on a phone", async () => {
+  const host = await render(<TextField label="PIN" type="password" clearable defaultValue="1234" />);
+  host.style.setProperty("--ouro-gap-min", "20px");
+  const clear = host.querySelector<HTMLElement>("button[data-ouro-clear]")!.getBoundingClientRect();
+  const toggle = host.querySelector<HTMLElement>("button[data-ouro-show-password]")!.getBoundingClientRect();
+  expect(toggle.left - clear.right).toBeGreaterThanOrEqual(19.9);
+});
