@@ -1,17 +1,12 @@
-# Regenerates the screenshot baselines on Linux, the renderer CI compares against, and
-# uploads them as the `visual-baselines` artifact. To refresh them: run this workflow on
-# your branch, download the artifact with `gh run download <run-id> -n visual-baselines
-# -D test/__screenshots__`, review the images, and commit them.
-name: Visual baselines
+name: Native picker iOS proof
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  baselines:
-    # Pinned: the baselines are only valid for the image that rendered them. Keep this
-    # and the `visual` job in ci.yml on the same image.
-    runs-on: ubuntu-24.04
+  proof:
+    runs-on: macos-15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,15 +17,41 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm i --frozen-lockfile
-      - uses: ./.github/actions/playwright-browsers
-        with:
-          browsers: chromium webkit
-      # Write fresh references, then compare against them in a second run, so a baseline
-      # that does not reproduce on the same machine fails here instead of in CI.
-      - run: pnpm test:visual --update
-      - run: pnpm test:visual
+      - name: Capture actual iOS Safari controls
+        run: |
+          set -euo pipefail
+          ruby probes/native-picker/project.rb
+          device="$(xcrun simctl list devices available --json | jq -r '.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name == "iPhone 16 Pro") | .udid' | head -1)"
+          test -n "$device"
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          pnpm exec vite --config probes/native-picker/vite.config.mts --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/picker-vite.log" 2>&1 &
+          server="$!"
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:4173/probes/native-picker/ > /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4173/probes/native-picker/ > /dev/null
+          mkdir -p "$RUNNER_TEMP/picker-evidence"
+          for scheme in light dark; do
+            xcrun simctl ui "$device" appearance "$scheme"
+            for version in before after; do
+              xcrun simctl openurl "$device" "http://127.0.0.1:4173/probes/native-picker/?$version"
+              result="$RUNNER_TEMP/picker-$scheme-$version.xcresult"
+              xcodebuild test -project PickerProof.xcodeproj -scheme PickerProof \
+                -destination "platform=iOS Simulator,id=$device" -resultBundlePath "$result" \
+                CODE_SIGNING_ALLOWED=NO
+              mkdir -p "$RUNNER_TEMP/picker-evidence/$scheme-$version"
+              xcrun xcresulttool export attachments --path "$result" \
+                --output-path "$RUNNER_TEMP/picker-evidence/$scheme-$version"
+            done
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
-          name: visual-baselines
-          path: test/__screenshots__/
-          if-no-files-found: error
+          name: native-picker-ios-proof
+          path: |
+            ${{ runner.temp }}/picker-evidence/
+            ${{ runner.temp }}/picker-vite.log
+          if-no-files-found: warn
