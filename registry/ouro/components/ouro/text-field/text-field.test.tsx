@@ -542,6 +542,14 @@ describe("TextField adornments", () => {
     expect(describedBy(input)).toHaveLength(2);
   });
 
+  it.each([[null], [false], [undefined]])("draws no adornment for %s, and draws 0 and an empty string", async (nothing) => {
+    const none = await render(<TextField label="A" startAdornment={nothing} endAdornment={nothing} />);
+    expect(none.host.querySelectorAll("[data-slot=text-field-adornment]")).toHaveLength(0);
+    const some = await render(<TextField label="B" startAdornment={0} endAdornment="" />);
+    expect(some.host.querySelectorAll("[data-ouro-adornment=start]")).toHaveLength(1);
+    expect(some.host.querySelectorAll("[data-ouro-adornment=end]")).toHaveLength(1);
+  });
+
   it("does not describe the input with element adornments", async () => {
     const { input } = await render(<TextField label="Search" startAdornment={<svg viewBox="0 0 16 16" aria-hidden="true" />} />);
     expect(input.hasAttribute("aria-describedby")).toBe(false);
