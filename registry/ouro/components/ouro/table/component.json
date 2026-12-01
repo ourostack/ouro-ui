@@ -1,0 +1,10 @@
+{
+  "order": 1500,
+  "components": ["table"],
+  "controls": {
+    "table": [
+      {"part": "row-link", "role": "link", "portal": false},
+      {"part": "sort", "role": "button", "portal": false}
+    ]
+  }
+}

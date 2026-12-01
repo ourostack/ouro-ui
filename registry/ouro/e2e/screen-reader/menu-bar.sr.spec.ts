@@ -1,0 +1,42 @@
+import { expect } from "@playwright/test";
+import { inOneSentence } from "./phrases";
+import { pressTab } from "../ouro/story";
+import { heard, onOlderMacOS, said, startReading, test } from "./screen-reader";
+import { storyIds } from "./stories";
+
+test.use({ storyId: storyIds.menuBar });
+
+test("MenuBar opens File from the keyboard on its first item, reads the next item, and returns to File on Escape", async ({ page, sr }) => {
+  await startReading(sr, page);
+  const file = page.getByRole("menuitem", { name: "File", exact: true });
+  // VoiceOver on macOS 26 speaks only the bar's hint ("You are currently on a menu bar…"), not File, when focus is moved there
+  // by script, so on a Mac the spec comes into the bar by Tab from a control before it, as a person does (ourostack/ouro-ui#2708).
+  // NVDA reads File as focus moves there by script; a Tab from that control landed on the bar's second menu under NVDA, so it
+  // keeps the scripted move.
+  if (process.platform === "darwin") {
+    await page.getByRole("menubar").evaluate((bar) => {
+      const before = document.createElement("button");
+      before.textContent = "Before the bar";
+      before.dataset["testHarness"] = "";
+      bar.before(before);
+    });
+    await page.getByRole("button", { name: "Before the bar" }).focus();
+    await heard(sr, () => pressTab(page), (phrase) => inOneSentence(phrase, /\bfile\b/i), '"File", the bar\'s first menu, reached by Tab');
+  } else {
+    await heard(sr, () => file.focus(), (phrase) => inOneSentence(phrase, /\bfile\b/i), '"File", the bar\'s first menu');
+  }
+  await expect(file).toBeFocused();
+  const menu = page.getByRole("menu");
+  const open = async () => {
+    await page.keyboard.press("Enter");
+    await expect(menu.getByRole("menuitem", { name: /^New recipe/ })).toBeFocused();
+  };
+  // macOS 15's VoiceOver says only its hint as a menu opens on its first item, as Menu's spec records (ourostack/ouro-ui#1721).
+  if (onOlderMacOS()) await said(sr, open, "as File opens on New recipe");
+  else await heard(sr, open, (phrase) => inOneSentence(phrase, /\bnew recipe\b/i), '"New recipe", the first item, as File opens');
+  await menu.evaluate((element) => Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished)));
+  await heard(sr, () => page.keyboard.press("ArrowDown"), (phrase) => inOneSentence(phrase, /\bsave\b/i), '"Save", the next item');
+  await heard(sr, () => page.keyboard.press("Escape"), (phrase) => inOneSentence(phrase, /\bfile\b/i), '"File" as focus returns');
+  await expect(menu).toBeHidden();
+  await expect(file).toBeFocused();
+});

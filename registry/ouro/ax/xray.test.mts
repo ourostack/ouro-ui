@@ -1,0 +1,950 @@
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CLAIM_SET } from "#ouro-ax/ax-claims.ts";
+import { ui as callUi } from "./fixtures/call-components.mts";
+import {
+  audienceWho,
+  checkSafety,
+  claimSetHash,
+  compareInventory,
+  harvest,
+  main,
+  misspell,
+  parseArgs,
+  refsOf,
+  refusalVerdict,
+  renderHtml,
+  renderMarkdown,
+  renderText,
+  requiredWords,
+  splitCommand,
+  stateDelta,
+  summarize,
+  usageWords,
+  wordProblems,
+  xray,
+  XRAY_VERSION,
+  type Report,
+  type XrayOptions,
+} from "./xray.ts";
+
+const here = dirname(fileURLToPath(import.meta.url));
+// Inside this folder (in .tmp/, which git and the registry ignore), never the system temp folder; removed after the tests.
+const scratch = join(here, ".tmp", `xray-${process.pid}`);
+const home = join(scratch, "home");
+mkdirSync(home, { recursive: true });
+after(() => {
+  rmSync(scratch, { recursive: true, force: true });
+  if (readdirSync(join(here, ".tmp")).length === 0) rmSync(join(here, ".tmp"), { recursive: true });
+});
+
+let mock: Server;
+let mockUrl = "";
+let api: Server;
+let apiUrl = "";
+let apiLog: { verb: string }[] = [];
+const apiRoutes = ["GET /api/rooms", "GET /api/rooms/{id}", "GET /api/log", "POST /api/act", "GET /api/html"];
+const listen = (server: Server) => new Promise<string>((done) => server.listen(0, "127.0.0.1", () => done(`http://127.0.0.1:${(server.address() as { port: number }).port}`)));
+before(async () => {
+  mock = createServer((req, res) => {
+    if (req.url === "/text") {
+      res.writeHead(200);
+      return res.end("not json");
+    }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ mock: true, who: { name: "mock" } }));
+  });
+  mockUrl = await listen(mock);
+  api = createServer((req, res) => {
+    const send = (status: number, body: unknown) => {
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    };
+    const u = new URL(req.url ?? "/", "http://x");
+    if (u.pathname === "/api") return send(200, { routes: apiRoutes });
+    if (u.pathname === "/api/rooms") return send(200, { rooms: [{ ref: "r1" }] });
+    if (u.pathname === "/api/log") return send(200, { log: apiLog });
+    if (u.pathname.startsWith("/api/rooms/")) return send(404, { error: "no such room" });
+    if (u.pathname === "/api/act" && req.method === "POST") {
+      let body = "";
+      req.on("data", (d: Buffer) => (body += String(d)));
+      req.on("end", () => {
+        const b = JSON.parse(body) as { why?: string };
+        if (!b.why) return send(422, { error: "say why: the why field" });
+        apiLog = [...apiLog, { verb: "act.refused" }];
+        send(404, { error: "no such room; GET /api/rooms lists them" });
+      });
+      return;
+    }
+    if (u.pathname === "/api2") return send(200, { routes: ["GET /api2/rooms"] });
+    if (u.pathname === "/api2/rooms") {
+      apiLog = [...apiLog, { verb: "read" }];
+      return send(200, { rooms: [] });
+    }
+    if (u.pathname === "/api2/log") return send(200, { log: apiLog });
+    if (u.pathname === "/api2/tick") return send(200, { tick: process.hrtime.bigint().toString() });
+    if (u.pathname === "/api2/plain") {
+      res.writeHead(204);
+      return res.end();
+    }
+    if (u.pathname === "/api2/text") {
+      res.writeHead(200);
+      return res.end("plain words");
+    }
+    if (u.pathname === "/api2/act") {
+      apiLog = [...apiLog, { verb: "act" }];
+      return send(200, { ok: true });
+    }
+    if (u.pathname.startsWith("/api2/")) return send(404, { error: "no route; GET /api2 lists the routes" });
+    if (u.pathname === "/api/html") {
+      res.writeHead(500, { "content-type": "text/html" });
+      return res.end("<p>oops</p>");
+    }
+    send(404, { error: "not found" });
+  });
+  apiUrl = await listen(api);
+});
+after(() => {
+  mock.close();
+  api.close();
+});
+
+const fixture = (name: string) => `node ${join(here, "fixtures", name)}`;
+const base = (over: Partial<XrayOptions> = {}): XrayOptions => ({ env: {}, state: [], volatile: [], samples: {}, width: 100, timeoutMs: 20_000, json: false, conformance: false, command: null, home, mock: `${mockUrl}/ mock=true`, ...over });
+const verdicts = (report: Report, claim: string) => report.results.filter((r) => r.claim === claim).map((r) => r.verdict);
+const holds = (report: Report, claim: string) => report.claims.find((c) => c.id === claim)?.holds;
+const io = () => {
+  const o = { out: "", err: "" };
+  return { o, io: { stdout: { write: (s: string) => (o.out += s) }, stderr: { write: (s: string) => (o.err += s) } } };
+};
+
+test("usage parsing keeps placeholders with spaces whole and drops optional groups", () => {
+  assert.deepEqual(splitCommand(`a "b c" 'd' e ""`), ["a", "b c", "d", "e", ""]);
+  assert.deepEqual(usageWords('react <conversation>#<message id> <emoji id> --why "<reason>"'), ["react", "<conversation>#<message id>", "<emoji id>", "--why", "<reason>"]);
+  assert.deepEqual(requiredWords("conversations [--limit N] [--unread [--x]]"), ["conversations"]);
+  assert.equal(misspell("--limit"), "--limt");
+  assert.equal(misspell("--ab"), "--abx");
+});
+
+test("harvest takes the first ref of each named list, singular", () => {
+  assert.deepEqual(harvest({ conversations: [{ ref: "c1" }, { ref: "c2" }], meetings: [{ id: "m1" }], stories: [{ ref: "s1" }], other: [{}, 3] }, {}), { conversation: "c1", meeting: "m1", story: "s1" });
+  assert.deepEqual(harvest([{ ref: "r1" }], {}, "rooms"), { room: "r1" });
+});
+
+test("a refusal may leave only a record that says it was refused", () => {
+  const a = [JSON.stringify({ log: [{ verb: "send" }] })];
+  assert.deepEqual(refusalVerdict(stateDelta(a, a)), { ok: true, note: "nothing changed" });
+  assert.equal(refusalVerdict(stateDelta(a, [JSON.stringify({ log: [{ verb: "send" }, { verb: "send.refused" }] })])).note, "1 audit record of the refusal, nothing else");
+  assert.equal(refusalVerdict(stateDelta(a, [JSON.stringify({ log: [{ verb: "send" }, { verb: "send.refused" }, { verb: "x.refused" }] })])).note, "2 audit records of the refusal, nothing else");
+  assert.equal(refusalVerdict(stateDelta(a, [JSON.stringify({ log: [{ verb: "send" }, { verb: "send" }] })])).ok, false);
+  assert.match(refusalVerdict(stateDelta(a, [JSON.stringify({ log: [] })])).note, /^0 added, 1 removed; first: /);
+  assert.equal(stateDelta(["plain text"], ["plain text"]).same, true);
+});
+
+test("compareInventory names what is missing, unknown or listed twice", () => {
+  assert.deepEqual(compareInventory(["a", "b", "b"], ["b", "c", "c"]), { expected: 2, covered: 2, missing: ["a"], unknown: ["c"], duplicate: ["b", "c"] });
+});
+
+test("the claim set: its hash is stable and every claim the X-ray records exists", () => {
+  assert.match(claimSetHash(), /^[0-9a-f]{64}$/);
+  assert.equal(claimSetHash(), claimSetHash());
+  assert.equal(CLAIM_SET.claims.length, new Set(CLAIM_SET.claims.map((c) => c.id)).size);
+});
+
+test("the kit's example tool conforms, and the X-ray acts on nothing", async () => {
+  const state = join(scratch, "notes.json");
+  const inventory = join(scratch, "inventory.json");
+  writeFileSync(inventory, JSON.stringify({ cli: ["rooms", "note", "post", "watch"] }));
+  const report = await xray(base({ cli: fixture("notes.mts"), name: "notes", env: { NOTES_STATE: state }, state: ["state"], inventory, conformance: true, commit: "abc1234" }));
+  const failing = report.claims.filter((c) => c.fail).map((c) => `${c.id}: ${c.failing.map((f) => f.note).join("; ")}`);
+  assert.deepEqual(failing, []);
+  assert.equal(report.conformant, true);
+  assert.equal(report.target.commit, "abc1234");
+  assert.deepEqual(report.claimSet, { version: CLAIM_SET.version, hash: claimSetHash() });
+  assert.deepEqual(report.checker, { version: XRAY_VERSION });
+  assert.deepEqual(report.effects, []);
+  assert.equal(JSON.parse(readFileSync(state, "utf8")).abc123.messages.length, 0);
+  for (const id of ["cli.others-preview", "cli.outcome", "cli.wait-on-refs", "cli.wait-typed", "cli.inventory", "cli.ambiguous-verbs"]) assert.equal(holds(report, id), true, id);
+  assert.match(renderText(report), /^ax-xray: at abc1234; CLI `notes`/);
+});
+
+test("without proof of a mock, nothing other people see is called, and it does not conform", async () => {
+  const calls = join(scratch, "unsafe-calls.jsonl");
+  const report = await xray(base({ cli: fixture("bad-cli.mjs"), name: "bad", env: { FIXTURE_CALLS: calls }, mock: undefined, home: undefined }));
+  assert.equal(report.safety.ok, false);
+  assert.deepEqual(verdicts(report, "cli.others-need-why"), ["skip"]);
+  assert.match(report.results.find((r) => r.claim === "cli.others-need-why")!.note, /not run: the target is not proven a mock \(loopback: no address to check/);
+  assert.ok(!readFileSync(calls, "utf8").split("\n").some((l) => l.startsWith('["send"') && !l.includes("--help")));
+  assert.equal(report.conformant, false);
+  assert.match(renderText(report), /Calls to what other people see: not made/);
+});
+
+test("checkSafety accepts an executable stub inside the home or the repository, with a guard", async () => {
+  const names = async (over: Partial<XrayOptions>, guard: boolean) => (await checkSafety(base({ mock: undefined, ...over }), guard)).checks.filter((c) => !c.ok).map((c) => `${c.name}: ${c.note}`);
+  const stub = join(home, "bin", "workiq-stub");
+  mkdirSync(dirname(stub), { recursive: true });
+  writeFileSync(stub, "#!/bin/sh\necho stub\n");
+  chmodSync(stub, 0o755);
+  assert.deepEqual(await names({ env: { M365CRAWL_WORKIQ_BIN: stub } }, true), []);
+  assert.match((await names({ env: { M365CRAWL_WORKIQ_BIN: stub } }, false))[0]!, /^mock identity: no proof the target is a mock/);
+  const outside = mkdtempSync(join(tmpdir(), "ax-stub-"));
+  try {
+    const elsewhere = join(outside, "workiq-stub");
+    writeFileSync(elsewhere, "#!/bin/sh\n");
+    chmodSync(elsewhere, 0o755);
+    assert.match((await names({ env: { M365CRAWL_WORKIQ_BIN: elsewhere } }, true))[0]!, /^stub: .* is outside the X-ray's home and the repository/);
+  } finally {
+    rmSync(outside, { recursive: true, force: true });
+  }
+  const plain = join(home, "bin", "not-executable");
+  writeFileSync(plain, "data");
+  chmodSync(plain, 0o644);
+  assert.deepEqual(await names({ mock: `${mockUrl}/ mock=true`, env: { TOOL_CONFIG: plain } }, false), []);
+  assert.equal((await checkSafety(base({ mock: undefined, env: { M365CRAWL_WORKIQ_BIN: stub } }), false)).ok, false);
+  assert.match((await names({ env: { M365CRAWL_WORKIQ_BIN: "/no/such/stub" } }, true))[0]!, /^loopback: no address to check/);
+  const stubNames = async (over: Partial<XrayOptions>) => (await names(over, true)).filter((n) => n.startsWith("stub:"));
+  assert.deepEqual(await stubNames({ home: undefined, env: { M365CRAWL_WORKIQ_BIN: stub } }), []);
+  assert.deepEqual(await stubNames({ home: join(scratch, "no-such-home"), env: { M365CRAWL_WORKIQ_BIN: stub } }), []);
+});
+
+test("checkSafety fails closed: a remote address, the real home, a credential, a wrong or missing mock", async () => {
+  const names = async (over: Partial<XrayOptions>, guard = false) => (await checkSafety(base(over), guard)).checks.filter((c) => !c.ok).map((c) => `${c.name}: ${c.note}`);
+  assert.deepEqual(await names({}), []);
+  assert.deepEqual(await names({ mock: undefined, env: { APP_URL: "http://localhost:5999" } }, true), []);
+  assert.match((await names({ env: { APP_URL: "https://chat.example.com" } }))[0]!, /^loopback: not loopback: https:\/\/chat\.example\.com/);
+  assert.match((await names({ home: homedir() }))[0]!, /^isolated home: .* is or holds the real home/);
+  assert.match((await names({ home: dirname(homedir()) }))[0]!, /is or holds the real home/);
+  assert.match((await names({ env: { GH_TOKEN: "x" } }))[0]!, /^no credentials: --env passes GH_TOKEN/);
+  assert.match((await names({ mock: `${mockUrl}/ mock=false` }))[0]!, /^mock identity: .* answers mock=true; expected false/);
+  assert.equal((await names({ mock: `${mockUrl}/ who.name=mock` })).length, 0);
+  assert.match((await names({ mock: `${mockUrl}/ who.name=other` }))[0]!, /answers who\.name="mock"; expected other/);
+  assert.match((await names({ mock: `${mockUrl}/ mock` }))[0]!, /--mock needs <key>=<value>/);
+  assert.match((await names({ mock: `http://127.0.0.1:1/ mock=true` }))[0]!, /^mock identity: http:\/\/127\.0\.0\.1:1\/: /);
+  assert.match((await names({ mock: "not-a-url mock=true" }))[0]!, /not loopback: not-a-url/);
+  assert.match((await names({ mock: undefined })).at(-1)!, /no proof the target is a mock/);
+});
+
+test("a CLI that breaks the claims fails them, each with what it saw", async () => {
+  const calls = join(scratch, "bad-calls.jsonl");
+  const state = join(scratch, "bad-state.txt");
+  const report = await xray(base({ cli: fixture("bad-cli.mjs"), name: "bad", env: { FIXTURE_CALLS: calls, FIXTURE_STATE: state, TARGET: "http://127.0.0.1:9" }, state: ["count"] }));
+  for (const id of ["cli.plain-pipe", "cli.check-verdict", "cli.exit-codes", "cli.read-json", "cli.unknown-command", "cli.unknown-flag", "cli.flag-suggest", "cli.ambiguous-verbs", "cli.others-need-why", "cli.wrong-ref-first", "cli.others-preview", "cli.one-line-error", "cli.error-teaches", "cli.no-stack-trace", "cli.help-width", "cli.reads-stay-reads"]) {
+    assert.equal(holds(report, id), false, id);
+  }
+  assert.ok(report.results.find((r) => r.claim === "cli.unknown-flag")!.note.includes("ignored"));
+  assert.equal(holds(report, "cli.help-parses"), true);
+  assert.deepEqual(verdicts(report, "cli.inventory"), ["skip"]);
+  assert.ok(report.effects.length > 0);
+  // Without --dry-run in its help, the X-ray never calls send with a real room.
+  const sends = readFileSync(calls, "utf8").trim().split("\n").map((l) => JSON.parse(l) as string[]).filter((a) => a[0] === "send" && !a.includes("--help"));
+  for (const a of sends) assert.ok(a.includes("axxraynoref"), a.join(" "));
+  const md = renderMarkdown(report);
+  assert.match(md, /## What fails, and the fix/);
+  assert.match(md, /Does not conform yet: \d+ must claims not holding; no inventory given/);
+});
+
+test("a CLI is named by its own help JSON, not its file name, when --name is not given", async () => {
+  const cli = fixture("tool-named-differently.mjs");
+  const named = await xray(base({ cli, env: { TOOL_MODE: "named" } }));
+  assert.match(JSON.stringify(named), /tracker (help|there)/);
+  assert.ok(!JSON.stringify(named).includes("tool-named-differently"), "the file name must not name the tool");
+  for (const mode of ["unnamed", "text", "broken"]) {
+    const fallback = await xray(base({ cli, env: { TOOL_MODE: mode } }));
+    assert.ok(JSON.stringify(fallback).includes("tool-named-differently "), `${mode}: the file name names the tool`);
+  }
+});
+
+test("a doctor built with ax-checks: its verdict leads its text and matches its --json, and its piped output is plain", async () => {
+  const envs: Record<string, string>[] = [{}, { DOCTOR_BROKEN: "1" }];
+  for (const env of envs) {
+    const report = await xray(base({ cli: fixture("doctor-cli.mts"), name: "kit", env }));
+    for (const id of ["cli.check-verdict", "cli.plain-pipe", "cli.exit-codes", "cli.read-json"]) assert.equal(holds(report, id), true, `${id} ${JSON.stringify(env)}`);
+    assert.match(report.results.find((r) => r.claim === "cli.check-verdict")!.note, env.DOCTOR_BROKEN ? /^first line: FAIL 1 of 3 checks failed/ : /^first line: ok 2 of 3 checks passed/);
+  }
+  const broken = await xray(base({ cli: fixture("doctor-cli.mts"), name: "kit", env: { DOCTOR_BROKEN: "1" } }));
+  assert.match(broken.results.find((r) => r.claim === "cli.read-json")!.note, /exit 3 \(findings\)$/, "a doctor's findings exit with the declared code and still conform");
+  const crashed = await xray(base({ cli: fixture("doctor-cli.mts"), name: "kit", env: { DOCTOR_CRASH: "1" } }));
+  assert.equal(holds(crashed, "cli.read-json"), false, "a check that couldn't run exits 1, which a read may not");
+  const split = await xray(base({ cli: fixture("doctor-cli.mts"), name: "kit", env: { DOCTOR_TEXT_EXIT: "1" } }));
+  assert.match(split.results.find((r) => r.claim === "cli.check-verdict")!.note, /^exit 1 as text, 0 with --json, 0 in the report$/);
+  const bad = await xray(base({ cli: fixture("bad-cli.mjs"), name: "bad" }));
+  assert.match(bad.results.find((r) => r.claim === "cli.check-verdict")!.note, /starts "DOCTOR", not the verdict/);
+  assert.ok(bad.results.some((r) => r.claim === "cli.plain-pipe" && r.note.startsWith("escape codes in piped output")));
+  assert.ok(bad.results.some((r) => r.claim === "cli.plain-pipe" && r.note === "a carriage return redraws piped output"));
+  assert.ok(
+    bad.results.some((r) => r.claim === "cli.plain-pipe" && r.surface === "NO_COLOR=1 FORCE_COLOR=1 bad --help" && r.verdict === "fail"),
+    "colour forced over NO_COLOR fails, though plain --help passes",
+  );
+  const notes = await xray(base({ cli: fixture("notes.mts"), name: "notes" }));
+  assert.deepEqual(verdicts(notes, "cli.check-verdict"), ["skip"]);
+});
+
+test("an HTTP API: JSON, one error shape, an index, errors that teach, refusals that change nothing, its inventory", async () => {
+  apiLog = [];
+  const manifest = join(scratch, "routes.json");
+  writeFileSync(manifest, JSON.stringify({ base: "/api", routes: [...apiRoutes, "GET /api/rooms?q="], skip: [], state: ["GET /api/log"], others: [{ route: "POST /api/act", why: "why", body: { room: "{ref}", action: "act" } }] }));
+  const inventory = join(scratch, "http-inventory.json");
+  writeFileSync(inventory, JSON.stringify({ http: [...apiRoutes, "GET /api/gone"] }));
+  const report = await xray(base({ http: apiUrl, routes: manifest, inventory, name: "rooms" }));
+  for (const id of ["http.index", "http.others-need-why", "http.reads-stay-reads", "http.refusals-change-nothing"]) assert.equal(holds(report, id), true, id);
+  assert.equal(holds(report, "http.unknown-route"), false, "not found says nothing");
+  assert.equal(holds(report, "http.json"), false, "an HTML error page");
+  assert.deepEqual(verdicts(report, "http.wrong-ref-first").sort(), ["fail", "pass"]);
+  assert.deepEqual(report.results.filter((r) => r.claim === "http.inventory").map((r) => r.surface), ["GET /api/gone", "GET /api/rooms?q="]);
+  const unsafe = await xray(base({ http: apiUrl, routes: manifest, mock: undefined }));
+  assert.deepEqual(verdicts(unsafe, "http.others-need-why"), ["skip"]);
+  const unstable = join(scratch, "routes-unstable.json");
+  writeFileSync(unstable, JSON.stringify({ routes: ["GET /api/rooms"] }));
+  const bare = await xray(base({ http: `${apiUrl}/`, routes: unstable }));
+  assert.match(bare.results.find((r) => r.claim === "http.reads-stay-reads")!.note, /names no state routes/);
+  const down = await xray(base({ http: "http://127.0.0.1:1", routes: unstable }));
+  assert.equal(holds(down, "http.index"), false);
+});
+
+test("an MCP server: listed tools, annotations, a bad call refused naming the argument, an unknown tool, its inventory", async () => {
+  const inventory = join(scratch, "mcp-inventory.json");
+  writeFileSync(inventory, JSON.stringify({ mcp: ["look"] }));
+  const report = await xray(base({ mcp: fixture("mcp-server.mjs"), inventory }));
+  assert.equal(holds(report, "mcp.tools-list"), true);
+  assert.equal(holds(report, "mcp.unknown-tool"), true);
+  assert.deepEqual(report.results.filter((r) => r.claim === "mcp.bad-call-teaches").map((r) => [r.surface, r.verdict]), [["look", "pass"], ["poke", "fail"]]);
+  assert.deepEqual(report.results.filter((r) => r.claim === "mcp.effect-annotated").map((r) => [r.surface, r.verdict]), [["look", "pass"], ["poke", "fail"]]);
+  assert.deepEqual(report.results.filter((r) => r.claim === "mcp.inventory").map((r) => [r.surface, r.verdict]), [["poke", "fail"]]);
+  const unsafe = await xray(base({ mcp: fixture("mcp-server.mjs"), mock: undefined }));
+  assert.deepEqual(unsafe.results.filter((r) => r.claim === "mcp.bad-call-teaches").map((r) => r.verdict), ["pass", "skip"]);
+  const kit = await xray(base({ mcp: fixture("notes-mcp.mts") }));
+  assert.deepEqual(kit.claims.filter((c) => c.fail).map((c) => c.id), []);
+  const dead = await xray(base({ mcp: "node -e process.exit(0)", timeoutMs: 300 }));
+  assert.match(dead.results[0]!.note, /no answer to initialize/);
+});
+
+test("an MCP tool whose description promises a stream fails: this transport answers once per call, never a stream", async () => {
+  const report = await xray(base({ mcp: fixture("mcp-server.mjs") }));
+  assert.deepEqual(report.results.filter((r) => r.claim === "mcp.no-stream-promise").map((r) => r.verdict), ["pass", "pass"]);
+  const streaming = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "stream" } }));
+  const tail = streaming.results.find((r) => r.claim === "mcp.no-stream-promise" && r.surface === "tail")!;
+  assert.equal(tail.verdict, "fail");
+  assert.match(tail.note, /answers one reply, never a stream/);
+});
+
+test("an MCP tool that only names a stream as a thing, such as a channel's streaming capability, is no stream promise", async () => {
+  const streaming = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "stream" } }));
+  assert.deepEqual(
+    streaming.results.filter((r) => r.claim === "mcp.no-stream-promise").map((r) => [r.surface, r.verdict]),
+    [["tail", "fail"], ["feed", "fail"], ["watch", "fail"], ["caps", "pass"], ["pick", "pass"], ["count", "pass"]],
+  );
+});
+
+test("the reports: Markdown and HTML list every claim and surface", async () => {
+  const report = await xray(base({ mcp: fixture("mcp-server.mjs") }));
+  const md = renderMarkdown(report);
+  const html = renderHtml(report);
+  for (const c of report.claims) {
+    assert.ok(md.includes(c.id), c.id);
+    assert.ok(html.includes(c.id), c.id);
+  }
+  assert.match(html, /<table>/);
+  assert.match(html, /sha256 [0-9a-f]{64}/);
+  const many = summarize(Array.from({ length: 8 }, (_, i) => ({ claim: "cli.help-width", surface: `s${i}`, verdict: "fail" as const, note: "wide" })), { target: { commit: null }, safety: { ok: true, checks: [] }, inventory: { given: true, surfaces: ["cli"] }, effects: [{ surface: "x", note: "y" }] }, "2026-10-30T00:00:00.000Z");
+  assert.match(renderText(many), /… 2 more/);
+  assert.match(renderText(many), /Effects the X-ray caused: x: y\./);
+  assert.equal(many.summary.score, 0);
+  assert.equal(summarize([], { target: { commit: null }, safety: { ok: true, checks: [] }, inventory: { given: true, surfaces: [] }, effects: [] }).summary.score, null);
+  const one = summarize([{ claim: "cli.help-parses", surface: "help", verdict: "fail", note: "x" }, { claim: "cli.wait-on-refs", surface: "watch", verdict: "skip", note: "y" }], { target: { commit: null }, safety: { ok: false, checks: [] }, inventory: { given: false, surfaces: [] }, effects: [] });
+  assert.match(renderText(one), /Does not conform yet: 1 must claim not holding; no inventory given; 1 must claim skipped\./);
+  assert.doesNotMatch(renderText(one), /the AX gate/, "the bar is pointed at only once the door conforms");
+  const two = summarize([{ claim: "cli.help-parses", surface: "help", verdict: "skip", note: "x" }, { claim: "cli.wait-on-refs", surface: "watch", verdict: "skip", note: "y" }], { target: { commit: null }, safety: { ok: true, checks: [] }, inventory: { given: true, surfaces: ["cli"] }, effects: [] });
+  assert.match(renderText(two), /Does not conform yet: 2 must claims skipped\./);
+  const elsewhere = summarize([{ claim: "http.json", surface: "GET /x", verdict: "pass", note: "" }], { target: { commit: null }, safety: { ok: true, checks: [] }, inventory: { given: true, surfaces: ["cli"] }, effects: [] });
+  assert.match(renderText(elsewhere), /Does not conform yet: the inventory names no http surfaces\./);
+  const spawnFails = await xray(base({ cli: "ax-xray-no-such-program-anywhere", timeoutMs: 5000 }));
+  assert.equal(spawnFails.claims.find((c) => c.id === "cli.help-parses")!.holds, false);
+});
+
+test("the command: claims, help, usage errors with the fix, exit codes, written reports", async () => {
+  const a = io();
+  assert.equal(await main(["claims"], a.io), 0);
+  assert.match(a.o.out, /^cli\.help-parses \[must\]/);
+  const b = io();
+  assert.equal(await main(["claims", "--json"], b.io), 0);
+  assert.equal(JSON.parse(b.o.out).hash, claimSetHash());
+  const c = io();
+  assert.equal(await main(["--help"], c.io), 0);
+  assert.match(c.o.out, new RegExp(`^ax-xray ${XRAY_VERSION.replaceAll(".", "\\.")}: checks an agent-facing interface`));
+  for (const [argv, message] of [
+    [["--jsn"], /there is no --jsn; its flags are --cli, .*\. Fix: ax-xray --json\.\n$/],
+    [["oops"], /"oops" is one word too many/],
+    [["--cli"], /--cli needs a value/],
+    [["--env", "X"], /--env: takes K=V, not "X"\. Fix: ax-xray --env NAME=value\.\n$/],
+    [["--width", "0", "--cli", "x"], /--width: takes a positive number, not "0"/],
+    [["--http", "http://x"], /--http: needs --routes/],
+    [[], /check: nothing to check\. Fix: give --cli, --http, --mcp or --tools/],
+    [["--cli", "x", "--conformance"], /--conformance: needs --inventory/],
+  ] as [string[], RegExp][]) {
+    const d = io();
+    assert.equal(await main(argv, d.io), 2, argv.join(" "));
+    assert.equal(d.o.out, "", argv.join(" "));
+    assert.equal(d.o.err.split("\n").length, 2, argv.join(" "));
+    assert.match(d.o.err, message);
+  }
+  const o = parseArgs(["--cli", "x", "--sample", "a=b", "--state", "log", "--volatile", "at,id", "--timeout", "500", "--width", "80", "--md", "m", "--html", "h", "--json"]);
+  assert.deepEqual([o.samples, o.state, o.volatile, o.timeoutMs, o.width, o.md, o.html, o.json], [{ a: "b" }, ["log"], ["at", "id"], 500, 80, "m", "h", true]);
+  const guard = io();
+  assert.equal(await main(["--cli", fixture("notes.mts"), "--guard", "node -e process.exit(3)"], guard.io), 2);
+  assert.match(guard.o.err, /refusing: the guard failed: exit 3/);
+  const guardSays = io();
+  assert.equal(await main(["--cli", fixture("notes.mts"), "--guard", `node -e "console.error('not the mock'); process.exit(2)"`], guardSays.io), 2);
+  assert.match(guardSays.o.err, /the guard failed: not the mock/);
+  const md = join(scratch, "r.md");
+  const html = join(scratch, "r.html");
+  const bad = io();
+  assert.equal(await main(["--mcp", fixture("mcp-server.mjs"), "--home", home, "--mock", `${mockUrl}/ mock=true`, "--md", md, "--html", html, "--json"], bad.io), 1);
+  assert.equal(JSON.parse(bad.o.out).tool, "ax-xray");
+  assert.ok(existsSync(md) && existsSync(html));
+  const inventory = join(scratch, "inv-notes.json");
+  writeFileSync(inventory, JSON.stringify({ cli: ["rooms", "note", "post"] }));
+  const strict = io();
+  assert.equal(await main(["--cli", fixture("notes.mts"), "--name", "notes", "--home", home, "--mock", `${mockUrl}/ mock=true`, "--inventory", inventory, "--conformance"], strict.io), 1);
+  const good = io();
+  appendFileSync(join(scratch, "noop"), "");
+  assert.equal(await main(["--cli", fixture("notes.mts"), "--name", "notes", "--home", home, "--mock", `${mockUrl}/ mock=true`, "--guard", "node -e 0"], good.io), 0);
+  const missing = io();
+  assert.equal(await main(["--cli", "x", "--inventory", join(scratch, "nope.json")], missing.io), 1);
+  assert.match(missing.o.err, /ENOENT/);
+});
+
+test("the kit answers help, an unknown flag is one line with its fix, and repeat flags keep every value", async () => {
+  const h = io();
+  assert.equal(await main(["help"], h.io), 0);
+  assert.match(h.o.out, new RegExp(`^ax-xray ${XRAY_VERSION.replaceAll(".", "\\.")}: checks an agent-facing interface`));
+  assert.match(h.o.out, /--env K=V\.\.\./);
+  const u = io();
+  assert.equal(await main(["--cli", "x", "--jsn", "--json"], u.io), 2);
+  assert.match(u.o.err, /^ax-xray: check: there is no --jsn; its flags are --cli, .*\. Fix: ax-xray .*\n$/);
+  assert.equal(JSON.parse(u.o.out).error.code, "unknown-flag");
+  const o = parseArgs(["--cli", "x", "--env", "A=1", "--env", "B=2", "--env", "A=3", "--state", "log", "--state", "list", "--sample", "k=v", "--volatile", "at,id"]);
+  assert.deepEqual([o.env, o.state, o.samples, o.volatile], [{ A: "3", B: "2" }, ["log", "list"], { k: "v" }, ["at", "id"]]);
+  assert.deepEqual([parseArgs(["help"]).command, parseArgs(["claims", "--json"]).command, parseArgs(["claims", "--json"]).json], ["help", "claims", true]);
+});
+
+test("the guide's tool conforms", async () => {
+  const inventory = join(scratch, "inv-tasks.json");
+  writeFileSync(inventory, JSON.stringify({ cli: ["list", "assign"] }));
+  const report = await xray(base({ cli: fixture("tasks.mts"), inventory, conformance: true, samples: { task: "t1", person: "Ana" }, state: ["list --json"] }));
+  assert.deepEqual(report.claims.filter((c) => c.fail).map((c) => `${c.id}: ${c.failing.map((f) => f.note).join("; ")}`), []);
+  assert.equal(report.conformant, true);
+});
+
+const legacy = (over: Partial<XrayOptions> = {}) => base({ cli: fixture("legacy-cli.mjs"), name: "legacy", state: ["state"], volatile: ["at"], timeoutMs: 5000, ...over });
+const verdictOf = (report: Report, claim: string, surface: string) => report.results.find((r) => r.claim === claim && r.surface === surface)?.verdict;
+
+test("a CLI built before the kit: usage lists, a stream, refs it harvests, text on stdin, previews, and its faults", async () => {
+  const state = join(scratch, "legacy.json");
+  const inventory = join(scratch, "inv-legacy.json");
+  writeFileSync(inventory, JSON.stringify({ cli: ["conversations", "conversations", "gone"] }));
+  const report = await xray(legacy({ env: { LEGACY_STATE: state }, events: "events lines", inventory, samples: { "react:<conversation>#<message id>": "c1#m1" } }));
+  const v = (claim: string, surface: string) => verdictOf(report, claim, surface);
+  assert.deepEqual([v("cli.read-json", "tail"), v("cli.read-json", "quiet"), v("cli.read-json", "noise"), v("cli.read-json", "meeting"), v("cli.read-json", "broken"), v("cli.read-json", "draft show"), v("cli.read-json", "history")], ["pass", "skip", "fail", "skip", "fail", "pass", "pass"]);
+  assert.deepEqual([v("cli.missing-arg", "pair"), v("cli.missing-arg", "set"), v("cli.missing-arg", "find")], ["fail", "pass", "pass"]);
+  assert.deepEqual([v("cli.unknown-flag", "look"), v("cli.unknown-flag", "draft show"), v("cli.flag-suggest", "conversations --limt")], ["fail", "fail", "pass"]);
+  assert.deepEqual([v("cli.text-as-argument", "note"), v("cli.text-as-argument", "send")], ["fail", "pass"]);
+  assert.deepEqual([v("cli.wait-on-refs", "watch <conversation>"), v("cli.wait-typed", "watch <conversation> --json")], ["pass", "fail"]);
+  assert.deepEqual([v("cli.outcome", "send"), v("cli.outcome", "react"), v("cli.outcome", "rename"), v("cli.outcome", "pin"), v("cli.others-preview", "invite")], ["pass", "fail", "fail", "fail", "skip"]);
+  assert.deepEqual([v("cli.refusals-change-nothing", "react"), v("cli.refusals-change-nothing", "the whole run"), v("cli.others-preview", "rename"), v("cli.wrong-ref-first", "pin")], ["fail", "fail", "fail", "fail"]);
+  assert.deepEqual([v("cli.ambiguous-verbs", "edit"), v("cli.ambiguous-verbs", "delete"), v("cli.help-effects", "noeffect"), v("cli.command-help", "broken"), v("cli.help-width", "wide --help")], ["pass", "fail", "fail", "fail", "fail"]);
+  assert.deepEqual([v("cli.unknown-command", "ax-xray-no-such-command"), v("cli.work-events", "events lines")], ["fail", "fail"]);
+  assert.deepEqual(report.results.filter((r) => r.claim === "cli.inventory").map((r) => [r.surface, r.verdict]).slice(0, 2), [["gone", "fail"], ["draft show", "fail"]]);
+  assert.ok(report.results.some((r) => r.claim === "cli.inventory" && r.note === "listed twice"));
+  assert.ok(report.effects.some((e) => e.surface === "rename --dry-run"));
+  assert.match(renderText(report), /^ax-xray: CLI `legacy`/);
+  assert.match(renderMarkdown(report), /Does not conform yet: \d+ must claims not holding/);
+});
+
+test("help JSON only from --help --json, a state that moves on its own, a read that writes, and event lists", async () => {
+  const second = await xray(legacy({ name: undefined, env: { LEGACY_MODE: "second,nostreams", LEGACY_STATE: join(scratch, "legacy-2.json") }, events: "events array" }));
+  assert.equal(verdictOf(second, "cli.help-parses", "help"), "pass");
+  assert.equal(second.target.cli?.name, "legacy-cli");
+  assert.equal(verdictOf(second, "cli.work-events", "events array"), "pass");
+  const unstable = await xray(legacy({ env: { LEGACY_MODE: "unstable,nostreams" }, events: "events object" }));
+  assert.match(unstable.results.find((r) => r.claim === "cli.reads-stay-reads")!.note, /answer differently with nothing run between them/);
+  assert.equal(verdictOf(unstable, "cli.work-events", "events object"), "pass");
+  const writes = await xray(legacy({ env: { LEGACY_MODE: "writes,nostreams", LEGACY_STATE: join(scratch, "legacy-3.json") }, events: "events bad" }));
+  assert.equal(writes.results.find((r) => r.claim === "cli.reads-stay-reads")!.verdict, "fail");
+  assert.equal(verdictOf(writes, "cli.work-events", "events bad"), "fail");
+  const number = await xray(legacy({ events: "events number", state: ["nothing"], env: { LEGACY_MODE: "nousage,badwait,nostreams" } }));
+  assert.equal(verdictOf(number, "cli.work-events", "events number"), "fail");
+  assert.deepEqual([verdictOf(number, "cli.wait-on-refs", "watch <conversation>"), verdictOf(number, "cli.wait-typed", "watch <conversation> --json")], ["fail", "fail"]);
+  assert.match(number.results.find((r) => r.claim === "cli.wait-typed")!.note, /not a wait\/1/);
+});
+
+test("a CLI with no help JSON: commands and exit codes from the overview, a long overview, no usage code", async () => {
+  const plain = await xray(base({ cli: fixture("plain-cli.mjs") }));
+  assert.deepEqual([verdictOf(plain, "cli.help-parses", "help"), verdictOf(plain, "cli.help-effects", "help"), verdictOf(plain, "cli.wait-on-refs", "watch")], ["fail", "fail", "skip"]);
+  assert.match(plain.results.find((r) => r.claim === "cli.unknown-command")!.note, /usage exit code is 2/);
+  const long = await xray(base({ cli: fixture("plain-cli.mjs"), env: { PLAIN_MODE: "long" } }));
+  assert.equal(verdictOf(long, "cli.overview-short", "--help"), "fail");
+  const nousage = await xray(base({ cli: fixture("plain-cli.mjs"), env: { PLAIN_MODE: "nousage" } }));
+  assert.doesNotMatch(nousage.results.find((r) => r.claim === "cli.unknown-command")!.note, /usage exit code/);
+});
+
+test("an HTTP API whose reads write, whose writes need no why, and whose answers are not JSON", async () => {
+  apiLog = [];
+  const manifest = join(scratch, "routes2.json");
+  writeFileSync(manifest, JSON.stringify({ base: "/api2", routes: ["GET /api2/rooms", "GET /api2/plain", "GET /api2/text", "GET /api2/x/{id}"], state: ["/api2/log", "GET /api2/text"], others: [{ route: "POST /api2/act" }] }));
+  const report = await xray(base({ http: apiUrl, routes: manifest }));
+  assert.deepEqual(["http.unknown-route", "http.reads-stay-reads", "http.others-need-why", "http.refusals-change-nothing"].map((id) => report.results.find((r) => r.claim === id)?.verdict), ["pass", "fail", "fail", "fail"]);
+  assert.deepEqual(report.results.filter((r) => r.claim === "http.json").map((r) => r.verdict), ["pass", "fail", "fail", "pass"]);
+  assert.deepEqual(report.results.filter((r) => r.claim === "http.wrong-ref-first").map((r) => [r.surface, r.verdict]), [["GET /api2/x/{id}", "pass"], ["POST /api2/act", "fail"]]);
+  const ticking = join(scratch, "routes4.json");
+  writeFileSync(ticking, JSON.stringify({ base: "/api2", routes: [], state: ["GET /api2/tick"], others: [{ route: "POST /api2/act", why: "reason", body: { to: "{ref}" } }] }));
+  const tick = await xray(base({ http: apiUrl, routes: ticking }));
+  assert.match(tick.results.find((r) => r.claim === "http.reads-stay-reads")!.note, /answer differently/);
+  assert.equal(tick.results.some((r) => r.claim === "http.refusals-change-nothing"), false);
+  assert.match(report.results.find((r) => r.claim === "http.json" && r.verdict === "fail")!.note, /→ 204$/);
+  const bare = join(scratch, "routes3.json");
+  writeFileSync(bare, JSON.stringify({}));
+  const none = await xray(base({ http: apiUrl, routes: bare }));
+  assert.match(none.results.find((r) => r.claim === "http.index")!.note, /names 0 of 0 routes/);
+  assert.match(renderMarkdown(none), /^# AX X-ray: http:\/\/127\.0\.0\.1/);
+});
+
+test("the MCP probe uses 2026-07-28 against a server that speaks only that, falls back to initialize against one that speaks only 2025-06-18, and names the revision it used", async () => {
+  const modern = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "modern" } }));
+  assert.equal(modern.target.mcp?.revision, "2026-07-28");
+  assert.equal(modern.target.mcp?.tools, 2);
+  assert.equal(holds(modern, "mcp.tools-list"), true);
+  assert.equal(holds(modern, "mcp.unknown-tool"), true);
+  assert.match(renderMarkdown(modern), /MCP 2026-07-28 \(2 tools\)/);
+  const legacy = await xray(base({ mcp: fixture("mcp-server.mjs") }));
+  assert.equal(legacy.target.mcp?.revision, "2025-06-18");
+  assert.equal(legacy.target.mcp?.tools, 2);
+  const kit = await xray(base({ mcp: fixture("notes-mcp.mts") }));
+  assert.equal(kit.target.mcp?.revision, "2026-07-28");
+});
+
+test("MCP servers that refuse to start, list no tools, or have tools without a description or schema", async () => {
+  const noinit = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "noinit" } }));
+  assert.match(noinit.results[0]!.note, /"message":"not today","data":\{"why":"a fixture"\}/);
+  const notools = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "notools" } }));
+  assert.equal(notools.results[0]!.note, "no tools array");
+  const loose = await xray(base({ mcp: fixture("mcp-server.mjs"), env: { MCP_MODE: "loose" } }));
+  assert.deepEqual(loose.results.filter((r) => r.claim === "mcp.tools-list").map((r) => r.note), ["missing description", "No arguments.", "missing inputSchema"]);
+  assert.equal(loose.results.find((r) => r.claim === "mcp.unknown-tool")!.note, "ran: (no text)");
+  assert.equal(loose.results.find((r) => r.claim === "mcp.bad-call-teaches")!.note, "ran: (no text)");
+  assert.match(renderHtml(loose), /AX X-ray: MCP server/);
+});
+
+test("in-turn tools: function definitions, a declared effect, a when line, a confirm question, bad calls refused with a typed outcome, an unknown tool, the inventory", async () => {
+  const inventory = join(scratch, "tools-inventory.json");
+  writeFileSync(inventory, JSON.stringify({ tools: ["read_note", "send_note", "poke", "gone"] }));
+  const report = await xray(base({ tools: fixture("turn-tools.mjs"), inventory }));
+  const by = (claim: string) => report.results.filter((r) => r.claim === claim).map((r) => [r.surface, r.verdict]);
+  assert.equal(report.target.tools?.tools, 4);
+  assert.deepEqual(by("tools.listed"), [["read_note", "pass"], ["send_note", "pass"], ["poke", "pass"], ["wave", "pass"]]);
+  assert.deepEqual(by("tools.effect-declared"), [["read_note", "pass"], ["send_note", "pass"], ["poke", "fail"], ["wave", "pass"]]);
+  assert.deepEqual(by("tools.when-line"), [["read_note", "pass"], ["send_note", "pass"], ["poke", "pass"], ["wave", "pass"]]);
+  assert.deepEqual(by("tools.consequential-confirms"), [["send_note", "pass"], ["wave", "fail"]]);
+  assert.deepEqual(by("tools.bad-call-teaches"), [["read_note", "pass"], ["send_note", "pass"], ["poke", "fail"], ["wave", "fail"]]);
+  assert.deepEqual(by("tools.typed-outcome"), [["read_note", "pass"], ["send_note", "pass"], ["poke", "pass"], ["wave", "fail"], ["ax_xray_no_such_tool", "pass"]]);
+  assert.deepEqual(by("tools.unknown-tool"), [["ax_xray_no_such_tool", "pass"]]);
+  assert.deepEqual(by("tools.inventory"), [["gone", "fail"], ["wave", "fail"]]);
+  assert.match(report.results.find((r) => r.claim === "tools.effect-declared" && r.surface === "poke")!.note, /no ax\.effect/);
+  assert.match(report.results.find((r) => r.claim === "tools.typed-outcome" && r.surface === "wave")!.note, /not an outcome/);
+  assert.equal(holds(report, "tools.effect-declared"), false);
+  assert.deepEqual(report.inventory.surfaces, ["tools"]);
+  assert.match(renderMarkdown(report), /in-turn tools \(4 tools\)/);
+  assert.match(renderHtml(report), /AX X-ray: in-turn tools/);
+  // Without proof of a mock, only the reads are called with a bad call.
+  const unsafe = await xray(base({ tools: fixture("turn-tools.mjs"), mock: undefined }));
+  assert.deepEqual(unsafe.results.filter((r) => r.claim === "tools.bad-call-teaches").map((r) => r.verdict), ["pass", "skip", "skip", "skip"]);
+  assert.deepEqual(unsafe.results.filter((r) => r.claim === "tools.typed-outcome").map((r) => r.surface), ["read_note", "ax_xray_no_such_tool"]);
+});
+
+test("in-turn tools servers that list no tools, answer an error, or serve loose definitions and codes no card lists", async () => {
+  const notools = await xray(base({ tools: fixture("turn-tools.mjs"), env: { TOOLS_MODE: "notools" } }));
+  assert.deepEqual(notools.results.map((r) => [r.claim, r.verdict, r.note]), [["tools.listed", "fail", "no tools array"]]);
+  assert.equal(notools.target.tools?.tools, 0);
+  const error = await xray(base({ tools: fixture("turn-tools.mjs"), env: { TOOLS_MODE: "error" } }));
+  assert.match(error.results[0]!.note, /the tool registry did not load/);
+  const loose = await xray(base({ tools: fixture("turn-tools.mjs"), env: { TOOLS_MODE: "loose" } }));
+  const notes = (claim: string) => loose.results.filter((r) => r.claim === claim).map((r) => [r.surface, r.note]);
+  assert.deepEqual(notes("tools.listed"), [["bare", "missing description"], ["flat", "not a function definition: { type: \"function\", function: { name, description, parameters } }"], ["nameless", "missing parameters"], ["free", "No arguments."], ["coy", "Refuses saying nothing."], ["boom", "Answers a JSON-RPC error."]]);
+  assert.deepEqual(notes("tools.effect-declared").map(([, n]) => n), ["read", "no ax.effect (read, write, consequential or person-only): \"maybe\"", "no ax.effect (read, write, consequential or person-only)", "no ax.effect (read, write, consequential or person-only)", "read", "read"]);
+  assert.deepEqual(notes("tools.when-line").map(([, n]) => n), ["no ax.when", "Never.", "no ax.when", "no ax.when", "Never.", "Never."]);
+  assert.deepEqual(notes("tools.typed-outcome"), [["bare", "refused with code not_on_the_card, which no error card lists (listed: none)"], ["coy", "refused with no code"], ["boom", 'not an outcome { state, text, code? }: {"code":-32602,"message":"boom needs z"}'], ["ax_xray_no_such_tool", "not an outcome { state, text, code? }: null"]]);
+  assert.deepEqual(notes("tools.bad-call-teaches"), [["bare", "refused: bare needs x"], ["coy", "refused: (no text)"], ["boom", 'refused: {"code":-32602,"message":"boom needs z"}']]);
+  assert.equal(loose.results.find((r) => r.claim === "tools.unknown-tool")!.note, "ran: null");
+  const dead = await xray(base({ tools: "node -e process.exit(0)", timeoutMs: 300 }));
+  assert.match(dead.results[0]!.note, /no answer to tools\/list/);
+});
+
+test("a mock check that answers text, a key path through a value that is not an object, and the command's last flags", async () => {
+  const names = async (over: Partial<XrayOptions>) => (await checkSafety(base(over), false)).checks.filter((c) => !c.ok).map((c) => c.note);
+  assert.match((await names({ mock: `${mockUrl}/text mock=true` }))[0]!, /answers mock=undefined; expected true/);
+  assert.match((await names({ mock: `${mockUrl}/ mock.deep=true` }))[0]!, /answers mock\.deep=undefined/);
+  const o = parseArgs(["--cli", "x", "--env", "A=b", "--timeout", "500"]);
+  assert.deepEqual([o.env, o.timeoutMs], [{ A: "b" }, 500]);
+  const t = io();
+  assert.equal(await main(["--cli", "x", "--timeout", "-1"], t.io), 2);
+  assert.match(t.o.err, /^ax-xray: --timeout: takes a positive number, not "-1"\. Fix: ax-xray --timeout 20000\.\n$/);
+  const inventory = join(scratch, "inv-notes-full.json");
+  writeFileSync(inventory, JSON.stringify({ cli: ["rooms", "note", "post", "watch"] }));
+  const good = io();
+  assert.equal(await main(["--cli", fixture("notes.mts"), "--name", "notes", "--home", home, "--mock", `${mockUrl}/ mock=true`, "--inventory", inventory, "--conformance", "--state", "state", "--env", `NOTES_STATE=${join(scratch, "notes-main.json")}`], good.io), 0);
+  assert.match(good.o.out, /Conforms: every applicable must claim holds.*\nConforming is the floor, not the bar: .*design-craft\/#the-ax-gate\)\.\n/);
+});
+
+test("refsOf collects each list item's ref once; audienceWho reads an outcome's audience", () => {
+  assert.deepEqual(refsOf({ rooms: [{ ref: "r1", messages: [{ ref: "r1#1" }, { ref: "" }, "x"] }, { ref: "r1" }], meta: { ref: "not-a-list" } }), ["r1", "r1#1"]);
+  assert.deepEqual(refsOf("text"), []);
+  assert.equal(audienceWho({ audience: { who: "Jo Park" } }), "Jo Park");
+  assert.equal(audienceWho({ audience: { only: false } }), "");
+  assert.equal(audienceWho({}), "");
+  assert.equal(audienceWho(null), "");
+});
+
+test("a command listed by its whole name in the overview counts as listed, as the kit lists a multi-word command with no group summary", async () => {
+  const report = await xray(base({ cli: fixture("peer-cli.mts"), name: "pal", timeoutMs: 10_000 }));
+  const named = report.results.filter((r) => r.claim === "cli.named-is-listed");
+  assert.ok(named.length > 0, "the X-ray checked cli.named-is-listed");
+  assert.deepEqual(named.filter((r) => r.verdict === "fail").map((r) => `${r.surface}: ${r.note}`), []);
+});
+
+test("a voice in a pipe or --json, text without its refs, an unlisted command, long help, an unnamed audience, a closed pipe", async () => {
+  const report = await xray(base({ cli: fixture("voice-cli.mjs"), name: "loud", samples: { room: "a1" }, timeoutMs: 10_000 }));
+  const v = (claim: string, surface: string) => verdictOf(report, claim, surface);
+  const note = (claim: string, surface: string) => report.results.find((r) => r.claim === claim && r.surface === surface)?.note ?? "";
+  assert.deepEqual([v("cli.text-refs", "list"), v("cli.text-refs", "big")], ["fail", "fail"]);
+  assert.match(note("cli.text-refs", "list"), /leaves out 1 of 2 refs, first: a2/);
+  assert.match(note("cli.text-refs", "big"), /exit 1/);
+  assert.equal(v("cli.help-size", "big --help"), "fail");
+  assert.match(note("cli.help-size", "big --help"), /^\d+ bytes, over 6000$/);
+  assert.equal(v("cli.help-size", "list --help"), "pass");
+  assert.equal(v("cli.named-is-listed", "secret"), "fail");
+  assert.match(note("cli.named-is-listed", "secret"), /names `loud secret`, which loud --help does not list/);
+  assert.deepEqual([v("cli.fact-before-voice", "send"), v("cli.fact-before-voice", "ping")], ["fail", "pass"]);
+  assert.match(note("cli.fact-before-voice", "send"), /^the text starts "Heads up: this one goes out\.", not the summary/);
+  assert.deepEqual([v("cli.audience-named", "send"), v("cli.audience-named", "ping")], ["fail", "fail"]);
+  const inJson = report.results.filter((r) => r.claim === "cli.voice-off-in-json");
+  assert.ok(inJson.some((r) => r.verdict === "fail" && r.surface.startsWith("loud noisy --json") && r.note === 'prints the voice line "Pedal on."'), JSON.stringify(inJson));
+  assert.ok(inJson.some((r) => r.verdict === "fail" && r.surface.startsWith("loud flaky --json") && /^stdout is not JSON alone: Here they are:/.test(r.note)), JSON.stringify(inJson));
+  assert.equal(holds(report, "cli.voice-off-when-piped"), false);
+  assert.ok(report.results.some((r) => r.claim === "cli.voice-off-when-piped" && r.surface === "loud --help" && r.verdict === "fail"));
+  const traced = report.results.find((r) => r.claim === "cli.no-stack-trace" && r.verdict === "fail");
+  assert.equal(traced?.surface, "loud --help | head -0");
+  assert.match(traced!.note, /EPIPE|Unhandled 'error' event/);
+});
+
+const callCommands = ["meetings", "participants", "captions", "events", "follow", "agents", "unfollow", "pin", "mute", "leave", "raise-hand", "lower-hand"];
+const callInventory = (name: string, ui: unknown[] = callUi, cli: string[] = callCommands) => {
+  const path = join(scratch, `${name}.json`);
+  writeFileSync(path, JSON.stringify({ cli, ui }));
+  return path;
+};
+const call = (name: string, faults: string, over: Partial<XrayOptions> = {}) =>
+  xray(base({ cli: fixture("call.mts"), name: "call", env: { CALL_STATE: join(scratch, `${name}-state.json`), CALL_FAULTS: faults }, state: ["state"], samples: { listener: "research-agent" }, inventory: over.inventory ?? callInventory(name), ...over }));
+const failingNotes = (report: Report, claim: string) => report.results.filter((r) => r.claim === claim && r.verdict === "fail").map((r) => `${r.surface}: ${r.note}`);
+
+test("the calling components' twins conform: each twin is listed with its effect, person-only words refuse, and listening reads wait for a follow", async () => {
+  const report = await call("call-good", "", { conformance: true });
+  const failing = report.claims.filter((c) => c.fail).map((c) => `${c.id}: ${c.failing.map((f) => f.note).join("; ")}`);
+  assert.deepEqual(failing, []);
+  assert.equal(report.conformant, true);
+  assert.deepEqual(report.inventory.surfaces, ["cli", "ui"]);
+  for (const id of ["ui.twin-exists", "ui.twin-effect-matches", "ui.person-only-refuses", "ui.self-scope-refuses", "ui.listening-needs-yes", "ui.read-fields", "cli.listening-push-filtered", "cli.listening-cursor"]) assert.equal(holds(report, id), true, id);
+  // The stop twin, run as an agent that owns nothing on research-agent's row, is refused and changes nothing.
+  assert.deepEqual(report.results.filter((r) => r.claim === "ui.self-scope-refuses").map((r) => `${r.verdict} ${r.surface}: ${r.note}`), [
+    "pass AgentPresence action stop: call: unfollow: that one is research-agent's, and you are stranger-agent; only research-agent or the person may do it. Do it on your own instead. Fix: call unfollow m1 stranger-agent --agent stranger-agent.",
+  ]);
+  assert.deepEqual(JSON.parse(readFileSync(join(scratch, "call-good-state.json"), "utf8")).listening.map((l: { agent: string }) => l.agent), ["inbox-agent", "research-agent"]);
+  assert.deepEqual(verdicts(report, "ui.listening-needs-yes"), ["pass", "pass"]);
+  assert.deepEqual(report.effects.map((e) => e.note), ["the person's yes, on the mock: followed, to read what people say"]);
+  assert.deepEqual(JSON.parse(readFileSync(join(scratch, "call-good-state.json"), "utf8")).follows, ["m1"]);
+  // Without a ui inventory, no ui surface is checked, and the CLI still conforms.
+  const cliOnly = await call("call-cli-only", "", { conformance: true, inventory: callInventory("call-cli-only", []) });
+  assert.equal(cliOnly.conformant, true);
+  const none = join(scratch, "inventory-without-ui.json");
+  writeFileSync(none, JSON.stringify({ cli: callCommands }));
+  const noUi = await call("call-no-ui", "", { inventory: none });
+  assert.equal(noUi.conformant, true);
+  assert.deepEqual(noUi.inventory.surfaces, ["cli"]);
+  assert.equal(noUi.results.some((r) => r.claim.startsWith("ui.")), false);
+});
+
+test("a call tool that breaks the component claims fails each, with what it saw", async () => {
+  const ui = [
+    ...callUi,
+    { component: "MediaTile", kind: "action", id: "kick", effect: "others", twin: "call kick <participant>" },
+    { component: "CallControls", kind: "action" },
+    { component: "CallControls", kind: "action", id: "hover", effect: "private", personOnly: "You can't point for the person; only they can.", refuseAs: "call hover" },
+    { component: "RingCard", kind: "action", id: "answer", effect: "others", twin: "call leave <meeting>" },
+    { component: "Presenter", kind: "action", id: "shareScreen", effect: "others", twin: "call leave <meeting>" },
+    { component: "Presenter", kind: "action", id: "stop-share", effect: "others", twin: "call leave <meeting>" },
+    { component: "Lobby", kind: "action", id: "let-in", effect: "others", personOnly: "You can't admit anyone from the lobby for the person; only they can.", twin: "call leave <meeting>", refuseAs: "call let-in" },
+    { component: "Lobby", kind: "action", id: "admit", effect: "others", personOnly: "You can't admit anyone from the lobby for the person; only they can." },
+    { component: "MediaTile", kind: "read", id: "elsewhere", twin: "participants m9", consent: "none", fields: ["name"] },
+    { component: "MediaTile", kind: "read", id: "bare", twin: "participants m1", consent: "none" },
+    { component: "MediaTile", kind: "read", id: "pinned", twin: "call pin p1", consent: "none", fields: ["name"] },
+  ];
+  const report = await call("call-bad", "effect,unmute,listen,push,fields", { inventory: callInventory("call-bad", ui, [...callCommands, "unmute"]) });
+  assert.deepEqual(failingNotes(report, "ui.twin-exists"), ["MediaTile action kick: `call kick <participant>` names no command in help --json"]);
+  assert.deepEqual(verdicts(report, "ui.twin-effect-matches").filter((v) => v !== "pass"), ["fail", "skip", "fail"]);
+  assert.deepEqual(failingNotes(report, "ui.twin-effect-matches"), ["CallControls action mute: the action is others; `call mute` is private", "MediaTile read pinned: the read wants a private read; `call pin` is private, not a read"]);
+  assert.equal(failingNotes(report, "ui.person-only-refuses")[0], 'CallControls action unmute: `call unmute` → exit 0; stdout: "Unmuted.": it did not refuse; `call unmute --json` → exit 0; stdout: "Unmuted.": no refused outcome or error; help --json lists no personOnly "unmute"; the state changed: 2 added, 0 removed; first: {"verb":"unmute"}');
+  assert.equal(failingNotes(report, "ui.listening-needs-yes").length, 2);
+  assert.match(failingNotes(report, "ui.listening-needs-yes")[0]!, /not an outcome, so it may be what people say$/);
+  assert.match(failingNotes(report, "cli.listening-push-filtered")[0]!, /; it delivered text, at; no refused outcome or error; it names no --on$/);
+  assert.equal(failingNotes(report, "ui.person-only-refuses")[1], 'CallControls action hover: help --json lists no personOnly "hover"');
+  assert.ok(failingNotes(report, "ui.person-only-refuses").includes("Lobby action admit: it has no refuseAs words, so nothing shows that the words an agent might try refuse"));
+  assert.deepEqual(failingNotes(report, "ui.reserved-person-only"), ['RingCard action answer: "answer" is the person\'s own, and this entry is not person-only', 'Presenter action shareScreen: "shareScreen" is the person\'s own, and this entry is not person-only']);
+  assert.deepEqual(verdicts(report, "ui.reserved-person-only"), ["pass", "pass", "pass", "fail", "fail", "pass", "pass"]);
+  assert.ok(failingNotes(report, "ui.person-only-refuses").includes("Lobby action let-in: it is person-only but has a twin, `call leave <meeting>`, so an agent could do it"));
+  assert.deepEqual(failingNotes(report, "ui.read-fields").map((n) => n.replace(/;.*/, "")), ["MediaTile read participant: `call participants m1 --json` has no connection", "MediaTile read elsewhere: `call participants m9 --json` → exit 1", "MediaTile read pinned: `call pin p1 --json` has no name"]);
+  assert.equal(verdictOf(report, "ui.read-fields", "MediaTile read bare"), "pass");
+  assert.deepEqual(verdicts(report, "cli.listening-cursor"), ["skip"]);
+  assert.equal(report.conformant, false);
+});
+
+test("a self-scoped twin that does not check the owner fails ui.self-scope-refuses, with what it saw", async () => {
+  const ui = [
+    ...callUi,
+    { component: "Roster", kind: "action", id: "drop", effect: "private", twin: "call unfollow <meeting> <listener>", scope: "self" },
+    { component: "Roster", kind: "action", id: "kick", effect: "private", twin: "call kick <listener> --agent <me>", scope: "self" },
+    { component: "Roster", kind: "action", id: "leave-room", effect: "private", twin: "call unfollow <room> <listener> --agent <me>", scope: "self" },
+  ];
+  // Each run has its own state file, so the three run side by side.
+  const [report, unsafe, stateless] = await Promise.all([
+    call("call-owner", "owner", { inventory: callInventory("call-owner", ui) }),
+    call("call-owner-unsafe", "", { mock: undefined }),
+    call("call-owner-stateless", "", { state: [], inventory: callInventory("call-owner-stateless", [...callUi, ui.at(-1)]) }),
+  ]);
+  const result = (surface: string) => report.results.find((r) => r.claim === "ui.self-scope-refuses" && r.surface === surface)!;
+  // Any agent's call acts on research-agent's row: help gives the command no scope, and the state changes.
+  assert.equal(result("AgentPresence action stop").verdict, "fail");
+  assert.match(result("AgentPresence action stop").note, /^`call unfollow` does not check the owner: help --json gives it no scope: "self"; `call unfollow m1 research-agent --agent stranger-agent`, as stranger-agent, who owns nothing → exit 0: it did not refuse; the state changed: /);
+  assert.deepEqual(report.effects.filter((e) => e.surface.endsWith("(as stranger-agent)")).map((e) => e.surface), ["call unfollow m1 research-agent --agent stranger-agent (as stranger-agent)"]);
+  // A twin that does not say who is calling fails before it runs; its run refuses only because the row is gone.
+  assert.match(result("Roster action drop").note, /^its twin does not say who is calling \(--agent <me>\), so it cannot tell the caller's own item from another's; `call unfollow` does not check the owner: help --json gives it no scope: "self"; exit 1, not the usage code 2$/);
+  assert.deepEqual([result("Roster action kick").verdict, result("Roster action kick").note], ["skip", "the twin is no command (ui.twin-exists)"]);
+  assert.deepEqual([result("Roster action leave-room").verdict, result("Roster action leave-room").note], ["fail", '`call unfollow` does not check the owner: help --json gives it no scope: "self"']);
+  assert.equal(report.conformant, false);
+  // Unproven as a mock, nothing scoped runs.
+  assert.match(unsafe.results.find((r) => r.claim === "ui.self-scope-refuses")!.note, /^not run: the target is not proven a mock/);
+  assert.deepEqual(JSON.parse(readFileSync(join(scratch, "call-owner-unsafe-state.json"), "utf8")).listening.length, 2);
+  // Without a state command, the refusal is judged by its answers alone; a placeholder with no sample is skipped.
+  assert.equal(verdictOf(stateless, "ui.self-scope-refuses", "Roster action leave-room"), "skip");
+  assert.equal(verdictOf(stateless, "ui.self-scope-refuses", "AgentPresence action stop"), "pass");
+});
+
+test("a listening read's follow, fields and cursor: ignored, missing, no lines, a follow that fails, no sample, no mock, no help", async () => {
+  const odd = [
+    ...callUi,
+    { component: "Captions", kind: "read", id: "questions", twin: "call events <meeting> --stream live-transcript --on question", consent: "listening", fields: ["text"] },
+    ...["launch", "people", "next"].map((t) => ({ component: "Captions", kind: "read", id: t, twin: `call events <meeting> --stream live-transcript --on topic:${t}`, consent: "listening", fields: ["text"] })),
+  ];
+  const risky = [
+    ...callUi,
+    { component: "MediaTile", kind: "read", id: "pinned", twin: "call pin p1", consent: "none", fields: ["name"] },
+    { component: "Captions", kind: "read", id: "pinning", twin: "call pin p1", consent: "listening", fields: ["text"] },
+    { component: "Captions", kind: "read", id: "muting", twin: "call captions <meeting>", consent: "listening", fields: ["text"], push: "call mute <meeting>", trigger: "--on mention" },
+  ];
+  const sampleless = [
+    ...callUi,
+    { component: "Captions", kind: "read", id: "pushless", twin: "call captions <meeting>", consent: "listening", fields: ["text"], push: "call events <meeting>" },
+    { component: "Tile", kind: "read", id: "who", twin: "call participants <room>", consent: "none", fields: ["name"] },
+    { component: "Captions", kind: "read", id: "said", twin: "call captions <room>", consent: "listening", fields: ["text"], push: "call events <room> --stream live-transcript", trigger: "--on mention" },
+    { component: "Captions", kind: "read", id: "heard", twin: "call captions <meeting>", consent: "listening", fields: ["text"], push: "call events <room> --stream live-transcript", trigger: "--on mention" },
+  ];
+  const resumeless = [{ component: "Captions", kind: "read", id: "said", twin: "captions <meeting>", consent: "listening" }];
+  // Each run has its own state file and inventory, so they run side by side.
+  const [cursor, nocursor, nolines, follow, strange, resume, unsafe, missing, plainer, plain] = await Promise.all([
+    call("call-cursor", "cursor"),
+    call("call-nocursor", "nocursor,fields"),
+    call("call-nolines", "nolines"),
+    call("call-follow", "follow"),
+    call("call-strange", "state,extra,unlisted,hidden,pushextra,reason", { inventory: callInventory("call-strange", odd) }),
+    call("call-resume-room", "resume"),
+    call("call-unsafe", "", { mock: undefined, inventory: callInventory("call-unsafe", risky) }),
+    call("call-missing", "", { inventory: callInventory("call-missing", sampleless), state: [] }),
+    call("call-resume", "", { inventory: callInventory("call-resume", resumeless) }),
+    xray(base({ cli: fixture("plain-cli.mjs"), inventory: callInventory("plain-ui") })),
+  ]);
+  assert.match(failingNotes(cursor, "cli.listening-cursor")[0]!, /^LiveCaptions read captions: `call captions m1 --cursor 2 --json` repeats a line it already gave: \{"at":"1"/);
+  assert.deepEqual(failingNotes(nocursor, "cli.listening-cursor"), ["LiveCaptions read captions: `call captions m1 --json` gives no cursor"]);
+  assert.deepEqual(failingNotes(nocursor, "ui.read-fields")[1], "LiveCaptions read captions: `call captions m1 --json` has no speaker");
+  assert.match(nolines.results.find((r) => r.claim === "cli.listening-cursor")!.note, /answered no lines to read past$/);
+  assert.match(follow.results.find((r) => r.claim === "cli.listening-cursor")!.note, /^the follow failed: `call follow m1 --why/);
+  assert.deepEqual(failingNotes(strange, "ui.listening-needs-yes").map((n) => n.replace(/^.*?\): /, "")), [
+    "outcome in state done, not needs-human",
+    "the outcome also carries lines",
+    'needs-human without a resume command help lists (call sit-in m1 --why "<who asked you, and what they said>")',
+    "the outcome also carries human.lines",
+    "the outcome also carries target.name",
+    "the outcome also carries next[].at, next[].speaker, next[].text, next[]",
+  ]);
+  assert.match(failingNotes(strange, "cli.listening-push-filtered")[0]!, /: the refusal also carries target, next$/);
+  assert.ok(failingNotes(strange, "ui.person-only-refuses").every((n) => n.endsWith(`the refusal does not name the reason help gives ("You can't turn on the person's microphone, camera or screen; only they can")`)));
+  assert.equal(resume.results.find((r) => r.claim === "cli.listening-cursor")!.note, "no sample for <room> in the follow command");
+  assert.deepEqual(unsafe.results.filter((r) => r.note.includes("is no private read")).map((r) => `${r.claim} ${r.surface}: ${r.note}`), [
+    "ui.read-fields MediaTile read pinned: not run: `call pin p1` is no private read in help --json, and the target is not proven a mock",
+    "ui.listening-needs-yes Captions read pinning: not run: `call pin p1` is no private read in help --json, and the target is not proven a mock",
+    "cli.listening-push-filtered Captions read pinning: not run: `call pin p1` is no private read in help --json, and the target is not proven a mock",
+    "cli.listening-push-filtered Captions read muting: not run: `call mute <meeting>` is no private read in help --json, and the target is not proven a mock",
+  ]);
+  assert.equal(JSON.parse(readFileSync(join(scratch, "call-unsafe-state.json"), "utf8")).pinned.length, 0);
+  for (const id of ["ui.person-only-refuses", "ui.read-fields", "cli.listening-cursor"]) assert.ok(unsafe.results.filter((r) => r.claim === id).some((r) => r.verdict === "skip" && r.note.startsWith("not run: the target is not proven a mock")), id);
+  assert.equal(holds(missing, "ui.person-only-refuses"), true);
+  assert.deepEqual(missing.results.filter((r) => r.verdict === "skip" && r.note.startsWith("no sample")).map((r) => `${r.claim} ${r.surface}`), [
+    "ui.read-fields Tile read who",
+    "ui.listening-needs-yes Captions read said",
+    "ui.listening-needs-yes Captions read heard",
+    "cli.listening-push-filtered Captions read heard",
+  ]);
+  assert.match(missing.results.find((r) => r.claim === "cli.listening-cursor" && r.surface === "Captions read said")!.note, /gave no follow command/);
+  assert.equal(holds(plainer, "cli.listening-cursor"), true);
+  assert.ok(failingNotes(plain, "ui.twin-exists").every((n) => n.endsWith("no help JSON to find the twin in")));
+});
+
+test("a CLI whose failures say something went wrong fails copy.precise-failure once per text, and an allow-list with reasons lets precise text through", async () => {
+  const results = (report: Report) => report.results.filter((r) => r.claim === "copy.precise-failure").map((r) => [r.verdict, r.surface, r.note]);
+  const plain = await xray(base({ cli: fixture("bad-cli.mjs"), name: "bad" }));
+  assert.deepEqual(results(plain), [
+    ["fail", "Could not reach the room service. Try later.", '`bad help --json` commands[0].errors[0]: "Could not reach the room service. Try later." says "could not" and not what happened or why'],
+    ["fail", "Error: something went wrong", results(plain)[1]![2]],
+  ]);
+  assert.match(String(results(plain)[1]![2]), /^`bad send .*` prints: "Error: something went wrong" says "something went wrong" and not what happened or why$/);
+  const allowFile = join(scratch, "failure-copy-allow.json");
+  writeFileSync(allowFile, JSON.stringify([
+    { match: "Could not reach the room service.", reason: "a test of a text allowed in help" },
+    { match: "something went wrong", reason: "a test of a text allowed by its line" },
+  ]));
+  const allowed = await xray(base({ cli: fixture("bad-cli.mjs"), name: "bad", failureCopyAllow: allowFile }));
+  assert.deepEqual(results(allowed), [
+    ["pass", "Could not reach the room service.", "allowed: a test of a text allowed in help"],
+    ["pass", "something went wrong", "allowed: a test of a text allowed by its line"],
+  ]);
+  writeFileSync(allowFile, JSON.stringify([{ match: "could not" }]));
+  const bad = io();
+  assert.equal(await main(["--cli", fixture("bad-cli.mjs"), "--failure-copy-allow", allowFile], bad.io), 2);
+  assert.match(bad.o.err, /^ax-xray: --failure-copy-allow: .*failure-copy-allow\.json: the failure copy allow-list has 1 problem: entry 0 \{"match":"could not"\} needs a non-empty "match" and a "reason"\. Fix: \{ "match": "<part of the text>", "reason": "<why this wording is precise>" \}\.\n$/);
+  assert.equal(parseArgs(["--cli", "x", "--failure-copy-allow", "a.json"]).failureCopyAllow, "a.json");
+});
+
+test("copy.precise-failure passes a help record that gives its preciseFailure reason, with the reason as the note", async () => {
+  const cli = join(scratch, "precise-cli.mjs");
+  const help = { commands: [{ name: "rooms", effect: "private", usage: ["rooms"], errors: ["Could not reach the room service."], preciseFailure: "names the room service" }] };
+  writeFileSync(cli, `#!/usr/bin/env node\nconst a = process.argv.slice(2);\nif (a[0] === "help" && a.includes("--json")) process.stdout.write(${JSON.stringify(JSON.stringify(help))} + "\\n");\n`, { mode: 0o755 });
+  const report = await xray(base({ cli, name: "precise" }));
+  const found = report.results.filter((r) => r.claim === "copy.precise-failure").map((r) => [r.verdict, r.surface, r.note]);
+  assert.deepEqual(found, [["pass", "Could not reach the room service.", "allowed: names the room service"]]);
+});
+
+test("a protocol command may print its JSON reply on stdout, but an undeclared command may not, and a protocol command still gets one stderr line", async () => {
+  const report = await xray(base({ cli: fixture("protocol-cli.mjs"), name: "proto" }));
+  const verdicts = (cmd: string) => report.results.filter((r) => r.claim === "cli.one-line-error" && r.surface.startsWith(`${cmd} (`)).map((r) => r.verdict);
+  assert.deepEqual(verdicts("relay"), ["pass"]);
+  assert.deepEqual(verdicts("post"), ["fail"]);
+  assert.deepEqual(verdicts("loud"), ["fail"]);
+});
+
+test("a CLI that asks for developer commands fails cli.no-dev-commands once per command, and a step marked sourceCheckout passes", async () => {
+  const report = await xray(base({ cli: fixture("bad-cli.mjs"), name: "bad" }));
+  const results = report.results.filter((r) => r.claim === "cli.no-dev-commands");
+  assert.deepEqual(results.map((r) => r.verdict), ["fail", "fail", "fail", "fail"]);
+  const note = (surface: string) => results.find((r) => r.surface === surface)?.note ?? "";
+  assert.match(note("pnpm build"), /^`bad help --json` commands\[2\]\.summary: "Checks the setup; run `pnpm build` first" asks for `pnpm build`$/);
+  assert.match(note("node scripts/doctor.mjs --fix"), /rows\[0\]\.fix\.command/);
+  assert.match(note("npm run writes -- on"), /prints: "Writes are off: run npm run writes -- on\." asks for/);
+  // The doctor's data (a row's detail) is the person's, and its sourceCheckout step passes in its own JSON and text,
+  // but not in another command's error.
+  assert.ok(!results.some((r) => /src\/cache\.json/.test(r.surface)));
+  assert.match(note("pnpm dev"), /^`bad edit/);
+});
+
+test("a tool with one command conforms: its reads take the folder with no command word, and its help names none", async () => {
+  const inventory = join(scratch, "inventory-images.json");
+  writeFileSync(inventory, JSON.stringify({ cli: ["sizes"] }));
+  const report = await xray(base({ cli: fixture("images-cli.mts"), state: ["site/showcase"], samples: { folder: "site/showcase" }, inventory, conformance: true }));
+  const failing = report.claims.filter((c) => c.fail).map((c) => `${c.id}: ${c.failing.map((f) => f.note).join("; ")}`);
+  assert.deepEqual(failing, []);
+  assert.equal(report.conformant, true);
+  assert.deepEqual([verdictOf(report, "cli.help-parses", "help"), verdictOf(report, "cli.command-help", "sizes"), verdictOf(report, "cli.read-json", "sizes")], ["pass", "pass", "pass"]);
+  assert.equal(verdictOf(report, "cli.optional-args", "sizes"), "pass");
+  assert.match(report.results.find((r) => r.claim === "cli.read-json" && r.surface === "sizes")!.note, /^`images site\/showcase --json` → one JSON document/);
+});
+
+test("the optional words come last and are bracketed, and each default is the schema's string of the word's values", () => {
+  const check = (usage: string[], inputSchema: unknown = null) => wordProblems({ name: "tasks", protocol: false, words: ["tasks"], effect: "private", readOnly: true, usage, scope: null, inputSchema });
+  const sizes = { type: "object", properties: { folder: { type: "string" }, set: { type: "string", enum: ["web", "print"], default: "web" }, quality: { type: "number", default: 80 } }, required: ["folder"] };
+  // Passing: in order, each optional word bracketed, its default shown as the schema gives it; a flag is no word.
+  assert.deepEqual(check(["tasks <folder> [<set>=web] [--quality <N>]"], sizes), { words: 2, problems: [] });
+  assert.deepEqual(check(['tasks [<status>="open tasks"]'], { properties: { status: { type: "string", default: "open tasks" } } }), { words: 1, problems: [] });
+  assert.deepEqual(check(["tasks <from> [<to...>=now]"], { properties: { from: { type: "string" }, to: { type: "string", default: "now" } }, required: ["from"] }), { words: 2, problems: [] });
+  assert.deepEqual(check(["tasks [<status>]"], { properties: { status: { type: "string" } } }), { words: 1, problems: [] });
+  // Without a schema, only the order and the brackets can be read.
+  assert.deepEqual(check(["tasks <title>"]), { words: 1, problems: [] });
+  assert.deepEqual(check(["tasks [<limit>]"]), { words: 1, problems: [] });
+  // Failing: each with its fix.
+  const refused = (usage: string[], inputSchema: unknown) => wordProblems({ name: "tasks", protocol: false, words: ["tasks"], effect: "private", readOnly: true, usage, scope: null, inputSchema }).problems;
+  assert.deepEqual(refused(["tasks [<limit>] <title>"], { properties: { limit: { type: "string" }, title: { type: "string" } }, required: ["title"] }), ["tasks: <limit> is optional but comes before <title>, which is required. Fix: put <title> before <limit>."]);
+  assert.deepEqual(refused(["tasks [<limit>] <title>"], undefined), ["tasks: <limit> is optional but comes before <title>, which is required. Fix: put <title> before <limit>."]);
+  assert.deepEqual(refused(["tasks [<title>]"], { properties: { title: { type: "string" } }, required: ["title"] }), ["tasks: <title> is required, but its usage brackets it. Fix: write <title> without brackets."]);
+  assert.deepEqual(refused(["tasks <limit>"], { properties: { limit: { type: "string" } }, required: [] }), ["tasks: <limit> is optional, but its usage shows it bare. Fix: write [<limit>]."]);
+  assert.deepEqual(refused(["tasks <title>"], { properties: { title: { type: "string", default: "x" } }, required: ["title"] }), ['tasks: <title> is required, so it takes no default. Fix: remove "default" from its schema.']);
+  assert.deepEqual(refused(["tasks [<days>=mon]"], { properties: { days: { type: "array", default: "mon" } } }), ['tasks: <days> is typed array, not a string, so it takes no string default. Fix: remove "default" from its schema.']);
+  assert.deepEqual(refused(["tasks [<limit>=20]"], { properties: { limit: { type: "string", default: 20 } } }), ['tasks: <limit>\'s default is 20, not a string. Fix: give "default" as a string, such as "20".']);
+  assert.deepEqual(refused(["tasks [<status>=opn]"], { properties: { status: { type: "string", enum: ["open", "closed"], default: "opn" } } }), ['tasks: <status>\'s default "opn" is not one of open, closed. Fix: use one of them, such as "open".']);
+  assert.deepEqual(refused(["tasks [<status>]"], { properties: { status: { type: "string", enum: ["open", "closed"], default: "open" } } }), ["tasks: the usage line does not show <status>'s default. Fix: write [<status>=open]."]);
+  assert.deepEqual(refused(["tasks [<status>=closed]"], { properties: { status: { type: "string", default: "open" } } }), ["tasks: the usage line does not show <status>'s default. Fix: write [<status>=open]."]);
+  assert.deepEqual(refused(["tasks [<status>=open]"], { properties: { status: { type: "string" } } }), ['tasks: the usage line shows a default for <status>, which its schema does not give. Fix: give "status" a "default" in its schema, or leave it out of usage.']);
+});
+
+test("an optional word stays bare where another form of the command leaves it out, and fails where no form does", () => {
+  const command = (name: string, usage: string[], inputSchema: unknown) => wordProblems({ name, protocol: false, words: [name], effect: "private", readOnly: true, usage, scope: null, inputSchema });
+  const place = { type: "string" };
+  const message = { type: "string" };
+  // A `| --flag` alternative in the same usage line: --clear is how quote is given without <message>.
+  assert.deepEqual(command("quote", ["quote <place> <message> | --clear"], { properties: { place, message }, required: ["place"] }), { words: 2, problems: [] });
+  // The same words with no alternative: <message> is still shown bare, so it still needs brackets.
+  assert.deepEqual(command("quote", ["quote <place> <message>"], { properties: { place, message }, required: ["place"] }).problems, ["quote: <message> is optional, but its usage shows it bare. Fix: write [<message>]."]);
+  // A separate usage line for the same command that omits the word: mark-read --all marks every place read, with no <place>.
+  assert.deepEqual(command("mark-read", ["mark-read <place>", "mark-read --all"], { properties: { place }, required: [] }), { words: 1, problems: [] });
+  // A declared replacing flag: --file <path> is given in note's schema as what makes <text> not needed.
+  const text = { type: "string", description: "The note's words. Not needed with file." };
+  assert.deepEqual(command("note", ["note <meeting> <text> [--file <path>]"], { properties: { meeting: place, text }, required: ["meeting"] }), { words: 2, problems: [] });
+});
+
+test("a `|` choice inside one bracketed group is one optional word, not a required word after the first alternative", () => {
+  const command = (usage: string) => wordProblems({ name: "rehearse", protocol: false, words: ["rehearse"], effect: "private", readOnly: true, usage: [usage], scope: null, inputSchema: undefined });
+  // <dmg or zip> sits in the same [...] group as <version>, reached through a `|` alternative: it is optional too, not a
+  // separate bare word that comes after an optional one.
+  assert.deepEqual(command("rehearse [<version> | latest | <dmg or zip>] [--engine <path>] [--service <dir>] [--unattended]"), { words: 2, problems: [] });
+  // A later, unrelated [--flag <word>] group is unaffected: <minutes> falls after the line's first --flag and is excluded
+  // from the word list entirely, as it already was.
+  assert.deepEqual(command("rehearse [<build>] --unattended --idle <minutes>"), { words: 1, problems: [] });
+  // A `<` with no closing `>` names no word and stops the scan there, same as the regex it replaced silently skipped.
+  assert.deepEqual(command("rehearse <open"), { words: 0, problems: [] });
+});
+
+test("the optional-words check fails a CLI whose help puts an optional word first and types a default wrong, naming the fix", async () => {
+  const help = { tool: "bad-words", about: ["bad-words: a tool."], commands: [{ name: "tasks", effect: "private", readOnly: true, usage: ["bad-words tasks [<limit>] <title>"], inputSchema: { type: "object", properties: { limit: { type: "string", default: 20 }, title: { type: "string" } }, required: ["title"] } }] };
+  const cli = join(scratch, "bad-words.mjs");
+  writeFileSync(cli, [`const help = ${JSON.stringify(help)};`, 'if (process.argv[2] === "help") { console.log(JSON.stringify(help)); process.exit(0); }', 'console.error("bad-words: there is no command that way");', "process.exit(2);"].join("\n"));
+  const report = await xray(base({ cli: `node ${cli}`, name: "bad-words" }));
+  const finding = report.results.find((r) => r.claim === "cli.optional-args" && r.surface === "tasks");
+  assert.equal(finding?.verdict, "fail");
+  assert.equal(finding?.note, "tasks: <limit> is optional but comes before <title>, which is required. Fix: put <title> before <limit>. tasks: <limit>'s default is 20, not a string. Fix: give \"default\" as a string, such as \"20\".");
+});
+
+test("ourostack/desk: --app records the app in target.app.name, and leaves target.app out otherwise", async () => {
+  const state = join(scratch, "notes.json");
+  const named = await xray(base({ cli: fixture("notes.mts"), name: "notes", env: { NOTES_STATE: state }, state: ["state"], app: "Notes" }));
+  assert.deepEqual(named.target.app, { name: "Notes" });
+  const bare = await xray(base({ cli: fixture("notes.mts"), name: "notes", env: { NOTES_STATE: state }, state: ["state"] }));
+  assert.equal(bare.target.app, undefined);
+});
