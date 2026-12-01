@@ -488,11 +488,23 @@ describe("TextField clearable", () => {
       <>
         <TextField label="One" type="search" clearable />
         <TextField label="Two" type="search" />
+        <TextField label="Three" clearable />
       </>,
     );
-    const [clearable, plain] = [...host.querySelectorAll("input")];
+    const [clearable, plain, text] = [...host.querySelectorAll("input")];
     expect(clearable!.className).toContain("[&::-webkit-search-cancel-button]:appearance-none");
     expect(plain!.className).not.toContain("search-cancel");
+    expect(text!.className).not.toContain("search-cancel");
+  });
+
+  it("treats a null value as empty: nothing to clear", async () => {
+    const { host } = await render(
+      <>
+        <TextField label="Controlled" clearable value={null as never} onValueChange={() => {}} />
+        <TextField label="Uncontrolled" clearable defaultValue={null as never} />
+      </>,
+    );
+    expect(host.querySelectorAll("button")).toHaveLength(0);
   });
 });
 
@@ -673,6 +685,13 @@ describe("TextField variant and size", () => {
     input.focus();
     await expect.poll(() => getComputedStyle(group).outlineStyle).toBe("solid");
     expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("lets only a plain field's last action touch the box's end", async () => {
+    const plain = await render(<TextField label="Plain" type="search" variant="plain" clearable defaultValue="x" />);
+    const outline = await render(<TextField label="Outline" type="search" clearable defaultValue="x" />);
+    expect(plain.group.querySelector("[data-slot=text-field-actions]")!.className).toContain("last:me-0");
+    expect(outline.group.querySelector("[data-slot=text-field-actions]")!.className).not.toContain("last:me-0");
   });
 
   it("keeps a plain field's buttons inside its box", async () => {
