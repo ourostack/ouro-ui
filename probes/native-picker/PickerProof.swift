@@ -47,6 +47,8 @@ final class PickerProof: XCTestCase {
                 day.tap()
                 expected = "13"
             }
+            let selected = expectation(for: NSPredicate(format: "value CONTAINS %@", expected), evaluatedWith: field)
+            wait(for: [selected], timeout: 15)
             capture("\(label) selected")
             done.tap()
             XCTAssertTrue(done.waitForNonExistence(timeout: 15), safari.debugDescription)
@@ -61,5 +63,25 @@ final class PickerProof: XCTestCase {
             done.tap()
             XCTAssertTrue(done.waitForNonExistence(timeout: 15), safari.debugDescription)
         }
+
+        let delivery = web.otherElements.matching(NSPredicate(format: "label == %@", "Delivery date")).firstMatch
+        delivery.tap()
+        let correction = safari.buttons["Saturday, March 14"]
+        XCTAssertTrue(correction.waitForExistence(timeout: 15), safari.debugDescription)
+        correction.tap()
+        safari.buttons["Done"].tap()
+        let corrected = expectation(for: NSPredicate(format: "value CONTAINS %@", "14"), evaluatedWith: delivery)
+        wait(for: [corrected], timeout: 15)
+        capture("Delivery date corrected")
+
+        let cook = web.otherElements.matching(NSPredicate(format: "label == %@", "Cook on")).firstMatch
+        cook.tap()
+        let continueDate = safari.buttons["Tuesday, October 13"]
+        XCTAssertTrue(continueDate.waitForExistence(timeout: 15), safari.debugDescription)
+        continueDate.tap()
+        safari.buttons["Done"].tap()
+        let continued = expectation(for: NSPredicate(format: "value CONTAINS %@", "13"), evaluatedWith: cook)
+        wait(for: [continued], timeout: 15)
+        capture("Continued after correction")
     }
 }
