@@ -131,6 +131,13 @@ describe("Popover", () => {
     expect(element.getAttribute("aria-describedby")).toBeNull();
   });
 
+  it("fills a fixed-height popup with its content when there is no description", async () => {
+    const element = await openUncontrolled({ className: "h-60" });
+    const body = element.querySelector<HTMLElement>('[data-slot="popover-body"]')!.getBoundingClientRect();
+    const bottom = element.getBoundingClientRect().bottom - parseFloat(getComputedStyle(element).paddingBottom);
+    expect(body.bottom).toBeCloseTo(bottom, 0);
+  });
+
   it("opens below its trigger as a dialog named by its title", async () => {
     const element = await openUncontrolled({ description: "Anyone with the link can view it." });
     await expect.element(page.getByRole("dialog", { name: "Share recipe" })).toBeVisible();
