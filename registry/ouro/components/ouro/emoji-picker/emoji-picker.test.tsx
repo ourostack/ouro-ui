@@ -1219,6 +1219,17 @@ describe("EmojiPicker search", () => {
 });
 
 describe("EmojiPicker opening and closing", () => {
+  it("opens a sheet when matchMedia is unavailable", async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(window, "matchMedia")!;
+    Object.defineProperty(window, "matchMedia", { configurable: true, value: undefined });
+    try {
+      await open({ presentation: "sheet" });
+      expect(cells()).toHaveLength(categories.reduce((count, category) => count + category.emoji.length, 0));
+    } finally {
+      Object.defineProperty(window, "matchMedia", descriptor);
+    }
+  });
+
   it("renders only its trigger on the server, marked as opening a dialog", () => {
     const html = renderToString(picker());
     expect(html).toContain('aria-haspopup="dialog"');
