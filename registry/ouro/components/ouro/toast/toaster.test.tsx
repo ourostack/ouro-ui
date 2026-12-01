@@ -1251,6 +1251,7 @@ describe("toast()", () => {
   });
 
   it("waits for the Toaster when called before it mounts", async () => {
+    fakeClock();
     let early = "";
     await act(async () => {
       early = toast("Early", { duration: 0 });
@@ -1261,13 +1262,13 @@ describe("toast()", () => {
     toast("Early, replacing", { id: "dup", duration: 0 });
     expect(early).toMatch(/^ouro-toast-/);
     await render(<Toaster />);
-    await expect.poll(() => showing("Early")).toBe(true);
+    await until(() => showing("Early"), true);
     expect(showing("Early, replacing")).toBe(true);
     expect(toastNamed("Early and replaced")).toBeUndefined();
     expect(toastNamed("Early and gone")).toBeUndefined();
     await act(async () => toast.dismiss("ouro-toast-unknown"));
     // The check for a missing Toaster runs later, and finds this one.
-    await elapse(1200);
+    await advance(1200);
     expect(warnings()).toEqual([]);
   });
 
