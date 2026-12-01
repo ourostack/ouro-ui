@@ -552,13 +552,6 @@
   background-clip: padding-box, border-box;
   --sq-bc: var(--ouro-bdc, var(--ouro-bd));
   --sq-seam: 0.6px;
-  --sq-press: 0.6px;
-  @media (min-resolution: 2dppx) {
-    --sq-press: 0px;
-  }
-  &:active {
-    --sq-seam: var(--sq-press);
-  }
 }
 /* Composer's expand and collapse: a clip over the frame opens or closes by --ouro-composer-gap, and the toolbar comes and goes.
    The clip's inset is a registered length, so the animation runs on the main thread, which paints under a backdrop-filter;
