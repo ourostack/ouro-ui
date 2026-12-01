@@ -1,4 +1,4 @@
-name: Clearance validation probe
+name: Clearance timer replay probe
 on:
   workflow_dispatch:
     inputs:
@@ -16,41 +16,14 @@ on:
 permissions:
   contents: read
 jobs:
-  test:
+  timer:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
-    strategy:
-      max-parallel: 4
-      fail-fast: false
-      matrix:
-        include:
-          - file: registry/ouro/components/ouro/chat-header/chat-header.test.tsx
-            mode: browsers
-          - file: registry/ouro/components/ouro/composer/composer.test.tsx
-            mode: browsers
-          - file: registry/ouro/components/ouro/tooltip/tooltip.test.tsx
-            mode: browsers
-          - file: registry/ouro/components/ouro/text-field/text-field.test.tsx
-            mode: browsers
-          - file: registry/ouro/components/ouro/text-field/text-field.touch.test.tsx
-            mode: touch
-          - file: registry/ouro/components/ouro/calendar/date-picker.test.tsx
-            mode: browsers
-          - file: registry/ouro/components/ouro/combobox/combobox.test.tsx
-            mode: browsers
-          - file: registry/ouro/components/ouro/popover/popover.test.tsx
-            mode: browsers
-          - file: registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx
-            mode: browsers
-          - file: registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx
-            mode: browsers
-          - file: registry/ouro/components/ouro/emoji-picker/emoji-picker.touch.test.tsx
-            mode: touch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,13 +36,4 @@ jobs:
           node-version: 24
           cache: ""
       - run: pnpm i --frozen-lockfile
-      - name: Run changed test file
-        env:
-          TEST_FILE: ${{ matrix.file }}
-          TEST_MODE: ${{ matrix.mode }}
-        run: |
-          if [ "$TEST_MODE" = touch ]; then
-            pnpm exec vitest run "$TEST_FILE" --project ouro-touch
-          else
-            pnpm exec vitest run "$TEST_FILE" --project ouro-chromium --project ouro-webkit
-          fi
+      - run: node scripts/clearance-timer-replay-probe.mjs
