@@ -1180,9 +1180,9 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const preview = hovered ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
   const compactGridHeight = `max(${gridHeight}, min(18rem, calc(${gridHeight} + var(--ouro-emoji-row) + var(--ouro-emoji-tone-gap))), calc(2 * var(--ouro-emoji-row) + var(--ouro-emoji-tone-gap)))`;
 
-  // The sheet's handle and content padding take 12.25 spacing units; shrink the grid before the footer leaves the screen.
+  // Subtract the sheet's handle and padding, or the popover's own padding, before the grid fills the available height.
   return (
-    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, "[--ouro-emoji-tone-gap:max(calc(var(--ouro-gap-min)_+_3px),calc(2*var(--spacing)))]", asSheet ? "w-full max-h-[calc(100dvh-var(--ouro-sheet-gap)-12.25*var(--spacing))] px-0 pt-ouro-7" : "w-[22rem] max-w-full pointer-coarse:w-[24rem]", className)} style={{ "--ouro-emoji-columns": columns } as CSSProperties}>
+    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, "[--ouro-emoji-tone-gap:max(calc(var(--ouro-gap-min)_+_3px),calc(2*var(--spacing)))]", asSheet ? "w-full max-h-[calc(100dvh-var(--ouro-sheet-gap)-12.25*var(--spacing))] px-0 pt-ouro-7" : "w-[22rem] max-w-full max-h-[calc(var(--available-height)-var(--ouro-gap-min)-4px-max(var(--spacing),calc(var(--ouro-gap-min)-var(--spacing))))] pointer-coarse:w-[24rem]", className)} style={{ "--ouro-emoji-columns": columns } as CSSProperties}>
       <div className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
         <TextField
           ref={searchRef}
@@ -1237,7 +1237,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           ))}
         <div
           ref={scrollerRef}
-          className={cn(scrollerClass, searching && barShown && "absolute inset-0")}
+          className={cn(scrollerClass, asSheet && "@max-[320px]:-me-1", searching && barShown && "absolute inset-0")}
           onScroll={onScroll}
           onKeyDown={onGridKey}
           onClick={(event) => {
