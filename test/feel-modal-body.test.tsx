@@ -1,9 +1,7 @@
-import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { modalBodyProblems, modalSelector } from "../feel/checks/modal-body.ts";
 import { knownModalBodies } from "../feel/checks/modal-body-known.ts";
-import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { cleanupStories, closeOverlay, openOverlay, overlayOpeners, renderStory, selectedStories, settle } from "./stories.tsx";
 import type { StoryEntry } from "./stories.tsx";
 
@@ -56,9 +54,7 @@ describe("modal bodies", () => {
 });
 
 describe("modal body check proves it can fail", () => {
-  const roots: Root[] = [];
-  afterEach(async () => {
-    await act(async () => roots.splice(0).forEach((root) => root.unmount()));
+  afterEach(() => {
     document.body.replaceChildren();
   });
 
