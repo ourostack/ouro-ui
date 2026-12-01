@@ -480,9 +480,9 @@ function findFocusRingIssues(): PageIssue[] {
   const px = (value: string) => parseFloat(value) || 0;
   // A computed radius is "6px 6px", "50%" or "9999px 9999px": its two radii, before the box scales them down to fit.
   const radii = (s: CSSStyleDeclaration, width: number, height: number) => {
-    const sides = ["TopLeft", "TopRight", "BottomRight", "BottomLeft"] as const;
+    const sides = ["top-left", "top-right", "bottom-right", "bottom-left"];
     const raw = sides.map((side) => {
-      const [x = "0", y = x] = s.getPropertyValue(`border-${side.replace(/[A-Z]/g, (c, i) => (i ? "-" : "") + c.toLowerCase())}-radius`).split(" ");
+      const [x = "", y = x] = s.getPropertyValue(`border-${side}-radius`).split(" ");
       return { x: x.endsWith("%") ? (parseFloat(x) / 100) * width : px(x), y: y.endsWith("%") ? (parseFloat(y) / 100) * height : px(y) };
     });
     const f = Math.min(1,
@@ -490,7 +490,7 @@ function findFocusRingIssues(): PageIssue[] {
       height / Math.max(1e-6, raw[0]!.y + raw[3]!.y), height / Math.max(1e-6, raw[1]!.y + raw[2]!.y));
     return raw.map((r) => ({ x: r.x * f, y: r.y * f }));
   };
-  const exponent = (s: CSSStyleDeclaration) => (/squircle/.test((s as CSSStyleDeclaration & { cornerShape?: string }).cornerShape ?? s.getPropertyValue("corner-shape")) ? 4 : 2);
+  const exponent = (s: CSSStyleDeclaration) => (/squircle/.test(s.getPropertyValue("corner-shape")) ? 4 : 2);
   const clips = (s: CSSStyleDeclaration) => s.overflowX !== "visible" || s.overflowY !== "visible" || s.clipPath !== "none";
   const controls = [...document.querySelectorAll<HTMLElement>(
     'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]',
@@ -516,7 +516,7 @@ function findFocusRingIssues(): PageIssue[] {
       if (s.clipPath !== "none") problems.push(`its own clip-path cuts the ${Math.round(grow * 10) / 10}px ring off at the element's edge`);
       for (let a = el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
         const as = getComputedStyle(a);
-        if (!clips(as) || (a as HTMLElement).dataset?.ouroAllow) continue;
+        if (!clips(as)) continue;
         const r = a.getBoundingClientRect();
         const bw = { t: px(as.borderTopWidth), r: px(as.borderRightWidth), b: px(as.borderBottomWidth), l: px(as.borderLeftWidth) };
         // overflow clips at the padding box; a clip-path is taken at the border box, where a squircle fallback draws its curve.

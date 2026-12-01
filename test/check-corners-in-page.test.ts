@@ -2784,3 +2784,22 @@ it("leaves a control with no ring, an opted-out one, a visually hidden input and
   render(`<input style="${ringStyle};clip-path:inset(50%)"><button style="${ringStyle};outline:none"></button><div style="overflow:hidden;width:100px;height:20px"><button id="half" style="${ringStyle}"></button></div><div data-ouro-allow="ring-nest" data-ouro-allow-why="test" style="overflow:hidden"><button style="${ringStyle}"></button></div>`);
   expect(findFocusRingIssues()).toEqual([]);
 });
+
+it("skips controls that cannot show a ring, and reads percent radii, borders and clip-paths around a ring", () => {
+  const root = render(
+    `<button hidden style="${ringStyle}"></button><button style="${ringStyle};display:none"></button><button style="${ringStyle};opacity:0"></button><button style="${ringStyle};width:1px"></button>` +
+      `<fieldset disabled><input style="${ringStyle}"></fieldset><button style="${ringStyle};outline-offset:-2px;outline-width:2px"></button>` +
+      `<div data-ouro-allow="all" data-ouro-allow-why="test"><button style="${ringStyle};padding:0"></button></div>` +
+      `<button id="keep" style="${ringStyle};transition:opacity 1s"></button>` +
+      `<div id="box" class="a b c d" style="padding:4px;overflow:hidden;border:2px solid #000;border-radius:50%;background:#eee;width:120px"><button id="ring" style="${ringStyle};border-radius:0 8px 0 0"></button></div>` +
+      `<div id="path" style="padding:2px;clip-path:inset(0 round 24px);width:120px"><button id="ring2" style="${ringStyle};border-radius:50%"></button></div>`,
+  );
+  const found = findFocusRingIssues();
+  expect(found.map((issue) => issue.element)).toEqual(expect.arrayContaining(["button#ring focus ring", "button#ring2 focus ring"]));
+  expect(root.querySelector<HTMLElement>("#keep")!.style.transition).toBe("opacity 1s");
+});
+
+it("reports a rounded clip that cuts only the ring's corner", () => {
+  render(`<div style="overflow:hidden;border-radius:32px;padding:6px;width:200px"><button id="corner" style="${ringStyle};border-radius:0"></button></div>`);
+  expect(findFocusRingIssues().map((issue) => issue.detail).join()).toMatch(/corner by/);
+});
