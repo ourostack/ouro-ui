@@ -252,8 +252,10 @@ export function Tooltip(props: TooltipProps): JSX.Element {
   const childHaspopup = (child.props as Record<string, unknown>)["aria-haspopup"] ?? (forwarded as Record<string, unknown>)["aria-haspopup"];
   const expanded = popupOpen(childExpanded, childHaspopup);
   // Closing as the popup shuts finds nothing to close: the guard keeps a tooltip shut while its trigger's popup is open.
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useLayoutEffect(close, [expanded]);
+  useLayoutEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    close();
+  }, [expanded]);
 
   const portal = usePortalContainer("Tooltip");
   const trigger = cloneElement(
