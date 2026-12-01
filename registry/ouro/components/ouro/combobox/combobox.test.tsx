@@ -1320,6 +1320,32 @@ describe("Combobox rich items", () => {
     expect(group.scrollWidth).toBeLessThanOrEqual(group.clientWidth);
   });
 
+  it.each(["ltr", "rtl"] as const)("uses the prompt's width to wrap the input only when needed (%s)", async (direction) => {
+    const before = { width: innerWidth, height: innerHeight };
+    try {
+      await page.viewport(1280, 800);
+      const field = (placeholder: string) => (
+        <div dir={direction} style={{ width: 340 }}>
+          <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} placeholder={placeholder} />
+        </div>
+      );
+      const { input, rerender } = await render(field("Add a herb"));
+      const group = input.closest<HTMLElement>("[data-ouro-input-group]")!;
+      const chip = group.querySelector<HTMLElement>("[data-ouro-combobox-chip]")!;
+      expect(input.getBoundingClientRect().top).toBeLessThan(chip.getBoundingClientRect().bottom);
+      await rerender(field("Search for a herb"));
+      const style = getComputedStyle(input);
+      const canvas = document.createElement("canvas").getContext("2d")!;
+      canvas.font = style.font;
+      const available = input.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      expect(input.getBoundingClientRect().top).toBeGreaterThanOrEqual(chip.getBoundingClientRect().bottom);
+      expect(available + 0.5).toBeGreaterThanOrEqual(canvas.measureText(input.placeholder).width);
+      expect(group.scrollWidth).toBeLessThanOrEqual(group.clientWidth);
+    } finally {
+      await page.viewport(before.width, before.height);
+    }
+  });
+
   it("keeps the input and its clear button on one row as people chips wrap", async () => {
     const { input, host } = await render(<Combobox label="To" multiple
       items={[{ value: "iris", label: "Iris Okafor", media: <Avatar name="Iris Okafor" alt="" size="xs" /> }, { value: "rowan", label: "Rowan Vale", media: <Avatar name="Rowan Vale" alt="" size="xs" /> }]}
