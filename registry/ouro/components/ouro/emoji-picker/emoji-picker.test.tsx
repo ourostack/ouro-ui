@@ -816,7 +816,7 @@ describe("EmojiPicker keyboard", () => {
     expect(tabbable()).toEqual([cells()[5]]);
   });
 
-  it("shows no preview for a touch or a pen resting on an emoji", async () => {
+  it("shows a mouse hover preview without showing one for touch or pen hover", async () => {
     await open();
     await act(async () => cell("pizza").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "touch" })));
     await act(async () => cell("pizza").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "pen" })));
