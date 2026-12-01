@@ -93,7 +93,6 @@ const groupVariants = {
   outline:
     "isolate px-(--ouro-control-px) [--ouro-control-px:calc(var(--spacing)*3)] border border-solid border-input bg-transparent dark:bg-input/30 " +
     "has-[input[aria-invalid=true]]:border-destructive " +
-    "" +
     "transition-[border-color] duration-(--ouro-duration-fast) ease-[ease] ",
   plain: "px-0 border-0 bg-transparent",
 } as const;
@@ -136,7 +135,7 @@ const inputClass =
   "disabled:cursor-not-allowed [&::-webkit-date-and-time-value]:text-start";
 
 /** Centers native date and time values and sets their color scheme in a dark theme. @internal */
-const nativeInputClass = "flex items-center dark:scheme-dark";
+const nativeInputClass = "grid items-center scheme-light dark:scheme-dark";
 
 /**
  * The browser's own clear button on a search input, hidden when TextField draws its own.

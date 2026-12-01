@@ -2,7 +2,7 @@ import { createRef, useState, type ReactNode } from "react";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { commands, page, userEvent } from "vitest/browser";
+import { commands, page, server, userEvent } from "vitest/browser";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { FieldControl } from "@/registry/ouro/components/ouro/field/field-parts";
@@ -155,6 +155,12 @@ describe("TextField types", () => {
     expect(getComputedStyle(input).colorScheme).not.toBe("dark");
   });
 
+  it.each(["date", "time"] as const)("keeps the native %s input light in a light theme when the surrounding scheme is dark", async (type) => {
+    const { host, input } = await render(<TextField label="Value" type={type} />);
+    host.style.colorScheme = "dark";
+    expect(getComputedStyle(input).colorScheme).toBe("light");
+  });
+
   it("leaves the color scheme of a text input to the app", async () => {
     const { host, input } = await render(<TextField label="Value" />);
     host.classList.add("dark");
@@ -186,6 +192,34 @@ describe("TextField types", () => {
     const scale = canvas.height / input.getBoundingClientRect().height;
     expect(Math.abs(inkCenter - canvas.height / 2) / scale).toBeLessThanOrEqual(3);
   });
+
+  it.skipIf(server.browser !== "chromium").each([["date", "2026-10-11"], ["time", "18:30"]] as const)(
+    "keeps the native %s picker indicator at the end of the field",
+    async (type, value) => {
+      const { input } = await render(<TextField label="Value" type={type} defaultValue={value} />);
+      input.style.color = "white";
+      input.style.backgroundColor = "black";
+      input.style.colorScheme = "dark";
+      const image = new Image();
+      image.src = `data:image/png;base64,${await page.screenshot({ save: false, element: input, animations: "disabled" })}`;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext("2d", { willReadFrequently: true })!;
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      const scale = canvas.width / input.getBoundingClientRect().width;
+      let indicatorPixels = 0;
+      for (let y = 0; y < canvas.height; y++) {
+        for (let x = Math.floor(canvas.width - 24 * scale); x < canvas.width; x++) {
+          const index = (y * canvas.width + x) * 4;
+          if (pixels[index]! > 160 && pixels[index + 1]! > 160 && pixels[index + 2]! > 160) indicatorPixels++;
+        }
+      }
+      expect(indicatorPixels).toBeGreaterThan(10);
+    },
+  );
 
   it("turns off capitalization and spell check for email and url", async () => {
     const { host } = await render(
