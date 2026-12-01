@@ -2784,3 +2784,26 @@ it("leaves a control with no ring, an opted-out one and a control scrolled out o
   render(`<button style="${ringStyle};outline:none"></button><div style="overflow:hidden;width:100px;height:20px"><button id="half" style="${ringStyle}"></button></div><div data-ouro-allow="ring-nest" data-ouro-allow-why="test" style="overflow:hidden"><button style="${ringStyle}"></button></div>`);
   expect(findFocusRingIssues()).toEqual([]);
 });
+
+it("skips hidden, tiny, see-through and clipped-away controls, and one that will not take focus or has no ring to draw", () => {
+  const box = "overflow:hidden;padding:0";
+  render(`<button hidden style="${ringStyle}"></button><div class="sr-only"><button style="${ringStyle}"></button></div><button style="${ringStyle};width:1px"></button><div style="display:none"><button style="${ringStyle}"></button></div><div style="opacity:0"><button style="${ringStyle}"></button></div><button style="${ringStyle};clip-path:inset(50%)"></button><button style="${ringStyle}" onfocus="this.blur()"></button><div style="${box}"><button style="${ringStyle};outline-offset:-2px"></button></div><div data-ouro-allow="all" data-ouro-allow-why="test" style="${box}"><button style="${ringStyle}"></button></div>`);
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it("reads percentage radii and a squircle container, keeps a control's inline transition and names a clip-path-only container", () => {
+  const root = render(`<div id="pct" style="padding:1px;overflow:hidden;border-radius:50%;background:#eee"><button id="a" style="${ringStyle};border-radius:50%;transition:opacity 1s"></button></div><div id="path" style="padding:1px;clip-path:inset(0 round 24px);background:#eee"><button id="b" style="${ringStyle}"></button></div><div id="mix" style="padding:14px;overflow:hidden;border-radius:24px 0 0 0;background:#eee"><button id="c" style="${ringStyle};border-radius:0"></button></div>`);
+  const first = findFocusRingIssues();
+  expect(first.map((i) => i.element)).toEqual(expect.arrayContaining(["button#a focus ring", "button#b focus ring"]));
+  expect(findFocusRingIssues().length).toBe(first.length);
+  expect(root.querySelector<HTMLElement>("#a")!.style.transition).toBe("opacity 1s");
+  expect(root.querySelector("#a")!.getAttribute("data-ouro-check-ref")!.split(" ").length).toBe(2);
+});
+
+it("measures every corner of a bordered or clip-path container with room, and names classes and a plain-cornered control", () => {
+  render(`<div class="frame tight" style="padding:4px;border:2px solid #999;overflow:hidden;border-radius:24px;background:#eee"><button class="plain" style="outline:2px solid #06f;outline-offset:2px;border:0;padding:0;width:60px;height:30px;border-radius:8px"></button></div><div style="padding:8px;clip-path:inset(0 round 24px);background:#eee"><button style="${ringStyle}"></button></div><div data-ouro-allow="ring-nest" style="padding:0;overflow:hidden"><button class="open" style="${ringStyle}"></button></div>`);
+  delete (window as unknown as { __ouroCheckRef?: number }).__ouroCheckRef;
+  const issues = findFocusRingIssues();
+  expect(issues.map((i) => i.element)).toEqual(["button.plain focus ring"]);
+  expect(issues[0]!.detail).toContain("div.frame.tight's rounded corner clips the ring");
+});

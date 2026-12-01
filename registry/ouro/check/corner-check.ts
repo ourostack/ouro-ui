@@ -482,7 +482,7 @@ function findFocusRingIssues(): PageIssue[] {
   const radii = (s: CSSStyleDeclaration, width: number, height: number) => {
     const sides = ["TopLeft", "TopRight", "BottomRight", "BottomLeft"] as const;
     const raw = sides.map((side) => {
-      const [x = "0", y = x] = s.getPropertyValue(`border-${side.replace(/[A-Z]/g, (c, i) => (i ? "-" : "") + c.toLowerCase())}-radius`).split(" ");
+      const [x, y = x] = s.getPropertyValue(`border-${side.replace(/[A-Z]/g, (c, i) => (i ? "-" : "") + c.toLowerCase())}-radius`).split(" ") as [string, string?];
       return { x: x.endsWith("%") ? (parseFloat(x) / 100) * width : px(x), y: y.endsWith("%") ? (parseFloat(y) / 100) * height : px(y) };
     });
     const f = Math.min(1,
@@ -490,12 +490,12 @@ function findFocusRingIssues(): PageIssue[] {
       height / Math.max(1e-6, raw[0]!.y + raw[3]!.y), height / Math.max(1e-6, raw[1]!.y + raw[2]!.y));
     return raw.map((r) => ({ x: r.x * f, y: r.y * f }));
   };
-  const exponent = (s: CSSStyleDeclaration) => (/squircle/.test((s as CSSStyleDeclaration & { cornerShape?: string }).cornerShape ?? s.getPropertyValue("corner-shape")) ? 4 : 2);
+  const exponent = (s: CSSStyleDeclaration) => (/squircle|superellipse\(2\)/.test(s.getPropertyValue("corner-shape")) ? 4 : 2);
   const clips = (s: CSSStyleDeclaration) => s.overflowX !== "visible" || s.overflowY !== "visible" || s.clipPath !== "none";
   const controls = [...document.querySelectorAll<HTMLElement>(
     'a[href], button, input:not([type="hidden"]), select, textarea, summary, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]',
   )].filter((el) => !(el as HTMLButtonElement).disabled && shown(el) && !optedOut(el)).slice(0, 400);
-  const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const before = document.activeElement as HTMLElement | null;
   const seen = new Set<string>();
   for (const el of controls) {
     const quiet = [el.style.getPropertyValue("transition"), el.style.getPropertyPriority("transition")] as const;
