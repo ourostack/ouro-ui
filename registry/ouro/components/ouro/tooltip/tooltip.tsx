@@ -349,11 +349,11 @@ export function Tooltip(props: TooltipProps): JSX.Element {
                 const marked = trigger?.closest("[data-ouro-tooltip-boundary]");
                 const boundary = marked?.getAttribute("data-ouro-tooltip-boundary") === "overlay"
                   ? marked.closest('[data-ouro="popover"], [data-ouro="sheet"]') ?? marked : marked;
-                if (!trigger || !boundary) return 6;
+                if (!trigger || !boundary || placed === "inline-start" || placed === "inline-end") return 6;
                 const box = trigger.getBoundingClientRect();
                 const outer = boundary.getBoundingClientRect();
-                const inset = placed === "top" ? box.top - outer.top : placed === "bottom" ? outer.bottom - box.bottom
-                  : placed === "left" ? box.left - outer.left : placed === "right" ? outer.right - box.right : 0;
+                const delta = box[placed] - outer[placed];
+                const inset = placed === "top" || placed === "left" ? delta : -delta;
                 return 6 + Math.max(0, inset);
               }}
               collisionPadding={8}
