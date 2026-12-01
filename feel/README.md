@@ -49,7 +49,7 @@ A measure whose source saw nothing reads as unmeasured, never as 0.[^unmeasured]
 
 Ouro HX draws its squircle corners with CSS `corner-shape`. Where an engine lacks it, as Safari and WKWebView may, the stylesheet takes the branch `squircleCorners()` writes, which draws the shape with clip paths. Ouro check's browsers draw `corner-shape` themselves, so they don't show that branch. The corner measure ([`corners.mts`](corners.mts), on the page [`fixture/corners.tsx`](fixture/corners.tsx)) compares them:
 
-- It renders a component's first story (with `--all`, all of its stories), built as an app builds it, with Tailwind and `squircleCorners()`.[^corner-build]
+- It renders a component's first story, and every story `feel/corners-known.json` lists, so no budget goes unmeasured (with `--all`, all of its stories), built as an app builds it, with Tailwind and `squircleCorners()`.[^corner-build]
 - It draws the story's controls at rest, hovered, focused, pressed and disabled, in light and dark.[^corner-states] Hover, focus and press come from turning the stylesheet's `:hover`, `:focus-visible` and `:active` into classes, as Storybook's pseudo-states addon does, so a host that sends no input can show them.[^corner-classes]
 - It pictures the page twice in one engine: with the engine's own `corner-shape`, the reference, and with the fallback forced, by the rewrite Ouro check's corner tests use.[^corner-force]
 - It crops each squircle corner from past the box's edge to past the radius, and counts the device pixels whose colour differs.[^corner-crop] Two pictures of the same corners match exactly, so a pixel it counts is paint.[^corner-noise]
