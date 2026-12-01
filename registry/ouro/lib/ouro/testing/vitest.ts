@@ -97,8 +97,9 @@ export function ouroTestProjects({
           headless: true,
           provider: page ? playwright({ contextOptions: { viewport: page } }) : playwright(),
           instances: [{ browser }],
-          // A failed test keeps its Playwright trace beside its screenshots.
-          trace: { mode: "retain-on-failure" as const, tracesDir: ".vitest/traces", screenshots: false, snapshots: false },
+          // A failed test keeps its Playwright trace beside its screenshots. Playwright names a chunk's working files by the
+          // test's name alone, so each project gets its own folder: one test run at once in two browsers would share files.
+          trace: { mode: "retain-on-failure" as const, tracesDir: `.vitest/traces/ouro-${browser}`, screenshots: false, snapshots: false },
           commands,
         },
       },
@@ -121,7 +122,7 @@ export function ouroTestProjects({
             launchOptions: { args: ["--site-per-process"] },
           }),
           instances: [{ browser: "chromium" as const }],
-          trace: { mode: "retain-on-failure" as const, tracesDir: ".vitest/traces", screenshots: false, snapshots: false },
+          trace: { mode: "retain-on-failure" as const, tracesDir: ".vitest/traces/ouro-touch", screenshots: false, snapshots: false },
           viewport: { width: 390, height: 844 },
           commands,
         },
