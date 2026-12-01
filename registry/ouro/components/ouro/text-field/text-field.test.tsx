@@ -709,6 +709,17 @@ describe("TextField variant and size", () => {
     expect(button("Clear")!.getBoundingClientRect().right).toBeLessThanOrEqual(group.getBoundingClientRect().right + 0.5);
   });
 
+  it.each(["outline", "plain"] as const)("keeps the %s field's last action at its intended edge", async (variant) => {
+    const { host, group, button } = await render(
+      <TextField label="Search" variant={variant} size="sm" clearable defaultValue="basil" />,
+    );
+    host.style.setProperty("--ouro-gap-min", "12px");
+    const frame = group.getBoundingClientRect();
+    const border = parseFloat(getComputedStyle(group).borderRightWidth);
+    const gap = frame.right - border - button("Clear")!.getBoundingClientRect().right;
+    expect(gap).toBeCloseTo(variant === "plain" ? 0 : 12, 0);
+  });
+
   it("sets 20px text in a taller box with size lg, at phone and desktop widths", async () => {
     await page.viewport(390, 844);
     const { group, input } = await render(<TextField label="Search" size="lg" startAdornment={<svg aria-hidden="true" />} />);
