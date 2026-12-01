@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { EVENT_TIMING_STEP, LATENCY, expectPressesWithinBudget, forgetSteadySlowRunner, hostBusy, hostTicks, loaded, manyRemeasured, expectWithinBudget, measure, morePresses, p95Bound, pastCap, runnerFactor, slowRunnerMessage, takeThrottle, resetThrottleRetakes, throttleApplied, THROTTLE_RETAKES, splitPaint, splitPress, steadySlow, summarise, describeFrame, thinMargin } from "./latency";
+import { EVENT_TIMING_STEP, LATENCY, awaitQuiet, expectPressesWithinBudget, forgetSteadySlowRunner, hostBusy, hostTicks, loaded, manyRemeasured, expectWithinBudget, measure, morePresses, p95Bound, pastCap, runnerFactor, slowRunnerMessage, takeThrottle, resetThrottleRetakes, throttleApplied, THROTTLE_RETAKES, splitPaint, splitPress, steadySlow, summarise, describeFrame, thinMargin } from "./latency";
 
 // The latency budget's rules (site/e2e/latency.ts), on made-up samples and on a page whose button is slow on purpose:
 // a control is pressed more only when all its presses together could be within budget, every press is judged, and a
@@ -136,6 +136,42 @@ test.describe("a page whose button is slow on purpose", () => {
   });
 });
 
+test.describe("waiting for a loaded runner to read quiet", () => {
+  // A clock the test moves, so no wait is real: each pause moves it by what it was asked for.
+  const clock = () => {
+    let time = 0;
+    return { now: () => time, sleep: async (ms: number) => void (time += ms) };
+  };
+  const quietRead = LATENCY.probeQuiet;
+  const loadedRead = Math.ceil(LATENCY.probeQuiet * LATENCY.maxFactor) + 8;
+
+  test("a loaded probe leads to a wait on the probe, and a measurement once it reads quiet, never a failure", async () => {
+    const { now, sleep } = clock();
+    const rounds = [[80, 80, 80], [104, 104, 104], [144, 144, 144], [quietRead, quietRead, quietRead]];
+    let read = 0;
+    const wait = await awaitQuiet(async () => rounds[read++]!, 60_000, 2_000, sleep, now);
+    expect(wait.quiet).toBe(true);
+    expect(wait.reads).toEqual(rounds);
+    expect(wait.waitedMs).toBe(8_000);
+  });
+
+  test("a runner that never reads quiet is waited on only to the bound, then reported not quiet so the control still fails as too loaded", async () => {
+    const { now, sleep } = clock();
+    const wait = await awaitQuiet(async () => [loadedRead, loadedRead, loadedRead], 10_000, 2_000, sleep, now);
+    expect(wait.quiet).toBe(false);
+    expect(wait.waitedMs).toBe(10_000);
+    expect(wait.reads).toHaveLength(5);
+  });
+
+  test("a quiet runner is not waited on, and a slow control on it still fails its bounds", async () => {
+    const { now, sleep } = clock();
+    const wait = await awaitQuiet(async () => [quietRead, quietRead, quietRead], 0, 2_000, sleep, now);
+    expect(wait).toEqual({ quiet: false, reads: [], waitedMs: 0 });
+    expect(loaded([[quietRead, quietRead, quietRead]])).toBe(false);
+    expect(() => expectWithinBudget("slow", at(160, 20), 48, 1)).toThrow();
+  });
+});
+
 test("the host's CPU load over a press is read from /proc/stat: busy is all but idle and iowait, and steal is its own share", () => {
   const before = hostTicks("cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 50 0 25 400 25 0 0 0 0 0\n");
   const after = hostTicks("cpu  160 0 80 840 60 0 0 20 0 0\n");
@@ -194,11 +230,12 @@ test.describe("a runner the probe reads past the cap", () => {
   test.skip(({ browserName }) => browserName !== "chromium", "CPU throttling is a Chromium DevTools feature");
   const quiet = LATENCY.probeQuiet;
   const wait = LATENCY.loadWaitMs;
+  const quietWait = LATENCY.quietWaitMs;
   // A quiet reading so low that any runner reads past the cap, as an overloaded one does; no wait between measurements.
   // Whether its two reads are steady or spiky is the runner's, so the test accepts either outcome and checks each.
-  test.beforeEach(() => void Object.assign(LATENCY, { probeQuiet: 1, loadWaitMs: 0 }));
+  test.beforeEach(() => void Object.assign(LATENCY, { probeQuiet: 1, loadWaitMs: 0, quietWaitMs: 0 }));
   test.afterEach(() => {
-    Object.assign(LATENCY, { probeQuiet: quiet, loadWaitMs: wait });
+    Object.assign(LATENCY, { probeQuiet: quiet, loadWaitMs: wait, quietWaitMs: quietWait });
     forgetSteadySlowRunner();
   });
 
