@@ -590,7 +590,7 @@ function ringHost(): object[] {
 
 /**
  * The host's padding box, from its rounded border's inner edge: the layer starts where that border stops, overlapping it by
- * SEAM along the arcs so the background cannot show between them, and stays inside the padding box, which an
+ * SEAM along the arcs (a host may shrink it with --sq-seam, as a state wash does so it is not painted twice there) so the background cannot show between them, and stays inside the padding box, which an
  * overflow: hidden host clips to.
  */
 function paddingBox(): string {
@@ -608,7 +608,7 @@ function paddingBox(): string {
   ].join(", ");
 }
 
-const SEAM = "1px";
+const SEAM = "var(--sq-seam, 1px)";
 
 /** The border's inner corners: the border's colour between the rounded border's inner edge and the inner squircle. */
 function borderLayer(): object[] {
