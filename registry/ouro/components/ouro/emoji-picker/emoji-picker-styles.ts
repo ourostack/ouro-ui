@@ -192,7 +192,7 @@ const gridClass = "grid grid-cols-[repeat(8,minmax(0,1fr))] justify-items-center
 
 /** The name of the emoji in focus, under the grid. @internal */
 const previewClass =
-  "flex min-h-10 min-w-0 shrink-0 items-center gap-2 border-0 border-t border-solid border-border pt-2 text-sm leading-5 text-muted-foreground";
+  "flex min-h-10 min-w-0 shrink-0 items-center gap-(--ouro-gap-min) border-0 border-t border-solid border-border pt-2 text-sm leading-5 text-muted-foreground";
 
 /** The emoji in focus, drawn large beside its name. @internal */
 const previewGlyphClass = "text-2xl leading-none";

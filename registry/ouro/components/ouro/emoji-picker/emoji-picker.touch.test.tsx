@@ -70,7 +70,12 @@ describe("EmojiPicker on a phone", () => {
     expect(sizes("quick")).toEqual([44]);
     expect(sizes("category")).toEqual([44, 44]);
     expect(sizes("skin-tone")[0]).toBeGreaterThanOrEqual(44);
-    await userEvent.click(panel()!.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!);
+    const tone = panel()!.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!;
+    const search = panel()!.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const top = search.getBoundingClientRect().top;
+    expect(tone.textContent).toContain("Skin tone");
+    await userEvent.click(tone);
+    expect(search.getBoundingClientRect().top).toBe(top);
     expect(sizes("tone")).toEqual([44, 44, 44, 44, 44, 44]);
     await userEvent.click(panel()!.querySelectorAll<HTMLElement>('[data-ouro-part="tone"]')[2]!);
     await userEvent.click(panel()!.querySelector<HTMLElement>('[aria-label="waving hand"]')!);
