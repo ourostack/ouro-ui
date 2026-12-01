@@ -141,8 +141,16 @@ it("keeps a 44px box for size sm on a coarse pointer, at phone and landscape wid
 
 it("keeps the clear button's and the toggle's touch areas apart", async () => {
   const host = await render(<TextField label="PIN" type="password" clearable defaultValue="1234" />);
+  host.style.setProperty("--ouro-gap-min", "12px");
   const clear = host.querySelector<HTMLElement>('button[data-ouro-clear]')!;
   const toggle = host.querySelector<HTMLElement>('button[data-ouro-show-password]')!;
+  const clearHit = clear.querySelector<HTMLElement>("[data-ouro-touch-target]")!.getBoundingClientRect();
+  const toggleHit = toggle.querySelector<HTMLElement>("[data-ouro-touch-target]")!.getBoundingClientRect();
+  expect(clearHit.width).toBeGreaterThanOrEqual(44);
+  expect(clearHit.height).toBeGreaterThanOrEqual(44);
+  expect(toggleHit.width).toBeGreaterThanOrEqual(44);
+  expect(toggleHit.height).toBeGreaterThanOrEqual(44);
+  expect(clearHit.right).toBeLessThanOrEqual(toggleHit.left);
   const a = clear.getBoundingClientRect();
   const b = toggle.getBoundingClientRect();
   const y = a.top + a.height / 2;
