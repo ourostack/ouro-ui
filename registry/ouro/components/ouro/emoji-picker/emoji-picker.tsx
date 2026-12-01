@@ -1077,7 +1077,7 @@ function QuickRow({ quick, tone, render, label, hidden, onChoose, onPreview, onF
       aria-label={label}
       aria-hidden={hidden || undefined}
       inert={hidden || undefined}
-      className={cn("min-w-0 shrink-0", hidden && "invisible")}
+      className={cn("min-w-0 shrink-0 overflow-x-auto", hidden && "invisible")}
       onKeyDown={(event) => onRowKey(event, quick.length, quickActive, setQuickActive)}
       onClick={(event) => {
         const cell = cellOf(event);

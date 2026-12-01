@@ -133,7 +133,7 @@ const barClass =
  */
 const quickClass =
   "grid shrink-0 grid-flow-col grid-cols-[repeat(var(--ouro-emoji-columns),minmax(var(--ouro-size-10),1fr))] " +
-  "auto-cols-[minmax(var(--ouro-size-10),1fr)] overflow-x-auto pointer-coarse:grid-cols-[repeat(var(--ouro-emoji-columns),minmax(var(--ouro-size-11),1fr))] " +
+  "auto-cols-[minmax(var(--ouro-size-10),1fr)] pointer-coarse:grid-cols-[repeat(var(--ouro-emoji-columns),minmax(var(--ouro-size-11),1fr))] " +
   "pointer-coarse:auto-cols-[minmax(var(--ouro-size-11),1fr)] justify-items-center border-0 border-b border-solid border-border pb-1";
 
 /**
