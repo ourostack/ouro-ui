@@ -586,4 +586,18 @@ export const knownFindings: KnownFinding[] = [
     reason:
       "A button's focus ring reaches past the story's scroller that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
   },
+  {
+    story: "Reorderable/ScrollsInPlace",
+    rule: "ring-nest",
+    issue: 4968,
+    reason:
+      "A button's focus ring reaches past the story's scroller that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+  },
+  {
+    story: "ToggleGroup/ScrollingPills",
+    rule: "ring-nest",
+    issue: 4969,
+    reason:
+      "A button's focus ring reaches past the story's scroller that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+  },
 ];
