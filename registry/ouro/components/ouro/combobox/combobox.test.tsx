@@ -97,6 +97,25 @@ describe("Combobox", () => {
     expect(second!.left - first!.right).toBeGreaterThanOrEqual(19.9);
   });
 
+  it.each(["ltr", "rtl"] as const)("keeps selected chips clear of the field frame with a wider theme gap (%s)", async (direction) => {
+    await page.viewport(1280, 800);
+    const { host, group } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+    host.setAttribute("dir", direction);
+    host.style.setProperty("--ouro-gap-min", "20px");
+    const frame = group.getBoundingClientRect();
+    const border = getComputedStyle(group);
+    const chips = [...host.querySelectorAll<HTMLElement>("[data-ouro-combobox-chip]")]
+      .map((chip) => chip.getBoundingClientRect());
+    const first = chips[0]!;
+    expect(first.top - frame.top - parseFloat(border.borderTopWidth)).toBeGreaterThanOrEqual(19.9);
+    expect(direction === "ltr"
+      ? first.left - frame.left - parseFloat(border.borderLeftWidth)
+      : frame.right - first.right - parseFloat(border.borderRightWidth)).toBeGreaterThanOrEqual(19.9);
+    for (const chip of chips) {
+      expect(frame.bottom - parseFloat(border.borderBottomWidth) - chip.bottom).toBeGreaterThanOrEqual(19.9);
+    }
+  });
+
   it.each([
     ["ltr", false],
     ["rtl", false],

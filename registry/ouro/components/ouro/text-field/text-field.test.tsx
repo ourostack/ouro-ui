@@ -206,6 +206,25 @@ describe("TextField types", () => {
 });
 
 describe("TextField password toggle", () => {
+  it.each(["ltr", "rtl"] as const)("keeps hovered and focused password actions apart for a wider theme gap (%s)", async (direction) => {
+    await page.viewport(1280, 800);
+    const { host, input, button } = await render(<TextField label="Password" type="password" clearable defaultValue="secret" />);
+    host.setAttribute("dir", direction);
+    host.style.setProperty("--ouro-gap-min", "12px");
+    const clear = button("Clear")!;
+    const show = button("Show password")!;
+    await act(async () => input.focus());
+    await pressTab();
+    await pressTab();
+    expect(document.activeElement).toBe(show);
+    expect(show.matches(":focus-visible")).toBe(true);
+    await userEvent.hover(clear);
+    const first = clear.getBoundingClientRect();
+    const second = show.getBoundingClientRect();
+    const gap = direction === "ltr" ? second.left - first.right : first.left - second.right;
+    expect(gap).toBeGreaterThanOrEqual(11.9);
+  });
+
   async function focusToggle(input: HTMLInputElement, show: HTMLButtonElement) {
     await act(async () => input.focus());
     await pressTab();
