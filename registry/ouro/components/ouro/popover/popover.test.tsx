@@ -141,6 +141,16 @@ describe("Popover", () => {
     expect(document.querySelector('[data-ouro="dialog-backdrop"], [data-ouro="sheet-backdrop"]')).toBeNull();
   });
 
+  it.each([false, true])("places the description before the content with hideTitle=%s", async (hideTitle) => {
+    const element = await openUncontrolled({ hideTitle, description: "Anyone can view this." });
+    const title = element.querySelector<HTMLElement>("[data-ouro-popover-title]")!.getBoundingClientRect();
+    const description = element.querySelector<HTMLElement>("[data-ouro-popover-description]")!.getBoundingClientRect();
+    const close = element.querySelector<HTMLElement>("[data-ouro-popover-close]")!.getBoundingClientRect();
+    const input = element.querySelector<HTMLInputElement>("input")!.getBoundingClientRect();
+    if (!hideTitle) expect(description.top - Math.max(title.bottom, close.bottom)).toBeCloseTo(8, 0);
+    expect(input.top - Math.max(description.bottom, hideTitle ? close.bottom : 0)).toBeCloseTo(8, 0);
+  });
+
   it.each([
     ["top", "start"],
     ["right", "end"],
