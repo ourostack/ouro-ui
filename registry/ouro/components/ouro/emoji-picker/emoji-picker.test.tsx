@@ -101,14 +101,14 @@ const focused = () => document.activeElement as HTMLElement;
 describe("EmojiPicker surfaces", () => {
   it("explains the skin tone control without showing an unrelated emoji preview", async () => {
     await open();
-    expect(preview()).toBe("");
+    expect(preview()).toBe("19 emoji");
     await userEvent.keyboard("{ArrowRight}");
     await act(async () => toneButton()!.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
     await expect.poll(() => document.querySelector<HTMLElement>('[data-ouro="tooltip"]')?.textContent).toBe("Skin tone: Default");
     const tip = document.querySelector<HTMLElement>('[data-ouro="tooltip"]')!.getBoundingClientRect();
     const frame = popup()!.getBoundingClientRect();
     expect(tip.bottom <= frame.top || tip.top >= frame.bottom || tip.right <= frame.left || tip.left >= frame.right).toBe(true);
-    expect(preview()).toBe("");
+    expect(preview()).toBe("19 emoji");
   });
 
   it.each(["ltr", "rtl"] as const)("keeps its controls and grid clear of the popup edge in %s", async (direction) => {
@@ -309,15 +309,23 @@ describe("EmojiPicker content", () => {
 
   it("shows the name of the emoji in focus, or under the mouse, large beside its glyph", async () => {
     await open();
-    expect(preview()).toBe("");
+    expect(preview()).toBe("19 emoji");
+    const frame = popup()!.getBoundingClientRect();
     // React draws the preview after the pointer and focus events, so each read waits for the exact text.
     await userEvent.hover(cell("pizza"));
     await expect.poll(preview).toBe("🍕pizza");
+    const hovered = popup()!.getBoundingClientRect();
+    expect([hovered.x, hovered.y, hovered.width, hovered.height]).toEqual([frame.x, frame.y, frame.width, frame.height]);
     await userEvent.hover(search());
-    await expect.poll(preview).toBe("");
+    await expect.poll(preview).toBe("19 emoji");
     await userEvent.keyboard("{ArrowDown}");
     await userEvent.keyboard("{ArrowRight}");
     await expect.poll(preview).toBe("😄grinning face with smiling eyes");
+  });
+
+  it("uses the supplied count label when no emoji is being previewed", async () => {
+    await open({ resultsLabel: "{count} encontrados" });
+    expect(preview()).toBe("19 encontrados");
   });
 
   it("shows the quick row, the frequently used emoji and every category, each emoji named for screen readers", async () => {
@@ -662,7 +670,7 @@ describe("EmojiPicker keyboard", () => {
     await open();
     await act(async () => cell("pizza").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "touch" })));
     await act(async () => cell("pizza").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "pen" })));
-    expect(preview()).toBe("");
+    expect(preview()).toBe("19 emoji");
     await act(async () => cell("pizza").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })));
     expect(preview()).toBe("🍕pizza");
   });
@@ -717,7 +725,7 @@ describe("EmojiPicker keyboard", () => {
     await act(async () => heading.dispatchEvent(new FocusEvent("focusin", { bubbles: true })));
     await act(async () => heading.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })));
     expect(cells().filter((element) => element.tabIndex === 0)).toEqual([cells()[0]]);
-    expect(preview()).toBe("");
+    expect(preview()).toBe("19 emoji");
   });
 
   it("swaps Left and Right in a right-to-left page", async () => {
