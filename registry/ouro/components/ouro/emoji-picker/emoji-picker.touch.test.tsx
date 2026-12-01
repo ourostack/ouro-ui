@@ -143,6 +143,14 @@ describe("EmojiPicker on a phone", () => {
       const last = emoji[7]!.getBoundingClientRect();
       expect(last.left).toBeGreaterThanOrEqual(bounds.left);
       expect(last.right).toBeLessThanOrEqual(bounds.right);
+      expect(scroller.scrollLeft).toBeGreaterThan(0);
+      const search = panel.querySelector<HTMLInputElement>('input[type="search"]')!;
+      await userEvent.click(search);
+      await userEvent.type(search, "face 0");
+      expect(scroller.scrollLeft).toBe(0);
+      await userEvent.clear(search);
+      await act(async () => panel.querySelector<HTMLElement>('[data-ouro-part="emoji"]')!.focus());
+      await userEvent.keyboard("{End}");
       await userEvent.keyboard("{Enter}");
       expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ name: "face 7" }), expect.anything());
     } finally {
