@@ -509,4 +509,81 @@ export const knownFindings: KnownFinding[] = [
     reason:
       "The Find field and its button sit 0.8px apart at 390px in a run's layout, and not in another's, with nothing changed; the demo's spacing is tracked with the other near-misses.",
   },
+  {
+    story: "Card/SizesAndVariants",
+    rule: "ring-nest",
+    issue: 4964,
+    reason:
+      "A button's focus ring reaches past a Card footer that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+  },
+  {
+    story: "QueueDock/InAConversation",
+    rule: "ring-nest",
+    issue: 4965,
+    reason:
+      "A button's focus ring reaches past a QueueDock list that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+  },
+  {
+    story: "QueueDock/LongMessage",
+    rule: "ring-nest",
+    issue: 4965,
+    reason:
+      "A button's focus ring reaches past a QueueDock list that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+  },
+  {
+    story: "QueueDock/Playground",
+    rule: "ring-nest",
+    issue: 4965,
+    reason:
+      "A button's focus ring reaches past a QueueDock list that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+  },
+  {
+    story: "Sidebar/Collapsed",
+    rule: "ring-nest",
+    issue: 4966,
+    reason:
+      "A button's focus ring reaches past the Sidebar's scroll area that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+  },
+  {
+    story: "Sidebar/InContext",
+    rule: "ring-nest",
+    issue: 4966,
+    reason:
+      "A button's focus ring reaches past the Sidebar's scroll area that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+  },
+  {
+    story: "Sidebar/Items",
+    rule: "ring-nest",
+    issue: 4966,
+    reason:
+      "A button's focus ring reaches past the Sidebar's scroll area that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+  },
+  {
+    story: "Sidebar/Playground",
+    rule: "ring-nest",
+    issue: 4966,
+    reason:
+      "A button's focus ring reaches past the Sidebar's scroll area that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+  },
+  {
+    story: "Sidebar/StatusBadges",
+    rule: "ring-nest",
+    issue: 4966,
+    reason:
+      "A button's focus ring reaches past the Sidebar's scroll area that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+  },
+  {
+    story: "Skeleton/LongScroller",
+    rule: "ring-nest",
+    issue: 4967,
+    reason:
+      "A button's focus ring reaches past the story's scroller that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+  },
+  {
+    story: "Skeleton/LongScrollerStill",
+    rule: "ring-nest",
+    issue: 4967,
+    reason:
+      "A button's focus ring reaches past the story's scroller that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+  },
 ];
