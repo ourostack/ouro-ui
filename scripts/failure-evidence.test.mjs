@@ -1,11 +1,13 @@
 // A failed browser test leaves its trace, its screenshot and its performance timeline, where CI's
-// failure upload reads them. Imports Playwright's runtime so it runs in scripts-browser, in a browser's image.
+// failure upload reads them.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import "playwright";
+// The empty import binds nothing: it spawns Vitest's own Chromium, but it routes the file to CI's
+// scripts-browser job (scripts/shard.mjs's drivesBrowser), where that browser is installed.
+import {} from "playwright";
 import { treeFiles } from "./tree.mjs";
 
 const root = join(import.meta.dirname, "..");
