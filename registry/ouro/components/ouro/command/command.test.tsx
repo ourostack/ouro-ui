@@ -242,14 +242,12 @@ describe("Command", () => {
   it("forgives one slip in a word of four letters or more: a letter dropped, added, changed, or two swapped", async () => {
     await openPalette({ items: slipItems() });
     for (const typed of ["dialg", "dialogg", "dialig", "dailog"]) {
-      await userEvent.clear(input());
-      await userEvent.type(input(), typed);
+      await userEvent.fill(input(), typed);
       await expect.poll(options).toEqual(["Dialog guide", "Dialog"]);
     }
     // Two letters swapped is one slip; two neighbouring letters changed, or one changed beside a letter that moved, is two.
     for (const typed of ["daxlog", "dxilog", "dxylog"]) {
-      await userEvent.clear(input());
-      await userEvent.type(input(), typed);
+      await userEvent.fill(input(), typed);
       await expect.poll(options).toEqual([]);
     }
   });
@@ -257,20 +255,16 @@ describe("Command", () => {
   it("finds a slip in a later word, a word of four letters, a hyphenated word and Devanagari, and only one slip", async () => {
     await openPalette({ items: slipItems() });
     // A word of four letters, after the first word of a label.
-    await userEvent.clear(input());
-    await userEvent.type(input(), "shet");
+    await userEvent.fill(input(), "shet");
     await expect.poll(options).toEqual(["Edit sheet"]);
     // A word of four letters is a slip of a whole word only, not of every word sharing its first three letters.
-    await userEvent.clear(input());
-    await userEvent.type(input(), "opem");
+    await userEvent.fill(input(), "opem");
     await expect.poll(options).toEqual([]);
     // A word keeps its vowel signs, so a slip in Devanagari is found too.
-    await userEvent.clear(input());
-    await userEvent.type(input(), "कताबें");
+    await userEvent.fill(input(), "कताबें");
     await expect.poll(options).toEqual(["किताबें"]);
     // A word after a hyphen is a word too.
-    await userEvent.clear(input());
-    await userEvent.type(input(), "ouut");
+    await userEvent.fill(input(), "ouut");
     await expect.poll(options).toEqual(["Opt-out"]);
   });
 
@@ -278,17 +272,14 @@ describe("Command", () => {
     await openPalette({ items: slipItems() });
     // A slip in the start of a longer word: two letters swapped, one dropped, one added.
     for (const typed of ["confr", "confrim", "confrma", "confiirm"]) {
-      await userEvent.clear(input());
-      await userEvent.type(input(), typed);
+      await userEvent.fill(input(), typed);
       await expect.poll(options).toEqual(["Confirmation"]);
     }
     // Two slips find nothing.
-    await userEvent.clear(input());
-    await userEvent.type(input(), "dalg");
+    await userEvent.fill(input(), "dalg");
     await expect.poll(options).toEqual([]);
     // A word of three letters must be exact: "edt" is one slip from "edit".
-    await userEvent.clear(input());
-    await userEvent.type(input(), "edt");
+    await userEvent.fill(input(), "edt");
     await expect.poll(options).toEqual([]);
   });
 
