@@ -118,6 +118,18 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
           parent.append(wrap);
         }
       }
+      // A host that sets --sq-hold on itself holds its squircle by that share: only its own rule reads the variable, so every other host keeps the literal factor.
+      const holds = new Map<Node, Set<string>>();
+      root.walkRules((rule) => {
+        if (skipped(rule) || !(rule.nodes ?? []).some((d) => d.type === "decl" && d.prop === "--sq-hold")) return;
+        const set = holds.get(rule.parent!) ?? new Set<string>();
+        for (const s of rule.selectors ?? [rule.selector!]) set.add(s);
+        holds.set(rule.parent!, set);
+      });
+      for (const [parent, set] of holds) {
+        const radius = ["tl", "tr", "br", "bl"].map((k) => held(`var(--sq-${k})`, "var(--sq-hold)")).join(" ");
+        parent.append({ name: "supports", params: MISSING, nodes: [{ selector: [...set].join(","), nodes: [{ prop: "border-radius", value: radius }] }] });
+      }
       if (selectors.size + lone.size + native.size + nativeLone.size === 0) return;
       // A selector list is dropped whole by an engine that cannot parse one of its selectors (WebKit on ::-moz-color-swatch), so a vendor pseudo-element gets a rule of its own.
       const lists = [...(selectors.size ? [[...selectors].join(",\n")] : []), ...lone];
@@ -567,7 +579,7 @@ const CLIPPER = [...["", "-x", "-y"].flatMap((axis) => ["hidden", "clip"].map((v
  * its fill is exact and what follows its radius (a shadow, an inset shadow, a box-shadow ring) stays close to the squircle.
  */
 const HOLDING = 0.55;
-const held = (radius: string) => `calc(${HOLDING} * min(${radius}, 50%))`;
+const held = (radius: string, hold: string = `${HOLDING}`) => `calc(${hold} * min(${radius}, 50%))`;
 
 /**
  * A replaced element keeps its own outline and border, rounded by the circle that holds the squircle, and clips its box to the
