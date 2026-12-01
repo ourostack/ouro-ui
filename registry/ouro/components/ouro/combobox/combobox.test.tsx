@@ -86,6 +86,18 @@ afterEach(async () => {
 
 describe("Combobox", () => {
   it.each([
+    ["4px", "20px"],
+    ["10px", "12px"],
+  ])("keeps selected chips apart at spacing %s and minimum gap %s", async (spacing, minimum) => {
+    const { host } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+    host.style.setProperty("--spacing", spacing);
+    host.style.setProperty("--ouro-gap-min", minimum);
+    const [first, second] = [...host.querySelectorAll<HTMLElement>("[data-ouro-combobox-chip]")]
+      .map((chip) => chip.getBoundingClientRect());
+    expect(second!.left - first!.right).toBeGreaterThanOrEqual(19.9);
+  });
+
+  it.each([
     ["ltr", false],
     ["rtl", false],
     ["ltr", true],
