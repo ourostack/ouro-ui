@@ -1,0 +1,1 @@
+- Changed: in browsers without `corner-shape`, popovers, hover cards and menus draw their hairline as a stroke clipped to the squircle, so it follows the corners instead of being cut off there.

@@ -396,6 +396,35 @@ export function gradients(text) {
   return found;
 }
 
+const spreadRing = /shadow-\[0_0_0_\d|\[box-shadow:0_0_0_\d/;
+
+/** The files whose spread-only shadow rings go round circles (avatars and their stacks), each with its reason. */
+export const spreadRingCircles = {
+  "registry/ouro/components/ouro/avatar/avatar.tsx": "rings round avatars, which are circles, not squircles",
+  "registry/ouro/components/ouro/read-receipt/read-receipt.tsx": "rings round avatar circles",
+  "registry/ouro/components/ouro/typing-indicator/typing-indicator.tsx": "rings round avatar circles",
+};
+
+/**
+ * The tokens that draw a ring as a spread-only box-shadow (`shadow-[0_0_0_2px_…]`), as "line: token". Where Safari takes
+ * Ouro's squircle fallback, a shadow stays circular while the element's own paint is clipped to a squircle, so the ring
+ * does not nest with its fill and the fill's squarer corner pokes out. Draw a ring on a squircle as a pseudo-element
+ * stroke clipped with `squircle-stroke()` (see ThemePicker's chosen option).
+ */
+export function spreadRings(path, text) {
+  const source = parse(path, text);
+  const found = [];
+  const visit = (node) => {
+    if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+      const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+      for (const token of node.text.split(/\s+/).filter(Boolean)) if (spreadRing.test(token)) found.push(`${line}: ${token}`);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
 const numericSizeClass = /^!?size-\d+(?:\.\d+)?$/;
 
 /**
