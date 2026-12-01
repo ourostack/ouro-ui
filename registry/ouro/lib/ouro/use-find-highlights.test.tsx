@@ -243,6 +243,81 @@ describe("useFindHighlights", () => {
     expect(options.top).toBeCloseTo(view.scrollTop + match.top - view.getBoundingClientRect().top - 48, 0);
   });
 
+  describe("bringing the match back once the scroll comes to rest", () => {
+    const frames: FrameRequestCallback[] = [];
+    const step = (count = 1) => {
+      for (let n = 0; n < count; n++) for (const run of frames.splice(0)) run(0);
+    };
+    const hold = async () => {
+      vi.spyOn(window, "requestAnimationFrame").mockImplementation((run) => frames.push(run));
+      vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+        const callback = frames[id - 1];
+        if (callback) frames.splice(frames.indexOf(callback), 1);
+      });
+      const scrollTo = vi.spyOn(HTMLElement.prototype, "scrollTo").mockImplementation(() => undefined);
+      const { host, root } = await mount({ query: "last", current: 0, tall: true });
+      return { scrollTo, root, view: host.querySelector<HTMLElement>("[data-testid=scroller]")! };
+    };
+    afterEach(() => {
+      frames.length = 0;
+    });
+
+    it("brings it back at once after exactly eight frames of standing still, and not a frame sooner", async () => {
+      const { scrollTo } = await hold();
+      scrollTo.mockClear();
+      step(7);
+      expect(scrollTo).not.toHaveBeenCalled();
+      step();
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: "instant" }));
+    });
+
+    it("waits while the scroll still moves, counting the still frames again from each move", async () => {
+      const { scrollTo, view } = await hold();
+      scrollTo.mockClear();
+      let top = 0;
+      for (let n = 0; n < 20; n++) {
+        view.scrollTop = ++top;
+        step();
+      }
+      expect(scrollTo).not.toHaveBeenCalled();
+      step(6);
+      view.scrollTop = ++top;
+      step(8);
+      expect(scrollTo).not.toHaveBeenCalled();
+      step();
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+    });
+
+    it("gives up after four tries, until the reader's own gesture clears the count", async () => {
+      const { scrollTo, view, root } = await hold();
+      scrollTo.mockClear();
+      step(8);
+      step(8);
+      step(8);
+      step(8);
+      expect(scrollTo).toHaveBeenCalledTimes(4);
+      step(40);
+      expect(scrollTo).toHaveBeenCalledTimes(4);
+      scrollTo.mockClear();
+      view.dispatchEvent(new Event("wheel"));
+      await act(async () => root.render(<Harness query="foxes" current={0} tall />));
+      scrollTo.mockClear();
+      step(8);
+      expect(scrollTo.mock.calls.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it("stops watching the moment the reader's own gesture lands, and when the list goes", async () => {
+      const { scrollTo, view } = await hold();
+      scrollTo.mockClear();
+      step(5);
+      view.dispatchEvent(new Event("touchstart"));
+      step(20);
+      expect(scrollTo).not.toHaveBeenCalled();
+      expect(frames).toHaveLength(0);
+    });
+  });
+
   it("listens for the reader's own gestures passively, on whichever element the list scrolls in", async () => {
     const added: { target: EventTarget; type: string; options: unknown }[] = [];
     const add = HTMLElement.prototype.addEventListener;
