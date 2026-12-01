@@ -498,6 +498,8 @@ describe("TextField clearable", () => {
   });
 
   it("treats a null value as empty: nothing to clear", async () => {
+    // React reports a null value on an input (once per page); the field must still read it as empty.
+    vi.spyOn(console, "error").mockImplementation(() => {});
     const { host } = await render(
       <>
         <TextField label="Controlled" clearable value={null as never} onValueChange={() => {}} />
