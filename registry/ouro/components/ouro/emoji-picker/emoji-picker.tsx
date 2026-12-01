@@ -37,7 +37,7 @@ import {
   cellClass,
   COLUMNS,
   emojiSkinTones,
-  FIRST_CELLS,
+  FIRST_ROWS,
   fillCount,
   gridClass,
   headingClass,
@@ -47,6 +47,7 @@ import {
   previewGlyphClass,
   quickClass,
   scrollerClass,
+  SHEET_COLUMNS,
   skinToneNames as defaultSkinToneNames,
   stepInRow,
   toned,
@@ -779,7 +780,7 @@ function found(categories: readonly EmojiPickerCategory[], frequent: readonly Em
 }
 
 /** The grid's sections and rows: the search's results while there is a search, else the frequently used emoji and the categories. */
-function useSections(categories: readonly EmojiPickerCategory[], frequent: readonly EmojiPickerEmoji[] | undefined, query: string, labels: PanelLabels, render: GlyphRender | undefined) {
+function useSections(categories: readonly EmojiPickerCategory[], frequent: readonly EmojiPickerEmoji[] | undefined, query: string, labels: PanelLabels, render: GlyphRender | undefined, columns: number) {
   const searching = query.trim() !== "";
   const { resultsLabel, frequentLabel } = labels;
   const sections = useMemo(() => {
@@ -802,12 +803,12 @@ function useSections(categories: readonly EmojiPickerCategory[], frequent: reado
   const rows = useMemo(() => {
     const list: Row[] = [];
     sections.forEach((section, index) => {
-      for (let offset = 0; offset < section.items.length; offset += COLUMNS) {
-        list.push({ section: index, start: section.start + offset, length: Math.min(COLUMNS, section.items.length - offset) });
+      for (let offset = 0; offset < section.items.length; offset += columns) {
+        list.push({ section: index, start: section.start + offset, length: Math.min(columns, section.items.length - offset) });
       }
     });
     return list;
-  }, [sections]);
+  }, [sections, columns]);
   const total = rows.length ? rows.at(-1)!.start + rows.at(-1)!.length : 0;
   return { searching, sections, rows, total };
 }
@@ -910,7 +911,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
               onDone(true);
             }}
           >
-            <span aria-hidden="true" data-slot="emoji-picker-tone-glyph" className="flex size-ouro-6 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--muted-foreground)_85%,var(--background))]">{glyph(option)}</span>
+            <span aria-hidden="true" data-slot="emoji-picker-tone-glyph" className="flex size-ouro-6 items-center justify-center [filter:drop-shadow(1px_0_0_var(--foreground))_drop-shadow(-1px_0_0_var(--foreground))_drop-shadow(0_1px_0_var(--foreground))_drop-shadow(0_-1px_0_var(--foreground))]">{glyph(option)}</span>
             {option === tone && (
               <svg aria-hidden="true" data-slot="emoji-picker-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-3 text-primary forced-colors:text-[Highlight]">
                 <path d="m3 6 2 2 4-4" fill="none" stroke="var(--popover)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -934,7 +935,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
  * @claim "Every image is fetched as the picker" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > fetches every image as it opens, the quick row and the grid's first eight rows first, then the rest in order)
  * @claim "each labelled by its heading" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker content > shows the quick row, the frequently used emoji and every category, each emoji named for screen readers)
  */
-function Grids({ id, sections, rows, tone, render, active, sectionRefs, saving }: { id: string; sections: readonly Section[]; rows: readonly Row[]; tone: EmojiSkinTone; render: GlyphRender | undefined; active: number; sectionRefs: RefObject<(HTMLElement | null)[]>; saving: boolean }) {
+function Grids({ id, sections, rows, columns, tone, render, active, sectionRefs, saving }: { id: string; sections: readonly Section[]; rows: readonly Row[]; columns: number; tone: EmojiSkinTone; render: GlyphRender | undefined; active: number; sectionRefs: RefObject<(HTMLElement | null)[]>; saving: boolean }) {
   return sections.map((section, index) => (
     <div
       key={index}
@@ -952,7 +953,7 @@ function Grids({ id, sections, rows, tone, render, active, sectionRefs, saving }
             <div role="row" key={row.start} className={gridClass}>
               {section.items.slice(row.start - section.start, row.start - section.start + row.length).map((item, offset) => (
                 <div role="gridcell" key={offset} className="flex justify-center">
-                  <Cell item={item} tone={tone} render={render} index={row.start + offset} active={row.start + offset === active} quick={false} priority={row.start + offset < FIRST_CELLS ? "high" : saving ? "saved" : "low"} />
+                  <Cell item={item} tone={tone} render={render} index={row.start + offset} active={row.start + offset === active} quick={false} priority={row.start + offset < FIRST_ROWS * columns ? "high" : saving ? "saved" : "low"} />
                 </div>
               ))}
             </div>
@@ -1047,13 +1048,20 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
       className={cn(
         "h-ouro-10 min-w-0 gap-1 px-2 pointer-coarse:h-ouro-11",
         expanded
-          ? "min-w-ouro-10 max-w-24 flex-1 pointer-coarse:min-w-ouro-11 @max-[320px]:ms-auto @max-[320px]:flex-none"
+          ? "min-w-ouro-10 max-w-24 flex-1 pointer-coarse:min-w-ouro-11 @max-[320px]:ms-auto @max-[320px]:max-w-full @max-[320px]:flex-none"
           : "max-w-[50%] shrink-0",
       )}
       onClick={onOpen}
     >
       {!expanded && <span aria-hidden="true" className="text-xl leading-none">{glyph(tone)}</span>}
-      <span aria-hidden="true" data-slot="emoji-picker-tone-label" className="truncate">{expanded ? labels.skinToneNames[tone] : labels.skinToneLabel}</span>
+      <span aria-hidden="true" data-slot="emoji-picker-tone-label" className="truncate">
+        {expanded ? (
+          <>
+            <span className="hidden @max-[320px]:inline">{labels.skinToneLabel}: </span>
+            {labels.skinToneNames[tone]}
+          </>
+        ) : labels.skinToneLabel}
+      </span>
       <svg aria-hidden="true" data-slot="emoji-picker-tone-chevron" viewBox="0 0 16 16" fill="none" className="size-3 shrink-0">
         <path d={expanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
@@ -1135,7 +1143,8 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   // Stryker disable next-line ArrayDeclaration: each section's ref callback fills its own entry before anything reads it.
   const sectionRefs = useRef<(HTMLElement | null)[]>([]);
 
-  const { searching, sections, rows, total } = useSections(categories, frequent, query, labels, render);
+  const columns = asSheet ? SHEET_COLUMNS : COLUMNS;
+  const { searching, sections, rows, total } = useSections(categories, frequent, query, labels, render, columns);
   // Read as the panel mounts: it mounts only in the browser, as the picker opens, never on the server.
   const [saving] = useState(savingData);
   // The app can take emoji away while the picker is open; the Tab stop stays on the last one.
@@ -1149,15 +1158,15 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
 
   const tonesShown = offersTones(frequent) || offersTones(quick) || categories.some((category) => offersTones(category.emoji));
   const gridHeight = useMemo(() => {
-    let rows = frequent?.length ? Math.ceil(frequent.length / COLUMNS) : 0;
+    let rows = frequent?.length ? Math.ceil(frequent.length / columns) : 0;
     let headings = frequent?.length ? 1 : 0;
     for (const category of categories) {
       if (!category.emoji.length) continue;
-      rows += Math.ceil(category.emoji.length / COLUMNS);
+      rows += Math.ceil(category.emoji.length / columns);
       headings++;
     }
     return `max(var(--ouro-emoji-row), calc(17 * var(--spacing)), min(18rem, calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing))))`;
-  }, [categories, frequent]);
+  }, [categories, frequent, columns]);
   // Whether there is a category bar, searching or not: while there is a search its row stays, unseen, and the results
   // take it, so the panel keeps its height and the search field stays where it is (a sheet is held at its foot, and lost
   // the bar's height on the first letter typed: ourostack/ouro-ui#696).
@@ -1169,10 +1178,10 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const { categoryActive, setCategoryActive, inView, onScroll, jumpTo } = useCategoryScroll(scrollerRef, sectionRefs, (index) => focusCell(sections[index]!.start));
 
   const preview = hovered ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
-  const compactGridHeight = `max(${gridHeight}, calc(2 * var(--ouro-emoji-row) + var(--ouro-emoji-tone-gap)))`;
+  const compactGridHeight = `max(${gridHeight}, min(18rem, calc(${gridHeight} + var(--ouro-emoji-row) + var(--ouro-emoji-tone-gap))), calc(2 * var(--ouro-emoji-row) + var(--ouro-emoji-tone-gap)))`;
 
   return (
-    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, "[--ouro-emoji-tone-gap:max(calc(var(--ouro-gap-min)_+_3px),calc(2*var(--spacing)))]", asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)}>
+    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, "[--ouro-emoji-tone-gap:max(calc(var(--ouro-gap-min)_+_3px),calc(2*var(--spacing)))]", asSheet ? "w-full px-0 pt-ouro-7" : "w-[22rem] max-w-full", className)} style={{ "--ouro-emoji-columns": columns } as CSSProperties}>
       <div className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
         <TextField
           ref={searchRef}
@@ -1249,7 +1258,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           {total === 0 ? (
             <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
           ) : (
-            <Grids id={id} sections={sections} rows={rows} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} />
+            <Grids id={id} sections={sections} rows={rows} columns={columns} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} />
           )}
         </div>
       </div>

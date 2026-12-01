@@ -903,21 +903,21 @@ describe("EmojiPicker skin tones", () => {
     expect(panel()).not.toBeNull();
   });
 
-  it.each(["light", "dark"] as const)("backs every skin tone consistently in %s", async (scheme) => {
+  it.each(["light", "dark"] as const)("outlines every skin tone consistently in %s", async (scheme) => {
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
     root.classList.toggle("dark", scheme === "dark");
     try {
       await open();
       await userEvent.click(toneButton()!);
-      const backgrounds = toneOptions().map((option) => {
-        const backing = option.querySelector<HTMLElement>('[data-slot="emoji-picker-tone-glyph"]')!;
-        expect(backing).not.toBeNull();
-        return getComputedStyle(backing).backgroundColor;
+      const outlines = toneOptions().map((option) => {
+        const glyph = option.querySelector<HTMLElement>('[data-slot="emoji-picker-tone-glyph"]')!;
+        expect(glyph).not.toBeNull();
+        return getComputedStyle(glyph).filter;
       });
-      expect(backgrounds).toHaveLength(6);
-      expect(backgrounds.every((background) => background !== "rgba(0, 0, 0, 0)")).toBe(true);
-      expect(new Set(backgrounds).size).toBe(1);
+      expect(outlines).toHaveLength(6);
+      expect(outlines.every((outline) => outline !== "none")).toBe(true);
+      expect(new Set(outlines).size).toBe(1);
     } finally {
       root.classList.toggle("dark", wasDark);
     }

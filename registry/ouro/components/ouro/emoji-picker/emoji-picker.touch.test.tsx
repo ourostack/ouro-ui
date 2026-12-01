@@ -74,6 +74,82 @@ describe("EmojiPicker on a phone", () => {
     }
   });
 
+  it.each(["ltr", "rtl"] as const)("scrolls a long quick row to the focused reaction in %s", async (direction) => {
+    await rotate(320, 844);
+    const previousDirection = document.documentElement.getAttribute("dir");
+    document.documentElement.dir = direction;
+    try {
+      const many: EmojiPickerCategory[] = [{
+        label: "Faces",
+        emoji: ["😀", "😃", "😄", "😁", "😆", "😅", "😂", "🙂", "😉"].map((emoji, index) => ({ emoji, name: `face ${index}` })),
+      }];
+      const host = document.createElement("div");
+      document.body.append(host);
+      nodes.push(host);
+      root = createRoot(host);
+      const onSelect = vi.fn();
+      await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={many} quick={many[0]!.emoji} trigger={<Button aria-label="React">+</Button>} onSelect={onSelect} />));
+      await userEvent.click(host.querySelector("button")!);
+      const panel = document.querySelector<HTMLElement>('[data-ouro="emoji-picker"]')!;
+      const sheet = panel.closest<HTMLElement>('[data-ouro="sheet"]')!;
+      await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations({ subtree: true }).length === 0).toBe(true);
+      const quick = [...panel.querySelectorAll<HTMLElement>('[data-ouro-part="quick"]')];
+      const toolbar = quick[0]!.closest<HTMLElement>('[role="toolbar"]')!;
+      expect(toolbar.scrollWidth).toBeGreaterThan(toolbar.clientWidth);
+      expect(new Set(quick.map((control) => control.getBoundingClientRect().top)).size).toBe(1);
+      await act(async () => quick[0]!.focus());
+      await userEvent.keyboard("{End}");
+      expect(document.activeElement).toBe(quick[8]);
+      const bounds = toolbar.getBoundingClientRect();
+      const last = quick[8]!.getBoundingClientRect();
+      expect(last.left).toBeGreaterThanOrEqual(bounds.left);
+      expect(last.right).toBeLessThanOrEqual(bounds.right);
+      await userEvent.click(quick[8]!);
+      expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ name: "face 8" }), expect.anything());
+    } finally {
+      if (previousDirection === null) document.documentElement.removeAttribute("dir");
+      else document.documentElement.setAttribute("dir", previousDirection);
+      await rotate(390, 844);
+    }
+  });
+
+  it("keeps a forced narrow popover's row reachable without overlapping targets", async () => {
+    await rotate(320, 844);
+    try {
+      const many: EmojiPickerCategory[] = [{
+        label: "Faces",
+        emoji: ["😀", "😃", "😄", "😁", "😆", "😅", "😂", "🙂"].map((emoji, index) => ({ emoji, name: `face ${index}` })),
+      }];
+      const host = document.createElement("div");
+      document.body.append(host);
+      nodes.push(host);
+      root = createRoot(host);
+      const onSelect = vi.fn();
+      await act(async () => root!.render(<EmojiPicker label="Add a reaction" presentation="popover" categories={many} trigger={<Button aria-label="React">+</Button>} onSelect={onSelect} />));
+      await userEvent.click(host.querySelector("button")!);
+      const panel = document.querySelector<HTMLElement>('[data-ouro="emoji-picker"]')!;
+      const popover = panel.closest<HTMLElement>('[data-ouro="popover"]')!;
+      await expect.poll(() => !popover.hasAttribute("data-starting-style") && popover.getAnimations({ subtree: true }).length === 0).toBe(true);
+      const emoji = [...panel.querySelectorAll<HTMLElement>('[data-ouro-part="emoji"]')];
+      const scroller = emoji[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+      expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth);
+      for (let index = 1; index < emoji.length; index++) {
+        expect(emoji[index - 1]!.getBoundingClientRect().right).toBeLessThanOrEqual(emoji[index]!.getBoundingClientRect().left);
+      }
+      await act(async () => emoji[0]!.focus());
+      await userEvent.keyboard("{End}");
+      expect(document.activeElement).toBe(emoji[7]);
+      const bounds = scroller.getBoundingClientRect();
+      const last = emoji[7]!.getBoundingClientRect();
+      expect(last.left).toBeGreaterThanOrEqual(bounds.left);
+      expect(last.right).toBeLessThanOrEqual(bounds.right);
+      await userEvent.keyboard("{Enter}");
+      expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ name: "face 7" }), expect.anything());
+    } finally {
+      await rotate(390, 844);
+    }
+  });
+
   it("keeps all tone choices and their close control inside a narrow phone", async () => {
     await rotate(320, 844);
     try {
@@ -193,7 +269,7 @@ describe("EmojiPicker on a phone", () => {
     const search = panel()!.querySelector<HTMLInputElement>('input[type="search"]')!;
     const emoji = panel()!.querySelectorAll<HTMLElement>('[data-ouro-part="emoji"]');
     const scroller = emoji[0]!.closest<HTMLElement>(".overflow-y-auto")!;
-    expect(scroller.getBoundingClientRect().bottom - emoji[emoji.length - 1]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(4.1);
+    expect(scroller.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(emoji[emoji.length - 1]!.getBoundingClientRect().bottom);
     const place = () => ({ sheet: sheet.getBoundingClientRect().top, search: search.getBoundingClientRect().top });
     const before = place();
     // It lost the category bar's height on the first letter, and with it the bar's 57px of the screen (ourostack/ouro-ui#696).
