@@ -1,4 +1,4 @@
-import { createRef, useLayoutEffect, useState, type ReactNode } from "react";
+import { createRef, useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot, type Root } from "react-dom/client";
 import { renderToString } from "react-dom/server";
@@ -96,6 +96,33 @@ function onPlatform(platform: "macOS" | "Windows") {
 }
 
 describe("Composer conversation", () => {
+  it.each([
+    ["send alone", false, false],
+    ["send with actions", true, false],
+    ["expandable send", false, true],
+    ["expandable send with actions", true, true],
+  ] as const)("centres the text beside %s and keeps its edge inset", async (_name, hasActions, expandable) => {
+    const view = await render(
+      <div style={{ "--spacing": "4px", "--ouro-gap-min": "2px" } as CSSProperties}>
+        <Composer
+          label="Reply"
+          defaultValue="Ready"
+          defaultExpanded={expandable ? false : undefined}
+          actions={hasActions ? <Button variant="plain" aria-label="Attach">+</Button> : undefined}
+          onSend={() => {}}
+        />
+      </div>,
+    );
+    const text = view.textarea.getBoundingClientRect();
+    const textStyle = getComputedStyle(view.textarea);
+    const textCentre = text.top + parseFloat(textStyle.paddingTop) + parseFloat(textStyle.lineHeight) / 2;
+    const send = view.send.getBoundingClientRect();
+    expect(Math.abs(textCentre - (send.top + send.height / 2))).toBeLessThan(1);
+    const frame = view.frame.getBoundingClientRect();
+    const border = parseFloat(getComputedStyle(view.frame).borderRightWidth);
+    expect(frame.right - border - send.right).toBeCloseTo(expandable ? 8 : 4, 0);
+  });
+
   it.each(["hover", "focus"] as const)("keeps the send tooltip outside its frame on %s", async (state) => {
     const view = await render(<Composer label="Reply" defaultValue="Ready" onSend={() => {}} />);
     if (state === "hover") await userEvent.hover(view.send);

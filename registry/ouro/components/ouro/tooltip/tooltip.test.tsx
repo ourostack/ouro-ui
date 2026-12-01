@@ -9,6 +9,7 @@ import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
 import { Menu, MenuItem } from "@/registry/ouro/components/ouro/menu/menu";
 import { Popover } from "@/registry/ouro/components/ouro/popover/popover";
 import { Tooltip, type TooltipProps } from "@/registry/ouro/components/ouro/tooltip/tooltip";
+import { tooltipOffset } from "@/registry/ouro/components/ouro/tooltip/tooltip-styles";
 import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 import { TooltipsHidden } from "@/registry/ouro/lib/ouro/portal-container";
 import { Dialog } from "@/registry/ouro/components/ouro/dialog/dialog";
@@ -117,6 +118,11 @@ async function renderTooltip(props: Partial<TooltipProps> = {}) {
 }
 
 describe("Tooltip", () => {
+  it("uses the ordinary offset when its trigger is detached or has no marked surface", () => {
+    expect(tooltipOffset(null, "top")).toBe(6);
+    expect(tooltipOffset(document.createElement("button"), "top")).toBe(6);
+  });
+
   it.each(["top", "bottom", "left", "right"] as const)("keeps a tooltip outside a marked surface on its %s side", async (side) => {
     const host = await render(
       <div data-ouro-tooltip-boundary="" style={{ width: 200, padding: 32 }}>
@@ -129,6 +135,32 @@ describe("Tooltip", () => {
     const gap = side === "top" ? surface.top - tip.bottom : side === "bottom" ? tip.top - surface.bottom
       : side === "left" ? surface.left - tip.right : tip.left - surface.right;
     expect(gap).toBeGreaterThanOrEqual(5.5);
+  });
+
+  it.each(["popover", "sheet"] as const)("keeps a tooltip outside the enclosing %s, not just its marked content", async (surface) => {
+    const host = await render(
+      <div data-ouro={surface} style={{ width: 200, padding: 32 }}>
+        <div data-ouro-tooltip-boundary="overlay" style={{ padding: 16 }}>
+          <Tooltip content="Save"><Button>Save</Button></Tooltip>
+        </div>
+      </div>,
+    );
+    await pressTab();
+    const tip = (await shown()).getBoundingClientRect();
+    const edge = host.querySelector<HTMLElement>(`[data-ouro="${surface}"]`)!.getBoundingClientRect().top;
+    expect(edge - tip.bottom).toBeGreaterThanOrEqual(5.5);
+  });
+
+  it("keeps a tooltip outside a marked overlay with no enclosing popover or sheet", async () => {
+    const host = await render(
+      <div data-ouro-tooltip-boundary="overlay" style={{ width: 200, padding: 32 }}>
+        <Tooltip content="Save"><Button>Save</Button></Tooltip>
+      </div>,
+    );
+    await pressTab();
+    const tip = (await shown()).getBoundingClientRect();
+    const edge = host.querySelector<HTMLElement>("[data-ouro-tooltip-boundary]")!.getBoundingClientRect().top;
+    expect(edge - tip.bottom).toBeGreaterThanOrEqual(5.5);
   });
 
   it.each([["empty", ""], ["null", null]] as const)(

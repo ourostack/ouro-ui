@@ -19,6 +19,7 @@ import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { PortalScope, TooltipsGrouped, TooltipsHidden, usePortalContainer } from "@/registry/ouro/lib/ouro/portal-container";
 import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
+import { tooltipOffset } from "@/registry/ouro/components/ouro/tooltip/tooltip-styles";
 
 export type { FloatingAlign as TooltipAlign, FloatingSide as TooltipSide } from "@/registry/ouro/lib/ouro/floating";
 
@@ -344,14 +345,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
               positionMethod={floatingPositionMethod}
               side={side}
               align={align}
-              sideOffset={({ side: placed }) => {
-                const trigger = triggerRef.current;
-                const boundary = trigger?.closest("[data-ouro-tooltip-boundary]");
-                if (!trigger || !boundary || placed === "inline-start" || placed === "inline-end") return 6;
-                const edge = trigger.getBoundingClientRect()[placed];
-                const outer = boundary.getBoundingClientRect()[placed];
-                return 6 + Math.max(0, placed === "top" || placed === "left" ? edge - outer : outer - edge);
-              }}
+              sideOffset={({ side: placed }) => tooltipOffset(triggerRef.current, placed as FloatingSide)}
               collisionPadding={8}
               data-ouro="tooltip-positioner"
             >
