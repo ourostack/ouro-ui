@@ -97,6 +97,8 @@ export function ouroTestProjects({
           headless: true,
           provider: page ? playwright({ contextOptions: { viewport: page } }) : playwright(),
           instances: [{ browser }],
+          // A failed test keeps its Playwright trace beside its screenshots.
+          trace: { mode: "retain-on-failure" as const, tracesDir: ".vitest/traces" },
           commands,
         },
       },
@@ -119,6 +121,7 @@ export function ouroTestProjects({
             launchOptions: { args: ["--site-per-process"] },
           }),
           instances: [{ browser: "chromium" as const }],
+          trace: { mode: "retain-on-failure" as const, tracesDir: ".vitest/traces" },
           viewport: { width: 390, height: 844 },
           commands,
         },

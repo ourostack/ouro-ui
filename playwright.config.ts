@@ -31,8 +31,9 @@ export default defineConfig({
       ]
     : "list",
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+    // A failed test keeps its trace (each step and how long it took) and a screenshot of where it stood.
+    { name: "chromium", use: { ...devices["Desktop Chrome"], trace: "retain-on-failure", screenshot: "only-on-failure" } },
+    { name: "webkit", use: { ...devices["Desktop Safari"], trace: "retain-on-failure", screenshot: "only-on-failure" } },
     // The stage's latency spec runs alone (playwright.latency.config.ts). The site's specs run
     // against the build served as GitHub Pages serves it (site/scripts/serve-pages.mjs: HTTP/2, TLS,
     // gzip with a length), so they check what people get; its certificate is self-signed. With no retry to record on, a failed
