@@ -349,6 +349,13 @@ describe("Card", () => {
     expect(body.getBoundingClientRect().left).toBe(card.getBoundingClientRect().left);
   });
 
+  it("clips a framed card's content, and lets a plain card's focus rings out", async () => {
+    const { card: framed } = await render(<Card title="Passkeys">Two passkeys</Card>);
+    expect(getComputedStyle(framed).overflow).toBe("hidden");
+    const { card: plain } = await render(<Card title="Passkeys" variant="plain">Two passkeys</Card>);
+    expect(getComputedStyle(plain).overflow).toBe("visible");
+  });
+
   it("resets a plain card header's padding over an app's base styles", async () => {
     const style = document.createElement("style");
     style.textContent = '@layer base { [data-card-padding-probe] [data-slot="card-header"] { padding-inline: 29px; } }';

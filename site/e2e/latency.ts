@@ -103,10 +103,16 @@ export const LATENCY = {
    */
   loadTries: 3,
   /**
-   * How long a runner past the cap is given before the control is measured again, in ms. The wait comes before the first
-   * re-measure whatever the reads, since steadiness is known only from them; a steady reading gets no second wait.
+   * How long a runner past the cap is given to read quiet before the control is measured again, in ms: the probe alone is
+   * pressed every loadWaitMs (awaitQuiet), never the control, until a round reads quiet or this has passed. The wait comes
+   * before the first re-measure whatever the reads, since steadiness is known only from them; a steady reading gets no
+   * second wait. A runner that never reads quiet in this time is measured anyway, and fails as too loaded to judge.
    */
-  loadWaitMs: 10_000,
+  quietWaitMs: 60_000,
+  /** The most a worker spends in all its waits for a quiet runner, in ms, so a runner that stays loaded cannot run the job out of time. */
+  quietBudgetMs: 150_000,
+  /** The pause between the probe's rounds while a runner is waited on, in ms. */
+  loadWaitMs: 2_000,
 } as const;
 
 /** The host's CPU time since boot, in clock ticks, from the first line of Linux's /proc/stat: all of it, the part not idle, and the part stolen by the hypervisor. */
@@ -347,6 +353,62 @@ async function openProbe(page: Page): Promise<Page> {
   return probe;
 }
 
+/** One round of the calibration probe's presses at a throttle, with the app's page brought back to the front: the first press is a warm-up, so PROBE_PRESSES - 1 durations. */
+export async function pressProbe(page: Page, throttle: number): Promise<number[]> {
+  const settle = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 100)))));
+  const probe = await openProbe(page);
+  const durations: number[] = [];
+  try {
+    const probeCdp = await page.context().newCDPSession(probe);
+    await probeCdp.send("Emulation.setCPUThrottlingRate", { rate: throttle });
+    const settleProbe = () => probe.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 100)))));
+    for (let index = 0; index < PROBE_PRESSES; index++) {
+      await probe.evaluate(() => ((window as unknown as { __latency: unknown[] }).__latency.length = 0));
+      await settleProbe();
+      await probe.locator("[data-latency-probe-press]").click();
+      await probe.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 50)))));
+      const entries = await probe.evaluate(() => (window as unknown as { __latency: number[][] }).__latency);
+      if (index > 0) durations.push(entries.length > 0 ? Math.max(...entries.map(([duration]) => duration!)) : 16);
+    }
+  } finally {
+    await probe.close();
+  }
+  await page.bringToFront();
+  await settle();
+  return durations;
+}
+
+/** What waiting for a quiet runner found: whether the probe read quiet, every round it read, and how long it waited. */
+export interface QuietWait {
+  quiet: boolean;
+  reads: number[][];
+  waitedMs: number;
+}
+
+/**
+ * Waits for the runner to read quiet by pressing the calibration probe alone, never the control, every `pollMs` until a
+ * round is not loaded (loaded), or `boundMs` has passed. A runner that never settles within the bound returns quiet:
+ * false, and the control is measured and judged as before, so a runner that stays loaded still fails as too loaded to
+ * judge. `read`, `sleep` and `now` are the probe, the pause and the clock, so the wait can be tested without a browser.
+ */
+export async function awaitQuiet(
+  read: () => Promise<number[]>,
+  boundMs: number,
+  pollMs: number,
+  sleep: (ms: number) => Promise<unknown> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now: () => number = Date.now,
+): Promise<QuietWait> {
+  const began = now();
+  const reads: number[][] = [];
+  while (now() - began < boundMs) {
+    await sleep(pollMs);
+    const round = await read();
+    reads.push(round);
+    if (!loaded([round])) return { quiet: true, reads, waitedMs: now() - began };
+  }
+  return { quiet: false, reads, waitedMs: now() - began };
+}
+
 /** The median of a list of numbers. */
 function median(values: readonly number[]): number {
   const sorted = values.toSorted((a, b) => a - b);
@@ -486,28 +548,7 @@ export async function measure(
   cdp = await takeThrottle(page, throttle, label);
   if (prepare) await unthrottled(prepare);
   // The calibration probe's presses, at the same throttle as the control's: the first of each round is a warm-up.
-  const probeRound = async (): Promise<number[]> => {
-    const probe = await openProbe(page);
-    const durations: number[] = [];
-    try {
-      const probeCdp = await page.context().newCDPSession(probe);
-      await probeCdp.send("Emulation.setCPUThrottlingRate", { rate: throttle });
-      const settleProbe = () => probe.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 100)))));
-      for (let index = 0; index < PROBE_PRESSES; index++) {
-        await probe.evaluate(() => ((window as unknown as { __latency: unknown[] }).__latency.length = 0));
-        await settleProbe();
-        await probe.locator("[data-latency-probe-press]").click();
-        await probe.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 50)))));
-        const entries = await probe.evaluate(() => (window as unknown as { __latency: number[][] }).__latency);
-        if (index > 0) durations.push(entries.length > 0 ? Math.max(...entries.map(([duration]) => duration!)) : 16);
-      }
-    } finally {
-      await probe.close();
-    }
-    await page.bringToFront();
-    await settle();
-    return durations;
-  };
+  const probeRound = () => pressProbe(page, throttle);
   const probeBefore = await probeRound();
   const samples: number[] = [];
   // How busy the host was over each counted press, beside its sample (Linux only).
@@ -658,6 +699,8 @@ export function manyRemeasured(remeasured: number, measured: number): boolean {
 /** Controls re-measured in this worker, for the count in the job summary. */
 let remeasured = 0;
 let measured = 0;
+/** How long this worker has waited for a quiet runner, in ms, against LATENCY.quietBudgetMs. */
+let quietWaited = 0;
 /** Controls that missed their bounds at the cap on a runner found steadily too slow, and failed as too slow to judge. */
 let missedAtCap = 0;
 /** The control whose re-measures found this worker's runner steadily too slow, and the probe reads that did. */
@@ -698,8 +741,8 @@ export function forgetSteadySlowRunner(scope: "run" | "worker" = "run"): void {
 
 /**
  * Measures a control (with LATENCY.more presses more when its first samples call for them) and holds it to the budget,
- * at the runner's factor. When the probe reads the runner past the cap (pastCap), the runner is given LATENCY.loadWaitMs
- * and the control measured again, pass or fail, up to LATENCY.loadTries measurements in all, and the last alone is
+ * at the runner's factor. When the probe reads the runner past the cap (pastCap), the runner is waited on until its probe reads quiet
+ * (awaitQuiet, up to LATENCY.quietWaitMs) and the control measured again, pass or fail, up to LATENCY.loadTries measurements in all, and the last alone is
  * judged; when its probe is past the cap too, the control fails as too loaded to judge, so an overloaded runner never
  * passes a control unmeasured. A steady reading (steadySlow: every read past the cap, within one Event Timing step of
  * the others) stops the re-measuring after the first re-measure instead: the runner is slow, not loaded, so waiting on it
@@ -720,8 +763,13 @@ export async function expectPressesWithinBudget(page: Page, label: string, press
   // Each measurement's presses carry on from the last index of the ones before it.
   let pressed = result.presses;
   while (loaded(result.rounds) && reads.length < LATENCY.loadTries && !steadySlow(reads) && !steadyVerdict()) {
-    test.info().setTimeout(test.info().timeout + LATENCY.loadWaitMs + Math.ceil(took * 1.5));
-    await page.waitForTimeout(LATENCY.loadWaitMs);
+    const bound = Math.max(0, Math.min(LATENCY.quietWaitMs, LATENCY.quietBudgetMs - quietWaited));
+    test.info().setTimeout(test.info().timeout + bound + Math.ceil(took * 1.5));
+    const wait = await awaitQuiet(() => pressProbe(page, LATENCY.throttle), bound, LATENCY.loadWaitMs);
+    quietWaited += wait.waitedMs;
+    const waitLine = `${label}: waited ${Math.round(wait.waitedMs / 1000)} s for a quiet runner, the probe read ${wait.reads.map((round) => median(round)).join(" ms, then ") || "nothing"} ms, ${wait.quiet ? "quiet" : `still loaded after ${bound / 1000} s`}`;
+    console.log(`latency-wait ${waitLine}`);
+    summary(`- ${waitLine}`);
     result = await measure(page, `${label} (again)`, presses, LATENCY.throttle, more, pressed);
     pressed += result.presses;
     reads.push(median(result.probe));
