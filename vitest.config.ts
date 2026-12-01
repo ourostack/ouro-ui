@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { writeMatrices } from "./scripts/control-matrix.mts";
 import { MotionReporter } from "./scripts/motion-reporter.mts";
 import { shardArgument, TimedSequencer, TimingsReporter } from "./scripts/vitest-shards.mts";
+import { sharedInstrumenter } from "./scripts/shared-instrumenter.mts";
 import { WarmStories } from "./test/warm-stories.ts";
 import { HeadroomReporter } from "./scripts/headroom-reporter.mts";
 import { StallReporter } from "./scripts/stall-reporter.mts";
@@ -129,6 +130,7 @@ export default defineConfig({
     reporters: [...configDefaults.reporters, ...(browserShard ? [new WarmStories()] : []), ...(themes || conformance ? [] : [new MotionReporter()]), ...(shard && !themes && !conformance ? [new TimingsReporter(), new StallReporter(), ...(browserShard ? [new HeadroomReporter()] : [])] : [])],
     coverage: {
       provider: "istanbul",
+      instrumenter: sharedInstrumenter,
       // The census kit's in-page collector is JavaScript an app's Playwright runs in the page; its
       // Node side is covered by scripts/kits.test.mjs.
       include: ["registry/**/*.{ts,tsx}", "registry/ouro/census/census-collect.mjs"],
