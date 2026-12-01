@@ -881,19 +881,19 @@ describe("EmojiPicker skin tones", () => {
     await userEvent.click(toneButton()!);
     expect(toneButton()!.getAttribute("aria-expanded")).toBe("true");
     expect(panel()!.textContent).toContain("Default");
-    const selected = toneOptions()[0]!.querySelector<SVGElement>('[data-slot="emoji-tone-selected"]')!;
+    const selected = toneOptions()[0]!.querySelector<SVGElement>('[data-slot="emoji-picker-tone-selected"]')!;
     expect(selected).not.toBeNull();
     const buttonBox = toneOptions()[0]!.getBoundingClientRect();
     const markBox = selected.getBoundingClientRect();
     const dx = Math.max(Math.abs(markBox.left - (buttonBox.left + buttonBox.width / 2)), Math.abs(markBox.right - (buttonBox.left + buttonBox.width / 2)));
     const dy = Math.max(Math.abs(markBox.top - (buttonBox.top + buttonBox.height / 2)), Math.abs(markBox.bottom - (buttonBox.top + buttonBox.height / 2)));
     expect(Math.hypot(dx, dy)).toBeLessThan(buttonBox.width / 2 - 2);
-    expect(toneOptions()[1]!.querySelector('[data-slot="emoji-tone-selected"]')).toBeNull();
+    expect(toneOptions()[1]!.querySelector('[data-slot="emoji-picker-tone-selected"]')).toBeNull();
 
     await userEvent.keyboard("{ArrowRight}");
     expect(panel()!.textContent).toContain("Light");
-    expect(toneOptions()[0]!.querySelector('[data-slot="emoji-tone-selected"]')).toBeNull();
-    expect(toneOptions()[1]!.querySelector('[data-slot="emoji-tone-selected"]')).not.toBeNull();
+    expect(toneOptions()[0]!.querySelector('[data-slot="emoji-picker-tone-selected"]')).toBeNull();
+    expect(toneOptions()[1]!.querySelector('[data-slot="emoji-picker-tone-selected"]')).not.toBeNull();
 
     await userEvent.click(toneButton()!);
     expect(toneOptions()).toEqual([]);
@@ -911,7 +911,7 @@ describe("EmojiPicker skin tones", () => {
       await open();
       await userEvent.click(toneButton()!);
       const backgrounds = toneOptions().map((option) => {
-        const backing = option.querySelector<HTMLElement>('[data-slot="emoji-tone-glyph"]')!;
+        const backing = option.querySelector<HTMLElement>('[data-slot="emoji-picker-tone-glyph"]')!;
         expect(backing).not.toBeNull();
         return getComputedStyle(backing).backgroundColor;
       });

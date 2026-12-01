@@ -863,6 +863,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
   useEffect(() => group.current!.querySelector<HTMLElement>('[aria-checked="true"]')!.focus(), []);
   return (
     <div
+      data-slot="emoji-picker-tone-choices"
       className="flex min-w-0 flex-1 items-center gap-1"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onDone(false);
@@ -909,9 +910,9 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
               onDone(true);
             }}
           >
-            <span aria-hidden="true" data-slot="emoji-tone-glyph" className="flex size-ouro-6 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--muted-foreground)_85%,var(--background))]">{glyph(option)}</span>
+            <span aria-hidden="true" data-slot="emoji-picker-tone-glyph" className="flex size-ouro-6 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--muted-foreground)_85%,var(--background))]">{glyph(option)}</span>
             {option === tone && (
-              <svg aria-hidden="true" data-slot="emoji-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-3 text-primary forced-colors:text-[Highlight]">
+              <svg aria-hidden="true" data-slot="emoji-picker-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-3 text-primary forced-colors:text-[Highlight]">
                 <path d="m3 6 2 2 4-4" fill="none" stroke="var(--popover)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
                 <path d="m3 6 2 2 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
@@ -1052,8 +1053,8 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
       onClick={onOpen}
     >
       {!expanded && <span aria-hidden="true" className="text-xl leading-none">{glyph(tone)}</span>}
-      <span aria-hidden="true" className={cn("truncate", expanded && "@max-[320px]:sr-only")}>{expanded ? labels.skinToneNames[tone] : labels.skinToneLabel}</span>
-      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-3 shrink-0">
+      <span aria-hidden="true" data-slot="emoji-picker-tone-label" className={cn("truncate", expanded && "@max-[320px]:sr-only")}>{expanded ? labels.skinToneNames[tone] : labels.skinToneLabel}</span>
+      <svg aria-hidden="true" data-slot="emoji-picker-tone-chevron" viewBox="0 0 16 16" fill="none" className="size-3 shrink-0">
         <path d={expanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </Button>
