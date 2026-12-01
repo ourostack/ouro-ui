@@ -121,20 +121,20 @@ function fillCount(template: string, count: number): string {
 }
 
 /** The panel inside the popover or the sheet. @internal */
-const panelClass = "@container relative box-border flex w-full min-w-0 flex-col gap-(--ouro-gap-min) p-1";
+const panelClass =
+  "@container relative box-border flex w-full min-w-0 max-h-(--ouro-emoji-max-h) flex-col gap-(--ouro-gap-min) " +
+  "[--ouro-emoji-row:var(--ouro-size-10)] pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)]";
 
 /** The category bar: a labelled, scrolling row over a rule. @internal */
 const barClass =
   "flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min) " +
-  "border-0 border-b border-solid border-border pb-(--ouro-gap-min)";
+  "border-0 border-b border-solid border-border";
 
 /**
  * The quick row: on the grid's columns, so its emoji line up with the grid's, over a rule. @internal
  */
 const quickClass =
-  "grid shrink-0 grid-flow-col grid-cols-[repeat(var(--ouro-emoji-columns),minmax(var(--ouro-size-10),1fr))] " +
-  "auto-cols-[minmax(var(--ouro-size-10),1fr)] pointer-coarse:grid-cols-[repeat(var(--ouro-emoji-columns),minmax(var(--ouro-size-11),1fr))] " +
-  "pointer-coarse:auto-cols-[minmax(var(--ouro-size-11),1fr)] justify-items-center border-0 border-b border-solid border-border pb-1";
+  "grid shrink-0 grid-flow-col justify-items-center border-0 border-b border-solid border-border pb-1";
 
 /**
  * An emoji: a 40px square, 44px on touch screens, with the native glyph at 24px. Hover tints
@@ -170,7 +170,7 @@ const toneOptionClass =
   "press relative box-border flex size-ouro-9 shrink-0 cursor-pointer items-center justify-center m-0 p-0 " +
   "pointer-coarse:size-ouro-11 rounded-full border-2 border-solid border-transparent bg-transparent text-xl leading-none [-webkit-tap-highlight-color:transparent] " +
   "pointer-fine:hover:bg-accent motion-safe:active:scale-(--ouro-press-scale) " +
-  "aria-checked:bg-accent forced-colors:aria-checked:border-[Highlight] " +
+  "forced-colors:aria-checked:border-[Highlight] " +
   "outline-ring outline-offset-1 focus-visible:outline-2 focus-visible:outline-solid";
 
 /**
@@ -191,8 +191,7 @@ const headingClass = "sticky top-0 z-1 m-0 bg-popover px-1 py-1 text-xs leading-
  * @claim "eight to a row" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker on the page > lines its eight columns up across the panel's width)
  */
 const gridClass =
-  "grid grid-cols-[repeat(var(--ouro-emoji-columns),minmax(var(--ouro-size-10),1fr))] " +
-  "pointer-coarse:grid-cols-[repeat(var(--ouro-emoji-columns),minmax(var(--ouro-size-11),1fr))] justify-items-center";
+  "grid justify-items-center";
 
 /** The name of the emoji in focus, under the grid. @internal */
 const previewClass =

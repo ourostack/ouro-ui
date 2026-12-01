@@ -522,7 +522,7 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
         presentation={presentation}
         side={side}
         align={align}
-        className="w-auto p-[max(var(--spacing),calc(var(--ouro-gap-min)-var(--spacing)))] [&_[data-ouro-popover-close]:focus-visible]:me-1"
+        className="w-auto p-(--ouro-gap-min) [&_[data-ouro-popover-close]:focus-visible]:me-0"
         open={isOpenNow}
         onOpenChange={setOpen}
         anchor={controlled ? anchor! : triggerRef}
@@ -865,7 +865,8 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
   return (
     <div
       data-slot="emoji-picker-tone-choices"
-      className="flex min-w-0 flex-1 items-center gap-1 pointer-coarse:flex-wrap pointer-coarse:gap-(--ouro-emoji-tone-gap)"
+      className="flex min-w-0 flex-1 flex-wrap items-center gap-1"
+      style={{ rowGap: "var(--ouro-emoji-tone-gap)" }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onDone(false);
       }}
@@ -882,7 +883,8 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
         ref={group}
         role="radiogroup"
         aria-label={labels.skinToneLabel}
-        className="flex min-h-ouro-10 shrink-0 items-center gap-1 pointer-coarse:min-h-ouro-11 pointer-coarse:gap-0"
+        className="flex shrink-0 items-center gap-1 pointer-coarse:gap-0"
+        style={{ minHeight: "var(--ouro-emoji-row)" }}
         // Safari does not focus a pressed button; keep focus in the group until its click lands.
         onMouseDown={(event) => event.preventDefault()}
         onKeyDown={(event) => {
@@ -906,13 +908,14 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
             data-ouro-control="emoji-picker"
             data-ouro-part="tone"
             className={toneOptionClass}
+            style={{ backgroundColor: option === tone ? "var(--accent)" : undefined }}
             onClick={() => {
               setTone(option);
               onDone(true);
             }}
           >
             <span className="flex size-ouro-6 items-center justify-center rounded-full bg-muted">
-              <span aria-hidden="true" data-slot="emoji-picker-tone-glyph" className="[filter:drop-shadow(0_0_1px_var(--foreground))]">{glyph(option)}</span>
+              <span aria-hidden="true" data-slot="emoji-picker-tone-glyph" style={{ filter: "drop-shadow(0 0 1px var(--foreground))" }}>{glyph(option)}</span>
             </span>
             {option === tone && (
               <svg aria-hidden="true" data-slot="emoji-picker-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-3 text-primary forced-colors:text-[Highlight]">
@@ -923,7 +926,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
           </button>
         ))}
       </div>
-      <div className="contents pointer-coarse:flex pointer-coarse:w-full pointer-coarse:justify-end">
+      <div className="contents pointer-coarse:block pointer-coarse:w-full">
         <ToneButton tone={tone} labels={labels} glyph={glyph} buttonRef={buttonRef} expanded onOpen={() => onDone(true)} />
       </div>
     </div>
@@ -954,7 +957,7 @@ function Grids({ id, sections, rows, columns, tone, render, active, sectionRefs,
         {rows
           .filter((row) => row.section === index)
           .map((row) => (
-            <div role="row" key={row.start} className={gridClass}>
+            <div role="row" key={row.start} className={gridClass} style={{ gridTemplateColumns: "var(--ouro-emoji-grid-columns)" }}>
               {section.items.slice(row.start - section.start, row.start - section.start + row.length).map((item, offset) => (
                 <div role="gridcell" key={offset} className="flex justify-center">
                   <Cell item={item} tone={tone} render={render} index={row.start + offset} active={row.start + offset === active} quick={false} priority={row.start + offset < FIRST_ROWS * columns ? "high" : saving ? "saved" : "low"} />
@@ -1052,8 +1055,8 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
       className={cn(
         "h-ouro-10 min-w-0 gap-1 px-2 pointer-coarse:h-ouro-11",
         expanded
-          ? "min-w-0 max-w-full flex-1 pointer-coarse:ms-auto pointer-coarse:flex-none"
-          : "max-w-[50%] shrink-0",
+          ? "ms-auto w-fit min-w-0 max-w-full flex-1 pointer-coarse:flex"
+          : "max-w-1/2 shrink-0",
       )}
       onClick={onOpen}
     >
@@ -1101,7 +1104,7 @@ function QuickRow({ quick, tone, render, label, hidden, onChoose, onPreview, onF
       onBlur={() => onFocusItem(undefined)}
     >
       <span aria-hidden="true" className="block truncate text-xs font-medium text-muted-foreground">{label}</span>
-      <div className={quickClass}>
+      <div className={quickClass} style={{ gridTemplateColumns: "var(--ouro-emoji-grid-columns)", gridAutoColumns: "minmax(var(--ouro-emoji-row), 1fr)" }}>
         {quick.map((item, index) => (
           <Cell key={index} item={item} tone={tone} render={render} index={index} active={index === quickActive} quick priority="high" />
         ))}
@@ -1113,7 +1116,7 @@ function QuickRow({ quick, tone, render, label, hidden, onChoose, onPreview, onF
 /** The category bar: a toolbar with a button per category, one Tab stop, marking the one in view. */
 function CategoryBar({ sections, label, active, inView, setActive, onJump }: { sections: readonly Section[]; label: string; active: number; inView: number; setActive: (index: number) => void; onJump: (index: number) => void }) {
   return (
-    <div role="toolbar" aria-label={label} className={barClass} onKeyDown={(event) => onRowKey(event, sections.length, active, setActive)}>
+    <div role="toolbar" aria-label={label} className={barClass} style={{ paddingBottom: "var(--ouro-gap-min)" }} onKeyDown={(event) => onRowKey(event, sections.length, active, setActive)}>
       <span aria-hidden="true" className="shrink-0 text-xs font-medium text-muted-foreground">{label}</span>
       <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
         {sections.map((section, index) => (
@@ -1207,7 +1210,19 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
 
   // Subtract the sheet's handle and padding, or the popover's own padding, before the grid fills the available height.
   return (
-    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, "[--ouro-emoji-tone-gap:max(calc(var(--ouro-gap-min)_+_3px),calc(2*var(--spacing)))]", asSheet ? "w-full max-h-[calc(100dvh-var(--ouro-sheet-gap)-12.25*var(--spacing))] px-0 pt-ouro-7" : "w-[22rem] max-w-full max-h-[calc(var(--available-height)-var(--ouro-gap-min)-4px-max(var(--spacing),calc(var(--ouro-gap-min)-var(--spacing))))] pointer-coarse:w-[24rem]", className)} style={{ "--ouro-emoji-columns": columns } as CSSProperties}>
+    <div
+      data-ouro="emoji-picker"
+      data-ouro-tooltip-boundary="overlay"
+      className={cn(panelClass, asSheet ? "w-full pt-ouro-7 pb-1" : "w-[22rem] max-w-full pointer-coarse:w-[24rem]", className)}
+      style={{
+        "--ouro-emoji-columns": columns,
+        "--ouro-emoji-grid-columns": "repeat(var(--ouro-emoji-columns), minmax(var(--ouro-emoji-row), 1fr))",
+        "--ouro-emoji-tone-gap": "max(calc(var(--ouro-gap-min) + 3px), calc(2 * var(--spacing)))",
+        "--ouro-emoji-max-h": asSheet
+          ? "calc(100dvh - var(--ouro-sheet-gap) - 12.25 * var(--spacing))"
+          : "calc(var(--available-height) - 2 * var(--ouro-gap-min) - 4px)",
+      } as CSSProperties}
+    >
       <div className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
         <TextField
           ref={searchRef}
@@ -1244,11 +1259,10 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           className={cn(
             bodyClass,
             searching && (barShown || Boolean(quick?.length)) && "static",
-            "[--ouro-emoji-row:var(--ouro-size-10)] pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)]",
-            barShown ? "grid-rows-[auto_minmax(var(--ouro-emoji-row),var(--ouro-emoji-grid-h))]" : "grid-rows-[minmax(var(--ouro-emoji-row),var(--ouro-emoji-grid-h))]",
-            tonesShown && (barShown ? "pointer-coarse:grid-rows-[auto_minmax(var(--ouro-emoji-row),var(--ouro-emoji-compact-grid-h))]" : "pointer-coarse:grid-rows-[minmax(var(--ouro-emoji-row),var(--ouro-emoji-compact-grid-h))]"),
+            tonesShown && "pointer-coarse:[--ouro-emoji-active-grid-h:var(--ouro-emoji-compact-grid-h)]",
           )}
           style={{
+            gridTemplateRows: `${barShown ? "auto " : ""}minmax(var(--ouro-emoji-row), var(--ouro-emoji-active-grid-h, var(--ouro-emoji-grid-h)))`,
             "--ouro-emoji-grid-h": gridHeight,
             "--ouro-emoji-compact-grid-h": choosingTone
               ? `calc(${compactGridHeight} - var(--ouro-emoji-row) - var(--ouro-emoji-tone-gap))`
@@ -1257,7 +1271,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
         >
           {barShown &&
             (searching ? (
-              <div aria-hidden="true" inert className={cn(barClass, "invisible")}>
+              <div aria-hidden="true" inert className={cn(barClass, "invisible")} style={{ paddingBottom: "var(--ouro-gap-min)" }}>
                 <span className={barButtonClass} />
               </div>
             ) : (
@@ -1265,7 +1279,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
             ))}
           <div
             ref={scrollerRef}
-            className={cn(scrollerClass, asSheet && "@max-[320px]:-me-1", searching && total === 0 && "flex flex-col [&>*:first-child]:my-auto", searching && (barShown || Boolean(quick?.length)) && "absolute inset-0")}
+            className={cn(scrollerClass, asSheet && "@max-[320px]:-me-1", searching && total === 0 && "flex flex-col", searching && (barShown || Boolean(quick?.length)) && "absolute inset-0")}
             onScroll={onScroll}
             onKeyDown={onGridKey}
             onClick={(event) => {
@@ -1292,7 +1306,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
             onBlur={() => setGridFocus(false)}
           >
             {total === 0 ? (
-              <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
+              <p className={cn("m-0 px-1 py-6 text-sm leading-5 text-muted-foreground", searching && "my-auto")}>{searching ? labels.noResultsLabel : null}</p>
             ) : (
               <Grids id={id} sections={sections} rows={rows} columns={columns} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} />
             )}
