@@ -334,6 +334,83 @@
       ]
     }
   },
+  "ourostack/gatefold": {
+    "OuroButton": {
+      "commit": "9eee344268a3480848cf0df8bbb1d29ed43976d5",
+      "at": "2026-12-01T17:20:09.414Z",
+      "total": 4,
+      "paths": [
+        "Gatefold/Design/OuroTheme+Gatefold.swift",
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Library/LibraryView.swift",
+        "scripts/app-store/test/gatefold_listing_test.rb"
+      ]
+    },
+    "OuroToast": {
+      "commit": "9eee344268a3480848cf0df8bbb1d29ed43976d5",
+      "at": "2026-12-01T17:20:15.299Z",
+      "total": 2,
+      "paths": [
+        "Gatefold/App/GatefoldApp.swift",
+        "Gatefold/Library/LibraryView.swift"
+      ]
+    },
+    "OuroBanner": {
+      "commit": "9eee344268a3480848cf0df8bbb1d29ed43976d5",
+      "at": "2026-12-01T17:20:21.804Z",
+      "total": 4,
+      "paths": [
+        "Gatefold/Design/OuroTheme+Gatefold.swift",
+        "GatefoldUITests/SyncSafetyUITests.swift",
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Library/LibraryView.swift"
+      ]
+    },
+    "OuroSheet": {
+      "commit": "9eee344268a3480848cf0df8bbb1d29ed43976d5",
+      "at": "2026-12-01T17:23:29.231Z",
+      "total": 2,
+      "paths": [
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Library/LibraryView.swift"
+      ]
+    },
+    "OuroEmptyState": {
+      "commit": "9eee344268a3480848cf0df8bbb1d29ed43976d5",
+      "at": "2026-12-01T17:23:35.662Z",
+      "total": 2,
+      "paths": [
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Library/LibraryView.swift"
+      ]
+    },
+    "OuroHX": {
+      "commit": "9eee344268a3480848cf0df8bbb1d29ed43976d5",
+      "at": "2026-12-01T17:23:48.811Z",
+      "total": 13,
+      "paths": [
+        "GatefoldTests/OuroThemeTests.swift",
+        "Gatefold/Design/OuroTheme+Gatefold.swift",
+        "Gatefold/Library/AddBooks.swift",
+        "project.yml",
+        "GatefoldTests/CoverCornerTests.swift",
+        "Gatefold/App/GatefoldApp.swift",
+        "Gatefold/Reader/ReaderChrome.swift",
+        "Gatefold/Catalogs/CatalogViews.swift",
+        "Gatefold/Reader/SettingsPanel.swift",
+        "Gatefold/Library/LibraryView.swift",
+        "GatefoldUITests/HitchUITests.swift",
+        "GatefoldUITests/FeelReaderUITests.swift",
+        "Packages/GatefoldCore/Tests/GatefoldCoreTests/CornerStyleTests.swift"
+      ]
+    },
+    "\"import OuroAX\"": {
+      "commit": "9eee344268a3480848cf0df8bbb1d29ed43976d5",
+      "at": "2026-12-01T17:24:02.674Z",
+      "total": 0,
+      "paths": []
+    }
+  },
   "ourostack/ouroboros": {
     "components/ouro/": {
       "commit": "21eee5e3373584cdb6722049c6dea303e19fa96b",
@@ -546,94 +623,10 @@
       ]
     }
   },
-  "arimendelow/mendelow.me": {
-    "components/ouro/": {
-      "commit": "3c7e35a31dd6750f39ea2bbea1a0b4161e73c41b",
-      "at": "2026-11-30T17:24:10.256Z",
-      "total": 69,
-      "paths": [
-        "readme.md",
-        "src/components/ouro/kbd/kbd.tsx",
-        "src/components/ouro/link/link.tsx",
-        "src/components/ouro/badge/badge.tsx",
-        "src/components/ouro/field/field.tsx",
-        "src/components/ouro/tooltip/tooltip.tsx",
-        "src/components/ouro/item/item-group.tsx",
-        "src/components/ouro/menu/menu-styles.ts",
-        "src/components/ouro/sheet/sheet-styles.ts",
-        "src/components/ouro/field/field-parts.tsx",
-        "src/components/ouro/checkbox/checkbox.tsx",
-        "src/components/ouro/field/field-styles.ts",
-        "src/components/ouro/celebrate/celebrate.tsx",
-        "src/components/ouro/sheet/sheet.tsx",
-        "src/components/ouro/family-bar/family-bar.tsx",
-        "src/components/ouro/popover/popover-parts.tsx",
-        "src/components/ouro/app-window/app-window.tsx",
-        "src/components/ouro/popover/popover-styles.ts",
-        "src/components/ouro/popover/popover.tsx",
-        "src/components/ouro/copy-button/copy-button.tsx",
-        "src/components/ouro/carousel/carousel-styles.ts",
-        "src/components/ouro/checkbox/checkbox-styles.ts",
-        "src/components/ouro/navbar/navbar.tsx",
-        "src/components/ouro/inspector/inspector-styles.ts",
-        "src/components/ouro/checklist/checklist-styles.ts",
-        "src/components/ouro/checklist/checklist.tsx",
-        "src/components/ouro/agent-handoff/agent-handoff.tsx",
-        "src/components/ouro/family-bar/family-bar-styles.ts",
-        "src/components/ouro/item/item.tsx",
-        "src/components/ouro/theme-picker/theme-picker.tsx",
-        "src/components/ouro/family-bar/family-footer.tsx",
-        "src/components/ouro/sheet/sheet-parts.tsx",
-        "src/components/ouro/carousel/carousel.tsx",
-        "src/components/ouro/segmented-control/segmented-control.tsx",
-        "src/components/ouro/skip-link/skip-link.tsx",
-        "src/components/ouro/color-scheme-toggle/color-scheme-toggle.tsx",
-        "src/components/ouro/button/button.tsx",
-        "src/components/ouro/segmented-control/segmented-control-styles.ts",
-        "src/components/ouro/menu/menu.tsx",
-        "src/components/ouro/navigation-menu/navigation-menu.tsx",
-        "src/components/ouro/inspector/inspector.tsx",
-        "src/lib/ouro/refs.ts",
-        "src/components/ouro/checklist/checklist-parts.tsx",
-        "src/lib/ouro/floating.ts",
-        "src/components/Family.tsx",
-        "src/components/SiteNav.tsx",
-        "src/lib/ouro/router-link.ts",
-        "src/components/CopyEmail.tsx",
-        "src/lib/ouro/return-focus.ts",
-        "src/components/XrayToggle.tsx",
-        "src/lib/ouro/touch-target.tsx",
-        "src/pages/404.astro",
-        "src/components/FooterTheme.tsx",
-        "src/lib/ouro/stretched-link.ts",
-        "src/lib/ouro/celebration-cap.ts",
-        "src/components/RapidVideo.tsx",
-        "src/lib/ouro/visible-animation.ts",
-        "src/lib/ouro/use-backdrop-anchor.ts",
-        "src/lib/ouro/page-scroll-hold.ts",
-        "src/lib/ouro/ouro-provider.tsx",
-        "src/lib/ouro/last-input.ts",
-        "src/components/OuroShowcase.tsx",
-        "src/layouts/Base.astro",
-        "src/lib/ouro/use-field.ts",
-        "src/lib/ouro/portal-container.ts",
-        "src/pages/index.astro",
-        "src/components/LostGuess.tsx",
-        "src/components/sections.tsx",
-        ".github/ouro-hx-installed.json"
-      ]
-    },
-    "\"ouro-ui-core\"": {
-      "commit": "3c7e35a31dd6750f39ea2bbea1a0b4161e73c41b",
-      "at": "2026-11-30T17:24:16.069Z",
-      "total": 0,
-      "paths": []
-    }
-  },
   "ourostack/ouro-ui": {
     "registry/ouro/components/ouro path:site": {
-      "commit": "2be212563eb5dd4d7f10abef40f987332ffabc4b",
-      "at": "2026-12-01T15:22:41.131Z",
+      "commit": "37206ce6c0051d544fe8106e3c3ed43cbaed38d0",
+      "at": "2026-12-01T17:29:09.363Z",
       "total": 239,
       "paths": [
         "site/src/copy.ts",
@@ -739,8 +732,8 @@
       ]
     },
     "\"ouro-ui-core\"": {
-      "commit": "2be212563eb5dd4d7f10abef40f987332ffabc4b",
-      "at": "2026-12-01T15:22:47.119Z",
+      "commit": "37206ce6c0051d544fe8106e3c3ed43cbaed38d0",
+      "at": "2026-12-01T17:29:15.714Z",
       "total": 130,
       "paths": [
         "changes/core-0-18-3.md",
@@ -846,8 +839,8 @@
       ]
     },
     "defineCommand": {
-      "commit": "2be212563eb5dd4d7f10abef40f987332ffabc4b",
-      "at": "2026-12-01T15:22:53.703Z",
+      "commit": "37206ce6c0051d544fe8106e3c3ed43cbaed38d0",
+      "at": "2026-12-01T17:32:11.612Z",
       "total": 39,
       "paths": [
         "registry/ouro/ax/ax-command.ts",
@@ -892,8 +885,8 @@
       ]
     },
     "bindAx": {
-      "commit": "2be212563eb5dd4d7f10abef40f987332ffabc4b",
-      "at": "2026-12-01T15:23:00.609Z",
+      "commit": "37206ce6c0051d544fe8106e3c3ed43cbaed38d0",
+      "at": "2026-12-01T17:32:18.043Z",
       "total": 30,
       "paths": [
         "registry/ouro/ax/component.ts",
@@ -929,8 +922,8 @@
       ]
     },
     "ax-mcp": {
-      "commit": "2be212563eb5dd4d7f10abef40f987332ffabc4b",
-      "at": "2026-12-01T15:23:07.480Z",
+      "commit": "37206ce6c0051d544fe8106e3c3ed43cbaed38d0",
+      "at": "2026-12-01T17:32:24.533Z",
       "total": 23,
       "paths": [
         "docs/ax/ax-mcp.md",
