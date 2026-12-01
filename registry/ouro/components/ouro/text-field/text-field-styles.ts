@@ -78,7 +78,7 @@ const typeDefaults: Readonly<Record<TextFieldType, TypeDefaults>> = {
  * @internal
  */
 const groupBaseClass =
-  "relative m-0 box-border flex w-full min-w-0 items-center gap-[max(calc(var(--spacing)*2),var(--ouro-gap-min))] h-(--ouro-control-h) py-0 cursor-text " +
+  "relative m-0 box-border flex w-full min-w-0 items-center gap-[max(var(--spacing)*2,var(--ouro-gap-min))] h-(--ouro-control-h) py-0 cursor-text " +
   "has-[button]:pointer-fine:min-h-[calc(var(--ouro-size-6)+var(--spacing)*2+2px)] " +
   "rounded-ouro-control-md text-foreground " +
   "ouro-field-cue outline-ring outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid " +
@@ -166,7 +166,7 @@ const adornmentSizes = {
  * @claim "On a coarse pointer their gap" registry/ouro/components/ouro/text-field/text-field.touch.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.touch.test.tsx::keeps password actions and touch areas apart at %s spacing on a phone)
  * @claim "A plain box has no padding" registry/ouro/components/ouro/text-field/text-field.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.test.tsx::TextField variant and size > keeps the %s field's last action at its intended edge)
  */
-const endSlotClass = "box-border flex h-full shrink-0 items-center gap-[max(calc(var(--spacing)*2),var(--ouro-gap-min))] px-0 py-1 pointer-coarse:gap-[max(var(--ouro-gap-min),calc(var(--spacing)*3),4px,calc(44px_-_max(var(--ouro-size-6),var(--spacing)*8)))]";
+const endSlotClass = "box-border flex h-full shrink-0 items-center gap-[max(var(--spacing)*2,var(--ouro-gap-min))] px-0 py-1 pointer-coarse:gap-[max(var(--ouro-gap-min),var(--spacing)*3,44px_-_max(var(--ouro-size-6),var(--spacing)*8))]";
 
 /** An action that fits within its field's frame. @internal */
 const fieldActionClass = "aspect-square max-h-full -outline-offset-2 px-0";
