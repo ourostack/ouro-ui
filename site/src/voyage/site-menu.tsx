@@ -240,9 +240,8 @@ export function SiteMenuFrame({ children, tools }: { children: ReactNode; tools?
   return (
     <>
       <div ref={edge} aria-hidden="true" className="pointer-events-none sticky -top-2 z-1 -mx-5 -mt-2 h-2 bg-popover" />
-      {/* Placed from the box around the sheet's body (SheetContent), which starts under the sheet's 48px title row: 42px up
-          puts the 44px pills 6px from the sheet's top, centred on its close button (12px down, 32px tall). */}
-      {tools && <div className="absolute end-15 -top-10.5 z-3 flex gap-1 sm:hidden">{tools}</div>}
+      {/* Placed from the body below the title row, with the pills centered on the title's first line and the close button. */}
+      {tools && <div className="absolute end-15 z-3 flex gap-1 sm:hidden" style={{ top: "calc(var(--spacing) * -11.5)" }}>{tools}</div>}
       {children}
     </>
   );

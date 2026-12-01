@@ -637,6 +637,15 @@ for (const path of ["./", "docs/button/"]) {
       const chip = await box(pill.locator("> span"));
       expect(chip.y + chip.height).toBeLessThanOrEqual(below.y);
     }
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--spacing", "5px");
+      document.documentElement.style.setProperty("--ouro-size-8", "40px");
+    });
+    const customizedClose = await box(sheet(page).locator("[data-ouro-sheet-close]"));
+    for (const pill of await pills.all()) {
+      const at = await box(pill);
+      expect(Math.abs(at.y + at.height / 2 - (customizedClose.y + customizedClose.height / 2))).toBeLessThanOrEqual(1);
+    }
   });
 }
 
