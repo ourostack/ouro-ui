@@ -39,7 +39,7 @@ final class PickerProof: XCTestCase {
             case "Start at":
                 let minute = safari.pickerWheels.element(boundBy: 1)
                 XCTAssertTrue(minute.waitForExistence(timeout: 15), safari.debugDescription)
-                minute.adjust(toPickerWheelValue: "35 minutes")
+                minute.adjust(toPickerWheelValue: "35")
                 expected = "35"
             default:
                 let day = safari.buttons["Friday, March 13"]
