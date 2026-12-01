@@ -159,10 +159,17 @@ it("keeps the clear button's and the toggle's touch areas apart", async () => {
   expect(document.elementFromPoint(b.left - 3, y)?.closest("button")).toBe(toggle);
 });
 
-it("keeps password actions at a wider theme gap on a phone", async () => {
+it.each([
+  ["default", "4px", "20px"],
+  ["compact", "1px", "8px"],
+])("keeps password actions and touch areas apart at %s spacing on a phone", async (_size, spacing, minimum) => {
   const host = await render(<TextField label="PIN" type="password" clearable defaultValue="1234" />);
-  host.style.setProperty("--ouro-gap-min", "20px");
-  const clear = host.querySelector<HTMLElement>("button[data-ouro-clear]")!.getBoundingClientRect();
-  const toggle = host.querySelector<HTMLElement>("button[data-ouro-show-password]")!.getBoundingClientRect();
-  expect(toggle.left - clear.right).toBeGreaterThanOrEqual(19.9);
+  host.style.setProperty("--spacing", spacing);
+  host.style.setProperty("--ouro-gap-min", minimum);
+  const clear = host.querySelector<HTMLElement>("button[data-ouro-clear]")!;
+  const toggle = host.querySelector<HTMLElement>("button[data-ouro-show-password]")!;
+  expect(toggle.getBoundingClientRect().left - clear.getBoundingClientRect().right).toBeGreaterThanOrEqual(parseFloat(minimum) - 0.1);
+  const clearHit = clear.querySelector<HTMLElement>("[data-ouro-touch-target]")!.getBoundingClientRect();
+  const toggleHit = toggle.querySelector<HTMLElement>("[data-ouro-touch-target]")!.getBoundingClientRect();
+  expect(clearHit.right).toBeLessThanOrEqual(toggleHit.left + 0.1);
 });
