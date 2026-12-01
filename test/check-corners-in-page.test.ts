@@ -2780,7 +2780,7 @@ it("finds a focus ring that the element's own clip-path cuts, as the squircle fa
   expect(findFocusRingIssues()[0]!.detail).toContain("its own clip-path cuts the 4px ring");
 });
 
-it("leaves a control with no ring, an opted-out one and a control scrolled out of its scroller to other rules", () => {
-  render(`<button style="${ringStyle};outline:none"></button><div style="overflow:hidden;width:100px;height:20px"><button id="half" style="${ringStyle}"></button></div><div data-ouro-allow="ring-nest" data-ouro-allow-why="test" style="overflow:hidden"><button style="${ringStyle}"></button></div>`);
+it("leaves a control with no ring, an opted-out one, a visually hidden input and a control scrolled out of its scroller to other rules", () => {
+  render(`<input style="${ringStyle};clip-path:inset(50%)"><button style="${ringStyle};outline:none"></button><div style="overflow:hidden;width:100px;height:20px"><button id="half" style="${ringStyle}"></button></div><div data-ouro-allow="ring-nest" data-ouro-allow-why="test" style="overflow:hidden"><button style="${ringStyle}"></button></div>`);
   expect(findFocusRingIssues()).toEqual([]);
 });
