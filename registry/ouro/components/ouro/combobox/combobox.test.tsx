@@ -425,6 +425,22 @@ describe("Combobox async", () => {
 });
 
 describe("Combobox multiple", () => {
+  it("shows what the search clear button does on keyboard focus", async () => {
+    const { input } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    await userEvent.click(input);
+    await userEvent.type(input, "di");
+    await pressTab();
+    await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("Clear search");
+  });
+
+  it("shows what the search clear button does on hover", async () => {
+    const { input, button } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    await userEvent.click(input);
+    await userEvent.type(input, "di");
+    await userEvent.hover(button("Clear search")!);
+    await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("Clear search");
+  });
+
   it("clears a query without removing the selected chips", async () => {
     const changed = vi.fn();
     const { host, input } = await render(

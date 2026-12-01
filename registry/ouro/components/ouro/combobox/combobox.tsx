@@ -10,6 +10,7 @@ import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { contractWarnings } from "@/registry/ouro/components/ouro/field/field-styles";
 import { SheetFrame } from "@/registry/ouro/components/ouro/sheet/sheet";
 import { endSlotClass, groupClass, inputClass } from "@/registry/ouro/components/ouro/text-field/text-field-styles";
+import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { FieldOwnerContext, useField, useFormErrors, type ReadonlyErrorMessages } from "@/registry/ouro/lib/ouro/use-field";
@@ -174,15 +175,20 @@ export interface ComboboxBaseProps {
    */
   clearLabel?: string | undefined;
   /**
-   * The label of the button that closes the sheet on a phone (a visible button with
-   * `multiple`). Translate it with your app.
+   * The prompt in the phone sheet's search input. Translate it with your app.
+   * @default "Search"
+   */
+  searchPlaceholder?: string | undefined;
+  /**
+   * The label of the button that closes the sheet on a phone with `multiple`.
+   * Translate it with your app.
    * @default "Done"
    */
   doneLabel?: string | undefined;
   /**
-   * The name of the sheet's own close button on a phone: an icon button in the top corner,
-   * distinct from `doneLabel`'s visible footer button with `multiple`, so a screen reader
-   * does not read a matching name for both controls. Translate it with your app.
+   * The name of the sheet's close button on a phone with one selection: an icon button in the
+   * top corner. With `multiple`, the visible `doneLabel` button closes it instead.
+   * Translate it with your app.
    * @default "Close"
    */
   closeLabel?: string | undefined;
@@ -279,6 +285,11 @@ interface ComboboxChipsProps {
    * @default "Clear search"
    */
   clearSearchLabel?: string | undefined;
+  /**
+   * The label before selected values in the phone sheet. Translate it with your app.
+   * @default "Selected"
+   */
+  selectedLabel?: string | undefined;
 }
 
 /** A Combobox that picks several items, shown as chips in the input. */
@@ -371,6 +382,7 @@ interface ControlProps {
   onValueChange: ((value: never) => void) | undefined;
   onInputChange: ((text: string) => void) | undefined;
   placeholder: string | undefined;
+  searchPlaceholder: string;
   required: boolean | undefined;
   loading: boolean | undefined;
   loadingLabel: string;
@@ -378,6 +390,7 @@ interface ControlProps {
   empty: ReactNode;
   clearLabel: string;
   clearSearchLabel: string;
+  selectedLabel: string;
   doneLabel: string;
   closeLabel: string;
   removeLabel: (label: string) => string;
@@ -511,6 +524,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
     name,
     items,
     placeholder,
+    searchPlaceholder = "Search",
     onInputChange,
     loading,
     resultsFor,
@@ -522,6 +536,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
     empty,
     clearLabel,
     clearSearchLabel = "Clear search",
+    selectedLabel = "Selected",
     doneLabel = "Done",
     closeLabel = "Close",
     className,
@@ -559,6 +574,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
     onValueChange?: (value: never) => void;
     removeLabel?: (label: string) => string;
     clearSearchLabel?: string;
+    selectedLabel?: string;
     customValueLabel?: (text: string) => string;
     inputValue?: string;
   };
@@ -614,6 +630,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
     onValueChange: handleValueChange,
     onInputChange,
     placeholder,
+    searchPlaceholder,
     required,
     loading,
     loadingLabel,
@@ -621,6 +638,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
     empty,
     clearLabel: clearLabel ?? (multiple ? "Clear selections" : "Clear"),
     clearSearchLabel,
+    selectedLabel,
     doneLabel,
     closeLabel,
     removeLabel,
@@ -835,7 +853,7 @@ function SearchClear({ label, part, onClear, disabled, ref, onKeyDown, onBlur }:
   onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
   onBlur?: (event: ReactFocusEvent<HTMLButtonElement>) => void;
 }): JSX.Element {
-  return (
+  const button = (
     <Button
       ref={ref}
       variant="plain"
@@ -855,6 +873,7 @@ function SearchClear({ label, part, onClear, disabled, ref, onKeyDown, onBlur }:
       <span className="sr-only">{label}</span>
     </Button>
   );
+  return part === "clear" ? <Tooltip content={label}>{button}</Tooltip> : button;
 }
 
 /** Restores a custom value only after an uncancelled reset, unless a later edit or unmount won. */
@@ -879,7 +898,7 @@ function useCustomReset(ref: RefObject<HTMLInputElement | HTMLButtonElement | nu
 /** A Combobox that picks one item or several, on Base UI Combobox. */
 function ComboboxControl(props: ControlProps): JSX.Element {
   const { label, items, multiple, value, defaultValue, onValueChange, onInputChange, placeholder, required, loading } = props;
-  const { loadingLabel, emptyLabel, empty, clearLabel, clearSearchLabel, doneLabel, closeLabel, removeLabel, customValueLabel, custom, tokens, inputRef, sheet } = props;
+  const { loadingLabel, emptyLabel, empty, clearLabel, clearSearchLabel, selectedLabel, doneLabel, closeLabel, removeLabel, customValueLabel, custom, tokens, inputRef, sheet, searchPlaceholder } = props;
   const { autoHighlight, onInputKeyDown, readOnly, inputValue, resultsFor, disabled } = props;
   const field = useField()!;
   // Ouro's own invalid state (the error prop or the Form's error for this name), not Base UI's,
@@ -1105,8 +1124,14 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   );
 
   const canClearSelections = () => selectionClearRef.current?.hasAttribute("data-visible") && !disabled;
+  const selectedLabels = (tokens ? picked : selectedValues).map((selected) => toSelected(selected).label);
   const selectionAction = multiple && !readOnly && (
-    <div className="flex justify-end p-2 empty:hidden">
+    <div className={cn("flex items-center gap-2 p-2 empty:hidden", !sheet && "justify-end")}>
+      {sheet && selectedLabels.length > 0 && (
+        <p data-ouro-combobox-selected="" className="m-0 min-w-0 flex-1 text-sm text-muted-foreground">
+          {selectedLabel}: {selectedLabels.join(", ")}
+        </p>
+      )}
       <BaseCombobox.Clear
         ref={selectionClearRef}
         tabIndex={0}
@@ -1131,7 +1156,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       ref={setInputRef}
       data-ouro-control="combobox"
       data-ouro-part="input"
-      placeholder={placeholder}
+      placeholder={sheet ? searchPlaceholder : placeholder}
       aria-busy={busy || undefined}
       aria-describedby={sheet ? undefined : field.describedBy}
       {...(invalid && !sheet ? { "aria-invalid": true } : {})}
@@ -1243,6 +1268,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           <SheetFrame
             title={label}
             closeLabel={closeLabel}
+            closeInFooter={multiple}
             side="bottom"
             // One tall snap point: the sheet keeps its height as results filter and load, so the
             // search input stays where the thumb left it.

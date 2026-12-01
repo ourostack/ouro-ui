@@ -55,11 +55,12 @@ async function opened() {
 describe("Combobox on a phone", () => {
   it("clears a sheet query without removing selected chips", async () => {
     const changed = vi.fn();
-    const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} />);
+    const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} selectedLabel="Chosen" onValueChange={changed} />);
     await commands.tap(TRIGGER);
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     await userEvent.type(input, "di");
+    expect(panel.querySelector("[data-ouro-combobox-selected]")?.textContent).toContain("Chosen: Basil, Mint");
     const clear = page.getByRole("dialog").getByRole("button", { name: "Clear search" });
     await expect.element(clear).toBeVisible();
     await userEvent.click(clear);
@@ -75,10 +76,19 @@ describe("Combobox on a phone", () => {
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     await userEvent.type(input, "di");
+    expect(panel.querySelector("[data-ouro-combobox-selected]")?.textContent).toContain("Selected: Basil, Mint");
     await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Clear selections" }));
     expect(chipLabels(host)).toEqual([]);
     expect(changed).toHaveBeenLastCalledWith([]);
     expect(input.value).toBe("di");
+    expect(panel.querySelector("[data-ouro-combobox-selected]")).toBeNull();
+  });
+
+  it("identifies the sheet's empty search input, with a translatable prompt", async () => {
+    await render(<Combobox label="Herbs" multiple items={herbs} searchPlaceholder="Find an herb" />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    expect(panel.querySelector<HTMLInputElement>('input[role="combobox"]')!.placeholder).toBe("Find an herb");
   });
 
   it("keeps the chevron's box and glyph, and each option, to a finger at a compact --spacing", async () => {
@@ -176,7 +186,7 @@ describe("Combobox on a phone", () => {
     await expect.poll(sheet).toBeNull();
   });
 
-  it("names only the footer button Done with multiple, leaving the sheet's own close button a different name", async () => {
+  it("gives a multiple picker one visible Done action to close its sheet", async () => {
     function Picker() {
       const [value, setValue] = useState<string[]>(["Basil"]);
       return <Combobox label="Herbs" multiple items={herbs} value={value} onValueChange={setValue} />;
@@ -186,7 +196,7 @@ describe("Combobox on a phone", () => {
     const panel = await opened();
     const done = page.getByRole("dialog").getByRole("button", { name: "Done" }).element() as HTMLElement;
     expect(done.getAttribute("data-ouro-part")).toBe("done");
-    expect(panel.querySelector('[data-ouro-part="close"]')!.textContent).toBe("Close");
+    expect(panel.querySelector('[data-ouro-part="close"]')).toBeNull();
   });
 
   it("keeps the popup on a landscape phone, past the sm breakpoint", async () => {
