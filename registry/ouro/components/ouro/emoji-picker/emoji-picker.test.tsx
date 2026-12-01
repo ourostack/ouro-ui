@@ -146,6 +146,21 @@ describe("EmojiPicker surfaces", () => {
     }
   });
 
+  it("shows a more-emoji cue only while the open tone chooser hides a scrollable grid", async () => {
+    const { rerender } = await open({ categories: [{ label: "People", emoji: people }, ...many] });
+    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    expect(panel()!.querySelector('[data-slot="emoji-picker-more"]')).toBeNull();
+    await userEvent.click(toneButton()!);
+    const cue = panel()!.querySelector<HTMLElement>('[data-slot="emoji-picker-more"]')!;
+    await expect.poll(() => cue.hidden).toBe(false);
+    await act(async () => { scroller.scrollTop = scroller.scrollHeight; });
+    await expect.poll(() => cue.hidden).toBe(true);
+    await act(async () => { scroller.scrollTop = 0; });
+    await expect.poll(() => cue.hidden).toBe(false);
+    await rerender(picker({ categories: [{ label: "People", emoji: [people[0]!] }] }));
+    await expect.poll(() => cue.hidden).toBe(true);
+  });
+
   it("names the skin tone control without showing an unrelated emoji or idle count", async () => {
     await open();
     expect(toneButton()!.textContent).toContain("Skin tone");
@@ -860,20 +875,21 @@ describe("EmojiPicker skin tones", () => {
     expect(panel()).not.toBeNull();
   });
 
-  it("backs each skin tone glyph on a visible surface in dark mode", async () => {
+  it.each(["light", "dark"] as const)("backs skin tone glyphs against contrasting surfaces in %s", async (scheme) => {
     const root = document.documentElement;
     const wasDark = root.classList.contains("dark");
-    root.classList.add("dark");
+    root.classList.toggle("dark", scheme === "dark");
     try {
       await open();
       await userEvent.click(toneButton()!);
-      for (const option of toneOptions()) {
+      for (const [index, option] of toneOptions().entries()) {
         const backing = option.querySelector<HTMLElement>('[data-slot="emoji-tone-glyph"]')!;
         expect(backing).not.toBeNull();
-        expect(getComputedStyle(backing).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+        const hasBacking = getComputedStyle(backing).backgroundColor !== "rgba(0, 0, 0, 0)";
+        expect(hasBacking).toBe(scheme === "dark" ? index >= 4 : index < 4);
       }
     } finally {
-      if (!wasDark) root.classList.remove("dark");
+      root.classList.toggle("dark", wasDark);
     }
   });
 
