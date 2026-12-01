@@ -155,6 +155,32 @@ describe("TextField types", () => {
     expect(getComputedStyle(input).colorScheme).not.toBe("dark");
   });
 
+  it.each([["date", "2026-10-11"], ["time", "18:30"]] as const)("centers the native %s value in the field", async (type, value) => {
+    const { input } = await render(<TextField label="Value" type={type} defaultValue={value} />);
+    input.style.color = "white";
+    input.style.backgroundColor = "black";
+    const image = new Image();
+    image.src = `data:image/png;base64,${await page.screenshot({ save: false, element: input, animations: "disabled" })}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const rows: number[] = [];
+    for (let y = 0; y < canvas.height; y++) {
+      for (let x = 0; x < canvas.width * 0.6; x++) {
+        const index = (y * canvas.width + x) * 4;
+        if (pixels[index]! > 160 && pixels[index + 1]! > 160 && pixels[index + 2]! > 160) rows.push(y);
+      }
+    }
+    expect(rows.length).toBeGreaterThan(10);
+    const inkCenter = (Math.min(...rows) + Math.max(...rows) + 1) / 2;
+    const scale = canvas.height / input.getBoundingClientRect().height;
+    expect(Math.abs(inkCenter - canvas.height / 2) / scale).toBeLessThanOrEqual(3);
+  });
+
   it("turns off capitalization and spell check for email and url", async () => {
     const { host } = await render(
       <>

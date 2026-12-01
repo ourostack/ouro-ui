@@ -127,14 +127,15 @@ const groupClass = `${groupBaseClass} ${groupVariants.outline} ${groupSizes.md}`
 
 /**
  * The input inside the box: borderless, filling it, in the box's font size. Date and time
- * values start at the inline start, as text does (iOS centers them).
+ * values start at the inline start and stay vertically centered, as text does.
  *
  * @internal
  */
 const inputClass =
   "m-0 box-border block h-full min-w-0 flex-1 self-stretch border-0 bg-transparent p-0 " +
   "text-[length:inherit] text-inherit font-[inherit] outline-none placeholder:text-muted-foreground " +
-  "disabled:cursor-not-allowed dark:scheme-dark [&::-webkit-date-and-time-value]:text-start";
+  "disabled:cursor-not-allowed dark:scheme-dark [&::-webkit-date-and-time-value]:text-start " +
+  "[&::-webkit-datetime-edit]:inline-flex [&::-webkit-datetime-edit]:h-full [&::-webkit-datetime-edit]:items-center";
 
 /**
  * The browser's own clear button on a search input, hidden when TextField draws its own.
