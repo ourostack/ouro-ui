@@ -53,6 +53,60 @@ async function opened() {
 }
 
 describe("Combobox on a phone", () => {
+  it.each(["ltr", "rtl"] as const)("keeps a chip label clear of its remove button's focus ring on a phone (%s)", async (direction) => {
+    const host = await render(
+      <div dir={direction}>
+        <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />
+      </div>,
+    );
+    host.style.setProperty("--ouro-gap-min", "12px");
+    const chip = host.querySelector<HTMLElement>("[data-ouro-combobox-chip]")!;
+    const label = chip.querySelector<HTMLElement>(":scope > span")!;
+    const remove = chip.querySelector<HTMLButtonElement>("[data-ouro-combobox-chip-remove]")!;
+    host.querySelector<HTMLButtonElement>(TRIGGER)!.focus();
+    await pressTab();
+    expect(document.activeElement).toBe(remove);
+    const style = getComputedStyle(remove);
+    expect(style.outlineStyle).toBe("solid");
+    const outline = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
+    const text = document.createRange();
+    text.selectNodeContents(label);
+    const textBox = text.getBoundingClientRect();
+    const buttonBox = remove.getBoundingClientRect();
+    const gap = direction === "ltr"
+      ? buttonBox.left - outline - textBox.right
+      : textBox.left - buttonBox.right - outline;
+    expect(gap).toBeGreaterThanOrEqual(11.9);
+  });
+
+  it.each(["ltr", "rtl"] as const)("leaves a chip label tappable beside the remove target at compact spacing (%s)", async (direction) => {
+    const host = await render(
+      <div dir={direction}>
+        <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />
+      </div>,
+    );
+    host.style.setProperty("--spacing", "2px");
+    const chip = host.querySelector<HTMLElement>("[data-ouro-combobox-chip]")!;
+    const label = chip.querySelector<HTMLElement>(":scope > span")!.getBoundingClientRect();
+    const x = direction === "ltr" ? label.right - 1 : label.left + 1;
+    const hit = document.elementFromPoint(x, label.top + label.height / 2);
+    expect(hit?.closest("[data-ouro-combobox-chip-remove]")).toBeNull();
+    expect(hit?.closest(TRIGGER)).not.toBeNull();
+  });
+
+  it.each(["4px", "2px"])("keeps remove targets on wrapped chip rows apart at spacing %s", async (spacing) => {
+    const host = await render(
+      <div style={{ width: 132 }}>
+        <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />
+      </div>,
+    );
+    host.style.setProperty("--spacing", spacing);
+    const targets = [...host.querySelectorAll<HTMLElement>("[data-ouro-combobox-chip-remove] [data-ouro-touch-target]")];
+    expect(targets).toHaveLength(2);
+    const [first, second] = targets.map((target) => target.getBoundingClientRect());
+    expect(second!.top).toBeGreaterThanOrEqual(first!.bottom - 0.1);
+  });
+
   it.each([
     ["4px", "8px", 8],
     ["4px", "20px", 20],

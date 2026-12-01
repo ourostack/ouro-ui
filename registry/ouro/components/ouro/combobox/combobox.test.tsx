@@ -1295,6 +1295,41 @@ const people: ComboboxItem[] = [
 ];
 
 describe("Combobox rich items", () => {
+  it.each([["ltr", 8], ["rtl", 8], ["ltr", 20], ["rtl", 20]] as const)(
+    "keeps a chip label clear of its remove button's focus ring in %s with a %spx minimum gap",
+    async (direction, minimum) => {
+      const before = { width: innerWidth, height: innerHeight };
+      try {
+        await page.viewport(1280, 800);
+        const { host, input } = await render(
+          <div dir={direction}>
+            <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />
+          </div>,
+        );
+        host.style.setProperty("--ouro-gap-min", `${minimum}px`);
+        await userEvent.click(input);
+        await userEvent.keyboard("{End}");
+        const chip = host.querySelector<HTMLElement>("[data-ouro-combobox-chip]")!;
+        const label = chip.querySelector<HTMLElement>(":scope > span")!;
+        const remove = chip.querySelector<HTMLButtonElement>("[data-ouro-combobox-chip-remove]")!;
+        await act(async () => remove.focus());
+        const style = getComputedStyle(remove);
+        expect(style.outlineStyle).toBe("solid");
+        const outline = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
+        const text = document.createRange();
+        text.selectNodeContents(label);
+        const textBox = text.getBoundingClientRect();
+        const buttonBox = remove.getBoundingClientRect();
+        const gap = direction === "ltr"
+          ? buttonBox.left - outline - textBox.right
+          : textBox.left - buttonBox.right - outline;
+        expect(gap).toBeGreaterThanOrEqual(minimum - 0.1);
+      } finally {
+        await page.viewport(before.width, before.height);
+      }
+    },
+  );
+
   it.each([[220, "ltr"], [340, "ltr"], [220, "rtl"], [340, "rtl"]] as const)("wraps the input before its prompt is clipped by trailing actions at %spx (%s)", async (width, direction) => {
     const { input } = await render(
       <div dir={direction} style={{ width }}>

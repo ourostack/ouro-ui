@@ -52,11 +52,12 @@ const chipsInputClass =
 /**
  * A chip: the picked item's label and its remove button, on the secondary surface. It
  * shows the focus outline while the keyboard is on it (Left Arrow from the input's start).
+ * On a coarse pointer the gap also leaves the remove button's 44px target clear of the label.
  *
  * @internal
  */
 const chipClass =
-  "inline-flex h-8 max-w-full min-w-0 items-center gap-0.5 rounded-ouro-sm bg-secondary ps-2 text-sm text-secondary-foreground " +
+  "inline-flex h-8 max-w-full min-w-0 items-center gap-[max(var(--spacing)*0.5,var(--ouro-gap-min))] pointer-coarse:gap-[max(var(--spacing)*0.5,var(--ouro-gap-min),calc((44px_-_var(--spacing)*8)/2))] rounded-ouro-sm bg-secondary ps-2 text-sm text-secondary-foreground " +
   "sm:pointer-fine:h-6 outline-ring outline-offset-1 data-highlighted:outline-2 data-highlighted:outline-solid " +
   "[&>span]:truncate";
 
@@ -70,7 +71,7 @@ const chipClass =
 const chipRemoveClass =
   "press relative m-0 box-border inline-flex aspect-square h-full min-h-ouro-5 shrink-0 items-center justify-center rounded-ouro-sm border-0 p-0 " +
   "bg-transparent text-inherit cursor-pointer [-webkit-tap-highlight-color:transparent] pointer-fine:hover:bg-accent active:bg-accent motion-safe:active:scale-(--ouro-press-scale) " +
-  "focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid";
+  "focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid -outline-offset-2";
 
 /**
  * The popup: the input's width, on the popover surface. It opens at once and closes with a
@@ -175,14 +176,15 @@ const sheetChipsTriggerClass =
  * A phone's chips, over the button: they wrap, leaving the chevron its room. Only the remove
  * buttons take a tap; the rest goes through to the button. They start past the button's corner
  * curve: the start inset is the radius its `rounded-ouro-control-md` gives it (the control radius,
- * at most half the control's height), and at least 6px.
+ * at most half the control's height), and at least 6px. Wrapped rows leave room for the remove
+ * buttons' 44px targets even when an app makes the spacing compact.
  *
  * @internal
  * @claim "They start past the button's corner" registry/ouro/components/ouro/combobox/combobox.touch.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.touch.test.tsx::Combobox chips on a phone clear the field's corner > starts one chip and wrapped rows of chips past %s, with a gap between the rows)
  */
 const sheetChipsClass =
   "pointer-events-none relative col-start-1 row-start-1 box-border flex min-w-0 flex-wrap items-center gap-[max(var(--spacing)*1.5,var(--ouro-gap-min))] self-center py-1.5 pe-9 " +
-  "ps-[max(calc(var(--spacing)*1.5),var(--ouro-sq-r))] " +
+  "gap-y-[max(var(--spacing)*1.5,var(--ouro-gap-min),calc(44px_-_var(--spacing)*8))] ps-[max(calc(var(--spacing)*1.5),var(--ouro-sq-r))] " +
   "empty:hidden [&_button]:pointer-events-auto";
 
 /**
