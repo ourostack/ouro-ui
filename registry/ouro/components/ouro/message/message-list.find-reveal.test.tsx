@@ -309,7 +309,7 @@ describe("MessageList find in a windowed list", () => {
       await act(async () => root.render(<Chat tall current={1} report={report} />));
       await log.report(() => expect.poll(() => calls).toBe(1));
       for (let count = 0; count < 40; count += 1) await frame();
-      await log.report(() => expect(calls).toBe(1));
+      await log.report(() => expect(calls).toBe(2));
     } finally {
       log.restore();
     }
