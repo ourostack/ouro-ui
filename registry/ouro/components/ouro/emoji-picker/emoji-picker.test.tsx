@@ -135,6 +135,31 @@ describe("EmojiPicker surfaces", () => {
     }
   });
 
+  it.each(["ltr", "rtl"] as const)("keeps the focused close button clear of the picker edge in %s", async (direction) => {
+    const root = document.documentElement;
+    const gap = root.style.getPropertyValue("--ouro-gap-min");
+    const dir = root.getAttribute("dir");
+    root.style.setProperty("--ouro-gap-min", "12px");
+    root.setAttribute("dir", direction);
+    try {
+      await open();
+      const close = popup()!.querySelector<HTMLElement>("[data-ouro-popover-close]")!;
+      await userEvent.keyboard("{ArrowRight}");
+      await act(async () => close.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+      expect(close.matches(":focus-visible")).toBe(true);
+      const frame = popup()!.getBoundingClientRect();
+      const button = close.getBoundingClientRect();
+      const field = search().closest<HTMLElement>("[data-ouro-input-group]")!.getBoundingClientRect();
+      expect(direction === "ltr" ? frame.right - button.right : button.left - frame.left).toBeGreaterThanOrEqual(11.9);
+      expect(direction === "ltr" ? button.right : button.left).toBeCloseTo(direction === "ltr" ? field.right : field.left, 0);
+    } finally {
+      if (gap) root.style.setProperty("--ouro-gap-min", gap);
+      else root.style.removeProperty("--ouro-gap-min");
+      if (dir === null) root.removeAttribute("dir");
+      else root.setAttribute("dir", dir);
+    }
+  });
+
   it.each(["ltr", "rtl"] as const)("keeps the skin tone button clear of the grid on hover and focus (%s)", async (direction) => {
     const root = document.documentElement;
     const gap = root.style.getPropertyValue("--ouro-gap-min");
