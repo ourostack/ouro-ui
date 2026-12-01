@@ -969,6 +969,27 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
   }
   const minimum = clearance ? probe.getBoundingClientRect().width : 0;
   probe.remove();
+  const layeredControl = (foreground: Element, control: Element) => {
+    const parent = control.parentElement;
+    if (!parent || !control.matches('button, [role="button"], [role="combobox"]') ||
+      !/grid/.test(getComputedStyle(parent).display)) return false;
+    let layer: Element | null = foreground;
+    while (layer && layer.parentElement !== parent) layer = layer.parentElement;
+    if (!layer || layer === control || getComputedStyle(layer).pointerEvents !== "none" || !inFront(layer, control)) return false;
+    const first = getComputedStyle(control);
+    const second = getComputedStyle(layer);
+    return first.gridRowStart !== "auto" && first.gridColumnStart !== "auto" &&
+      first.gridRowStart === second.gridRowStart && first.gridRowEnd === second.gridRowEnd &&
+      first.gridColumnStart === second.gridColumnStart && first.gridColumnEnd === second.gridColumnEnd;
+  };
+  const insideControl = (rect: Item["rect"], control: Element, inset: number) => {
+    const box = rectOf(control);
+    const style = getComputedStyle(control);
+    return rect.left >= box.left + parseFloat(style.borderLeftWidth) + inset - 0.5 &&
+      rect.right <= box.right - parseFloat(style.borderRightWidth) - inset + 0.5 &&
+      rect.top >= box.top + parseFloat(style.borderTopWidth) + inset - 0.5 &&
+      rect.bottom <= box.bottom - parseFloat(style.borderBottomWidth) - inset + 0.5;
+  };
   const formDecoration = (icon: Item, control: Item) => {
     if (icon.kind !== "image" || control.kind !== "surface" || !control.el.matches("input, select, textarea") ||
       !icon.el.closest('[aria-hidden="true"]') || !inFront(icon.el, control.el)) return false;
@@ -1121,6 +1142,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
             getComputedStyle(a.el).display !== "inline" && getComputedStyle(b.el).display !== "inline") continue;
           const gap = Math.hypot(Math.max(0, -x), Math.max(0, -h));
           if (gap >= minimum) continue;
+          if ((a.kind === "surface" && layeredControl(b.el, a.el) && insideControl(b.rect, a.el, minimum)) ||
+            (b.kind === "surface" && layeredControl(a.el, b.el) && insideControl(a.rect, b.el, minimum))) continue;
           if ((a.kind === "surface" && floatingSibling(b.el, a.el)) ||
             (b.kind === "surface" && floatingSibling(a.el, b.el))) continue;
           if ((a.kind === "surface" && b.kind !== "surface" && behind(a.el, b.el)) ||
@@ -1349,6 +1372,8 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
               if (!crossing) continue;
               if ((item.el === owner && item.kind !== "text") || (item.kind !== "text" && item.el !== owner && item.el.contains(owner)) ||
                 separateCovers(item, { kind: "surface", el: owner, block: owner, section: sectionOf(owner), rect: ownerBox, raw: ownerBox, cover: ownerCover }, false)) continue;
+              if (item.kind === "surface" && layeredControl(owner, item.el) && insideControl(outer, item.el, 0) &&
+                bands.every((band) => ancestorBorderCrossing(item.el, band, clip, inRing) <= 0.5)) continue;
               if (behind(item.el, owner) || (pseudoLevel !== undefined && behindPseudo(item.el, owner, pseudoLevel)) ||
                 ((item.kind === "surface" || item.kind === "image" || item.effect === "shadow") && behindPositioned(item.el, owner)) ||
                 (item.kind === "surface" && floatingSibling(owner, item.el)) ||

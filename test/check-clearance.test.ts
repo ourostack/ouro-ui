@@ -88,6 +88,12 @@ describe("Ouro check clearance", () => {
     const rings = clearance().filter((issue) => /focus ring/.test(issue.detail) && issue.element.includes("remove-pick"));
     expect(rings.filter((issue) => issue.element.includes("pick-trigger"))).toEqual([]);
     expect(rings.filter((issue) => issue.element.includes("ring-intruder"))).not.toEqual([]);
+
+    intruder.style.visibility = "hidden";
+    const frame = page.querySelector<HTMLElement>("#pick-trigger")!.getBoundingClientRect();
+    remove.style.transform = `translateY(${frame.top - remove.getBoundingClientRect().top + 1}px)`;
+    expect(clearance().filter((issue) => /focus ring/.test(issue.detail) &&
+      issue.element.includes("pick-trigger") && issue.element.includes("remove-pick"))).not.toEqual([]);
   });
 
   it("remeasures a moving clip at each page scroll position", () => {

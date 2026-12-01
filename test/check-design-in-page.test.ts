@@ -2266,8 +2266,12 @@ describe("findDesignIssues: off-centre-ink", () => {
       <div style="display:grid;width:240px;margin-top:20px">
         <button id="icon-trigger" style="${button}">${DOTS}</button>
         <div style="grid-area:1/1;display:none">Hidden</div>
+      </div>
+      <div style="display:grid;width:240px;margin-top:20px">
+        <button id="front-trigger" style="${button};z-index:2">${DOTS}</button>
+        <div style="grid-area:1/1;position:relative;z-index:1;pointer-events:none">Covered</div>
       </div>`);
-    expect(of("off-centre-ink").map(({ element }) => element)).toEqual(["button#icon-trigger"]);
+    expect(of("off-centre-ink").map(({ element }) => element)).toEqual(["button#icon-trigger", "button#front-trigger"]);
   });
 
   it("recognises painted pseudo-label words without hiding displaced icons", () => {

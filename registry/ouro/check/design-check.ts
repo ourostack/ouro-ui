@@ -1230,6 +1230,24 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
   // or "+") whose ink sits off the control's middle, across or down. Ink, not boxes: an icon by what its drawing covers,
   // a glyph by where its strokes fall, so a typed "…" resting on its baseline reads as low. Words are off-centre-text's,
   // and emoji, whose ink the canvas can't read, are left alone. A count or a dot laid over the control is its own thing.
+  const overlayCells = new WeakMap<Element, Map<string, Element[]>>();
+  const gridCell = (style: CSSStyleDeclaration) => style.gridRowStart === "auto" || style.gridColumnStart === "auto"
+    ? null
+    : [style.gridRowStart, style.gridRowEnd, style.gridColumnStart, style.gridColumnEnd].join("/");
+  const layersInCell = (parent: Element, cell: string) => {
+    let cells = overlayCells.get(parent);
+    if (!cells) {
+      cells = new Map();
+      for (const layer of parent.children) {
+        const style = getComputedStyle(layer);
+        const key = style.pointerEvents === "none" ? gridCell(style) : null;
+        if (key) cells.set(key, [...(cells.get(key) ?? []), layer]);
+      }
+      overlayCells.set(parent, cells);
+    }
+    return cells.get(cell) ?? [];
+  };
+  const level = (value: string) => value === "auto" ? 0 : Number(value);
   for (const el of visible.filter((el) => el.matches("button, [role=button], [role=tab]") && !optedOut(el, "off-centre-ink"))) {
     const b = el.getBoundingClientRect();
     const scale = b.height / (el as HTMLElement).offsetHeight;
@@ -1278,6 +1296,27 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         });
         return /[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(text);
       }));
+    }
+    if (!hasWords && el.parentElement && /grid/.test(getComputedStyle(el.parentElement).display)) {
+      const style = getComputedStyle(el);
+      const cell = gridCell(style);
+      if (cell) {
+        for (const layer of layersInCell(el.parentElement, cell)) {
+          if (layer === el) continue;
+          const overlay = getComputedStyle(layer);
+          if (level(overlay.zIndex) < level(style.zIndex) ||
+            (level(overlay.zIndex) === level(style.zIndex) && !(el.compareDocumentPosition(layer) & Node.DOCUMENT_POSITION_FOLLOWING))) continue;
+          const labels = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+          for (let n = labels.nextNode() as Text | null; n && !hasWords; n = labels.nextNode() as Text | null) {
+            if (!/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(n.textContent ?? "") || !drawn(n.parentElement!)) continue;
+            const range = document.createRange();
+            range.selectNodeContents(n);
+            const rect = range.getBoundingClientRect();
+            hasWords = rect.left >= b.left && rect.right <= b.right && rect.top >= b.top && rect.bottom <= b.bottom;
+          }
+          if (hasWords) break;
+        }
+      }
     }
     if (hasWords) continue;
     for (const svg of el.querySelectorAll("svg")) {
