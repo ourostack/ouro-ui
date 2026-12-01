@@ -235,6 +235,15 @@ describe("Popover", () => {
     expect(element.querySelector("[data-ouro-popover-close]")!.textContent).toBe("Close");
   });
 
+  it("keeps the hidden close label on one line until it receives focus", async () => {
+    const element = await openUncontrolled({ hideTitle: true });
+    const close = element.querySelector<HTMLElement>("[data-ouro-popover-close]")!;
+    const range = document.createRange();
+    range.selectNodeContents(close);
+    const lines = [...range.getClientRects()].filter((rect) => rect.width > 1 && rect.height > 1);
+    expect(new Set(lines.map((rect) => rect.top)).size).toBe(1);
+  });
+
   it("keeps the content in place when the close button gains focus beside the title", async () => {
     const element = await openUncontrolled({ closeLabel: "Close this detailed panel" });
     const content = element.querySelector<HTMLElement>("[data-ouro-popover-content]")!;
