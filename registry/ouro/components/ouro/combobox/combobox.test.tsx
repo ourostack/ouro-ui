@@ -425,6 +425,48 @@ describe("Combobox async", () => {
 });
 
 describe("Combobox multiple", () => {
+  it("clears a query without removing the selected chips", async () => {
+    const changed = vi.fn();
+    const { host, input } = await render(
+      <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} />,
+    );
+    await userEvent.click(input);
+    await userEvent.type(input, "di");
+    const clear = host.querySelector<HTMLButtonElement>('[data-ouro-part="clear"]')!;
+    await userEvent.click(clear);
+    expect([...host.querySelectorAll("[data-ouro-combobox-chip] > span")].map((chip) => chip.textContent)).toEqual(["Basil", "Mint"]);
+    expect(changed).not.toHaveBeenCalled();
+    expect(input.value).toBe("");
+  });
+
+  it("reaches the multiple query clear action by Tab and keeps the selected chips", async () => {
+    const { host, input } = await render(
+      <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />,
+    );
+    await userEvent.click(input);
+    await userEvent.type(input, "di");
+    await pressTab();
+    const clear = host.querySelector<HTMLButtonElement>('[data-ouro-part="clear"]')!;
+    expect(document.activeElement).toBe(clear);
+    expect(clear.textContent).toBe("Clear search");
+    await userEvent.keyboard("{Enter}");
+    expect(input.value).toBe("");
+    expect([...host.querySelectorAll("[data-ouro-combobox-chip] > span")].map((chip) => chip.textContent)).toEqual(["Basil", "Mint"]);
+  });
+
+  it("clears all selected chips by an explicitly named action without clearing the query", async () => {
+    const changed = vi.fn();
+    const { host, input } = await render(
+      <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} />,
+    );
+    await userEvent.click(input);
+    await userEvent.type(input, "di");
+    await userEvent.click(page.getByRole("button", { name: "Clear selections" }));
+    expect(changed).toHaveBeenLastCalledWith([]);
+    expect(host.querySelectorAll("[data-ouro-combobox-chip]")).toHaveLength(0);
+    expect(input.value).toBe("di");
+  });
+
   it("keeps its fixed sizes at a compact --spacing: a chip's remove glyph, the chevron's glyph, a chosen option's check and the loading spinner", async () => {
     await page.viewport(1024, 768);
     const { host } = await render(

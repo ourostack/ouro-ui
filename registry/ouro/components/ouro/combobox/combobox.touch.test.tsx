@@ -53,6 +53,34 @@ async function opened() {
 }
 
 describe("Combobox on a phone", () => {
+  it("clears a sheet query without removing selected chips", async () => {
+    const changed = vi.fn();
+    const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    await userEvent.type(input, "di");
+    const clear = page.getByRole("dialog").getByRole("button", { name: "Clear search" });
+    await expect.element(clear).toBeVisible();
+    await userEvent.click(clear);
+    expect(input.value).toBe("");
+    expect(chipLabels(host)).toEqual(["Basil", "Mint"]);
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("clears the sheet's selected chips without discarding its query", async () => {
+    const changed = vi.fn();
+    const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    await userEvent.type(input, "di");
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Clear selections" }));
+    expect(chipLabels(host)).toEqual([]);
+    expect(changed).toHaveBeenLastCalledWith([]);
+    expect(input.value).toBe("di");
+  });
+
   it("keeps the chevron's box and glyph, and each option, to a finger at a compact --spacing", async () => {
     const host = await render(<Combobox label="Herb" name="herb" items={herbs} placeholder="Pick a herb" />);
     await commands.tap(TRIGGER);
