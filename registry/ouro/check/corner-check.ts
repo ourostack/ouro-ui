@@ -441,12 +441,12 @@ function findCornerIssues({ windowRadius, windowBounds, windowInsets }: CornerOp
 }
 
 /**
- * Focuses every control the way a keyboard does and checks its focus ring against the corners around it. A browser draws an
+ * Focuses the page's controls the way a keyboard does and checks their focus rings against the corners around them. A browser draws an
  * outline's outer curve at the element's radius plus the outline's offset and width, so the ring is concentric with the
  * element by construction; what breaks it is a clip. The ring is reported when the element's own clip-path (a squircle
  * fallback's) cuts it, or when an ancestor that clips (overflow other than visible, or a clip-path) cuts its sides or its
  * rounded corner. Reported as `ring-nest`; waive one with `data-ouro-allow="ring-nest"` and a `data-ouro-allow-why`.
- * Focus returns to where it was, and no outline or transition is left changed.
+ * Focus returns to where it was, and the controls keep their own outline and transition.
  */
 // Runs in the page: the runner serializes this function into page.evaluate.
 function findFocusRingIssues(): PageIssue[] {
