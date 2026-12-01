@@ -1,1 +1,3 @@
-- Fixed: MessageList lets go of the space it keeps above the first message after a fast scroll to the top when the browser sends no `scrollend` (WebKit sends none after the list's own scroll write): a wheel scroll that has sent no scroll event for `WHEEL_GAP` counts as ended, so a fling no longer leaves an empty band above the first message.
+- Fixed: MessageList lets go of the space it keeps above the first message after a fast scroll to the top in WebKit, which can skip `scrollend` after the list's own scroll write: a wheel scroll counts as ended once `WHEEL_GAP` passes without a scroll event.[^wheel-gap]
+
+[^wheel-gap]: registry/ouro/components/ouro/message/message-list.tsx verify:fileLine(registry/ouro/components/ouro/message/message-list.tsx, /wheelScrolling && performance\.now\(\) - scrollAt > WHEEL_GAP/)
