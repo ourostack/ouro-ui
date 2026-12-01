@@ -142,8 +142,16 @@ describe("Ouro UI for Apple", () => {
     expect(list.element().querySelectorAll("li").length).toBe(kit.haptics.length);
     expect(kit.haptics.length).toBe(8);
     for (const moment of kit.haptics) expect(tapsFor(moment).length).toBeGreaterThan(0);
-    await userEvent.click(list.getByRole("button").first());
-    await expect.poll(() => list.element().querySelector(".apple-wave-playing")).not.toBeNull();
+    // The glow clears on a timer, so the clock is held: a loaded runner can't miss it.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await userEvent.click(list.getByRole("button").first());
+      await expect.poll(() => list.element().querySelector(".apple-wave-playing")).not.toBeNull();
+      await vi.runAllTimersAsync();
+      await expect.poll(() => list.element().querySelector(".apple-wave-playing")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("scores a rapid pair as Feel does: the tap lock loses the second tap, the ready switch keeps both", () => {
