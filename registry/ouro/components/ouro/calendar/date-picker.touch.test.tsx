@@ -46,6 +46,15 @@ it("uses the phone's own date picker on a touch screen, submitting the ISO date"
   expect(style.paddingInlineEnd).toBe(style.paddingInlineStart);
 });
 
+it("keeps the phone's native date indicator legible in the field's dark theme", async () => {
+  const host = await render(<DatePicker label="Delivery date" />);
+  const input = host.querySelector("input")!;
+  host.classList.add("dark");
+  expect(getComputedStyle(input).colorScheme).toBe("dark");
+  host.classList.remove("dark");
+  expect(getComputedStyle(input).colorScheme).not.toBe("dark");
+});
+
 it("keeps the native picker, 16px text and a 44px box on a landscape phone, past the sm breakpoint", async () => {
   await rotate(844, 390);
   expect(matchMedia("(min-width: 640px)").matches).toBe(true);

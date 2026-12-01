@@ -149,6 +149,14 @@ describe("TextField types", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it.each(["date", "time"] as const)("keeps the native %s picker legible in the field's dark theme", async (type) => {
+    const { host, input } = await render(<TextField label="Value" type={type} />);
+    host.classList.add("dark");
+    expect(getComputedStyle(input).colorScheme).toBe("dark");
+    host.classList.remove("dark");
+    expect(getComputedStyle(input).colorScheme).not.toBe("dark");
+  });
+
   it("turns off capitalization and spell check for email and url", async () => {
     const { host } = await render(
       <>
@@ -215,20 +223,24 @@ describe("TextField password toggle", () => {
   ] as const)("keeps the password focus ring inside the frame without crossing the icon (%s)", async (_case, width, size, compact) => {
     await page.viewport(width, 800);
     const { host, group, input, button } = await render(<TextField label="Password" type="password" size={size} defaultValue="secret" />);
-    if (compact) host.style.setProperty("--spacing", "1px");
+    const spacing = compact ? 1 : 4;
+    host.style.setProperty("--spacing", `${spacing}px`);
     const show = button("Show password")!;
-    await focusToggle(input, show);
-
+    await userEvent.hover(show);
     const frame = group.getBoundingClientRect();
     const control = show.getBoundingClientRect();
+    const frameStyle = getComputedStyle(group);
+    expect(control.top - frame.top - parseFloat(frameStyle.borderTopWidth)).toBeGreaterThanOrEqual(spacing - 0.1);
+    expect(frame.bottom - parseFloat(frameStyle.borderBottomWidth) - control.bottom).toBeGreaterThanOrEqual(spacing - 0.1);
+    await focusToggle(input, show);
+
     const icon = show.querySelector("svg")!.getBoundingClientRect();
     const style = getComputedStyle(show);
-    const frameStyle = getComputedStyle(group);
     const outlineWidth = parseFloat(style.outlineWidth);
     const outlineOffset = parseFloat(style.outlineOffset);
     expect(outlineWidth).toBeGreaterThan(0);
-    expect(control.top - outlineOffset - outlineWidth - frame.top - parseFloat(frameStyle.borderTopWidth)).toBeGreaterThanOrEqual(0.9);
-    expect(frame.bottom - parseFloat(frameStyle.borderBottomWidth) - (control.bottom + outlineOffset + outlineWidth)).toBeGreaterThanOrEqual(0.9);
+    expect(control.top - outlineOffset - outlineWidth - frame.top - parseFloat(frameStyle.borderTopWidth)).toBeGreaterThanOrEqual(spacing - 0.1);
+    expect(frame.bottom - parseFloat(frameStyle.borderBottomWidth) - (control.bottom + outlineOffset + outlineWidth)).toBeGreaterThanOrEqual(spacing - 0.1);
     expect(icon.top - (control.top - outlineOffset)).toBeGreaterThanOrEqual(0);
     expect(control.bottom + outlineOffset - icon.bottom).toBeGreaterThanOrEqual(0);
   });

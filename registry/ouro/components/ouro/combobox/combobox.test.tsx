@@ -1316,6 +1316,19 @@ const people: ComboboxItem[] = [
 ];
 
 describe("Combobox rich items", () => {
+  it.each([220, 340])("wraps the input before its prompt is clipped by trailing actions at %spx", async (width) => {
+    const { input } = await render(
+      <div style={{ width }}>
+        <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} placeholder="Add a herb" />
+      </div>,
+    );
+    const style = getComputedStyle(input);
+    const canvas = document.createElement("canvas").getContext("2d")!;
+    canvas.font = style.font;
+    const available = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    expect(available + 0.5).toBeGreaterThanOrEqual(canvas.measureText(input.placeholder).width);
+  });
+
   it("keeps the input and its clear button on one row as people chips wrap", async () => {
     const { input, host } = await render(<Combobox label="To" multiple
       items={[{ value: "iris", label: "Iris Okafor", media: <Avatar name="Iris Okafor" alt="" size="xs" /> }, { value: "rowan", label: "Rowan Vale", media: <Avatar name="Rowan Vale" alt="" size="xs" /> }]}
