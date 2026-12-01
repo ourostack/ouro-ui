@@ -1033,12 +1033,15 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen }: { tone: EmojiSki
         aria-expanded={false}
         data-ouro-control="emoji-picker"
         data-ouro-part="skin-tone"
-        className="aspect-square shrink-0 px-0"
+        className="aspect-square shrink-0 gap-0.5 px-0"
         onClick={onOpen}
       >
         <span aria-hidden="true" className="text-xl leading-none">
           {glyph(tone)}
         </span>
+        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-3 shrink-0">
+          <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
       </Button>
     </Tooltip>
   );
@@ -1091,15 +1094,15 @@ function CategoryBar({ sections, label, active, inView, setActive, onJump }: { s
 }
 
 /** The name of the emoji under the mouse or in focus, beside its glyph. */
-function Preview({ item, tone, render, play }: { item: EmojiPickerEmoji | undefined; tone: EmojiSkinTone; render: GlyphRender | undefined; play: boolean }) {
+function Preview({ item, summary, tone, render, play }: { item: EmojiPickerEmoji | undefined; summary: string; tone: EmojiSkinTone; render: GlyphRender | undefined; play: boolean }) {
   return (
-    <div aria-hidden="true" className={cn(previewClass, !item && "invisible")}>
-      {item && (
+    <div aria-hidden="true" className={cn(previewClass, !item && !summary && "invisible")}>
+      {item ? (
         <>
           <span className={previewGlyphClass}>{glyphOf(item, tone, render, play)}</span>
           <span className="min-w-0 truncate">{item.name}</span>
         </>
-      )}
+      ) : summary}
     </div>
   );
 }
@@ -1232,7 +1235,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           )}
         </div>
       </div>
-      <Preview item={preview} tone={tone} render={render} play={hovered !== undefined || gridFocus} />
+      <Preview item={preview} summary={total ? fillCount(labels.resultsLabel, total) : ""} tone={tone} render={render} play={hovered !== undefined || gridFocus} />
     </div>
   );
 }
