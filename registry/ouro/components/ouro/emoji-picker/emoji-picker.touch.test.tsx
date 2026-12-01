@@ -77,6 +77,8 @@ describe("EmojiPicker on a phone", () => {
     await userEvent.click(tone);
     expect(search.getBoundingClientRect().top).toBe(top);
     expect(sizes("tone")).toEqual([44, 44, 44, 44, 44, 44]);
+    const scroller = panel()!.querySelector<HTMLElement>('[data-ouro-part="emoji"]')!.closest<HTMLElement>(".overflow-y-auto")!;
+    expect(scroller.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
     await userEvent.click(panel()!.querySelectorAll<HTMLElement>('[data-ouro-part="tone"]')[2]!);
     await userEvent.click(panel()!.querySelector<HTMLElement>('[aria-label="waving hand"]')!);
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ emoji: "👋🏼", skinTone: "medium-light" }), expect.anything());
