@@ -1184,10 +1184,11 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
         try {
           shown.push(...(await page.evaluate(findSquirclePaint)));
-        /* istanbul ignore next @preserve -- a page whose paint cannot be isolated (a 4K layout where a descendant keeps painting) is skipped: the rule needs an isolated frame to say anything */
+        /* node:coverage disable */
         } catch {
-          // Nothing to compare without an isolated frame, so this page reports no paint finding.
+          // A page whose paint cannot be isolated (a descendant keeps painting) is skipped: the rule needs an isolated frame to say anything.
         }
+        /* node:coverage enable */
       }
       shown.push(...(await page.evaluate(findTextIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));
