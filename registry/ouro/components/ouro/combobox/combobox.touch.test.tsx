@@ -53,6 +53,48 @@ async function opened() {
 }
 
 describe("Combobox on a phone", () => {
+  it("keeps the selection action in place when the query filters the list", async () => {
+    await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const clear = page.getByRole("dialog").getByRole("button", { name: "Clear selections" }).element() as HTMLElement;
+    const top = clear.getBoundingClientRect().top;
+    await userEvent.type(input, "mi");
+    expect(clear.getBoundingClientRect().top).toBeCloseTo(top, 0);
+    expect(panel.querySelector('[role="option"][aria-selected="true"]')?.textContent).toContain("Mint");
+  });
+
+  it("keeps search and results usable when a selected label is very long", async () => {
+    const longLabel = "Supercalifragilisticexpialidocious".repeat(30);
+    await render(<Combobox label="Herbs" multiple items={[{ value: "long", label: longLabel }, { value: "mint", label: "Mint" }]} defaultValue={["long"]} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const summary = panel.querySelector<HTMLElement>("[data-ouro-combobox-selected]")!;
+    const search = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    expect(summary.getBoundingClientRect().height).toBeLessThanOrEqual(96);
+    summary.scrollTop = summary.scrollHeight;
+    expect(summary.scrollTop).toBeGreaterThan(0);
+    await userEvent.type(search, "mi");
+    const option = panel.querySelector<HTMLElement>('[role="option"]')!;
+    const panelBox = panel.getBoundingClientRect();
+    expect(option.textContent).toContain("Mint");
+    expect(option.getBoundingClientRect().bottom).toBeLessThanOrEqual(panelBox.bottom);
+  });
+
+  it("does not draw a keyboard outline on an option when a tap opened the sheet", async () => {
+    await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const highlighted = () => panel.querySelector<HTMLElement>('[role="option"][data-highlighted]')!;
+    await expect.poll(highlighted).not.toBeNull();
+    expect(getComputedStyle(highlighted()).outlineStyle).toBe("none");
+    const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    await userEvent.click(input);
+    await userEvent.keyboard("{ArrowDown}");
+    expect(getComputedStyle(highlighted()).outlineStyle).toBe("solid");
+  });
+
   it("clears a sheet query without removing selected chips", async () => {
     const changed = vi.fn();
     const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} selectedLabel="Chosen" onValueChange={changed} />);
@@ -63,8 +105,9 @@ describe("Combobox on a phone", () => {
     expect(panel.querySelector("[data-ouro-combobox-selected]")?.textContent).toContain("Chosen: Basil, Mint");
     const clear = page.getByRole("dialog").getByRole("button", { name: "Clear search" });
     await expect.element(clear).toBeVisible();
-    await userEvent.click(clear);
+    await commands.tap('[data-ouro-part="search-clear"]');
     expect(input.value).toBe("");
+    expect(document.activeElement).toBe(input);
     expect(chipLabels(host)).toEqual(["Basil", "Mint"]);
     expect(changed).not.toHaveBeenCalled();
   });
@@ -77,7 +120,7 @@ describe("Combobox on a phone", () => {
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     await userEvent.type(input, "di");
     expect(panel.querySelector("[data-ouro-combobox-selected]")?.textContent).toContain("Selected: Basil, Mint");
-    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Clear selections" }));
+    await commands.tap('[data-ouro-part="clear-selections"]');
     expect(chipLabels(host)).toEqual([]);
     expect(changed).toHaveBeenLastCalledWith([]);
     expect(input.value).toBe("di");

@@ -1128,7 +1128,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const selectionAction = multiple && !readOnly && (
     <div className={cn("flex items-center gap-2 p-2 empty:hidden", !sheet && "justify-end")}>
       {sheet && selectedLabels.length > 0 && (
-        <p data-ouro-combobox-selected="" className="m-0 min-w-0 flex-1 break-words text-sm text-muted-foreground">
+        <p data-ouro-combobox-selected="" className="m-0 max-h-24 min-w-0 flex-1 overflow-y-auto break-words text-sm text-muted-foreground">
           {selectedLabel}: {selectedLabels.join(", ")}
         </p>
       )}
@@ -1141,7 +1141,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           (searchClearRef.current ?? resetInputRef.current)?.focus();
           if (!event.shiftKey) setOpen(false);
         }}
-        render={<Button variant="plain" tone="secondary" size="sm" data-ouro-control="combobox" data-ouro-part="clear-selections">{clearLabel}</Button>}
+        render={<Button variant={sheet ? "outline" : "plain"} tone="secondary" size="sm" data-ouro-control="combobox" data-ouro-part="clear-selections">{clearLabel}</Button>}
       />
     </div>
   );
@@ -1293,9 +1293,9 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                   </span>
                 )}
               </div>
+              {selectionAction}
             </div>
             {body(sheetListClass)}
-            {selectionAction}
           </SheetFrame>
         </div>
       ) : (
@@ -1303,6 +1303,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           <BaseCombobox.InputGroup
             ref={markDismiss}
             data-ouro-input-group=""
+            data-ouro-tooltip-boundary=""
             className={multiple ? chipsGroupClass : groupClass}
             onKeyDown={(event) => {
               if (!event.defaultPrevented && event.target === resetInputRef.current && multiple && open && currentText === "" &&
@@ -1321,7 +1322,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                       {picked.map(renderChip)}
                       <div data-slot="combobox-input-row" className="flex min-w-32 flex-1 items-center">
                         {input(chipsInputClass)}
-                        <span className={endSlotClass}>
+                        <span className={cn(endSlotClass, "grow")}>
                           {!readOnly && currentText !== "" && (
                             <SearchClear
                               ref={searchClearRef}
@@ -1340,7 +1341,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                               }}
                             />
                           )}
-                          <BaseCombobox.Icon data-ouro-combobox-icon="" className="flex size-ouro-8 items-center justify-center text-muted-foreground sm:pointer-fine:size-ouro-6">
+                          <BaseCombobox.Icon data-ouro-combobox-icon="" className="ms-auto flex size-ouro-8 items-center justify-center text-muted-foreground sm:pointer-fine:size-ouro-6">
                             <ChevronIcon />
                           </BaseCombobox.Icon>
                         </span>

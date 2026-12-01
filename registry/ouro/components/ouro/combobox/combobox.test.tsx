@@ -425,12 +425,74 @@ describe("Combobox async", () => {
 });
 
 describe("Combobox multiple", () => {
+  it("keeps the search clear beside the query while the chevron stays at the end", async () => {
+    const { host, input, button } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+    host.style.maxWidth = "388px";
+    await userEvent.click(input);
+    await userEvent.type(input, "mi");
+    const text = document.createElement("canvas").getContext("2d")!;
+    const style = getComputedStyle(input);
+    text.font = style.font;
+    const inkEnd = input.getBoundingClientRect().left + parseFloat(style.paddingLeft) + text.measureText(input.value).width;
+    const clear = button("Clear search")!.getBoundingClientRect();
+    const arrow = host.querySelector<HTMLElement>("[data-ouro-combobox-icon]")!.getBoundingClientRect();
+    const group = host.querySelector<HTMLElement>("[data-ouro-input-group]")!.getBoundingClientRect();
+    expect(clear.left - inkEnd).toBeLessThan(32);
+    expect(group.right - arrow.right).toBeGreaterThanOrEqual(0);
+    expect(group.right - arrow.right).toBeLessThan(12);
+    expect(clear.right).toBeLessThanOrEqual(arrow.left);
+  });
+
+  it("keeps a long search and its clear action inside a narrow field", async () => {
+    const { host, input, button } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+    host.style.maxWidth = "260px";
+    await userEvent.click(input);
+    await userEvent.type(input, "mint leaves for the whole family");
+    const clear = button("Clear search")!;
+    const group = host.querySelector<HTMLElement>("[data-ouro-input-group]")!.getBoundingClientRect();
+    const arrow = host.querySelector<HTMLElement>("[data-ouro-combobox-icon]")!.getBoundingClientRect();
+    expect(clear.getBoundingClientRect().right).toBeLessThanOrEqual(arrow.left);
+    expect(arrow.right).toBeLessThanOrEqual(group.right);
+    await userEvent.click(clear);
+    expect(input.value).toBe("");
+  });
+
+  it("keeps search clear beside the query and the chevron at the end in right-to-left layouts", async () => {
+    const { host, input, button } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+    host.dir = "rtl";
+    host.style.maxWidth = "388px";
+    await userEvent.click(input);
+    await userEvent.type(input, "mi");
+    const text = document.createElement("canvas").getContext("2d")!;
+    const style = getComputedStyle(input);
+    text.font = style.font;
+    const inkStart = input.getBoundingClientRect().right - parseFloat(style.paddingRight) - text.measureText(input.value).width;
+    const clear = button("Clear search")!.getBoundingClientRect();
+    const arrow = host.querySelector<HTMLElement>("[data-ouro-combobox-icon]")!.getBoundingClientRect();
+    const group = host.querySelector<HTMLElement>("[data-ouro-input-group]")!.getBoundingClientRect();
+    expect(inkStart - clear.right).toBeLessThan(32);
+    expect(arrow.left - group.left).toBeGreaterThanOrEqual(0);
+    expect(arrow.left - group.left).toBeLessThan(12);
+    expect(arrow.right).toBeLessThanOrEqual(clear.left);
+  });
+
+  it("uses only the pressed border after clicking the multiple input, and keeps the keyboard outline", async () => {
+    const { input, group } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    await userEvent.click(input);
+    await userEvent.type(input, "mi");
+    expect(getComputedStyle(group).outlineStyle).toBe("none");
+    await userEvent.keyboard("{ArrowDown}");
+    expect(getComputedStyle(group).outlineStyle).toBe("solid");
+  });
+
   it("shows what the search clear button does on keyboard focus", async () => {
-    const { input } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    const { input, group } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
     await userEvent.click(input);
     await userEvent.type(input, "di");
     await pressTab();
     await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("Clear search");
+    const tooltip = document.querySelector<HTMLElement>('[data-slot="tooltip-content"]')!;
+    expect(tooltip.getBoundingClientRect().bottom).toBeLessThanOrEqual(group.getBoundingClientRect().top - 4);
   });
 
   it("shows what the search clear button does on hover", async () => {

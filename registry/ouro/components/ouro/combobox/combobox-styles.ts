@@ -34,19 +34,19 @@ const chipsGroupClass =
   "relative m-0 box-border flex w-full min-w-0 flex-wrap items-center gap-2 py-2 ps-[max(calc(var(--spacing)*2),var(--ouro-sq-r))] pe-3 cursor-text " +
   "min-h-(--ouro-control-h) [--ouro-control-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*9)] " +
   "rounded-ouro-control-md border border-solid border-input bg-transparent text-base text-foreground sm:pointer-fine:text-sm " +
-  "ouro-field-cue outline-ring outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid " +
+  "ouro-field-cue outline-ring outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid data-[ouro-pressed-within]:has-[input:focus-visible]:outline-none " +
   "transition-[border-color] duration-(--ouro-duration-fast) ease-[ease] " +
   "has-[input[aria-invalid=true]]:border-destructive has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-50 " +
   "dark:bg-input/30";
 
 /**
- * The input after the chips: it takes the rest of the row, and wraps to its own row when
- * the chips leave it too little room.
+ * The input after the chips: it grows with the query and wraps when the chips leave it
+ * too little room.
  *
  * @internal
  */
 const chipsInputClass =
-  "m-0 box-border h-8 min-w-16 flex-1 border-0 bg-transparent ps-1.5 py-0 sm:pointer-fine:h-6 " +
+  "m-0 box-border h-8 min-w-[4ch] max-w-full field-sizing-content border-0 bg-transparent ps-1.5 py-0 sm:pointer-fine:h-6 " +
   "text-[length:inherit] text-inherit font-[inherit] outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed";
 
 /**
@@ -108,6 +108,7 @@ const itemClass =
   "relative box-border grid min-h-ouro-11 cursor-default grid-cols-[1rem_1fr] items-center gap-2 rounded-ouro-sm px-2 py-1.5 " +
   "text-base leading-5 outline-ring -outline-offset-2 select-none sm:pointer-fine:min-h-8 sm:pointer-fine:text-sm " +
   "data-highlighted:bg-accent data-highlighted:text-accent-foreground data-highlighted:outline-2 data-highlighted:outline-solid " +
+  "[[data-ouro=sheet]:is([data-ouro-pressed-focus],[data-ouro-pressed-within])_&]:outline-none " +
   "not-data-disabled:active:bg-accent not-data-disabled:active:text-accent-foreground " +
   // Forced colours drop the fill, so the highlight takes the system's pair; its own outline still shows the option apart.
   "forced-colors:data-highlighted:bg-[Highlight] forced-colors:data-highlighted:text-[HighlightText] " +
@@ -200,7 +201,7 @@ const sheetClearClass = "absolute inset-y-0 end-9 my-auto";
  * @internal
  */
 const sheetInputClass =
-  "sticky top-0 z-1 -mx-5 -mt-2 mb-2 box-border flex bg-popover px-5 pt-2 pb-2";
+  "sticky top-0 z-1 -mx-5 -mt-2 mb-2 box-border flex flex-col bg-popover px-5 pt-2 pb-2";
 
 /**
  * The sheet's list: items fill the width and scroll with the sheet's body.
