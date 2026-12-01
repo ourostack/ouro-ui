@@ -29,6 +29,51 @@ afterEach(async () => {
 });
 
 describe("EmojiPicker on a phone", () => {
+  it.each([320, 390])("keeps the emoji and quick targets distinct at %spx and moves between their visual rows", async (width) => {
+    await rotate(width, 844);
+    try {
+      const many: EmojiPickerCategory[] = [{
+        label: "Faces",
+        emoji: ["😀", "😃", "😄", "😁", "😆", "😅", "😂", "🙂", "😉", "😊"].map((emoji, index) => ({ emoji, name: `face ${index}` })),
+      }];
+      const host = document.createElement("div");
+      document.body.append(host);
+      nodes.push(host);
+      root = createRoot(host);
+      const onSelect = vi.fn();
+      await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={many} quick={many[0]!.emoji.slice(0, 6)} trigger={<Button aria-label="React">+</Button>} onSelect={onSelect} />));
+      await userEvent.click(host.querySelector("button")!);
+      const panel = document.querySelector<HTMLElement>('[data-ouro="emoji-picker"]')!;
+      const sheet = panel.closest<HTMLElement>('[data-ouro="sheet"]')!;
+      await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations({ subtree: true }).length === 0).toBe(true);
+      const emoji = [...panel.querySelectorAll<HTMLElement>('[data-ouro-part="emoji"]')];
+      const quick = [...panel.querySelectorAll<HTMLElement>('[data-ouro-part="quick"]')];
+      expect(emoji).toHaveLength(10);
+      expect(quick).toHaveLength(6);
+      for (const controls of [emoji, quick]) {
+        for (const [index, control] of controls.entries()) {
+          const box = control.getBoundingClientRect();
+          expect(box.width).toBeGreaterThanOrEqual(44);
+          expect(box.height).toBeGreaterThanOrEqual(44);
+          expect(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest("button")).toBe(control);
+          for (const other of controls.slice(index + 1)) {
+            const next = other.getBoundingClientRect();
+            expect(box.right <= next.left || next.right <= box.left || box.bottom <= next.top || next.bottom <= box.top).toBe(true);
+          }
+        }
+      }
+      await act(async () => emoji[0]!.focus());
+      await userEvent.keyboard("{ArrowDown}");
+      const first = emoji[0]!.getBoundingClientRect();
+      const nextRow = emoji.find((control) => control.getBoundingClientRect().top > first.top);
+      expect(document.activeElement).toBe(nextRow);
+      await userEvent.click(quick[5]!);
+      expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ name: "face 5" }), expect.anything());
+    } finally {
+      await rotate(390, 844);
+    }
+  });
+
   it("keeps all tone choices and their close control inside a narrow phone", async () => {
     await rotate(320, 844);
     try {
@@ -46,9 +91,13 @@ describe("EmojiPicker on a phone", () => {
       const searchBox = search.getBoundingClientRect();
       const opener = panel.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!;
       const openerBox = opener.getBoundingClientRect();
+      const emoji = panel.querySelectorAll<HTMLElement>('[data-ouro-part="emoji"]');
+      const scroller = emoji[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+      expect(scroller.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(emoji[emoji.length - 1]!.getBoundingClientRect().bottom);
       await userEvent.click(opener);
       const nextSearchBox = search.getBoundingClientRect();
       expect([nextSearchBox.left, nextSearchBox.top, nextSearchBox.width]).toEqual([searchBox.left, searchBox.top, searchBox.width]);
+      expect(scroller.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(emoji[emoji.length - 1]!.getBoundingClientRect().bottom);
       const frame = panel.getBoundingClientRect();
       const controls = [...panel.querySelectorAll<HTMLElement>('[data-ouro-part="tone"], [data-ouro-part="skin-tone"]')];
       expect(controls).toHaveLength(7);
@@ -63,6 +112,9 @@ describe("EmojiPicker on a phone", () => {
       const close = controls[6]!;
       const closeBox = close.getBoundingClientRect();
       expect(close.textContent).toContain("Default");
+      expect(close.textContent).toContain("Skin tone");
+      const toneLabel = close.querySelector<HTMLElement>('[data-slot="emoji-picker-tone-label"]')!;
+      expect(toneLabel.scrollWidth).toBeLessThanOrEqual(toneLabel.clientWidth);
       expect(closeBox.top - lastTone.bottom).toBeGreaterThanOrEqual(14.5);
       expect(closeBox.top - lastTone.bottom).toBeLessThanOrEqual(15.5);
       expect(closeBox.bottom).toBeCloseTo(openerBox.bottom, 0);
