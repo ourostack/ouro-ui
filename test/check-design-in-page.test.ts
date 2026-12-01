@@ -2256,6 +2256,20 @@ describe("findDesignIssues: off-centre-ink", () => {
   const BOX = "width:32px;height:32px;padding:0;border:0;background:#eee;display:inline-flex;align-items:center;justify-content:center;font:16px/16px system-ui, sans-serif";
   const DOTS = `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>`;
 
+  it("recognizes visible words layered over a full-cell button, but still judges an unlabelled icon", () => {
+    const button = "grid-area:1/1;position:relative;width:240px;height:44px;display:flex;align-items:center;justify-content:flex-end";
+    render(`
+      <div style="display:grid;width:240px">
+        <button id="picked-trigger" style="${button}">${DOTS}</button>
+        <div style="grid-area:1/1;position:relative;pointer-events:none;display:flex;align-items:center;padding:8px"><span>Selected</span></div>
+      </div>
+      <div style="display:grid;width:240px;margin-top:20px">
+        <button id="icon-trigger" style="${button}">${DOTS}</button>
+        <div style="grid-area:1/1;display:none">Hidden</div>
+      </div>`);
+    expect(of("off-centre-ink").map(({ element }) => element)).toEqual(["button#icon-trigger"]);
+  });
+
   it("recognises painted pseudo-label words without hiding displaced icons", () => {
     const icon = '<svg width="24" height="24" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>';
     const ids = ["after", "before", "escaped", "joined", "hidden", "none", "transparent", "badge", "glyph", "glyph-alt", "newline", "quote", "invalid-codepoint"];

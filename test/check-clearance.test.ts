@@ -56,6 +56,40 @@ async function changesOnHover(ref: string, fast = false) {
 }
 
 describe("Ouro check clearance", () => {
+  it("recognizes controls layered over their shared grid-cell button without hiding spills or focus-ring crossings", () => {
+    const page = render(`
+      <style>#remove-pick:focus-visible { outline:2px solid blue; outline-offset:0 }</style>
+      <div style="display:grid;position:relative;width:240px;height:48px">
+        <button id="pick-trigger" style="grid-area:1/1;position:relative;border:1px solid #777;background:#333"></button>
+        <div id="picks-layer" style="grid-area:1/1;position:relative;pointer-events:none;display:flex;align-items:center;padding:8px">
+          <div id="pick-chip" style="display:flex;align-items:center;background:#555;color:white;padding-left:4px">
+            <span id="pick-label">Basil</span><button id="remove-pick" style="pointer-events:auto;width:24px;height:24px;padding:0;border:0;background:transparent;color:white">x</button>
+          </div>
+          <span id="outside-pick" style="position:absolute;left:230px;top:10px;width:80px;color:white">Spill</span>
+          <div id="ring-intruder" style="position:absolute;width:6px;height:20px;background:white;visibility:hidden"></div>
+        </div>
+      </div>`);
+    const triggerAnd = (id: string) => clearance().filter((issue) =>
+      issue.element.includes("pick-trigger") && issue.element.includes(id),
+    );
+    expect(triggerAnd("pick-label")).toEqual([]);
+    expect(triggerAnd("pick-chip")).toEqual([]);
+    expect(triggerAnd("outside-pick")).not.toEqual([]);
+
+    const remove = page.querySelector<HTMLButtonElement>("#remove-pick")!;
+    const layer = page.querySelector<HTMLElement>("#picks-layer")!;
+    const intruder = page.querySelector<HTMLElement>("#ring-intruder")!;
+    const buttonBox = remove.getBoundingClientRect();
+    const layerBox = layer.getBoundingClientRect();
+    intruder.style.left = `${buttonBox.left - layerBox.left - 3}px`;
+    intruder.style.top = `${buttonBox.top - layerBox.top + 2}px`;
+    intruder.style.visibility = "visible";
+    remove.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const rings = clearance().filter((issue) => /focus ring/.test(issue.detail) && issue.element.includes("remove-pick"));
+    expect(rings.filter((issue) => issue.element.includes("pick-trigger"))).toEqual([]);
+    expect(rings.filter((issue) => issue.element.includes("ring-intruder"))).not.toEqual([]);
+  });
+
   it("remeasures a moving clip at each page scroll position", () => {
     const step = Math.max(200, Math.floor(innerHeight * 0.8));
     render(`
