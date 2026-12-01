@@ -498,7 +498,7 @@ const eventHitClass = "before:absolute before:top-0 before:start-0 before:-z-1 b
  * @claim "The slim bar a week draws" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid background events > names a week's thin bars in a tooltip, and labels them in a day)
  */
 const backgroundBarFillClass =
-  "pointer-events-none absolute inset-0 box-border rounded-full border-solid";
+  "pointer-events-none absolute inset-0 box-border rounded-[2px] border-solid";
 
 /**
  * Each tone as a solid swatch, the bar's colour: mixed toward the page so a column of bars stays quiet.
