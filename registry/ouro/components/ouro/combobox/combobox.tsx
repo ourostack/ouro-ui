@@ -835,7 +835,8 @@ function ClearAll({ label, sheet }: { label: string; sheet: boolean }): JSX.Elem
     <BaseCombobox.Clear
       tabIndex={0}
       render={
-        <Button variant="plain" tone="secondary" size="sm" data-ouro-combobox-clear="" data-ouro-control="combobox" data-ouro-part={sheet ? "sheet-clear-all" : "clear"}>
+        <Button variant="plain" tone="secondary" size="sm" data-ouro-combobox-clear="" data-ouro-control="combobox" data-ouro-part={sheet ? "sheet-clear-all" : "clear"}
+          className="h-auto min-h-[max(var(--ouro-button-h),var(--ouro-size-6))] max-w-full whitespace-normal [overflow-wrap:anywhere]">
           <span>{label}</span>
         </Button>
       }
@@ -1239,11 +1240,12 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             finalFocus={triggerRef}
             footer={
               multiple ? (
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {!readOnly && (
                     <ClearAll label={clearLabel} sheet />
                   )}
-                  <Button fullWidth data-ouro-control="combobox" data-ouro-part="done" onClick={() => setOpen(false)}>
+                  <Button className="h-auto min-h-[max(var(--ouro-button-h),var(--ouro-size-6))] min-w-24 max-w-full flex-1 whitespace-normal [overflow-wrap:anywhere]"
+                    data-ouro-control="combobox" data-ouro-part="done" onClick={() => setOpen(false)}>
                     {doneLabel}
                   </Button>
                 </div>

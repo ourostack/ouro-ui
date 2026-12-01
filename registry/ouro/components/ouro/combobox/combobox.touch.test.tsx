@@ -235,6 +235,43 @@ describe("Combobox on a phone", () => {
     expect(document.activeElement).toBe(host.querySelector(TRIGGER));
   });
 
+  it.each([
+    ["ltr", 390, "Clear all"],
+    ["rtl", 320, "Alle ausgewählten Elemente löschen"],
+  ] as const)("keeps both sheet actions whole within the footer in %s at %spx", async (direction, width, clearLabel) => {
+    const previous = { width: innerWidth, height: innerHeight };
+    try {
+      await rotate(width, 844);
+      const host = await render(
+        <div dir={direction}>
+          <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Dill"]} clearLabel={clearLabel} />
+        </div>,
+      );
+      await act(async () => host.querySelector<HTMLButtonElement>(TRIGGER)!.click());
+      const panel = await opened();
+      const footer = panel.querySelector<HTMLElement>('[data-slot="sheet-footer"]')!;
+      const clear = footer.querySelector<HTMLElement>('[data-ouro-part="sheet-clear-all"]')!;
+      const done = footer.querySelector<HTMLElement>('[data-ouro-part="done"]')!;
+      const frame = footer.getBoundingClientRect();
+      const style = getComputedStyle(footer);
+      for (const action of [clear, done]) {
+        const box = action.getBoundingClientRect();
+        expect(box.left).toBeGreaterThanOrEqual(frame.left + parseFloat(style.paddingLeft) - 0.1);
+        expect(box.right).toBeLessThanOrEqual(frame.right - parseFloat(style.paddingRight) + 0.1);
+        const text = document.createRange();
+        text.selectNodeContents(action.querySelector("[data-ouro-label]")!);
+        for (const line of text.getClientRects()) {
+          expect(line.left).toBeGreaterThanOrEqual(box.left - 0.1);
+          expect(line.right).toBeLessThanOrEqual(box.right + 0.1);
+          expect(line.top).toBeGreaterThanOrEqual(box.top - 0.1);
+          expect(line.bottom).toBeLessThanOrEqual(box.bottom + 0.1);
+        }
+      }
+    } finally {
+      await rotate(previous.width, previous.height);
+    }
+  });
+
   it("names only the footer button Done with multiple, leaving the sheet's own close button a different name", async () => {
     function Picker() {
       const [value, setValue] = useState<string[]>(["Basil"]);
