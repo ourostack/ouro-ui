@@ -39,7 +39,11 @@ it("uses the phone's own date picker on a touch screen, submitting the ISO date"
   expect(Object.fromEntries(new FormData(host.querySelector("form")!))).toEqual({ delivery: "2026-10-11" });
   // 16px text, so iOS does not zoom on focus, and a 44px box.
   expect(parseFloat(getComputedStyle(input).fontSize)).toBeGreaterThanOrEqual(16);
-  expect(host.querySelector<HTMLElement>("[data-ouro-input-group]")!.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+  const group = host.querySelector<HTMLElement>("[data-ouro-input-group]")!;
+  expect(group.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+  const style = getComputedStyle(group);
+  expect(parseFloat(style.paddingInlineEnd)).toBeGreaterThan(0);
+  expect(style.paddingInlineEnd).toBe(style.paddingInlineStart);
 });
 
 it("keeps the native picker, 16px text and a 44px box on a landscape phone, past the sm breakpoint", async () => {
