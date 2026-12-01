@@ -521,7 +521,7 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
         presentation={presentation}
         side={side}
         align={align}
-        className="w-auto p-[max(var(--spacing),calc(var(--ouro-gap-min)-var(--spacing)))]"
+        className="w-auto p-[max(var(--spacing),calc(var(--ouro-gap-min)-var(--spacing)))] [&_[data-ouro-popover-close]:focus-visible]:me-1"
         open={isOpenNow}
         onOpenChange={setOpen}
         anchor={controlled ? anchor! : triggerRef}
