@@ -125,7 +125,7 @@ describe("previewTheme", () => {
 
   it("applies a change at once when the view transition's capture is slow, and leaves a quick one alone", () => {
     vi.useFakeTimers();
-    const doc = document as Document & { startViewTransition?: unknown };
+    const doc = document as unknown as { startViewTransition?: unknown };
     const skip = vi.fn();
     let update: (() => void) | undefined;
     doc.startViewTransition = (fn: () => void) => {
