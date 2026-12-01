@@ -26,7 +26,6 @@ import { serverElement } from "@/registry/ouro/lib/ouro/server-element";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import { useSheetPresentation } from "@/registry/ouro/lib/ouro/use-sheet-presentation";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
-import { Tooltip } from "@/registry/ouro/components/ouro/tooltip/tooltip";
 import { Popover, type PopoverAlign, type PopoverPresentation, type PopoverSide } from "@/registry/ouro/components/ouro/popover/popover";
 import { TextField } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { Emoji, type EmojiCatalogue, type EmojiItem } from "@/registry/ouro/components/ouro/emoji/emoji";
@@ -522,7 +521,7 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
         presentation={presentation}
         side={side}
         align={align}
-        className="w-auto p-[max(var(--spacing),calc(var(--ouro-gap-min)-var(--spacing)))]"
+        className="w-auto p-[max(var(--spacing),calc(var(--ouro-gap-min)-var(--spacing)))] [&_[data-ouro-popover-close]:focus-visible]:me-1"
         open={isOpenNow}
         onOpenChange={setOpen}
         anchor={controlled ? anchor! : triggerRef}
@@ -857,59 +856,73 @@ function gridStep(key: string, ctrl: boolean, at: number, column: number, rows: 
   return { next: Math.min(Math.max(at + (forward ? 1 : -1), 0), total - 1) };
 }
 
-/** The skin tones as a radio group, in place of the search while the person chooses. */
-function ToneChoice({ tone, setTone, label, names, glyph, onDone }: { tone: EmojiSkinTone; setTone: (tone: EmojiSkinTone) => void; label: string; names: Readonly<Record<EmojiSkinTone, string>>; glyph: (tone: EmojiSkinTone) => ReactNode; onDone: (returnFocus: boolean) => void }) {
+/** The skin tones as a radio group, with the control that closes it. */
+function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone: EmojiSkinTone; setTone: (tone: EmojiSkinTone) => void; labels: PanelLabels; glyph: (tone: EmojiSkinTone) => ReactNode; buttonRef: RefObject<HTMLButtonElement | null>; onDone: (returnFocus: boolean) => void }) {
   const group = useRef<HTMLDivElement>(null);
   // Stryker disable next-line ArrayDeclaration: a list that never changes runs the effect once, as an empty one does.
   useEffect(() => group.current!.querySelector<HTMLElement>('[aria-checked="true"]')!.focus(), []);
   return (
     <div
-      ref={group}
-      role="radiogroup"
-      aria-label={label}
-      className="flex min-h-9 min-w-0 flex-1 items-center justify-between gap-1"
-      // Keeps focus on the checked tone while another is pressed: Safari does not focus a
-      // pressed button, and the row would close on the blur before the press lands.
-      onMouseDown={(event) => event.preventDefault()}
+      className="flex min-w-0 flex-1 flex-col gap-1"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onDone(false);
+      }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
           // Stryker disable next-line CallExpression: the popover and the sheet already keep a handled Escape from the page; this keeps it so if they change.
           event.stopPropagation();
           onDone(true);
-          return;
         }
-        const arrows: Record<string, string> = { ArrowDown: "ArrowRight", ArrowUp: "ArrowLeft" };
-        const key = arrows[event.key] ?? event.key;
-        const next = stepInRow(key, emojiSkinTones.indexOf(tone), emojiSkinTones.length, key === event.key && isRtl(event.currentTarget));
-        if (next === undefined) return;
-        event.preventDefault();
-        setTone(emojiSkinTones[next]!);
-        event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next]!.focus();
-      }}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onDone(false);
       }}
     >
-      {emojiSkinTones.map((option) => (
-        <button
-          key={option}
-          type="button"
-          role="radio"
-          aria-checked={option === tone}
-          aria-label={names[option]}
-          tabIndex={option === tone ? 0 : -1}
-          data-ouro-control="emoji-picker"
-          data-ouro-part="tone"
-          className={toneOptionClass}
-          onClick={() => {
-            setTone(option);
-            onDone(true);
-          }}
-        >
-          <span aria-hidden="true">{glyph(option)}</span>
-        </button>
-      ))}
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <span aria-hidden="true" className="min-w-0 truncate">{labels.skinToneNames[tone]}</span>
+        <ToneButton tone={tone} labels={labels} glyph={glyph} buttonRef={buttonRef} expanded onOpen={() => onDone(true)} />
+      </div>
+      <div
+        ref={group}
+        role="radiogroup"
+        aria-label={labels.skinToneLabel}
+        className="flex min-h-ouro-10 min-w-0 items-center justify-between gap-1 pointer-coarse:min-h-ouro-11"
+        // Safari does not focus a pressed button; keep focus in the group until its click lands.
+        onMouseDown={(event) => event.preventDefault()}
+        onKeyDown={(event) => {
+          const arrows: Record<string, string> = { ArrowDown: "ArrowRight", ArrowUp: "ArrowLeft" };
+          const key = arrows[event.key] ?? event.key;
+          const next = stepInRow(key, emojiSkinTones.indexOf(tone), emojiSkinTones.length, key === event.key && isRtl(event.currentTarget));
+          if (next === undefined) return;
+          event.preventDefault();
+          setTone(emojiSkinTones[next]!);
+          event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next]!.focus();
+        }}
+      >
+        {emojiSkinTones.map((option) => (
+          <button
+            key={option}
+            type="button"
+            role="radio"
+            aria-checked={option === tone}
+            aria-label={labels.skinToneNames[option]}
+            tabIndex={option === tone ? 0 : -1}
+            data-ouro-control="emoji-picker"
+            data-ouro-part="tone"
+            className={toneOptionClass}
+            onClick={() => {
+              setTone(option);
+              onDone(true);
+            }}
+          >
+            <span aria-hidden="true" data-slot="emoji-tone-glyph" className="flex size-ouro-7 items-center justify-center rounded-full dark:bg-muted-foreground">{glyph(option)}</span>
+            {option === tone && (
+              <svg aria-hidden="true" data-slot="emoji-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-3 text-primary forced-colors:text-[Highlight]">
+                <path d="m3 6 2 2 4-4" fill="none" stroke="var(--popover)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="m3 6 2 2 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -1020,30 +1033,28 @@ function useGridKeys(rows: readonly Row[], sectionCount: number, toSearch: () =>
   };
 }
 
-/** The skin tone button: the hand in the tone in use, named by it. */
-function ToneButton({ tone, labels, glyph, buttonRef, onOpen }: { tone: EmojiSkinTone; labels: PanelLabels; glyph: (tone: EmojiSkinTone) => ReactNode; buttonRef: RefObject<HTMLButtonElement | null>; onOpen: () => void }) {
+/** The skin tone button: the hand in the tone in use, beside its label. */
+function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }: { tone: EmojiSkinTone; labels: PanelLabels; glyph: (tone: EmojiSkinTone) => ReactNode; buttonRef: RefObject<HTMLButtonElement | null>; onOpen: () => void; expanded?: boolean }) {
   const name = `${labels.skinToneLabel}: ${labels.skinToneNames[tone]}`;
   return (
-    <Tooltip content={name}>
-      <Button
-        ref={buttonRef}
-        variant="plain"
-        tone="secondary"
-        aria-label={name}
-        aria-expanded={false}
-        data-ouro-control="emoji-picker"
-        data-ouro-part="skin-tone"
-        className="aspect-square shrink-0 gap-0.5 px-0"
-        onClick={onOpen}
-      >
-        <span aria-hidden="true" className="text-xl leading-none">
-          {glyph(tone)}
-        </span>
-        <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-3 shrink-0">
-          <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </Button>
-    </Tooltip>
+    <Button
+      ref={buttonRef}
+      variant="plain"
+      tone="secondary"
+      aria-label={name}
+      aria-expanded={expanded}
+      title={name}
+      data-ouro-control="emoji-picker"
+      data-ouro-part="skin-tone"
+      className="h-ouro-10 min-w-0 max-w-[50%] shrink-0 gap-1 px-2 pointer-coarse:h-ouro-11"
+      onClick={onOpen}
+    >
+      {!expanded && <span aria-hidden="true" className="text-xl leading-none">{glyph(tone)}</span>}
+      <span aria-hidden="true" className="truncate">{labels.skinToneLabel}</span>
+      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-3 shrink-0">
+        <path d={expanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </Button>
   );
 }
 
@@ -1094,16 +1105,16 @@ function CategoryBar({ sections, label, active, inView, setActive, onJump }: { s
 }
 
 /** The name of the emoji under the mouse or in focus, beside its glyph. */
-function Preview({ item, summary, tone, render, play }: { item: EmojiPickerEmoji | undefined; summary: string; tone: EmojiSkinTone; render: GlyphRender | undefined; play: boolean }) {
+function Preview({ item, tone, render, play }: { item: EmojiPickerEmoji | undefined; tone: EmojiSkinTone; render: GlyphRender | undefined; play: boolean }) {
   return (
-    <div aria-hidden="true" className={cn(previewClass, !item && !summary && "invisible")}>
-      {item ? (
+    <span aria-hidden="true" data-slot="emoji-picker-preview" className="flex min-w-0 flex-1 items-center gap-2">
+      {item && (
         <>
           <span className={previewGlyphClass}>{glyphOf(item, tone, render, play)}</span>
           <span className="min-w-0 truncate">{item.name}</span>
         </>
-      ) : summary}
-    </div>
+      )}
+    </span>
   );
 }
 
@@ -1159,39 +1170,32 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   return (
     <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[21rem] max-w-full", className)}>
       <div className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
-        {choosingTone ? (
-          <ToneChoice tone={tone} setTone={setTone} label={labels.skinToneLabel} names={labels.skinToneNames} glyph={toneGlyph} onDone={doneChoosingTone} />
-        ) : (
-          <>
-            <TextField
-              ref={searchRef}
-              type="search"
-              label={labels.searchLabel}
-              hideLabel
-              placeholder={labels.searchLabel}
-              clearable
-              startAdornment={<SearchIcon />}
-              value={query}
-              className="min-w-0 flex-1"
-              onChange={(event) => {
-                setQuery(event.currentTarget.value);
-                setActive(0);
-                setHovered(undefined);
-                scrollerRef.current!.scrollTop = 0;
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "ArrowDown" && total) {
-                  event.preventDefault();
-                  focusCell(active);
-                } else if (event.key === "Enter" && searching && total) {
-                  event.preventDefault();
-                  onChoose(itemAt(0), event);
-                }
-              }}
-            />
-            {tonesShown && <ToneButton tone={tone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onOpen={openTones} />}
-          </>
-        )}
+        <TextField
+          ref={searchRef}
+          type="search"
+          label={labels.searchLabel}
+          hideLabel
+          placeholder={labels.searchLabel}
+          clearable
+          startAdornment={<SearchIcon />}
+          value={query}
+          className="min-w-0 flex-1"
+          onChange={(event) => {
+            setQuery(event.currentTarget.value);
+            setActive(0);
+            setHovered(undefined);
+            scrollerRef.current!.scrollTop = 0;
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" && total) {
+              event.preventDefault();
+              focusCell(active);
+            } else if (event.key === "Enter" && searching && total) {
+              event.preventDefault();
+              onChoose(itemAt(0), event);
+            }
+          }}
+        />
       </div>
       {quick?.length ? <QuickRow quick={quick} tone={tone} render={render} label={labels.quickLabel} onChoose={onChoose} /> : null}
       <div
@@ -1235,7 +1239,16 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           )}
         </div>
       </div>
-      <Preview item={preview} summary={total ? fillCount(labels.resultsLabel, total) : ""} tone={tone} render={render} play={hovered !== undefined || gridFocus} />
+      <div className={cn(previewClass, !tonesShown && !preview && "invisible")}>
+        {choosingTone ? (
+          <ToneChoice tone={tone} setTone={setTone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onDone={doneChoosingTone} />
+        ) : (
+          <>
+            <Preview item={preview} tone={tone} render={render} play={hovered !== undefined || gridFocus} />
+            {tonesShown && <ToneButton tone={tone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onOpen={openTones} />}
+          </>
+        )}
+      </div>
     </div>
   );
 }
