@@ -122,8 +122,8 @@ function fillCount(template: string, count: number): string {
 
 /** The panel inside the popover or the sheet. @internal */
 const panelClass =
-  "@container relative box-border flex w-full min-w-0 max-h-(--ouro-emoji-max-h) flex-col gap-(--ouro-gap-min) " +
-  "[--ouro-emoji-row:var(--ouro-size-10)] pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)]";
+  "relative box-border flex w-full min-w-0 max-h-(--ouro-emoji-max-h) flex-col gap-(--ouro-gap-min) " +
+  "pointer-coarse:[--ouro-emoji-touch-row:var(--ouro-size-11)]";
 
 /** The category bar: a labelled, scrolling row over a rule. @internal */
 const barClass =

@@ -522,7 +522,7 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
         presentation={presentation}
         side={side}
         align={align}
-        className="w-auto p-(--ouro-gap-min) [&_[data-ouro-popover-close]:focus-visible]:me-0"
+        className="w-auto p-(--ouro-gap-min) [&_[data-ouro-popover-close]]:me-0"
         open={isOpenNow}
         onOpenChange={setOpen}
         anchor={controlled ? anchor! : triggerRef}
@@ -918,7 +918,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
               <span aria-hidden="true" data-slot="emoji-picker-tone-glyph" style={{ filter: "drop-shadow(0 0 1px var(--foreground))" }}>{glyph(option)}</span>
             </span>
             {option === tone && (
-              <svg aria-hidden="true" data-slot="emoji-picker-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-3 text-primary forced-colors:text-[Highlight]">
+              <svg aria-hidden="true" data-slot="emoji-picker-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-3 text-primary forced-colors:text-[CanvasText]">
                 <path d="m3 6 2 2 4-4" fill="none" stroke="var(--popover)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
                 <path d="m3 6 2 2 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
@@ -926,7 +926,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
           </button>
         ))}
       </div>
-      <div className="contents pointer-coarse:block pointer-coarse:w-full">
+      <div className="contents w-full pointer-coarse:block">
         <ToneButton tone={tone} labels={labels} glyph={glyph} buttonRef={buttonRef} expanded onOpen={() => onDone(true)} />
       </div>
     </div>
@@ -1055,9 +1055,10 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
       className={cn(
         "h-ouro-10 min-w-0 gap-1 px-2 pointer-coarse:h-ouro-11",
         expanded
-          ? "ms-auto w-fit min-w-0 max-w-full flex-1 pointer-coarse:flex"
-          : "max-w-1/2 shrink-0",
+          ? "ms-auto flex w-fit min-w-0 max-w-full flex-1"
+          : "shrink-0",
       )}
+      style={expanded ? undefined : { maxWidth: "50%" }}
       onClick={onOpen}
     >
       {!expanded && <span aria-hidden="true" className="text-xl leading-none">{glyph(tone)}</span>}
@@ -1213,10 +1214,12 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
     <div
       data-ouro="emoji-picker"
       data-ouro-tooltip-boundary="overlay"
-      className={cn(panelClass, asSheet ? "w-full pt-ouro-7 pb-1" : "w-[22rem] max-w-full pointer-coarse:w-[24rem]", className)}
+      className={cn(panelClass, asSheet ? "w-full pt-ouro-7 pb-1" : "w-(--ouro-emoji-width) max-w-full", className)}
       style={{
         "--ouro-emoji-columns": columns,
         "--ouro-emoji-grid-columns": "repeat(var(--ouro-emoji-columns), minmax(var(--ouro-emoji-row), 1fr))",
+        "--ouro-emoji-row": "var(--ouro-emoji-touch-row, var(--ouro-size-10))",
+        "--ouro-emoji-width": "max(22rem, calc(8 * var(--ouro-emoji-row) + 2 * var(--ouro-gap-min) + 1rem))",
         "--ouro-emoji-tone-gap": "max(calc(var(--ouro-gap-min) + 3px), calc(2 * var(--spacing)))",
         "--ouro-emoji-max-h": asSheet
           ? "calc(100dvh - var(--ouro-sheet-gap) - 12.25 * var(--spacing))"
@@ -1279,7 +1282,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
             ))}
           <div
             ref={scrollerRef}
-            className={cn(scrollerClass, asSheet && "@max-[320px]:-me-1", searching && total === 0 && "flex flex-col", searching && (barShown || Boolean(quick?.length)) && "absolute inset-0")}
+            className={cn(scrollerClass, asSheet && "-me-1", searching && total === 0 && "flex flex-col", searching && (barShown || Boolean(quick?.length)) && "absolute inset-0")}
             onScroll={onScroll}
             onKeyDown={onGridKey}
             onClick={(event) => {

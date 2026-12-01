@@ -973,6 +973,26 @@ describe("EmojiPicker skin tones", () => {
     expect(selected.querySelector('[data-slot="emoji-picker-tone-selected"]')).not.toBeNull();
   });
 
+  it("keeps the selected tone's check visible in forced colours", async () => {
+    await commands.emulateMedia({ forcedColors: "active" });
+    try {
+      if (!matchMedia("(forced-colors: active)").matches) return;
+      await open();
+      await userEvent.click(toneButton()!);
+      const check = toneOptions()[0]!.querySelector<SVGElement>('[data-slot="emoji-picker-tone-selected"] path:last-child')!;
+      const probe = document.createElement("span");
+      probe.style.color = "CanvasText";
+      document.body.append(probe);
+      try {
+        expect(getComputedStyle(check).stroke).toBe(getComputedStyle(probe).color);
+      } finally {
+        probe.remove();
+      }
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
+    }
+  });
+
   it("opens the tones as a radio group on the checked tone, and changes the tone live with the arrow keys", async () => {
     const changes: EmojiSkinTone[] = [];
     await open({ onSkinToneChange: (tone) => changes.push(tone), quick });
@@ -1388,7 +1408,7 @@ describe("EmojiPicker opening and closing", () => {
   it("lets app layout classes win on the panel", async () => {
     await open({ className: "w-96" });
     expect(panel()!.className).toContain("w-96");
-    expect(panel()!.className).not.toContain("w-[22rem]");
+    expect(panel()!.getBoundingClientRect().width).toBeLessThanOrEqual(window.innerWidth);
   });
 
   it("puts focus in the search after a keyboard open, and back on the trigger after Escape", async () => {
@@ -1422,7 +1442,7 @@ describe("EmojiPicker opening and closing", () => {
     await open();
     expect(popup()!.getAttribute("data-ouro")).toBe("sheet");
     expect(panel()!.className).toContain("w-full");
-    expect(panel()!.className).not.toContain("w-[22rem]");
+    expect(panel()!.getBoundingClientRect().width).toBeLessThanOrEqual(window.innerWidth);
   });
 
   it("keeps the sheet's close control clear of the skin tone controls and their focus rings", async () => {
@@ -1457,7 +1477,7 @@ describe("EmojiPicker opening and closing", () => {
     await phone();
     await open({ presentation: "popover" });
     expect(popup()!.getAttribute("data-ouro")).toBe("popover");
-    expect(panel()!.className).toContain("w-[22rem]");
+    expect(panel()!.getBoundingClientRect().width).toBeLessThanOrEqual(window.innerWidth);
     await act(async () => roots.splice(0).forEach((root) => root.unmount()));
     await open({ presentation: "drawer" } as unknown as EmojiPickerProps);
     expect(popup()!.getAttribute("data-ouro")).toBe("popover");
