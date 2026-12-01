@@ -2,16 +2,17 @@
 // failure upload reads them. Imports Playwright's runtime so it runs in scripts-browser, in a browser's image.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import "playwright";
+import { treeFiles } from "./tree.mjs";
 
 const root = join(import.meta.dirname, "..");
 const slug = "fails-on-purpose-to-leave-its-evidence";
 const outputs = [".vitest/timelines", ".vitest/traces", ".vitest/attachments"].map((dir) => join(root, dir));
 
-const names = (dir) => (existsSync(dir) ? readdirSync(dir, { recursive: true }).map(String) : []);
+const names = (dir) => (existsSync(dir) ? treeFiles(dir) : []);
 
 test("a failing browser test keeps its trace, screenshot and performance timeline", () => {
   const before = outputs.map(names);
