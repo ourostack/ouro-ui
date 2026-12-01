@@ -52,7 +52,9 @@ test("floats as glass over the call, and turns solid with a defined edge for mor
   const before = (await toolbar.boundingBox())!;
   await page.emulateMedia({ contrast: "more" });
   await expect(toolbar).toHaveCSS("backdrop-filter", "none");
-  await expect(toolbar).toHaveCSS("box-shadow", / 0px 0px 0px 2px/);
+  await expect(toolbar).toHaveCSS("box-shadow", / 0px 0px 0px 1px/);
+  await expect(toolbar).toHaveCSS("outline-width", "1px");
+  await expect(toolbar).toHaveCSS("outline-offset", "1px");
   expect((await toolbar.boundingBox())!.height).toBe(before.height);
 });
 

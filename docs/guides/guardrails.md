@@ -5,7 +5,7 @@ The guardrail kits hold an app to Ouro UI. The **census** (`ouro-census`) measur
 Add them from the same place and release tag as your components:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.792 ourostack/ouro-ui/ouro-source-rules#v1.3.792
+npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.794 ourostack/ouro-ui/ouro-source-rules#v1.3.794
 ```
 
 `ouro-census` installs `e2e/ouro-census/` and names `@playwright/test` and `axe-core` as devDependencies. `ouro-source-rules` installs `scripts/ouro-source-rules.mjs` and names `typescript` and `postcss`. Like the test kit, they carry no version, so the CLI installs a package only when your app lacks it.[^kit-versions] The census reads names with axe-core and needs 4.13.0 or later: on an older one it throws before it loads axe into the page, naming the version it found.[^census-axe]
@@ -238,6 +238,7 @@ To run `corners-nest` and `squircle-paint`, set `"cornerChecks": true` in `ouro-
 | `cut-off-edge` | Scrollable content cut off before the window edge into the same solid surface, without a visible edge or fade.[^check-cut-off-edge] Give the scroller and what surrounds it a step between theme surface tokens. |
 | `pane-edge` | Large adjoining panes sharing at least 160px of an edge, split by a line, drawn on the same surface, or with a notch in the surface step.[^check-pane-edge] Remove the line and use a consistent step between theme surface tokens. |
 | `count-badge` | A count on a small filled pill laid over an icon, such as a bell's unread number, that a box around it clips, whose numerals' ink sits more than 0.75px off the pill's middle (as a count centred on its line box rather than its cap height can), or that sits at another offset from its icon than the page's other count badges on icons of that size.[^check-count-badge] |
+| `person-shape` | A person's picture, its presence dot or a group's count chip drawn as a circle or with a radius of its own, where the Avatar component's squircle is 44% of the shorter side for a person and 24% for a team or an agent.[^check-person-shape] Take the Avatar component's corner shape, or mark a custom person shape with `data-ouro-person-shape` so the rule reads it. |
 | `off-centre-text` | One line of words in a control, such as a button, a field's value or placeholder, an editor, or a text area with no frame of its own inside the frame around it, whose cap height sits more than 2.5px off the control's middle (1.5px for a field's value or placeholder, which the browser centres by its line box), as a composer's placeholder pushed low by a bottom-aligned row does.[^check-off-centre] A box with room for two lines or more lays out from its top and is left alone, and so are words on two lines and words under or over an icon.[^check-off-centre-pass] |
 | `off-centre-ink` | A control holding a thing other than words, such as an icon, a picture or a typed glyph like "…", "·" or "+", whose ink sits more than 1px off the control's middle, across or down.[^check-off-centre-ink] It reads what is drawn, not the box around it: an icon by what its drawing covers, and a glyph by where its strokes fall, so a typed "…" resting on its text baseline is found low. Draw a more or overflow control as an icon. Words are `off-centre-text`'s, and a count or dot laid over the control is its own thing.[^check-off-centre-ink-pass] |
 | `baked-corner` | A picture or video whose own pixels draw a corner inside the page's frame (the roundest clipping box it fills, past a wrapper of zero size), such as a screen recording of a window with its dark corner showing in a rounded frame.[^check-corner-frame] Read from the pixels, on the video's first frame, at two corners or more in the same colour.[^check-design] |
@@ -392,7 +393,7 @@ A new rule can start without failing a build: waive it on all pages, with the re
 Add it, build your app, run it on the built folder (or on URLs), and fix what it reports:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.792
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.794
 node scripts/ouro/check/check.ts dist
 ```
 
@@ -476,7 +477,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out, install and build first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.792
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.794
         with:
           targets: dist
           shard: ${{ matrix.shard }}/4
@@ -486,7 +487,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out and install first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.792
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.794
         with:
           merge: "true"
 ```
@@ -506,7 +507,7 @@ It reads `.css`, `.scss`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, 
 A `blurry-image` finding means the screen draws a picture larger than its file. `ouro-images` writes each raster picture in a folder as AVIF and WebP at each of 320, 640, 960, 1280, 1920, 2560, 3840 and 5120 pixels wide that is narrower than the picture, and at its own width, with `images.json` listing the srcset of each.[^images] `images.json` records what each picture's files were made from, its bytes and the options, so a second run writes only what changed, and a new `--quality` writes them all again.[^images-kept] It turns a photo upright as its EXIF orientation says, and leaves out an animated picture, which would lose its frames; serve that one as it is.[^images-upright]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.792
+npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.794
 node scripts/ouro/images/images.ts pictures --out public/images --base /images/
 ```
 
@@ -577,6 +578,7 @@ Fix the findings that fail first, so a session is spent on the task and not on a
 [^check-off-centre-ink-pass]: test:test/check-design-in-page.test.ts::findDesignIssues: off-centre-ink > passes a centred icon, a count laid over it, words, emoji, an empty icon and the opted out verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: off-centre-ink > passes a centred icon, a count laid over it, words, emoji, an empty icon and the opted out)
 [^check-doubled-line]: test:test/check-design-in-page.test.ts::findDesignIssues: doubled-line > finds a divider drawn against a frame's edge or another line, across and down, naming both and marking the later verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: doubled-line > finds a divider drawn against a frame's edge or another line, across and down, naming both and marking the later) verify:fileLine(registry/ouro/check/design-check.ts, /lineGapPx = 6/)
 [^check-doubled-line-pass]: test:test/check-design-in-page.test.ts::findDesignIssues: doubled-line > passes frames side by side, lines that share pixels, collapsed tables, accents, lines apart or short, and the opted out; test:test/check-design-in-page.test.ts::findDesignIssues: doubled-line > passes a line a sticky bar covers, and finds a pair off the screen, where nothing can be hit; test:test/check-design-in-page.test.ts::findDesignIssues: doubled-line > passes a pair of lines an opaque sheet covers, but still finds the same pair under a glass sheet verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: doubled-line > passes frames side by side, lines that share pixels, collapsed tables, accents, lines apart or short, and the opted out) verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: doubled-line > passes a line a sticky bar covers, and finds a pair off the screen, where nothing can be hit) verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: doubled-line > passes a pair of lines an opaque sheet covers, but still finds the same pair under a glass sheet)
+[^check-person-shape]: test:test/check-design-in-page.test.ts::findDesignIssues: person-shape > finds a person's picture, a presence dot and a count chip drawn as a circle or with a radius of their own verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: person-shape > finds a person's picture, a presence dot and a count chip drawn as a circle or with a radius of their own)
 [^check-count-badge]: test:test/check-design-in-page.test.ts::findDesignIssues: count-badge > finds a count off its middle, high, low, right or left, a clipped one, and one at another offset from its icon; test:test/check-design-in-page.test.ts::findDesignIssues: count-badge > passes centred counts at one offset, either side of their icons, and what is no count badge or is opted out verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: count-badge > finds a count off its middle, high, low, right or left, a clipped one, and one at another offset from its icon) verify:testExists(test/check-design-in-page.test.ts::findDesignIssues: count-badge > passes centred counts at one offset, either side of their icons, and what is no count badge or is opted out) verify:fileLine(registry/ouro/check/design-check.ts, /badgeSlackPx = 0\.75/)
 [^check-pointer]: test:test/check-interaction-in-page.test.ts::findInteractionIssues: pointer-not-control > finds a pointer cursor where it starts, on an element that is no control and holds none; test:test/check-interaction-in-page.test.ts::findInteractionIssues: pointer-not-control > passes a pointer on a control, inside one, around one, opted out or not drawn verify:testExists(test/check-interaction-in-page.test.ts::findInteractionIssues: pointer-not-control > finds a pointer cursor where it starts, on an element that is no control and holds none) verify:testExists(test/check-interaction-in-page.test.ts::findInteractionIssues: pointer-not-control > passes a pointer on a control, inside one, around one, opted out or not drawn)
 [^handoff]: test:scripts/check/check-command.test.mts::Ouro check's command > the handoff separates what the check measured from what a person judges, and lists the sessions verify:testExists(scripts/check/check-command.test.mts::Ouro check's command > the handoff separates what the check measured from what a person judges, and lists the sessions)
@@ -586,7 +588,7 @@ Fix the findings that fail first, so a session is spent on the task and not on a
 [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures how a scrolling list feels while real input moves it: the reader's row jumping, blank frames, late frames and how long a wheel waits to move it. Its probe is `ouro-feel-probe`, one plain script the page runs first, before its own scripts.[^feel-probe]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.792
+npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.794
 ```
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.

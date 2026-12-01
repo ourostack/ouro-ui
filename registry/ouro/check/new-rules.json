@@ -73,6 +73,10 @@
     "summary": "A count badge on an icon that is clipped by a box around it, whose numerals sit off its middle, or that sits at another offset from its icon than the page's other badges."
   },
   {
+    "rule": "person-shape",
+    "summary": "A person's picture, presence dot or group count chip drawn as a circle or with a radius of its own, not the Avatar component's squircle."
+  },
+  {
     "rule": "pointer-not-control",
     "summary": "A pointer cursor on an element that is no control and holds none: a person expects a press to do something, and a keyboard can't reach it."
   },

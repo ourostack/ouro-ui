@@ -1,0 +1,1 @@
+- Fixed: Toolbar draws its more-contrast edge as a hairline ring plus an outline just outside it, rather than one thick ring, so the edge follows the squircle where Safari draws corners without corner-shape.
