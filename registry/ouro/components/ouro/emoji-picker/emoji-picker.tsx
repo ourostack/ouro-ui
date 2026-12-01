@@ -1199,6 +1199,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
             setActive(0);
             setHovered(undefined);
             scrollerRef.current!.scrollTop = 0;
+            scrollerRef.current!.scrollLeft = 0;
           }}
           onKeyDown={(event) => {
             if (event.key === "ArrowDown" && total) {
