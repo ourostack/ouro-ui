@@ -296,6 +296,27 @@ test("a long animation frame that ended before a press's handlers does not hold 
   expect(splitPaint({ startTime: 1000, processingEnd: 1011, duration: 112 }, [{ startTime: 950, duration: 50 }])).toBeNull();
 });
 
+test("a throttle that holds is taken once the baseline read again, after the first one came from a busy runner", async () => {
+  resetThrottleRetakes();
+  let throttled = false;
+  let baselines = 0;
+  // The page runs a loop in 10 ms at full speed and 40 ms at 4×; the first full-speed read caught a busy runner at 40 ms.
+  const page = {
+    evaluate: async () => (throttled ? 40 : (baselines += 1) === 1 ? 40 : 10),
+    context: () => ({
+      newCDPSession: async () => ({
+        send: async () => void (throttled = true),
+        detach: async () => void (throttled = false),
+      }),
+    }),
+  } as unknown as Page;
+  try {
+    await expect(takeThrottle(page, 4, "menu on /")).resolves.toBeDefined();
+  } finally {
+    resetThrottleRetakes();
+  }
+});
+
 test("a throttle that never applies fails as a harness error naming the throttle, after its retakes, never as a latency result", async () => {
   expect(throttleApplied(30, 10)).toBe(true);
   expect(throttleApplied(11, 10)).toBe(false);

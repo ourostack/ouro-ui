@@ -398,7 +398,7 @@ export function resetThrottleRetakes(): void {
  * retakes is spent.
  */
 export async function takeThrottle(page: Page, rate: number, label: string): Promise<CDPSession> {
-  const full = await throttleLoop(page);
+  let full = await throttleLoop(page);
   for (;;) {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate });
@@ -413,6 +413,8 @@ export async function takeThrottle(page: Page, rate: number, label: string): Pro
     test.info().annotations.push({ type: "latency-throttle-retake", description: line });
     console.log(`latency-throttle-retake ${line}`);
     await cdp.detach().catch(() => undefined);
+    // The baseline is read again, and the fastest kept: one taken while the runner was busy would otherwise sink every retake.
+    full = Math.min(full, await throttleLoop(page));
   }
 }
 
