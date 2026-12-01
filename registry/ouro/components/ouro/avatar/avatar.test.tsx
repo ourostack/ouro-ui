@@ -1171,7 +1171,7 @@ describe("Avatar presence", () => {
       const glyph = glyphs[index]!;
       expect(glyph.getAttribute("aria-hidden")).toBe("true");
       expect(glyph.getAttribute("focusable")).toBe("false");
-      const circle = glyph.querySelector("circle")!;
+      const circle = glyph.querySelector("[data-ouro-presence-shape]")!;
       const style = getComputedStyle(circle);
       const ring = style.fill === "none";
       expect(ring).toBe(presence === "offline" || presence === "out-of-office");

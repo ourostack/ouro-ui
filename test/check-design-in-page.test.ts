@@ -2043,3 +2043,28 @@ describe("findDesignIssues: off-centre-ink", () => {
     expect(of("off-centre-ink")).toEqual([]);
   });
 });
+
+describe("findDesignIssues: person-shape", () => {
+  const css = "<style>.p{display:block;width:40px;height:40px;margin:8px;background:#555}</style>";
+  it("finds a person's picture, a presence dot and a count chip drawn as a circle or with a radius of their own", () => {
+    render(`${css}
+<span data-ouro="avatar" data-shape="circle"><span id="circle" data-ouro-avatar-surface class="p" style="border-radius:9999px"></span></span>
+<span data-ouro="avatar" data-shape="circle"><span id="custom" data-ouro-avatar-surface class="p" style="border-radius:8px"></span></span>
+<span data-ouro="avatar" data-shape="circle"><span id="dot" data-ouro-avatar-presence class="p" style="border-radius:9999px"></span></span>
+<span data-ouro="avatar-group"><span id="more" data-ouro-avatar-more class="p" style="border-radius:50%"></span></span>
+<span id="own" data-ouro-person-shape class="p" style="border-radius:9999px"></span>`);
+    const issues = of("person-shape");
+    expect(issues.map(({ element }) => element.split(" ")[0].replace(".p", ""))).toEqual(["span#circle", "span#custom", "span#dot", "span#more", "span#own"]);
+    expect(issues[0]!.detail).toMatch(/^a circle where the avatar's squircle is 44%/);
+    expect(issues[1]!.detail).toMatch(/^a radius of 20% of its side where the avatar's squircle is 44%/);
+  });
+
+  it("passes the avatar's squircle for a person, a team and a dot, and what is opted out or hidden", () => {
+    render(`${css}
+<span data-ouro="avatar" data-shape="circle"><span data-ouro-avatar-surface class="p" style="border-radius:44%"></span><span data-ouro-avatar-presence class="p" style="border-radius:44%"></span></span>
+<span data-ouro="avatar" data-shape="square"><span data-ouro-avatar-surface class="p" style="border-radius:24%"></span></span>
+<span data-ouro="avatar" data-shape="circle"><span data-ouro-avatar-surface class="p" style="border-radius:9999px" data-ouro-allow="person-shape" data-ouro-allow-why="a deliberate dot"></span></span>
+<span data-ouro="avatar" data-shape="circle"><span data-ouro-avatar-surface class="p" style="border-radius:9999px;display:none"></span></span>`);
+    expect(of("person-shape")).toEqual([]);
+  });
+});

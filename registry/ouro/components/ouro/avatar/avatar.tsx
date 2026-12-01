@@ -509,6 +509,20 @@ const awayInk = "stroke-(--ouro-presence-away-foreground,var(--warning-foregroun
 const offline = "stroke-(--ouro-presence-offline,var(--muted-foreground))";
 const outOfOffice = "stroke-(--ouro-presence-out-of-office,var(--primary))";
 
+// The dot's outline is the avatar's own squircle (corner-shape: superellipse(2), so |x|^4 + |y|^4 = r^4), drawn as a path so every engine
+// shows the same shape the surface has.
+function squircle(r: number): string {
+  const points = Array.from({ length: 48 }, (_, index) => {
+    const angle = (index / 48) * 2 * Math.PI;
+    const [c, s] = [Math.cos(angle), Math.sin(angle)];
+    const k = r / (c ** 4 + s ** 4) ** 0.25;
+    return `${(8 + k * c).toFixed(2)} ${(8 + k * s).toFixed(2)}`;
+  });
+  return `M${points.join("L")}Z`;
+}
+const dotFill = squircle(8);
+const dotRing = squircle(7);
+
 /** The presence dot's glyph: a shape per state, so color is not the only cue. */
 function PresenceGlyph({ presence, plain }: { presence: AvatarPresence; plain: boolean }): JSX.Element {
   // Available and away draw a stroked mark at every size (ourostack/ouro-ui#3805), not just from
@@ -522,32 +536,32 @@ function PresenceGlyph({ presence, plain }: { presence: AvatarPresence; plain: b
     <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" className="block size-full">
       {presence === "available" && (
         <>
-          <circle cx="8" cy="8" r="8" className={available} />
+          <path data-ouro-presence-shape="" d={dotFill} className={available} />
           <path d="M4.75 8.25 7 10.5l4.25-4.5" {...line} className={availableInk} />
         </>
       )}
-      {presence === "busy" && <circle cx="8" cy="8" r="8" className={busy} />}
+      {presence === "busy" && <path data-ouro-presence-shape="" d={dotFill} className={busy} />}
       {presence === "do-not-disturb" && (
         <>
-          <circle cx="8" cy="8" r="8" className={busy} />
+          <path data-ouro-presence-shape="" d={dotFill} className={busy} />
           <rect x="5" y="7" width="6" height="2" rx="1" className={busyInk} />
         </>
       )}
       {presence === "away" && (
         <>
-          <circle cx="8" cy="8" r="8" className={away} />
+          <path data-ouro-presence-shape="" d={dotFill} className={away} />
           <path d="M8 4.5v3.75l2.5 1.5" {...line} className={awayInk} />
         </>
       )}
       {presence === "offline" && (
         <>
-          <circle cx="8" cy="8" r="7" {...line} strokeWidth={2} className={offline} />
+          <path data-ouro-presence-shape="" d={dotRing} {...line} strokeWidth={2} className={offline} />
           {!plain && <path d="m5.75 5.75 4.5 4.5m0-4.5-4.5 4.5" {...line} className={offline} />}
         </>
       )}
       {presence === "out-of-office" && (
         <>
-          <circle cx="8" cy="8" r="7" {...line} strokeWidth={2} className={outOfOffice} />
+          <path data-ouro-presence-shape="" d={dotRing} {...line} strokeWidth={2} className={outOfOffice} />
           {!plain && <path d="M11 8H5.25M7.5 5.5 5 8l2.5 2.5" {...line} className={outOfOffice} />}
         </>
       )}
@@ -791,7 +805,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
       {presence && (
         <span
           data-ouro-avatar-presence=""
-          className={cn("pointer-events-none absolute box-border flex [--corner-shape:round] [corner-shape:round] rounded-full", presenceBoxes[size], presenceBottoms[size], !drawn && "invisible")}
+          className={cn("pointer-events-none absolute box-border flex rounded-[44%] [corner-shape:squircle]", presenceBoxes[size], presenceBottoms[size], !drawn && "invisible")}
         >
           {drawn && <PresenceGlyph presence={presence} plain={plainSizes.includes(size)} />}
         </span>
