@@ -1143,7 +1143,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   // Stryker disable next-line ArrayDeclaration: each section's ref callback fills its own entry before anything reads it.
   const sectionRefs = useRef<(HTMLElement | null)[]>([]);
 
-  const columns = asSheet ? SHEET_COLUMNS : COLUMNS;
+  const columns = asSheet && !window.matchMedia("(min-width: 640px)").matches ? SHEET_COLUMNS : COLUMNS;
   const { searching, sections, rows, total } = useSections(categories, frequent, query, labels, render, columns);
   // Read as the panel mounts: it mounts only in the browser, as the picker opens, never on the server.
   const [saving] = useState(savingData);
@@ -1180,8 +1180,9 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const preview = hovered ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
   const compactGridHeight = `max(${gridHeight}, min(18rem, calc(${gridHeight} + var(--ouro-emoji-row) + var(--ouro-emoji-tone-gap))), calc(2 * var(--ouro-emoji-row) + var(--ouro-emoji-tone-gap)))`;
 
+  // The sheet's handle and content padding take 12.25 spacing units; shrink the grid before the footer leaves the screen.
   return (
-    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, "[--ouro-emoji-tone-gap:max(calc(var(--ouro-gap-min)_+_3px),calc(2*var(--spacing)))]", asSheet ? "w-full px-0 pt-ouro-7" : "w-[22rem] max-w-full", className)} style={{ "--ouro-emoji-columns": columns } as CSSProperties}>
+    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, "[--ouro-emoji-tone-gap:max(calc(var(--ouro-gap-min)_+_3px),calc(2*var(--spacing)))]", asSheet ? "w-full max-h-[calc(100dvh-var(--ouro-sheet-gap)-12.25*var(--spacing))] px-0 pt-ouro-7" : "w-[22rem] max-w-full pointer-coarse:w-[24rem]", className)} style={{ "--ouro-emoji-columns": columns } as CSSProperties}>
       <div className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
         <TextField
           ref={searchRef}
@@ -1215,8 +1216,8 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
         className={cn(
           bodyClass,
           "[--ouro-emoji-row:var(--ouro-size-10)] pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)]",
-          barShown ? "grid-rows-[auto_var(--ouro-emoji-grid-h)]" : "grid-rows-[var(--ouro-emoji-grid-h)]",
-          tonesShown && (barShown ? "@max-[320px]:grid-rows-[auto_var(--ouro-emoji-compact-grid-h)]" : "@max-[320px]:grid-rows-[var(--ouro-emoji-compact-grid-h)]"),
+          barShown ? "grid-rows-[auto_minmax(var(--ouro-emoji-row),var(--ouro-emoji-grid-h))]" : "grid-rows-[minmax(var(--ouro-emoji-row),var(--ouro-emoji-grid-h))]",
+          tonesShown && (barShown ? "@max-[320px]:grid-rows-[auto_minmax(var(--ouro-emoji-row),var(--ouro-emoji-compact-grid-h))]" : "@max-[320px]:grid-rows-[minmax(var(--ouro-emoji-row),var(--ouro-emoji-compact-grid-h))]"),
         )}
         style={{
           "--ouro-emoji-grid-h": gridHeight,

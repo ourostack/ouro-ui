@@ -150,6 +150,33 @@ describe("EmojiPicker on a phone", () => {
     }
   });
 
+  it("fits eight separate touch targets in a wide popover without horizontal scrolling", async () => {
+    await rotate(700, 844);
+    try {
+      const many: EmojiPickerCategory[] = [{
+        label: "Faces",
+        emoji: ["😀", "😃", "😄", "😁", "😆", "😅", "😂", "🙂"].map((emoji, index) => ({ emoji, name: `face ${index}` })),
+      }];
+      const host = document.createElement("div");
+      document.body.append(host);
+      nodes.push(host);
+      root = createRoot(host);
+      await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={many} trigger={<Button aria-label="React">+</Button>} onSelect={() => {}} />));
+      await userEvent.click(host.querySelector("button")!);
+      const panel = document.querySelector<HTMLElement>('[data-ouro="emoji-picker"]')!;
+      const popover = panel.closest<HTMLElement>('[data-ouro="popover"]')!;
+      await expect.poll(() => !popover.hasAttribute("data-starting-style") && popover.getAnimations({ subtree: true }).length === 0).toBe(true);
+      const emoji = [...panel.querySelectorAll<HTMLElement>('[data-ouro-part="emoji"]')];
+      const scroller = emoji[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+      expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
+      for (let index = 1; index < emoji.length; index++) {
+        expect(emoji[index - 1]!.getBoundingClientRect().right).toBeLessThanOrEqual(emoji[index]!.getBoundingClientRect().left);
+      }
+    } finally {
+      await rotate(390, 844);
+    }
+  });
+
   it("keeps all tone choices and their close control inside a narrow phone", async () => {
     await rotate(320, 844);
     try {
@@ -194,6 +221,36 @@ describe("EmojiPicker on a phone", () => {
       expect(closeBox.top - lastTone.bottom).toBeGreaterThanOrEqual(14.5);
       expect(closeBox.top - lastTone.bottom).toBeLessThanOrEqual(15.5);
       expect(closeBox.bottom).toBeCloseTo(openerBox.bottom, 0);
+    } finally {
+      await rotate(390, 844);
+    }
+  });
+
+  it("keeps search and tone controls visible on a short phone with a long catalogue", async () => {
+    await rotate(320, 568);
+    try {
+      const many: EmojiPickerCategory[] = [
+        { label: "People", emoji: Array.from({ length: 24 }, (_, index) => ({ emoji: "👍", name: `person ${index}`, skinTones: true })) },
+        { label: "Faces", emoji: Array.from({ length: 24 }, (_, index) => ({ emoji: "😀", name: `face ${index}` })) },
+      ];
+      const host = document.createElement("div");
+      document.body.append(host);
+      nodes.push(host);
+      root = createRoot(host);
+      await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={many} quick={many[0]!.emoji.slice(0, 6)} trigger={<Button aria-label="React">+</Button>} onSelect={() => {}} />));
+      await userEvent.click(host.querySelector("button")!);
+      const panel = document.querySelector<HTMLElement>('[data-ouro="emoji-picker"]')!;
+      const sheet = panel.closest<HTMLElement>('[data-ouro="sheet"]')!;
+      await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations({ subtree: true }).length === 0).toBe(true);
+      const search = panel.querySelector<HTMLElement>('input[type="search"]')!;
+      const toneButton = panel.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!;
+      const searchBefore = search.getBoundingClientRect();
+      const toneBefore = toneButton.getBoundingClientRect();
+      expect(searchBefore.top).toBeGreaterThanOrEqual(0);
+      expect(toneBefore.bottom).toBeLessThanOrEqual(innerHeight);
+      await userEvent.click(toneButton);
+      expect(search.getBoundingClientRect().top).toBe(searchBefore.top);
+      expect(panel.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(innerHeight);
     } finally {
       await rotate(390, 844);
     }

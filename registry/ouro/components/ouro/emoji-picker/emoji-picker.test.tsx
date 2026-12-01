@@ -1347,6 +1347,15 @@ describe("EmojiPicker opening and closing", () => {
     expect(panel()!.className).toContain("w-full");
   });
 
+  it("uses the phone's six columns in a narrow sheet and eight after it widens", async () => {
+    await phone();
+    await open({ presentation: "sheet" });
+    const firstRowSize = () => panel()!.querySelector('[role="row"]')!.querySelectorAll('[data-ouro-part="emoji"]').length;
+    expect(firstRowSize()).toBe(6);
+    await page.viewport(1280, 800);
+    await expect.poll(firstRowSize).toBe(8);
+  });
+
   it("is a bottom sheet below 640px, filling its width, and a popover from 640px up", async () => {
     await phone();
     await open();
