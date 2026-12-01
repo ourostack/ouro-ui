@@ -2359,6 +2359,63 @@ i</span>
     }
   });
 
+  it("keeps the fast comparison when a selector's attribute contains pseudo-element text", async () => {
+    const page = render(`
+      <style>#literal-trigger[data-example="::after"]:hover::before { content:"Preview"; color:red }</style>
+      <button id="literal-trigger" data-example="::after" style="width:80px;height:40px">Action</button>
+      <div id="literal-unrelated">Unrelated</div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#literal-trigger"))!;
+    const unrelated = page.querySelector("#literal-unrelated")!;
+    const computed = window.getComputedStyle;
+    let unrelatedReads = 0;
+    await commands.prepareStoryPointer();
+    await commands.parkStoryPointer();
+    rememberState();
+    try {
+      stateChanges({ capture: true, fast: true });
+      window.getComputedStyle = function (element, pseudo) {
+        if (element === unrelated) unrelatedReads++;
+        return computed.call(window, element, pseudo);
+      };
+      await commands.moveStoryPointer(statePoint(target.ref)!);
+      expect(stateChanges({ finish: target.ref, fast: true }).paint).toBe(true);
+      expect(unrelatedReads).toBe(0);
+    } finally {
+      window.getComputedStyle = computed;
+      await commands.parkStoryPointer();
+      restoreState();
+    }
+  });
+
+  it("tracks a hover in a forgiving selector list containing a pseudo-element", async () => {
+    const page = render(`
+      <style>:is(#list-trigger::before, #list-trigger:hover) + #list-dependent { color:red }</style>
+      <button id="list-trigger" style="width:80px;height:40px">Action</button>
+      <div id="list-dependent">Dependent</div>
+      <div id="list-unrelated">Unrelated</div>`);
+    const target = markStateTargets().find(({ element }) => element.includes("#list-trigger"))!;
+    const unrelated = page.querySelector("#list-unrelated")!;
+    const computed = window.getComputedStyle;
+    let unrelatedReads = 0;
+    await commands.prepareStoryPointer();
+    await commands.parkStoryPointer();
+    rememberState();
+    try {
+      stateChanges({ capture: true, fast: true });
+      window.getComputedStyle = function (element, pseudo) {
+        if (element === unrelated) unrelatedReads++;
+        return computed.call(window, element, pseudo);
+      };
+      await commands.moveStoryPointer(statePoint(target.ref)!);
+      expect(stateChanges({ finish: target.ref, fast: true }).paint).toBe(true);
+      expect(unrelatedReads).toBe(0);
+    } finally {
+      window.getComputedStyle = computed;
+      await commands.parkStoryPointer();
+      restoreState();
+    }
+  });
+
   it("rechecks focus-dependent paint without rereading unrelated styles", () => {
     const page = render(`
       <style>#fast-focus:focus-visible + #focus-dependent { color:red }</style>

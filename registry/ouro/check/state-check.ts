@@ -824,6 +824,28 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
         }
         return used ? result : `:is(${parent}) ${result}`;
       };
+      const pseudoElement = (selector: string) => {
+        let bracket = 0, depth = 0, quote = "", escaped = false;
+        for (let i = 0; i < selector.length; i++) {
+          const char = selector[i]!;
+          if (escaped) { escaped = false; continue; }
+          if (char === "\\") { escaped = true; continue; }
+          if (quote) { if (char === quote) quote = ""; continue; }
+          if (char === '"' || char === "'") { quote = char; continue; }
+          if (char === "[") bracket++;
+          else if (char === "]") bracket--;
+          else if (!bracket && char === "(") depth++;
+          else if (!bracket && char === ")") depth--;
+          else if (!bracket && char === ":") {
+            const pseudo = /^(?:::([\w-]+)|:(before|after|first-line|first-letter)(?![\w-]))/i.exec(selector.slice(i))?.[0];
+            if (!pseudo) continue;
+            // WebKit retains discarded pseudo-elements in forgiving lists; only skip ones the engine cannot match there.
+            if (!depth || selector[i + pseudo.length] === "(" || CSS.supports(`selector(:is(*${pseudo}))`)) return i;
+            if (pseudo.startsWith("::")) i++;
+          }
+        }
+        return -1;
+      };
       const visit = (rules: CSSRuleList, parent?: string): boolean => {
         for (const rule of rules) {
           if (rule instanceof CSSImportRule) return false;
@@ -832,9 +854,7 @@ function stateChanges(request: boolean | { capture?: boolean; captureAfter?: boo
             const selector = parent ? split(rule.selectorText).map((part) => withParent(part, parent)).join(", ") : rule.selectorText;
             const dynamicSelectors = split(selector).filter(stateful);
             for (const selector of dynamicSelectors) {
-              const modern = selector.indexOf("::");
-              const legacy = /:(?:before|after|first-line|first-letter)$/.exec(selector)?.index ?? -1;
-              const pseudo = modern < 0 ? legacy : modern;
+              const pseudo = pseudoElement(selector);
               if (pseudo >= 0 && !/^:{1,2}[\w-]+$/.test(selector.slice(pseudo))) return false;
               const query = pseudo < 0 ? selector : selector.slice(0, pseudo);
               if (!query) return false;
