@@ -70,10 +70,13 @@ it("converts an interaction timer's delay once, including a nested timer", async
 it("preserves numeric delays for a timer installed by the page", async () => {
   const nativeSet = window.setTimeout;
   const button = addButton();
-  window.setTimeout = (handler, timeout, ...args) => {
-    if (timeout !== undefined && typeof timeout !== "number") throw new Error("expected a numeric delay");
-    return nativeSet.call(window, handler, timeout, ...args);
-  };
+  Object.defineProperty(window, "setTimeout", {
+    configurable: true, writable: true,
+    value: (handler: TimerHandler, timeout: unknown, ...args: unknown[]) => {
+      if (timeout !== undefined && typeof timeout !== "number") throw new Error("expected a numeric delay");
+      return Reflect.apply(nativeSet, window, [handler, timeout, ...args]);
+    },
+  });
   try {
     startStateTimers();
     button.dispatchEvent(new Event("focus"));
@@ -91,10 +94,13 @@ it("preserves the identity of an object delay for a timer installed by the page"
   const nativeSet = window.setTimeout;
   const button = addButton();
   const delay = { valueOf: () => 5 };
-  window.setTimeout = (handler, timeout, ...args) => {
-    if (typeof timeout === "object") expect(timeout).toBe(delay);
-    return nativeSet.call(window, handler, timeout, ...args);
-  };
+  Object.defineProperty(window, "setTimeout", {
+    configurable: true, writable: true,
+    value: (handler: TimerHandler, timeout: unknown, ...args: unknown[]) => {
+      if (typeof timeout === "object") expect(timeout).toBe(delay);
+      return Reflect.apply(nativeSet, window, [handler, timeout, ...args]);
+    },
+  });
   try {
     startStateTimers();
     button.dispatchEvent(new Event("focus"));

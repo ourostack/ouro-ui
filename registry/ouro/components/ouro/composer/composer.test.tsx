@@ -2288,7 +2288,7 @@ describe("Composer text at rest", () => {
   });
 
   it.each([false, true])("centres text and actions with a wider theme gap, expandable %s", async (expandable) => {
-    const { host, frame, textarea, send } = await render(<Composer label="Reply" placeholder="Message Mia" expandable={expandable} onSend={() => {}} />);
+    const { host, frame, textarea, send } = await render(<Composer label="Reply" placeholder="Message Mia" {...(expandable ? { defaultExpanded: false } : {})} onSend={() => {}} />);
     host.style.setProperty("--ouro-gap-min", "12px");
     expect(Math.abs(capCentre(textarea) - middle(frame))).toBeLessThanOrEqual(0.75);
     expect(Math.abs(middle(send) - middle(frame))).toBeLessThanOrEqual(0.75);
