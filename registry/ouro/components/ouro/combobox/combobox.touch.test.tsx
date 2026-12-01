@@ -144,7 +144,7 @@ describe("Combobox on a phone", () => {
     expect(search.height).toBeGreaterThanOrEqual(44);
     expect(selections.width).toBeGreaterThanOrEqual(44);
     expect(selections.height).toBeGreaterThanOrEqual(44);
-    expect(selections.right).toBeLessThan(search.left);
+    expect(selections.top).toBeGreaterThanOrEqual(search.bottom);
   });
 
   it("identifies the sheet's empty search input, with a translatable prompt", async () => {
@@ -176,7 +176,7 @@ describe("Combobox on a phone", () => {
     const clear = page.getByRole("dialog").getByRole("button", { name: "Clear all selections" }).element() as HTMLElement;
     expect(selected.textContent).toBe(`Chosen: ${longLabel}`);
     expect(selected.scrollWidth).toBeLessThanOrEqual(selected.clientWidth);
-    expect(clear.getBoundingClientRect().right).toBeLessThanOrEqual(selected.getBoundingClientRect().left);
+    expect(selected.getBoundingClientRect().right).toBeLessThanOrEqual(clear.getBoundingClientRect().left);
     await userEvent.click(clear);
     expect(input.value).toBe("di");
     expect(panel.querySelector("[data-ouro-combobox-selected]")).toBeNull();

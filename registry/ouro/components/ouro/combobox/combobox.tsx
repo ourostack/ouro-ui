@@ -1126,6 +1126,11 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const selectedLabels = (tokens ? picked : selectedValues).map((selected) => toSelected(selected).label);
   const selectionAction = multiple && !readOnly && (
     <div className={cn("flex items-center gap-2 empty:hidden", sheet ? "p-2" : "justify-end p-3")}>
+      {sheet && selectedLabels.length > 0 && (
+        <p data-ouro-combobox-selected="" data-ouro-control="combobox" data-ouro-part="selected" role="region" aria-label={selectedLabel} tabIndex={0} className="m-0 max-h-24 min-w-0 flex-1 overflow-y-auto break-words rounded-ouro-sm text-sm text-muted-foreground outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid">
+          {selectedLabel}: {selectedLabels.join(", ")}
+        </p>
+      )}
       <BaseCombobox.Clear
         ref={selectionClearRef}
         tabIndex={0}
@@ -1135,13 +1140,8 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           (searchClearRef.current ?? resetInputRef.current)?.focus();
           if (!event.shiftKey) setOpen(false);
         }}
-        render={<Button variant="plain" tone="secondary" size="sm" data-ouro-control="combobox" data-ouro-part="clear-selections">{clearLabel}</Button>}
+        render={<Button variant="plain" tone="secondary" size="sm" data-ouro-control="combobox" data-ouro-part="clear-selections"><span className="font-normal">{clearLabel}</span></Button>}
       />
-      {sheet && selectedLabels.length > 0 && (
-        <p data-ouro-combobox-selected="" data-ouro-control="combobox" data-ouro-part="selected" role="region" aria-label={selectedLabel} tabIndex={0} className="m-0 max-h-24 min-w-0 flex-1 overflow-y-auto break-words rounded-ouro-sm text-sm text-muted-foreground outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid">
-          {selectedLabel}: {selectedLabels.join(", ")}
-        </p>
-      )}
     </div>
   );
 
