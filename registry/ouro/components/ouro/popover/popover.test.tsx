@@ -125,6 +125,12 @@ describe("Popover", () => {
     expect(width()).toBeCloseTo(288);
   });
 
+  it("draws no description part, and describes nothing, when it has none", async () => {
+    const element = await openUncontrolled({});
+    expect(element.querySelector("[data-ouro-popover-description]")).toBeNull();
+    expect(element.getAttribute("aria-describedby")).toBeNull();
+  });
+
   it("opens below its trigger as a dialog named by its title", async () => {
     const element = await openUncontrolled({ description: "Anyone with the link can view it." });
     await expect.element(page.getByRole("dialog", { name: "Share recipe" })).toBeVisible();
