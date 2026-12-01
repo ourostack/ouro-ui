@@ -2274,6 +2274,19 @@ describe("findDesignIssues: off-centre-ink", () => {
     expect(of("off-centre-ink").map(({ element }) => element)).toEqual(["button#icon-trigger", "button#front-trigger"]);
   });
 
+  it("keeps a labelled empty popup field's trailing icon vertically centred", () => {
+    const field = "width:240px;height:44px;padding:0 8px;border:0;display:flex;align-items:center;justify-content:flex-end";
+    render(`
+      <label for="empty-field">Herbs</label>
+      <button id="empty-field" aria-haspopup="dialog" style="${field}">${DOTS}</button>
+      <label for="high-field">Spices</label>
+      <button id="high-field" aria-haspopup="listbox" style="${field};align-items:flex-start">${DOTS}</button>
+      <button id="icon-button" aria-label="Options" aria-haspopup="dialog" style="${field}">${DOTS}</button>`);
+    const issues = of("off-centre-ink");
+    expect(issues.map(({ element }) => element)).toEqual(["button#high-field", 'button#icon-button "Options"']);
+    expect(issues[0]!.detail).toContain("high");
+  });
+
   it("recognises painted pseudo-label words without hiding displaced icons", () => {
     const icon = '<svg width="24" height="24" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>';
     const ids = ["after", "before", "escaped", "joined", "hidden", "none", "transparent", "badge", "glyph", "glyph-alt", "newline", "quote", "invalid-codepoint"];

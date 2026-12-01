@@ -1339,7 +1339,8 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     const middleY = b.top + (px(s.borderTopWidth) + (el as HTMLElement).clientHeight / 2) * scale;
     const dx = ((found.left + found.right) / 2 - middleX) / scale;
     const dy = ((found.top + found.bottom) / 2 - middleY) / scale;
-    const off = [Math.abs(dy) > inkSlackPx ? `${Math.abs(dy).toFixed(1)}px ${dy < 0 ? "high" : "low"}` : "", Math.abs(dx) > inkSlackPx ? `${Math.abs(dx).toFixed(1)}px to the ${dx < 0 ? "left" : "right"}` : ""].filter(Boolean);
+    const popupField = el instanceof HTMLButtonElement && ["dialog", "listbox"].includes(el.getAttribute("aria-haspopup") ?? "") && (el.labels?.length ?? 0) > 0;
+    const off = [Math.abs(dy) > inkSlackPx ? `${Math.abs(dy).toFixed(1)}px ${dy < 0 ? "high" : "low"}` : "", !popupField && Math.abs(dx) > inkSlackPx ? `${Math.abs(dx).toFixed(1)}px to the ${dx < 0 ? "left" : "right"}` : ""].filter(Boolean);
     if (off.length) {
       issues.push({ ref: ref(el), rule: "off-centre-ink", element: `${describe(el)}${quoted(el)}`, detail: `its ink sits ${off.join(" and ")} of its middle: centre what it draws, not its box, and draw a more or overflow control as an icon, never a typed "…", which rests on the text's baseline` });
     }
