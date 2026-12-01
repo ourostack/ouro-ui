@@ -552,9 +552,10 @@
   --sq-w: color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd));
   --sq-seam: 0.6px;
   @media (min-resolution: 2dppx) {
-    &:active {
-      --sq-seam: 0px;
-    }
+    --sq-p: 0px;
+  }
+  &:active {
+    --sq-seam: var(--sq-p, 0.6px);
   }
 }
 @utility state-wash {
