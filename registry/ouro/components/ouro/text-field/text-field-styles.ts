@@ -1,5 +1,4 @@
 export {
-  actionGroupClass,
   adornmentClass,
   controlSizeWarning,
   controlVariantWarning,
@@ -10,7 +9,6 @@ export {
   groupVariants,
   inputClass,
   nativeClearClass,
-  plainEndSlotClass,
   textFieldTypes,
   typeDefaults,
   typeWarning,
@@ -126,7 +124,6 @@ const groupSizes = {
  * @internal
  */
 const groupClass = `${groupBaseClass} ${groupVariants.outline} ${groupSizes.md}`;
-const actionGroupClass = `${groupClass} pe-0`;
 
 /**
  * The input inside the box: borderless, filling it, in the box's font size. Date and time
@@ -163,8 +160,7 @@ const adornmentClass = "flex shrink-0 items-center whitespace-nowrap text-muted-
  * @claim "On a coarse pointer they sit" registry/ouro/components/ouro/text-field/text-field.touch.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.touch.test.tsx::keeps the clear button's and the toggle's touch areas apart)
  * @claim "A plain box has no padding" registry/ouro/components/ouro/text-field/text-field.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.test.tsx::TextField variant and size > keeps the %s field's last action at its intended edge)
  */
-const plainEndSlotClass = "box-border flex h-full shrink-0 items-center gap-1 py-px pointer-coarse:gap-3";
-const endSlotClass = `me-(--ouro-gap-min) ${plainEndSlotClass}`;
+const endSlotClass = "me-[calc(var(--ouro-gap-min)-var(--ouro-control-px,0px))] box-border flex h-full shrink-0 items-center gap-1 py-px pointer-coarse:gap-3";
 
 /** Types that are another component's job, with why and the fix. */
 const otherComponents: Readonly<Record<string, (label: string) => readonly [string, string]>> = {

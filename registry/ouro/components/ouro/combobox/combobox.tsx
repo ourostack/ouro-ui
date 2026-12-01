@@ -9,7 +9,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { contractWarnings } from "@/registry/ouro/components/ouro/field/field-styles";
 import { SheetFrame } from "@/registry/ouro/components/ouro/sheet/sheet";
-import { actionGroupClass, endSlotClass, groupClass, inputClass } from "@/registry/ouro/components/ouro/text-field/text-field-styles";
+import { endSlotClass, groupClass, inputClass } from "@/registry/ouro/components/ouro/text-field/text-field-styles";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { FieldOwnerContext, useField, useFormErrors, type ReadonlyErrorMessages } from "@/registry/ouro/lib/ouro/use-field";
@@ -1194,7 +1194,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
         </div>
       ) : (
         <>
-          <BaseCombobox.InputGroup ref={markDismiss} data-ouro-input-group="" className={multiple ? chipsGroupClass : actionGroupClass}>
+          <BaseCombobox.InputGroup ref={markDismiss} data-ouro-input-group="" className={multiple ? chipsGroupClass : groupClass}>
             {multiple ? (
               <BaseCombobox.Chips className="contents">
                 <BaseCombobox.Value>
@@ -1253,7 +1253,7 @@ function AutocompleteControl(props: ControlProps): JSX.Element {
         if (details.reason !== "item-press") onInputChange?.(next);
       }}
     >
-      <BaseAutocomplete.InputGroup ref={markDismiss} data-ouro-input-group="" className={actionGroupClass}>
+      <BaseAutocomplete.InputGroup ref={markDismiss} data-ouro-input-group="" className={groupClass}>
         <BaseAutocomplete.Input
           {...inputHandlers(onInputKeyDown)}
           readOnly={readOnly}

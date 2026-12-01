@@ -412,7 +412,6 @@ export function TextField(props: TextFieldProps): JSX.Element {
     [isText(startAdornment) && startId, isText(endAdornment) && endId, describedByProp].filter(Boolean).join(" ") || undefined;
   const showClear = clearable && filled && !disabled && !readOnly;
   const showActions = showClear || password;
-  const insetActions = showActions && variant !== "plain" && !hasEnd;
 
   return (
     <FieldOwnerContext.Provider value={constrained ? owner : quietOwner}>
@@ -431,7 +430,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
           data-ouro-input-group=""
           data-variant={variant}
           data-size={size}
-          className={cn(groupBaseClass, groupVariants[variant], groupSizes[size], insetActions && "pe-0")}
+          className={cn(groupBaseClass, groupVariants[variant], groupSizes[size])}
           onMouseDown={focusInput}
         >
           {hasStart && (
@@ -456,14 +455,14 @@ export function TextField(props: TextFieldProps): JSX.Element {
             enterKeyHint={rest.enterKeyHint ?? defaults.enterKeyHint}
             aria-describedby={describedBy}
             render={(controlProps) => (
-              <input {...controlProps} data-ouro-control="text-field" data-ouro-part="input" className={cn(inputClass, clearable && type === "search" && nativeClearClass)} />
+              <input data-slot="input" {...controlProps} data-ouro-control="text-field" data-ouro-part="input" className={cn(inputClass, clearable && type === "search" && nativeClearClass)} />
             )}
           />
           {/* The buttons are named by visually hidden text, not `aria-label`: an aria-label is
               label text, so a label lookup for the field ("Password") would also find a button
               whose label contains it ("Show password"). */}
           {showActions && (
-            <span data-slot="text-field-actions" className={cn(endSlotClass, !insetActions && "me-0")}>
+            <span data-slot="text-field-actions" className={cn(endSlotClass, (variant === "plain" || hasEnd) && "me-0")}>
               {showClear && (
                 <Button
                   variant="plain"
