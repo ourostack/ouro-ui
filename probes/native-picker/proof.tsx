@@ -11,7 +11,7 @@ document.body.style.color = "var(--foreground)";
 if (params.has("before")) {
   const style = document.createElement("style");
   style.textContent = `
-    .dark input[type=date], .dark input[type=time] { color-scheme: normal !important; }
+    input[type=date], input[type=time] { display: block !important; color-scheme: normal !important; }
     input::-webkit-datetime-edit { display: revert !important; height: revert !important; align-items: revert !important; }
   `;
   document.head.append(style);

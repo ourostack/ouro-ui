@@ -40,7 +40,7 @@ jobs:
           curl -fsS http://127.0.0.1:4173/probes/native-picker/ > /dev/null
           for system in light dark; do
             xcrun simctl ui "$device" appearance "$system"
-            for version in before input-flex; do
+            for version in before current; do
               theme=dark
               if [ "$system" = dark ]; then theme=light; fi
               xcrun simctl openurl "$device" "http://127.0.0.1:4173/probes/native-picker/?theme=$theme&$version"
