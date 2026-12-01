@@ -167,10 +167,10 @@ export interface ComboboxBaseProps {
    */
   empty?: ReactNode;
   /**
-   * The name of the button that clears the field, as visually hidden text and not an
-   * `aria-label`, so a test's label lookup for the field finds the field alone. It shows while
-   * there is something to clear. Translate it with your app.
-   * @default "Clear"
+   * The name of the button that clears the field, not an `aria-label`, so a test's label lookup
+   * finds the field alone. With `multiple` it is visible and clears both the text and all picks;
+   * otherwise it is visually hidden. Translate it with your app.
+   * @default "Clear" (one item), "Clear all" (`multiple`)
    */
   clearLabel?: string | undefined;
   /**
@@ -247,6 +247,8 @@ export type ComboboxSingleProps = ComboboxBaseProps & {
   inputValue?: string | undefined;
   /** Only with `multiple`. */
   removeLabel?: never;
+  /** Only with `multiple`. */
+  clearTextLabel?: never;
   /** Only with `allowCustomValue`. */
   customValueLabel?: never;
 };
@@ -273,6 +275,12 @@ interface ComboboxChipsProps {
    * @default (label) => `Remove ${label}`
    */
   removeLabel?: ((label: string) => string) | undefined;
+  /**
+   * The name of the button that clears only the typed text, as visually hidden text.
+   * Translate it with your app.
+   * @default "Clear text"
+   */
+  clearTextLabel?: string | undefined;
 }
 
 /** A Combobox that picks several items, shown as chips in the input. */
@@ -333,6 +341,8 @@ export type ComboboxCustomProps = ComboboxBaseProps & {
   customValueLabel?: ((text: string) => string) | undefined;
   /** Only with `multiple`. */
   removeLabel?: never;
+  /** Only with `multiple`. */
+  clearTextLabel?: never;
 };
 
 /**
@@ -371,6 +381,7 @@ interface ControlProps {
   emptyLabel: string;
   empty: ReactNode;
   clearLabel: string;
+  clearTextLabel: string;
   doneLabel: string;
   closeLabel: string;
   removeLabel: (label: string) => string;
@@ -513,12 +524,13 @@ export function Combobox(props: ComboboxProps): JSX.Element {
     loadingLabel = "Loading…",
     emptyLabel = "No results",
     empty,
-    clearLabel = "Clear",
+    multiple = false,
+    clearLabel = multiple ? "Clear all" : "Clear",
+    clearTextLabel = "Clear text",
     doneLabel = "Done",
     closeLabel = "Close",
     className,
     ref,
-    multiple = false,
     allowCustomValue = false,
     value,
     defaultValue,
@@ -550,6 +562,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
     defaultValue?: unknown;
     onValueChange?: (value: never) => void;
     removeLabel?: (label: string) => string;
+    clearTextLabel?: string;
     customValueLabel?: (text: string) => string;
     inputValue?: string;
   };
@@ -611,6 +624,7 @@ export function Combobox(props: ComboboxProps): JSX.Element {
     emptyLabel,
     empty,
     clearLabel,
+    clearTextLabel,
     doneLabel,
     closeLabel,
     removeLabel,
@@ -795,10 +809,11 @@ function Popup({ input, loading, children }: { input: RefObject<HTMLElement | nu
  * arrow keys open it from the keyboard. (Base UI gives a trigger button the input's id on the
  * server, so a server-rendered page would hold that id twice.)
  */
-function EndButtons({ clearLabel, readOnly }: { clearLabel: string; readOnly: boolean | undefined }): JSX.Element {
+function EndButtons({ clearLabel, readOnly, clearText, selectionClear = true }: { clearLabel: string; readOnly: boolean | undefined; clearText?: ReactNode; selectionClear?: boolean }): JSX.Element {
   return (
     <span className={endSlotClass}>
-      {!readOnly && (
+      {clearText}
+      {!readOnly && selectionClear && (
       <BaseCombobox.Clear
         render={
           <Button variant="plain" tone="secondary" size="sm" data-ouro-combobox-clear="" data-ouro-control="combobox" data-ouro-part="clear" className="aspect-square px-0">
@@ -812,6 +827,19 @@ function EndButtons({ clearLabel, readOnly }: { clearLabel: string; readOnly: bo
         <ChevronIcon />
       </BaseCombobox.Icon>
     </span>
+  );
+}
+
+function ClearAll({ label, sheet }: { label: string; sheet: boolean }): JSX.Element {
+  return (
+    <BaseCombobox.Clear
+      tabIndex={0}
+      render={
+        <Button variant="plain" tone="secondary" size="sm" data-ouro-combobox-clear="" data-ouro-control="combobox" data-ouro-part={sheet ? "sheet-clear-all" : "clear"}>
+          <span>{label}</span>
+        </Button>
+      }
+    />
   );
 }
 
@@ -837,7 +865,7 @@ function useCustomReset(ref: RefObject<HTMLInputElement | HTMLButtonElement | nu
 /** A Combobox that picks one item or several, on Base UI Combobox. */
 function ComboboxControl(props: ControlProps): JSX.Element {
   const { label, items, multiple, value, defaultValue, onValueChange, onInputChange, placeholder, required, loading } = props;
-  const { loadingLabel, emptyLabel, empty, clearLabel, doneLabel, closeLabel, removeLabel, customValueLabel, custom, tokens, inputRef, sheet } = props;
+  const { loadingLabel, emptyLabel, empty, clearLabel, clearTextLabel, doneLabel, closeLabel, removeLabel, customValueLabel, custom, tokens, inputRef, sheet } = props;
   const { autoHighlight, onInputKeyDown, readOnly, inputValue, resultsFor, disabled } = props;
   const field = useField()!;
   // Ouro's own invalid state (the error prop or the Form's error for this name), not Base UI's,
@@ -891,6 +919,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const resetInputRef = useRef<HTMLInputElement>(null);
+  const preserveQueryForActions = useRef(false);
   const setInputRef = useMergedRef(inputRef, resetInputRef);
   // Combobox always passes its own handler, which calls the app's.
   const report = onValueChange as (value: string | string[] | null) => void;
@@ -933,6 +962,26 @@ function ComboboxControl(props: ControlProps): JSX.Element {
     setText(next);
     onInputChange?.(next);
   };
+  const clearText = multiple && !readOnly && currentText !== "" ? (
+    <Button
+      variant="plain"
+      tone="secondary"
+      size="sm"
+      disabled={disabled}
+      data-ouro-control="combobox"
+      data-ouro-part={sheet ? "sheet-clear-text" : "clear-text"}
+      className="aspect-square px-0"
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => {
+        setPending(null);
+        setTyped("");
+        resetInputRef.current?.focus();
+      }}
+    >
+      <CrossIcon />
+      <span className="sr-only">{clearTextLabel}</span>
+    </Button>
+  ) : null;
   const finishPending = useEffectEvent(() => {
     if (!open || readOnly || disabled || !queryAware || normalized(currentText) !== pending) {
       setPending(null);
@@ -1060,7 +1109,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       {...extra}
       {...inputHandlers(tokenHandlers.onKeyDown)}
       onPaste={tokenHandlers.onPaste}
-      onBlur={() => setPending(null)}
+      onBlur={(event) => {
+        setPending(null);
+        preserveQueryForActions.current = multiple && !sheet && event.relatedTarget?.getAttribute("data-ouro-part") === "clear-text";
+      }}
       readOnly={readOnly}
       ref={setInputRef}
       data-ouro-control="combobox"
@@ -1081,6 +1133,15 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       itemToStringLabel={shown}
       filter={onInputChange ? null : tokens ? (option: Option, query: string) => option.custom || normalized(option.label).includes(normalized(query)) : undefined}
       onInputValueChange={(next, details) => {
+        const escape = details.event instanceof KeyboardEvent && details.event.key === "Escape";
+        const nextFocus = details.event instanceof FocusEvent ? details.event.relatedTarget : null;
+        const movingToClearText = multiple && !sheet && nextFocus instanceof Element && nextFocus.getAttribute("data-ouro-part") === "clear-text";
+        if (details.reason === "input-clear" && (preserveQueryForActions.current || movingToClearText) && !details.isItemPress && !escape) {
+          preserveQueryForActions.current = true;
+          details.cancel();
+          return;
+        }
+        preserveQueryForActions.current = false;
         // On a token input a comma ends a chip: what comes before it becomes chips.
         const comma = tokens ? next.lastIndexOf(",") : -1;
         // Stryker disable next-line EqualityOperator: a comma first leaves no text before it, which addTyped turns down, the same as no comma.
@@ -1094,7 +1155,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       }}
       onItemHighlighted={(option: Option | undefined) => setHighlighted(option !== undefined)}
       // Stryker disable next-line ConditionalExpression: the other modes' uncontrolled input shows the same text that onInputValueChange keeps in step.
-      inputValue={tokens || (queryAware && multiple) ? currentText : inputValue}
+      inputValue={multiple ? currentText : inputValue}
       autoHighlight={autoHighlight}
       readOnly={readOnly}
       required={required}
@@ -1178,15 +1239,21 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             finalFocus={triggerRef}
             footer={
               multiple ? (
-                <Button fullWidth data-ouro-control="combobox" data-ouro-part="done" onClick={() => setOpen(false)}>
-                  {doneLabel}
-                </Button>
+                <div className="flex items-center gap-2">
+                  {!readOnly && (
+                    <ClearAll label={clearLabel} sheet />
+                  )}
+                  <Button fullWidth data-ouro-control="combobox" data-ouro-part="done" onClick={() => setOpen(false)}>
+                    {doneLabel}
+                  </Button>
+                </div>
               ) : undefined
             }
           >
             <div data-ouro-combobox-search="" className={sheetInputClass}>
               <div ref={markDismiss} data-ouro-input-group="" className={groupClass}>
                 {input(inputClass, { "aria-label": label })}
+                {clearText && <span className={endSlotClass}>{clearText}</span>}
               </div>
             </div>
             {body(sheetListClass)}
@@ -1194,7 +1261,17 @@ function ComboboxControl(props: ControlProps): JSX.Element {
         </div>
       ) : (
         <>
-          <BaseCombobox.InputGroup ref={markDismiss} data-ouro-input-group="" className={multiple ? chipsGroupClass : groupClass}>
+          <BaseCombobox.InputGroup
+            ref={markDismiss}
+            data-ouro-input-group=""
+            className={multiple ? chipsGroupClass : groupClass}
+            onBlur={(event) => {
+              if (preserveQueryForActions.current && !event.currentTarget.contains(event.relatedTarget)) {
+                preserveQueryForActions.current = false;
+                setTyped("");
+              }
+            }}
+          >
             {multiple ? (
               <BaseCombobox.Chips className="contents">
                 <BaseCombobox.Value>
@@ -1205,8 +1282,9 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                         {/* The hidden prompt sizes the row without measuring at mount. */}
                         <span aria-hidden="true" className="invisible col-start-1 row-start-1 min-w-0 overflow-hidden whitespace-pre ps-1.5 pe-1">{placeholder}</span>
                         {input(chipsInputClass, { size: 1 })}
-                        <EndButtons clearLabel={clearLabel} readOnly={readOnly} />
+                        <EndButtons clearLabel={clearLabel} readOnly={readOnly} selectionClear={false} clearText={clearText} />
                       </div>
+                      {!readOnly && <ClearAll label={clearLabel} sheet={false} />}
                     </>
                   )}
                 </BaseCombobox.Value>

@@ -425,6 +425,160 @@ describe("Combobox async", () => {
 });
 
 describe("Combobox multiple", () => {
+  it("clears only typed text without removing the selected chips", async () => {
+    const changed = vi.fn();
+    const searched = vi.fn();
+    const { host, input } = await render(
+      <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} onValueChange={changed} onInputChange={searched} />,
+    );
+    await userEvent.click(input);
+    await userEvent.type(input, "mint");
+    const clearText = page.getByRole("button", { name: "Clear text" });
+    await expect.element(clearText).toBeVisible();
+    await userEvent.click(clearText);
+    expect(input.value).toBe("");
+    expect(searched).toHaveBeenLastCalledWith("");
+    expect(changed).not.toHaveBeenCalled();
+    expect([...host.querySelectorAll("[data-ouro-combobox-chip] > span")].map((span) => span.textContent)).toEqual(["Basil"]);
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("reaches the two clear actions by keyboard without losing the query", async () => {
+    const { host, input } = await render(
+      <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />,
+    );
+    await userEvent.click(input);
+    await userEvent.type(input, "mint");
+    const clearText = page.getByRole("button", { name: "Clear text" }).element();
+    const clearAll = page.getByRole("button", { name: "Clear all" }).element();
+    await pressTab();
+    expect(document.activeElement).toBe(clearText);
+    expect(input.value).toBe("mint");
+    await pressTab();
+    expect(document.activeElement).toBe(clearAll);
+    await userEvent.keyboard("{Enter}");
+    expect(input.value).toBe("");
+    expect(host.querySelector("[data-ouro-combobox-chip]")).toBeNull();
+  });
+
+  it("keeps the query until a keyboard user clears it after the list closes", async () => {
+    const { host, input } = await render(
+      <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />,
+    );
+    await userEvent.click(input);
+    await userEvent.type(input, "mint");
+    const clearText = page.getByRole("button", { name: "Clear text" }).element();
+    await pressTab();
+    await expect.poll(() => document.querySelector('[data-ouro="combobox-popup"]')).toBeNull();
+    expect(document.activeElement).toBe(clearText);
+    expect(input.value).toBe("mint");
+    await userEvent.keyboard("{Enter}");
+    expect(input.value).toBe("");
+    expect(document.activeElement).toBe(input);
+    expect(host.querySelector("[data-ouro-combobox-chip] > span")!.textContent).toBe("Basil");
+  });
+
+  it("discards a retained query when keyboard focus leaves the field", async () => {
+    const { input } = await render(
+      <>
+        <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />
+        <button data-test-harness="">Next field</button>
+      </>,
+    );
+    await userEvent.click(input);
+    await userEvent.type(input, "mint");
+    await pressTab();
+    await pressTab();
+    await pressTab();
+    expect(document.activeElement).toBe(page.getByRole("button", { name: "Next field" }).element());
+    expect(input.value).toBe("");
+  });
+
+  it("clears uncommitted custom text without removing a token", async () => {
+    const { host, input } = await render(
+      <Combobox label="Herbs" multiple allowCustomValue items={herbs} defaultValue={["Basil"]} />,
+    );
+    await userEvent.click(input);
+    await userEvent.type(input, "mint");
+    await userEvent.click(page.getByRole("button", { name: "Clear text" }));
+    expect(input.value).toBe("");
+    expect([...host.querySelectorAll("[data-ouro-combobox-chip] > span")].map((span) => span.textContent)).toEqual(["Basil"]);
+  });
+
+  it("visibly names the action that clears both the query and all selections", async () => {
+    const changed = vi.fn();
+    const { host, input } = await render(
+      <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Dill"]} onValueChange={changed} />,
+    );
+    await userEvent.click(input);
+    await userEvent.type(input, "mint");
+    const clear = page.getByRole("button", { name: "Clear all" });
+    await expect.element(clear).toBeVisible();
+    const text = clear.element().querySelector("span:last-child")!;
+    expect(text.getBoundingClientRect().width).toBeGreaterThan(20);
+    expect(clear.element().tabIndex).toBe(0);
+    await act(async () => clear.element().focus());
+    await userEvent.keyboard("{Enter}");
+    expect(input.value).toBe("");
+    expect(changed).toHaveBeenLastCalledWith([]);
+    expect(host.querySelector("[data-ouro-combobox-chip]")).toBeNull();
+  });
+
+  it("translates the separate actions with independently controlled text and selections", async () => {
+    const changed = vi.fn();
+    const searched = vi.fn();
+    function Controlled() {
+      const [value, setValue] = useState(["Basil"]);
+      const [text, setText] = useState("mint");
+      return <Combobox label="Herbs" multiple items={herbs} value={value} inputValue={text}
+        onValueChange={(next) => { changed(next); setValue(next); }}
+        onInputChange={(next) => { searched(next); setText(next); }}
+        clearLabel="Alles löschen" clearTextLabel="Text löschen" />;
+    }
+    const { host, input } = await render(<Controlled />);
+    await userEvent.click(page.getByRole("button", { name: "Text löschen" }));
+    expect(input.value).toBe("");
+    expect(searched).toHaveBeenLastCalledWith("");
+    expect(changed).not.toHaveBeenCalled();
+    expect(host.querySelector("[data-ouro-combobox-chip] > span")!.textContent).toBe("Basil");
+    await userEvent.click(page.getByRole("button", { name: "Alles löschen" }));
+    expect(changed).toHaveBeenLastCalledWith([]);
+    expect(host.querySelector("[data-ouro-combobox-chip]")).toBeNull();
+  });
+
+  it("hides both actions when read-only and disables them with the field", async () => {
+    const makeField = (readOnly: boolean, disabled: boolean) => (
+      <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} inputValue="mint"
+        onInputChange={() => {}} readOnly={readOnly} disabled={disabled} />
+    );
+    const { host, rerender } = await render(makeField(true, false));
+    expect(host.querySelector('[data-ouro-part="clear-text"]')).toBeNull();
+    expect(host.querySelector('[data-ouro-part="clear"]')).toBeNull();
+    await rerender(makeField(false, true));
+    expect(host.querySelector<HTMLButtonElement>('[data-ouro-part="clear-text"]')!.disabled).toBe(true);
+    expect(host.querySelector<HTMLButtonElement>('[data-ouro-part="clear"]')!.disabled).toBe(true);
+  });
+
+  it.each(["ltr", "rtl"] as const)("keeps the clear-all focus ring inside the multiple field in %s", async (direction) => {
+    const { host, group } = await render(
+      <div dir={direction} style={{ width: 220 }}>
+        <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Dill"]} />
+      </div>,
+    );
+    const clear = host.querySelector<HTMLButtonElement>('[data-ouro-part="clear"]')!;
+    await userEvent.keyboard("{End}");
+    await act(async () => clear.focus());
+    const style = getComputedStyle(clear);
+    expect(style.outlineStyle).toBe("solid");
+    const extent = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
+    const outer = group.getBoundingClientRect();
+    const inner = clear.getBoundingClientRect();
+    expect(inner.left - extent).toBeGreaterThanOrEqual(outer.left);
+    expect(inner.right + extent).toBeLessThanOrEqual(outer.right);
+    expect(inner.top - extent).toBeGreaterThanOrEqual(outer.top);
+    expect(inner.bottom + extent).toBeLessThanOrEqual(outer.bottom);
+  });
+
   it("keeps its fixed sizes at a compact --spacing: a chip's remove glyph, the chevron's glyph, a chosen option's check and the loading spinner", async () => {
     await page.viewport(1024, 768);
     const { host } = await render(
@@ -471,10 +625,8 @@ describe("Combobox multiple", () => {
     const onValueChange = vi.fn();
     const { button } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Dill"]} onValueChange={onValueChange} />);
     const removeIcon = button("Remove Basil")!.querySelector("svg")!;
-    const clearIcon = button("Clear")!.querySelector("svg")!;
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     expect(removeIcon.getBoundingClientRect().width).toBe(rem * 0.875);
-    expect(clearIcon.getBoundingClientRect().width).toBe(rem);
     expect(getComputedStyle(removeIcon).pointerEvents).toBe("none");
     await userEvent.click(button("Remove Basil")!);
     expect(onValueChange).toHaveBeenLastCalledWith(["Dill"]);
@@ -846,6 +998,19 @@ describe("Combobox multiple allowCustomValue", () => {
 describe("Combobox chips clear the field's corner", () => {
   const tags = ["Weeknight dinner", "Quick lunch", "Vegan", "One pot", "Make ahead", "Freezer friendly", "Kid approved"];
   const continuousCapsule = { "--ouro-control-radius": "9999px", "--ouro-control-corner-shape": "superellipse(1.05)" } as CSSProperties;
+
+  it.each([180, 400])("keeps adjacent and wrapped chips at the theme's minimum gap in %spx", async (width) => {
+    const { host } = await render(
+      <div style={{ width }}>
+        <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Dill"]} />
+      </div>,
+    );
+    host.style.setProperty("--ouro-gap-min", "20px");
+    const [first, second] = [...host.querySelectorAll<HTMLElement>("[data-ouro-combobox-chip]")]
+      .map((chip) => chip.getBoundingClientRect());
+    const gap = Math.max(second!.left - first!.right, first!.left - second!.right, second!.top - first!.bottom, first!.top - second!.bottom);
+    expect(gap).toBeGreaterThanOrEqual(19.9);
+  });
 
   it.each([
     ["Ouro's corner", {}],
@@ -1360,7 +1525,7 @@ describe("Combobox rich items", () => {
     try {
       await page.viewport(1280, 800);
       const field = (placeholder: string) => (
-        <div dir={direction} style={{ width: 340 }}>
+        <div dir={direction} style={{ width: 320 }}>
           <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} placeholder={placeholder} />
         </div>
       );
@@ -1392,11 +1557,12 @@ describe("Combobox rich items", () => {
     expect(getComputedStyle(group).outlineStyle).toBe("solid");
   });
 
-  it("keeps the input and its clear button on one row as people chips wrap", async () => {
+  it("keeps the input and its text-clear button on one row as people chips wrap", async () => {
     const { input, host } = await render(<Combobox label="To" multiple
       items={[{ value: "iris", label: "Iris Okafor", media: <Avatar name="Iris Okafor" alt="" size="xs" /> }, { value: "rowan", label: "Rowan Vale", media: <Avatar name="Rowan Vale" alt="" size="xs" /> }]}
       defaultValue={["iris", "rowan"]} placeholder="Add someone" />);
-    const clear = host.querySelector<HTMLElement>("[data-ouro-combobox-clear]")!;
+    await userEvent.type(input, "x");
+    const clear = host.querySelector<HTMLElement>('[data-ouro-part="clear-text"]')!;
     const middle = (element: HTMLElement) => { const rect = element.getBoundingClientRect(); return rect.y + rect.height / 2; };
     const before = { width: innerWidth, height: innerHeight };
     try {

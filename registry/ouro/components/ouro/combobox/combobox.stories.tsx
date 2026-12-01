@@ -72,6 +72,14 @@ export const Tags: Story = {
   ),
 };
 
+/** A query and selected chips, each with its own clear action. */
+export const ClearActions: Story = {
+  render: function Render() {
+    const [text, setText] = useState("mi");
+    return <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Dill"]} inputValue={text} onInputChange={setText} />;
+  },
+};
+
 /**
  * On a phone's touch screen: each tag is a chip with a Remove button, the chips wrap onto more
  * lines and the field grows, and a tap anywhere else on the field opens the sheet.
