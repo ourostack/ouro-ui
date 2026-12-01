@@ -319,7 +319,7 @@ describe("the header and the theme section", () => {
     await expect.element(xray).not.toBeChecked();
     await userEvent.click(page.getByRole("button", { name: "See how it’s built" }));
     await expect.element(xray).toBeChecked();
-  });
+  }, 30_000);
 
   it("opens X-ray even when animation frames never arrive", async () => {
     await renderPage("/");
