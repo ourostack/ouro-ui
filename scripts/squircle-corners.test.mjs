@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { URL } from "node:url";
 import { chromium, webkit } from "playwright";
 import postcss from "postcss";
 import { squircleCorners, squircleCornersDedupe } from "../registry/ouro/lib/ouro/squircle-corners.ts";
@@ -186,4 +188,11 @@ test("squircle corners: in the fallback only a host whose rules set an outline h
       await browser.close();
     }
   }
+});
+
+test("squircle corners: the border layer's overlap with the padding box is --sq-seam, and a state wash shrinks it so its tint is not painted twice along the arcs", async () => {
+  const out = await run(".r{border:1px solid red;border-radius:12px}");
+  assert.match(out, /::before\{[^}]*clip-path:shape\(evenodd [^}]*var\(--sq-seam, 1px\)/);
+  const base = readFileSync(new URL("../registry/ouro/theme/ouro-base.css", import.meta.url), "utf8");
+  assert.match(base, /@utility state-wash \{[^}]*--sq-seam: 0\.6px;/);
 });
