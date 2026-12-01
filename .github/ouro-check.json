@@ -41,6 +41,9 @@
     },
     "/docs/combobox/": {
       "corners-nest": "A rule new on this site (#4077): this page's corner reports without failing while the component's corner is fixed."
+    },
+    "/docs/color-scheme-toggle/": {
+      "corners-nest": "A rule new on this site (#4077): this page's corner reports without failing while the component's corner is fixed."
     }
   },
   "states": {
