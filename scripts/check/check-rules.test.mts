@@ -901,6 +901,50 @@ describe("Ouro check's design rules", () => {
     assert.deepEqual(missing, [], JSON.stringify(report.findings.filter((finding) => finding.rule === "clearance")));
   });
 
+  for (const [name, browser] of [["chromium", chromium], ["webkit", webkit]] as const) test(`settles cancelled and nested saved timers without converting their delay twice in ${name}`, async () => {
+    const markup = `
+      <button id="native-timers">Focus preview</button>
+      <script>
+        const schedule = window.setTimeout.bind(window), cancel = window.clearTimeout.bind(window);
+        const button = document.querySelector("#native-timers");
+        let timers = [];
+        const show = (id) => {
+          if (button.matches(":focus")) button.insertAdjacentHTML("beforeend", '<span id="' + id + '" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>');
+        };
+        button.addEventListener("focus", () => {
+          let conversions = 0;
+          const long = schedule(() => { throw new Error("cancelled timer fired"); }, 60000);
+          timers.push(long, schedule(() => cancel(long), 30));
+          cancel(0);
+          const delay = {
+            valueOf() {
+              if (++conversions !== 1) throw new Error("delay converted twice");
+              timers.push(schedule(() => show("native-nested-time"), 900));
+              return 1000;
+            }
+          };
+          timers.push(schedule(() => {
+            show("native-outer-time");
+            timers.push(schedule(() => show("native-chain-time"), 600));
+          }, delay));
+        });
+        button.addEventListener("blur", () => {
+          timers.forEach(cancel);
+          timers = [];
+          button.querySelectorAll("span").forEach((span) => span.remove());
+        });
+      </script>`;
+    const folder = site(`clearance-nested-native-${name}`, { "index.html": page(markup) });
+    const report = await check({
+      targets: [folder], out: dir(`clearance-nested-native-${name}`), sizes: [[390, 844]], themes: ["light"],
+      config: { walk: false }, measured: false, axe: false, chromium: browser, engine: name, log: quiet,
+    });
+    const missing = ["native-nested-time", "native-outer-time", "native-chain-time"].filter((element) =>
+      !report.findings.some((finding) => finding.rule === "clearance" &&
+        finding.state?.startsWith("focus of button#native-timers") && finding.element.includes(element)));
+    assert.deepEqual(missing, [], JSON.stringify(report.findings));
+  });
+
   test("checks paint committed after the menu's closing delay", async () => {
     const markup = `
       <h1>Actions</h1>
