@@ -514,77 +514,88 @@ export const knownFindings: KnownFinding[] = [
     rule: "ring-nest",
     issue: 4964,
     reason:
-      "A button's focus ring reaches past a Card footer that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+      "A button's focus ring reaches past a Card footer that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed. It shows in some browsers and not others, so a run without it is no sign it was fixed.",
+    sometimes: true,
   },
   {
     story: "QueueDock/InAConversation",
     rule: "ring-nest",
     issue: 4965,
     reason:
-      "A button's focus ring reaches past a QueueDock list that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+      "A button's focus ring reaches past a QueueDock list that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed. It shows in some browsers and not others, so a run without it is no sign it was fixed.",
+    sometimes: true,
   },
   {
     story: "QueueDock/LongMessage",
     rule: "ring-nest",
     issue: 4965,
     reason:
-      "A button's focus ring reaches past a QueueDock list that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+      "A button's focus ring reaches past a QueueDock list that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed. It shows in some browsers and not others, so a run without it is no sign it was fixed.",
+    sometimes: true,
   },
   {
     story: "QueueDock/Playground",
     rule: "ring-nest",
     issue: 4965,
     reason:
-      "A button's focus ring reaches past a QueueDock list that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+      "A button's focus ring reaches past a QueueDock list that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed. It shows in some browsers and not others, so a run without it is no sign it was fixed.",
+    sometimes: true,
   },
   {
     story: "Sidebar/Collapsed",
     rule: "ring-nest",
     issue: 4966,
     reason:
-      "A button's focus ring reaches past the Sidebar's scroll area that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+      "A button's focus ring reaches past the Sidebar's scroll area that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed. It shows in some browsers and not others, so a run without it is no sign it was fixed.",
+    sometimes: true,
   },
   {
     story: "Sidebar/InContext",
     rule: "ring-nest",
     issue: 4966,
     reason:
-      "A button's focus ring reaches past the Sidebar's scroll area that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+      "A button's focus ring reaches past the Sidebar's scroll area that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed. It shows in some browsers and not others, so a run without it is no sign it was fixed.",
+    sometimes: true,
   },
   {
     story: "Sidebar/Items",
     rule: "ring-nest",
     issue: 4966,
     reason:
-      "A button's focus ring reaches past the Sidebar's scroll area that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+      "A button's focus ring reaches past the Sidebar's scroll area that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed. It shows in some browsers and not others, so a run without it is no sign it was fixed.",
+    sometimes: true,
   },
   {
     story: "Sidebar/Playground",
     rule: "ring-nest",
     issue: 4966,
     reason:
-      "A button's focus ring reaches past the Sidebar's scroll area that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+      "A button's focus ring reaches past the Sidebar's scroll area that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed. It shows in some browsers and not others, so a run without it is no sign it was fixed.",
+    sometimes: true,
   },
   {
     story: "Sidebar/StatusBadges",
     rule: "ring-nest",
     issue: 4966,
     reason:
-      "A button's focus ring reaches past the Sidebar's scroll area that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+      "A button's focus ring reaches past the Sidebar's scroll area that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed. It shows in some browsers and not others, so a run without it is no sign it was fixed.",
+    sometimes: true,
   },
   {
     story: "Skeleton/LongScroller",
     rule: "ring-nest",
     issue: 4967,
     reason:
-      "A button's focus ring reaches past the story's scroller that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+      "A button's focus ring reaches past the story's scroller that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed. It shows in some browsers and not others, so a run without it is no sign it was fixed.",
+    sometimes: true,
   },
   {
     story: "Skeleton/LongScrollerStill",
     rule: "ring-nest",
     issue: 4967,
     reason:
-      "A button's focus ring reaches past the story's scroller that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+      "A button's focus ring reaches past the story's scroller that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed. It shows in some browsers and not others, so a run without it is no sign it was fixed.",
+    sometimes: true,
   },
   {
     story: "Reorderable/ScrollsInPlace",
@@ -592,13 +603,15 @@ export const knownFindings: KnownFinding[] = [
     theme: "nova",
     issue: 4968,
     reason:
-      "A button's focus ring reaches past the story's scroller that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+      "A button's focus ring reaches past the story's scroller that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed. It shows in some browsers and not others, so a run without it is no sign it was fixed.",
+    sometimes: true,
   },
   {
     story: "ToggleGroup/ScrollingPills",
     rule: "ring-nest",
     issue: 4969,
     reason:
-      "A button's focus ring reaches past the story's scroller that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed.",
+      "A button's focus ring reaches past the story's scroller that clips it, so the ring is cut at an edge; the focus-ring pass of the corner checks found it, and it stays until the container is padded or its clip removed. It shows in some browsers and not others, so a run without it is no sign it was fixed.",
+    sometimes: true,
   },
 ];
