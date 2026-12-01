@@ -791,7 +791,13 @@ describe("EmojiPicker skin tones", () => {
     await userEvent.click(toneButton()!);
     expect(toneButton()!.getAttribute("aria-expanded")).toBe("true");
     expect(panel()!.textContent).toContain("Default");
-    expect(toneOptions()[0]!.querySelector('[data-slot="emoji-tone-selected"]')).not.toBeNull();
+    const selected = toneOptions()[0]!.querySelector<SVGElement>('[data-slot="emoji-tone-selected"]')!;
+    expect(selected).not.toBeNull();
+    const buttonBox = toneOptions()[0]!.getBoundingClientRect();
+    const markBox = selected.getBoundingClientRect();
+    const dx = Math.max(Math.abs(markBox.left - (buttonBox.left + buttonBox.width / 2)), Math.abs(markBox.right - (buttonBox.left + buttonBox.width / 2)));
+    const dy = Math.max(Math.abs(markBox.top - (buttonBox.top + buttonBox.height / 2)), Math.abs(markBox.bottom - (buttonBox.top + buttonBox.height / 2)));
+    expect(Math.hypot(dx, dy)).toBeLessThan(buttonBox.width / 2 - 2);
     expect(toneOptions()[1]!.querySelector('[data-slot="emoji-tone-selected"]')).toBeNull();
 
     await userEvent.keyboard("{ArrowRight}");
