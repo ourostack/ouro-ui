@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -10,12 +10,30 @@ import { stateCss } from "../feel/fixture/states.ts";
 import { fallbackCss } from "../test/squircle-fallback.ts";
 import { scratchDir } from "./scratch.mjs";
 
-const corners = (...args) => {
+const corners = async (...args) => {
   // The measure opens Playwright's WebKit; importing it here also runs this file where CI has browsers (scripts/shard.mjs).
   assert.ok(existsSync(webkit.executablePath()), `Playwright's WebKit is not installed at ${webkit.executablePath()}: run pnpm exec playwright install webkit.`);
   const out = scratchDir("feel-corners-");
-  const run = spawnSync(process.execPath, ["feel/corners.mts", "--story", "button/Playground", "--scale", "1", "--out", out, ...args], { encoding: "utf8" });
-  return { status: run.status, output: run.stdout + run.stderr, out, report: existsSync(join(out, "corners-report.json")) ? JSON.parse(readFileSync(join(out, "corners-report.json"), "utf8")) : undefined };
+  const run = await new Promise((resolve) => {
+    const child = spawn(process.execPath, ["feel/corners.mts", "--story", "button/Playground", "--scale", "1", "--out", out, ...args]);
+    let output = "";
+    child.stdout.on("data", (chunk) => (output += chunk));
+    child.stderr.on("data", (chunk) => (output += chunk));
+    child.on("close", (status) => resolve({ status, output }));
+  });
+  return { status: run.status, output: run.output, out, report: existsSync(join(out, "corners-report.json")) ? JSON.parse(readFileSync(join(out, "corners-report.json"), "utf8")) : undefined };
+};
+
+// Both sweeps start together on first use, so the two tests that read them cost one sweep's time between them.
+let sweeps;
+const sweepsOnce = () => {
+  sweeps ??= (() => {
+    // An empty known file gives every story a budget of none.
+    const none = join(scratchDir("feel-corners-known-"), "known.json");
+    writeFileSync(none, JSON.stringify({ reason: "", issue: 0, budgets: {} }));
+    return { noise: corners("--noise-check"), known: corners("--known", none) };
+  })();
+  return sweeps;
 };
 
 test("Ouro Feel's corner page draws hover, focus and active as classes, so a host with no pointer pictures them", () => {
@@ -42,19 +60,16 @@ test("Ouro Feel's corner page forces the squircle fallback as an engine without 
   assert.match(css, /corner-shape: round !important/);
 });
 
-test("Ouro Feel's corner measure sees no difference between two pictures of the same corners, so every difference it reports is paint", { timeout: 300_000 }, () => {
-  const { status, output, report } = corners("--noise-check");
+test("Ouro Feel's corner measure sees no difference between two pictures of the same corners, so every difference it reports is paint", { timeout: 300_000 }, async () => {
+  const { status, output, report } = await sweepsOnce().noise;
   assert.ok(report, output);
   assert.ok(report.measured > 0, "it measured squircle corners");
   assert.deepEqual(report.findings, []);
   assert.equal(status, 0, output);
 });
 
-test("Ouro Feel's corner measure names each differing corner's story, element, state, scheme and scale, with its crop, and fails on any", { timeout: 300_000 }, () => {
-  // An empty known file gives every story a budget of none.
-  const none = join(scratchDir("feel-corners-known-"), "known.json");
-  writeFileSync(none, JSON.stringify({ reason: "", issue: 0, budgets: {} }));
-  const { status, output, out, report } = corners("--known", none);
+test("Ouro Feel's corner measure names each differing corner's story, element, state, scheme and scale, with its crop, and fails on any", { timeout: 300_000 }, async () => {
+  const { status, output, out, report } = await sweepsOnce().known;
   assert.ok(report, output);
   assert.ok(report.measured > 0, "it measured squircle corners");
   for (const finding of report.findings) {
