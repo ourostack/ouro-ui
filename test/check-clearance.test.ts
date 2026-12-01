@@ -873,6 +873,19 @@ i</span>
     ]));
   });
 
+  it("finds a clipped input placeholder without treating hidden or fitting hints as paint", () => {
+    render(`
+      <input id="narrow-prompt" placeholder="Add a category" style="box-sizing:border-box;width:64px;padding:4px;font:16px sans-serif">
+      <input id="wide-prompt" placeholder="Add a category" style="box-sizing:border-box;width:180px;padding:4px;font:16px sans-serif">
+      <input id="filled-prompt" placeholder="Add a category" value="Herb" style="box-sizing:border-box;width:64px;padding:4px;font:16px sans-serif">
+      <input id="date-prompt" type="date" placeholder="Add a category" style="box-sizing:border-box;width:64px;padding:4px;font:16px sans-serif">`);
+    const issues = clearance();
+    expect(issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/narrow-prompt/), detail: expect.stringMatching(/placeholder.*clipped.*(increase|fit)/) }),
+    ]));
+    expect(issues.filter(({ element }) => /wide-prompt|filled-prompt|date-prompt/.test(element))).toEqual([]);
+  });
+
   it("measures wrapped code without treating whitespace beyond a line as ink", () => {
     render(`
       <pre id="code-width" style="white-space:pre-wrap;overflow-wrap:break-word;font:14px/24px monospace"><code id="wrapped-code" style="display:block">curl -X POST https://api.example.com/v1/projects -H "Authorization: Bearer $TOKEN" -d '{"name":"Field notes","public":false}'</code></pre>`);
