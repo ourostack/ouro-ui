@@ -1,54 +1,54 @@
 {
   "schema": 3,
-  "generatedAt": "2026-12-01T20:25:04.032Z",
+  "generatedAt": "2026-12-01T21:34:12.270Z",
   "summary": {
     "total": 22,
     "confirmed": 1,
     "listed": 23,
-    "unmeasuredCells": 32,
-    "releasesBehind": 986,
+    "unmeasuredCells": 36,
+    "releasesBehind": 1006,
     "late": [
       {
         "id": "spoonjoy-web",
         "name": "Spoonjoy web",
-        "late": 236,
-        "behind": 257
+        "late": 239,
+        "behind": 259
       },
       {
         "id": "harness",
         "name": "Ouroboros harness and ouro CLI",
-        "late": 135,
-        "behind": 156
+        "late": 138,
+        "behind": 158
       },
       {
         "id": "shepherd",
         "name": "Shepherd",
-        "late": 135,
-        "behind": 156
+        "late": 138,
+        "behind": 158
       },
       {
         "id": "ouroboros-website",
         "name": "ouroboros.bot",
-        "late": 87,
-        "behind": 108
+        "late": 90,
+        "behind": 110
       },
       {
         "id": "mendelow-me",
         "name": "mendelow.me",
-        "late": 10,
-        "behind": 31
+        "late": 13,
+        "behind": 33
       },
       {
         "id": "m365crawl",
         "name": "m365crawl",
-        "late": 183,
-        "behind": 204
+        "late": 186,
+        "behind": 206
       },
       {
         "id": "private-desktop-app",
         "name": "A private desktop app",
-        "late": 45,
-        "behind": 66
+        "late": 48,
+        "behind": 68
       }
     ],
     "order": [
@@ -80,10 +80,10 @@
     "web": {
       "repo": "ourostack/ouro-ui",
       "name": "Ouro UI (web)",
-      "tag": "v1.3.792",
-      "at": "2026-12-01T13:52:00Z",
-      "url": "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.792",
-      "count": 825,
+      "tag": "v1.3.794",
+      "at": "2026-12-01T21:17:51Z",
+      "url": "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.794",
+      "count": 827,
       "error": null
     },
     "core": {
@@ -195,10 +195,10 @@
       {
         "key": "release-web",
         "label": "Ouro UI (web) latest release",
-        "value": "v1.3.792",
+        "value": "v1.3.794",
         "note": "Published 2026-12-01.",
-        "source": "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.792",
-        "measuredAt": "2026-12-01T20:25:02.655Z"
+        "source": "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.794",
+        "measuredAt": "2026-12-01T21:34:10.833Z"
       },
       {
         "key": "release-core",
@@ -206,7 +206,7 @@
         "value": "v1.12.0",
         "note": "Published 2026-11-22.",
         "source": "https://github.com/ourostack/ouro-ui-core/releases/tag/v1.12.0",
-        "measuredAt": "2026-12-01T20:25:02.655Z"
+        "measuredAt": "2026-12-01T21:34:10.833Z"
       },
       {
         "key": "release-apple",
@@ -214,7 +214,7 @@
         "value": "v1.12.1",
         "note": "Published 2026-11-28.",
         "source": "https://github.com/ourostack/ouro-ui-apple/releases/tag/v1.12.1",
-        "measuredAt": "2026-12-01T20:25:02.655Z"
+        "measuredAt": "2026-12-01T21:34:10.833Z"
       },
       {
         "key": "components",
@@ -222,7 +222,7 @@
         "value": 127,
         "note": "Folders under registry/ouro/components/ouro.",
         "source": "https://github.com/ourostack/ouro-ui/tree/main/registry/ouro/components/ouro",
-        "measuredAt": "2026-12-01T20:25:02.655Z"
+        "measuredAt": "2026-12-01T21:34:10.833Z"
       },
       {
         "key": "merged-prs",
@@ -230,7 +230,7 @@
         "value": 3348,
         "note": "Counted from each repository's merged pull requests.",
         "source": "https://github.com/ourostack/ouro-ui/pulls?q=is%3Apr+is%3Amerged",
-        "measuredAt": "2026-12-01T20:25:02.655Z"
+        "measuredAt": "2026-12-01T21:34:10.833Z"
       },
       {
         "key": "give-back",
@@ -238,7 +238,7 @@
         "value": 193,
         "note": "Distinct pull requests counted by the give-back column.",
         "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-        "measuredAt": "2026-12-01T20:25:02.655Z"
+        "measuredAt": "2026-12-01T21:34:10.834Z"
       },
       {
         "key": "benchmark",
@@ -246,7 +246,7 @@
         "value": "Action model 179 of 182 done; browser driving 144 of 174 done; SDK-style bridge 173 of 174 done; plain MCP 150 of 182 done",
         "note": "Tasks done, checked on the app's state, across 712 trials by 10 models in the published runs. The page has steps, time, tokens and every transcript.",
         "source": "https://ui.ouroboros.bot/docs/agent-interfaces/",
-        "measuredAt": "2026-12-01T20:25:04.019Z"
+        "measuredAt": "2026-12-01T21:34:12.253Z"
       },
       {
         "key": "model-reviews",
@@ -254,7 +254,7 @@
         "value": "All 9 models asked chose Ouro UI.",
         "note": "The 2026-11-19 review: 9 models asked, 9 gave a verdict. More than half chose Ouro UI, the bar for saying models choose it.",
         "source": "https://ui.ouroboros.bot/docs/model-reviews/",
-        "measuredAt": "2026-12-01T20:25:04.032Z"
+        "measuredAt": "2026-12-01T21:34:12.270Z"
       }
     ],
     "source": "https://github.com/ourostack/ouro-ui/issues/1011",
@@ -513,11 +513,11 @@
             {
               "label": "Ouro HX",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/spoonjoy/spoonjoy-v2/blob/HEAD/.github/ouro-hx-installed.json",
               "tag": "v1.3.535",
-              "behind": 257,
-              "late": 236,
+              "behind": 259,
+              "late": 239,
               "note": null
             },
             {
@@ -533,31 +533,31 @@
           ],
           "note": null,
           "source": "https://github.com/spoonjoy/spoonjoy-v2/blob/HEAD/.github/ouro-hx-installed.json",
-          "measuredAt": "2026-12-01T20:20:57.871Z"
+          "measuredAt": "2026-12-01T21:19:24.986Z"
         },
         "hx": {
           "value": "full",
           "note": "67 installed Ouro components; 628 files import them; 13 files mention the Ouro tokens or theme.",
           "source": "https://github.com/search?q=components%2Fouro%2F%20repo%3Aspoonjoy%2Fspoonjoy-v2&type=code",
-          "measuredAt": "2026-12-01T20:20:58.749Z"
+          "measuredAt": "2026-12-01T21:19:25.806Z"
         },
         "ax": {
           "value": "yes",
           "note": "8 files use defineCommand, bindAx or ax-mcp outside the kit's own copy, its tests and fixtures.",
           "source": "https://github.com/search?q=defineCommand%20OR%20bindAx%20OR%20ax-mcp%20repo%3Aspoonjoy%2Fspoonjoy-v2&type=code",
-          "measuredAt": "2026-12-01T20:20:58.749Z"
+          "measuredAt": "2026-12-01T21:19:25.806Z"
         },
         "actions": {
           "value": 46,
           "note": "Declared once and generated by ouro-actions: 46 in the \"spoonjoy\" set (actions/generated/actions.json, ouro-actions 0.15.0).",
           "source": "https://github.com/spoonjoy/spoonjoy-v2/blob/HEAD/actions/generated/actions.json",
-          "measuredAt": "2026-12-01T20:21:02.636Z"
+          "measuredAt": "2026-12-01T21:19:29.224Z"
         },
         "census": {
           "value": null,
           "note": "not measured: no Ouro AX census runs in CI for this product yet",
           "source": "https://github.com/spoonjoy/spoonjoy-v2/actions",
-          "measuredAt": "2026-12-01T20:21:02.636Z"
+          "measuredAt": "2026-12-01T21:19:29.224Z"
         },
         "xray": {
           "value": {
@@ -607,13 +607,13 @@
           },
           "note": null,
           "source": "https://github.com/spoonjoy/spoonjoy-v2/actions/runs/45949744976",
-          "measuredAt": "2026-12-01T20:21:02.398Z"
+          "measuredAt": "2026-12-01T21:19:28.974Z"
         },
         "giveBack": {
           "value": 39,
           "note": "Merged pull requests whose title, text or branch mentions \"spoonjoy-v2\" or \"spoonjoy/spoonjoy-v2\" or \"Spoonjoy web\".",
           "source": "https://github.com/search?q=spoonjoy-v2%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:21:02.650Z",
+          "measuredAt": "2026-12-01T21:19:29.239Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui",
@@ -902,7 +902,7 @@
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:20:57.467Z"
+          "measuredAt": "2026-12-01T21:19:24.488Z"
         }
       },
       "conditions": {
@@ -954,31 +954,31 @@
           ],
           "note": null,
           "source": "https://github.com/spoonjoy/spoonjoy-apple/blob/HEAD/Package.swift",
-          "measuredAt": "2026-12-01T20:21:02.824Z"
+          "measuredAt": "2026-12-01T21:19:29.477Z"
         },
         "hx": {
           "value": "full",
           "note": "15 source files use an OuroHX component (Button, Toast, Banner, Sheet, EmptyState); 43 use OuroHX itself, tokens, motion, fonts or haptics.",
           "source": "https://github.com/search?q=OuroButton%20OR%20OuroToast%20OR%20OuroBanner%20OR%20OuroSheet%20OR%20OuroEmptyState%20repo%3Aspoonjoy%2Fspoonjoy-apple&type=code",
-          "measuredAt": "2026-12-01T20:21:03.283Z"
+          "measuredAt": "2026-12-01T21:19:29.913Z"
         },
         "ax": {
           "value": "yes",
           "note": "1 source files import OuroAX.",
           "source": "https://github.com/search?q=%22import%20OuroAX%22%20repo%3Aspoonjoy%2Fspoonjoy-apple&type=code",
-          "measuredAt": "2026-12-01T20:21:03.283Z"
+          "measuredAt": "2026-12-01T21:19:29.913Z"
         },
         "actions": {
           "value": 2,
           "note": "Declared once and generated by ouro-actions: 2 in the \"spoonjoy\" set (actions/generated/actions.json, ouro-actions 0.16.0).",
           "source": "https://github.com/spoonjoy/spoonjoy-apple/blob/HEAD/actions/generated/actions.json",
-          "measuredAt": "2026-12-01T20:21:11.199Z"
+          "measuredAt": "2026-12-01T21:19:36.836Z"
         },
         "census": {
           "value": null,
           "note": "not measured: no Ouro AX census runs in CI for this product yet",
           "source": "https://github.com/spoonjoy/spoonjoy-apple/actions",
-          "measuredAt": "2026-12-01T20:21:11.199Z"
+          "measuredAt": "2026-12-01T21:19:36.836Z"
         },
         "xray": {
           "value": {
@@ -1025,13 +1025,13 @@
           },
           "note": "The App Intents X-ray's claim set comes from Ouro UI Apple, which publishes no claim-set history yet, so it isn't checked against a release. Adds up the newest report of each checker and surface: ouro-actions, ax-xray app-intents.",
           "source": "https://github.com/spoonjoy/spoonjoy-apple/actions/runs/46125276142",
-          "measuredAt": "2026-12-01T20:21:10.590Z"
+          "measuredAt": "2026-12-01T21:19:35.988Z"
         },
         "giveBack": {
           "value": 5,
           "note": "Merged pull requests whose title, text or branch mentions \"spoonjoy-apple\" or \"spoonjoy/spoonjoy-apple\" or \"Spoonjoy Apple\".",
           "source": "https://github.com/search?q=spoonjoy-apple%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:21:11.210Z",
+          "measuredAt": "2026-12-01T21:19:36.847Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui-apple",
@@ -1082,7 +1082,7 @@
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:21:02.651Z"
+          "measuredAt": "2026-12-01T21:19:29.239Z"
         }
       },
       "conditions": {
@@ -1134,31 +1134,31 @@
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouro-md/blob/HEAD/Package.resolved",
-          "measuredAt": "2026-12-01T20:21:11.435Z"
+          "measuredAt": "2026-12-01T21:19:37.053Z"
         },
         "hx": {
           "value": "partial",
           "note": "1 source files use an OuroHX component (Button, Toast, Banner, Sheet, EmptyState); 7 use OuroHX itself, tokens, motion, fonts or haptics.",
           "source": "https://github.com/search?q=OuroButton%20OR%20OuroToast%20OR%20OuroBanner%20OR%20OuroSheet%20OR%20OuroEmptyState%20repo%3Aourostack%2Fouro-md&type=code",
-          "measuredAt": "2026-12-01T20:21:11.894Z"
+          "measuredAt": "2026-12-01T21:19:37.620Z"
         },
         "ax": {
           "value": "yes",
           "note": "6 source files import OuroAX.",
           "source": "https://github.com/search?q=%22import%20OuroAX%22%20repo%3Aourostack%2Fouro-md&type=code",
-          "measuredAt": "2026-12-01T20:21:11.894Z"
+          "measuredAt": "2026-12-01T21:19:37.620Z"
         },
         "actions": {
           "value": 5,
           "note": "Declared once and generated by ouro-actions: 5 in the \"document\" set (Sources/OuroMD/Generated/actions.json, ouro-actions 1.12.0).",
           "source": "https://github.com/ourostack/ouro-md/blob/HEAD/Sources/OuroMD/Generated/actions.json",
-          "measuredAt": "2026-12-01T20:21:17.895Z"
+          "measuredAt": "2026-12-01T21:19:43.282Z"
         },
         "census": {
           "value": null,
           "note": "not measured: no Ouro AX census runs in CI for this product yet",
           "source": "https://github.com/ourostack/ouro-md/actions",
-          "measuredAt": "2026-12-01T20:21:17.895Z"
+          "measuredAt": "2026-12-01T21:19:43.282Z"
         },
         "xray": {
           "value": {
@@ -1205,13 +1205,13 @@
           },
           "note": "The App Intents X-ray's claim set comes from Ouro UI Apple, which publishes no claim-set history yet, so it isn't checked against a release. Adds up the newest report of each checker and surface: ax-xray app-intents, ouro-actions.",
           "source": "https://github.com/ourostack/ouro-md/actions/runs/46122771615",
-          "measuredAt": "2026-12-01T20:21:17.351Z"
+          "measuredAt": "2026-12-01T21:19:42.576Z"
         },
         "giveBack": {
           "value": 21,
           "note": "Merged pull requests whose title, text or branch mentions \"ouro-md\" or \"ourostack/ouro-md\" or \"Ouro MD\".",
           "source": "https://github.com/search?q=ouro-md%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:21:17.907Z",
+          "measuredAt": "2026-12-01T21:19:43.296Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui",
@@ -1374,7 +1374,7 @@
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:21:11.210Z"
+          "measuredAt": "2026-12-01T21:19:36.847Z"
         }
       },
       "conditions": {
@@ -1426,31 +1426,31 @@
           ],
           "note": null,
           "source": "https://github.com/ourostack/gatefold/blob/HEAD/project.yml",
-          "measuredAt": "2026-12-01T20:21:18.133Z"
+          "measuredAt": "2026-12-01T21:19:43.586Z"
         },
         "hx": {
           "value": "full",
           "note": "6 source files use an OuroHX component (Button, Toast, Banner, Sheet, EmptyState); 13 use OuroHX itself, tokens, motion, fonts or haptics.",
           "source": "https://github.com/search?q=OuroButton%20OR%20OuroToast%20OR%20OuroBanner%20OR%20OuroSheet%20OR%20OuroEmptyState%20repo%3Aourostack%2Fgatefold&type=code",
-          "measuredAt": "2026-12-01T20:23:01.889Z"
+          "measuredAt": "2026-12-01T21:23:17.875Z"
         },
         "ax": {
           "value": "no",
           "note": "0 source files import OuroAX.",
           "source": "https://github.com/search?q=%22import%20OuroAX%22%20repo%3Aourostack%2Fgatefold&type=code",
-          "measuredAt": "2026-12-01T20:23:15.490Z"
+          "measuredAt": "2026-12-01T21:23:24.306Z"
         },
         "actions": {
           "value": 3,
           "note": "Declared once and generated by ouro-actions: 3 in the \"gatefold\" set (actions/generated/actions.json, ouro-actions 1.12.0).",
           "source": "https://github.com/ourostack/gatefold/blob/HEAD/actions/generated/actions.json",
-          "measuredAt": "2026-12-01T20:23:21.513Z"
+          "measuredAt": "2026-12-01T21:23:28.965Z"
         },
         "census": {
           "value": null,
           "note": "not measured: no Ouro AX census runs in CI for this product yet",
           "source": "https://github.com/ourostack/gatefold/actions",
-          "measuredAt": "2026-12-01T20:23:21.513Z"
+          "measuredAt": "2026-12-01T21:23:28.965Z"
         },
         "xray": {
           "value": {
@@ -1463,9 +1463,9 @@
             "claimSet": "0.1.0",
             "tool": "ax-xray 0.2.0",
             "app": "Gatefold",
-            "commit": "d0a3e59",
-            "reportAt": "2026-12-01T20:04:01.423Z",
-            "run": "https://github.com/ourostack/gatefold/actions/runs/46732322887",
+            "commit": "1211bb2",
+            "reportAt": "2026-12-01T20:52:59.886Z",
+            "run": "https://github.com/ourostack/gatefold/actions/runs/46741570320",
             "surfaces": [
               "app-intents"
             ],
@@ -1481,8 +1481,8 @@
                 "claimSet": "0.1.0",
                 "must": 0,
                 "mustHolding": 0,
-                "reportAt": "2026-12-01T20:04:01.423Z",
-                "run": "https://github.com/ourostack/gatefold/actions/runs/46732322887"
+                "reportAt": "2026-12-01T20:52:59.886Z",
+                "run": "https://github.com/ourostack/gatefold/actions/runs/46741570320"
               },
               {
                 "tool": "ouro-actions 1.12.0",
@@ -1490,20 +1490,20 @@
                 "claimSet": "0.1.0",
                 "must": 3,
                 "mustHolding": 3,
-                "reportAt": "2026-12-01T19:58:15.690Z",
-                "run": "https://github.com/ourostack/gatefold/actions/runs/46732322887"
+                "reportAt": "2026-12-01T20:47:16.387Z",
+                "run": "https://github.com/ourostack/gatefold/actions/runs/46741570320"
               }
             ]
           },
           "note": "The App Intents X-ray's claim set comes from Ouro UI Apple, which publishes no claim-set history yet, so it isn't checked against a release. Adds up the newest report of each checker and surface: ax-xray app-intents, ouro-actions.",
-          "source": "https://github.com/ourostack/gatefold/actions/runs/46732322887",
-          "measuredAt": "2026-12-01T20:23:20.945Z"
+          "source": "https://github.com/ourostack/gatefold/actions/runs/46741570320",
+          "measuredAt": "2026-12-01T21:23:28.391Z"
         },
         "giveBack": {
           "value": 33,
           "note": "Merged pull requests whose title, text or branch mentions \"gatefold\" or \"ourostack/gatefold\" or \"Gatefold\".",
           "source": "https://github.com/search?q=gatefold%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:23:21.526Z",
+          "measuredAt": "2026-12-01T21:23:28.980Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui-apple",
@@ -1750,7 +1750,7 @@
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:21:17.907Z"
+          "measuredAt": "2026-12-01T21:19:43.296Z"
         }
       },
       "conditions": {
@@ -1792,17 +1792,17 @@
             {
               "label": "vendored AX kit files",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/ourostack/ouroboros/blob/HEAD/upstream-sources.lock.json",
               "tag": "commit 71196db",
-              "behind": 156,
-              "late": 135,
+              "behind": 158,
+              "late": 138,
               "note": "Vendored copy of ourostack/ouro-ui at 71196db, committed 2026-11-27."
             },
             {
               "label": "Ouro HX (mailbox UI)",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/ourostack/ouroboros/blob/HEAD/.github/ouro-hx-installed.json",
               "tag": null,
               "behind": null,
@@ -1812,25 +1812,25 @@
           ],
           "note": "At least one pin could not be read.",
           "source": "https://github.com/ourostack/ouroboros/blob/HEAD/upstream-sources.lock.json",
-          "measuredAt": "2026-12-01T20:23:22.782Z"
+          "measuredAt": "2026-12-01T21:23:30.411Z"
         },
         "hx": {
           "value": "partial",
           "note": "0 installed Ouro components; 4 files import them; 5 files mention the Ouro tokens or theme.",
           "source": "https://github.com/search?q=components%2Fouro%2F%20repo%3Aourostack%2Fouroboros&type=code",
-          "measuredAt": "2026-12-01T20:23:23.682Z"
+          "measuredAt": "2026-12-01T21:23:31.380Z"
         },
         "ax": {
           "value": "yes",
           "note": "14 files use defineCommand, bindAx or ax-mcp.",
           "source": "https://github.com/search?q=defineCommand%20OR%20bindAx%20OR%20ax-mcp%20repo%3Aourostack%2Fouroboros&type=code",
-          "measuredAt": "2026-12-01T20:23:23.682Z"
+          "measuredAt": "2026-12-01T21:23:31.380Z"
         },
         "actions": {
           "value": 10,
           "note": "Declared once and generated by ouro-actions: 3 in the \"ouro\" set (actions/generated/actions.json, ouro-actions 1.12.0); 7 in the \"mailbox\" set (actions/generated/mailbox/actions.json, ouro-actions 1.12.0).",
           "source": "https://github.com/ourostack/ouroboros/blob/HEAD/actions/generated/actions.json",
-          "measuredAt": "2026-12-01T20:23:34.189Z"
+          "measuredAt": "2026-12-01T21:23:38.772Z"
         },
         "census": {
           "value": {
@@ -1857,7 +1857,7 @@
           },
           "note": "517 of 517 doors declared; no gaps.",
           "source": "https://github.com/ourostack/ouroboros/actions/runs/46594858635",
-          "measuredAt": "2026-12-01T20:23:40.753Z"
+          "measuredAt": "2026-12-01T21:23:45.226Z"
         },
         "xray": {
           "value": {
@@ -1962,13 +1962,13 @@
           },
           "note": "Adds up the newest report of each checker and surface: ax-xray tools, ax-xray mcp, ax-xray cli, ouro-actions.",
           "source": "https://github.com/ourostack/ouroboros/actions/runs/46594858635",
-          "measuredAt": "2026-12-01T20:23:33.706Z"
+          "measuredAt": "2026-12-01T21:23:38.369Z"
         },
         "giveBack": {
           "value": 17,
           "note": "Merged pull requests whose title, text or branch mentions \"ourostack/ouroboros\" or \"ouroboros-agent-harness\" or \"@ouro.bot/cli\".",
           "source": "https://github.com/search?q=ourostack%2Fouroboros%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:23:40.764Z",
+          "measuredAt": "2026-12-01T21:23:45.244Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui",
@@ -2110,7 +2110,7 @@
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:23:21.526Z"
+          "measuredAt": "2026-12-01T21:23:28.980Z"
         }
       },
       "conditions": {
@@ -2152,17 +2152,17 @@
             {
               "label": "vendored AX kit files",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/ourostack/ouroboros/blob/HEAD/upstream-sources.lock.json",
               "tag": "commit 71196db",
-              "behind": 156,
-              "late": 135,
+              "behind": 158,
+              "late": 138,
               "note": "Vendored copy of ourostack/ouro-ui at 71196db, committed 2026-11-27."
             },
             {
               "label": "Ouro HX (mailbox UI)",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/ourostack/ouroboros/blob/HEAD/.github/ouro-hx-installed.json",
               "tag": null,
               "behind": null,
@@ -2172,43 +2172,43 @@
           ],
           "note": "At least one pin could not be read.",
           "source": "https://github.com/ourostack/ouroboros/blob/HEAD/upstream-sources.lock.json",
-          "measuredAt": "2026-12-01T20:23:41.766Z"
+          "measuredAt": "2026-12-01T21:23:46.265Z"
         },
         "hx": {
           "value": "n/a",
           "note": "A terminal UI inside the harness; its Ouro UI pins are the harness's.",
           "source": "https://github.com/ourostack/ouroboros",
-          "measuredAt": "2026-12-01T20:23:41.766Z"
+          "measuredAt": "2026-12-01T21:23:46.265Z"
         },
         "ax": {
           "value": "no",
           "note": "Shepherd's agent doors are counted by the harness census, under its own product.",
           "source": "https://github.com/ourostack/ouroboros",
-          "measuredAt": "2026-12-01T20:23:41.766Z"
+          "measuredAt": "2026-12-01T21:23:46.265Z"
         },
         "actions": {
           "value": 10,
           "note": "Declared once and generated by ouro-actions: 3 in the \"ouro\" set (actions/generated/actions.json, ouro-actions 1.12.0); 7 in the \"mailbox\" set (actions/generated/mailbox/actions.json, ouro-actions 1.12.0).",
           "source": "https://github.com/ourostack/ouroboros/blob/HEAD/actions/generated/actions.json",
-          "measuredAt": "2026-12-01T20:23:42.179Z"
+          "measuredAt": "2026-12-01T21:23:46.756Z"
         },
         "census": {
           "value": null,
           "note": "not measured: the census reports no shepherd product yet",
           "source": "https://github.com/ourostack/ouroboros/actions",
-          "measuredAt": "2026-12-01T20:23:42.832Z"
+          "measuredAt": "2026-12-01T21:23:47.419Z"
         },
         "xray": {
           "value": null,
           "note": "not measured: no X-ray runs in CI for this product yet",
           "source": "https://github.com/ourostack/ouroboros/actions",
-          "measuredAt": "2026-12-01T20:23:41.766Z"
+          "measuredAt": "2026-12-01T21:23:46.265Z"
         },
         "giveBack": {
           "value": 5,
           "note": "Merged pull requests whose title, text or branch mentions \"shepherd\".",
           "source": "https://github.com/search?q=shepherd%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:23:42.837Z",
+          "measuredAt": "2026-12-01T21:23:47.424Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui",
@@ -2251,7 +2251,7 @@
           "value": [],
           "note": "No tracking issue yet: this product has no card.",
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:23:40.764Z"
+          "measuredAt": "2026-12-01T21:23:45.244Z"
         }
       },
       "conditions": {
@@ -2293,35 +2293,35 @@
             {
               "label": "vendored AX kit files",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/ourostack/desk/blob/HEAD/upstream-sources.lock.json",
               "tag": "commit 32c7b8f",
-              "behind": 1,
+              "behind": 3,
               "late": 0,
               "note": "Vendored copy of ourostack/ouro-ui at 32c7b8f, committed 2026-12-01."
             }
           ],
           "note": null,
           "source": "https://github.com/ourostack/desk/blob/HEAD/upstream-sources.lock.json",
-          "measuredAt": "2026-12-01T20:23:43.828Z"
+          "measuredAt": "2026-12-01T21:23:48.233Z"
         },
         "hx": {
           "value": "n/a",
           "note": "An MCP server and plugin; its hosted pages are not an Ouro HX surface yet.",
           "source": "https://github.com/ourostack/desk",
-          "measuredAt": "2026-12-01T20:23:43.828Z"
+          "measuredAt": "2026-12-01T21:23:48.233Z"
         },
         "ax": {
           "value": "yes",
           "note": "26 files use defineCommand, bindAx or ax-mcp outside the kit's own copy, its tests and fixtures; 23 kit files are vendored.",
           "source": "https://github.com/search?q=defineCommand%20OR%20bindAx%20OR%20ax-mcp%20repo%3Aourostack%2Fdesk&type=code",
-          "measuredAt": "2026-12-01T20:23:44.514Z"
+          "measuredAt": "2026-12-01T21:23:48.985Z"
         },
         "actions": {
           "value": 9,
           "note": "Declared once and generated by ouro-actions: 2 in the \"desk-web\" set (plugins/desk/mcp/src/actions/generated/desk-web/actions.json, ouro-actions 1.12.0); 7 in the \"desk\" set (plugins/desk/mcp/src/actions/generated/desk/actions.json, ouro-actions 1.12.0).",
           "source": "https://github.com/ourostack/desk/blob/HEAD/plugins/desk/mcp/src/actions/generated/desk-web/actions.json",
-          "measuredAt": "2026-12-01T20:23:53.624Z"
+          "measuredAt": "2026-12-01T21:23:56.853Z"
         },
         "census": {
           "value": {
@@ -2357,7 +2357,7 @@
           },
           "note": "213 of 240 doors declared; 27 gaps (8 weak, 19 undeclared, 0 unwalked, 0 stale); cli doors are walked by desk-cli, whose code 622e741f914e is not on the reviewed list; http doors are walked by desk-http, whose code a1896284e1b9 is not on the reviewed list; with the product's own walkers desk-mcp, desk-cli, desk-skills, desk-hooks, desk-http.",
           "source": "https://github.com/ourostack/desk/actions/runs/46723171948",
-          "measuredAt": "2026-12-01T20:23:54.938Z"
+          "measuredAt": "2026-12-01T21:23:57.899Z"
         },
         "xray": {
           "value": {
@@ -2416,13 +2416,13 @@
           },
           "note": "Adds up the newest report of each checker and surface: ouro-actions, ax-xray mcp.",
           "source": "https://github.com/ourostack/desk/actions/runs/46723171948",
-          "measuredAt": "2026-12-01T20:23:53.233Z"
+          "measuredAt": "2026-12-01T21:23:56.483Z"
         },
         "giveBack": {
           "value": 11,
           "note": "Merged pull requests whose title, text or branch mentions \"ourostack/desk\" or \"Desk plugin\" or \"Desk MCP\".",
           "source": "https://github.com/search?q=ourostack%2Fdesk%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:23:54.953Z",
+          "measuredAt": "2026-12-01T21:23:57.913Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui",
@@ -2515,7 +2515,7 @@
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:23:42.838Z"
+          "measuredAt": "2026-12-01T21:23:47.424Z"
         }
       },
       "conditions": {
@@ -2557,41 +2557,41 @@
             {
               "label": "vendored AX kit files",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/ourostack/desk/blob/HEAD/upstream-sources.lock.json",
               "tag": "commit 32c7b8f",
-              "behind": 1,
+              "behind": 3,
               "late": 0,
               "note": "Vendored copy of ourostack/ouro-ui at 32c7b8f, committed 2026-12-01."
             }
           ],
           "note": null,
           "source": "https://github.com/ourostack/desk/blob/HEAD/upstream-sources.lock.json",
-          "measuredAt": "2026-12-01T20:23:55.785Z"
+          "measuredAt": "2026-12-01T21:23:58.854Z"
         },
         "hx": {
           "value": "n/a",
           "note": "An agent tool with no screen of its own.",
           "source": "https://github.com/ourostack/desk",
-          "measuredAt": "2026-12-01T20:23:55.785Z"
+          "measuredAt": "2026-12-01T21:23:58.854Z"
         },
         "ax": {
           "value": "yes",
           "note": "26 files use defineCommand, bindAx or ax-mcp outside the kit's own copy, its tests and fixtures.",
           "source": "https://github.com/search?q=defineCommand%20OR%20bindAx%20OR%20ax-mcp%20repo%3Aourostack%2Fdesk&type=code",
-          "measuredAt": "2026-12-01T20:23:55.785Z"
+          "measuredAt": "2026-12-01T21:23:58.854Z"
         },
         "actions": {
           "value": 9,
           "note": "Declared once and generated by ouro-actions: 2 in the \"desk-web\" set (plugins/desk/mcp/src/actions/generated/desk-web/actions.json, ouro-actions 1.12.0); 7 in the \"desk\" set (plugins/desk/mcp/src/actions/generated/desk/actions.json, ouro-actions 1.12.0).",
           "source": "https://github.com/ourostack/desk/blob/HEAD/plugins/desk/mcp/src/actions/generated/desk-web/actions.json",
-          "measuredAt": "2026-12-01T20:23:57.449Z"
+          "measuredAt": "2026-12-01T21:24:00.514Z"
         },
         "census": {
           "value": null,
           "note": "not measured: no Ouro AX census runs in CI for this product yet",
           "source": "https://github.com/ourostack/desk/actions",
-          "measuredAt": "2026-12-01T20:23:57.449Z"
+          "measuredAt": "2026-12-01T21:24:00.514Z"
         },
         "xray": {
           "value": {
@@ -2650,13 +2650,13 @@
           },
           "note": "Adds up the newest report of each checker and surface: ouro-actions, ax-xray mcp.",
           "source": "https://github.com/ourostack/desk/actions/runs/46723171948",
-          "measuredAt": "2026-12-01T20:23:56.954Z"
+          "measuredAt": "2026-12-01T21:24:00.075Z"
         },
         "giveBack": {
           "value": 4,
           "note": "Merged pull requests whose title, text or branch mentions \"desk-web\" or \"Desk Browser\".",
           "source": "https://github.com/search?q=desk-web%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:23:57.459Z",
+          "measuredAt": "2026-12-01T21:24:00.523Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui",
@@ -2692,7 +2692,7 @@
           "value": [],
           "note": "No tracking issue yet: this product has no card.",
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:23:54.953Z"
+          "measuredAt": "2026-12-01T21:23:57.913Z"
         }
       },
       "conditions": {
@@ -2734,53 +2734,53 @@
             {
               "label": "Ouro HX",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/ourostack/factory/blob/HEAD/.github/ouro-hx-installed.json",
-              "tag": "v1.3.792",
-              "behind": 0,
+              "tag": "v1.3.793",
+              "behind": 1,
               "late": 0,
               "note": null
             }
           ],
           "note": null,
           "source": "https://github.com/ourostack/factory/blob/HEAD/.github/ouro-hx-installed.json",
-          "measuredAt": "2026-12-01T20:23:57.720Z"
+          "measuredAt": "2026-12-01T21:24:00.785Z"
         },
         "hx": {
           "value": "none",
           "note": "0 installed Ouro components; 0 files import them; 0 files mention the Ouro tokens or theme.",
           "source": "https://github.com/search?q=components%2Fouro%2F%20repo%3Aourostack%2Ffactory&type=code",
-          "measuredAt": "2026-12-01T20:23:58.614Z"
+          "measuredAt": "2026-12-01T21:24:08.705Z"
         },
         "ax": {
           "value": "n/a",
           "note": "A static site with an llms.txt; no CLI or MCP of its own.",
           "source": "https://github.com/ourostack/factory",
-          "measuredAt": "2026-12-01T20:23:58.614Z"
+          "measuredAt": "2026-12-01T21:24:08.705Z"
         },
         "actions": {
           "value": 0,
           "note": "No actions declared on the one-action model: no actions.json written by ouro-actions in the repository.",
           "source": "https://github.com/ourostack/factory",
-          "measuredAt": "2026-12-01T20:23:58.615Z"
+          "measuredAt": "2026-12-01T21:24:08.706Z"
         },
         "census": {
           "value": null,
           "note": "not measured: no Ouro AX census runs in CI for this product yet",
           "source": "https://github.com/ourostack/factory/actions",
-          "measuredAt": "2026-12-01T20:23:58.615Z"
+          "measuredAt": "2026-12-01T21:24:08.706Z"
         },
         "xray": {
           "value": null,
           "note": "n/a: A static site with an llms.txt; no CLI or MCP of its own.",
           "source": "https://github.com/ourostack/factory/actions",
-          "measuredAt": "2026-12-01T20:23:58.621Z"
+          "measuredAt": "2026-12-01T21:24:08.712Z"
         },
         "giveBack": {
           "value": 7,
           "note": "Merged pull requests whose title, text or branch mentions \"ourostack/factory\".",
           "source": "https://github.com/search?q=ourostack%2Ffactory%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:23:58.620Z",
+          "measuredAt": "2026-12-01T21:24:08.712Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui",
@@ -2845,7 +2845,7 @@
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:23:57.459Z"
+          "measuredAt": "2026-12-01T21:24:00.523Z"
         }
       },
       "conditions": {
@@ -2887,53 +2887,53 @@
             {
               "label": "Ouro HX",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/ourostack/ouroboros-website/blob/HEAD/.github/ouro-hx-installed.json",
               "tag": "v1.3.684",
-              "behind": 108,
-              "late": 87,
+              "behind": 110,
+              "late": 90,
               "note": null
             }
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouroboros-website/blob/HEAD/.github/ouro-hx-installed.json",
-          "measuredAt": "2026-12-01T20:23:58.817Z"
+          "measuredAt": "2026-12-01T21:24:08.948Z"
         },
         "hx": {
           "value": "partial",
           "note": "18 installed Ouro components; 58 files import them; 5 files mention the Ouro tokens or theme.",
           "source": "https://github.com/search?q=components%2Fouro%2F%20repo%3Aourostack%2Fouroboros-website&type=code",
-          "measuredAt": "2026-12-01T20:24:00.412Z"
+          "measuredAt": "2026-12-01T21:24:10.256Z"
         },
         "ax": {
           "value": "n/a",
           "note": "A marketing site; no CLI or MCP.",
           "source": "https://github.com/ourostack/ouroboros-website",
-          "measuredAt": "2026-12-01T20:24:00.412Z"
+          "measuredAt": "2026-12-01T21:24:10.256Z"
         },
         "actions": {
           "value": 0,
           "note": "No actions declared on the one-action model: no actions.json written by ouro-actions in the repository.",
           "source": "https://github.com/ourostack/ouroboros-website",
-          "measuredAt": "2026-12-01T20:24:00.412Z"
+          "measuredAt": "2026-12-01T21:24:10.256Z"
         },
         "census": {
           "value": null,
           "note": "not measured: no Ouro AX census runs in CI for this product yet",
           "source": "https://github.com/ourostack/ouroboros-website/actions",
-          "measuredAt": "2026-12-01T20:24:00.412Z"
+          "measuredAt": "2026-12-01T21:24:10.256Z"
         },
         "xray": {
           "value": null,
           "note": "n/a: A marketing site; no CLI or MCP.",
           "source": "https://github.com/ourostack/ouroboros-website/actions",
-          "measuredAt": "2026-12-01T20:24:00.420Z"
+          "measuredAt": "2026-12-01T21:24:10.265Z"
         },
         "giveBack": {
           "value": 16,
           "note": "Merged pull requests whose title, text or branch mentions \"ouroboros-website\" or \"ourostack/ouroboros-website\".",
           "source": "https://github.com/search?q=ouroboros-website%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:24:00.420Z",
+          "measuredAt": "2026-12-01T21:24:10.264Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui",
@@ -3061,7 +3061,7 @@
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:23:58.621Z"
+          "measuredAt": "2026-12-01T21:24:08.712Z"
         }
       },
       "conditions": {
@@ -3103,53 +3103,53 @@
             {
               "label": "Ouro HX",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/arimendelow/mendelow.me/blob/HEAD/.github/ouro-hx-installed.json",
               "tag": "v1.3.761",
-              "behind": 31,
-              "late": 10,
+              "behind": 33,
+              "late": 13,
               "note": null
             }
           ],
           "note": null,
           "source": "https://github.com/arimendelow/mendelow.me/blob/HEAD/.github/ouro-hx-installed.json",
-          "measuredAt": "2026-12-01T20:24:00.663Z"
+          "measuredAt": "2026-12-01T21:24:10.492Z"
         },
         "hx": {
           "value": "full",
           "note": "26 installed Ouro components; 69 files import them; 0 files mention the Ouro tokens or theme.",
           "source": "https://github.com/search?q=components%2Fouro%2F%20repo%3Aarimendelow%2Fmendelow.me&type=code",
-          "measuredAt": "2026-12-01T20:24:01.369Z"
+          "measuredAt": "2026-12-01T21:24:11.233Z"
         },
         "ax": {
           "value": "n/a",
           "note": "A personal site; no CLI or MCP.",
           "source": "https://github.com/arimendelow/mendelow.me",
-          "measuredAt": "2026-12-01T20:24:01.369Z"
+          "measuredAt": "2026-12-01T21:24:11.233Z"
         },
         "actions": {
           "value": 0,
           "note": "No actions declared on the one-action model: no actions.json written by ouro-actions in the repository.",
           "source": "https://github.com/arimendelow/mendelow.me",
-          "measuredAt": "2026-12-01T20:24:01.369Z"
+          "measuredAt": "2026-12-01T21:24:11.233Z"
         },
         "census": {
           "value": null,
           "note": "not measured: no Ouro AX census runs in CI for this product yet",
           "source": "https://github.com/arimendelow/mendelow.me/actions",
-          "measuredAt": "2026-12-01T20:24:01.369Z"
+          "measuredAt": "2026-12-01T21:24:11.233Z"
         },
         "xray": {
           "value": null,
           "note": "n/a: A personal site; no CLI or MCP.",
           "source": "https://github.com/arimendelow/mendelow.me/actions",
-          "measuredAt": "2026-12-01T20:24:01.378Z"
+          "measuredAt": "2026-12-01T21:24:11.243Z"
         },
         "giveBack": {
           "value": 16,
           "note": "Merged pull requests whose title, text or branch mentions \"mendelow.me\" or \"arimendelow/mendelow.me\".",
           "source": "https://github.com/search?q=mendelow.me%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:24:01.378Z",
+          "measuredAt": "2026-12-01T21:24:11.243Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui",
@@ -3269,7 +3269,7 @@
           "value": [],
           "note": "No tracking issue yet: this product has no card.",
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:24:00.420Z"
+          "measuredAt": "2026-12-01T21:24:10.265Z"
         }
       },
       "conditions": {
@@ -3311,8 +3311,8 @@
             {
               "label": "itself",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
-              "tag": "v1.3.792",
+              "latestTag": "v1.3.794",
+              "tag": "v1.3.794",
               "behind": 0,
               "late": 0,
               "note": "This repository is the release."
@@ -3320,31 +3320,31 @@
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouro-ui",
-          "measuredAt": "2026-12-01T20:24:01.378Z"
+          "measuredAt": "2026-12-01T21:24:11.243Z"
         },
         "hx": {
           "value": "full",
           "note": "239 files import them; 130 files mention the Ouro tokens or theme.",
           "source": "https://github.com/search?q=registry%2Fouro%2Fcomponents%2Fouro%20path%3Asite%20repo%3Aourostack%2Fouro-ui&type=code",
-          "measuredAt": "2026-12-01T20:24:01.739Z"
+          "measuredAt": "2026-12-01T21:24:21.984Z"
         },
         "ax": {
           "value": "yes",
           "note": "26 files use defineCommand, bindAx or ax-mcp outside the kit's own copy, its tests and fixtures.",
           "source": "https://github.com/search?q=defineCommand%20OR%20bindAx%20OR%20ax-mcp%20repo%3Aourostack%2Fouro-ui&type=code",
-          "measuredAt": "2026-12-01T20:24:01.740Z"
+          "measuredAt": "2026-12-01T21:27:41.783Z"
         },
         "actions": {
           "value": 3,
           "note": "Declared once and generated by ouro-actions: 3 in the \"ouro-ui-registry\" set (actions/generated/actions.json, ouro-actions 1.2.0).",
           "source": "https://github.com/ourostack/ouro-ui/blob/HEAD/actions/generated/actions.json",
-          "measuredAt": "2026-12-01T20:24:08.042Z"
+          "measuredAt": "2026-12-01T21:27:46.865Z"
         },
         "census": {
           "value": null,
           "note": "not measured: no Ouro AX census runs in CI for this product yet",
           "source": "https://github.com/ourostack/ouro-ui/actions",
-          "measuredAt": "2026-12-01T20:24:08.042Z"
+          "measuredAt": "2026-12-01T21:27:46.865Z"
         },
         "xray": {
           "value": {
@@ -3403,13 +3403,13 @@
           },
           "note": "Adds up the newest report of each checker and surface: ouro-actions, ax-xray mcp.",
           "source": "https://github.com/ourostack/ouro-ui/actions/runs/46670807977",
-          "measuredAt": "2026-12-01T20:24:07.222Z"
+          "measuredAt": "2026-12-01T21:27:45.892Z"
         },
         "giveBack": {
           "value": null,
           "note": "n/a: this is the upstream; it is where the others give back to.",
           "source": "https://github.com/search?q=ui.ouroboros.bot%20and%20the%20Ouro%20UI%20tools%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:24:08.042Z",
+          "measuredAt": "2026-12-01T21:27:46.865Z",
           "prs": []
         },
         "tracking": {
@@ -3431,7 +3431,7 @@
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:24:01.378Z"
+          "measuredAt": "2026-12-01T21:24:11.243Z"
         }
       },
       "conditions": {
@@ -3473,35 +3473,35 @@
             {
               "label": "vendored AX kit files",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/ourostack/housesitter/blob/HEAD/upstream-sources.lock.json",
-              "tag": "commit 32c7b8f",
-              "behind": 1,
+              "tag": "commit acc9527",
+              "behind": 2,
               "late": 0,
-              "note": "Vendored copy of ourostack/ouro-ui at 32c7b8f, committed 2026-12-01."
+              "note": "Vendored copy of ourostack/ouro-ui at acc9527, committed 2026-12-01."
             }
           ],
           "note": null,
           "source": "https://github.com/ourostack/housesitter/blob/HEAD/upstream-sources.lock.json",
-          "measuredAt": "2026-12-01T20:24:08.782Z"
+          "measuredAt": "2026-12-01T21:27:47.856Z"
         },
         "hx": {
           "value": "n/a",
           "note": "A CLI only.",
           "source": "https://github.com/ourostack/housesitter",
-          "measuredAt": "2026-12-01T20:24:08.782Z"
+          "measuredAt": "2026-12-01T21:27:47.856Z"
         },
         "ax": {
           "value": "yes",
           "note": "15 files use defineCommand, bindAx or ax-mcp.",
           "source": "https://github.com/search?q=defineCommand%20OR%20bindAx%20OR%20ax-mcp%20repo%3Aourostack%2Fhousesitter&type=code",
-          "measuredAt": "2026-12-01T20:24:09.207Z"
+          "measuredAt": "2026-12-01T21:28:02.026Z"
         },
         "actions": {
           "value": 2,
           "note": "Declared once and generated by ouro-actions: 2 in the \"housesitter\" set (actions/generated/actions.json, ouro-actions 1.12.0).",
           "source": "https://github.com/ourostack/housesitter/blob/HEAD/actions/generated/actions.json",
-          "measuredAt": "2026-12-01T20:24:15.149Z"
+          "measuredAt": "2026-12-01T21:28:06.730Z"
         },
         "census": {
           "value": {
@@ -3526,13 +3526,13 @@
               "housesitter-skills"
             ],
             "checker": "261855bbe2f03c44349575145c0394b63de2e57174cd825d21d3a321d8691062",
-            "commit": "3eb00cc53800d39e03db963038508dd62cf49460",
-            "reportAt": "2026-12-01T18:11:26.558Z",
-            "run": "https://github.com/ourostack/housesitter/actions/runs/46711789181"
+            "commit": "11b34855f2ca9daa4ed7e5c6959aa4a946082d83",
+            "reportAt": "2026-12-01T20:53:21.850Z",
+            "run": "https://github.com/ourostack/housesitter/actions/runs/46742705221"
           },
           "note": "61 of 61 doors declared; no gaps; with the product's own walkers housesitter-cli, housesitter-mcp, housesitter-skills.",
-          "source": "https://github.com/ourostack/housesitter/actions/runs/46711789181",
-          "measuredAt": "2026-12-01T20:24:16.407Z"
+          "source": "https://github.com/ourostack/housesitter/actions/runs/46742705221",
+          "measuredAt": "2026-12-01T21:28:07.844Z"
         },
         "xray": {
           "value": {
@@ -3545,9 +3545,9 @@
             "claimSet": "1.9.0",
             "tool": "ax-xray 1.8.0",
             "app": null,
-            "commit": "3eb00cc53800d39e03db963038508dd62cf49460",
-            "reportAt": "2026-12-01T18:12:43.909Z",
-            "run": "https://github.com/ourostack/housesitter/actions/runs/46711789181",
+            "commit": "11b34855f2ca9daa4ed7e5c6959aa4a946082d83",
+            "reportAt": "2026-12-01T20:54:16.543Z",
+            "run": "https://github.com/ourostack/housesitter/actions/runs/46742705221",
             "surfaces": [
               "cli"
             ],
@@ -3575,8 +3575,8 @@
                 "claimSet": "1.9.0",
                 "must": 13,
                 "mustHolding": 13,
-                "reportAt": "2026-12-01T18:12:43.909Z",
-                "run": "https://github.com/ourostack/housesitter/actions/runs/46711789181"
+                "reportAt": "2026-12-01T20:54:16.543Z",
+                "run": "https://github.com/ourostack/housesitter/actions/runs/46742705221"
               },
               {
                 "tool": "ouro-actions 1.12.0",
@@ -3584,20 +3584,20 @@
                 "claimSet": "0.1.0",
                 "must": 3,
                 "mustHolding": 3,
-                "reportAt": "2026-12-01T18:11:19.597Z",
-                "run": "https://github.com/ourostack/housesitter/actions/runs/46711789181"
+                "reportAt": "2026-12-01T20:53:21.806Z",
+                "run": "https://github.com/ourostack/housesitter/actions/runs/46742705221"
               }
             ]
           },
           "note": "Adds up the newest report of each checker and surface: ax-xray cli, ouro-actions.",
-          "source": "https://github.com/ourostack/housesitter/actions/runs/46711789181",
-          "measuredAt": "2026-12-01T20:24:14.522Z"
+          "source": "https://github.com/ourostack/housesitter/actions/runs/46742705221",
+          "measuredAt": "2026-12-01T21:28:06.126Z"
         },
         "giveBack": {
           "value": 9,
           "note": "Merged pull requests whose title, text or branch mentions \"housesitter\" or \"ourostack/housesitter\".",
           "source": "https://github.com/search?q=housesitter%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:24:16.418Z",
+          "measuredAt": "2026-12-01T21:28:07.855Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui",
@@ -3676,7 +3676,7 @@
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:24:08.042Z"
+          "measuredAt": "2026-12-01T21:27:46.865Z"
         }
       },
       "conditions": {
@@ -3718,41 +3718,41 @@
             {
               "label": "vendored AX kit files",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/ourostack/m365crawl/blob/HEAD/upstream-sources.lock.json",
               "tag": "commit 524577c",
-              "behind": 204,
-              "late": 183,
+              "behind": 206,
+              "late": 186,
               "note": "Vendored copy of ourostack/ouro-ui at 524577c, committed 2026-11-26."
             }
           ],
           "note": null,
           "source": "https://github.com/ourostack/m365crawl/blob/HEAD/upstream-sources.lock.json",
-          "measuredAt": "2026-12-01T20:24:17.310Z"
+          "measuredAt": "2026-12-01T21:28:08.763Z"
         },
         "hx": {
           "value": "n/a",
           "note": "A CLI only.",
           "source": "https://github.com/ourostack/m365crawl",
-          "measuredAt": "2026-12-01T20:24:17.311Z"
+          "measuredAt": "2026-12-01T21:28:08.763Z"
         },
         "ax": {
           "value": "yes",
           "note": "11 files use defineCommand, bindAx or ax-mcp; The kit is TypeScript; a Go CLI cannot use defineCommand until the Go path exists..",
           "source": "https://github.com/search?q=defineCommand%20OR%20bindAx%20OR%20ax-mcp%20repo%3Aourostack%2Fm365crawl&type=code",
-          "measuredAt": "2026-12-01T20:24:17.621Z"
+          "measuredAt": "2026-12-01T21:28:09.120Z"
         },
         "actions": {
           "value": 96,
           "note": "Declared once and generated by ouro-actions: 96 in the \"m365crawl\" set (actions/generated/actions.json, ouro-actions 1.12.0).",
           "source": "https://github.com/ourostack/m365crawl/blob/HEAD/actions/generated/actions.json",
-          "measuredAt": "2026-12-01T20:24:24.085Z"
+          "measuredAt": "2026-12-01T21:28:13.930Z"
         },
         "census": {
           "value": null,
           "note": "not measured: no Ouro AX census runs in CI for this product yet",
           "source": "https://github.com/ourostack/m365crawl/actions",
-          "measuredAt": "2026-12-01T20:24:24.085Z"
+          "measuredAt": "2026-12-01T21:28:13.930Z"
         },
         "xray": {
           "value": {
@@ -3811,13 +3811,13 @@
           },
           "note": "Adds up the newest report of each checker and surface: ouro-actions, ax-xray cli.",
           "source": "https://github.com/ourostack/m365crawl/actions/runs/46624833364",
-          "measuredAt": "2026-12-01T20:24:23.376Z"
+          "measuredAt": "2026-12-01T21:28:13.243Z"
         },
         "giveBack": {
           "value": 7,
           "note": "Merged pull requests whose title, text or branch mentions \"m365crawl\" or \"ourostack/m365crawl\".",
           "source": "https://github.com/search?q=m365crawl%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:24:24.095Z",
+          "measuredAt": "2026-12-01T21:28:13.941Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui-core",
@@ -3882,7 +3882,7 @@
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:24:16.418Z"
+          "measuredAt": "2026-12-01T21:28:07.855Z"
         }
       },
       "conditions": {
@@ -3924,35 +3924,35 @@
             {
               "label": "vendored AX kit files",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/ourostack/friends/blob/HEAD/upstream-sources.lock.json",
-              "tag": "commit 32c7b8f",
+              "tag": "commit 8865f0b",
               "behind": 1,
               "late": 0,
-              "note": "Vendored copy of ourostack/ouro-ui at 32c7b8f, committed 2026-12-01."
+              "note": "Vendored copy of ourostack/ouro-ui at 8865f0b, committed 2026-12-01."
             }
           ],
           "note": null,
           "source": "https://github.com/ourostack/friends/blob/HEAD/upstream-sources.lock.json",
-          "measuredAt": "2026-12-01T20:24:25.057Z"
+          "measuredAt": "2026-12-01T21:28:14.852Z"
         },
         "hx": {
           "value": "n/a",
           "note": "An MCP server only.",
           "source": "https://github.com/ourostack/friends",
-          "measuredAt": "2026-12-01T20:24:25.057Z"
+          "measuredAt": "2026-12-01T21:28:14.852Z"
         },
         "ax": {
           "value": "yes",
           "note": "11 files use defineCommand, bindAx or ax-mcp.",
           "source": "https://github.com/search?q=defineCommand%20OR%20bindAx%20OR%20ax-mcp%20repo%3Aourostack%2Ffriends&type=code",
-          "measuredAt": "2026-12-01T20:24:25.463Z"
+          "measuredAt": "2026-12-01T21:33:40.480Z"
         },
         "actions": {
           "value": 34,
           "note": "Declared once and generated by ouro-actions: 34 in the \"friends\" set (actions/generated/actions.json, ouro-actions 1.12.0).",
           "source": "https://github.com/ourostack/friends/blob/HEAD/actions/generated/actions.json",
-          "measuredAt": "2026-12-01T20:24:31.314Z"
+          "measuredAt": "2026-12-01T21:33:44.906Z"
         },
         "census": {
           "value": {
@@ -3973,13 +3973,13 @@
               "friends-mcp"
             ],
             "checker": "261855bbe2f03c44349575145c0394b63de2e57174cd825d21d3a321d8691062",
-            "commit": "e9a4548b0f8ae765c66636685946b543681841d1",
-            "reportAt": "2026-12-01T14:04:29.963Z",
-            "run": "https://github.com/ourostack/friends/actions/runs/46663203357"
+            "commit": "847c9093067353b88a1a5cd5c85872653a0eb39a",
+            "reportAt": "2026-12-01T21:27:43.321Z",
+            "run": "https://github.com/ourostack/friends/actions/runs/46749040573"
           },
           "note": "34 of 35 doors declared; 1 gaps (0 weak, 1 undeclared, 0 unwalked, 0 stale); with the product's own walker friends-mcp.",
-          "source": "https://github.com/ourostack/friends/actions/runs/46663203357",
-          "measuredAt": "2026-12-01T20:24:32.686Z"
+          "source": "https://github.com/ourostack/friends/actions/runs/46749040573",
+          "measuredAt": "2026-12-01T21:33:45.984Z"
         },
         "xray": {
           "value": {
@@ -3992,9 +3992,9 @@
             "claimSet": "0.1.0",
             "tool": "ouro-actions 1.12.0",
             "app": "friends",
-            "commit": "e9a4548b0f8ae765c66636685946b543681841d1",
-            "reportAt": "2026-12-01T14:04:32.944Z",
-            "run": "https://github.com/ourostack/friends/actions/runs/46663203357",
+            "commit": "847c9093067353b88a1a5cd5c85872653a0eb39a",
+            "reportAt": "2026-12-01T21:27:55.158Z",
+            "run": "https://github.com/ourostack/friends/actions/runs/46749040573",
             "surfaces": [
               "mcp"
             ],
@@ -4020,8 +4020,8 @@
                 "claimSet": "0.1.0",
                 "must": 3,
                 "mustHolding": 3,
-                "reportAt": "2026-12-01T14:04:32.944Z",
-                "run": "https://github.com/ourostack/friends/actions/runs/46663203357"
+                "reportAt": "2026-12-01T21:27:55.158Z",
+                "run": "https://github.com/ourostack/friends/actions/runs/46749040573"
               },
               {
                 "tool": "ax-xray 1.8.0",
@@ -4031,20 +4031,20 @@
                 "claimSet": "1.9.0",
                 "must": 3,
                 "mustHolding": 3,
-                "reportAt": "2026-12-01T14:04:32.761Z",
-                "run": "https://github.com/ourostack/friends/actions/runs/46663203357"
+                "reportAt": "2026-12-01T21:27:54.996Z",
+                "run": "https://github.com/ourostack/friends/actions/runs/46749040573"
               }
             ]
           },
           "note": "Adds up the newest report of each checker and surface: ouro-actions, ax-xray mcp.",
-          "source": "https://github.com/ourostack/friends/actions/runs/46663203357",
-          "measuredAt": "2026-12-01T20:24:30.855Z"
+          "source": "https://github.com/ourostack/friends/actions/runs/46749040573",
+          "measuredAt": "2026-12-01T21:33:44.314Z"
         },
         "giveBack": {
           "value": 3,
           "note": "Merged pull requests whose title, text or branch mentions \"ourostack/friends\" or \"friends-relay\" or \"friends-mcp\".",
           "source": "https://github.com/search?q=ourostack%2Ffriends%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:24:32.700Z",
+          "measuredAt": "2026-12-01T21:33:46.000Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui",
@@ -4073,7 +4073,7 @@
           "value": [],
           "note": "No tracking issue yet: this product has no card.",
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:24:24.095Z"
+          "measuredAt": "2026-12-01T21:28:13.941Z"
         }
       },
       "conditions": {
@@ -4115,41 +4115,41 @@
             {
               "label": "vendored AX kit files",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/ourostack/flow-review/blob/HEAD/upstream-sources.lock.json",
-              "tag": "commit 32c7b8f",
+              "tag": "commit 8865f0b",
               "behind": 1,
               "late": 0,
-              "note": "Vendored copy of ourostack/ouro-ui at 32c7b8f, committed 2026-12-01."
+              "note": "Vendored copy of ourostack/ouro-ui at 8865f0b, committed 2026-12-01."
             }
           ],
           "note": null,
           "source": "https://github.com/ourostack/flow-review/blob/HEAD/upstream-sources.lock.json",
-          "measuredAt": "2026-12-01T20:24:33.608Z"
+          "measuredAt": "2026-12-01T21:33:46.889Z"
         },
         "hx": {
           "value": "n/a",
           "note": "A CLI only.",
           "source": "https://github.com/ourostack/flow-review",
-          "measuredAt": "2026-12-01T20:24:33.608Z"
+          "measuredAt": "2026-12-01T21:33:46.889Z"
         },
         "ax": {
-          "value": "yes",
-          "note": "13 files use defineCommand, bindAx or ax-mcp.",
-          "source": "https://github.com/search?q=defineCommand%20OR%20bindAx%20OR%20ax-mcp%20repo%3Aourostack%2Fflow-review&type=code",
-          "measuredAt": "2026-12-01T20:24:34.012Z"
+          "value": null,
+          "note": "not measured: code search's time budget ran out (GitHub rate limited it)",
+          "source": "https://github.com/ourostack/flow-review",
+          "measuredAt": "2026-12-01T21:33:47.327Z"
         },
         "actions": {
           "value": 8,
           "note": "Declared once and generated by ouro-actions: 8 in the \"flow-review\" set (actions/generated/actions.json, ouro-actions 1.12.0).",
           "source": "https://github.com/ourostack/flow-review/blob/HEAD/actions/generated/actions.json",
-          "measuredAt": "2026-12-01T20:24:40.058Z"
+          "measuredAt": "2026-12-01T21:33:51.665Z"
         },
         "census": {
           "value": null,
           "note": "not measured: no Ouro AX census runs in CI for this product yet",
           "source": "https://github.com/ourostack/flow-review/actions",
-          "measuredAt": "2026-12-01T20:24:40.058Z"
+          "measuredAt": "2026-12-01T21:33:51.665Z"
         },
         "xray": {
           "value": {
@@ -4162,9 +4162,9 @@
             "claimSet": "0.1.0",
             "tool": "ouro-actions 1.12.0",
             "app": "flow-review",
-            "commit": "f373a6e480c25dab4958f52f011bfe174233e850",
-            "reportAt": "2026-12-01T14:09:16.772Z",
-            "run": "https://github.com/ourostack/flow-review/actions/runs/46664064866",
+            "commit": "a317053bd8f6c7070c905fa7a0e4c93aa5159416",
+            "reportAt": "2026-12-01T21:32:15.499Z",
+            "run": "https://github.com/ourostack/flow-review/actions/runs/46749878671",
             "surfaces": [
               "cli"
             ],
@@ -4190,8 +4190,8 @@
                 "claimSet": "0.1.0",
                 "must": 3,
                 "mustHolding": 3,
-                "reportAt": "2026-12-01T14:09:16.772Z",
-                "run": "https://github.com/ourostack/flow-review/actions/runs/46664064866"
+                "reportAt": "2026-12-01T21:32:15.499Z",
+                "run": "https://github.com/ourostack/flow-review/actions/runs/46749878671"
               },
               {
                 "tool": "ax-xray 1.8.0",
@@ -4201,20 +4201,20 @@
                 "claimSet": "1.9.0",
                 "must": 10,
                 "mustHolding": 10,
-                "reportAt": "2026-12-01T14:09:16.651Z",
-                "run": "https://github.com/ourostack/flow-review/actions/runs/46664064866"
+                "reportAt": "2026-12-01T21:32:15.364Z",
+                "run": "https://github.com/ourostack/flow-review/actions/runs/46749878671"
               }
             ]
           },
           "note": "Adds up the newest report of each checker and surface: ouro-actions, ax-xray cli.",
-          "source": "https://github.com/ourostack/flow-review/actions/runs/46664064866",
-          "measuredAt": "2026-12-01T20:24:39.485Z"
+          "source": "https://github.com/ourostack/flow-review/actions/runs/46749878671",
+          "measuredAt": "2026-12-01T21:33:51.176Z"
         },
         "giveBack": {
           "value": 7,
           "note": "Merged pull requests whose title, text or branch mentions \"flow-review\" or \"ourostack/flow-review\".",
           "source": "https://github.com/search?q=flow-review%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:24:40.067Z",
+          "measuredAt": "2026-12-01T21:33:51.680Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui",
@@ -4271,7 +4271,7 @@
           "value": [],
           "note": "No tracking issue yet: this product has no card.",
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:24:32.700Z"
+          "measuredAt": "2026-12-01T21:33:46.000Z"
         }
       },
       "conditions": {
@@ -4313,41 +4313,41 @@
             {
               "label": "vendored AX kit files",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/ourostack/apple-distribution-kit/blob/HEAD/upstream-sources.lock.json",
-              "tag": "commit 32c7b8f",
+              "tag": "commit 8865f0b",
               "behind": 1,
               "late": 0,
-              "note": "Vendored copy of ourostack/ouro-ui at 32c7b8f, committed 2026-12-01."
+              "note": "Vendored copy of ourostack/ouro-ui at 8865f0b, committed 2026-12-01."
             }
           ],
           "note": null,
           "source": "https://github.com/ourostack/apple-distribution-kit/blob/HEAD/upstream-sources.lock.json",
-          "measuredAt": "2026-12-01T20:24:40.911Z"
+          "measuredAt": "2026-12-01T21:33:52.648Z"
         },
         "hx": {
           "value": "n/a",
           "note": "A CLI only.",
           "source": "https://github.com/ourostack/apple-distribution-kit",
-          "measuredAt": "2026-12-01T20:24:40.911Z"
+          "measuredAt": "2026-12-01T21:33:52.648Z"
         },
         "ax": {
-          "value": "yes",
-          "note": "12 files use defineCommand, bindAx or ax-mcp.",
-          "source": "https://github.com/search?q=defineCommand%20OR%20bindAx%20OR%20ax-mcp%20repo%3Aourostack%2Fapple-distribution-kit&type=code",
-          "measuredAt": "2026-12-01T20:24:41.215Z"
+          "value": null,
+          "note": "not measured: code search's time budget ran out (GitHub rate limited it)",
+          "source": "https://github.com/ourostack/apple-distribution-kit",
+          "measuredAt": "2026-12-01T21:33:53.040Z"
         },
         "actions": {
           "value": 4,
           "note": "Declared once and generated by ouro-actions: 4 in the \"apple-distribution-kit\" set (actions/generated/actions.json, ouro-actions 1.12.0).",
           "source": "https://github.com/ourostack/apple-distribution-kit/blob/HEAD/actions/generated/actions.json",
-          "measuredAt": "2026-12-01T20:24:47.056Z"
+          "measuredAt": "2026-12-01T21:33:57.398Z"
         },
         "census": {
           "value": null,
           "note": "not measured: no Ouro AX census runs in CI for this product yet",
           "source": "https://github.com/ourostack/apple-distribution-kit/actions",
-          "measuredAt": "2026-12-01T20:24:47.056Z"
+          "measuredAt": "2026-12-01T21:33:57.398Z"
         },
         "xray": {
           "value": {
@@ -4360,9 +4360,9 @@
             "claimSet": "0.1.0",
             "tool": "ouro-actions 1.12.0",
             "app": "Apple distribution kit",
-            "commit": "4f18b694706af2c1ffba6b2f09bc6deb840259ec",
-            "reportAt": "2026-12-01T14:04:44.817Z",
-            "run": "https://github.com/ourostack/apple-distribution-kit/actions/runs/46663219766",
+            "commit": "0d47b207c7c43e1015e2afaecf26909b8b8306b4",
+            "reportAt": "2026-12-01T21:28:17.826Z",
+            "run": "https://github.com/ourostack/apple-distribution-kit/actions/runs/46749107868",
             "surfaces": [
               "cli"
             ],
@@ -4388,8 +4388,8 @@
                 "claimSet": "0.1.0",
                 "must": 3,
                 "mustHolding": 3,
-                "reportAt": "2026-12-01T14:04:44.817Z",
-                "run": "https://github.com/ourostack/apple-distribution-kit/actions/runs/46663219766"
+                "reportAt": "2026-12-01T21:28:17.826Z",
+                "run": "https://github.com/ourostack/apple-distribution-kit/actions/runs/46749107868"
               },
               {
                 "tool": "ax-xray 1.8.0",
@@ -4399,20 +4399,20 @@
                 "claimSet": "1.9.0",
                 "must": 13,
                 "mustHolding": 13,
-                "reportAt": "2026-12-01T14:04:44.649Z",
-                "run": "https://github.com/ourostack/apple-distribution-kit/actions/runs/46663219766"
+                "reportAt": "2026-12-01T21:28:17.601Z",
+                "run": "https://github.com/ourostack/apple-distribution-kit/actions/runs/46749107868"
               }
             ]
           },
           "note": "Adds up the newest report of each checker and surface: ouro-actions, ax-xray cli.",
-          "source": "https://github.com/ourostack/apple-distribution-kit/actions/runs/46663219766",
-          "measuredAt": "2026-12-01T20:24:46.505Z"
+          "source": "https://github.com/ourostack/apple-distribution-kit/actions/runs/46749107868",
+          "measuredAt": "2026-12-01T21:33:56.889Z"
         },
         "giveBack": {
           "value": 4,
           "note": "Merged pull requests whose title, text or branch mentions \"apple-distribution-kit\".",
           "source": "https://github.com/search?q=apple-distribution-kit%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:24:47.062Z",
+          "measuredAt": "2026-12-01T21:33:57.404Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui",
@@ -4448,7 +4448,7 @@
           "value": [],
           "note": "No tracking issue yet: this product has no card.",
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:24:40.067Z"
+          "measuredAt": "2026-12-01T21:33:51.680Z"
         }
       },
       "conditions": {
@@ -4490,41 +4490,41 @@
             {
               "label": "vendored AX kit files",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/ourostack/ouro-work-substrate/blob/HEAD/upstream-sources.lock.json",
-              "tag": "commit 32c7b8f",
+              "tag": "commit 8865f0b",
               "behind": 1,
               "late": 0,
-              "note": "Vendored copy of ourostack/ouro-ui at 32c7b8f, committed 2026-12-01."
+              "note": "Vendored copy of ourostack/ouro-ui at 8865f0b, committed 2026-12-01."
             }
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouro-work-substrate/blob/HEAD/upstream-sources.lock.json",
-          "measuredAt": "2026-12-01T20:24:47.956Z"
+          "measuredAt": "2026-12-01T21:33:58.225Z"
         },
         "hx": {
           "value": "n/a",
           "note": "Server apps with no screens of their own.",
           "source": "https://github.com/ourostack/ouro-work-substrate",
-          "measuredAt": "2026-12-01T20:24:47.956Z"
+          "measuredAt": "2026-12-01T21:33:58.225Z"
         },
         "ax": {
-          "value": "yes",
-          "note": "12 files use defineCommand, bindAx or ax-mcp.",
-          "source": "https://github.com/search?q=defineCommand%20OR%20bindAx%20OR%20ax-mcp%20repo%3Aourostack%2Fouro-work-substrate&type=code",
-          "measuredAt": "2026-12-01T20:24:48.689Z"
+          "value": null,
+          "note": "not measured: code search's time budget ran out (GitHub rate limited it)",
+          "source": "https://github.com/ourostack/ouro-work-substrate",
+          "measuredAt": "2026-12-01T21:33:58.755Z"
         },
         "actions": {
           "value": 3,
           "note": "Declared once and generated by ouro-actions: 3 in the \"mail-control\" set (actions/generated/actions.json, ouro-actions 1.12.0).",
           "source": "https://github.com/ourostack/ouro-work-substrate/blob/HEAD/actions/generated/actions.json",
-          "measuredAt": "2026-12-01T20:24:54.491Z"
+          "measuredAt": "2026-12-01T21:34:03.411Z"
         },
         "census": {
           "value": null,
           "note": "not measured: no Ouro AX census runs in CI for this product yet",
           "source": "https://github.com/ourostack/ouro-work-substrate/actions",
-          "measuredAt": "2026-12-01T20:24:54.491Z"
+          "measuredAt": "2026-12-01T21:34:03.411Z"
         },
         "xray": {
           "value": {
@@ -4537,9 +4537,9 @@
             "claimSet": "0.1.0",
             "tool": "ouro-actions 1.12.0",
             "app": "Ouro Work mail-control",
-            "commit": "5a4e4b4a6c475a01f1be9298c241ed025460fb8c",
-            "reportAt": "2026-12-01T14:04:45.136Z",
-            "run": "https://github.com/ourostack/ouro-work-substrate/actions/runs/46663218370",
+            "commit": "f9b7c2959f7cc0799c6d5ee07a9b45fcbfdf3476",
+            "reportAt": "2026-12-01T21:28:04.517Z",
+            "run": "https://github.com/ourostack/ouro-work-substrate/actions/runs/46749097536",
             "surfaces": [
               "cli"
             ],
@@ -4565,8 +4565,8 @@
                 "claimSet": "0.1.0",
                 "must": 3,
                 "mustHolding": 3,
-                "reportAt": "2026-12-01T14:04:45.136Z",
-                "run": "https://github.com/ourostack/ouro-work-substrate/actions/runs/46663218370"
+                "reportAt": "2026-12-01T21:28:04.517Z",
+                "run": "https://github.com/ourostack/ouro-work-substrate/actions/runs/46749097536"
               },
               {
                 "tool": "ax-xray 1.8.0",
@@ -4576,20 +4576,20 @@
                 "claimSet": "1.9.0",
                 "must": 10,
                 "mustHolding": 10,
-                "reportAt": "2026-12-01T14:04:45.015Z",
-                "run": "https://github.com/ourostack/ouro-work-substrate/actions/runs/46663218370"
+                "reportAt": "2026-12-01T21:28:04.405Z",
+                "run": "https://github.com/ourostack/ouro-work-substrate/actions/runs/46749097536"
               }
             ]
           },
           "note": "Adds up the newest report of each checker and surface: ouro-actions, ax-xray cli.",
-          "source": "https://github.com/ourostack/ouro-work-substrate/actions/runs/46663218370",
-          "measuredAt": "2026-12-01T20:24:53.989Z"
+          "source": "https://github.com/ourostack/ouro-work-substrate/actions/runs/46749097536",
+          "measuredAt": "2026-12-01T21:34:02.891Z"
         },
         "giveBack": {
           "value": 5,
           "note": "Merged pull requests whose title, text or branch mentions \"ouro-work-substrate\".",
           "source": "https://github.com/search?q=ouro-work-substrate%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:24:54.497Z",
+          "measuredAt": "2026-12-01T21:34:03.416Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui",
@@ -4632,7 +4632,7 @@
           "value": [],
           "note": "No tracking issue yet: this product has no card.",
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:24:47.062Z"
+          "measuredAt": "2026-12-01T21:33:57.404Z"
         }
       },
       "conditions": {
@@ -4673,50 +4673,50 @@
           "value": null,
           "note": "not measured: the repository is private, so a public run cannot read it",
           "source": null,
-          "measuredAt": "2026-12-01T20:24:54.497Z"
+          "measuredAt": "2026-12-01T21:34:03.416Z"
         },
         "hx": {
           "value": null,
           "note": "not measured: the repository is private, so a public run cannot read it",
           "source": null,
-          "measuredAt": "2026-12-01T20:24:54.497Z"
+          "measuredAt": "2026-12-01T21:34:03.416Z"
         },
         "ax": {
           "value": null,
           "note": "not measured: the repository is private, so a public run cannot read it",
           "source": null,
-          "measuredAt": "2026-12-01T20:24:54.497Z"
+          "measuredAt": "2026-12-01T21:34:03.416Z"
         },
         "actions": {
           "value": null,
           "note": "not measured: the repository is private, so a public run cannot read it",
           "source": null,
-          "measuredAt": "2026-12-01T20:24:54.497Z"
+          "measuredAt": "2026-12-01T21:34:03.416Z"
         },
         "census": {
           "value": null,
           "note": "not measured: the repository is private, so a public run cannot read it",
           "source": null,
-          "measuredAt": "2026-12-01T20:24:54.497Z"
+          "measuredAt": "2026-12-01T21:34:03.416Z"
         },
         "xray": {
           "value": null,
           "note": "not measured: the repository is private, so a public run cannot read it",
           "source": null,
-          "measuredAt": "2026-12-01T20:24:54.497Z"
+          "measuredAt": "2026-12-01T21:34:03.416Z"
         },
         "giveBack": {
           "value": 0,
           "note": "Merged pull requests whose title, text or branch mentions \"drift-remote\".",
           "source": "https://github.com/search?q=drift-remote%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:24:54.502Z",
+          "measuredAt": "2026-12-01T21:34:03.422Z",
           "prs": []
         },
         "tracking": {
           "value": [],
           "note": "No tracking issue yet: this product has no card.",
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:24:54.497Z"
+          "measuredAt": "2026-12-01T21:34:03.416Z"
         }
       },
       "conditions": {
@@ -4768,43 +4768,43 @@
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouro-native-apple-app-shell/blob/HEAD/Package.swift",
-          "measuredAt": "2026-12-01T20:24:54.676Z"
+          "measuredAt": "2026-12-01T21:34:03.759Z"
         },
         "hx": {
           "value": "partial",
           "note": "4 source files use an OuroHX component (Button, Toast, Banner, Sheet, EmptyState); 5 use OuroHX itself, tokens, motion, fonts or haptics.",
           "source": "https://github.com/search?q=OuroButton%20OR%20OuroToast%20OR%20OuroBanner%20OR%20OuroSheet%20OR%20OuroEmptyState%20repo%3Aourostack%2Fouro-native-apple-app-shell&type=code",
-          "measuredAt": "2026-12-01T20:24:55.235Z"
+          "measuredAt": "2026-12-01T21:34:04.293Z"
         },
         "ax": {
           "value": "n/a",
           "note": "A shell library for Ouro MD; the app exposes the intents.",
           "source": "https://github.com/ourostack/ouro-native-apple-app-shell",
-          "measuredAt": "2026-12-01T20:24:55.235Z"
+          "measuredAt": "2026-12-01T21:34:04.293Z"
         },
         "actions": {
           "value": 0,
           "note": "No actions declared on the one-action model: no actions.json written by ouro-actions in the repository.",
           "source": "https://github.com/ourostack/ouro-native-apple-app-shell",
-          "measuredAt": "2026-12-01T20:24:55.556Z"
+          "measuredAt": "2026-12-01T21:34:04.660Z"
         },
         "census": {
           "value": null,
           "note": "not measured: no Ouro AX census runs in CI for this product yet",
           "source": "https://github.com/ourostack/ouro-native-apple-app-shell/actions",
-          "measuredAt": "2026-12-01T20:24:55.556Z"
+          "measuredAt": "2026-12-01T21:34:04.660Z"
         },
         "xray": {
           "value": null,
           "note": "n/a: A shell library for Ouro MD; the app exposes the intents.",
           "source": "https://github.com/ourostack/ouro-native-apple-app-shell/actions",
-          "measuredAt": "2026-12-01T20:24:55.562Z"
+          "measuredAt": "2026-12-01T21:34:04.667Z"
         },
         "giveBack": {
           "value": 4,
           "note": "Merged pull requests whose title, text or branch mentions \"ouro-native-apple-app-shell\".",
           "source": "https://github.com/search?q=ouro-native-apple-app-shell%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:24:55.562Z",
+          "measuredAt": "2026-12-01T21:34:04.667Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui",
@@ -4840,7 +4840,7 @@
           "value": [],
           "note": "No tracking issue yet: this product has no card.",
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:24:54.502Z"
+          "measuredAt": "2026-12-01T21:34:03.422Z"
         }
       },
       "conditions": {
@@ -4882,41 +4882,41 @@
             {
               "label": "vendored AX kit files",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/ourostack/hackamore/blob/HEAD/upstream-sources.lock.json",
-              "tag": "commit 32c7b8f",
+              "tag": "commit 8865f0b",
               "behind": 1,
               "late": 0,
-              "note": "Vendored copy of ourostack/ouro-ui at 32c7b8f, committed 2026-12-01."
+              "note": "Vendored copy of ourostack/ouro-ui at 8865f0b, committed 2026-12-01."
             }
           ],
           "note": null,
           "source": "https://github.com/ourostack/hackamore/blob/HEAD/upstream-sources.lock.json",
-          "measuredAt": "2026-12-01T20:24:56.321Z"
+          "measuredAt": "2026-12-01T21:34:05.501Z"
         },
         "hx": {
           "value": "n/a",
           "note": "A CLI only.",
           "source": "https://github.com/ourostack/hackamore",
-          "measuredAt": "2026-12-01T20:24:56.321Z"
+          "measuredAt": "2026-12-01T21:34:05.501Z"
         },
         "ax": {
-          "value": "yes",
-          "note": "3 files use defineCommand, bindAx or ax-mcp outside the kit's own copy, its tests and fixtures.",
-          "source": "https://github.com/search?q=defineCommand%20OR%20bindAx%20OR%20ax-mcp%20repo%3Aourostack%2Fhackamore&type=code",
-          "measuredAt": "2026-12-01T20:24:56.710Z"
+          "value": null,
+          "note": "not measured: code search's time budget ran out (GitHub rate limited it)",
+          "source": "https://github.com/ourostack/hackamore",
+          "measuredAt": "2026-12-01T21:34:05.877Z"
         },
         "actions": {
           "value": 8,
           "note": "Declared once and generated by ouro-actions: 8 in the \"hackamore\" set (actions/generated/actions.json, ouro-actions 1.12.0).",
           "source": "https://github.com/ourostack/hackamore/blob/HEAD/actions/generated/actions.json",
-          "measuredAt": "2026-12-01T20:25:02.409Z"
+          "measuredAt": "2026-12-01T21:34:10.564Z"
         },
         "census": {
           "value": null,
           "note": "not measured: no Ouro AX census runs in CI for this product yet",
           "source": "https://github.com/ourostack/hackamore/actions",
-          "measuredAt": "2026-12-01T20:25:02.409Z"
+          "measuredAt": "2026-12-01T21:34:10.564Z"
         },
         "xray": {
           "value": {
@@ -4929,9 +4929,9 @@
             "claimSet": "0.1.0",
             "tool": "ouro-actions 1.12.0",
             "app": "Hackamore",
-            "commit": "24ce246233c7022b810c9255c5df1daa8d66e35b",
-            "reportAt": "2026-12-01T14:09:05.999Z",
-            "run": "https://github.com/ourostack/hackamore/actions/runs/46663915756",
+            "commit": "75f4f11d05d9a527f1d16a0bcac8249f6c4f511d",
+            "reportAt": "2026-12-01T21:30:14.484Z",
+            "run": "https://github.com/ourostack/hackamore/actions/runs/46749499798",
             "surfaces": [
               "cli"
             ],
@@ -4957,8 +4957,8 @@
                 "claimSet": "0.1.0",
                 "must": 3,
                 "mustHolding": 3,
-                "reportAt": "2026-12-01T14:09:05.999Z",
-                "run": "https://github.com/ourostack/hackamore/actions/runs/46663915756"
+                "reportAt": "2026-12-01T21:30:14.484Z",
+                "run": "https://github.com/ourostack/hackamore/actions/runs/46749499798"
               },
               {
                 "tool": "ax-xray 1.8.0",
@@ -4968,20 +4968,20 @@
                 "claimSet": "1.9.0",
                 "must": 13,
                 "mustHolding": 13,
-                "reportAt": "2026-12-01T14:09:05.877Z",
-                "run": "https://github.com/ourostack/hackamore/actions/runs/46663915756"
+                "reportAt": "2026-12-01T21:30:14.323Z",
+                "run": "https://github.com/ourostack/hackamore/actions/runs/46749499798"
               }
             ]
           },
           "note": "Adds up the newest report of each checker and surface: ouro-actions, ax-xray cli.",
-          "source": "https://github.com/ourostack/hackamore/actions/runs/46663915756",
-          "measuredAt": "2026-12-01T20:25:01.888Z"
+          "source": "https://github.com/ourostack/hackamore/actions/runs/46749499798",
+          "measuredAt": "2026-12-01T21:34:10.033Z"
         },
         "giveBack": {
           "value": 17,
           "note": "Merged pull requests whose title, text or branch mentions \"hackamore\" or \"ourostack/hackamore\".",
           "source": "https://github.com/search?q=hackamore%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:25:02.418Z",
+          "measuredAt": "2026-12-01T21:34:10.574Z",
           "prs": [
             {
               "repo": "ourostack/ouro-ui",
@@ -5116,7 +5116,7 @@
           ],
           "note": null,
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:24:55.562Z"
+          "measuredAt": "2026-12-01T21:34:04.667Z"
         }
       },
       "conditions": {
@@ -5157,50 +5157,50 @@
           "value": null,
           "note": "not measured: the repository is private, so a public run cannot read it",
           "source": null,
-          "measuredAt": "2026-12-01T20:25:02.419Z"
+          "measuredAt": "2026-12-01T21:34:10.574Z"
         },
         "hx": {
           "value": null,
           "note": "not measured: the repository is private, so a public run cannot read it",
           "source": null,
-          "measuredAt": "2026-12-01T20:25:02.419Z"
+          "measuredAt": "2026-12-01T21:34:10.574Z"
         },
         "ax": {
           "value": null,
           "note": "not measured: the repository is private, so a public run cannot read it",
           "source": null,
-          "measuredAt": "2026-12-01T20:25:02.419Z"
+          "measuredAt": "2026-12-01T21:34:10.574Z"
         },
         "actions": {
           "value": null,
           "note": "not measured: the repository is private, so a public run cannot read it",
           "source": null,
-          "measuredAt": "2026-12-01T20:25:02.419Z"
+          "measuredAt": "2026-12-01T21:34:10.574Z"
         },
         "census": {
           "value": null,
           "note": "not measured: the repository is private, so a public run cannot read it",
           "source": null,
-          "measuredAt": "2026-12-01T20:25:02.419Z"
+          "measuredAt": "2026-12-01T21:34:10.574Z"
         },
         "xray": {
           "value": null,
           "note": "not measured: the repository is private, so a public run cannot read it",
           "source": null,
-          "measuredAt": "2026-12-01T20:25:02.419Z"
+          "measuredAt": "2026-12-01T21:34:10.574Z"
         },
         "giveBack": {
           "value": 0,
           "note": "Merged pull requests whose title, text or branch mentions \"sanctuary.ouro\".",
           "source": "https://github.com/search?q=sanctuary.ouro%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:25:02.423Z",
+          "measuredAt": "2026-12-01T21:34:10.579Z",
           "prs": []
         },
         "tracking": {
           "value": [],
           "note": "No tracking issue yet: this product has no card.",
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:25:02.419Z"
+          "measuredAt": "2026-12-01T21:34:10.574Z"
         }
       },
       "conditions": {
@@ -5242,41 +5242,41 @@
             {
               "label": "Ouro HX",
               "latestOf": "ourostack/ouro-ui",
-              "latestTag": "v1.3.792",
+              "latestTag": "v1.3.794",
               "source": "https://github.com/ourostack/adoption-evidence/blob/HEAD/private-desktop-app.json",
               "tag": "v1.3.726",
-              "behind": 66,
-              "late": 45,
+              "behind": 68,
+              "late": 48,
               "note": null
             }
           ],
           "note": null,
           "source": "https://github.com/ourostack/adoption-evidence/blob/HEAD/private-desktop-app.json",
-          "measuredAt": "2026-12-01T20:25:02.651Z"
+          "measuredAt": "2026-12-01T21:34:10.830Z"
         },
         "hx": {
           "value": "full",
           "note": "44 Ouro components in use across the 15 screens its X-ray read, of 68 installed; 0 other controls. Published by its own CI at 2026-12-01T18:15:30Z; its repository is private.",
           "source": "https://github.com/ourostack/adoption-evidence/blob/HEAD/private-desktop-app.json",
-          "measuredAt": "2026-12-01T20:25:02.651Z"
+          "measuredAt": "2026-12-01T21:34:10.830Z"
         },
         "ax": {
           "value": null,
           "note": "not measured: the repository is private, so a public run cannot read it",
           "source": null,
-          "measuredAt": "2026-12-01T20:25:02.652Z"
+          "measuredAt": "2026-12-01T21:34:10.830Z"
         },
         "actions": {
           "value": null,
           "note": "not measured: the repository is private, so a public run cannot read it",
           "source": null,
-          "measuredAt": "2026-12-01T20:25:02.652Z"
+          "measuredAt": "2026-12-01T21:34:10.830Z"
         },
         "census": {
           "value": null,
           "note": "not measured: the repository is private, so a public run cannot read it",
           "source": null,
-          "measuredAt": "2026-12-01T20:25:02.652Z"
+          "measuredAt": "2026-12-01T21:34:10.830Z"
         },
         "xray": {
           "value": {
@@ -5326,20 +5326,20 @@
           },
           "note": "Published by its own CI at 2026-12-01T18:15:30Z; its repository is private.",
           "source": "https://github.com/ourostack/adoption-evidence/blob/HEAD/private-desktop-app.json",
-          "measuredAt": "2026-12-01T20:25:02.652Z"
+          "measuredAt": "2026-12-01T21:34:10.830Z"
         },
         "giveBack": {
           "value": 0,
           "note": "No terms to match: none counted.",
           "source": "https://github.com/search?q=A%20private%20desktop%20app%20is%3Apr%20is%3Amerged%20repo%3Aourostack%2Fouro-ui%20repo%3Aourostack%2Fouro-ui-core%20repo%3Aourostack%2Fouro-ui-apple&type=pullrequests",
-          "measuredAt": "2026-12-01T20:25:02.653Z",
+          "measuredAt": "2026-12-01T21:34:10.831Z",
           "prs": []
         },
         "tracking": {
           "value": [],
           "note": "No tracking issue yet: this product has no card.",
           "source": "https://github.com/ourostack/ouro-ui/issues?q=label%3Aadoption",
-          "measuredAt": "2026-12-01T20:25:02.423Z"
+          "measuredAt": "2026-12-01T21:34:10.579Z"
         }
       },
       "conditions": {
@@ -5369,7 +5369,7 @@
     }
   ],
   "previous": {
-    "generatedAt": "2026-11-30T19:28:46.369Z",
+    "generatedAt": "2026-11-30T21:29:46.888Z",
     "surfaces": [
       {
         "id": "spoonjoy-web",
@@ -5438,7 +5438,7 @@
             "met": true
           },
           "hx": {
-            "met": false
+            "met": true
           },
           "census": {
             "met": false
@@ -5598,7 +5598,7 @@
             "met": true
           },
           "hx": {
-            "met": false
+            "met": true
           },
           "census": {
             "met": false
