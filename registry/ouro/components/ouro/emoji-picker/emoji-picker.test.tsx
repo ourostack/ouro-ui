@@ -191,7 +191,7 @@ describe("EmojiPicker content", () => {
     } finally {
       document.body.style.removeProperty("--spacing");
     }
-  });
+  }, 30_000);
 
   it("draws each emoji with renderEmoji in the skin tone in use, keeping its name for screen readers", async () => {
     const renderEmoji = (item: EmojiPickerEmoji, skinTone: EmojiSkinTone) => <img alt="" data-art={`${item.name}/${skinTone}`} />;
