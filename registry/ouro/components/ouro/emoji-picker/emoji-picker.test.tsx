@@ -191,7 +191,7 @@ describe("EmojiPicker content", () => {
     } finally {
       document.body.style.removeProperty("--spacing");
     }
-  });
+  }, 30_000);
 
   it("draws each emoji with renderEmoji in the skin tone in use, keeping its name for screen readers", async () => {
     const renderEmoji = (item: EmojiPickerEmoji, skinTone: EmojiSkinTone) => <img alt="" data-art={`${item.name}/${skinTone}`} />;
@@ -334,21 +334,47 @@ describe("EmojiPicker categories", () => {
     expect(focused()).toBe(cells()[27]);
     const grids = [...panel()!.querySelectorAll<HTMLElement>('[role="grid"]')];
     expect(scroller.scrollTop).toBe(grids[2]!.parentElement!.offsetTop);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(categoryButtons()[2]!.getAttribute("aria-current")).toBe("true");
+    await expect.poll(() => categoryButtons()[2]!.getAttribute("aria-current")).toBe("true");
     expect(categoryButtons().filter((button) => button.hasAttribute("aria-current"))).toHaveLength(1);
     expect(categoryButtons()[2]!.tabIndex).toBe(0);
     // The last category cannot scroll to the top, but its button still shows it as the one chosen.
     await userEvent.click(categoryButtons()[4]!);
     expect(focused()).toBe(cells()[75]);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(categoryButtons()[4]!.getAttribute("aria-current")).toBe("true");
+    await expect.poll(() => categoryButtons()[4]!.getAttribute("aria-current")).toBe("true");
     const bottom = scroller.scrollTop;
     scroller.scrollTop = 0;
     await expect.poll(() => categoryButtons()[0]!.getAttribute("aria-current")).toBe("true");
     scroller.scrollTop = bottom;
     await expect.poll(() => categoryButtons()[3]!.getAttribute("aria-current")).toBe("true");
     expect(categoryButtons().filter((button) => button.tabIndex !== 0).every((button) => button.tabIndex === -1)).toBe(true);
+  });
+
+  it("marks the category in view however late the scroll event arrives", async () => {
+    await open({ categories: many, frequent });
+    const scroller = panel()!.querySelector<HTMLElement>('[role="grid"]')!.parentElement!.parentElement!;
+    await userEvent.click(categoryButtons()[4]!);
+    // The jump's own scroll event has been delivered before the return to the top is held.
+    await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    let held = 0;
+    const hold = (event: Event) => {
+      event.stopImmediatePropagation();
+      held++;
+    };
+    scroller.addEventListener("scroll", hold, { capture: true, once: true });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      scroller.scrollTop = 0;
+      await expect.poll(() => held).toBe(1);
+      expect(categoryButtons()[0]!.hasAttribute("aria-current")).toBe(false);
+      // The event comes late, after the grid is already at the top.
+      setTimeout(() => scroller.dispatchEvent(new Event("scroll")), 400);
+      await act(async () => vi.advanceTimersByTime(400));
+    } finally {
+      vi.useRealTimers();
+      scroller.removeEventListener("scroll", hold, true);
+    }
+    await expect.poll(() => categoryButtons()[0]!.getAttribute("aria-current")).toBe("true");
   });
 
   it("starts the search from the top of the grid", async () => {

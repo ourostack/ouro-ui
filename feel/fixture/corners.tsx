@@ -60,6 +60,27 @@ function mark(state: CornerState): void {
 /** Waits for two frames, so what was set is painted. */
 const painted = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 
+/** Waits until every control's and its children's computed colours agree across three frames, and every control has the state, so a capture never lands mid-change. */
+async function settled(state: CornerState): Promise<void> {
+  const signature = () => {
+    // A control a story draws late (a host handshake, a fetch) is marked as soon as it exists, so it never shows at rest.
+    mark(state);
+    return [...document.querySelectorAll("[data-ouro-control], [data-ouro-control] *")]
+      .map((el) => {
+        const style = getComputedStyle(el);
+        return `${style.backgroundColor}|${style.color}|${style.borderTopColor}|${style.boxShadow}|${style.opacity}`;
+      })
+      .join(";");
+  };
+  let last = signature();
+  for (let same = 0, frames = 0; same < 3 && frames < 90; frames++) {
+    await painted();
+    const now = signature();
+    same = now === last ? same + 1 : 0;
+    last = now;
+  }
+}
+
 /** A squircle corner the page draws: its element, which corner, its box in CSS pixels and its radius. */
 export interface Corner {
   element: string;
@@ -138,10 +159,10 @@ const calls = {
     // after 3 s) looks the same in both pictures of a pair, however long the pictures before them took on a loaded runner.
     if (state === "disabled" || mode === "own") await calls.mount(story);
     mark(state);
-    await painted();
+    await settled(state);
     forced = mode === "fallback";
     if (forced) sheet.textContent = fallbackCss(styled);
-    await painted();
+    await settled(state);
     return { corners: corners(), controls: document.querySelectorAll("[data-ouro-control]").length };
   },
 };

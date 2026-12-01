@@ -256,7 +256,7 @@ export function CodeBlock(props: CodeBlockProps): JSX.Element {
           hideLabel
           variant="plain"
           size="sm"
-          className="col-start-2 row-start-1 self-center me-1.5 [[data-ouro-message-content]_&]:ouro-code-copy [[data-ouro-message-content]_&]:pointer-fine:group-hover/code:opacity-100"
+          className="col-start-2 row-start-1 self-center my-(--ouro-gap-min) me-(--ouro-gap-min) [&:not(:where([data-ouro-message-content]_*))>button]:size-ouro-8 [&:not(:where([data-ouro-message-content]_*))>button]:min-w-0 [[data-ouro-message-content]_&]:my-0 [[data-ouro-message-content]_&]:ouro-code-copy [[data-ouro-message-content]_&]:pointer-fine:group-hover/code:opacity-100"
         />
       ) : null}
       {bar ? (

@@ -50,6 +50,10 @@ afterEach(async () => {
   html.classList.remove("dark");
 });
 
+const focusRing = (button: Element) => {
+  const ring = button.querySelector('[data-slot="theme-picker-focus"]')!;
+  return { display: getComputedStyle(ring).display, rect: ring.getBoundingClientRect() };
+};
 const option = (el: ParentNode, name: string) => el.querySelector<HTMLButtonElement>(`button[data-preset="${name}"]`)!;
 const tile = (button: HTMLElement) => button.querySelector<HTMLElement>("[data-theme]")!;
 
@@ -97,11 +101,12 @@ describe("ThemePicker", () => {
     const el = await render(<ThemePicker presets={three} />);
     await pressTab();
     await userEvent.keyboard("{ArrowRight}");
-    const focused = getComputedStyle(document.activeElement!);
     expect(document.activeElement).toBe(option(el, "abyss"));
-    expect(focused.boxShadow).toBe("none");
-    expect(Number.parseFloat(focused.outlineOffset)).toBeGreaterThanOrEqual(6);
-    expect(getComputedStyle(option(el, "pearl")).boxShadow).toMatch(/0px 0px 0px 4px/);
+    const focus = focusRing(option(el, "abyss"));
+    expect(focus.display).toBe("block");
+    const box = option(el, "abyss").getBoundingClientRect();
+    expect(box.left - focus.rect.left).toBeGreaterThanOrEqual(8);
+    expect(getComputedStyle(option(el, "abyss").querySelector('[data-slot="theme-picker-ring"]')!).display).toBe("none");
   });
 
   it.each([
@@ -110,7 +115,7 @@ describe("ThemePicker", () => {
   ])("keeps the chosen ring clear of adjacent focus rings in %s", async (_layout, width, spacing) => {
     const el = await render(<div style={{ width, ...{ "--spacing": spacing } }}><ThemePicker presets={three} defaultPreset="abyss" /></div>);
     const selected = option(el, "abyss");
-    const spread = Math.max(...[...getComputedStyle(selected).boxShadow.matchAll(/0px 0px 0px ([\d.]+)px/g)].map((match) => Number(match[1])));
+    const spread = 4;
     await pressTab();
     for (const key of ["{ArrowLeft}", "{End}"]) {
       await userEvent.keyboard(key);
@@ -118,8 +123,7 @@ describe("ThemePicker", () => {
       const a = focused.getBoundingClientRect();
       const b = selected.getBoundingClientRect();
       const gap = Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom);
-      const style = getComputedStyle(focused);
-      expect(gap).toBeGreaterThanOrEqual(spread + parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth) + parseFloat(spacing) / 2 - 0.1);
+      expect(gap).toBeGreaterThanOrEqual(spread + 8 + parseFloat(spacing) / 2 - 0.1);
     }
   });
 
@@ -129,13 +133,12 @@ describe("ThemePicker", () => {
     expect(looks.map((look) => look.tabIndex)).toEqual([-1, 0, -1]);
     await pressTab();
     expect(document.activeElement).toBe(looks[1]);
-    const chosen = getComputedStyle(looks[1]!);
-    expect([chosen.outlineStyle, chosen.outlineWidth, chosen.outlineOffset]).toEqual(["solid", "2px", "6px"]);
+    expect(focusRing(looks[1]!).display).toBe("block");
     await userEvent.keyboard("{ArrowRight}");
     expect(document.activeElement).toBe(looks[2]);
     expect(looks[2]!.getAttribute("aria-selected")).toBe("false");
-    const focused = getComputedStyle(looks[2]!);
-    expect([focused.outlineStyle, focused.outlineWidth, focused.outlineOffset]).toEqual(["solid", "2px", "6px"]);
+    expect(focusRing(looks[2]!).display).toBe("block");
+    expect(focusRing(looks[1]!).display).toBe("none");
     await userEvent.keyboard("{Home}");
     expect(document.activeElement).toBe(looks[0]);
     await userEvent.keyboard("{End}");
@@ -148,10 +151,11 @@ describe("ThemePicker", () => {
     const el = await render(<ThemePicker presets={presets} defaultPreset="abyss" />);
     const ink = getComputedStyle(el.querySelector('[role="listbox"]')!).getPropertyValue("--ouro-tp-ink").trim();
     expect(ink).not.toBe("");
-    const ring = getComputedStyle(option(el, "abyss")).boxShadow;
-    expect(ring).toMatch(/0px 0px 0px 2px/);
-    expect(ring).toMatch(/0px 0px 0px 4px/);
-    expect(getComputedStyle(option(el, "pearl")).boxShadow).toBe("none");
+    const ring = getComputedStyle(option(el, "abyss").querySelector('[data-slot="theme-picker-ring"]')!);
+    expect([ring.display, ring.borderTopWidth]).toEqual(["block", "2px"]);
+    expect(getComputedStyle(option(el, "abyss"), "::before").backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(getComputedStyle(option(el, "pearl").querySelector('[data-slot="theme-picker-ring"]')!).display).toBe("none");
+    expect(getComputedStyle(option(el, "abyss")).boxShadow).toBe("none");
   });
 
   it("draws the choice as a Highlight outline under forced colours, which drop the ring", async () => {
