@@ -9,6 +9,7 @@ import { FieldControl } from "@/registry/ouro/components/ouro/field/field-parts"
 import { TextField, type TextFieldProps } from "@/registry/ouro/components/ouro/text-field/text-field";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
+import { pressTab } from "@/registry/ouro/lib/ouro/testing/tab";
 
 const roots: Root[] = [];
 let mounted: Element[] = [];
@@ -196,6 +197,13 @@ describe("TextField types", () => {
 });
 
 describe("TextField password toggle", () => {
+  async function focusToggle(input: HTMLInputElement, show: HTMLButtonElement) {
+    await act(async () => input.focus());
+    await pressTab();
+    expect(document.activeElement).toBe(show);
+    expect(show.matches(":focus-visible")).toBe(true);
+  }
+
   it.each([
     ["phone sm", 390, "sm", false],
     ["desktop sm", 1280, "sm", false],
@@ -205,11 +213,10 @@ describe("TextField password toggle", () => {
     ["compact md", 1280, "md", true],
   ] as const)("keeps the password focus ring inside the frame without crossing the icon (%s)", async (_case, width, size, compact) => {
     await page.viewport(width, 800);
-    const { host, group, button } = await render(<TextField label="Password" type="password" size={size} defaultValue="secret" />);
+    const { host, group, input, button } = await render(<TextField label="Password" type="password" size={size} defaultValue="secret" />);
     if (compact) host.style.setProperty("--spacing", "1px");
     const show = button("Show password")!;
-    show.focus({ focusVisible: true });
-    expect(show.matches(":focus-visible")).toBe(true);
+    await focusToggle(input, show);
 
     const frame = group.getBoundingClientRect();
     const control = show.getBoundingClientRect();
@@ -226,7 +233,7 @@ describe("TextField password toggle", () => {
   });
 
   it.each(["ltr", "rtl"] as const)("keeps the hovered and focused password button clear of the frame's end (%s)", async (direction) => {
-    const { host, group, button } = await render(<TextField label="Password" type="password" defaultValue="secret" />);
+    const { host, group, input, button } = await render(<TextField label="Password" type="password" defaultValue="secret" />);
     host.setAttribute("dir", direction);
     host.style.setProperty("--ouro-gap-min", "12px");
     const show = button("Show password")!;
@@ -240,13 +247,12 @@ describe("TextField password toggle", () => {
     };
     await userEvent.hover(show);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
-    await act(async () => show.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
-    expect(show.matches(":focus-visible")).toBe(true);
+    await focusToggle(input, show);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
   });
 
   it.each(["ltr", "rtl"] as const)("keeps the password button clear of a following adornment (%s)", async (direction) => {
-    const { host, group, button } = await render(<TextField label="Password" type="password" defaultValue="secret" endAdornment="!" />);
+    const { host, group, input, button } = await render(<TextField label="Password" type="password" defaultValue="secret" endAdornment="!" />);
     host.setAttribute("dir", direction);
     host.style.setProperty("--ouro-gap-min", "12px");
     const show = button("Show password")!;
@@ -258,8 +264,7 @@ describe("TextField password toggle", () => {
     };
     await userEvent.hover(show);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
-    await act(async () => show.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
-    expect(show.matches(":focus-visible")).toBe(true);
+    await focusToggle(input, show);
     expect(clearance()).toBeGreaterThanOrEqual(11.9);
   });
 
