@@ -342,8 +342,8 @@ test("planShards weighs each mutant by its own tests' measured time and each sha
   const hang = (mutants, testSeconds) => mutants * timeoutRate * strykerTimeout(testSeconds);
   // 16 mutants x (8 + 0.12 x 60) + 0.5 x 60: a mutant's share of the tests is the fitted one, the first run's the larger.
   assert.equal(shardCost(["dialog.tsx"], files, seconds), 16 * (8 + 0.12 * 60) + 30 + hang(16, 60));
-  // The importers' tests count once, in the first run, not per mutant, but in every mutant's timeout.
-  assert.equal(shardCost(["handoff.ts"], files, seconds), 55 * (8 + 0.12 * 1) + 0.5 + 15 + hang(55, 31));
+  // A mutant its own tests miss runs the importers' tests too, so each mutant's share counts them.
+  assert.equal(shardCost(["handoff.ts"], files, seconds), 55 * (8 + 0.12 * 31) + 0.5 + 15 + hang(55, 31));
   assert.deepEqual(planShards(files, 3, seconds), [["handoff.ts"], ["dialog.tsx", "styles.ts"], ["sheet.tsx"]]);
   // A file whose tests were never timed counts as a few seconds of tests, not none.
   const list = "registry/ouro/components/ouro/message/message-list.tsx";
@@ -705,6 +705,17 @@ test("shardUnits cuts a file whose own tests are slow into parts of a few mutant
   const own = { read: () => text, testsFor: () => ({ own: ["heavy.test.tsx"], wider: [] }) };
   const slow = shardUnits({ [file]: [[2, 8]] }, { ...own, seconds: { "heavy.test.tsx": HEAVY_TEST_SECONDS } });
   const quick = shardUnits({ [file]: [[2, 8]] }, { ...own, seconds: { "heavy.test.tsx": HEAVY_TEST_SECONDS - 1 } });
+  assert.ok(Math.max(...Object.values(slow).filter((unit) => !unit.parts).map((unit) => unit.mutants)) <= 4);
+  assert.ok(Math.max(...Object.values(quick).filter((unit) => !unit.parts).map((unit) => unit.mutants)) > 4);
+});
+
+test("shardUnits cuts a file whose importers' tests are slow as finely as one whose own are, since a mutant its own tests miss reruns them (CI run 46520677700)", () => {
+  const file = "registry/ouro/lib/ouro/heavy-hook.ts";
+  const text = ["export function heavy(a) {", ...Array.from({ length: 7 }, (_, index) => `  const v${index} = a > ${index} && a < ${index + 9};`), "}"].join("\n");
+  const read = () => text;
+  const testsFor = () => ({ own: ["hook.test.tsx"], wider: ["importer.test.tsx"] });
+  const slow = shardUnits({ [file]: [[2, 8]] }, { read, testsFor, seconds: { "hook.test.tsx": 5, "importer.test.tsx": HEAVY_TEST_SECONDS - 5 } });
+  const quick = shardUnits({ [file]: [[2, 8]] }, { read, testsFor, seconds: { "hook.test.tsx": 5, "importer.test.tsx": HEAVY_TEST_SECONDS - 6 } });
   assert.ok(Math.max(...Object.values(slow).filter((unit) => !unit.parts).map((unit) => unit.mutants)) <= 4);
   assert.ok(Math.max(...Object.values(quick).filter((unit) => !unit.parts).map((unit) => unit.mutants)) > 4);
 });
