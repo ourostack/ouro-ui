@@ -1346,6 +1346,14 @@ describe("Combobox rich items", () => {
     }
   });
 
+  it("keeps the field's pointer focus cue when pressing a multiple input", async () => {
+    const { input, group } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} placeholder="Add a herb" />);
+    await userEvent.click(input);
+    expect(input.matches(":focus-visible")).toBe(true);
+    expect(group.hasAttribute("data-ouro-pressed-within")).toBe(true);
+    expect(getComputedStyle(group).outlineStyle).toBe("none");
+  });
+
   it("keeps the input and its clear button on one row as people chips wrap", async () => {
     const { input, host } = await render(<Combobox label="To" multiple
       items={[{ value: "iris", label: "Iris Okafor", media: <Avatar name="Iris Okafor" alt="" size="xs" /> }, { value: "rowan", label: "Rowan Vale", media: <Avatar name="Rowan Vale" alt="" size="xs" /> }]}
