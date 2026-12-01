@@ -1,1 +1,1 @@
-- Fixed: a focused control's ring is no longer cut by its container: a plain Card no longer clips, and QueueDock's list and ToggleGroup's `overflow="scroll"` row leave room for the ring (4px of padding, cancelled by a negative margin so layout holds).
+- Fixed: a focused control's ring is no longer cut by its container: a plain Card no longer clips, and QueueDock's list and ToggleGroup's `overflow="scroll"` row leave room for the ring.
