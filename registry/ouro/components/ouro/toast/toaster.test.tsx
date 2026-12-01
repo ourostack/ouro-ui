@@ -14,8 +14,6 @@ import { holdFrames } from "@/registry/ouro/lib/ouro/testing/frames";
 import { watchAnnouncements } from "@/registry/ouro/lib/ouro/testing/announcements";
 import { watchLayoutReads } from "@/registry/ouro/lib/ouro/testing/layout-reads";
 
-const chromiumOnly = it.skipIf(server.browser !== "chromium");
-
 const roots: Root[] = [];
 let mounted: Element[] = [];
 
@@ -1381,13 +1379,6 @@ describe("pausing", () => {
 });
 
 describe("swiping", () => {
-  async function swipe(item: HTMLElement, dx: number, dy: number) {
-    const rect = item.getBoundingClientRect();
-    const x = rect.left + rect.width / 2;
-    const y = rect.top + rect.height / 2;
-    await commands.drag({ from: [x, y], to: [x + dx, y + dy], steps: 12, durationMs: 200 });
-  }
-
   /**
    * A pointer on the toast's message whose events carry the times the test gives them, so
    * a release velocity is exact on any machine and in every browser. `send(type, dx, at)`
@@ -1407,7 +1398,7 @@ describe("swiping", () => {
   /**
    * A mouse on the toast's message, as `pointerOn`, along both axes: `send(type, dx, dy, at)`. Its moves reach the page at
    * once and carry their own times, so a test of many drags runs in the same time on a busy machine; real drags
-   * (`commands.drag`) wait on the browser for every move, and on a loaded runner one 200ms drag has taken over 8 s.
+   * wait on the browser for every move, and on a loaded runner one 200ms drag has taken over 8 s.
    */
   function mouseOn(item: HTMLElement) {
     const rect = item.getBoundingClientRect();
@@ -1442,28 +1433,25 @@ describe("swiping", () => {
     }
   });
 
-  chromiumOnly("springs back after a short swipe, and a swipe up does not dismiss", async () => {
+  it("springs back after a short swipe, and a swipe up does not dismiss", async () => {
     await render(<Toaster />);
     const item = await show("Stays", { duration: 0 });
-    await swipe(item, 0, -120);
-    await swipe(item, 0, 4);
+    await act(async () => void mouseDrag(item, 0, -120, { steps: 12, durationMs: 200 }));
+    await act(async () => void mouseDrag(item, 0, 4, { steps: 12, durationMs: 200 }));
     await elapse(300);
     expect(showing("Stays")).toBe(true);
   });
 
-  chromiumOnly("follows the mouse 1:1 once it has moved 10px, and springs back when let go short of 40px", async () => {
+  it("follows the mouse 1:1 once it has moved 10px, and springs back when let go short of 40px", async () => {
     await render(<Toaster />);
     const item = await show("Follows", { duration: 0 });
-    const rect = item.getBoundingClientRect();
-    const x = rect.left + 60;
-    const y = rect.top + rect.height / 2;
+    let release: ReturnType<typeof mouseDrag> | undefined;
     try {
-      await commands.drag({ from: [x, y], to: [x + 30, y], steps: 6, durationMs: 200, hold: true });
+      await act(async () => void (release = mouseDrag(item, 30, 0, { steps: 6, durationMs: 200, hold: true })));
       expect(getComputedStyle(item).translate).toBe("30px");
-      // A mouse at rest has no velocity: the distance decides.
-      await elapse(150);
     } finally {
-      await commands.pointerPress({ action: "up" });
+      // A mouse held still 150ms has no velocity: the distance decides.
+      await act(async () => release?.(350));
     }
     await expect.poll(() => !item.hasAttribute("data-ouro-settling") && item.style.translate === "").toBe(true);
     expect(showing("Follows")).toBe(true);
@@ -1508,13 +1496,10 @@ describe("swiping", () => {
     await gone("Top");
   });
 
-  chromiumOnly("dismisses on a quick flick of 30px, short of the 40px a slow release needs", async () => {
+  it("dismisses on a quick flick of 30px, short of the 40px a slow release needs", async () => {
     await render(<Toaster />);
     const item = await show("Flicked", { duration: 0 });
-    const rect = item.getBoundingClientRect();
-    const x = rect.left + 60;
-    const y = rect.top + rect.height / 2;
-    await commands.flick({ from: [x, y], to: [x + 30, y], steps: 4, durationMs: 60 });
+    await act(async () => void mouseDrag(item, 30, 0, { steps: 4, durationMs: 60 }));
     await gone("Flicked");
   });
 
@@ -1809,18 +1794,17 @@ describe("swiping", () => {
     }
   });
 
-  chromiumOnly("does not start a swipe from the dismiss button", async () => {
+  it("does not start a swipe from the dismiss button", async () => {
     await render(<Toaster />);
     const item = await show("Button", { duration: 0 });
-    const rect = item.querySelector("button")!.getBoundingClientRect();
-    const x = rect.left + rect.width / 2;
-    const y = rect.top + rect.height / 2;
-    try {
-      await commands.drag({ from: [x, y], to: [x - 80, y], steps: 6, durationMs: 200, hold: true });
-      expect(item.style.translate).toBe("");
-    } finally {
-      await commands.pointerPress({ action: "up" });
-    }
+    const send = pointerOn(item, item.querySelector("button")!);
+    const mouse = { pointerType: "mouse", buttons: 1 };
+    await act(async () => {
+      send("pointerdown", 0, 0, mouse);
+      for (let step = 1; step <= 6; step++) send("pointermove", (-80 * step) / 6, (200 * step) / 6, mouse);
+    });
+    expect(item.style.translate).toBe("");
+    await act(async () => send("pointerup", -80, 200, { pointerType: "mouse", buttons: 0 }));
     expect(showing("Button")).toBe(true);
   });
 });
