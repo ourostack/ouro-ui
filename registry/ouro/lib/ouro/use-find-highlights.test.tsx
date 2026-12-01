@@ -282,7 +282,7 @@ describe("useFindHighlights", () => {
       }
       expect(scrollTo).not.toHaveBeenCalled();
       step(6);
-      view.scrollTop = ++top;
+      view.scrollTop = 21;
       step(8);
       expect(scrollTo).not.toHaveBeenCalled();
       step();
