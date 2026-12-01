@@ -547,15 +547,15 @@
   border-color: color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd));
 }
 @utility bdw {
-  --ouro-bg: transparent;
-  --ouro-bd: color-mix(in oklab, var(--ouro-tone) 80%, transparent);
+  --ouro-bg: #0000;
+  --ouro-bd: color-mix(in oklab, var(--ouro-tone) 80%, #0000);
+  --sq-w: color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd));
   --sq-seam: 0.6px;
   @media (min-resolution: 2dppx) {
     &:active {
       --sq-seam: 0px;
     }
   }
-  --sq-w: color-mix(in srgb, currentColor var(--ouro-state), var(--ouro-bd));
 }
 @utility state-wash {
   /* gradient-ok: one flat colour, the state layer, not a drawn gradient. fade-ok: a flat tint on a control, over no picture. */
