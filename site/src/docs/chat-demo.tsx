@@ -310,7 +310,7 @@ function ChatDemo(): JSX.Element {
           { value: "empty", label: "Empty" },
         ]}
       />
-      <div className="h-[34rem] overflow-hidden rounded-lg border border-border bg-background">{body}</div>
+      <div className="h-[34rem] overflow-hidden rounded-ouro-lg border border-border bg-background">{body}</div>
     </div>
   );
 }

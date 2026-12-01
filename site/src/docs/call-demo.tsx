@@ -475,7 +475,7 @@ function CallDemo(): JSX.Element {
           />
         </div>
       </div>
-      <div className="flex min-h-10 flex-wrap items-center gap-3 rounded-lg border border-border px-3 py-1.5">
+      <div className="flex min-h-10 flex-wrap items-center gap-3 rounded-ouro-lg border border-border px-3 py-1.5">
         <span className="text-sm font-semibold">Design review</span>
         <p role="status" className="m-0 min-w-0 flex-1 truncate text-sm text-muted-foreground">
           <span key={said.n}>{status}</span>
@@ -492,7 +492,7 @@ function CallDemo(): JSX.Element {
         style={inCall && others > 4 ? { height: "46rem" } : undefined}
         aria-label="Call"
         role="group"
-        className="h-160 overflow-hidden rounded-lg border border-border outline-none">
+        className="h-160 overflow-hidden rounded-ouro-lg border border-border outline-none">
         {body}
       </div>
       <div className="min-w-0 max-w-sm">
