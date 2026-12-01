@@ -550,6 +550,9 @@
   background-image: linear-gradient(color-mix(in srgb, currentColor var(--ouro-state), transparent) 0 0), none;
   background-clip: padding-box, border-box;
   --sq-seam: 0.6px;
+  &:active {
+    --sq-seam: 0.3px;
+  }
 }
 /* Composer's expand and collapse: a clip over the frame opens or closes by --ouro-composer-gap, and the toolbar comes and goes.
    The clip's inset is a registered length, so the animation runs on the main thread, which paints under a backdrop-filter;

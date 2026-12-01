@@ -1,0 +1,1 @@
+- Fixed: a pressed Button, Toggle or Badge under the Safari corner fallback shrinks the border layer's overlap to 0.3px, so the deeper pressed wash is painted twice over a thinner sliver along the corner arcs.
