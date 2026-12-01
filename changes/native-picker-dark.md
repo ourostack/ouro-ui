@@ -1,0 +1,1 @@
+- Fixed: [DatePicker's native phone picker and TextField's date and time pickers follow the dark theme](registry/ouro/components/ouro/calendar/date-picker.touch.test.tsx "verify:testExists(registry/ouro/components/ouro/calendar/date-picker.touch.test.tsx::keeps the phone's native date indicator legible in the field's dark theme)").

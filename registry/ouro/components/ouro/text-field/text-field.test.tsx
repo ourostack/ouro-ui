@@ -147,6 +147,14 @@ describe("TextField types", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it.each(["date", "time"] as const)("keeps the native %s picker legible in the field's dark theme", async (type) => {
+    const { host, input } = await render(<TextField label="Value" type={type} />);
+    host.classList.add("dark");
+    expect(getComputedStyle(input).colorScheme).toBe("dark");
+    host.classList.remove("dark");
+    expect(getComputedStyle(input).colorScheme).not.toBe("dark");
+  });
+
   it("turns off capitalization and spell check for email and url", async () => {
     const { host } = await render(
       <>

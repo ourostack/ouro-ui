@@ -134,7 +134,7 @@ const groupClass = `${groupBaseClass} ${groupVariants.outline} ${groupSizes.md}`
 const inputClass =
   "m-0 box-border block h-full min-w-0 flex-1 self-stretch border-0 bg-transparent p-0 " +
   "text-[length:inherit] text-inherit font-[inherit] outline-none placeholder:text-muted-foreground " +
-  "disabled:cursor-not-allowed [&::-webkit-date-and-time-value]:text-start";
+  "disabled:cursor-not-allowed dark:scheme-dark [&::-webkit-date-and-time-value]:text-start";
 
 /**
  * The browser's own clear button on a search input, hidden when TextField draws its own.
