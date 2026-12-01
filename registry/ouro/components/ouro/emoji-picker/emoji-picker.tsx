@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type JSX,
   type KeyboardEvent,
   type MouseEvent,
@@ -36,7 +37,7 @@ import {
   cellClass,
   COLUMNS,
   emojiSkinTones,
-  FIRST_CELLS,
+  FIRST_ROWS,
   fillCount,
   gridClass,
   headingClass,
@@ -46,6 +47,7 @@ import {
   previewGlyphClass,
   quickClass,
   scrollerClass,
+  SHEET_COLUMNS,
   skinToneNames as defaultSkinToneNames,
   stepInRow,
   toned,
@@ -520,7 +522,7 @@ export function EmojiPicker(props: EmojiPickerProps): JSX.Element {
         presentation={presentation}
         side={side}
         align={align}
-        className="w-auto p-1"
+        className="w-auto p-(--ouro-gap-min) [&_[data-ouro-popover-close]]:me-0"
         open={isOpenNow}
         onOpenChange={setOpen}
         anchor={controlled ? anchor! : triggerRef}
@@ -778,7 +780,7 @@ function found(categories: readonly EmojiPickerCategory[], frequent: readonly Em
 }
 
 /** The grid's sections and rows: the search's results while there is a search, else the frequently used emoji and the categories. */
-function useSections(categories: readonly EmojiPickerCategory[], frequent: readonly EmojiPickerEmoji[] | undefined, query: string, labels: PanelLabels, render: GlyphRender | undefined) {
+function useSections(categories: readonly EmojiPickerCategory[], frequent: readonly EmojiPickerEmoji[] | undefined, query: string, labels: PanelLabels, render: GlyphRender | undefined, columns: number) {
   const searching = query.trim() !== "";
   const { resultsLabel, frequentLabel } = labels;
   const sections = useMemo(() => {
@@ -801,12 +803,12 @@ function useSections(categories: readonly EmojiPickerCategory[], frequent: reado
   const rows = useMemo(() => {
     const list: Row[] = [];
     sections.forEach((section, index) => {
-      for (let offset = 0; offset < section.items.length; offset += COLUMNS) {
-        list.push({ section: index, start: section.start + offset, length: Math.min(COLUMNS, section.items.length - offset) });
+      for (let offset = 0; offset < section.items.length; offset += columns) {
+        list.push({ section: index, start: section.start + offset, length: Math.min(columns, section.items.length - offset) });
       }
     });
     return list;
-  }, [sections]);
+  }, [sections, columns]);
   const total = rows.length ? rows.at(-1)!.start + rows.at(-1)!.length : 0;
   return { searching, sections, rows, total };
 }
@@ -855,59 +857,78 @@ function gridStep(key: string, ctrl: boolean, at: number, column: number, rows: 
   return { next: Math.min(Math.max(at + (forward ? 1 : -1), 0), total - 1) };
 }
 
-/** The skin tones as a radio group, in place of the search while the person chooses. */
-function ToneChoice({ tone, setTone, label, names, glyph, onDone }: { tone: EmojiSkinTone; setTone: (tone: EmojiSkinTone) => void; label: string; names: Readonly<Record<EmojiSkinTone, string>>; glyph: (tone: EmojiSkinTone) => ReactNode; onDone: (returnFocus: boolean) => void }) {
+/** The skin tones as a radio group, with the control that closes it. */
+function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone: EmojiSkinTone; setTone: (tone: EmojiSkinTone) => void; labels: PanelLabels; glyph: (tone: EmojiSkinTone) => ReactNode; buttonRef: RefObject<HTMLButtonElement | null>; onDone: (returnFocus: boolean) => void }) {
   const group = useRef<HTMLDivElement>(null);
   // Stryker disable next-line ArrayDeclaration: a list that never changes runs the effect once, as an empty one does.
   useEffect(() => group.current!.querySelector<HTMLElement>('[aria-checked="true"]')!.focus(), []);
   return (
     <div
-      ref={group}
-      role="radiogroup"
-      aria-label={label}
-      className="flex min-h-9 min-w-0 flex-1 items-center justify-between gap-1"
-      // Keeps focus on the checked tone while another is pressed: Safari does not focus a
-      // pressed button, and the row would close on the blur before the press lands.
-      onMouseDown={(event) => event.preventDefault()}
+      data-slot="emoji-picker-tone-choices"
+      className="flex min-w-0 flex-1 flex-wrap items-center gap-1"
+      style={{ rowGap: "var(--ouro-emoji-tone-gap)" }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onDone(false);
+      }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
           // Stryker disable next-line CallExpression: the popover and the sheet already keep a handled Escape from the page; this keeps it so if they change.
           event.stopPropagation();
           onDone(true);
-          return;
         }
-        const arrows: Record<string, string> = { ArrowDown: "ArrowRight", ArrowUp: "ArrowLeft" };
-        const key = arrows[event.key] ?? event.key;
-        const next = stepInRow(key, emojiSkinTones.indexOf(tone), emojiSkinTones.length, key === event.key && isRtl(event.currentTarget));
-        if (next === undefined) return;
-        event.preventDefault();
-        setTone(emojiSkinTones[next]!);
-        event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next]!.focus();
-      }}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onDone(false);
       }}
     >
-      {emojiSkinTones.map((option) => (
-        <button
-          key={option}
-          type="button"
-          role="radio"
-          aria-checked={option === tone}
-          aria-label={names[option]}
-          tabIndex={option === tone ? 0 : -1}
-          data-ouro-control="emoji-picker"
-          data-ouro-part="tone"
-          className={toneOptionClass}
-          onClick={() => {
-            setTone(option);
-            onDone(true);
-          }}
-        >
-          <span aria-hidden="true">{glyph(option)}</span>
-        </button>
-      ))}
+      <div
+        ref={group}
+        role="radiogroup"
+        aria-label={labels.skinToneLabel}
+        className="flex shrink-0 items-center gap-1 pointer-coarse:gap-0"
+        style={{ minHeight: "var(--ouro-emoji-row)" }}
+        // Safari does not focus a pressed button; keep focus in the group until its click lands.
+        onMouseDown={(event) => event.preventDefault()}
+        onKeyDown={(event) => {
+          const arrows: Record<string, string> = { ArrowDown: "ArrowRight", ArrowUp: "ArrowLeft" };
+          const key = arrows[event.key] ?? event.key;
+          const next = stepInRow(key, emojiSkinTones.indexOf(tone), emojiSkinTones.length, key === event.key && isRtl(event.currentTarget));
+          if (next === undefined) return;
+          event.preventDefault();
+          setTone(emojiSkinTones[next]!);
+          event.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next]!.focus();
+        }}
+      >
+        {emojiSkinTones.map((option) => (
+          <button
+            key={option}
+            type="button"
+            role="radio"
+            aria-checked={option === tone}
+            aria-label={labels.skinToneNames[option]}
+            tabIndex={option === tone ? 0 : -1}
+            data-ouro-control="emoji-picker"
+            data-ouro-part="tone"
+            className={toneOptionClass}
+            style={{ backgroundColor: option === tone ? "var(--accent)" : undefined }}
+            onClick={() => {
+              setTone(option);
+              onDone(true);
+            }}
+          >
+            <span className="flex size-ouro-6 items-center justify-center rounded-full bg-muted">
+              <span aria-hidden="true" data-slot="emoji-picker-tone-glyph" style={{ filter: "drop-shadow(0 0 1px var(--foreground))" }}>{glyph(option)}</span>
+            </span>
+            {option === tone && (
+              <svg aria-hidden="true" data-slot="emoji-picker-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-3 text-primary forced-colors:text-[CanvasText]">
+                <path d="m3 6 2 2 4-4" fill="none" stroke="var(--popover)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="m3 6 2 2 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            )}
+          </button>
+        ))}
+      </div>
+      <div className="contents w-full pointer-coarse:block">
+        <ToneButton tone={tone} labels={labels} glyph={glyph} buttonRef={buttonRef} expanded onOpen={() => onDone(true)} />
+      </div>
     </div>
   );
 }
@@ -921,7 +942,7 @@ function ToneChoice({ tone, setTone, label, names, glyph, onDone }: { tone: Emoj
  * @claim "Every image is fetched as the picker" registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.catalogue.test.tsx::EmojiPicker with a catalogue > fetches every image as it opens, the quick row and the grid's first eight rows first, then the rest in order)
  * @claim "each labelled by its heading" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker content > shows the quick row, the frequently used emoji and every category, each emoji named for screen readers)
  */
-function Grids({ id, sections, rows, tone, render, active, sectionRefs, saving }: { id: string; sections: readonly Section[]; rows: readonly Row[]; tone: EmojiSkinTone; render: GlyphRender | undefined; active: number; sectionRefs: RefObject<(HTMLElement | null)[]>; saving: boolean }) {
+function Grids({ id, sections, rows, columns, tone, render, active, sectionRefs, saving }: { id: string; sections: readonly Section[]; rows: readonly Row[]; columns: number; tone: EmojiSkinTone; render: GlyphRender | undefined; active: number; sectionRefs: RefObject<(HTMLElement | null)[]>; saving: boolean }) {
   return sections.map((section, index) => (
     <div
       key={index}
@@ -936,10 +957,10 @@ function Grids({ id, sections, rows, tone, render, active, sectionRefs, saving }
         {rows
           .filter((row) => row.section === index)
           .map((row) => (
-            <div role="row" key={row.start} className={gridClass}>
+            <div role="row" key={row.start} className={gridClass} style={{ gridTemplateColumns: "var(--ouro-emoji-grid-columns)" }}>
               {section.items.slice(row.start - section.start, row.start - section.start + row.length).map((item, offset) => (
                 <div role="gridcell" key={offset} className="flex justify-center">
-                  <Cell item={item} tone={tone} render={render} index={row.start + offset} active={row.start + offset === active} quick={false} priority={row.start + offset < FIRST_CELLS ? "high" : saving ? "saved" : "low"} />
+                  <Cell item={item} tone={tone} render={render} index={row.start + offset} active={row.start + offset === active} quick={false} priority={row.start + offset < FIRST_ROWS * columns ? "high" : saving ? "saved" : "low"} />
                 </div>
               ))}
             </div>
@@ -1018,44 +1039,77 @@ function useGridKeys(rows: readonly Row[], sectionCount: number, toSearch: () =>
   };
 }
 
-/** The skin tone button: the hand in the tone in use, named by it. */
-function ToneButton({ tone, labels, glyph, buttonRef, onOpen }: { tone: EmojiSkinTone; labels: PanelLabels; glyph: (tone: EmojiSkinTone) => ReactNode; buttonRef: RefObject<HTMLButtonElement | null>; onOpen: () => void }) {
+/** The skin tone button: the hand in the tone in use, beside its label. */
+function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }: { tone: EmojiSkinTone; labels: PanelLabels; glyph: (tone: EmojiSkinTone) => ReactNode; buttonRef: RefObject<HTMLButtonElement | null>; onOpen: () => void; expanded?: boolean }) {
+  const name = `${labels.skinToneLabel}: ${labels.skinToneNames[tone]}`;
   return (
     <Button
       ref={buttonRef}
       variant="plain"
       tone="secondary"
-      aria-label={`${labels.skinToneLabel}: ${labels.skinToneNames[tone]}`}
-      aria-expanded={false}
+      aria-label={name}
+      aria-expanded={expanded}
+      title={name}
       data-ouro-control="emoji-picker"
       data-ouro-part="skin-tone"
-      className="aspect-square shrink-0 px-0"
+      className={cn(
+        "h-ouro-10 min-w-0 gap-1 px-2 pointer-coarse:h-ouro-11",
+        expanded
+          ? "ms-auto flex w-fit min-w-0 max-w-full flex-1"
+          : "shrink-0",
+      )}
+      style={expanded ? undefined : { maxWidth: "50%" }}
       onClick={onOpen}
     >
-      <span aria-hidden="true" className="text-xl leading-none">
-        {glyph(tone)}
+      {!expanded && <span aria-hidden="true" className="text-xl leading-none">{glyph(tone)}</span>}
+      <span aria-hidden="true" data-slot="emoji-picker-tone-label" className={expanded ? "min-w-0 whitespace-normal text-start leading-4" : "truncate"}>
+        {expanded ? `${labels.skinToneLabel}: ${labels.skinToneNames[tone]}` : labels.skinToneLabel}
       </span>
+      <svg aria-hidden="true" data-slot="emoji-picker-tone-chevron" viewBox="0 0 16 16" fill="none" className="size-3 shrink-0">
+        <path d={expanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
     </Button>
   );
 }
 
 /** The quick row: a toolbar of emoji for a reaction, one Tab stop. */
-function QuickRow({ quick, tone, render, label, onChoose }: { quick: readonly EmojiPickerEmoji[]; tone: EmojiSkinTone; render: GlyphRender | undefined; label: string; onChoose: PanelProps["onChoose"] }) {
+function QuickRow({ quick, tone, render, label, hidden, onChoose, onPreview, onFocusItem }: { quick: readonly EmojiPickerEmoji[]; tone: EmojiSkinTone; render: GlyphRender | undefined; label: string; hidden: boolean; onChoose: PanelProps["onChoose"]; onPreview: (item: EmojiPickerEmoji | undefined) => void; onFocusItem: (item: EmojiPickerEmoji | undefined) => void }) {
   const [quickActive, setQuickActive] = useState(0);
   return (
     <div
       role="toolbar"
       aria-label={label}
-      className={quickClass}
+      aria-hidden={hidden || undefined}
+      inert={hidden || undefined}
+      className={cn("min-w-0 shrink-0 overflow-x-auto", hidden && "invisible")}
       onKeyDown={(event) => onRowKey(event, quick.length, quickActive, setQuickActive)}
       onClick={(event) => {
         const cell = cellOf(event);
         if (cell) onChoose(quick[Number(cell.dataset.cell)]!, event);
       }}
+      onPointerOver={(event) => {
+        const cell = cellOf(event);
+        if (cell && event.pointerType === "mouse") onPreview(quick[Number(cell.dataset.cell)]);
+      }}
+      onPointerDown={(event) => {
+        const cell = cellOf(event);
+        if (cell && event.pointerType !== "mouse") onPreview(quick[Number(cell.dataset.cell)]);
+      }}
+      onPointerUp={(event) => { if (event.pointerType !== "mouse") onPreview(undefined); }}
+      onPointerCancel={() => onPreview(undefined)}
+      onPointerLeave={() => onPreview(undefined)}
+      onFocus={(event) => {
+        const cell = cellOf(event);
+        if (cell) onFocusItem(quick[Number(cell.dataset.cell)]);
+      }}
+      onBlur={() => onFocusItem(undefined)}
     >
-      {quick.map((item, index) => (
-        <Cell key={index} item={item} tone={tone} render={render} index={index} active={index === quickActive} quick priority="high" />
-      ))}
+      <span aria-hidden="true" className="block truncate text-xs font-medium text-muted-foreground">{label}</span>
+      <div className={quickClass} style={{ gridTemplateColumns: "var(--ouro-emoji-grid-columns)", gridAutoColumns: "minmax(var(--ouro-emoji-row), 1fr)" }}>
+        {quick.map((item, index) => (
+          <Cell key={index} item={item} tone={tone} render={render} index={index} active={index === quickActive} quick priority="high" />
+        ))}
+      </div>
     </div>
   );
 }
@@ -1063,24 +1117,27 @@ function QuickRow({ quick, tone, render, label, onChoose }: { quick: readonly Em
 /** The category bar: a toolbar with a button per category, one Tab stop, marking the one in view. */
 function CategoryBar({ sections, label, active, inView, setActive, onJump }: { sections: readonly Section[]; label: string; active: number; inView: number; setActive: (index: number) => void; onJump: (index: number) => void }) {
   return (
-    <div role="toolbar" aria-label={label} className={barClass} onKeyDown={(event) => onRowKey(event, sections.length, active, setActive)}>
-      {sections.map((section, index) => (
-        <button
-          key={index}
-          type="button"
-          aria-label={section.label}
-          aria-current={index === inView ? "true" : undefined}
-          tabIndex={index === active ? 0 : -1}
-          data-ouro-control="emoji-picker"
-          data-ouro-part="category"
-          className={barButtonClass}
-          onClick={() => onJump(index)}
-        >
-          <span aria-hidden="true" className="flex items-center justify-center">
-            {section.icon}
-          </span>
-        </button>
-      ))}
+    <div role="toolbar" aria-label={label} className={barClass} style={{ paddingBottom: "var(--ouro-gap-min)" }} onKeyDown={(event) => onRowKey(event, sections.length, active, setActive)}>
+      <span aria-hidden="true" className="shrink-0 text-xs font-medium text-muted-foreground">{label}</span>
+      <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
+        {sections.map((section, index) => (
+          <button
+            key={index}
+            type="button"
+            aria-label={section.label}
+            aria-current={index === inView ? "true" : undefined}
+            tabIndex={index === active ? 0 : -1}
+            data-ouro-control="emoji-picker"
+            data-ouro-part="category"
+            className={barButtonClass}
+            onClick={() => onJump(index)}
+          >
+            <span aria-hidden="true" className="flex items-center justify-center">
+              {section.icon}
+            </span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -1088,14 +1145,14 @@ function CategoryBar({ sections, label, active, inView, setActive, onJump }: { s
 /** The name of the emoji under the mouse or in focus, beside its glyph. */
 function Preview({ item, tone, render, play }: { item: EmojiPickerEmoji | undefined; tone: EmojiSkinTone; render: GlyphRender | undefined; play: boolean }) {
   return (
-    <div aria-hidden="true" className={previewClass}>
+    <span aria-hidden="true" data-slot="emoji-picker-preview" className="flex min-w-0 flex-1 items-center gap-2">
       {item && (
         <>
           <span className={previewGlyphClass}>{glyphOf(item, tone, render, play)}</span>
           <span className="min-w-0 truncate">{item.name}</span>
         </>
       )}
-    </div>
+    </span>
   );
 }
 
@@ -1104,6 +1161,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const [query, setQuery] = useState("");
   const [activeCell, setActive] = useState(0);
   const [hovered, setHovered] = useState<EmojiPickerEmoji | undefined>(undefined);
+  const [quickFocus, setQuickFocus] = useState<EmojiPickerEmoji | undefined>(undefined);
   // Focus is on an emoji in the grid, so the preview of the one in focus plays.
   const [gridFocus, setGridFocus] = useState(false);
   const { choosingTone, openTones, doneChoosingTone, toneButtonRef } = useToneChoice();
@@ -1113,7 +1171,9 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   // Stryker disable next-line ArrayDeclaration: each section's ref callback fills its own entry before anything reads it.
   const sectionRefs = useRef<(HTMLElement | null)[]>([]);
 
-  const { searching, sections, rows, total } = useSections(categories, frequent, query, labels, render);
+  const columns = asSheet && typeof window.matchMedia === "function"
+    && !window.matchMedia("(min-width: 640px)").matches ? SHEET_COLUMNS : COLUMNS;
+  const { searching, sections, rows, total } = useSections(categories, frequent, query, labels, render, columns);
   // Read as the panel mounts: it mounts only in the browser, as the picker opens, never on the server.
   const [saving] = useState(savingData);
   // The app can take emoji away while the picker is open; the Tab stop stays on the last one.
@@ -1126,6 +1186,16 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   useAnnouncement(searching ? (total ? fillCount(labels.resultsLabel, total) : labels.noResultsLabel) : "");
 
   const tonesShown = offersTones(frequent) || offersTones(quick) || categories.some((category) => offersTones(category.emoji));
+  const gridHeight = useMemo(() => {
+    let rows = frequent?.length ? Math.ceil(frequent.length / columns) : 0;
+    let headings = frequent?.length ? 1 : 0;
+    for (const category of categories) {
+      if (!category.emoji.length) continue;
+      rows += Math.ceil(category.emoji.length / columns);
+      headings++;
+    }
+    return `max(var(--ouro-emoji-row), calc(17 * var(--spacing)), min(18rem, calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing))))`;
+  }, [categories, frequent, columns]);
   // Whether there is a category bar, searching or not: while there is a search its row stays, unseen, and the results
   // take it, so the panel keeps its height and the search field stays where it is (a sheet is held at its foot, and lost
   // the bar's height on the first letter typed: ourostack/ouro-ui#696).
@@ -1136,85 +1206,126 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const onGridKey = useGridKeys(rows, sections.length, () => searchRef.current!.focus(), focusCell);
   const { categoryActive, setCategoryActive, inView, onScroll, jumpTo } = useCategoryScroll(scrollerRef, sectionRefs, (index) => focusCell(sections[index]!.start));
 
-  const preview = hovered ?? (total ? itemAt(active) : undefined);
+  const preview = hovered ?? quickFocus ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
+  const compactGridHeight = `max(${gridHeight}, min(18rem, calc(${gridHeight} + var(--ouro-emoji-row) + var(--ouro-emoji-tone-gap))), calc(2 * var(--ouro-emoji-row) + var(--ouro-emoji-tone-gap)))`;
 
+  // Subtract the sheet's handle and padding, or the popover's own padding, before the grid fills the available height.
   return (
-    <div data-ouro="emoji-picker" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[21rem] max-w-full", className)}>
-      <div className="flex min-w-0 shrink-0 items-center gap-1">
+    <div
+      data-ouro="emoji-picker"
+      data-ouro-tooltip-boundary="overlay"
+      className={cn(panelClass, asSheet ? "w-full pt-ouro-7 pb-1" : "w-(--ouro-emoji-width) max-w-full", className)}
+      style={{
+        "--ouro-emoji-columns": columns,
+        "--ouro-emoji-grid-columns": "repeat(var(--ouro-emoji-columns), minmax(var(--ouro-emoji-row), 1fr))",
+        "--ouro-emoji-row": "var(--ouro-emoji-touch-row, var(--ouro-size-10))",
+        "--ouro-emoji-width": "max(22rem, calc(8 * var(--ouro-emoji-row) + 2 * var(--ouro-gap-min) + 1rem))",
+        "--ouro-emoji-tone-gap": "max(calc(var(--ouro-gap-min) + 3px), calc(2 * var(--spacing)))",
+        "--ouro-emoji-max-h": asSheet
+          ? "calc(100dvh - var(--ouro-sheet-gap) - 12.25 * var(--spacing))"
+          : "calc(var(--available-height) - 2 * var(--ouro-gap-min) - 4px)",
+      } as CSSProperties}
+    >
+      <div className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
+        <TextField
+          ref={searchRef}
+          type="search"
+          label={labels.searchLabel}
+          hideLabel
+          placeholder={labels.searchLabel}
+          clearable
+          startAdornment={<SearchIcon />}
+          value={query}
+          className="min-w-0 flex-1"
+          onChange={(event) => {
+            setQuery(event.currentTarget.value);
+            setActive(0);
+            setHovered(undefined);
+            setQuickFocus(undefined);
+            scrollerRef.current!.scrollTop = 0;
+            scrollerRef.current!.scrollLeft = 0;
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowDown" && total) {
+              event.preventDefault();
+              focusCell(active);
+            } else if (event.key === "Enter" && searching && total) {
+              event.preventDefault();
+              onChoose(itemAt(0), event);
+            }
+          }}
+        />
+      </div>
+      <div className="relative flex min-h-0 flex-col gap-(--ouro-gap-min)">
+        {quick?.length ? <QuickRow quick={quick} tone={tone} render={render} label={labels.quickLabel} hidden={searching} onChoose={onChoose} onPreview={setHovered} onFocusItem={setQuickFocus} /> : null}
+        <div
+          className={cn(
+            bodyClass,
+            searching && (barShown || Boolean(quick?.length)) && "static",
+            tonesShown && "pointer-coarse:[--ouro-emoji-active-grid-h:var(--ouro-emoji-compact-grid-h)]",
+          )}
+          style={{
+            gridTemplateRows: `${barShown ? "auto " : ""}minmax(var(--ouro-emoji-row), var(--ouro-emoji-active-grid-h, var(--ouro-emoji-grid-h)))`,
+            "--ouro-emoji-grid-h": gridHeight,
+            "--ouro-emoji-compact-grid-h": choosingTone
+              ? `calc(${compactGridHeight} - var(--ouro-emoji-row) - var(--ouro-emoji-tone-gap))`
+              : compactGridHeight,
+          } as CSSProperties}
+        >
+          {barShown &&
+            (searching ? (
+              <div aria-hidden="true" inert className={cn(barClass, "invisible")} style={{ paddingBottom: "var(--ouro-gap-min)" }}>
+                <span className={barButtonClass} />
+              </div>
+            ) : (
+              <CategoryBar sections={sections} label={labels.categoriesLabel} active={categoryActive} inView={inView} setActive={setCategoryActive} onJump={jumpTo} />
+            ))}
+          <div
+            ref={scrollerRef}
+            className={cn(scrollerClass, asSheet && "-me-1", searching && total === 0 && "flex flex-col", searching && (barShown || Boolean(quick?.length)) && "absolute inset-0")}
+            onScroll={onScroll}
+            onKeyDown={onGridKey}
+            onClick={(event) => {
+              const cell = cellOf(event);
+              if (cell) onChoose(itemAt(Number(cell.dataset.cell)), event);
+            }}
+            onPointerOver={(event) => {
+              const cell = cellOf(event);
+              if (cell && event.pointerType === "mouse") setHovered(itemAt(Number(cell.dataset.cell)));
+            }}
+            onPointerDown={(event) => {
+              const cell = cellOf(event);
+              if (cell && event.pointerType !== "mouse") setHovered(itemAt(Number(cell.dataset.cell)));
+            }}
+            onPointerUp={(event) => { if (event.pointerType !== "mouse") setHovered(undefined); }}
+            onPointerCancel={() => setHovered(undefined)}
+            onPointerLeave={() => setHovered(undefined)}
+            onFocus={(event) => {
+              const cell = cellOf(event);
+              if (cell) setActive(Number(cell.dataset.cell));
+              setGridFocus(Boolean(cell));
+            }}
+            // Focus moving on to another emoji is this blur and its focus in one render, so the preview never stops between them.
+            onBlur={() => setGridFocus(false)}
+          >
+            {total === 0 ? (
+              <p className={cn("m-0 px-1 py-6 text-sm leading-5 text-muted-foreground", searching && "my-auto")}>{searching ? labels.noResultsLabel : null}</p>
+            ) : (
+              <Grids id={id} sections={sections} rows={rows} columns={columns} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} />
+            )}
+          </div>
+        </div>
+      </div>
+      <div className={cn(previewClass, !tonesShown && !preview && "invisible")}>
         {choosingTone ? (
-          <ToneChoice tone={tone} setTone={setTone} label={labels.skinToneLabel} names={labels.skinToneNames} glyph={toneGlyph} onDone={doneChoosingTone} />
+          <ToneChoice tone={tone} setTone={setTone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onDone={doneChoosingTone} />
         ) : (
           <>
-            <TextField
-              ref={searchRef}
-              type="search"
-              label={labels.searchLabel}
-              hideLabel
-              placeholder={labels.searchLabel}
-              clearable
-              startAdornment={<SearchIcon />}
-              value={query}
-              className="min-w-0 flex-1"
-              onChange={(event) => {
-                setQuery(event.currentTarget.value);
-                setActive(0);
-                setHovered(undefined);
-                scrollerRef.current!.scrollTop = 0;
-              }}
-              onKeyDown={(event) => {
-                if (event.key === "ArrowDown" && total) {
-                  event.preventDefault();
-                  focusCell(active);
-                } else if (event.key === "Enter" && searching && total) {
-                  event.preventDefault();
-                  onChoose(itemAt(0), event);
-                }
-              }}
-            />
+            <Preview item={preview} tone={tone} render={render} play={hovered !== undefined || quickFocus !== undefined || gridFocus} />
             {tonesShown && <ToneButton tone={tone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onOpen={openTones} />}
           </>
         )}
       </div>
-      {quick?.length ? <QuickRow quick={quick} tone={tone} render={render} label={labels.quickLabel} onChoose={onChoose} /> : null}
-      <div className={cn(bodyClass, barShown ? "grid-rows-[auto_18rem]" : "grid-rows-[18rem]")}>
-        {barShown &&
-          (searching ? (
-            <div aria-hidden="true" inert className={cn(barClass, "invisible")}>
-              <span className={barButtonClass} />
-            </div>
-          ) : (
-            <CategoryBar sections={sections} label={labels.categoriesLabel} active={categoryActive} inView={inView} setActive={setCategoryActive} onJump={jumpTo} />
-          ))}
-        <div
-          ref={scrollerRef}
-          className={cn(scrollerClass, searching && barShown && "absolute inset-0")}
-          onScroll={onScroll}
-          onKeyDown={onGridKey}
-          onClick={(event) => {
-            const cell = cellOf(event);
-            if (cell) onChoose(itemAt(Number(cell.dataset.cell)), event);
-          }}
-          onPointerOver={(event) => {
-            const cell = cellOf(event);
-            if (cell && event.pointerType === "mouse") setHovered(itemAt(Number(cell.dataset.cell)));
-          }}
-          onPointerLeave={() => setHovered(undefined)}
-          onFocus={(event) => {
-            const cell = cellOf(event);
-            if (cell) setActive(Number(cell.dataset.cell));
-            setGridFocus(Boolean(cell));
-          }}
-          // Focus moving on to another emoji is this blur and its focus in one render, so the preview never stops between them.
-          onBlur={() => setGridFocus(false)}
-        >
-          {total === 0 ? (
-            <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
-          ) : (
-            <Grids id={id} sections={sections} rows={rows} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} />
-          )}
-        </div>
-      </div>
-      <Preview item={preview} tone={tone} render={render} play={hovered !== undefined || gridFocus} />
     </div>
   );
 }

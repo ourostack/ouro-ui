@@ -6,7 +6,7 @@ export {
   bodyClass,
   cellClass,
   COLUMNS,
-  FIRST_CELLS,
+  FIRST_ROWS,
   emojiSkinTones,
   fillCount,
   gridClass,
@@ -17,6 +17,7 @@ export {
   previewGlyphClass,
   quickClass,
   scrollerClass,
+  SHEET_COLUMNS,
   skinToneNames,
   stepInRow,
   toned,
@@ -43,11 +44,12 @@ const skinToneNames: Readonly<Record<EmojiSkinTone, string>> = {
   dark: "Dark",
 };
 
-/** Emoji per row in the grid. @internal */
+/** Emoji per row in the popover and sheet grids. @internal */
 const COLUMNS = 8;
+const SHEET_COLUMNS = 6;
 
-/** The grid's cells fetched first, at high priority: about what the picker shows as it opens. @internal */
-const FIRST_CELLS = 8 * COLUMNS;
+/** The grid's rows fetched first, at high priority: about what the picker shows as it opens. @internal */
+const FIRST_ROWS = 8;
 
 /** The part of an emoji the tone and the search read. @internal */
 interface ToneableEmoji {
@@ -119,20 +121,20 @@ function fillCount(template: string, count: number): string {
 }
 
 /** The panel inside the popover or the sheet. @internal */
-const panelClass = "box-border flex w-full min-w-0 flex-col gap-2 p-1";
+const panelClass =
+  "relative box-border flex w-full min-w-0 max-h-(--ouro-emoji-max-h) flex-col gap-(--ouro-gap-min) " +
+  "pointer-coarse:[--ouro-emoji-touch-row:var(--ouro-size-11)]";
 
-/** The category bar: its buttons spread across the panel, or scrolling sideways when they do not fit, over a rule. @internal */
+/** The category bar: a labelled, scrolling row over a rule. @internal */
 const barClass =
-  "flex min-w-0 shrink-0 items-center justify-between gap-0.5 overflow-x-auto [scrollbar-width:none] " +
-  "border-0 border-b border-solid border-border pb-1";
+  "flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min) " +
+  "border-0 border-b border-solid border-border";
 
 /**
- * The quick row: on the grid's eight columns, so its emoji line up with the grid's, over a rule. @internal
- *
- * @claim "on the grid's eight columns" registry/ouro/components/ouro/emoji-picker/emoji-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/emoji-picker/emoji-picker-styles.ts, /"grid shrink-0 grid-cols-\[repeat\(8,minmax\(0,1fr\)\)\]/)
+ * The quick row: on the grid's columns, so its emoji line up with the grid's, over a rule. @internal
  */
 const quickClass =
-  "grid shrink-0 grid-cols-[repeat(8,minmax(0,1fr))] justify-items-center border-0 border-b border-solid border-border pb-1";
+  "grid shrink-0 grid-flow-col justify-items-center border-0 border-b border-solid border-border pb-1";
 
 /**
  * An emoji: a 40px square, 44px on touch screens, with the native glyph at 24px. Hover tints
@@ -163,36 +165,37 @@ const barButtonClass =
   "forced-colors:aria-current:bg-[Highlight] forced-colors:aria-current:text-[HighlightText] " +
   "outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid";
 
-/** A skin tone choice: the emoji in that tone, ringed while it is the chosen one. @internal */
+/** A skin tone choice: the emoji in that tone, marked while it is the chosen one. @internal */
 const toneOptionClass =
   "press relative box-border flex size-ouro-9 shrink-0 cursor-pointer items-center justify-center m-0 p-0 " +
   "pointer-coarse:size-ouro-11 rounded-full border-2 border-solid border-transparent bg-transparent text-xl leading-none [-webkit-tap-highlight-color:transparent] " +
   "pointer-fine:hover:bg-accent motion-safe:active:scale-(--ouro-press-scale) " +
-  "aria-checked:border-primary forced-colors:aria-checked:border-[Highlight] " +
+  "forced-colors:aria-checked:border-[Highlight] " +
   "outline-ring outline-offset-1 focus-visible:outline-2 focus-visible:outline-solid";
 
 /**
- * The category bar over the grid, in rows of a fixed height together: while there is a search the grid lies over the
- * bar's row too, which keeps its height unseen, so the panel keeps its size and the search field stays put. @internal
+ * The category bar over the grid: while there is a search the grid lies over the bar's row too,
+ * which keeps its height unseen, so the panel keeps its size and the search field stays put. @internal
  */
-const bodyClass = "relative grid min-h-0 grid-cols-[minmax(0,1fr)] gap-2";
+const bodyClass = "relative grid min-h-0 grid-cols-[minmax(0,1fr)] gap-(--ouro-gap-min)";
 
 /** The grid's scrolling area, as tall as its rows. @internal */
-const scrollerClass = "relative box-border h-full min-h-0 overflow-y-auto overscroll-contain bg-muted dark:bg-background [scrollbar-gutter:stable]";
+const scrollerClass = "relative box-border h-full min-h-0 overflow-y-auto overscroll-contain bg-popover [scrollbar-gutter:stable]";
 
 /** A category's heading, which stays at the top while its emoji scroll under it. @internal */
-const headingClass = "sticky top-0 z-1 m-0 bg-muted dark:bg-background px-1 py-1 text-xs leading-4 font-medium text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
+const headingClass = "sticky top-0 z-1 m-0 bg-popover px-1 py-1 text-xs leading-4 font-medium text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
 
 /**
- * A category's emoji, eight to a row. @internal
+ * A category's emoji, eight to a row in a popover. @internal
  *
  * @claim "eight to a row" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker on the page > lines its eight columns up across the panel's width)
  */
-const gridClass = "grid grid-cols-[repeat(8,minmax(0,1fr))] justify-items-center";
+const gridClass =
+  "grid justify-items-center";
 
 /** The name of the emoji in focus, under the grid. @internal */
 const previewClass =
-  "flex min-h-10 min-w-0 shrink-0 items-center gap-2 border-0 border-t border-solid border-border pt-2 text-sm leading-5 text-muted-foreground";
+  "flex min-h-10 min-w-0 shrink-0 items-center gap-(--ouro-gap-min) border-0 border-t border-solid border-border pt-2 text-sm leading-5 text-muted-foreground";
 
 /** The emoji in focus, drawn large beside its name. @internal */
 const previewGlyphClass = "text-2xl leading-none";
