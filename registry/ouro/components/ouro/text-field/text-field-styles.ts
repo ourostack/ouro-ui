@@ -1,5 +1,6 @@
 export {
   adornmentClass,
+  adornmentSizes,
   controlSizeWarning,
   controlVariantWarning,
   endSlotClass,
@@ -112,10 +113,10 @@ const groupVariants = {
 const groupSizes = {
   sm:
     "[--ouro-control-h:calc(var(--spacing)*9)] sm:[--ouro-control-h:calc(var(--spacing)*8)] pointer-coarse:min-h-ouro-11 pointer-fine:min-h-ouro-6 " +
-    "sm:[--ouro-control-px:calc(var(--spacing)*2.5)] text-sm [--ouro-field-icon:1.25em]",
-  md: "[--ouro-control-h:calc(var(--spacing)*11)] pointer-coarse:min-h-ouro-11 pointer-fine:min-h-ouro-5 sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*9)] text-base sm:pointer-fine:text-sm [--ouro-field-icon:1rem]",
+    "sm:[--ouro-control-px:calc(var(--spacing)*2.5)] text-sm",
+  md: "[--ouro-control-h:calc(var(--spacing)*11)] pointer-coarse:min-h-ouro-11 pointer-fine:min-h-ouro-5 sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*9)] text-base sm:pointer-fine:text-sm",
   lg:
-    "[--ouro-control-h:calc(var(--spacing)*14)] pointer-coarse:min-h-ouro-11 pointer-fine:min-h-ouro-6 sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*12)] text-xl [--ouro-field-icon:1.25rem]",
+    "[--ouro-control-h:calc(var(--spacing)*14)] pointer-coarse:min-h-ouro-11 pointer-fine:min-h-ouro-6 sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*12)] text-xl",
 } as const;
 
 /**
@@ -149,7 +150,12 @@ const nativeClearClass = "[&::-webkit-search-cancel-button]:appearance-none";
  *
  * @internal
  */
-const adornmentClass = "flex shrink-0 items-center whitespace-nowrap text-muted-foreground select-none [&_svg]:size-(--ouro-field-icon) [&_svg]:shrink-0";
+const adornmentClass = "flex shrink-0 items-center whitespace-nowrap text-muted-foreground select-none [&_svg]:shrink-0";
+const adornmentSizes = {
+  sm: "[&_svg]:size-[1.25em]",
+  md: "[&_svg]:size-[1rem]",
+  lg: "[&_svg]:size-[1.25rem]",
+} as const;
 
 /**
  * The trailing buttons (clear, show password) sit close to the box's end edge. On a coarse
