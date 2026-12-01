@@ -664,18 +664,18 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
  * silence, and the others still run.
  */
 export async function keepCurrent({ appId, privateKey, makeGitHub = createGitHub, publicToken = null, only = null, now = () => new Date(), log = console.log, unzip } = {}) {
-  const app = makeGitHub({ token: appJwt(appId, privateKey, now().getTime()), scheme: "Bearer" });
+  const app = () => makeGitHub({ token: appJwt(appId, privateKey, now().getTime()), scheme: "Bearer" });
   const publicGh = makeGitHub({ token: publicToken });
   const releases = await latestReleases(publicGh);
   const sources = createSources(publicGh, { unzip });
-  const installations = await app.all("app/installations");
+  const installations = await app().all("app/installations");
   const repos = [];
   for (const installation of installations) {
     const owner = installation.account?.login ?? String(installation.id);
     let gh;
     let list;
     try {
-      const { token } = await app.post(`app/installations/${installation.id}/access_tokens`, {});
+      const { token } = await app().post(`app/installations/${installation.id}/access_tokens`, {});
       gh = makeGitHub({ token });
       list = await gh.all("installation/repositories", "repositories");
     } catch (error) {

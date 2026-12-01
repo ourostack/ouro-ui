@@ -2003,6 +2003,30 @@ test("every installation runs, a failing repository is reported while the rest g
   assert.ok(!JSON.stringify(view).includes("secret"));
 });
 
+test("a run longer than the app's JWT lives still reads every installation, because each request signs in again", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs1", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
+  let clock = Date.parse("2026-11-15T20:00:00Z");
+  const ok = (data) => ({ status: 200, headers: new Map(), text: async () => JSON.stringify(data) });
+  const fetch = async (url, init) => {
+    const path = url.replace("https://api.github.com/", "");
+    if (path.startsWith("app/")) {
+      const claims = JSON.parse(Buffer.from(init.headers.authorization.split(".")[1], "base64url").toString());
+      if (claims.exp * 1000 <= clock) return { status: 401, headers: new Map(), text: async () => JSON.stringify({ message: "Bad credentials" }) };
+    }
+    if (/releases\/latest$/.test(path)) return ok({ tag_name: "v9.9.9", html_url: "https://example.test/r" });
+    if (/\/commits\//.test(path)) return ok({ sha: "a".repeat(40) });
+    if (path.startsWith("app/installations?")) return ok([{ id: 1, account: { login: "a" } }, { id: 2, account: { login: "b" } }]);
+    if (/^app\/installations\/\d\/access_tokens$/.test(path)) {
+      clock += 11 * 60 * 1000;
+      return ok({ token: "inst" });
+    }
+    if (path.startsWith("installation/repositories")) return ok({ repositories: [] });
+    throw new Error(`no ${path}`);
+  };
+  const report = await keepCurrent({ appId: 1, privateKey, makeGitHub: (options) => createGitHub({ ...options, fetch, sleep: async () => {} }), log: () => {}, now: () => new Date(clock) });
+  assert.deepEqual(report.repos, [], "no installation failed to sign in");
+});
+
 test("the pull request's title and body pass Ouro UI's claims check, which a repository may run on pull requests", () => {
   const releases = {
     web: { tag: "v1.3.187", url: "https://github.com/ourostack/ouro-ui/releases/tag/v1.3.187" },
