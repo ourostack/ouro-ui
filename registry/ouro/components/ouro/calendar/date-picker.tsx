@@ -17,7 +17,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/registry/ouro/components/ouro/popover/popover-parts";
-import { endSlotClass, groupClass, inputClass } from "@/registry/ouro/components/ouro/text-field/text-field-styles";
+import { endSlotClass, fieldActionClass, groupClass, inputClass } from "@/registry/ouro/components/ouro/text-field/text-field-styles";
 import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { FieldOwnerContext, useFormErrors, type ReadonlyErrorMessages } from "@/registry/ouro/lib/ouro/use-field";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
@@ -447,7 +447,7 @@ export function DatePicker(props: DatePickerProps): JSX.Element {
                         data-ouro-control="date-picker"
                         data-ouro-part="trigger"
                         disabled={disabled || readOnly}
-                        className="aspect-square px-0"
+                        className={fieldActionClass}
                       >
                         <svg
                           aria-hidden="true"
