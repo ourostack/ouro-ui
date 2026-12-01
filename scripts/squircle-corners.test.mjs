@@ -201,5 +201,5 @@ test("squircle corners: the border layer's overlap with the padding box is --sq-
   const out = await run(".r{border:1px solid red;border-radius:12px}");
   assert.match(out, /::before\{[^}]*clip-path:shape\(evenodd [^}]*var\(--sq-seam, 1px\)/);
   const base = readFileSync(new URL("../registry/ouro/theme/ouro-base.css", import.meta.url), "utf8");
-  assert.match(base, /@utility state-wash \{[^}]*--sq-bc: var\(--ouro-bdc, var\(--ouro-bd\)\);/);
+  assert.match(base, /@utility state-wash \{[^}]*--sq-bc: var\(--sq-w, var\(--ouro-bd\)\);/);
 });
