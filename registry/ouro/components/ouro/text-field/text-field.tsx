@@ -95,12 +95,14 @@ export interface TextFieldOwnProps {
    * density from the `sm` breakpoint (640px). `lg` is 56px tall (48px on desktop) with 20px
    * text at every width, for a page's main search. The font family is inherited, so set a
    * display font on a parent. It replaces the input's own `size` attribute (a width in
-   * characters); set the width with `className`. @default "md"
+   * characters); set the width with `className`. A field with an action can grow to leave its
+   * focus ring room at compact sizes. @default "md"
    * @claim "`sm` matches Button's `sm`: 36px tall (32px" registry/ouro/components/ouro/text-field/text-field.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.test.tsx::TextField variant and size > sizes sm like Button sm and keeps md, icons following each size)
    * @claim "`md` is 44px tall with 16px" registry/ouro/components/ouro/text-field/text-field.touch.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.touch.test.tsx::keeps 16px text and a 44px box on a landscape phone, past the sm breakpoint)
    * @claim "`lg` is 56px tall (48px on" registry/ouro/components/ouro/text-field/text-area.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-area.test.tsx::TextArea variant and size > sets 20px text on 28px lines with size lg, at phone and desktop widths)
    * @claim "`md` is 44px tall with 16px" registry/ouro/components/ouro/text-field/text-field.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.test.tsx::TextField looks > uses a 16px font on phones, so iOS does not zoom on focus, and a 44px box)
    * @claim "`lg` is 56px tall (48px on" registry/ouro/components/ouro/text-field/text-field.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.test.tsx::TextField variant and size > sets 20px text in a taller box with size lg, at phone and desktop widths)
+   * @claim "A field with an action can grow" registry/ouro/components/ouro/text-field/text-field.test.tsx verify:fileLine(registry/ouro/components/ouro/text-field/text-field.test.tsx, /keeps the password focus ring inside the frame/)
    */
   size?: "sm" | "md" | "lg" | (string & { 'default is "md"; "sm" matches Button sm; "lg" is 20px text. For a width, use className="w-40"': never }) | undefined;
   /**

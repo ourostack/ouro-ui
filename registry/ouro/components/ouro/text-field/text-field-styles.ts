@@ -79,7 +79,7 @@ const typeDefaults: Readonly<Record<TextFieldType, TypeDefaults>> = {
  */
 const groupBaseClass =
   "relative m-0 box-border flex w-full min-w-0 items-center gap-[max(calc(var(--spacing)*2),var(--ouro-gap-min))] h-(--ouro-control-h) py-0 cursor-text " +
-  "has-[button]:pointer-fine:min-h-[calc(var(--ouro-size-6)+4px)] " +
+  "has-[button]:pointer-fine:min-h-[calc(var(--ouro-size-6)+var(--spacing)*2+2px)] " +
   "rounded-ouro-control-md text-foreground " +
   "ouro-field-cue outline-ring outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid " +
   "has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-50";
@@ -136,7 +136,7 @@ const groupClass = `${groupBaseClass} ${groupVariants.outline} ${groupSizes.md}`
 const inputClass =
   "m-0 box-border block h-full min-w-0 flex-1 self-stretch border-0 bg-transparent p-0 " +
   "text-[length:inherit] text-inherit font-[inherit] outline-none placeholder:text-muted-foreground " +
-  "disabled:cursor-not-allowed [&::-webkit-date-and-time-value]:text-start";
+  "disabled:cursor-not-allowed dark:scheme-dark [&::-webkit-date-and-time-value]:text-start";
 
 /**
  * The browser's own clear button on a search input, hidden when TextField draws its own.
@@ -167,7 +167,7 @@ const adornmentSizes = {
  * @claim "On a coarse pointer they sit" registry/ouro/components/ouro/text-field/text-field.touch.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.touch.test.tsx::keeps the clear button's and the toggle's touch areas apart)
  * @claim "A plain box has no padding" registry/ouro/components/ouro/text-field/text-field.test.tsx verify:testExists(registry/ouro/components/ouro/text-field/text-field.test.tsx::TextField variant and size > keeps the %s field's last action at its intended edge)
  */
-const endSlotClass = "box-border flex h-full shrink-0 items-center gap-1 p-px px-0 pointer-coarse:gap-3";
+const endSlotClass = "box-border flex h-full shrink-0 items-center gap-1 px-0 py-1 pointer-coarse:gap-3";
 
 /** An action that fits within its field's frame. @internal */
 const fieldActionClass = "aspect-square max-h-full -outline-offset-2 px-0";

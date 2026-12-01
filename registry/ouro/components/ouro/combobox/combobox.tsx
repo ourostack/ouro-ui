@@ -1201,7 +1201,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                   {(picked: Option[]) => (
                     <>
                       {picked.map(renderChip)}
-                      <div data-slot="combobox-input-row" className="flex min-w-32 flex-1 items-center">
+                      <div data-slot="combobox-input-row" className="flex min-w-[min(12rem,100%)] flex-1 items-center">
                         {input(chipsInputClass)}
                         <EndButtons clearLabel={clearLabel} readOnly={readOnly} />
                       </div>
