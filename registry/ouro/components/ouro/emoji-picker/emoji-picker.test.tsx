@@ -99,6 +99,53 @@ const trigger = (host: Element) => host.querySelector<HTMLButtonElement>("button
 const focused = () => document.activeElement as HTMLElement;
 
 describe("EmojiPicker surfaces", () => {
+  it.each(["ltr", "rtl"] as const)("keeps hovered emoji clear of the popup with a classic scrollbar (%s)", async (direction) => {
+    const root = document.documentElement;
+    const gap = root.style.getPropertyValue("--ouro-gap-min");
+    const dir = root.getAttribute("dir");
+    const style = document.createElement("style");
+    style.textContent = ".test-classic-scrollbar::-webkit-scrollbar { width: 15px; }";
+    document.head.append(style);
+    root.style.setProperty("--ouro-gap-min", "12px");
+    root.setAttribute("dir", direction);
+    try {
+      await open({ categories: many });
+      const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+      scroller.classList.add("test-classic-scrollbar");
+      expect(scroller.offsetWidth - scroller.clientWidth).toBeGreaterThanOrEqual(15);
+      const frame = popup()!.getBoundingClientRect();
+      for (const emoji of cells().slice(0, 8)) {
+        await userEvent.hover(emoji);
+        const box = emoji.getBoundingClientRect();
+        expect(Math.min(box.left - frame.left, frame.right - box.right)).toBeGreaterThanOrEqual(11.99);
+      }
+    } finally {
+      style.remove();
+      if (gap) root.style.setProperty("--ouro-gap-min", gap);
+      else root.style.removeProperty("--ouro-gap-min");
+      if (dir === null) root.removeAttribute("dir");
+      else root.setAttribute("dir", dir);
+    }
+  });
+
+  it.each(["light", "dark"] as const)("marks the clipped grid edge when choosing a tone in %s", async (scheme) => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains("dark");
+    root.classList.toggle("dark", scheme === "dark");
+    try {
+      await open({ categories: many });
+      const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+      await userEvent.click(toneButton()!);
+      expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+      const edge = getComputedStyle(scroller);
+      expect(edge.borderBottomStyle).toBe("solid");
+      expect(parseFloat(edge.borderBottomWidth)).toBeGreaterThanOrEqual(1);
+      expect(edge.borderBottomColor).not.toBe(edge.backgroundColor);
+    } finally {
+      root.classList.toggle("dark", wasDark);
+    }
+  });
+
   it("names the skin tone control without showing an unrelated emoji or idle count", async () => {
     await open();
     expect(toneButton()!.textContent).toContain("Skin tone");
