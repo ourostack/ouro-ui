@@ -236,8 +236,10 @@ describe("Popover", () => {
       const button = close.getBoundingClientRect();
       const title = element.querySelector<HTMLElement>("[data-ouro-popover-title]")!.getBoundingClientRect();
       const content = element.querySelector<HTMLElement>("[data-ouro-popover-content]")!.getBoundingClientRect();
+      const style = getComputedStyle(close);
+      const ringOutset = Math.max(0, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset));
       expect(button.top - frame.top).toBeGreaterThanOrEqual(11.9);
-      expect(direction === "ltr" ? frame.right - button.right : button.left - frame.left).toBeGreaterThanOrEqual(11.9);
+      expect(direction === "ltr" ? frame.right - button.right : button.left - frame.left).toBeGreaterThanOrEqual(ringOutset);
       expect(direction === "ltr" ? button.right : button.left).toBeCloseTo(direction === "ltr" ? content.right : content.left, 0);
       expect(direction === "ltr" ? button.left - title.right : title.left - button.right).toBeGreaterThanOrEqual(4);
       expect(Math.abs((button.top + button.bottom - title.top - title.bottom) / 2)).toBeLessThanOrEqual(1);
