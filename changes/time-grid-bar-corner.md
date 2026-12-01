@@ -1,0 +1,1 @@
+- Fixed: a week's slim background-event bar is rounded by a 2px radius instead of a pill, so the Safari corner fallback no longer tapers away its lower end.
