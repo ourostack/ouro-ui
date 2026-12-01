@@ -344,12 +344,12 @@ export function Popover(props: PopoverProps): JSX.Element {
             {hasHeader ? (
               <div data-slot="popover-header" data-ouro-popover-header="" className="contents">
                 {hideTitle ? <PopoverTitle visuallyHidden>{title}</PopoverTitle> : (
-                  <div className="col-start-1 row-start-1 min-w-0 self-center wrap-anywhere">
+                  <div data-slot="popover-title-wrap" className="col-start-1 row-start-1 min-w-0 self-center wrap-anywhere">
                     <PopoverTitle>{title}</PopoverTitle>
                   </div>
                 )}
                 {description !== undefined && (
-                  <div className={cn("min-w-0 wrap-anywhere", hasDescriptionRow ? "col-span-full row-start-2" : "col-start-1 row-start-1 self-center")}>
+                  <div data-slot="popover-description-wrap" className={cn("min-w-0 wrap-anywhere", hasDescriptionRow ? "col-span-full row-start-2" : "col-start-1 row-start-1 self-center")}>
                     <PopoverDescription>{description}</PopoverDescription>
                   </div>
                 )}
