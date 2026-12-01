@@ -9,7 +9,7 @@ import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { contractWarnings } from "@/registry/ouro/components/ouro/field/field-styles";
 import { SheetFrame } from "@/registry/ouro/components/ouro/sheet/sheet";
-import { actionGroupClass, endSlotClass, groupClass, inputClass } from "@/registry/ouro/components/ouro/text-field/text-field-styles";
+import { actionButtonClass, actionGroupClass, endSlotClass, groupClass, inputClass } from "@/registry/ouro/components/ouro/text-field/text-field-styles";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { FieldOwnerContext, useField, useFormErrors, type ReadonlyErrorMessages } from "@/registry/ouro/lib/ouro/use-field";
@@ -801,7 +801,7 @@ function EndButtons({ clearLabel, readOnly }: { clearLabel: string; readOnly: bo
       {!readOnly && (
       <BaseCombobox.Clear
         render={
-          <Button variant="plain" tone="secondary" size="sm" data-ouro-combobox-clear="" data-ouro-control="combobox" data-ouro-part="clear" className="aspect-square max-h-full -outline-offset-2 px-0">
+          <Button variant="plain" tone="secondary" size="sm" data-ouro-combobox-clear="" data-ouro-control="combobox" data-ouro-part="clear" className={actionButtonClass}>
             <CrossIcon />
             <span className="sr-only">{clearLabel}</span>
           </Button>

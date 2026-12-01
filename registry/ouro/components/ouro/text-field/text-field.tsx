@@ -13,6 +13,7 @@ import { useMergedRef } from "@/registry/ouro/lib/ouro/refs";
 import { FieldOwnerContext, type ReadonlyErrorMessages } from "@/registry/ouro/lib/ouro/use-field";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
 import {
+  actionButtonClass,
   adornmentClass,
   controlSizeWarning,
   controlVariantWarning,
@@ -473,7 +474,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
                   data-ouro-clear=""
                   data-ouro-control="text-field"
                   data-ouro-part="clear"
-                  className="aspect-square max-h-full -outline-offset-2 px-0"
+                  className={actionButtonClass}
                   onMouseDown={preventFocusMove}
                   onClick={clear}
                 >
@@ -493,7 +494,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
                   data-ouro-part="show-password"
                   aria-pressed={revealed}
                   disabled={disabled}
-                  className="aspect-square max-h-full -outline-offset-2 px-0"
+                  className={actionButtonClass}
                   onMouseDown={preventFocusMove}
                   onClick={toggle}
                 >
