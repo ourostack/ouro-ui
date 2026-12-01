@@ -56,7 +56,8 @@ jobs:
         env:
           PROBE_NAME: ${{ matrix.name }}
           PROBE_OUTCOME: ${{ steps.test.outcome }}
-        run: printf '%s: %s\n' "$PROBE_NAME" "${PROBE_OUTCOME:-setup failed}" | tee verdict.txt >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          printf '%s: %s\n' "$PROBE_NAME" "${PROBE_OUTCOME:-setup failed}" | tee verdict.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Save the verdict
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
