@@ -1065,7 +1065,7 @@ describe("Avatar presence", () => {
     );
     const glyphDrawn = (presence: "away" | "busy") =>
       [...host.querySelectorAll<HTMLElement>(`[data-ouro="avatar"][data-presence="${presence}"]`)].map(
-        (avatar) => avatar.querySelector("[data-ouro-avatar-presence] path") !== null,
+        (avatar) => avatar.querySelector("[data-ouro-avatar-presence] path:not([data-ouro-presence-shape])") !== null,
       );
     // Away's clock hand draws at every size now, with a thicker stroke at the smallest dots
     // (8 and 9px) so it stays crisp there instead of the old, thinner line that was hidden
@@ -1184,7 +1184,7 @@ describe("Avatar presence", () => {
       // do not disturb's bar) is a rounded stroke too except do not disturb's bar, drawn as a
       // filled rect in the tone's foreground instead, since a stroke that thin would blur at a
       // rect's short, straight edges.
-      const marks = [...glyph.querySelectorAll("path"), ...glyph.querySelectorAll("rect")];
+      const marks = [...glyph.querySelectorAll("path:not([data-ouro-presence-shape])"), ...glyph.querySelectorAll("rect")];
       for (const mark of marks) {
         const line = getComputedStyle(mark);
         const filled = mark.tagName.toLowerCase() === "rect";
@@ -1212,7 +1212,7 @@ describe("Avatar presence", () => {
         <Avatar name="Ben Ito" presence="busy" presenceLabel="Busy" />
       </div>,
     );
-    const [away, busy] = [...host.querySelectorAll<HTMLElement>("[data-ouro-avatar-presence] svg circle")];
+    const [away, busy] = [...host.querySelectorAll<HTMLElement>("[data-ouro-avatar-presence] svg [data-ouro-presence-shape]")];
     // The overridden state draws the app's color, not the shipped warning tone.
     expect(getComputedStyle(away!).fill).toBe(amber);
     expect(getComputedStyle(away!).fill).not.toBe(token("warning"));
