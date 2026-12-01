@@ -26,6 +26,7 @@ if (params.has("value-flex")) {
 if (params.has("input-flex")) {
   const style = document.createElement("style");
   style.textContent = `
+    input::-webkit-datetime-edit { display: revert !important; height: revert !important; align-items: revert !important; }
     input[type=date], input[type=time] { display: flex !important; align-items: center !important; }
   `;
   document.head.append(style);
