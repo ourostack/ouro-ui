@@ -1,0 +1,1 @@
+- New: Ouro check's in-page corner checks include `findFocusRingIssues`, which focuses each control as a keyboard does and reports a focus ring that an overflow-hidden or rounded container, or the control's own clip-path, cuts, as `ring-nest`.

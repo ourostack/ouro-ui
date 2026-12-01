@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import { vi } from "vitest";
-import { findCornerIssues } from "@/registry/ouro/check/corner-check";
+import { findCornerIssues, findFocusRingIssues } from "@/registry/ouro/check/corner-check";
 import { findDesignIssues } from "@/registry/ouro/check/design-check";
 import { findFirstRunIssues } from "@/registry/ouro/check/first-run-check";
 import { findImageFades } from "@/registry/ouro/check/fade-check";
@@ -37,6 +37,7 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
       ...(await findImageFades()),
       ...(await findDesignIssues({ legacyCorners: false })),
       ...(await findCornerIssues()),
+      ...findFocusRingIssues(),
       ...(await findTextIssues()),
       ...(await findLayoutIssues({})),
       ...(await findThemeIssues({})),

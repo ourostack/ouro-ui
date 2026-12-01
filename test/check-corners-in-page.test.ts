@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { commands } from "vitest/browser";
-import { findCornerIssues } from "@/registry/ouro/check/corner-check";
+import { findCornerIssues, findFocusRingIssues } from "@/registry/ouro/check/corner-check";
 import { findDesignIssues } from "@/registry/ouro/check/design-check";
 import { findSquirclePaint, type PaintClip } from "@/registry/ouro/check/squircle-paint";
 import { forceSquircleFallback as createSquircleFallback } from "./squircle-fallback";
@@ -2747,4 +2747,40 @@ it("does not attribute a shadow probe's background difference to the surface", a
   } finally {
     state.__ouroPaintCapture = (clip) => commands.squircleCapture(clip);
   }
+});
+
+const ringStyle = "outline:2px solid #06f;outline-offset:2px;border:0;padding:0;width:60px;height:30px;background:#789;border-radius:8px;corner-shape:squircle";
+
+it("passes a focus ring that sits inside its container, and puts focus and styles back", () => {
+  const root = render(`<div style="padding:12px;overflow:hidden;border-radius:24px;background:#eee"><button id="ring" style="${ringStyle}"></button></div><input id="other">`);
+  const other = root.querySelector<HTMLInputElement>("#other")!;
+  other.focus();
+  expect(findFocusRingIssues()).toEqual([]);
+  expect(document.activeElement).toBe(other);
+  expect(root.querySelector<HTMLElement>("#ring")!.style.transition).toBe("");
+});
+
+it("finds a focus ring that an overflow-hidden container cuts at its side", () => {
+  render(`<div id="box" style="padding:1px;overflow:hidden;background:#eee"><button id="ring" style="${ringStyle}"></button></div>`);
+  const [issue] = findFocusRingIssues();
+  expect(issue).toMatchObject({ rule: "ring-nest", element: "button#ring focus ring" });
+  expect(issue!.detail).toContain("div#box clips the ring");
+});
+
+it("finds a focus ring whose corner a rounded container cuts, and passes one with room", () => {
+  const root = render(`<div id="box" style="padding:4px;overflow:hidden;border-radius:24px;corner-shape:squircle;background:#eee"><button id="ring" style="${ringStyle}"></button></div>`);
+  const [issue] = findFocusRingIssues();
+  expect(issue!.detail).toMatch(/top left corner by [\d.]+px: div#box's rounded corner clips the ring/);
+  root.querySelector<HTMLElement>("#box")!.style.padding = "14px";
+  expect(findFocusRingIssues()).toEqual([]);
+});
+
+it("finds a focus ring that the element's own clip-path cuts, as the squircle fallback's does", () => {
+  render(`<button id="ring" style="${ringStyle};clip-path:inset(0 round 8px)"></button>`);
+  expect(findFocusRingIssues()[0]!.detail).toContain("its own clip-path cuts the 4px ring");
+});
+
+it("leaves a control with no ring, an opted-out one and a control scrolled out of its scroller to other rules", () => {
+  render(`<button style="${ringStyle};outline:none"></button><div style="overflow:hidden;width:100px;height:20px"><button id="half" style="${ringStyle}"></button></div><div data-ouro-allow="ring-nest" data-ouro-allow-why="test" style="overflow:hidden"><button style="${ringStyle}"></button></div>`);
+  expect(findFocusRingIssues()).toEqual([]);
 });
