@@ -982,7 +982,7 @@ describe("MessageList windowing", () => {
     const more = scrolled();
     scroller.scrollTop -= 5;
     await more;
-    now += 10_000;
+    now += 100;
     for (let elapsed = 0; elapsed < 78; elapsed += 6) {
       vi.advanceTimersByTime(6);
       await frameLater();
