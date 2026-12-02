@@ -1,7 +1,7 @@
 "use client";
 
 import { Children, createContext, isValidElement, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
-import type { HTMLAttributes, JSX, ReactNode, Ref } from "react";
+import type { CSSProperties, HTMLAttributes, JSX, ReactNode, Ref } from "react";
 import { sizeFor } from "@/registry/ouro/lib/ouro/appearance-hints";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
 import { cn } from "@/registry/ouro/lib/ouro/cn";
@@ -176,7 +176,7 @@ export interface AvatarPresenceProps {
    * The person's presence, as a dot on the lower end corner. Each state has its own shape
    * and a named tone (available: success; busy and do not disturb: destructive; away:
    * warning; offline: muted; out of office: primary). The avatar is cut away in a
-   * circle round the dot (a bite), so whatever lies behind the avatar, a photo or a gradient
+   * squircle round the dot (a bite), so whatever lies behind the avatar, a photo or a gradient
    * too, shows through the gap. The dot lies over the corner and takes no room, so
    * the initials, icon or picture stay in the middle with or without it, and the dot stays
    * below the letters at every size. `"unknown"` keeps the dot in the tree but draws neither it
@@ -315,15 +315,16 @@ const presenceBottoms = {
 // Where the dot's center falls (--ouro-bite-c, from the lower end corner) and the radius of
 // its ring (--ouro-bite-r): the avatar's surface is cut away there, so what lies behind the
 // avatar shows through the gap, as a ring in the surface's color could not. ouro-base cuts it from
-// the surface's clip path, only while a dot is drawn (data-ouro-bite).
+// the surface's clip path, only while a dot is drawn (data-ouro-bite). They are written inline, not as
+// a utility class per size, so the stylesheet does not carry fourteen rules for them.
 const biteSizes = {
-  xs: "[--ouro-bite-c:1.9px] [--ouro-bite-r:5.5px]",
-  sm: "[--ouro-bite-c:2.5px] [--ouro-bite-r:6.1px]",
-  md: "[--ouro-bite-c:3.2px] [--ouro-bite-r:7.5px]",
-  lg: "[--ouro-bite-c:3.8px] [--ouro-bite-r:8.9px]",
-  xl: "[--ouro-bite-c:5.1px] [--ouro-bite-r:12.2px]",
-  "2xl": "[--ouro-bite-c:5.7px] [--ouro-bite-r:13.6px]",
-  "3xl": "[--ouro-bite-c:8.9px] [--ouro-bite-r:21.1px]",
+  xs: ["1.9px", "5.5px"],
+  sm: ["2.5px", "6.1px"],
+  md: ["3.2px", "7.5px"],
+  lg: ["3.8px", "8.9px"],
+  xl: ["5.1px", "12.2px"],
+  "2xl": ["5.7px", "13.6px"],
+  "3xl": ["8.9px", "21.1px"],
 } as const;
 // Below 40px a glyph cannot be read, so the dot is a plain colour; from 40px up it carries its glyph.
 const plainSizes: readonly AvatarSize[] = ["xs", "sm"];
@@ -509,6 +510,11 @@ const awayInk = "stroke-(--ouro-presence-away-foreground,var(--warning-foregroun
 const offline = "stroke-(--ouro-presence-offline,var(--muted-foreground))";
 const outOfOffice = "stroke-(--ouro-presence-out-of-office,var(--primary))";
 
+// The dot's outline is the avatar's own squircle (corner-shape: superellipse(2), so |x|^4 + |y|^4 = r^4 on this 16-unit viewBox), drawn as a path so every engine
+// shows the same shape the surface has: r is 8 for the filled dot and 7 for the ring's centerline.
+const dotFill = "M16.0 8.0L16.0 9.1L16.0 10.1L15.9 11.3L15.8 12.5L15.4 13.7L14.7 14.7L13.7 15.4L12.5 15.8L11.3 15.9L10.1 16.0L9.1 16.0L8.0 16.0L6.9 16.0L5.9 16.0L4.7 15.9L3.5 15.8L2.3 15.4L1.3 14.7L0.6 13.7L0.2 12.5L0.1 11.3L0.0 10.1L0.0 9.1L0.0 8.0L0.0 6.9L0.0 5.9L0.1 4.7L0.2 3.5L0.6 2.3L1.3 1.3L2.3 0.6L3.5 0.2L4.7 0.1L5.9 0.0L6.9 0.0L8.0 0.0L9.1 0.0L10.1 0.0L11.3 0.1L12.5 0.2L13.7 0.6L14.7 1.3L15.4 2.3L15.8 3.5L15.9 4.7L16.0 5.9L16.0 6.9Z";
+const dotRing = "M15.0 8.0L15.0 8.9L15.0 9.9L14.9 10.9L14.8 11.9L14.5 13.0L13.9 13.9L13.0 14.5L11.9 14.8L10.9 14.9L9.9 15.0L8.9 15.0L8.0 15.0L7.1 15.0L6.1 15.0L5.1 14.9L4.1 14.8L3.0 14.5L2.1 13.9L1.5 13.0L1.2 11.9L1.1 10.9L1.0 9.9L1.0 8.9L1.0 8.0L1.0 7.1L1.0 6.1L1.1 5.1L1.2 4.1L1.5 3.0L2.1 2.1L3.0 1.5L4.1 1.2L5.1 1.1L6.1 1.0L7.1 1.0L8.0 1.0L8.9 1.0L9.9 1.0L10.9 1.1L11.9 1.2L13.0 1.5L13.9 2.1L14.5 3.0L14.8 4.1L14.9 5.1L15.0 6.1L15.0 7.1Z";
+
 /** The presence dot's glyph: a shape per state, so color is not the only cue. */
 function PresenceGlyph({ presence, plain }: { presence: AvatarPresence; plain: boolean }): JSX.Element {
   // Available and away draw a stroked mark at every size (ourostack/ouro-ui#3805), not just from
@@ -522,32 +528,32 @@ function PresenceGlyph({ presence, plain }: { presence: AvatarPresence; plain: b
     <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" className="block size-full">
       {presence === "available" && (
         <>
-          <circle cx="8" cy="8" r="8" className={available} />
+          <path data-ouro-presence-shape="" d={dotFill} className={available} />
           <path d="M4.75 8.25 7 10.5l4.25-4.5" {...line} className={availableInk} />
         </>
       )}
-      {presence === "busy" && <circle cx="8" cy="8" r="8" className={busy} />}
+      {presence === "busy" && <path data-ouro-presence-shape="" d={dotFill} className={busy} />}
       {presence === "do-not-disturb" && (
         <>
-          <circle cx="8" cy="8" r="8" className={busy} />
+          <path data-ouro-presence-shape="" d={dotFill} className={busy} />
           <rect x="5" y="7" width="6" height="2" rx="1" className={busyInk} />
         </>
       )}
       {presence === "away" && (
         <>
-          <circle cx="8" cy="8" r="8" className={away} />
+          <path data-ouro-presence-shape="" d={dotFill} className={away} />
           <path d="M8 4.5v3.75l2.5 1.5" {...line} className={awayInk} />
         </>
       )}
       {presence === "offline" && (
         <>
-          <circle cx="8" cy="8" r="7" {...line} strokeWidth={2} className={offline} />
+          <path data-ouro-presence-shape="" d={dotRing} {...line} strokeWidth={2} className={offline} />
           {!plain && <path d="m5.75 5.75 4.5 4.5m0-4.5-4.5 4.5" {...line} className={offline} />}
         </>
       )}
       {presence === "out-of-office" && (
         <>
-          <circle cx="8" cy="8" r="7" {...line} strokeWidth={2} className={outOfOffice} />
+          <path data-ouro-presence-shape="" d={dotRing} {...line} strokeWidth={2} className={outOfOffice} />
           {!plain && <path d="M11 8H5.25M7.5 5.5 5 8l2.5 2.5" {...line} className={outOfOffice} />}
         </>
       )}
@@ -611,6 +617,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
     members,
     membersLabel = groupChatWith,
     className,
+    style,
     // Guard props (hint types), dropped here so they never reach the DOM.
     children,
     fallback,
@@ -711,6 +718,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
   return (
     <span
       {...rest}
+      style={drawn ? ({ "--ouro-bite-c": biteSizes[size][0], "--ouro-bite-r": biteSizes[size][1], ...style } as CSSProperties) : style}
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
       data-ouro="avatar"
       data-image={image}
@@ -728,9 +736,9 @@ export function Avatar(props: AvatarProps): JSX.Element {
         shape === "circle"
           ? "rounded-[24%] supports-[corner-shape:squircle]:rounded-[44%] supports-[corner-shape:squircle]:[corner-shape:squircle]"
           : "rounded-[13%] supports-[corner-shape:squircle]:rounded-[24%] supports-[corner-shape:squircle]:[corner-shape:squircle]",
+        agent && "[clip-path:none]",
         shape === "square" && squareEdgeClass,
         !nameLoading && !group && ink,
-        drawn && biteSizes[size],
         sizes[size],
         (shape === "square" || group) && edges[size],
         className,
@@ -778,7 +786,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
           data-ouro-allow="nested-frame"
           data-ouro-allow-why="An overlay mark that overhangs the avatar's upper end corner, not a frame drawn inside it."
           className={cn(
-            "pointer-events-none absolute box-border flex items-center justify-center rounded-full bg-primary text-primary-foreground outline-2 outline-(--ouro-avatar-ring,var(--background)) [--corner-shape:round] [corner-shape:round] top-0 -translate-y-[22%]",
+            "pointer-events-none absolute box-border flex items-center justify-center rounded-[44%] supports-[corner-shape:squircle]:[corner-shape:squircle] bg-primary text-primary-foreground outline-2 outline-(--ouro-avatar-ring,var(--background)) top-0 -translate-y-[22%]",
             presenceBoxes[size],
           )}
         >
@@ -791,7 +799,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
       {presence && (
         <span
           data-ouro-avatar-presence=""
-          className={cn("pointer-events-none absolute box-border flex [--corner-shape:round] [corner-shape:round] rounded-full", presenceBoxes[size], presenceBottoms[size], !drawn && "invisible")}
+          className={cn("pointer-events-none absolute box-border flex", presenceBoxes[size], presenceBottoms[size], !drawn && "invisible")}
         >
           {drawn && <PresenceGlyph presence={presence} plain={plainSizes.includes(size)} />}
         </span>

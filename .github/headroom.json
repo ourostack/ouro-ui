@@ -121,5 +121,10 @@
     "reason": "Loops 10 times creating and tearing down a real sandboxed cross-origin iframe and a touch round-trip through it (#3845), inherently expensive cross-process browser work.",
     "owner": "drain-5",
     "issue": "https://github.com/ourostack/ouro-ui/issues/3845"
+  },
+  {
+    "test": "site (chromium) site/src/voyage/voyage.test.tsx > the header and the theme section > turns X-ray on from the header's switch and from See how it's built",
+    "reason": "Measured at 8.1 to 9.1 s against a budget of 15 s on three runs of #4811, which changed .github/ouro-check.json and so put this file in the pull request's judged set. The test outlines every component on the whole home page twice, a real cost of the X-ray it proves, and the file's own other tests are not judged here. Revisit when a shard measures it slow again with headroom to spare.",
+    "owner": "arimendelow"
   }
 ]

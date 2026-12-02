@@ -396,6 +396,51 @@ export function gradients(text) {
   return found;
 }
 
+const spreadRing = /shadow-\[0_0_0_\d|\[box-shadow:0_0_0_\d/;
+// Tailwind's ring beyond the 1px hairline (ring-2, ring-[1.5px], ring-offset-1) is the same spread-only shadow.
+const ringUtility = /^(?:[^:]*:)*ring-(?:[2-9]|\d\d|\[\d|offset-\d)/;
+// A gradient clipped to the padding box over one clipped to the border box is a border drawn as a background.
+const backgroundRing = /gradient\(.*(?:border|padding|content)[-_]box|(?:border|padding|content)[-_]box.*gradient\(/;
+const outlineStyleKey = /^outline(?:Width|Offset|Color)?$/;
+
+/** The files whose spread-only shadow rings go round circles (avatars and their stacks, dots and pills), each with its reason. */
+export const spreadRingCircles = {
+  "registry/ouro/components/ouro/avatar/avatar.tsx": "rings round avatars, which are circles, not squircles",
+  "registry/ouro/components/ouro/porthole/porthole-styles.ts": "the status light is a dot, a circle",
+  "registry/ouro/components/ouro/read-receipt/read-receipt.tsx": "rings round avatar circles",
+  "registry/ouro/components/ouro/switch/switch-styles.ts": "the track is corner-shape round, a pill, so its invalid ring is circular by design",
+  "registry/ouro/components/ouro/typing-indicator/typing-indicator.tsx": "rings round avatar circles",
+};
+
+/**
+ * The tokens that draw a ring as a spread-only box-shadow (`shadow-[0_0_0_2px_…]`, or Tailwind's `ring-2`, `ring-[1.5px]`
+ * and `ring-offset-1`; the 1px `ring-1` hairline is the raised-surface convention and passes), a ring drawn as a gradient
+ * background over two boxes, and an inline `style` outline, as "line: token". Where Safari takes
+ * Ouro's squircle fallback, a shadow stays circular while the element's own paint is clipped to a squircle, so the ring
+ * does not nest with its fill and the fill's squarer corner pokes out. Draw a ring on a squircle as a pseudo-element
+ * stroke clipped with `squircle-stroke()` (see ThemePicker's chosen option).
+ */
+export function spreadRings(path, text) {
+  const source = parse(path, text);
+  const found = [];
+  const visit = (node) => {
+    if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+      const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+      for (const token of node.text.split(/\s+/).filter(Boolean)) if (spreadRing.test(token) || ringUtility.test(token)) found.push(`${line}: ${token}`);
+      if (backgroundRing.test(node.text)) found.push(`${line}: ${node.text.trim().slice(0, 80)}`);
+    }
+    // An inline outline is not one the squircle plugin redraws as a layer, so it stays circular.
+    if (ts.isJsxAttribute(node) && node.name.getText(source) === "style" && node.initializer && ts.isJsxExpression(node.initializer) && node.initializer.expression && ts.isObjectLiteralExpression(node.initializer.expression)) {
+      for (const property of node.initializer.expression.properties) {
+        if (ts.isPropertyAssignment(property) && outlineStyleKey.test(property.name.getText(source))) found.push(`${source.getLineAndCharacterOfPosition(property.getStart(source)).line + 1}: style ${property.name.getText(source)}`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
 const numericSizeClass = /^!?size-\d+(?:\.\d+)?$/;
 
 /**

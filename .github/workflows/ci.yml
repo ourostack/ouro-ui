@@ -759,7 +759,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: failures-browser-${{ matrix.shard }}
-          path: .vitest/attachments/
+          # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
+          path: |
+            .vitest/attachments/
+            .vitest/timelines/
+            .vitest/traces/
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
   quarantined-files:
@@ -1531,7 +1536,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: failures-fallback-${{ matrix.shard }}
-          path: .vitest/attachments/
+          # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
+          path: |
+            .vitest/attachments/
+            .vitest/timelines/
+            .vitest/traces/
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
   attribution:
@@ -2154,7 +2164,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: conformance-${{ matrix.shard }}
-          path: .vitest/attachments/
+          # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
+          path: |
+            .vitest/attachments/
+            .vitest/timelines/
+            .vitest/traces/
+          include-hidden-files: true
           if-no-files-found: ignore
   conformance:
     # The one check the rules require for the conformance matrix: it passes when every shard did,
@@ -2585,6 +2600,9 @@ jobs:
           path: |
             test/__screenshots__/**/__diff_output__/
             .vitest/attachments/
+            .vitest/timelines/
+            .vitest/traces/
+          include-hidden-files: true
           if-no-files-found: ignore
   registry:
     # registry.json is generated (scripts/registry.mts) and valid for the pinned shadcn CLI, from
@@ -2820,6 +2838,7 @@ jobs:
           # With what the server answered and the machine's load when a page load timed out (#1845).
           path: |
             playwright-report/
+            test-results/
             .tmp/e2e-stalls/
           include-hidden-files: true
           if-no-files-found: ignore
@@ -3658,7 +3677,11 @@ jobs:
             ${{ env.OURO_APP }}/components.json
             ${{ env.OURO_APP }}/package.json
             ${{ env.OURO_APP }}/playwright-report/
+            ${{ env.OURO_APP }}/test-results/
+            ${{ env.OURO_APP }}/.vitest/attachments/
+            ${{ env.OURO_APP }}/.vitest/traces/
             ${{ runner.temp }}/watchdog/
+          include-hidden-files: true
           if-no-files-found: ignore
   install-checks:
     # The type check, the build and the install check of the prepared app with the shipped tests
@@ -3964,6 +3987,7 @@ jobs:
             ${{ runner.temp }}/app/components.json
             ${{ runner.temp }}/app/package.json
             ${{ runner.temp }}/app/playwright-report/
+            ${{ runner.temp }}/app/test-results/
           if-no-files-found: ignore
   install-latest:
     # On a release branch only (release.yml dispatches CI there and tags only when it passes):

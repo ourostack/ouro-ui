@@ -49,7 +49,7 @@ A measure whose source saw nothing reads as unmeasured, never as 0.[^unmeasured]
 
 Ouro HX draws its squircle corners with CSS `corner-shape`. Where an engine lacks it, as Safari and WKWebView may, the stylesheet takes the branch `squircleCorners()` writes, which draws the shape with clip paths. Ouro check's browsers draw `corner-shape` themselves, so they don't show that branch. The corner measure ([`corners.mts`](corners.mts), on the page [`fixture/corners.tsx`](fixture/corners.tsx)) compares them:
 
-- It renders a component's first story (with `--all`, all of its stories), built as an app builds it, with Tailwind and `squircleCorners()`.[^corner-build]
+- It renders a component's first story, and every story `feel/corners-known.json` lists, so no budget goes unmeasured (with `--all`, all of its stories), built as an app builds it, with Tailwind and `squircleCorners()`.[^corner-build]
 - It draws the story's controls at rest, hovered, focused, pressed and disabled, in light and dark.[^corner-states] Hover, focus and press come from turning the stylesheet's `:hover`, `:focus-visible` and `:active` into classes, as Storybook's pseudo-states addon does, so a host that sends no input can show them.[^corner-classes]
 - It pictures the page twice in one engine: with the engine's own `corner-shape`, the reference, and with the fallback forced, by the rewrite Ouro check's corner tests use.[^corner-force]
 - It crops each squircle corner from past the box's edge to past the radius, and counts the device pixels whose colour differs.[^corner-crop] Two pictures of the same corners match exactly, so a pixel it counts is paint.[^corner-noise]
@@ -64,6 +64,29 @@ node feel/corners.mts --engine wkwebview         # the system's WebKit, at its s
 ```
 
 It writes `corners-report.json`, `corners-report.md` and `crops/` to `.tmp/feel/corners/`. The [Feel corners workflow](../.github/workflows/feel-corners.yml) runs it on a pull request that changes a component, the theme or `app.css`, and [the Feel workflow](../.github/workflows/feel.yml) runs it nightly in WKWebView.[^corner-ci]
+
+## Settle shift
+
+A screen that moves once its motion has ended reads as a glitch: a group that snaps into place after its transition finished. The settle-shift check ([`settled.mts`](settled.mts), on the page [`fixture/settled.tsx`](fixture/settled.tsx), with its comparison in [`transition-check.ts`](transition-check.ts)) looks for it:
+
+- It renders a component's story, then clicks the first control that opens or toggles something, presses a key on it, and clicks the second control, leaving motion on.
+- It waits until the animations and transitions have ended and the page holds the same elements for a few frames in a row, then reads the elements' boxes frame after frame for a short while. A box that changes by half a pixel or more without an input is a move, reported by element, change and frame.[^settle-shift]
+- A story it flags fails the run unless `feel/settled-known.json` lists the element with its reason and an open issue, and an entry that no longer shows fails it too.[^settle-known] A planted fixture that snaps after its transition proves the check catches it.[^settle-fixture]
+
+```sh
+node feel/settled.mts                       # each component's first story, in Playwright's WebKit and Chromium
+node feel/settled.mts --story sidebar       # one component's stories
+node feel/settled.mts --all --shard 2/4     # the stories of one even share
+node feel/settled.mts --fixtures            # the planted fixture and its control
+```
+
+It writes `settled-report.json` and `settled-report.md` to `.tmp/feel/settled/`.
+
+## Modal bodies
+
+The modal-body check ([`checks/modal-body.ts`](checks/modal-body.ts)) opens the modals a story offers and reads the body as a person sees it: text or a control with a size, the title and close button left out. It faults a body that is empty, or one that shows a loading word, skeleton, spinner, busy region or alert, unless the story says so in `parameters.conformance.placeholderBody`.[^modal-body] A finding that stays for now goes in [`checks/modal-body-known.ts`](checks/modal-body-known.ts) with its reason and an open issue.
+
+[^modal-body]: test:test/feel-modal-body.test.tsx::modal body check proves it can fail > faults a body with no text and no control verify:testExists(test/feel-modal-body.test.tsx::modal body check proves it can fail > faults a body with no text and no control) verify:testExists(test/feel-modal-body.test.tsx::modal body check proves it can fail > lets a declared placeholder through, but never an empty body)
 
 ## Running it
 
@@ -90,7 +113,7 @@ npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#<tag>
 
 That writes `scripts/ouro/feel/ouro-feel-probe.js`, the probe built from [`probe/probe.ts`](probe/probe.ts), which `pnpm i` and `pnpm registry` build from it, and only a release commit commits; it runs as it is in a page, and keeps its own names out of the page's.[^built] The app puts it first in the page's `<head>`, or injects it into its web view before the page's own scripts. Served with `data-ouro-feel-bridge` on its script tag, it also polls that address for commands. `watch` takes the list as an element, or as a selector that the probe looks up again each frame, so an app that puts a new list in the old one's place (another conversation opened) is measured in the new list.[^watch-selector] Its own driver sends real input from outside the page, and calls `window.ouroFeel` from its own cases. An entry in `feel-report.json` carries the value of a measure in each run that reported it, so the app can take its own medians and bands.[^runs]
 
-[^corner-build]: feel/fixture/vite.config.ts verify:fileLine(feel/fixture/vite.config.ts, /css: \{ postcss: \{ plugins: \[squircleCorners\(\)/) verify:fileLine(feel/corners.mts, /story\.split\("\/"\)\[0\] !== info\.stories\[i - 1\]/)
+[^corner-build]: feel/fixture/vite.config.ts verify:fileLine(feel/fixture/vite.config.ts, /css: \{ postcss: \{ plugins: \[squircleCorners\(\)/) verify:fileLine(feel/corners-known.mts, /story\.split\("\/"\)\[0\] !== stories\[i - 1\]/) verify:fileLine(feel/corners-known.mts, /listed\.has\(story\)/)
 [^corner-states]: feel/corners.mts verify:fileLine(feel/corners.mts, /^const states: CornerState\[\] = \["rest", "hover", "focus", "active", "disabled"\];$/) verify:fileLine(feel/corners.mts, /^const schemes = \["light", "dark"\] as const;$/)
 [^corner-classes]: test:scripts/feel-corners.test.mjs::Ouro Feel's corner page draws hover, focus and active as classes, so a host with no pointer pictures them verify:testExists(scripts/feel-corners.test.mjs::Ouro Feel's corner page draws hover, focus and active as classes, so a host with no pointer pictures them)
 [^corner-force]: test:scripts/feel-corners.test.mjs::Ouro Feel's corner page forces the squircle fallback as an engine without corner-shape reads the stylesheet verify:testExists(scripts/feel-corners.test.mjs::Ouro Feel's corner page forces the squircle fallback as an engine without corner-shape reads the stylesheet) verify:fileLine(test/check-corners-in-page.test.ts, /from "\.\/squircle-fallback"/)
@@ -133,3 +156,6 @@ That writes `scripts/ouro/feel/ouro-feel-probe.js`, the probe built from [`probe
 [^unmeasured-report]: test:scripts/feel.test.mjs::Ouro Feel's report fails a case whose limited measure any run left unmeasured, and says why, never reading it as 0 or a pass verify:testExists(scripts/feel.test.mjs::Ouro Feel's report fails a case whose limited measure any run left unmeasured, and says why, never reading it as 0 or a pass)
 [^frame-time]: test:scripts/feel.test.mjs::Ouro Feel's probe times a wheel event that waited behind a long task as the page's own frames do, in Chromium and WebKit verify:testExists(scripts/feel.test.mjs::Ouro Feel's probe times a wheel event that waited behind a long task as the page's own frames do, in Chromium and WebKit)
 [^watch-scroll]: test:scripts/feel.test.mjs::Ouro Feel's probe still reads dead input when the page scrolled the list as it started watching, in Chromium and WebKit verify:testExists(scripts/feel.test.mjs::Ouro Feel's probe still reads dead input when the page scrolled the list as it started watching, in Chromium and WebKit)
+[^settle-shift]: test:scripts/feel-settled.test.mjs::settled stillness: a box that changes by half a pixel or more is a move, and less is rounding verify:testExists(scripts/feel-settled.test.mjs::settled stillness: a box that changes by half a pixel or more is a move, and less is rounding)
+[^settle-known]: test:scripts/feel-settled.test.mjs::settled stillness: a moved element's moved ancestor is the finding, and a listed finding passes while a stale entry fails verify:testExists(scripts/feel-settled.test.mjs::settled stillness: a moved element's moved ancestor is the finding, and a listed finding passes while a stale entry fails)
+[^settle-fixture]: test:scripts/feel-settled.test.mjs::Ouro Feel's settled check reports a group that snaps after its motion ends, and passes the same group without the snap verify:testExists(scripts/feel-settled.test.mjs::Ouro Feel's settled check reports a group that snaps after its motion ends, and passes the same group without the snap)
