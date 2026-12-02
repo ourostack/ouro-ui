@@ -684,31 +684,53 @@ test("the home and story pages keep their styles without other pages' island CSS
   const full = buildManifest()["src/voyage/voyage-tailwind.css"]?.file;
   if (!full) throw new Error("The client build has no full voyage stylesheet");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  for (const path of ["/", "/nautilus/"]) {
-    await page.goto(path);
-    await expect(page.locator("html[data-site-ready]")).toBeAttached();
-    await expect(page.locator('link[rel="stylesheet"][href*="/voyage-"]'), `${path} loads its voyage styles in one sheet`).toHaveCount(1);
-    await page.evaluate(() => document.fonts.ready);
-    const styles = () => page.evaluate(() => {
-      const properties = ["display", "position", "width", "height", "color", "background-color", "background-image", "border", "padding", "margin", "gap", "font", "outline", "overflow", "transform", "grid-template-columns"];
-      const read = (element: Element, pseudo?: string) => {
-        const computed = getComputedStyle(element, pseudo);
-        return properties.map((property) => computed.getPropertyValue(property));
-      };
-      return [...document.querySelectorAll("body *")].map((element) => {
-        const before = getComputedStyle(element, "::before").content;
-        const after = getComputedStyle(element, "::after").content;
-        return [element.tagName, read(element), before === "none" || before === "normal" ? null : read(element, "::before"),
-          after === "none" || after === "normal" ? null : read(element, "::after")];
-      });
-    });
-    const before = await styles();
-    await page.locator('link[href*="/voyage-start-"]').evaluate((link, href) => new Promise<void>((resolve, reject) => {
-      link.addEventListener("load", () => resolve(), { once: true });
-      link.addEventListener("error", () => reject(new Error(`Could not load ${href}`)), { once: true });
-      (link as HTMLLinkElement).href = href;
-    }), `/${full}`);
-    expect(await styles(), `${path} resolves the same styles as the full voyage build`).toEqual(before);
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 720 }]) {
+    await page.setViewportSize(viewport);
+    for (const path of ["/", "/nautilus/"]) {
+      await page.goto(path);
+      await expect(page.locator("html[data-site-ready]")).toBeAttached();
+      await expect(page.locator('link[rel="stylesheet"][href*="/voyage-"]'), `${path} loads its voyage styles in one sheet`).toHaveCount(1);
+      await page.evaluate(() => document.fonts.ready);
+      const differences = await page.locator('link[href*="/voyage-start-"]').evaluate(async (link, href) => {
+        const properties = ["display", "position", "width", "height", "color", "background-color", "background-image", "border", "padding", "gap", "font", "outline", "overflow", "transform", "content"];
+        const read = (element: Element, pseudo: string | null) => {
+          const computed = getComputedStyle(element, pseudo);
+          if (pseudo && ["none", "normal"].includes(computed.content)) return null;
+          const values = properties.map((property) => computed.getPropertyValue(property));
+          if (pseudo) return values;
+          const box = element.getBoundingClientRect();
+          return [...values, ...[box.x, box.y, box.width, box.height].map(String)];
+        };
+        const names = [...properties, "box x", "box y", "box width", "box height"];
+        const pseudos = [null, "::before", "::after"] as const;
+        const reference = document.createElement("link");
+        reference.rel = "stylesheet";
+        reference.media = "not all";
+        reference.href = href;
+        await new Promise<void>((resolve, reject) => {
+          reference.addEventListener("load", () => resolve(), { once: true });
+          reference.addEventListener("error", () => reject(new Error(`Could not load ${href}`)), { once: true });
+          link.after(reference);
+        });
+        try {
+          const elements = [...document.querySelectorAll("body *")];
+          const before = new Map(elements.map((element) => [element, pseudos.map((pseudo) => read(element, pseudo))]));
+          (link as HTMLLinkElement).disabled = true;
+          reference.media = "all";
+          return elements.flatMap((element) => pseudos.flatMap((pseudo, index) => {
+            const was = before.get(element)![index];
+            const now = read(element, pseudo);
+            const name = `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ""}.${[...element.classList].join(".")}${pseudo ?? ""}`;
+            if (!was || !now) return was === now ? [] : [`${name} generated content changed`];
+            return names.flatMap((property, i) => was[i] === now[i] ? [] : [`${name} ${property}: ${was[i]} -> ${now[i]}`]);
+          }));
+        } finally {
+          reference.remove();
+          (link as HTMLLinkElement).disabled = false;
+        }
+      }, `/${full}`);
+      expect(differences, `${path} at ${viewport.width}px resolves the same styles as the full voyage build`).toEqual([]);
+    }
   }
   await page.goto("/ax/");
   await expect(page.locator('link[href*="/voyage-full-"]')).toBeAttached();
