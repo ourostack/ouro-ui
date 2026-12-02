@@ -115,7 +115,9 @@ function click(control: HTMLElement): void {
   control.dispatchEvent(new MouseEvent("mousedown", { ...init, buttons: 1 }));
   control.dispatchEvent(new PointerEvent("pointerup", { ...init, pointerType: "mouse", isPrimary: true }));
   control.dispatchEvent(new MouseEvent("mouseup", init));
-  control.click();
+  // A control drawn as SVG has no click method, so it takes the event a click would send.
+  if (typeof control.click === "function") control.click();
+  else control.dispatchEvent(new MouseEvent("click", init));
 }
 
 /** Dispatches a key on a control: ArrowDown, then Enter, which open a menu, a listbox or a row's action as a person's keys do. */
