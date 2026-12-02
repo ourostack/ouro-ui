@@ -828,18 +828,18 @@ function Popup({ input, loading, children }: { input: RefObject<HTMLElement | nu
  */
 function EndButtons({ clearLabel, readOnly }: { clearLabel: string; readOnly: boolean | undefined }): JSX.Element {
   return (
-    <span className={endSlotClass}>
+    <span data-slot="combobox-end" className={endSlotClass}>
       {!readOnly && (
       <BaseCombobox.Clear
         render={
           <Button variant="plain" tone="secondary" size="sm" data-ouro-combobox-clear="" data-ouro-control="combobox" data-ouro-part="clear" className="aspect-square px-0">
             <CrossIcon />
-            <span className="sr-only">{clearLabel}</span>
+            <span data-slot="combobox-clear-label" className="sr-only">{clearLabel}</span>
           </Button>
         }
       />
       )}
-      <BaseCombobox.Icon data-ouro-combobox-icon="" className="flex size-ouro-8 items-center justify-center text-muted-foreground sm:pointer-fine:size-ouro-6">
+      <BaseCombobox.Icon data-slot="combobox-icon" data-ouro-combobox-icon="" className="flex size-ouro-8 items-center justify-center text-muted-foreground sm:pointer-fine:size-ouro-6">
         <ChevronIcon />
       </BaseCombobox.Icon>
     </span>
@@ -877,7 +877,7 @@ function SearchClear({ label, part, onClear, disabled, ref, onPointerDown, onKey
       onBlur={onBlur}
     >
       <CrossIcon />
-      <span className="sr-only">{label}</span>
+      <span data-slot="combobox-clear-label" className="sr-only">{label}</span>
     </Button>
   );
   return part === "clear" ? <Tooltip content={label}>{button}</Tooltip> : button;
@@ -907,6 +907,7 @@ function SelectionDetails({ id, label, values, show }: { id: string; label: stri
   const scrollRef = useKeyboardScrollable<HTMLUListElement>(true);
   return (
     <ul
+      data-slot="combobox-selection-details"
       ref={scrollRef}
       id={id}
       role="list"
@@ -1199,7 +1200,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const selectedLabels = (tokens ? picked : selectedValues).map((selected) => toSelected(selected).label);
   if (showSelections && selectedLabels.length === 0) setShowSelections(false);
   const selectionAction = multiple && !readOnly && (sheet || currentText !== "") && (
-    <div className={cn("flex items-center gap-2 empty:hidden", sheet ? "px-2 pt-1.5 pb-1 ps-3" : "border-t border-solid border-border p-2")}>
+    <div data-slot="combobox-selections" className={cn("flex items-center gap-2 empty:hidden", sheet ? "px-2 pt-1.5 pb-1 ps-3" : "border-t border-solid border-border p-2")}>
       {sheet && (selectedLabels.length > 0 ? (
         <Button
           variant="plain"
@@ -1212,13 +1213,13 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           className="h-auto min-h-9 min-w-0 flex-1 shrink justify-start gap-1 px-2 py-1 whitespace-normal [&>[data-ouro-label]]:min-w-0"
           onClick={() => setShowSelections((shown) => !shown)}
         >
-          <span data-ouro-combobox-selected="" className="line-clamp-1 min-w-0 flex-1 break-words text-start">
+          <span data-slot="combobox-selected" data-ouro-combobox-selected="" className="line-clamp-1 min-w-0 flex-1 break-words text-start">
             {selectedLabel}: {selectedLabels.join(", ")}
           </span>
-          <span aria-hidden="true" className={cn("shrink-0", showSelections && "rotate-180")}><ChevronIcon /></span>
+          <span data-slot="combobox-selections-icon" aria-hidden="true" className={cn("shrink-0", showSelections && "rotate-180")}><ChevronIcon /></span>
         </Button>
       ) : (
-        <span className="flex min-h-9 min-w-0 flex-1 items-center px-2 py-1 text-sm text-muted-foreground">{selectedLabel}: 0</span>
+        <span data-slot="combobox-selections-empty" className="flex min-h-9 min-w-0 flex-1 items-center px-2 py-1 text-sm text-muted-foreground">{selectedLabel}: 0</span>
       ))}
       <BaseCombobox.Clear
         ref={selectionClearRef}
@@ -1374,7 +1375,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
               render={
                 <Button variant="plain" tone="secondary" size="sm" data-ouro-control="combobox" data-ouro-part="clear" className="aspect-square px-0">
                   <CrossIcon />
-                  <span className="sr-only">{clearLabel}</span>
+                  <span data-slot="combobox-clear-label" className="sr-only">{clearLabel}</span>
                 </Button>
               }
             />
@@ -1405,7 +1406,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
               <div ref={markDismiss} data-ouro-input-group="" className={groupClass}>
                 {input(inputClass, { "aria-label": label })}
                 {multiple && !readOnly && currentText !== "" && (
-                  <span className={endSlotClass}>
+                  <span data-slot="combobox-end" className={endSlotClass}>
                     <SearchClear label={clearSearchLabel} part="search-clear" onClear={clearSearch} disabled={disabled} onPointerDown={() => {
                       focusBeforeSearchClear.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
                     }} onFocus={() => setClearFocused(true)} onBlur={() => setClearFocused(false)} />
@@ -1436,7 +1437,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                       {picked.map(renderChip)}
                       <div data-slot="combobox-input-row" className="flex min-w-32 flex-1 items-center">
                         {input(chipsInputClass)}
-                        <span className={endSlotClass}>
+                        <span data-slot="combobox-end" className={endSlotClass}>
                           {!readOnly && currentText !== "" && (
                             <SearchClear
                               ref={searchClearRef}
@@ -1470,12 +1471,12 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                               render={
                                 <Button variant="plain" tone="secondary" size="sm" data-ouro-combobox-clear="" data-ouro-control="combobox" data-ouro-part="clear" className="size-ouro-8 px-0 sm:pointer-fine:size-ouro-6">
                                   <CrossIcon />
-                                  <span className="sr-only">{clearLabel}</span>
+                                  <span data-slot="combobox-clear-label" className="sr-only">{clearLabel}</span>
                                 </Button>
                               }
                             />
                           )}
-                          <BaseCombobox.Icon data-ouro-combobox-icon="" className="flex size-ouro-8 items-center justify-center text-muted-foreground sm:pointer-fine:size-ouro-6">
+                          <BaseCombobox.Icon data-slot="combobox-icon" data-ouro-combobox-icon="" className="flex size-ouro-8 items-center justify-center text-muted-foreground sm:pointer-fine:size-ouro-6">
                             <ChevronIcon />
                           </BaseCombobox.Icon>
                         </span>
