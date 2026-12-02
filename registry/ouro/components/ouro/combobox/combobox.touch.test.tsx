@@ -161,6 +161,23 @@ describe("Combobox on a phone", () => {
     expect(parseFloat(getComputedStyle(footer).borderTopWidth)).toBeGreaterThanOrEqual(1);
   });
 
+  it("keeps the scrolled options clear of the footer at the theme's gap", async () => {
+    document.body.style.setProperty("--ouro-gap-min", "12px");
+    try {
+      await rotate(390, 445);
+      await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+      await commands.tap(TRIGGER);
+      const panel = await opened();
+      const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+      const footer = panel.querySelector<HTMLElement>("[data-ouro-footer]")!;
+      expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
+      body.scrollTop = 15;
+      expect(footer.getBoundingClientRect().top - body.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(12);
+    } finally {
+      document.body.style.removeProperty("--ouro-gap-min");
+    }
+  });
+
   it("clears the sheet's selected chips without discarding its query", async () => {
     const changed = vi.fn();
     const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} />);
