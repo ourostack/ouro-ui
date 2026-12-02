@@ -12,13 +12,13 @@ import { findPanelIssues } from "@/registry/ouro/check/panel-check";
 import { findDeadZones } from "@/registry/ouro/check/reach-check";
 import { decodeImages } from "@/registry/ouro/check/in-page";
 import { findSizeIssues, type PageIssue } from "@/registry/ouro/check/size-check";
-import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, settleStatePaint, stateChanges, statePoint, stateScrolled, stateTargetAvailable, stateTargetHovered, type StatePartition } from "@/registry/ouro/check/state-check";
+import { focusState, markStateTargets, releaseStateFindings, rememberState, restoreState, settleStatePaint, stateChanges, statePoint, stateScrolled, stateTargetAvailable, stateTargetHovered, walkStates, type StatePartition } from "@/registry/ouro/check/state-check";
 import { findTextIssues } from "@/registry/ouro/check/text-check";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 import { findOffThemeIssues } from "@/registry/ouro/check/token-check";
 import { findWrapIssues } from "@/registry/ouro/check/wrap-check";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
-import { settleStateTimers } from "@/registry/ouro/check/state-timers.ts";
+import { settleStateTimers, startStateTimers, stopStateTimers } from "@/registry/ouro/check/state-timers.ts";
 import { cleanupStories, renderStoryPage, setScheme, settle, type ComposedStory } from "./stories.tsx";
 import type { StoryStateDriver } from "./check-commands.ts";
 import type { StoryStateEvidence } from "./story-state-evidence.ts";
@@ -139,7 +139,6 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     await commands.prepareStoryPointer();
     signal.throwIfAborted();
     const driver: StoryStateDriver = {
-      cancelled: () => signal.aborted,
       targets: async () => markStateTargets(),
       available: async (ref) => stateTargetAvailable(ref),
       prepare: async (control, state, visibleOnly) => {
@@ -247,8 +246,35 @@ export async function checkStory(Story: ComponentType, layout: string = "centere
     if (page.__ouroCheckStoryDriver) throw new Error("Ouro check: a story state walk is already running");
     page.__ouroCheckStoryDriver = driver;
     try {
-      await commands.walkStoryStates(partition, evidence);
-      signal.throwIfAborted();
+      await commands.beginStoryStates();
+      let timers = false;
+      try {
+        startStateTimers();
+        timers = true;
+        const proof = await walkStates({
+          ...driver,
+          batchedTargets: true,
+          checkedRestore: true,
+          hover: (point) => commands.hoverStoryState(point),
+          park: () => commands.parkStoryState(),
+          settle: async () => { await commands.settleStoryState(); },
+          inspect: async (target, state, context, relative, _fast, judge, discoverBefore, observePaint, scrolled, after) => {
+            const fast = await commands.settleStoryState(state === "hover" && Boolean(scrolled), true);
+            return driver.inspect(target, state, context, relative, fast, judge, discoverBefore, observePaint, scrolled, after);
+          },
+        }, signal, partition);
+        if (evidence) {
+          if (!proof) throw new Error("Ouro check: a story state visit has no partition evidence");
+          await commands.recordStoryStateProof(evidence, proof);
+        }
+        signal.throwIfAborted();
+      } finally {
+        try {
+          if (timers) stopStateTimers();
+        } finally {
+          await commands.endStoryStates();
+        }
+      }
     } finally {
       delete page.__ouroCheckStoryDriver;
     }

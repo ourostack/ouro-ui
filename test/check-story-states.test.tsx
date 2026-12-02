@@ -780,7 +780,17 @@ it.each(["single", "sweep"] as const)("stops an interrupted %s story walk before
   expect((window as unknown as { __ouroCheckStoryDriver?: unknown }).__ouroCheckStoryDriver).toBeUndefined();
   expect([window.innerWidth, window.innerHeight]).toEqual(restore);
   await cleanupStories();
-  expect(Array.isArray(await checkStory(() => <p>Next story</p>))).toBe(true);
+  const next = await checkStory(() => (
+    <button id="next-story" onFocus={(event) => {
+      const button = event.currentTarget;
+      window.setTimeout(() => {
+        if (!button.querySelector("span")) button.insertAdjacentHTML("beforeend", '<span id="next-story-time" style="display:block;width:32px;white-space:nowrap;font:12px monospace">10:45 am</span>');
+      }, 5);
+    }}>Next story</button>
+  ), "centered", undefined, "states", undefined, false);
+  expect(next).toEqual(expect.arrayContaining([
+    expect.objectContaining({ rule: "clearance", state: expect.stringMatching(/^focus of button#next-story/), element: expect.stringMatching(/next-story-time/) }),
+  ]));
 }, storyScanTimeout);
 
 it("checks a row's revealed time on hover and across the bubble's focus ring", async () => {
