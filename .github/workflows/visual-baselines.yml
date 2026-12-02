@@ -38,17 +38,28 @@ jobs:
             sleep 1
           done
           curl -fsS http://127.0.0.1:4173/probes/native-picker/ > /dev/null
-          xcrun simctl ui "$device" appearance light
-          xcrun simctl openurl "$device" "http://127.0.0.1:4173/probes/native-picker/?theme=light&diagnostics"
-          result="$RUNNER_TEMP/picker-diagnostics.xcresult"
           test_status=0
-          xcodebuild test -project PickerProof.xcodeproj -scheme PickerProof \
-            "-only-testing:PickerProof/PickerProof/testSkinToneAccessibilityDiagnostics" \
-            -destination "platform=iOS Simulator,id=$device" -resultBundlePath "$result" \
-            CODE_SIGNING_ALLOWED=NO || test_status=$?
-          mkdir -p "$RUNNER_TEMP/picker-evidence/diagnostics"
-          xcrun xcresulttool export attachments --path "$result" \
-            --output-path "$RUNNER_TEMP/picker-evidence/diagnostics"
+          for theme in light dark; do
+            xcrun simctl ui "$device" appearance "$theme"
+            for size in full small; do
+              if [ "$size" = full ]; then
+                url="http://127.0.0.1:4173/probes/native-picker/?theme=$theme"
+                method="testFullPickerTonesAndScrolling"
+              else
+                url="http://127.0.0.1:4173/probes/native-picker/?theme=$theme&small"
+                method="testSmallPickerTones"
+              fi
+              xcrun simctl openurl "$device" "$url"
+              result="$RUNNER_TEMP/picker-$theme-$size.xcresult"
+              xcodebuild test -project PickerProof.xcodeproj -scheme PickerProof \
+                "-only-testing:PickerProof/PickerProof/$method" \
+                -destination "platform=iOS Simulator,id=$device" -resultBundlePath "$result" \
+                CODE_SIGNING_ALLOWED=NO || test_status=1
+              mkdir -p "$RUNNER_TEMP/picker-evidence/$theme-$size"
+              xcrun xcresulttool export attachments --path "$result" \
+                --output-path "$RUNNER_TEMP/picker-evidence/$theme-$size"
+            done
+          done
           if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi
       - name: Record verdict
         if: always()
