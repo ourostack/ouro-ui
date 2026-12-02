@@ -1174,7 +1174,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   );
 
   const renderItem = (option: Option) => (
-    <BaseCombobox.Item key={option.value} value={option} disabled={option.disabled} data-ouro-control="combobox" data-ouro-part="option" data-ouro-sheet-item={sheet ? "" : undefined} className={cn(itemClass, clearFocused && "data-highlighted:outline-none")}>
+    <BaseCombobox.Item key={option.value} value={option} disabled={option.disabled} data-ouro-control="combobox" data-ouro-part="option" data-ouro-sheet-item={sheet ? "" : undefined} className={cn(itemClass, clearFocused && "data-highlighted:[outline-style:none]")}>
       <BaseCombobox.ItemIndicator className="col-start-1 flex">
         <Icon>
           <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
@@ -1391,7 +1391,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             finalFocus={triggerRef}
             className={cn(
               "[&_[data-ouro-sheet-content]]:pt-0",
-              multiple && "[&_[data-slot=sheet-body]]:[border-bottom:1px_solid_transparent] [&_[data-slot=sheet-body]:has([data-ouro-sheet-content][tabindex='0'])]:border-border [&_[data-ouro-footer]]:pt-(--ouro-gap-min)",
+              multiple && "[&_[data-slot=sheet-body]]:[border-block-end:1px_solid_transparent] [&_[data-slot=sheet-body]:has([data-ouro-sheet-content][tabindex='0'])]:border-border [&_[data-ouro-footer]]:pt-(--ouro-gap-min)",
             )}
             footer={
               multiple ? (
