@@ -356,6 +356,13 @@ describe("Combobox on a phone", () => {
     const edge = body.parentElement!;
     expect(getComputedStyle(edge).borderBottomStyle).toBe("solid");
     await expect.poll(() => getComputedStyle(edge).borderBottomColor).not.toBe("rgba(0, 0, 0, 0)");
+    await commands.emulateMedia({ forcedColors: "active" });
+    try {
+      expect(getComputedStyle(edge).borderBottomStyle).toBe("solid");
+      expect(getComputedStyle(edge).borderBottomColor).not.toBe("rgba(0, 0, 0, 0)");
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
+    }
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
     await userEvent.type(input, "mi");
     await expect.poll(() => getComputedStyle(edge).borderBottomColor).toBe("rgba(0, 0, 0, 0)");
