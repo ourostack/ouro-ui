@@ -270,7 +270,7 @@ const stageClass =
  * @claim "so the caption sits right under" registry/ouro/components/ouro/lightbox/lightbox.test.tsx verify:testExists(registry/ouro/components/ouro/lightbox/lightbox.test.tsx::Lightbox viewer > fits the image to the screen, uncropped, with the caption right under it, on a phone and on a desktop)
  */
 const figureClass =
-  "relative m-0 grid h-full min-h-0 grid-rows-[minmax(0,auto)] auto-rows-auto content-center justify-items-center gap-3 " +
+  "relative m-0 grid h-full min-h-0 grid-rows-[minmax(0,auto)] content-center justify-items-center gap-3 " +
   "touch-pan-x touch-pan-y";
 
 /**
