@@ -356,15 +356,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Pages follows CI on a push to main, and no push happened here, so deploy it now.
-          before=$(gh run list --workflow pages.yml --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // 0')
+          dispatched_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
           gh workflow run pages.yml --ref main
-          run=
-          for _ in $(seq 24); do
-            run=$(gh run list --workflow pages.yml --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // 0')
-            [ "$run" != "$before" ] && break
-            sleep "${POLL_SECONDS:-5}"
+          # GitHub can list the dispatched run minutes late: wait for a dispatch run created at or after the dispatch, every 10 seconds, up to 5 minutes.
+          run=0
+          for i in $(seq "${LIST_TRIES:-30}"); do
+            run=$(gh run list --workflow pages.yml --event workflow_dispatch --created ">=$dispatched_at" --limit 1 --json databaseId --jq '.[0].databaseId // 0')
+            [ "$run" != 0 ] && break
+            echo "Waiting for the dispatched Pages run to be listed (check $i)."
+            sleep "${LIST_SECONDS:-10}"
           done
-          [ "$run" != "$before" ] || { echo "::error::Pages did not start. Run it by hand: gh workflow run pages.yml --ref main"; exit 1; }
+          [ "$run" != 0 ] || { echo "::error::Pages did not start. Run it by hand: gh workflow run pages.yml --ref main"; exit 1; }
+          echo "Pages run $run was dispatched at $dispatched_at."
           gh run watch "$run" --interval 30 || true
           # gh run watch ends early when the API errors (a 502 mid-watch), with the run still going: wait for its conclusion.
           conclusion=
