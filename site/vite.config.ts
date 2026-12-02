@@ -17,6 +17,14 @@ const repo = fileURLToPath(new URL("..", import.meta.url));
 // Vite's minifier otherwise replaces :dir(rtl) with a language test, which ignores an inherited direction.
 const { Features } = createRequire(import.meta.resolve("vite"))("lightningcss") as { Features: { DirSelector: number } };
 
+/** The production CSS pipeline, also used to build the split-sheet check's reference. */
+export function siteCssPipeline() {
+  return {
+    plugins: [tailwindcss(), colorMixFallbacks(), squircleCornersDedupe()] as const,
+    css: { postcss: { plugins: [squircleCorners()] }, lightningcss: { exclude: Features.DirSelector } },
+  };
+}
+
 /** Build-only attribution, without publishing absolute machine or dependency-cache paths. */
 export function chunkEvidence(root: string): Plugin {
   const prefix = `${root.replaceAll("\\", "/").replace(/\/$/, "")}/`;
@@ -101,42 +109,45 @@ export function voyageSmallModules(): Rolldown.CodeSplittingGroup {
   };
 }
 
-export default defineConfig(({ isSsrBuild }) => ({
-  root: fileURLToPath(new URL(".", import.meta.url)),
-  base: "/",
-  // claimEvidencePlugin: a page ships its claims' words, not their sources and checks (scripts/claim-evidence.mts).
-  plugins: [claimEvidencePlugin(), react(), tailwindcss(), colorMixFallbacks(), chunkEvidence(repo), proofPlugin(), squircleCornersDedupe()],
-  css: { postcss: { plugins: [squircleCorners()] }, lightningcss: { exclude: Features.DirSelector } },
-  // `@/` is the repo root, as in the registry source, so the site imports components the
-  // way an app's components.json alias does.
-  resolve: { alias: { "@": repo } },
-  server: { fs: { allow: [repo] } },
-  build: {
-    outDir: "dist",
-    emptyOutDir: true,
-    manifest: true,
-    // Each page's chunk is imported dynamically (site/src/app.tsx), and Vite's preload helper adds a
-    // modulepreload link for every chunk it imports, the entry too (it holds React). The entry is
-    // already running, and WebKit fetches it again for that link, so the helper leaves it out.
-    // The voyage's chapter islands preload nothing: the list of what each imports would sit in the
-    // page's first load (about 700 bytes gzip for the four), and an island loads half a screen
-    // before it is seen, so its imports can follow it.
-    modulePreload: {
-      resolveDependencies: (file, deps) => (/(^|\/)(chapter-(one|two|three)|agents)-[\w-]+\.js$/.test(file) ? [] : deps.filter((dep) => !/(^|\/)entry-[\w-]+\.js$/.test(dep))),
-    },
-    // The docs' two Tailwind sheets are entries of their own (site/src/docs/shell.css and full.css), which the prerender
-    // links from each page's head, so no page's JavaScript loads one (the docs chunk imports neither).
-    ...(isSsrBuild
-      ? {}
-      : {
-          rollupOptions: {
-            input: {
-              index: fileURLToPath(new URL("./index.html", import.meta.url)),
-              "docs-shell": fileURLToPath(new URL("./src/docs/shell.css", import.meta.url)),
-              "docs-full": fileURLToPath(new URL("./src/docs/full.css", import.meta.url)),
+export default defineConfig(({ isSsrBuild }) => {
+  const { plugins: [tailwind, colorMix, dedupe], css } = siteCssPipeline();
+  return {
+    root: fileURLToPath(new URL(".", import.meta.url)),
+    base: "/",
+    // claimEvidencePlugin: a page ships its claims' words, not their sources and checks (scripts/claim-evidence.mts).
+    plugins: [claimEvidencePlugin(), react(), tailwind, colorMix, chunkEvidence(repo), proofPlugin(), dedupe],
+    css,
+    // `@/` is the repo root, as in the registry source, so the site imports components the
+    // way an app's components.json alias does.
+    resolve: { alias: { "@": repo } },
+    server: { fs: { allow: [repo] } },
+    build: {
+      outDir: "dist",
+      emptyOutDir: true,
+      manifest: true,
+      // Each page's chunk is imported dynamically (site/src/app.tsx), and Vite's preload helper adds a
+      // modulepreload link for every chunk it imports, the entry too (it holds React). The entry is
+      // already running, and WebKit fetches it again for that link, so the helper leaves it out.
+      // The voyage's chapter islands preload nothing: the list of what each imports would sit in the
+      // page's first load (about 700 bytes gzip for the four), and an island loads half a screen
+      // before it is seen, so its imports can follow it.
+      modulePreload: {
+        resolveDependencies: (file, deps) => (/(^|\/)(chapter-(one|two|three)|agents)-[\w-]+\.js$/.test(file) ? [] : deps.filter((dep) => !/(^|\/)entry-[\w-]+\.js$/.test(dep))),
+      },
+      // The docs' two Tailwind sheets are entries of their own (site/src/docs/shell.css and full.css), which the prerender
+      // links from each page's head, so no page's JavaScript loads one (the docs chunk imports neither).
+      ...(isSsrBuild
+        ? {}
+        : {
+            rollupOptions: {
+              input: {
+                index: fileURLToPath(new URL("./index.html", import.meta.url)),
+                "docs-shell": fileURLToPath(new URL("./src/docs/shell.css", import.meta.url)),
+                "docs-full": fileURLToPath(new URL("./src/docs/full.css", import.meta.url)),
+              },
+              output: { entryFileNames: "assets/entry-[hash].js", codeSplitting: { groups: [voyageSmallModules()] } },
             },
-            output: { entryFileNames: "assets/entry-[hash].js", codeSplitting: { groups: [voyageSmallModules()] } },
-          },
-        }),
-  },
-}));
+          }),
+    },
+  };
+});
