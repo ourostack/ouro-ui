@@ -43,7 +43,7 @@ const skinToneNames: Readonly<Record<EmojiSkinTone, string>> = {
   dark: "Dark",
 };
 
-/** Emoji per row in the grid. @internal */
+/** The maximum emoji per row in the grid. @internal */
 const COLUMNS = 8;
 
 /** The grid's cells fetched first, at high priority: about what the picker shows as it opens. @internal */
@@ -127,12 +127,12 @@ const barClass =
   "border-0 border-b border-solid border-border pb-1";
 
 /**
- * The quick row: on the grid's eight columns, so its emoji line up with the grid's, over a rule. @internal
+ * The quick row: on the grid's columns, so its emoji line up with the grid's, over a rule. @internal
  *
- * @claim "on the grid's eight columns" registry/ouro/components/ouro/emoji-picker/emoji-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/emoji-picker/emoji-picker-styles.ts, /"grid shrink-0 grid-cols-\[repeat\(8,minmax\(0,1fr\)\)\]/)
+ * @claim "on the grid's columns" registry/ouro/components/ouro/emoji-picker/emoji-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/emoji-picker/emoji-picker-styles.ts, /grid-cols-\[repeat\(var\(--ouro-emoji-columns\),minmax\(0,1fr\)\)\]/)
  */
 const quickClass =
-  "grid shrink-0 grid-cols-[repeat(8,minmax(0,1fr))] justify-items-center border-0 border-b border-solid border-border pb-1";
+  "grid shrink-0 grid-cols-[repeat(var(--ouro-emoji-columns),minmax(0,1fr))] justify-items-center border-0 border-b border-solid border-border pb-1";
 
 /**
  * An emoji: a 40px square, 44px on touch screens, with the native glyph at 24px. Hover tints
@@ -186,11 +186,11 @@ const scrollerClass =
 const headingClass = "sticky top-0 z-1 m-0 bg-popover px-1 py-1 text-xs leading-4 font-medium text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
 
 /**
- * A category's emoji, eight to a row. @internal
+ * A category's emoji, up to eight to a row. @internal
  *
- * @claim "eight to a row" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker on the page > lines its eight columns up across the panel's width)
+ * @claim "up to eight to a row" registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx verify:testExists(registry/ouro/components/ouro/emoji-picker/emoji-picker.test.tsx::EmojiPicker on the page > lines its eight columns up across the panel's width)
  */
-const gridClass = "grid grid-cols-[repeat(8,minmax(0,1fr))] justify-items-center";
+const gridClass = "grid grid-cols-[repeat(var(--ouro-emoji-columns),minmax(0,1fr))] justify-items-center";
 
 /** The name of the emoji in focus, under the grid. @internal */
 const previewClass =

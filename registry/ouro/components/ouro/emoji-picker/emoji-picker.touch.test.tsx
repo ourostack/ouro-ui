@@ -4,6 +4,7 @@ import { commands, userEvent } from "vitest/browser";
 import { EmojiPicker, type EmojiPickerCategory } from "@/registry/ouro/components/ouro/emoji-picker/emoji-picker";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
+import { rotate } from "@/registry/ouro/lib/ouro/testing/rotate";
 
 // Runs in the `touch` project: Chromium as a 390x844 phone with a coarse pointer.
 
@@ -25,9 +26,65 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await act(async () => root?.unmount());
   for (const node of nodes.splice(0)) node.remove();
+  await rotate(390, 844);
 });
 
 describe("EmojiPicker on a phone", () => {
+  it("fits separate touch targets in a narrow sheet and navigates its actual rows", async () => {
+    await rotate(320, 568);
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    const emoji = Array.from({ length: 24 }, (_, index) => ({ emoji: "😀", name: `face ${index}` }));
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={[{ label: "People", emoji }]} quick={emoji.slice(0, 8)} trigger={<Button>React</Button>} onSelect={() => {}} />));
+    await userEvent.click(host.querySelector("button")!);
+    const panel = () => document.querySelector<HTMLElement>('[data-ouro="emoji-picker"]');
+    await expect.poll(() => panel()?.closest('[data-ouro="sheet"]')).toBeTruthy();
+    const sheet = panel()!.closest<HTMLElement>('[data-ouro="sheet"]')!;
+    await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations({ subtree: true }).length === 0).toBe(true);
+    const cells = [...panel()!.querySelectorAll<HTMLElement>('[data-ouro-part="emoji"]')];
+    const scroller = cells[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
+    const rows = [...panel()!.querySelectorAll<HTMLElement>('[role="row"]')];
+    expect(rows[0]!.querySelectorAll('[data-ouro-part="emoji"]')).toHaveLength(6);
+    for (const row of rows) {
+      const boxes = [...row.querySelectorAll<HTMLElement>('[data-ouro-part="emoji"]')].map((cell) => cell.getBoundingClientRect());
+      for (let index = 1; index < boxes.length; index++) expect(boxes[index]!.left).toBeGreaterThanOrEqual(boxes[index - 1]!.right);
+    }
+    cells[0]!.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(cells[6]);
+    await userEvent.keyboard("{End}");
+    expect(document.activeElement).toBe(cells[11]);
+    const quick = [...panel()!.querySelectorAll<HTMLElement>('[data-ouro-part="quick"]')].map((cell) => cell.getBoundingClientRect());
+    for (let index = 1; index < 6; index++) expect(quick[index]!.left).toBeGreaterThanOrEqual(quick[index - 1]!.right);
+    expect(quick[6]!.top).toBeGreaterThan(quick[5]!.top);
+    await rotate(390, 844);
+    await expect.poll(() => panel()!.querySelector('[role="row"]')!.querySelectorAll('[data-ouro-part="emoji"]').length).toBe(7);
+    const resized = [...panel()!.querySelectorAll<HTMLElement>('[data-ouro-part="emoji"]')];
+    expect(document.activeElement).toBe(resized[11]);
+    await userEvent.keyboard("{Home}");
+    expect(document.activeElement).toBe(resized[7]);
+  });
+
+  it("does not scroll a one-row grid when the tone divider appears", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={[categories[0]!]} trigger={<Button>React</Button>} onSelect={() => {}} />));
+    await userEvent.click(host.querySelector("button")!);
+    const panel = () => document.querySelector<HTMLElement>('[data-ouro="emoji-picker"]');
+    await expect.poll(() => panel()?.closest('[data-ouro="sheet"]')).toBeTruthy();
+    const sheet = panel()!.closest<HTMLElement>('[data-ouro="sheet"]')!;
+    await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations({ subtree: true }).length === 0).toBe(true);
+    const scroller = panel()!.querySelector<HTMLElement>('[data-ouro-part="emoji"]')!.closest<HTMLElement>(".overflow-y-auto")!;
+    expect(scroller.scrollHeight).toBeLessThanOrEqual(scroller.clientHeight);
+    await userEvent.click(panel()!.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!);
+    expect(scroller.scrollHeight).toBeLessThanOrEqual(scroller.clientHeight);
+  });
+
   it("keeps the visible emoji rows and search in place while choosing a tone", async () => {
     const host = document.createElement("div");
     document.body.append(host);

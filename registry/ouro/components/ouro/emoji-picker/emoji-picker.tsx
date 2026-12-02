@@ -5,6 +5,7 @@ import {
   memo,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -779,7 +780,7 @@ function found(categories: readonly EmojiPickerCategory[], frequent: readonly Em
 }
 
 /** The grid's sections and rows: the search's results while there is a search, else the frequently used emoji and the categories. */
-function useSections(categories: readonly EmojiPickerCategory[], frequent: readonly EmojiPickerEmoji[] | undefined, query: string, labels: PanelLabels, render: GlyphRender | undefined) {
+function useSections(categories: readonly EmojiPickerCategory[], frequent: readonly EmojiPickerEmoji[] | undefined, query: string, labels: PanelLabels, render: GlyphRender | undefined, columns: number) {
   const searching = query.trim() !== "";
   const { resultsLabel, frequentLabel } = labels;
   const sections = useMemo(() => {
@@ -802,12 +803,12 @@ function useSections(categories: readonly EmojiPickerCategory[], frequent: reado
   const rows = useMemo(() => {
     const list: Row[] = [];
     sections.forEach((section, index) => {
-      for (let offset = 0; offset < section.items.length; offset += COLUMNS) {
-        list.push({ section: index, start: section.start + offset, length: Math.min(COLUMNS, section.items.length - offset) });
+      for (let offset = 0; offset < section.items.length; offset += columns) {
+        list.push({ section: index, start: section.start + offset, length: Math.min(columns, section.items.length - offset) });
       }
     });
     return list;
-  }, [sections]);
+  }, [sections, columns]);
   const total = rows.length ? rows.at(-1)!.start + rows.at(-1)!.length : 0;
   return { searching, sections, rows, total };
 }
@@ -1126,10 +1127,40 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
 
   const searchRef = useRef<HTMLInputElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState(COLUMNS);
+  const resizeFocus = useRef<{ cell: string; element: Element } | null>(null);
   // Stryker disable next-line ArrayDeclaration: each section's ref callback fills its own entry before anything reads it.
   const sectionRefs = useRef<(HTMLElement | null)[]>([]);
 
-  const { searching, sections, rows, total } = useSections(categories, frequent, query, labels, render);
+  const { searching, sections, rows, total } = useSections(categories, frequent, query, labels, render, columns);
+  useLayoutEffect(() => {
+    const saved = resizeFocus.current;
+    resizeFocus.current = null;
+    if (saved && (document.activeElement === document.body || document.activeElement === saved.element)) {
+      scrollerRef.current?.querySelector<HTMLElement>(`[data-cell="${saved.cell}"]`)?.focus({ preventScroll: true });
+    }
+  }, [columns]);
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current!;
+    const cell = scroller.querySelector<HTMLElement>('[data-ouro-part="emoji"]')
+      ?? scroller.closest('[data-ouro="emoji-picker"]')?.querySelector<HTMLElement>('[data-ouro-part="quick"]');
+    if (!cell) return;
+    const measure = () => {
+      if (!cell.offsetWidth || !scroller.clientWidth) return;
+      const next = Math.max(1, Math.min(COLUMNS, Math.floor(scroller.clientWidth / cell.offsetWidth)));
+      if (next === columns) return;
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && scroller.contains(active) && active.dataset.cell !== undefined) {
+        resizeFocus.current = { cell: active.dataset.cell, element: active };
+      }
+      setColumns(next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(scroller);
+    observer.observe(cell);
+    return () => observer.disconnect();
+  }, [columns, sections, quick]);
   // Read as the panel mounts: it mounts only in the browser, as the picker opens, never on the server.
   const [saving] = useState(savingData);
   // The app can take emoji away while the picker is open; the Tab stop stays on the last one.
@@ -1143,16 +1174,17 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
 
   const tonesShown = offersTones(frequent) || offersTones(quick) || categories.some((category) => offersTones(category.emoji));
   const gridHeight = useMemo(() => {
-    let rows = frequent?.length ? Math.ceil(frequent.length / COLUMNS) : 0;
+    let rows = frequent?.length ? Math.ceil(frequent.length / columns) : 0;
     let headings = frequent?.length ? 1 : 0;
     for (const category of categories) {
       if (!category.emoji.length) continue;
-      rows += Math.ceil(category.emoji.length / COLUMNS);
+      rows += Math.ceil(category.emoji.length / columns);
       headings++;
     }
     const minimum = "max(var(--ouro-emoji-row), calc(17 * var(--spacing)))";
-    return `max(${minimum}, min(18rem, calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing))))`;
-  }, [categories, frequent]);
+    // Reserve the divider's pixel before it appears, so a grid that fits does not scroll.
+    return `calc(max(${minimum}, min(18rem, calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing)))) + 1px)`;
+  }, [categories, frequent, columns]);
   // Whether there is a category bar, searching or not: while there is a search its row stays, unseen, and the results
   // take it, so the panel keeps its height and the search field stays where it is (a sheet is held at its foot, and lost
   // the bar's height on the first letter typed: ourostack/ouro-ui#696).
@@ -1166,7 +1198,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const preview = hovered ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
 
   return (
-    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)}>
+    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)} style={{ "--ouro-emoji-columns": columns } as CSSProperties}>
       <div className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
         <TextField
           ref={searchRef}
