@@ -4,7 +4,7 @@ import { Children, cloneElement, Component, isValidElement, useCallback, useEffe
 import type { HTMLAttributes, JSX, Key, KeyboardEvent, ReactNode, Ref } from "react";
 import { flushSync } from "react-dom";
 import { Message, type MessageProps } from "@/registry/ouro/components/ouro/message/message";
-import type { MessageBarData, MessageBarLayer } from "@/registry/ouro/components/ouro/message/message-parts";
+import type { MessageBarData, MessageBarLayer, MessageTimeSlide, MessageTimeSlideHandle } from "@/registry/ouro/components/ouro/message/message-parts";
 import type { MessageFindLayer } from "@/registry/ouro/components/ouro/message/message-list-parts";
 import { OLDER_CHUNK, isFlingKick, pastEnd, readTop, writeTop } from "@/registry/ouro/components/ouro/message/message-list-styles";
 import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name-check";
@@ -740,8 +740,10 @@ const shifts = new WeakMap<Element, number>();
 // Once it has loaded, a list that mounts later starts with it, rather than getting it a commit after its first.
 let layerModule: Promise<typeof MessageBarLayer> | undefined;
 let loadedLayer: typeof MessageBarLayer | undefined;
+// Slide to see times, in the same chunk: there by the time the layer is.
+let LoadedSlide: typeof MessageTimeSlide | undefined;
 const loadLayer = () =>
-  (layerModule ??= import("@/registry/ouro/components/ouro/message/message-parts").then((module) => (loadedLayer = module.MessageBarLayer)));
+  (layerModule ??= import("@/registry/ouro/components/ouro/message/message-parts").then((module) => ((LoadedSlide = module.MessageTimeSlide), (loadedLayer = module.MessageBarLayer))));
 // Fetched as the list's code loads, not at the first row with a bar: a first list then draws the layer's host with its first
 // frame, where waiting for a row added it a frame or more after the first.
 // Stryker disable next-line ConditionalExpression,StringLiteral: in a browser, true runs the same, as does comparing with "" (typeof is never ""); false never fetches, as the === mutant does, which message-list.preload.test.tsx fails.
@@ -1126,6 +1128,14 @@ interface Spoken {
  * for it, and at rest, once the reader's scroll has ended, no message has a transform. `springy={false}` turns it off, and it is off with
  * reduced motion.
  *
+ * Slide the conversation toward the start, with a drag or a sideways two-finger swipe, to see
+ * each message's time: every bubble moves aside together and its time shows in the margin it
+ * leaves, stretching less the farther it goes, and springs back on release. A finger slides it
+ * from anywhere, and a mouse from beside the bubbles, since a mouse's drag on a bubble selects its
+ * text; a vertical drag is the scroll's, and a swipe on a `SwipeActions` row is the row's. With
+ * reduced motion the times fade in beside their bubbles and nothing moves. Nothing for it is
+ * listened to or drawn until the first slide.
+ *
  * The messages are one Tab stop. Tab lands on the newest message in view (or the one focused
  * last, while it shows), and the arrow keys, Home, End, Page Up and Page Down move between
  * messages, with a focus ring; a message taller than the list scrolls through first. The right
@@ -1190,6 +1200,15 @@ interface Spoken {
  * @claim "the list keeps room above" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > keeps room above the first message while hasOlder, so loading older messages covers no message or focus ring and moves nothing)
  * @claim "Your own message components work too" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > keeps the reader's place among an app's own messages marked data-ouro-message-list-item, and announces them as it does Messages)
  * @claim "A conversation: `Message`s in a scrolling" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList > is a named region that opens at the newest message, which is its Tab stop)
+ * @claim "Slide the conversation toward the start" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides every bubble aside with a drag to show its time in the trailing margin, resists past its width, and springs back)
+ * @claim "Slide the conversation toward the start" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides with a horizontal two-finger swipe, never with a vertical one, and springs back once the swipe rests)
+ * @claim "Slide the conversation toward the start" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides toward the start in a right-to-left list, its times in the left margin)
+ * @claim "A finger slides it from anywhere" registry/ouro/components/ouro/message/message-list.slide.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.touch.test.tsx::MessageList slide to see times, by touch > slides the messages with a finger dragged sideways on a bubble, holding the moves once it has begun, and springs back)
+ * @claim "and a mouse from beside the bubbles" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > leaves a mouse's drag on a bubble to the text, and a drag toward the start does nothing)
+ * @claim "a vertical drag is the scroll's" registry/ouro/components/ouro/message/message-list.slide.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.touch.test.tsx::MessageList slide to see times, by touch > leaves an upward drag to the scroll)
+ * @claim "a swipe on a `SwipeActions` row is the row's" registry/ouro/components/ouro/message/message-list.slide.touch.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.touch.test.tsx::MessageList slide to see times, by touch > leaves a swipe on a swipe-actions row to the row)
+ * @claim "With reduced motion the times fade in" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > with reduced motion fades the times in beside their bubbles and slides nothing)
+ * @claim "Nothing for it is listened to" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > adds no listener and draws no time until the reader slides)
  * @claim "The messages are one Tab stop" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList keyboard > is one Tab stop: Tab lands on the newest message, goes through its controls, and leaves the list)
  * @claim "The messages are one Tab stop" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList keyboard > keeps focus where it is when a message arrives, and the Tab stop on the message focused last while it shows)
  * @claim "and the arrow keys, Home, End, Page Up" registry/ouro/components/ouro/message/message-list.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.test.tsx::MessageList keyboard > moves between messages with the arrow keys, Home, End, Page Up and Page Down, with a focus ring)
@@ -1319,6 +1338,14 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // One action bar and one menu for every message, rather than one each: the messages give the layer what to show.
   const [Layer, setLayer] = useState<typeof MessageBarLayer | undefined>(() => loadedLayer);
   const [layer] = useState(() => createRowLayer<MessageBarData>(() => void loadLayer().then((Loaded) => setLayer(() => Loaded))));
+  // The slide to see times needs no pointer over a message first; a list drawn before its chunk arrived picks it up when it does.
+  // Stryker disable next-line ArrowFunction: starting without the loaded slide only defers it a render; the effect below sets it before a press can come.
+  const [Slide, setSlide] = useState(() => LoadedSlide);
+  useEffect(
+    () => void loadLayer().then(() => setSlide(() => LoadedSlide)),
+    // Stryker disable next-line ArrayDeclaration: no dependency and a constant one both run the effect once, after the first render.
+    [],
+  );
   // Whether the view follows new content: whether it was at the bottom before the content changed.
   const pinned = useRef(true);
   const [showJump, setShowJump] = useState(false);
@@ -1739,6 +1766,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
   // Whether to reduce motion, asked afresh each time, so a change of the setting counts at once.
   const { motion } = useOuro();
   const motionRef = useRef(motion);
+  const slideRef = useRef<MessageTimeSlideHandle | null>(null);
   useLayoutEffect(() => {
     motionRef.current = motion;
   }, [motion]);
@@ -2075,6 +2103,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // The scroll a wheel started goes on until the browser says it ended (`scrollend`): WebKit animates a wheel's scroll after
     // its last event, over frames a loaded machine draws slowly, and a scroll position written meanwhile stops it.
     let wheelScrolling = false;
+    // When the list last scrolled: a scroll that goes on sends one each frame, so none for WHEEL_GAP means it has ended, scrollend or not.
+    let scrollAt = 0;
     // Whether the wheel turned since the last scroll that was not the list's own: the turn's scroll, which may not have begun yet.
     // Stryker disable next-line BooleanLiteral: before any turn, the last turn is never under WHEEL_START ago, so no scroll counts as one's either way.
     let wheelStarts = false;
@@ -2213,7 +2243,15 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line CallExpression: a second rest left waiting pays once the wheel rests, as this one does, and the later of the two then pays nothing.
       clearTimeout(resting);
       // Still turning, the space at the very top may already go (release), once the wheel's own scroll has ended.
-      resting = setTimeout(() => (restFrame = requestAnimationFrame(() => (turning() ? (release(), rest()) : pay()))), WHEEL_REST);
+      resting = setTimeout(
+        () =>
+          (restFrame = requestAnimationFrame(() => {
+            // Stryker disable next-line EqualityOperator: a clock reading exactly WHEEL_GAP past the last scroll is the one case the two differ in, and no frame lands on it.
+            if (wheelScrolling && performance.now() - scrollAt > WHEEL_GAP) wheelScrolling = false;
+            return turning() ? (release(), rest()) : pay();
+          })),
+        WHEEL_REST,
+      );
     };
     const carry = (by: number) => {
       carriedRef.current += by;
@@ -2390,6 +2428,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     });
     moves.observe(content, { childList: true, subtree: true });
     const onScroll = (event: Event) => {
+      scrollAt = performance.now();
       // Just after hold() kept the place, a native scroll with no input is feedback from that layout, not a new place
       // chosen by the reader or code. Chromium can coalesce several pixels of it into one event. The hold lasts through
       // its own scroll event, until the frame after next; input, focus and explicit writes always end it first.
@@ -3602,10 +3641,13 @@ export function MessageList(props: MessageListProps): JSX.Element {
           data-ouro-control="message-list"
           data-ouro-part="scroller"
           onKeyDown={(event) => keyHandler.current!(event)}
+          // Slide to see times hears the events React already listens for, so it adds no listener until a drag.
+          onPointerDown={(event) => slideRef.current?.press(event)}
+          onWheel={(event) => slideRef.current?.wheel(event.nativeEvent)}
           // While focused, isolate keeps the content's own stacking (a sticky header's z-index) inside the scroller, under the ring.
           className="peer relative min-h-0 flex-1 overflow-y-auto bg-[color:var(--ouro-scroller-surface,var(--muted))] overscroll-contain [overflow-anchor:none] outline-none focus-visible:isolate forced-colors:[&[tabindex='0']]:outline-1 forced-colors:[&[tabindex='0']]:outline-solid forced-colors:[&[tabindex='0']]:-outline-offset-1 [&_[data-ouro=button][data-tone=primary][data-variant=plain]]:text-[color-mix(in_oklab,var(--primary)_80%,var(--foreground))]"
           // Stryker disable next-line ConditionalExpression,EqualityOperator: a scroll-padding of 0 is the same as none.
-          style={footHeight > 0 ? { scrollPaddingBottom: footHeight } : undefined}
+          style={{ touchAction: "pan-y pinch-zoom", ...(footHeight > 0 ? { scrollPaddingBottom: footHeight } : null) }}
         >
           <span ref={startRef} tabIndex={-1} aria-hidden="true" data-ouro-message-list-edge="" className="absolute outline-none" />
           <div
@@ -3629,6 +3671,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
               in the bar (Tab, the arrows) reaches the list's keyboard handling as a key in its message would. */}
           {/* The layer portals into the scroller, which server HTML can't hold: it joins once hydration is done. */}
           {Layer && !hydrating && <Layer scroller={scrollerRef} layer={layer} />}
+          {/* The slide draws nothing until a press, so it can hydrate with the list: server HTML has nothing of it either. */}
+          {Slide && <Slide handleRef={slideRef} scroller={scrollerRef} content={contentRef} reduced={() => reducesMotion(motionRef.current)} />}
           <span ref={floorRef} aria-hidden="true" data-ouro-message-list-floor="" className="pointer-events-none absolute start-0 top-0 hidden size-px" />
           <span ref={endMarkRef} aria-hidden="true" data-ouro-message-list-end-mark="" data-slot="message-list-end-mark" className="pointer-events-none absolute start-0 top-0 hidden size-px [overflow-anchor:none]" />
         </div>

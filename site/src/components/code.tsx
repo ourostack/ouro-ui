@@ -48,7 +48,7 @@ export function CodeBlock({ code, label, wrap, copy, className }: { code: string
           <CopyButton text={code} label={label ? `Copy ${label}` : "Copy the code"} />
         </div>
       ) : null}
-      <div data-site-code-frame={wrap ? undefined : ""} className="relative overflow-hidden rounded-xl border border-transparent bg-(--site-code) outline-ring has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2">
+      <div data-site-code-frame={wrap ? undefined : ""} className="relative overflow-hidden rounded-ouro-xl border border-transparent bg-(--site-code) outline-ring has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2">
         <pre
           style={{ ...(copy && !label ? { paddingInlineEnd: "5rem" } : null) }}
           data-site-code=""
@@ -109,7 +109,7 @@ export function Command({ command, className }: { command: string; className?: s
   return (
     <div
       className={cn(
-        "flex min-w-0 items-start gap-2 rounded-xl border border-transparent bg-(--site-code) py-1.5 ps-4 pe-1.5",
+        "flex min-w-0 items-start gap-2 rounded-ouro-xl border border-transparent bg-(--site-code) py-1.5 ps-4 pe-1.5",
         className,
       )}
     >

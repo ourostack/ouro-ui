@@ -22,7 +22,8 @@ import type { PageIssue } from "./size-check.ts";
 // Ouro's components style themselves with Tailwind's utilities, in the utilities layer, and ship no stylesheet of their
 // own. So a rule outside Tailwind's layers, or in its components layer, is the app's and is judged wherever it applies;
 // a utility is judged only on an element outside every component root ([data-ouro]), where the app's own markup is.
-// Tailwind's theme and base layers (its tokens and its reset) are left alone, and so are custom properties, which
+// Tailwind's theme and base layers (its tokens and its reset) are left alone, as is the squircle-corners layer, which
+// squircleCorners() writes at build time from rules already judged, and so are custom properties, which
 // define tokens rather than use them; zero, auto, percentages and a pill's 9999px; and the system colours forced
 // colours use. A rule is judged once, by its selector and property, on the first element it styles.
 //
@@ -371,7 +372,7 @@ function findOffThemeIssues({ maxIssues = 40 }: OffThemeOptions = {}): PageIssue
   const seen = new Set<string>();
   try {
     for (const { rule, layer, selector } of found) {
-      if (layer === "theme" || layer === "base") continue;
+      if (layer === "theme" || layer === "base" || layer === "squircle-corners") continue;
       for (let i = 0; i < rule.style.length && issues.length < maxIssues; i++) {
         const property = rule.style[i]!;
         // A longhand of a shorthand written with a variable reads empty until the variable is substituted: the

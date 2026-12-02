@@ -215,12 +215,8 @@ jobs:
       - if: steps.pin.outputs.result == 'changed' && steps.same.outputs.same != 'true' && steps.queued.outputs.queued != 'true'
         id: push
         name: Commit the docs and push their branch
-        env:
-          APP_SLUG: ${{ steps.app.outputs.app-slug }}
-          APP_TOKEN: ${{ steps.app.outputs.token }}
-          PIN_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
         run: |
-          # Author the commit as the DOCS_PIN_TOKEN account, so the queue's squash credits a person (see scripts/pin-author.sh).
+          # Author the commit as the maintainer, never a bot: the queue's squash credits a bot author, which the ruleset refuses (see scripts/pin-author.sh).
           bash scripts/pin-author.sh
           git switch -q -c "$BRANCH"
           git add -A
@@ -243,13 +239,21 @@ jobs:
         run: |
           title="Point the docs at a release"
           body=$(printf '%s\n\n%s\n' "Release opened this pull request after it tagged $TAG, to point the docs at that tag with \`node scripts/latest-release.mjs set $TAG\` and \`pnpm run docs\`.[^latest]" "[^latest]: package.json verify:equals(package.json#ouro.latestRelease)=$TAG")
-          number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
-          if [ -n "$number" ]; then
-            gh pr edit "$number" --title "$title" --body "$body"
-          else
-            gh pr create --base main --head "$BRANCH" --title "$title" --body "$body"
-            number=$(gh pr view "$BRANCH" --json number --jq .number)
-          fi
+          # GitHub answers some calls with a transient server error (a GraphQL 5xx). Each call is tried up to 5 times with a
+          # growing wait, and a create that failed after the pull request opened is found by the next look, not repeated.
+          number=""
+          for try in 1 2 3 4 5; do
+            if number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty'); then
+              if [ -n "$number" ]; then
+                gh pr edit "$number" --title "$title" --body "$body" && break
+              else
+                gh pr create --base main --head "$BRANCH" --title "$title" --body "$body" && { number=$(gh pr view "$BRANCH" --json number --jq .number) && break; }
+              fi
+            fi
+            number=""
+            if [ "$try" -lt 5 ]; then sleep $((try * ${PR_RETRY_SECONDS:-10})); fi
+          done
+          [ -n "$number" ] || { echo "::error::Could not open or update the pull request after 5 tries."; exit 1; }
           # GitHub's squash credits whoever last enqueued the pull request, and the ruleset refuses a bot credit, so the
           # pin is enqueued with a person's token (DOCS_PIN_TOKEN), never the app's. Without it the pull request stays out of
           # the queue, and one issue says so.
@@ -263,7 +267,7 @@ jobs:
               GH_TOKEN="$ISSUE_TOKEN" gh issue create --title "$issue_title" --body "$issue_body" || true
             fi
             echo "::warning::DOCS_PIN_TOKEN is not set, so #$number is not enqueued: a bot's enqueue is refused by the ruleset."
-            echo "#$number is not in the merge queue: DOCS_PIN_TOKEN is not set." >> "$GITHUB_STEP_SUMMARY"
+            echo "#$number is open without auto-merge: DOCS_PIN_TOKEN is not set, so the lander lands it." >> "$GITHUB_STEP_SUMMARY"
             echo "number=$number" >> "$GITHUB_OUTPUT"
             exit 0
           fi

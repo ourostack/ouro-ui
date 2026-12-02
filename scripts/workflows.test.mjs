@@ -60,7 +60,7 @@ const pnpmFold = new RegExp(
   "gm",
 );
 const installFold = new RegExp(
-  String.raw`^ {6}- (?:(if: .*)\n {8})?id: install\n {8}run: pnpm i --frozen-lockfile\n {8}continue-on-error: true\n(?: {6}#.*\n)* {6}- name: pnpm install failed; trying it once more \(#1914\)\n {8}if: steps\.install\.outcome == 'failure'\n {8}run: .*\n(?: {6}#.*\n)* {6}- if: steps\.install\.outcome == 'failure'\n {8}run: pnpm i --frozen-lockfile\n`,
+  String.raw`^ {6}- (?:(if: .*)\n {8})?id: install\n(?: {8}timeout-minutes: \d+\n)? {8}run: pnpm i --frozen-lockfile\n {8}continue-on-error: true\n(?: {6}#.*\n)* {6}- name: pnpm install failed; trying it once more \(#1914\)\n {8}if: steps\.install\.outcome == 'failure'\n {8}run: .*\n(?: {6}#.*\n)* {6}- if: steps\.install\.outcome == 'failure'\n(?: {8}timeout-minutes: \d+\n)? {8}run: pnpm i --frozen-lockfile\n`,
   "gm",
 );
 // A setup-node that restores the pnpm cache: its first try, warning and retry (#2194), folded back into the one step.
@@ -345,7 +345,7 @@ test("every pnpm setup and dependency install in a workflow that reports a requi
         const [install, installWarning, installRetry] = steps.slice(index, index + 3);
         assert.match(install, /\n {8}continue-on-error: true$/m, `${file}: the first install must not fail the job:\n${install}`);
         assert.match(installWarning, /^ {6}- name: pnpm install failed; trying it once more \(#1914\)\n {8}if: steps\.install\.outcome == 'failure'\n {8}run: echo "::warning title=pnpm install failed::/, `${file}: the warning before the install retry:\n${installWarning}`);
-        assert.match(installRetry, /^ {6}- if: steps\.install\.outcome == 'failure'\n {8}run: pnpm i --frozen-lockfile$/m, `${file}: the install retry runs only after a failed first install:\n${installRetry}`);
+        assert.match(installRetry, /^ {6}- if: steps\.install\.outcome == 'failure'\n(?: {8}timeout-minutes: \d+\n)? {8}run: pnpm i --frozen-lockfile$/m, `${file}: the install retry runs only after a failed first install:\n${installRetry}`);
       }
     }
     assert.ok(setupJobs > 0, `${file} sets pnpm up`);
@@ -936,7 +936,7 @@ const job = (name) => jobIn(scheduled, name, "scheduled-install.yml");
 test("Scheduled install installs GitHub's newest release and checks the site names it", () => {
   const latest = job("latest");
   assert.match(workflow("scheduled-install.yml"), /gh api "repos\/\${{ github\.repository }}\/releases\/latest" --jq \.tag_name/);
-  assert.match(latest, /node scripts\/published-release\.mjs "\${{ needs\.refs\.outputs\.tag }}"/);
+  assert.match(latest, /node scripts\/published-release\.mjs "\${{ needs\.refs\.outputs\.tag }}" --wait 900/);
 });
 
 test("Scheduled install reports any failure in one issue, with issues: write on that job only", () => {
@@ -1100,18 +1100,16 @@ const workflow = (file) => workflows.find((entry) => entry.file === file).text;
 const probe = workflow("skeleton-frames.yml");
 const probeOn = probe.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
 
-test("Feel corners runs on main pushes too, report-only: a mismatch there leaves the run green and adds one comment to #4676, and the merge queue never runs it", () => {
+test("Feel corners gates a pull request, skips a merge group its pull request checked, and on a push to main a failure opens or comments on one issue", () => {
   const corners = workflow("feel-corners.yml");
   const on = corners.split(/^on:\n/m)[1].split(/\n(?=\S)/)[0];
-  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["push", "pull_request", "workflow_dispatch"]);
+  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]), ["pull_request", "merge_group", "push", "workflow_dispatch"]);
   assert.match(on, /^ {2}push:\n {4}branches: \[main\]$/m);
-  assert.match(corners, /^ {4}continue-on-error: \$\{\{ github\.event_name != 'push' \}\}$/m);
+  assert.doesNotMatch(corners, /continue-on-error/);
+  assert.match(corners, /merge_group\) echo "Checked on the pull request\."; echo "run=false"/);
   const report = corners.split(/^ {2}report:\n/m)[1];
-  assert.match(report, /^ {4}if: always\(\) && github\.event_name == 'push'$/m);
-  assert.equal(report.match(/gh issue comment 4676/g).length, 1);
-  assert.doesNotMatch(report, /gh issue create|scheduled-failure/);
-  const compare = corners.split(/- name: Compare the squircle fallback with corner-shape\n/)[1].split(/\n {6}- /)[0];
-  assert.match(compare, /\[ "\$\{\{ github\.event_name \}\}" = push \] \|\| exit 1\n.*touch \.tmp\/feel\/corners\/mismatch/);
+  assert.match(report, /^ {4}if: failure\(\) && github\.event_name == 'push'$/m);
+  assert.match(report, /scripts\/scheduled-failure\.sh .* "Feel corners failed on main"/);
 });
 
 test("the install test's parallel add parts always overwrite, so a part that finds a file another wrote still maps its tests' imports (#4762)", () => {
@@ -1620,6 +1618,34 @@ function runStep(script, env, { nodeStatus = 0 } = {}) {
   return { status: result.status, stdout: result.stdout, calls: result.stderr, output: Object.fromEntries(readFileSync(output, "utf8").trim().split("\n").filter(Boolean).map((line) => line.split(/=(.*)/).slice(0, 2))) };
 }
 
+test("the coverage job downloads the shards' coverage and motion while pnpm installs, and fails when either download does", () => {
+  const job = ciJobs().coverage;
+  const start = job.indexOf("name: Start the shard artifact downloads");
+  const install = job.indexOf("run: pnpm i --frozen-lockfile");
+  const waited = job.indexOf("name: Shard artifacts downloaded");
+  assert.ok(start !== -1 && start < install && install < waited && waited < job.indexOf("name: Browser test coverage"), "the downloads start before the install, and are waited for after it, before the merge");
+  assert.doesNotMatch(job, /run: node scripts\/download-newest-artifacts\.mjs/, "no download waits for the install to finish");
+  const scripts = stepScript(job, "Start the shard artifact downloads") + "\n" + stepScript(job, "Shard artifacts downloaded");
+  const scratch = scratchDir("ouro-coverage-downloads-");
+  const bin = join(scratch, "bin");
+  mkdirSync(bin);
+  // A stand-in for node: it records the download and fails it for the prefix in $FAIL_PREFIX.
+  writeFileSync(join(bin, "node"), `#!/usr/bin/env bash\nmkdir -p "$3"\necho "downloaded $2 into $3"\n[ "$2" != "\${FAIL_PREFIX-}" ]\n`);
+  chmodSync(join(bin, "node"), 0o755);
+  const run = (temp, env = {}) => mkdirSync(temp) ?? spawnSync("bash", ["-e", "-c", scripts], { cwd: root, encoding: "utf8", env: sandboxEnv({ ...env, RUNNER_TEMP: temp }, [bin]) });
+  const passed = run(join(scratch, "pass"));
+  assert.equal(passed.status, 0, passed.stderr);
+  for (const kind of ["coverage", "motion"]) {
+    assert.match(passed.stdout, new RegExp(`downloaded ${kind}-browser- into ${join(scratch, "pass", kind)}`));
+    assert.ok(existsSync(join(scratch, "pass", kind)));
+  }
+  for (const kind of ["coverage", "motion"]) {
+    const failed = run(join(scratch, `fail-${kind}`), { FAIL_PREFIX: `${kind}-browser-` });
+    assert.equal(failed.status, 1, kind);
+    assert.match(failed.stdout, new RegExp(`^::error::The ${kind}-browser- artifacts did not download`, "m"));
+  }
+});
+
 // A pull request runs the tests its change can affect (scripts/test-impact.mjs); everything else
 // runs every test, and every required check reports either way.
 for (const [event, ref, baseRef, headRef, expected] of [
@@ -1969,6 +1995,24 @@ test("the full-suite fallback runs in shards, in the same Playwright image, runn
   assert.match(stepScript(coverage, "Browser test coverage"), /node scripts\/test-impact\.mjs coverage /);
 });
 
+test("a stalled design install times out before its retry, and the retry is bounded too", () => {
+  const raw = rawWorkflows.find(({ file }) => file === "ci.yml").text;
+  const design = raw.split("\n  design:\n")[1].split("\n  ci:\n")[0];
+  assert.match(design, /- id: install\n {8}timeout-minutes: 5\n {8}run: pnpm i --frozen-lockfile\n {8}continue-on-error: true/);
+  assert.match(design, /- if: steps\.install\.outcome == 'failure'\n {8}timeout-minutes: 5\n {8}run: pnpm i --frozen-lockfile/);
+  const retry = design.split(/\n(?= {6}- )/).find((step) => /- if: steps\.install\.outcome == 'failure'/.test(step));
+  assert.doesNotMatch(retry, /continue-on-error:/);
+});
+
+test("a stalled e2e install leaves time for its bounded retry and fails if that retry fails", () => {
+  const raw = rawWorkflows.find(({ file }) => file === "ci.yml").text;
+  const shard = raw.split("\n  e2e-shard:\n")[1].split("\n  sweep-shard:\n")[0];
+  assert.match(shard, /- id: install\n {8}timeout-minutes: 5\n {8}run: pnpm i --frozen-lockfile\n {8}continue-on-error: true/);
+  assert.match(shard, /- if: steps\.install\.outcome == 'failure'\n {8}timeout-minutes: 5\n {8}run: pnpm i --frozen-lockfile/);
+  const retry = shard.split(/\n(?= {6}- )/).find((step) => /- if: steps\.install\.outcome == 'failure'/.test(step));
+  assert.doesNotMatch(retry, /continue-on-error:/);
+});
+
 test("the design shards run Ouro check on the site at a phone's, a laptop's and a 4K screen's size, light and dark, and a gated finding fails the ci check", () => {
   const jobs = ciJobs();
   const block = jobs.design;
@@ -2026,7 +2070,6 @@ test("the ci check passes only when its parts passed and the browser shards' mer
   const reduced = runStep(coverage, { FULL: "false", COMPONENTS: "checkbox", RUNNER_TEMP: "/r", BROWSER_SHARDS: "6" });
   assert.match(reduced.calls, /^CALL node scripts\/test-impact\.mjs coverage \/r\/coverage checkbox --shards 6$/m);
   assert.match(coverageJob, /^ {6}reduced: \$\{\{ steps\.tests\.outputs\.reduced \}\}\n {6}stems: \$\{\{ steps\.tests\.outputs\.stems \}\}\n {6}fallback: \$\{\{ steps\.tests\.outputs\.fallback \}\}$/m);
-  assert.match(coverageJob, /run: node scripts\/download-newest-artifacts\.mjs coverage-browser- "\$RUNNER_TEMP\/coverage"\n/);
   // After a fallback, the ci check merges the fallback shards' coverage, the full suite's, and holds it to 100%.
   assert.match(block, /^ {6}reduced: \$\{\{ needs\.coverage\.outputs\.reduced \}\}\n {6}stems: \$\{\{ needs\.coverage\.outputs\.stems \}\}\n {6}fallback: \$\{\{ needs\.coverage\.outputs\.fallback \}\}$/m);
   assert.equal(block.match(/^ {6}FALLBACK_SHARDS: (\d+)$/m)?.[1], String(shardCount(jobs["browser-fallback"])));
@@ -2136,9 +2179,9 @@ test("the conformance shards run only the checks' proofs on the first shard when
   assert.match(block, /^ {8}name: The checks prove they can fail\n {8}run: pnpm conformance -t "can fail"$/m);
   // The shard is the matrix entry over the matrix's size, and the job's name says the same count.
   assert.match(block, /^ {10}OURO_CONFORMANCE_SHARD: \$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}$/m);
-  // Three shards where every story is checked (main, the merge queue, a full plan); on a reduced pull request, the plan's
+  // Four shards where a pull request or the merge queue checks every story, two on main; on a reduced pull request, the plan's
   // count (one for a few stories, three for most: scripts/test-impact.mjs conformanceShards), else one.
-  assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.full != 'false' && \(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3\]' \|\| '\[1,2\]'\) \|\| needs\.plan\.outputs\.conformance_shards \|\| '\[1\]'\) \}\}$/m);
+  assert.match(block, /^ {8}shard: \$\{\{ fromJSON\(needs\.plan\.outputs\.full != 'false' && \(\(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && '\[1,2,3,4\]' \|\| '\[1,2\]'\) \|\| needs\.plan\.outputs\.conformance_shards \|\| '\[1\]'\) \}\}$/m);
   assert.match(ciJobs().plan, /^ {6}conformance_shards: \$\{\{ steps\.plan\.outputs\.conformance_shards \}\}$/m);
   assert.match(block, /^ {4}name: conformance \(\$\{\{ matrix\.shard \}\}\/\$\{\{ strategy\.job-total \}\}\)$/m);
 });
@@ -2338,6 +2381,18 @@ test("watchdog.sh passes a finished command's status through, and for a hang wri
   assert.match(readFileSync(report, "utf8"), /process tree[\s\S]*running-test-name/);
   // A stall is attributable: the report samples each process's cpu and names the last test the run printed.
   assert.match(readFileSync(report, "utf8"), /cpu of each browser and node process[\s\S]*last test started/);
+});
+
+test("the install jobs' artifact downloads try once for a minute and then once more, so a blob read held open by its retry cannot hold the job for three minutes (#4819)", () => {
+  const jobs = ciJobs();
+  for (const [job, id] of [["install-shard", "app"], ["install-checks", "app"], ["install-gate", "passed"]]) {
+    const block = jobs[job];
+    const first = block.match(new RegExp(`^ {6}- id: ${id}\\n(?: {8}if: .*\\n)? {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 1\\n {8}continue-on-error: true\\n {8}with:\\n((?: {10}.*\\n)+)`, "m"));
+    assert.ok(first, `${job}: the first download has id ${id}, a one-minute limit and continue-on-error`);
+    const again = block.match(new RegExp(`^ {6}- if: steps\\.${id}\\.outcome == 'failure'\\n {8}uses: actions/download-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}timeout-minutes: 3\\n {8}with:\\n((?: {10}.*\\n)+)`, "m"));
+    assert.ok(again, `${job}: a failed first download is tried once more, without continue-on-error`);
+    assert.equal(again[1], first[1], `${job}: the second try downloads the same artifact`);
+  }
 });
 
 test("an install shard runs its share of the shipped tests by measured time, or a reduced run's, and its variant's check counts every shard's marker", () => {
@@ -3469,7 +3524,7 @@ test("Release and its rehearsal retry once only a failure of quarantined tests w
   // A gate that read a skipped job failed on that, which no test explains.
   const skippedShard = retryPlan({ runs: runWith([...dive, job(6, `browser (6/${browserShards})`, "skipped")]), contexts, entries: [diveEntry] });
   assert.equal(skippedShard.retry, false);
-  assert.match(skippedShard.problems.join("\n"), /ci \(run 5\) read browser \(6\/16\), which was skipped/);
+  assert.match(skippedShard.problems.join("\n"), new RegExp(`ci \\(run 5\\) read browser \\(6/${browserShards}\\), which was skipped`));
   // A quarantined failure beside any other failure: not retried.
   assert.equal(retryPlan({ runs: runWith([calendar, ...dive]), contexts, entries: [calendarEntry] }).retry, false);
   const build = job(2, "install (shadcn, nova)", "failure", { failedSteps: ["Every shard passed"], log: "" });
@@ -3797,11 +3852,11 @@ test("Docs pin points main's docs at the newest release through one pull request
   const push = stepScript(pin, "Commit the docs and push their branch");
   assert.match(push, /push-pin-branch\.sh "\$BRANCH"/);
   assert.match(push, /bash scripts\/pin-author\.sh/, "the commit's author comes from the shared script");
-  assert.match(pin, /PIN_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}/, "which reads the token's account from DOCS_PIN_TOKEN");
+  assert.doesNotMatch(push, /PIN_TOKEN|APP_SLUG/, "which no longer picks the author from a token or the app: the maintainer authors every pin");
   for (const name of ["core-pin.yml", "kit-pin.yml"]) {
     const text = workflow(name);
     assert.ok(text.includes("\n          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}\n"), `${name} checks out with DOCS_PIN_TOKEN first`);
-    assert.match(text, /PIN_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}\n[^\n]*\n[^\n]*\n {10}bash scripts\/pin-author\.sh/, `${name} authors its commit through pin-author.sh`);
+    assert.match(text, /\n {10}bash scripts\/pin-author\.sh/, `${name} authors its commit through pin-author.sh`);
   }
   const open = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(open, /gh pr list --head "\$BRANCH" --base main --state open/);
@@ -3888,6 +3943,27 @@ test("Docs pin's pull request body asks no one for anything, since the workflow 
   assert.match(calls, /Release opened this pull request after it tagged v1\.3\.56/);
   assert.doesNotMatch(calls, /empty commit|DOCS_PIN_TOKEN/);
   assert.equal(result.output.number, "7");
+});
+
+test("Docs pin tries the pull request's create again after a server error, and goes on without auto-merge when there is no person's token", () => {
+  const script = stepScript(workflow("docs-pin.yml").split("\n  pin:\n")[1], "Open or update the pull request, and turn auto-merge on");
+  const dir = scratchDir("ouro-docs-pin-retry-");
+  writeFileSync(join(dir, "c"), "0");
+  const gh = `gh() {
+  printf 'gh %s\\n' "$*" >> "$LOG"
+  case "$*" in
+    "pr list"*) ;;
+    "pr create"*) n=$(cat "${dir}/c"); echo $((n + 1)) > "${dir}/c"; [ "$n" -ge 2 ] ;;
+    "pr view"*) echo 9 ;;
+    "issue list"*) ;;
+  esac
+}`;
+  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), PR_RETRY_SECONDS: "0", ARM_TOKEN: "", ISSUE_TOKEN: "actions" });
+  assert.equal(result.status, 0, result.stdout);
+  const calls = readFileSync(join(dir, "gh.log"), "utf8");
+  assert.equal((calls.match(/^gh pr create /gm) ?? []).length, 3);
+  assert.doesNotMatch(calls, /pr merge/);
+  assert.equal(result.output.number, "9");
 });
 
 test("Docs pin, Core pin and Kit pin enqueue its pull request with a person's token, and without one leaves it out of the queue and says so in one issue", () => {
@@ -4446,7 +4522,7 @@ test("browser and fallback shards upload a failed test's screenshots, so a timeo
   for (const [id, kind] of [["browser", "browser"], ["browser-fallback", "fallback"]]) {
     assert.match(
       jobs[id],
-      new RegExp(`- if: failure\\(\\)\\n {8}uses: actions/upload-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}with:\\n {10}name: failures-${kind}-\\$\\{\\{ matrix\\.shard \\}\\}\\n {10}path: \\.vitest/attachments/\\n`),
+      new RegExp(`- if: failure\\(\\)\\n {8}uses: actions/upload-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}with:\\n {10}name: failures-${kind}-\\$\\{\\{ matrix\\.shard \\}\\}\\n(?: {10}#[^\\n]*\\n)? {10}path: \\|\\n {12}\\.vitest/attachments/\\n {12}\\.vitest/timelines/\\n {12}\\.vitest/traces/\\n {10}include-hidden-files: true\\n`),
       id,
     );
   }

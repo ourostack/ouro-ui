@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Resizable, ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/registry/ouro/components/ouro/resizable/resizable";
 
 // Layout here uses inline styles and the theme's CSS variables (shadcn's names).
@@ -155,3 +156,26 @@ export const YieldBelow: Story = {
     </Frame>
   ),
 };
+
+function HideableSidebar() {
+  const [hidden, setHidden] = useState(false);
+  return (
+    <Frame>
+      <Button style={{ margin: 16 }} onClick={() => setHidden(!hidden)}>
+        {hidden ? "Show sidebar" : "Hide sidebar"}
+      </Button>
+      <div style={{ height: 190 }}>
+        <Resizable>
+          <ResizablePanel label="Sidebar" defaultSize={30} minSize={20} hidden={hidden}>
+            <Pane title="Sidebar">Slides out; the stage takes its room.</Pane>
+          </ResizablePanel>
+          <ResizablePanel label="Stage">
+            <Pane title="Stage">Slides after the sidebar, on transforms only.</Pane>
+          </ResizablePanel>
+        </Resizable>
+      </div>
+    </Frame>
+  );
+}
+
+export const HiddenSidebar: Story = { render: () => <HideableSidebar /> };

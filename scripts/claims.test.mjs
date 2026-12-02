@@ -24,6 +24,7 @@ import {
   lintTypeScript,
   readMarkdown,
   surfaces,
+  fetchStatus,
   testNames,
   triggers,
   verify,
@@ -973,6 +974,26 @@ test("verify --network fails when an address no longer answers as the cache says
   }
 });
 
+test("verify --network keeps the cached good answer when the host is briefly down, and still fails a gone address", async () => {
+  let statusCode = 503;
+  const server = createServer((request, response) => {
+    response.statusCode = statusCode;
+    response.end();
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const url = `http://127.0.0.1:${server.address().port}/spec`;
+  const root = fixture({ "claims-urls.json": JSON.stringify({ [url]: { status: 200, checked: "2026-10-01" } }) });
+  try {
+    const down = await verify([{ urlOk: url }], { root, urlCache: "claims-urls.json", network: true });
+    assert.deepEqual(down.map((failure) => failure.message), []);
+    statusCode = 404;
+    const gone = (await verify([{ urlOk: url }], { root, urlCache: "claims-urls.json", network: true })).map((failure) => failure.message);
+    assert.match(gone[0], /answered 404, where the cache had 200/);
+  } finally {
+    server.close();
+  }
+}, { timeout: 60000 });
+
 test("verify --network fails on a committed answer older than the cache's age limit, so the weekly run asks for a refresh", async () => {
   const server = createServer((request, response) => {
     response.statusCode = 200;
@@ -1151,4 +1172,26 @@ test("a tag with several bare attributes is masked, and prose between a bare les
   assert.equal(markdown("a<i hello always world>b"), 1);
   // A spread holds a name, not words, so prose in braces after the dots is still read.
   assert.equal(markdown("It is fas<b {...we always never every}>test</b>."), 1);
+});
+
+test("fetchStatus asks a 5xx or a dropped connection again, and a 4xx never", async () => {
+  const real = globalThis.fetch;
+  const run = async (answers) => {
+    const asked = [];
+    globalThis.fetch = async (url, { method }) => {
+      asked.push(method);
+      const next = answers[Math.min(asked.length - 1, answers.length - 1)];
+      if (next === "drop") throw new Error("socket hang up");
+      return { status: next, ok: next >= 200 && next < 300 };
+    };
+    try {
+      return { status: await fetchStatus("https://example.com/x", [0, 0, 0]), asked: asked.length };
+    } finally {
+      globalThis.fetch = real;
+    }
+  };
+  assert.deepEqual(await run([503, 503, 503, 503, 200]), { status: 200, asked: 5 });
+  assert.deepEqual(await run(["drop", "drop", 200]), { status: 200, asked: 3 });
+  assert.deepEqual(await run([503]), { status: 503, asked: 8 });
+  assert.deepEqual(await run([404]), { status: 404, asked: 2 });
 });

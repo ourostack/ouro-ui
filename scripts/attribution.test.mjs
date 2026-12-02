@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { LOG_TRIES, AUTHORS, isMainMerge, isPinCommit, DEPENDABOT, DEPENDABOT_TRAILER, COMMITTERS, GITHUB, MAINTAINER, main, OURO_CURRENT, OURO_CURRENT_CREDIT, problems, readCommits, textProblems, RELEASE_BOT, REAUTHOR, REWORD, RULESET_CREDIT, UNCREDIT } from "./attribution.mjs";
+import { URL, fileURLToPath } from "node:url";
+import { LOG_TRIES, AUTHORS, isMainMerge, DEPENDABOT, DEPENDABOT_TRAILER, COMMITTERS, GITHUB, MAINTAINER, main, OURO_CURRENT, OURO_CURRENT_CREDIT, problems, readCommits, textProblems, RELEASE_BOT, REAUTHOR, REWORD, RULESET_CREDIT, UNCREDIT } from "./attribution.mjs";
 import { scratchDir } from "./scratch.mjs";
 
 const script = join(dirname(fileURLToPath(import.meta.url)), "attribution.mjs");
@@ -430,37 +430,45 @@ test("attribution passes the app's commit that only merges main into a branch, a
   assert.equal(isMainMerge(pure, base, () => { throw new Error("git failed"); }), false);
 });
 
-test("a pin the app commits passes when it changes only version literals, and fails when it changes anything else", () => {
+test("a docs pin fails when the app authors it, since the squash credits a bot, and passes authored by the maintainer", () => {
   const dir = scratchDir("ouro-pin-commit-");
   const bot = { GIT_AUTHOR_NAME: "ouro-current[bot]", GIT_AUTHOR_EMAIL: OURO_CURRENT, GIT_COMMITTER_NAME: "ouro-current[bot]", GIT_COMMITTER_EMAIL: OURO_CURRENT };
   const git = (args, env = {}) => execFileSync("git", args, { cwd: dir, encoding: "utf8", env: { ...process.env, ...env } }).trim();
-  const write = (name, text) => writeFileSync(join(dir, name), text);
   git(["init", "-q", "-b", "main"]);
   git(["config", "user.name", MAINTAINER.name]);
   git(["config", "user.email", MAINTAINER.email]);
-  write("package.json", JSON.stringify({ name: "x", description: "pin v1.0.0", ouro: { latestRelease: "v1.0.0" } }));
-  write("README.md", "install ouro-ui#v1.0.0\n");
+  writeFileSync(join(dir, "README.md"), "install ouro-ui#v1.0.0\n");
   git(["add", "."]);
   git(["commit", "-qm", "Start"]);
   const base = git(["rev-parse", "HEAD"]);
-  write("package.json", JSON.stringify({ name: "x", description: "pin v1.0.1", ouro: { latestRelease: "v1.0.1" } }));
-  write("README.md", "install ouro-ui#v1.0.1\n");
+  writeFileSync(join(dir, "README.md"), "install ouro-ui#v1.0.1\n");
   git(["add", "."]);
   git(["commit", "-qm", "Point the docs at v1.0.1"], bot);
-  const pin = git(["rev-parse", "HEAD"]);
-  assert.equal(isPinCommit(pin, (args) => git(args)), true);
-  assert.deepEqual(problems(readCommits(base, pin, (args) => git(args))), []);
-  // The same pin with a change beyond a version literal is not a pin.
-  write("README.md", "install ouro-ui#v1.0.1 and more\n");
-  git(["add", "."]);
-  git(["commit", "-q", "--amend", "--no-edit"], bot);
-  const loaded = git(["rev-parse", "HEAD"]);
-  assert.equal(isPinCommit(loaded, (args) => git(args)), false);
-  assert.deepEqual(fieldsOf(readCommits(base, loaded, (args) => git(args))), ["author", "committer"]);
-  // A file no pin changes fails too, and a git failure says no.
-  write("src.ts", "x\n");
-  git(["add", "."]);
-  git(["commit", "-qm", "Other"], bot);
-  assert.equal(isPinCommit(git(["rev-parse", "HEAD"]), (args) => git(args)), false);
-  assert.equal(isPinCommit(pin, () => { throw new Error("git failed"); }), false);
+  assert.deepEqual(fieldsOf(readCommits(base, git(["rev-parse", "HEAD"]), (args) => git(args))), ["author", "committer"]);
+  git(["commit", "-q", "--amend", "--no-edit", "--reset-author"]);
+  assert.deepEqual(problems(readCommits(base, git(["rev-parse", "HEAD"]), (args) => git(args))), []);
+});
+
+test("a bot's or Copilot's commit fails on a pull request whose author is someone else, naming the re-author fix, and passes on the bot's own pull request", () => {
+  const botCommit = (name, email) => commit({ authorName: name, authorEmail: email });
+  const merge = botCommit("ouro-current[bot]", OURO_CURRENT);
+  const found = problems([merge], { messages: false, prAuthor: "arimendelow" }).filter((f) => /co-author credit/.test(f.problem));
+  assert.deepEqual(found.map((f) => f.field), ["author"]);
+  assert.match(found[0].problem, /No AI co-author credit/);
+  assert.equal(found[0].fix, REAUTHOR);
+  assert.equal(problems([botCommit("Copilot", "198982749+Copilot@users.noreply.github.com")], { messages: false, prAuthor: "arimendelow" }).some((f) => f.field === "author" && /co-author credit/.test(f.problem)), true);
+  assert.equal(problems([merge], { messages: false, prAuthor: "ouro-current[bot]" }).some((f) => /co-author credit/.test(f.problem)), false);
+  assert.equal(problems([commit()], { messages: false, prAuthor: "arimendelow" }).length, 0);
+  assert.equal(problems([merge], { messages: false, prAuthor: "" }).some((f) => /co-author credit/.test(f.problem)), true);
+});
+
+test("on a pull request the check reads PR_AUTHOR from the environment, and CI passes it", () => {
+  const out = [];
+  const botMerge = [{ ...commit({ authorName: "ouro-current[bot]", authorEmail: OURO_CURRENT }), mainMerge: true }];
+  const git = (args) => (args[0] === "rev-parse" ? "x" : `\x1e${"a".repeat(40)}\x1fouro-current[bot]\x1f${OURO_CURRENT}\x1fGitHub\x1f${GITHUB}\x1fMerge branch main\x1f\x1f\n`);
+  void botMerge;
+  const status = (author) => main(["b", "h"], { git, log: (l) => out.push(l), actions: false, pause: () => {}, env: { PR_TITLE: "t", PR_AUTHOR: author } });
+  assert.equal(status("arimendelow"), 1);
+  assert.match(out.join("\n"), /not this pull request's author/);
+  assert.match(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"), /PR_AUTHOR: \$\{\{ github\.event\.pull_request\.user\.login \}\}/);
 });

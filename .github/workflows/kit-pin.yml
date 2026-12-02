@@ -106,11 +106,8 @@ jobs:
         name: Commit the pages and push their branch, unless the branch already holds this pin
         env:
           TAG: ${{ steps.check.outputs.tag }}
-          APP_SLUG: ${{ steps.app.outputs.app-slug }}
-          APP_TOKEN: ${{ steps.app.outputs.token }}
-          PIN_TOKEN: ${{ secrets.DOCS_PIN_TOKEN }}
         run: |
-          # Author the commit as the DOCS_PIN_TOKEN account, so the queue's squash credits a person (see scripts/pin-author.sh).
+          # Author the commit as the maintainer, never a bot: the queue's squash credits a bot author, which the ruleset refuses (see scripts/pin-author.sh).
           bash scripts/pin-author.sh
           git switch -q -c "$BRANCH"
           git add -A

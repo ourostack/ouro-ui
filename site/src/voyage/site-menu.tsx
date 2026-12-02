@@ -81,7 +81,7 @@ export const guideLabel = (label: string): string => (SITE_SECTIONS.some((sectio
 export const sectionHref = (path: string): string => (path.startsWith("/") ? href(path) : path);
 
 const row =
-  "relative flex min-h-11 items-center gap-3 rounded-md px-3 no-underline outline-ring -outline-offset-2 [-webkit-tap-highlight-color:transparent] touch-manipulation " +
+  "relative flex min-h-11 items-center gap-3 rounded-ouro-md px-3 no-underline outline-ring -outline-offset-2 [-webkit-tap-highlight-color:transparent] touch-manipulation " +
   "transition-colors duration-(--ouro-duration-fast) ease-[ease] focus-visible:outline-2 focus-visible:outline-solid " +
   "pointer-fine:hover:bg-accent active:bg-accent";
 
@@ -92,7 +92,7 @@ function Here(): JSX.Element {
       {/* Below sm, "you're here" crowds a short title into wrapping in the flex row (#3556); the dot alone still says it, since this whole mark is decorative (aria-current carries the meaning for assistive tech). */}
       <span className="hidden sm:inline">you’re here</span>
       <span className="relative inline-flex size-2.5">
-        <span className="absolute inset-0 animate-ping rounded-full bg-primary/50 [animation-iteration-count:2] motion-reduce:hidden" />
+        <span className="absolute inset-0 animate-ping rounded-full bg-primary/50 motion-reduce:hidden" style={{ animationIterationCount: 2 }} />
         <span className="relative size-2.5 rounded-full border-2 border-solid border-primary bg-primary/30" />
       </span>
     </span>
@@ -221,7 +221,7 @@ export function SiteMenu({ page, more }: { page: string; more?: Readonly<Record<
  * tab order), a strip under the title that rows scroll away beneath, and on a phone, beside the
  * close button, the header's `tools` its bar has no room for.
  */
-export function SiteMenuFrame({ children, tools }: { children: ReactNode; tools?: ReactNode }): JSX.Element {
+export function SiteMenuFrame({ children, tools, wrapToolsOnNarrow = false }: { children: ReactNode; tools?: ReactNode; wrapToolsOnNarrow?: boolean }): JSX.Element {
   // While the menu is up, the root says so, and the Nautilus's fish wait under it (stage.css). From the frame after the
   // sheet draws, so the press's own frame does not also restyle the fish.
   const edge = useRef<HTMLDivElement>(null);
@@ -240,9 +240,8 @@ export function SiteMenuFrame({ children, tools }: { children: ReactNode; tools?
   return (
     <>
       <div ref={edge} aria-hidden="true" className="pointer-events-none sticky -top-2 z-1 -mx-5 -mt-2 h-2 bg-popover" />
-      {/* Placed from the box around the sheet's body (SheetContent), which starts under the sheet's 48px title row: 42px up
-          puts the 44px pills 6px from the sheet's top, centred on its close button (12px down, 32px tall). */}
-      {tools && <div className="absolute end-15 -top-10.5 z-3 flex gap-1 sm:hidden">{tools}</div>}
+      {/* Placed beside the title, or below it when both pills cannot fit on a narrow phone. */}
+      {tools && <div className={cn("absolute end-15 z-3 flex justify-end gap-(--ouro-gap-min) sm:hidden", wrapToolsOnNarrow && "max-[375px]:static")} style={{ top: "calc(var(--spacing) * -11.5)" }}>{tools}</div>}
       {children}
     </>
   );

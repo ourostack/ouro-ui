@@ -913,9 +913,14 @@ function repoSlug(root) {
 
 const NO_REPO_SLUG = 'A GitHub address cannot be checked: this repository has no "repository" field in package.json and no GitHub origin remote, so the checker cannot tell which repository is its own. Add "repository": "github:<owner>/<repo>" to package.json.';
 
-async function fetchStatus(url) {
+// Pauses before each retry, in milliseconds.
+export const URL_RETRY_DELAYS_MS = [1000, 3000, 8000];
+
+// Answers the address's status. A server error or a dropped connection is asked again after the pauses; a client error is final at once.
+export async function fetchStatus(url, delays = URL_RETRY_DELAYS_MS) {
   let last = 0;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt <= delays.length; attempt++) {
+    last = 0;
     try {
       for (const method of ["HEAD", "GET"]) {
         const response = await globalThis.fetch(url, { method, redirect: "follow", signal: globalThis.AbortSignal.timeout(15000), headers: { "user-agent": "ouro-ui claims check" } });
@@ -925,7 +930,8 @@ async function fetchStatus(url) {
     } catch {
       last = 0;
     }
-    await new Promise((settle) => globalThis.setTimeout(settle, 1000 * (attempt + 1)));
+    if (last >= 400 && last < 500) return last;
+    if (attempt < delays.length) await new Promise((settle) => globalThis.setTimeout(settle, delays[attempt]));
   }
   return last;
 }
@@ -1048,6 +1054,9 @@ export async function verify(checks, context, sources = []) {
       const before = cache[check.urlOk];
       if (network === true || (network === "changed" && context.refresh?.has(check.urlOk))) {
         const status = await fetchStatus(check.urlOk);
+        // A host that is down for a moment (a 5xx, a timeout) is not an answer: keep the cached good one and judge it as before.
+        const transient = status === 0 || status === 429 || status >= 500;
+        if (transient && before && before.status >= 200 && before.status < 400) continue;
         if (before && before.status !== status) fail(`${check.urlOk} answered ${status || "nothing"}, where the cache had ${before.status}.`);
         // The weekly full run also asks for the refreshed cache once a committed answer is old.
         const today = context.today ?? new Date().toISOString().slice(0, 10);

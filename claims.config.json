@@ -62,6 +62,11 @@
       "reason": "a latency run's record: the lines the latency spec printed on CI's runners, kept as a pull request's evidence"
     },
     {
+      "match": "^feel/evidence/",
+      "mode": "evidence",
+      "reason": "Ouro Feel's records, copied as they were measured, so a pull request's claims about corners and runtime cost can be checked"
+    },
+    {
       "match": "^site/e2e/size-evidence/",
       "mode": "evidence",
       "reason": "a size-budget run's record: the lines scripts/size-budget.mjs printed locally, kept as a pull request's evidence"

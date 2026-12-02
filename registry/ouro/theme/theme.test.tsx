@@ -479,6 +479,20 @@ describe("press utility", () => {
     for (const property of ["background-color", "border-color", "color", "all"]) expect(at(property), property).toBe(-1);
   });
 
+  it("fades the state layer's wash over --ouro-duration-fast, and with reduced motion changes it at once", async () => {
+    const wash = () => {
+      const style = getComputedStyle(mount('<button class="press"></button>').firstElementChild!);
+      return style.transitionDuration.split(", ")[style.transitionProperty.split(", ").indexOf("--ouro-state")];
+    };
+    expect(wash()).toBe("0.15s");
+    await commands.emulateMedia({ reducedMotion: "reduce" });
+    try {
+      expect(wash()).toBe("0s");
+    } finally {
+      await commands.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+
   it("draws a selected row's background on the frame it is selected, and takes it off the row it left on that frame", () => {
     const host = mount(
       '<div><button class="press aria-[current=true]:bg-primary aria-[current=true]:text-primary-foreground" aria-current="true">A</button><button class="press aria-[current=true]:bg-primary aria-[current=true]:text-primary-foreground">B</button></div>',

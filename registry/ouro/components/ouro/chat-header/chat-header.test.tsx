@@ -199,6 +199,34 @@ describe("ChatHeader", () => {
     await expect.element(page.getByRole("button", { name: "Back" })).toBeVisible();
   });
 
+  it.each(["ltr", "rtl"] as const)("keeps the hovered and focused back button inside its header and away from the surrounding frame (%s)", async (direction) => {
+    const { host, header } = await render(
+      <div style={{ border: "1px solid", padding: "16px" }}>
+        <ChatHeader title="Captain Nemo" members={[nemo]} onBack={() => {}} />
+      </div>,
+    );
+    host.setAttribute("dir", direction);
+    host.style.setProperty("--ouro-gap-min", "12px");
+    const frame = header.parentElement!;
+    const button = header.querySelector<HTMLElement>('[data-ouro-part="back"]')!;
+    const gaps = () => {
+      const outer = frame.getBoundingClientRect();
+      const root = header.getBoundingClientRect();
+      const back = button.getBoundingClientRect();
+      const style = getComputedStyle(frame);
+      return direction === "ltr"
+        ? [back.left - root.left, back.left - outer.left - parseFloat(style.borderLeftWidth)]
+        : [root.right - back.right, outer.right - back.right - parseFloat(style.borderRightWidth)];
+    };
+    await userEvent.hover(button);
+    expect(gaps()[0]).toBeGreaterThanOrEqual(-0.1);
+    expect(gaps()[1]).toBeGreaterThanOrEqual(11.9);
+    await act(async () => button.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    expect(button.matches(":focus-visible")).toBe(true);
+    expect(gaps()[0]).toBeGreaterThanOrEqual(-0.1);
+    expect(gaps()[1]).toBeGreaterThanOrEqual(11.9);
+  });
+
   it("turns the back arrow to point the other way right to left", async () => {
     const { host } = await render(
       <div dir="rtl">

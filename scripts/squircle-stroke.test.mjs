@@ -77,7 +77,7 @@ test("squircle strokes preserve their painted contours", { timeout: 120_000 }, a
           return { faults: faults.slice(0, 12), count: faults.length, painted };
         }, { png, radii: sample.radii ?? [0, 0, 0, 0], widths: sample.widths ?? [1, 1, 1, 1] });
         assert.deepEqual(result.faults, [], `${engine.name()}/${sample.name}: ${JSON.stringify(result)}`);
-        assert.equal(result.painted > 0, sample.name !== "negative");
+        assert.equal(result.painted > 0, sample.name !== "negative", `${engine.name()}/${sample.name}: ${JSON.stringify(result)}`);
       }
     } finally {
       await browser.close();

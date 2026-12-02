@@ -179,7 +179,7 @@ const preventFocusMove = (event: MouseEvent) => event.preventDefault();
 const isText = (node: ReactNode): node is string | number => typeof node === "string" || typeof node === "number";
 
 /** The value prop as text, to know whether there is something to clear. */
-const textOf = (value: unknown): string => (value === undefined || value === null ? "" : String(value));
+const textOf = (value: unknown): string => String(value ?? "");
 
 /**
  * Icons drawn in the text color at 16px, like the other Ouro icons.
@@ -277,7 +277,6 @@ export function TextField(props: TextFieldProps): JSX.Element {
     onChange,
     readOnly,
     inputMode,
-    autoComplete,
     "aria-describedby": describedByProp,
     // Guard props (hint types), dropped here so they never reach the DOM.
     errorMessage,
@@ -301,8 +300,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
   const type: TextFieldType = textFieldTypes.includes(typeProp as TextFieldType) ? (typeProp as TextFieldType) : "text";
   const variant = Object.hasOwn(groupVariants, variantProp) ? (variantProp as keyof typeof groupVariants) : "outline";
   const size = Object.hasOwn(groupSizes, sizeProp) ? (sizeProp as keyof typeof groupSizes) : "md";
-  // A number that fell back to text still gets a number keyboard.
-  const defaults = typeProp === "number" ? { ...typeDefaults.text, inputMode: "decimal" as const } : typeDefaults[type];
+  const defaults = typeDefaults[type];
   const id = useId();
   const startId = `${id}-start`;
   const endId = `${id}-end`;
@@ -399,18 +397,16 @@ export function TextField(props: TextFieldProps): JSX.Element {
   // Pressing the box outside the input (its padding, a text adornment) focuses the input, as
   // pressing a plain input's padding does. Buttons and links inside keep their own focus.
   const focusInput = (event: MouseEvent<HTMLDivElement>) => {
-    const target = event.target as HTMLElement;
     // Only controls inside the box count: a dialog around the field has a tabindex too.
-    const control = target.closest("button, a, input, select, textarea, [tabindex]");
-    if (target === inputRef.current || (control && event.currentTarget.contains(control))) return;
+    if (event.currentTarget.contains((event.target as HTMLElement).closest("button, a, input, select, textarea, [tabindex]"))) return;
     event.preventDefault();
     inputRef.current!.focus();
   };
 
   const setRef = useMergedRef(ref, inputRef);
 
-  const hasStart = startAdornment !== undefined && startAdornment !== null && startAdornment !== false;
-  const hasEnd = endAdornment !== undefined && endAdornment !== null && endAdornment !== false;
+  const hasStart = (startAdornment ?? false) !== false;
+  const hasEnd = (endAdornment ?? false) !== false;
   const describedBy =
     [isText(startAdornment) && startId, isText(endAdornment) && endId, describedByProp].filter(Boolean).join(" ") || undefined;
   const showClear = clearable && filled && !disabled && !readOnly;
@@ -442,6 +438,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
           )}
           <FieldControl
             data-slot="input"
+            {...defaults}
             {...rest}
             ref={setRef}
             value={value}
@@ -450,11 +447,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
             onKeyDown={handleKeyDown}
             readOnly={readOnly}
             type={password && revealed ? "text" : type}
-            inputMode={inputMode ?? defaults.inputMode}
-            autoComplete={autoComplete ?? defaults.autoComplete}
-            autoCapitalize={rest.autoCapitalize ?? defaults.autoCapitalize}
-            spellCheck={rest.spellCheck ?? defaults.spellCheck}
-            enterKeyHint={rest.enterKeyHint ?? defaults.enterKeyHint}
+            inputMode={inputMode ?? (typeProp === "number" ? "decimal" : defaults.inputMode)}
             aria-describedby={describedBy}
             render={(controlProps) => (
               <input data-slot="input" {...controlProps} data-ouro-control="text-field" data-ouro-part="input" className={cn(inputClass, clearable && type === "search" && nativeClearClass)} />
@@ -464,7 +457,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
               label text, so a label lookup for the field ("Password") would also find a button
               whose label contains it ("Show password"). */}
           {(showClear || password) && (
-            <span data-slot="text-field-actions" className={cn(endSlotClass, variant === "plain" && "me-0")}>
+            <span data-slot="text-field-actions" className={cn(endSlotClass, variant === "plain" && "last:me-0")}>
               {showClear && (
                 <Button
                   variant="plain"

@@ -132,6 +132,17 @@ describe("Composer resizable edge", () => {
     }
   });
 
+  it("takes its ceiling from tallest, the most the frame may be, and counts a context line in the frame", async () => {
+    const frameHeight = (view: Awaited<ReturnType<typeof render>>) => view.textarea.closest<HTMLElement>("[data-ouro-composer-frame]")!.getBoundingClientRect().height;
+    const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} maxRows={4} context={<span>Out until Monday</span>} tallest={(frame) => frame.getBoundingClientRect().height + 3 * line(view.textarea)} onSend={() => {}} />);
+    const frame = view.textarea.closest<HTMLElement>("[data-ouro-composer-frame]")!;
+    expect(frame.querySelector("[data-ouro-composer-context]")?.textContent).toBe("Out until Monday");
+    const before = frameHeight(view);
+    view.edge.focus();
+    await userEvent.keyboard("{End}");
+    await expect.poll(() => frameHeight(view)).toBeCloseTo(before + 3 * line(view.textarea), 0);
+  });
+
   it("takes focus from a press on it, so the keys work straight after", async () => {
     const view = await render(<Composer label="Reply" resizable resizeLabel={label} rows={1} onSend={() => {}} />);
     await userEvent.click(view.edge);

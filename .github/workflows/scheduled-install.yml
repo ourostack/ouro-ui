@@ -34,7 +34,8 @@ jobs:
         with:
           ref: main
           persist-credentials: false
-      - run: node scripts/published-release.mjs "${{ needs.refs.outputs.tag }}"
+      # Pages takes minutes to show a release cut just before this run, so the first reads may still name the one before it.
+      - run: node scripts/published-release.mjs "${{ needs.refs.outputs.tag }}" --wait 900
   install:
     needs: refs
     runs-on: ubuntu-latest

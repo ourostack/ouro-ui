@@ -6,7 +6,7 @@ import { auditPage } from "./audit";
 import { assetHashes, distGzip, distHashes, stableGzip } from "./bytes";
 import { diagnostics } from "./diagnostics";
 import { gateMode, judgeSizes, readBase, type Sizes, writeReport } from "../../scripts/size-gate.mjs";
-import { declarationsByRule } from "../scripts/docs-css.mts";
+import { declarationsByRule, fullDocsReferenceCss } from "../scripts/docs-css.mts";
 
 interface BuildEntry {
   file: string;
@@ -254,22 +254,13 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // wordmark ThemePicker (#2987): its tiles, page-token ring and squircle square, and the phone menu's and the theming guide's rows.
 // Raised docs a KiB (53,258 bytes measured in CI run 45251076301, merged with main at 5b21e7c48, 10 over) for Porthole's
 // floating look (#3236): contrast-more, forced-colors and reduced-transparency fallback classes on its live demo page.
-// Raised voyage a KiB (50,246 bytes measured in CI run 45286452756, 70 over) for the bubble run corners: the joined-corner
-// classes on the chat bubbles the home page's chat shows.
-// Raised voyage a KiB (51,651 bytes measured by scripts/size-budget.mjs on a build merged with main at 90edc5624, 1,475 over) for the Composed UI page's live card
-// (/composed-ui/): ComposedSurface draws Card, Alert, DescriptionList, NumberField and the other composed components,
-// which no voyage page rendered before, and the voyage's pages share one stylesheet. A build of the card's own failed:
-// a second Tailwind build repeats utilities the shared one has, and its later copies override responsive classes.
-// Raised voyage and docs a KiB, docsPage two and docsShell two (CI run 45526629206, merged with main at c89526998: home 56,142,
-// docs 57,155, badge 33,138 and the docs shell 27,693 bytes, each about 1,150 more than its base, and the Composed UI
-// docs page 37,939 measured by catalog.spec.ts) for the Compass nav
-// (#3534): the panels, the platform marks and the phone menu's switch in every page's header, beside the slim family strip.
-// Raised voyage a KiB (home and nautilus 56,327 bytes measured by scripts/size-budget.mjs in CI run 46064401007, merged with
-// main at da2dcac50, 7 over, 26 more than their base) for off-centre-ink's fixes: a Badge's lone icon kept in its middle
-// beside a label only screen readers hear, and a glass SegmentedControl's hidden label taken out of the row (#3776).
-// Raised docs a KiB (57,461 bytes measured in CI run 46055014798, merged with main at 82e7ea664, 372 more than its base's
-// 57,089 and 117 over) for CodeBlock in a chat bubble (#3593): the in-bubble fill, floating copy button and padding classes.
-const CSS_CEILINGS = { voyage: 56 * 1024, docs: 57 * 1024, docsShell: 28 * 1024, docsPage: 38 * 1024 } as const;
+// Raised to what #4811's build measures (home and nautilus 63,225, docs 64,110, docs shell 32,692 gzip bytes) plus CSS_MARGIN:
+// the squircle fallback of #4692 plus ThemePicker's chosen and focus rings and the floating hairline as squircle strokes.
+// Raised to what #4902's build measures (voyage 63,741 and docs 64,652 gzip bytes, 4 and 30 over): the glass segmented control's own hold
+// rule in the squircle fallback, 51 gzip bytes on the pages that carry it.
+// Lowered to what the CSS diet's build measures (voyage 63,423 and docs 64,412 gzip bytes): the squircle stroke names its radii and
+// widths once, and the site's plain rounded classes use their Ouro twins, so each list of rounded selectors loses entries.
+const CSS_CEILINGS = { voyage: 63440, docs: 64500, docsShell: 33204, docsPage: 44288 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,
@@ -536,12 +527,12 @@ test("each page loads only its own JavaScript closure, within its ceiling, and n
 
 /**
  * The docs' stylesheets, read from the built pages (site/scripts/prerender.mts): each docs page links one Tailwind sheet first,
- * the shared shell or, for the components index and the live demo page, the whole build; a component's page then inlines in its
+ * the shared shell or a build for the page's demos; a component's page then inlines in its
  * head the classes its own demo adds (site/scripts/docs-css.mts). Each such page renders only classes the shell or its inline
  * block styles, its inline block repeats no declaration of the shell's, and no utility of its own sorts before a shell utility it
  * shares a property with, so the split resolves every element as the whole build does.
  */
-test("each docs page links the shared shell or the whole build, and inlines only its own demo's classes, within its budget", () => {
+test("each docs page links its own stylesheet and inlines only its demo's classes, within its budget", async () => {
   const built = (path: string) => readFileSync(resolve("site/dist", path), "utf8");
   const gzip = (text: string) => gzipSync(text).byteLength;
   const head = (html: string) => html.slice(0, html.indexOf("</head>"));
@@ -589,8 +580,8 @@ test("each docs page links the shared shell or the whole build, and inlines only
     }
     return blocks;
   };
-  const wholeSheet = sheetsOf(built("docs/index.html"))[0]!;
-  expect(wholeSheet, "the components index links the whole build").toMatch(/(^|\/)docs-full-/);
+  const indexSheet = sheetsOf(built("docs/index.html"))[0]!;
+  expect(indexSheet, "the components index links its preview build").toMatch(/(^|\/)docs-index-/);
   const cssSizes: Sizes = {};
   const shellSheet = sheetsOf(built("docs/badge/index.html"))[0]!;
   expect(shellSheet, "a component's page links the shared shell first").toMatch(/(^|\/)docs-shell-/);
@@ -601,8 +592,23 @@ test("each docs page links the shared shell or the whole build, and inlines only
   const shellGzip = gzip(shellCss);
   console.log(`css-size docs-shell ${shellGzip} of ${CSS_CEILINGS.docsShell}`);
   cssSizes["docs-shell CSS, gzip bytes"] = { bytes: shellGzip, ceiling: CSS_CEILINGS.docsShell, budget: CSS_MARGIN };
-  const wholeCss = built(wholeSheet);
+  const wholeCss = await fullDocsReferenceCss();
   const wholeClasses = classNames(wholeCss);
+  const indexCss = built(indexSheet);
+  const indexClasses = classNames(indexCss);
+  const indexHtml = built("docs/index.html");
+  const indexRendered = new Set([...indexHtml.matchAll(/class="([^"]*)"/g)].flatMap(([, value]) => value!.split(/\s+/)).filter(Boolean));
+  expect([...indexRendered].filter((cls) => wholeClasses.has(cls) && !indexClasses.has(cls)), "the index styles its server-rendered classes").toEqual([]);
+  for (const selector of [".lost-needle", ".docs-scroll-x"]) {
+    expect(indexCss, `the index does not need ${selector}`).not.toContain(selector);
+    expect(shellCss, `the shell keeps ${selector}`).toContain(selector);
+  }
+  expect(indexCss).not.toContain("@keyframes lost-needle");
+  expect(shellCss).toContain("@keyframes lost-needle");
+  for (const path of ["docs/", "docs/demo/", "docs/chat-demo/", "docs/call-demo/", "docs/calendar-demo/"]) {
+    const html = built(`${path}index.html`);
+    expect(html, `${path} does not render the 404 or a Markdown table`).not.toMatch(/class="(?:[^"]*\s)?(?:lost-needle|docs-scroll-x)(?:\s|")/);
+  }
   // The properties each plain one-class utility of a stylesheet sets, and where the whole build places each one.
   const propertiesOf = (css: string) => {
     const map = new Map<string, Set<string>>();
@@ -619,23 +625,23 @@ test("each docs page links the shared shell or the whole build, and inlines only
   const wholeProperties = propertiesOf(wholeCss);
   const orderOf = (cls: string) => wholeCss.search(new RegExp(`(^|[{}])\\.${cls}\\{`));
   const pages = [
-    { name: "docs", path: "docs/", kind: "docs", whole: true },
-    { name: "docs-demo", path: "docs/demo/", kind: "docs", whole: true },
-    { name: "badge", path: "docs/badge/", kind: "docsPage", whole: false },
-    { name: "message-list", path: "docs/message-list/", kind: "docsPage", whole: false },
-    { name: "composed-surface", path: "docs/composed-surface/", kind: "docsPage", whole: false },
-    { name: "accessibility-evidence", path: "docs/accessibility-evidence/", kind: "docsPage", whole: false },
+    { name: "docs", path: "docs/", kind: "docs", sheet: "index" },
+    { name: "docs-demo", path: "docs/demo/", kind: "docs", sheet: "demo" },
+    { name: "badge", path: "docs/badge/", kind: "docsPage", sheet: "shell" },
+    { name: "message-list", path: "docs/message-list/", kind: "docsPage", sheet: "shell" },
+    { name: "composed-surface", path: "docs/composed-surface/", kind: "docsPage", sheet: "shell" },
+    { name: "accessibility-evidence", path: "docs/accessibility-evidence/", kind: "docsPage", sheet: "shell" },
   ] as const;
-  for (const { name, path, kind, whole } of pages) {
+  for (const { name, path, kind, sheet } of pages) {
     const html = built(`${path}index.html`);
     const sheets = sheetsOf(html);
     const inline = inlineOf(html);
-    expect(sheets[0], `${name} links its Tailwind sheet first`).toMatch(whole ? /(^|\/)docs-full-/ : /(^|\/)docs-shell-/);
+    expect(sheets[0], `${name} links its Tailwind sheet first`).toMatch(new RegExp(`(^|/)docs-${sheet}-`));
     const bytes = sheets.reduce((sum, file) => sum + gzip(built(file)), 0) + (inline ? gzip(inline) : 0);
     // In the job's log on every run, so a raise is set from what CI measures (#2724).
     console.log(`css-size ${name} ${bytes} of ${CSS_CEILINGS[kind]}`);
     cssSizes[`${name} CSS, gzip bytes`] = { bytes, ceiling: CSS_CEILINGS[kind], budget: CSS_MARGIN };
-    if (whole) continue;
+    if (sheet !== "shell") continue;
     const own = declarationsOf(inline);
     const repeated = [...own].flatMap(([block, declarations]) => [...declarations].filter((d) => shellDeclarations.get(block)?.has(d)).map((d) => `${block} { ${d} }`));
     expect(repeated, `${name}'s inline CSS repeats declarations of the shell`).toEqual([]);
@@ -672,6 +678,89 @@ test("each docs page links the shared shell or the whole build, and inlines only
   for (const line of verdict.lines) console.log(`css-size-gate ${line}`);
   for (const tip of verdict.tips) console.log(`::warning title=Pull request tips a size ceiling::${tip}`);
   expect(verdict.failures, "each docs page's CSS, gzip bytes").toEqual([]);
+});
+
+test("catalog previews keep their styles without unrelated demo CSS", async ({ page }) => {
+  const sheet = buildManifest()["src/docs/full.css"]?.file;
+  if (!sheet) throw new Error("The client build has no full docs stylesheet");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/docs/");
+  await expect(page.locator("html[data-site-ready]")).toBeAttached();
+  const names = ["accordion", "combobox", "emoji-picker", "message"];
+  for (const name of names) {
+    const frame = page.locator(`[data-site-preview="${name}"]`);
+    await frame.scrollIntoViewIfNeeded();
+    await expect(frame.locator("[data-ouro]").first()).toBeAttached({ timeout: 15_000 });
+  }
+  const differences = await page.locator('link[href*="/docs-index-"]').evaluate(async (link, { href, names: previewNames }) => {
+    const properties = ["display", "position", "width", "height", "color", "background-color", "background-image", "border", "padding", "margin", "gap", "font", "outline", "overflow", "transform", "content"];
+    const read = (element: Element, pseudo: string | null) => {
+      const computed = getComputedStyle(element, pseudo);
+      if (pseudo && ["none", "normal"].includes(computed.content)) return null;
+      const values = properties.map((property) => computed.getPropertyValue(property));
+      if (pseudo) return values;
+      const box = element.getBoundingClientRect();
+      return [...values, ...[box.x, box.y, box.width, box.height].map(String)];
+    };
+    const labels = [...properties, "box x", "box y", "box width", "box height"];
+    const pseudos = [null, "::before", "::after"] as const;
+    const reference = document.createElement("link");
+    reference.rel = "stylesheet";
+    reference.media = "not all";
+    reference.href = href;
+    await new Promise<void>((resolve, reject) => {
+      reference.addEventListener("load", () => resolve(), { once: true });
+      reference.addEventListener("error", () => reject(new Error(`Could not load ${href}`)), { once: true });
+      link.after(reference);
+    });
+    try {
+      const elements = previewNames.flatMap((name) => [...document.querySelectorAll(`[data-site-preview="${name}"] *`)]);
+      const before = new Map(elements.map((element) => [element, pseudos.map((pseudo) => read(element, pseudo))]));
+      (link as HTMLLinkElement).disabled = true;
+      reference.media = "all";
+      return elements.flatMap((element) => pseudos.flatMap((pseudo, index) => {
+        const was = before.get(element)![index];
+        const now = read(element, pseudo);
+        const name = `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ""}.${[...element.classList].join(".")}${pseudo ?? ""}`;
+        if (!was || !now) return was === now ? [] : [`${name} generated content changed`];
+        return labels.flatMap((property, i) => was[i] === now[i] ? [] : [`${name} ${property}: ${was[i]} -> ${now[i]}`]);
+      }));
+    } finally {
+      reference.remove();
+      (link as HTMLLinkElement).disabled = false;
+    }
+  }, { href: `/${sheet}`, names });
+  expect(differences).toEqual([]);
+});
+
+test("the 404 compass and Markdown tables are styled before JavaScript", async ({ browser, baseURL }) => {
+  if (!baseURL) throw new Error("The site test needs a base URL");
+  const context = await browser.newContext({
+    baseURL,
+    ignoreHTTPSErrors: true,
+    javaScriptEnabled: false,
+    reducedMotion: "no-preference",
+    viewport: { width: 1280, height: 800 },
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto("/404.html");
+    const needle = page.locator(".lost-needle");
+    await expect(needle).toHaveCSS("transform-origin", "60px 60px");
+    await expect(needle).toHaveCSS("animation-name", "lost-needle");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(needle).toHaveCSS("animation-name", "none");
+
+    await page.goto("/docs/button/");
+    const table = page.locator(".docs-scroll-x").first();
+    await expect(table).toBeVisible();
+    await expect(table).toHaveCSS("background-image", /linear-gradient/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(table).toBeHidden();
+    await expect(page.locator("dl[aria-label]").first()).toBeVisible();
+  } finally {
+    await context.close();
+  }
 });
 
 test("a component page keeps the shared spin animation", async ({ page }) => {

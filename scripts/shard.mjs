@@ -179,13 +179,50 @@ export function drivesBrowser(file, rootDir = root, seen = new Set()) {
 const filesUnder = (dir) => readdirSync(dir, { recursive: true }).map(String).map((file) => join(dir, file));
 
 /**
+ * An install shard's Vitest JSON report (scripts/install-test.sh) as the time each shipped file took
+ * in the app, `src/<path>` to milliseconds, summed over the Vitest projects that ran it.
+ */
+export function installVitestTimes(report) {
+  const times = {};
+  for (const { name, startTime, endTime } of report.testResults ?? []) {
+    const at = name.split("\\").join("/").lastIndexOf("/src/");
+    if (at < 0 || typeof startTime !== "number" || typeof endTime !== "number") continue;
+    const key = name.split("\\").join("/").slice(at + 1);
+    times[key] = (times[key] ?? 0) + Math.max(0, endTime - startTime);
+  }
+  return times;
+}
+
+/**
+ * An install shard's Playwright JSON report as the time each shipped spec took in the app,
+ * `e2e/ouro/<file>` to milliseconds, summed over its tests and browsers.
+ */
+export function installPlaywrightTimes(report) {
+  const times = {};
+  const total = (suite) => [...(suite.specs ?? []).flatMap((spec) => spec.tests ?? []).flatMap((test) => test.results ?? []).map((result) => result.duration ?? 0), ...(suite.suites ?? []).map(total)].reduce((sum, ms) => sum + ms, 0);
+  for (const suite of report.suites ?? []) {
+    const file = /(?:^|\/)(ouro\/[^/]+\.spec\.ts)$/.exec(suite.file ?? "")?.[1];
+    if (file) times[`e2e/${file}`] = (times[`e2e/${file}`] ?? 0) + total(suite);
+  }
+  return times;
+}
+
+/**
  * The times in the timing reports under `dir`: each `vitest-*.json` maps `<project> <file>`, and each
  * `scripts-*.json` and `e2e-*.json` maps `<file>`, to milliseconds. A key two reports both hold keeps
- * the longer time.
+ * the longer time. An install shard's `install-vitest*.json` and `install-playwright*.json` (Vitest's
+ * and Playwright's own JSON reports) give the `install` times: how long each shipped file and spec took
+ * in an installed app.
  */
 export function collectTimings(dir) {
-  const timings = { vitest: {}, scripts: {}, e2e: {}, subset: {} };
+  const timings = { vitest: {}, scripts: {}, e2e: {}, subset: {}, install: {} };
   for (const file of filesUnder(dir).sort()) {
+    const report = /(?:^|\/)install-(vitest|playwright)[^/]*\.json$/.exec(file)?.[1];
+    if (report) {
+      const times = (report === "vitest" ? installVitestTimes : installPlaywrightTimes)(JSON.parse(readFileSync(file, "utf8")));
+      for (const [key, ms] of Object.entries(times)) timings.install[key] = Math.max(timings.install[key] ?? 0, Math.round(ms));
+      continue;
+    }
     const kind = /(?:^|\/)(vitest|scripts|e2e|subset)-[^/]*\.json$/.exec(file)?.[1];
     if (!kind) continue;
     for (const [key, ms] of Object.entries(JSON.parse(readFileSync(file, "utf8")))) timings[kind][key] = Math.max(timings[kind][key] ?? 0, Math.round(ms));
@@ -252,16 +289,22 @@ export function installSpecs(app) {
  * `e2e/ouro/<file>` is `registry/ouro/e2e/ouro/<file>`, in both browsers. A shard runs its files and
  * then its specs, so it takes their sum: split apart, the heaviest of each went to shard 1 together
  * (message-list's windowing test and spec, #3852's run 46131416147). Each kind is spread across the
- * shards too (balance's `groupOf`), so every shard gets some of both.
+ * shards too (balance's `groupOf`), so every shard gets some of both. Once install shards have reported
+ * (the `install` times), the split uses those instead: this repository's own times are taken under
+ * coverage, beside other projects, and don't carry over to the app file by file.
  */
-export function installShare(files, specs, shard, vitest = readTimings("vitest"), e2e = readTimings("e2e")) {
+export function installShare(files, specs, shard, vitest = readTimings("vitest"), e2e = readTimings("e2e"), install = readTimings("install")) {
+  const isSpec = new Set(specs);
+  if (Object.keys(install).length > 0) {
+    const keys = shardKeys([...files, ...specs], shard, install, (key) => isSpec.has(key));
+    return { files: keys.filter((key) => !isSpec.has(key)), specs: keys.filter((key) => isSpec.has(key)) };
+  }
   const weights = {};
   for (const [key, ms] of Object.entries(vitest)) {
     const path = /^.+? \(\w+\) registry\/ouro\/(.+)$/.exec(key)?.[1];
     if (path) weights[`src/${path}`] = (weights[`src/${path}`] ?? 0) + ms;
   }
   for (const [key, ms] of Object.entries(e2e)) if (key.startsWith("registry/ouro/e2e/ouro/")) weights[key.slice("registry/ouro/".length)] = ms;
-  const isSpec = new Set(specs);
   const keys = shardKeys([...files, ...specs], shard, weights, (key) => isSpec.has(key));
   return { files: keys.filter((key) => !isSpec.has(key)), specs: keys.filter((key) => isSpec.has(key)) };
 }
@@ -316,7 +359,7 @@ function main([command, ...args]) {
       return 1;
     }
     const previous = existsSync(timingsFile) ? JSON.parse(readFileSync(timingsFile, "utf8")) : {};
-    const next = Object.fromEntries(["vitest", "scripts", "e2e", "subset"].map((kind) => [kind, sortedObject(Object.keys(found[kind]).length > 0 ? found[kind] : (previous[kind] ?? {}))]));
+    const next = Object.fromEntries(["vitest", "scripts", "e2e", "subset", "install"].map((kind) => [kind, sortedObject(Object.keys(found[kind]).length > 0 ? found[kind] : (previous[kind] ?? {}))]));
     writeFileSync(timingsFile, `${JSON.stringify(next, null, 2)}\n`);
     console.log(`Wrote ${relative(root, timingsFile)}: ${counts.join(", ")} timings.`);
     const items = writeStoryCosts(args[0]);

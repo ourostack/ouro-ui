@@ -21,6 +21,40 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     { key: "br", property: "BottomRight", shape: "bottom-right" },
     { key: "bl", property: "BottomLeft", shape: "bottom-left" },
   ] as const;
+  // A computed radius can stay a math expression (`calc(0.55 * min(18px, 50%))` when it mixes a length and a percentage), so
+  // its values are split outside parentheses and an expression is resolved by the engine against the corner's dimension.
+  const radiusParts = (value: string) => {
+    const parts: string[] = [];
+    let depth = 0, start = 0;
+    for (let i = 0; i <= value.length; i++) {
+      const ch = value[i];
+      if (ch === "(") depth++;
+      else if (ch === ")") depth--;
+      else if ((ch === undefined || /\s/.test(ch)) && depth === 0) {
+        parts.push(value.slice(start, i));
+        start = i + 1;
+      }
+    }
+    return parts.filter(Boolean);
+  };
+  const resolved = new Map<string, number>();
+  const radiusLength = (value: string, dimension: number) => {
+    if (!value.includes("(")) return value.endsWith("%") ? parseFloat(value) * dimension / 100 : parseFloat(value) || 0;
+    const key = `${value}@${dimension}`;
+    let px = resolved.get(key);
+    if (px === undefined) {
+      const box = document.createElement("div");
+      box.style.cssText = `position: absolute; visibility: hidden; width: ${dimension}px; height: 0; contain: strict;`;
+      const probe = box.appendChild(document.createElement("div"));
+      probe.style.width = value;
+      document.documentElement.appendChild(box);
+      // The probe is a block in a box of known width, so its computed width is a length in px even when the value is invalid.
+      px = parseFloat(getComputedStyle(probe).width);
+      box.remove();
+      resolved.set(key, px);
+    }
+    return px;
+  };
   const counter = window as unknown as { __ouroCheckRef?: number };
   const nextRef = () => counter.__ouroCheckRef = (counter.__ouroCheckRef ?? 0) + 1;
   const ref = (el: Element) => {
@@ -59,7 +93,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     const style = getComputedStyle(el);
     const { width, height } = dimensions(el, style);
     if (width <= 0 || height <= 0) return null;
-    const length = (value: string, dimension: number) => value.endsWith("%") ? parseFloat(value) * dimension / 100 : parseFloat(value) || 0;
+    const length = radiusLength;
     const corners = names.map(({ key, property, shape }) => {
       const token = `--sq-${key}`;
       let fallback = style.getPropertyValue(token).trim();
@@ -77,7 +111,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
         }
       }
       const fallbackRadius = length(fallback, width);
-      const values = (fallbackRadius > 0 ? fallback : style[`border${property}Radius`]).trim().split(/\s+/);
+      const values = radiusParts((fallbackRadius > 0 ? fallback : style[`border${property}Radius`]).trim());
       const shapeValue = style.getPropertyValue(`corner-${shape}-shape`).trim();
       const native = shapeValue === "squircle" || shapeValue === "superellipse(2)";
       const x = length(values[0]!, width);
@@ -114,8 +148,8 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
       const style = getComputedStyle(candidate);
       const { width, height } = dimensions(candidate, style);
       return names.every(({ property }) => {
-        const [x, y] = style[`border${property}Radius`].split(/\s+/);
-        const length = (value: string, dimension: number) => value.endsWith("%") ? parseFloat(value) * dimension / 100 : parseFloat(value) || 0;
+        const [x, y] = radiusParts(style[`border${property}Radius`]);
+        const length = radiusLength;
         return length(x!, width) >= width / 2 && length(y ?? x!, height) >= height / 2;
       });
     });
@@ -198,12 +232,18 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
     const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
     const canvas = document.createElement("canvas");
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const context = canvas.getContext("2d", { willReadFrequently: true })!;
-    context.drawImage(image, 0, 0);
-    image.close();
-    return { width: canvas.width, height: canvas.height, data: context.getImageData(0, 0, canvas.width, canvas.height).data };
+    const { width, height } = image;
+    try {
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) throw new Error("squircle-paint needs a 2D context to decode its PNG captures");
+      context.drawImage(image, 0, 0);
+      return { width, height, data: context.getImageData(0, 0, width, height).data };
+    } finally {
+      image.close();
+      canvas.width = canvas.height = 0;
+    }
   };
   const differences = async (actual: string, masked: string, hidden: string, solo: string | null, withoutBadges: string | null, badges: DOMRect[], clippedBadgeBackground: ((x: number, y: number) => boolean) | undefined, withoutStrokes: string | null, strokePads: { x: number; y: number }[], clip: PaintClip, rect: DOMRect, width: number, height: number, corners: Corner[], native: boolean, clipped: boolean, clippedContents: boolean, ownBorderImage: boolean, otherFragments: DOMRect[], fragmented: boolean, attributable: (x: number, y: number) => boolean, restored: string | null, withoutEffects: string | null, withoutNativePaint: string | null, roundedEffects: boolean[], clippedEffects: boolean[], withoutLines: string | null) => {
     const [a, b, c, own, noBadges, noStrokes, stable, noEffects, noNativePaint, noLines] = await Promise.all([pixels(actual), pixels(masked), pixels(hidden), solo ? pixels(solo) : null, withoutBadges ? pixels(withoutBadges) : null, withoutStrokes ? pixels(withoutStrokes) : null, restored ? pixels(restored) : null, withoutEffects ? pixels(withoutEffects) : null, withoutNativePaint ? pixels(withoutNativePaint) : null, withoutLines ? pixels(withoutLines) : null]);
@@ -447,9 +487,9 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
     const { width, height } = dimensions(element, style);
     const radius = Math.min(width, height) / 2;
     if (radius < 1) return false;
-    const length = (value: string, dimension: number) => value.endsWith("%") ? parseFloat(value) * dimension / 100 : parseFloat(value) || 0;
+    const length = radiusLength;
     return names.every(({ property }) => {
-      const [x, y = x] = style[`border${property}Radius`].split(/\s+/);
+      const [x, y = x] = radiusParts(style[`border${property}Radius`]);
       return length(x!, width) >= radius && length(y!, height) >= radius;
     });
   };
@@ -821,11 +861,11 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 document.adoptedStyleSheets = [...document.adoptedStyleSheets, probe];
                 if (!initial.native) {
                   const computed = getComputedStyle(el);
-                  const length = (value: string, dimension: number) => value.endsWith("%") ? parseFloat(value) * dimension / 100 : parseFloat(value) || 0;
+                  const length = radiusLength;
                   for (const [index, corner] of initial.corners.entries()) {
                     if (!corner.squircle || corner.native) continue;
                     const raw = computed.getPropertyValue(`--sq-${names[index]!.key}`).trim();
-                    const [currentX, currentY = currentX] = computed.getPropertyValue(radii[index]!.property).trim().split(/\s+/);
+                    const [currentX, currentY = currentX] = radiusParts(computed.getPropertyValue(radii[index]!.property).trim());
                     const x = length(raw, initial.width) * 0.55;
                     const y = length(raw, initial.height) * 0.55;
                     if (Math.abs(length(currentX!, initial.width) - x) > 0.5 || Math.abs(length(currentY!, initial.height) - y) > 0.5) {
@@ -834,12 +874,15 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                   }
                 }
                 for (const layer of active.slice(1)) layer.el.style.setProperty("opacity", "0", "important");
-                await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                 const isolated = () => [...el.querySelectorAll("*")].every((node) => getComputedStyle(node).opacity === "0") &&
                   (["before", "after"] as const).filter((pseudo) => !keep.includes(pseudo)).every((pseudo) => {
                     const computed = getComputedStyle(el, `::${pseudo}`);
                     return computed.content === "none" || computed.content === "normal" || computed.opacity === "0";
                   });
+                // Wait on the condition, not a fixed frame count: a loaded runner takes longer to apply the probe.
+                for (let frames = 0; frames < 90 && (frames < 2 || !isolated()); frames++) {
+                  await new Promise((resolve) => requestAnimationFrame(resolve));
+                }
                 if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");
                 const frame = await captureFrame();
                 if (!isolated()) throw new Error("squircle-paint could not isolate a surface's descendant paint");
@@ -1021,13 +1064,13 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
             let roundedEffects: boolean[] = [];
             if (differs && effectLayers.length) {
               const computed = getComputedStyle(el);
-              const length = (value: string, dimension: number) => value.endsWith("%") ? parseFloat(value) * dimension / 100 : parseFloat(value) || 0;
+              const length = radiusLength;
               const roundedLayers = effectLayers.filter((layer) => initial.corners.every((corner, index) => {
                 if (!corner.squircle) return true;
                 if (layer.el === el) {
                   if (corner.native) return true;
                   const raw = computed.getPropertyValue(`--sq-${names[index]!.key}`).trim();
-                  const [x, y = x] = computed[`border${names[index]!.property}Radius`].split(/\s+/);
+                  const [x, y = x] = radiusParts(computed[`border${names[index]!.property}Radius`]);
                   return Math.abs(length(x!, initial.width) - length(raw, initial.width) * 0.55) < 0.5 &&
                     Math.abs(length(y!, initial.height) - length(raw, initial.height) * 0.55) < 0.5;
                 }
@@ -1037,7 +1080,7 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 const { width, height } = layer.el instanceof HTMLElement
                   ? dimensions(layer.el, layerStyle) : { width: parseFloat(layerStyle.width), height: parseFloat(layerStyle.height) };
                 if (!(width > 0 && height > 0)) return false;
-                const [x, y = x] = layerStyle[`border${names[index]!.property}Radius`].split(/\s+/);
+                const [x, y = x] = radiusParts(layerStyle[`border${names[index]!.property}Radius`]);
                 return length(x!, width) * rect.width / width + 0.5 >= corner.x * scaleX * 0.55 &&
                   length(y!, height) * rect.height / height + 0.5 >= corner.y * scaleY * 0.55;
               }));
@@ -1180,9 +1223,9 @@ async function findSquirclePaint(): Promise<PageIssue[]> {
                 const radius = Math.min(rect.width, rect.height) / 2;
                 if (radius < 1) return false;
                 const style = getComputedStyle(other);
-                const length = (value: string, dimension: number) => value.endsWith("%") ? parseFloat(value) * dimension / 100 : parseFloat(value) || 0;
+                const length = radiusLength;
                 return names.every(({ property }) => {
-                  const [x, y = x] = style[`border${property}Radius`].split(/\s+/);
+                  const [x, y = x] = radiusParts(style[`border${property}Radius`]);
                   return length(x!, other.offsetWidth) >= radius && length(y!, other.offsetHeight) >= radius;
                 });
               });

@@ -122,4 +122,26 @@ describe("previewTheme", () => {
     expect(html.classList.contains("dark")).toBe(true);
     html.classList.remove("dark");
   });
+
+  it("applies a change at once when the view transition's capture is slow, and leaves a quick one alone", () => {
+    vi.useFakeTimers();
+    const doc = document as unknown as { startViewTransition?: unknown };
+    const skip = vi.fn();
+    let update: (() => void) | undefined;
+    doc.startViewTransition = (fn: () => void) => {
+      update = fn;
+      return { ready: Promise.resolve(), finished: new Promise(() => undefined), skipTransition: () => { skip(); update?.(); } };
+    };
+    try {
+      html.setAttribute("data-theme", "abyss");
+      storeTheme({ preset: "brass" }, { x: 1, y: 1 });
+      expect(html.getAttribute("data-theme")).toBe("abyss");
+      vi.advanceTimersByTime(1000);
+      expect(skip).toHaveBeenCalledTimes(1);
+      expect(html.getAttribute("data-theme")).toBe("brass");
+    } finally {
+      delete doc.startViewTransition;
+      vi.useRealTimers();
+    }
+  });
 });

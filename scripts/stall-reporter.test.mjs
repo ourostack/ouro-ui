@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { URL } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { StallReporter, browserPageSources, browserStateText, effectiveStallOptions, holdText, pageStateText, readPageStates, readStack, slowTestText, stackText, stallReport } from "./stall-reporter.mts";
 
@@ -718,4 +720,11 @@ test("StallReporter honours a tight budget over a far larger configured failAfte
     pages: () => [{ label: "ouro-touch (chromium)", page: fakePage("/demo/switch", healthy) }],
   });
   assert.deepEqual(exits, [1]);
+});
+
+test("the page probe never searches through the document itself, so a test that counts the document's searches cannot see it (#4805)", () => {
+  const source = readFileSync(new URL("./stall-reporter.mts", import.meta.url), "utf8");
+  const probe = source.slice(source.indexOf("async function probePage"), source.indexOf("const messageOf"));
+  assert.ok(probe.includes("querySelectorAll"));
+  assert.doesNotMatch(probe, /\bdocument\.querySelectorAll|\bdoc\.querySelectorAll/);
 });

@@ -31,8 +31,9 @@ jobs:
         run: sh feel/hosts/wkwebview/build.sh
       - name: Run the cases in WKWebView
         run: node feel/run.mts --engine wkwebview --runs 3
-      # Report-only until main's squircle fallback matches corner-shape, as feel-corners.yml says; that pull request deletes
-      # this step's continue-on-error. A WKWebView without corner-shape is compared with Playwright's WebKit, installed here.
+      # Report-only: feel/corners-known.json holds Playwright's WebKit's budgets, which feel-corners.yml gates; the system
+      # WKWebView draws text and shadows its own way, and has none yet. A WKWebView without corner-shape is compared with
+      # Playwright's WebKit, installed here.
       - name: Compare WKWebView's squircle corners with corner-shape
         if: always()
         continue-on-error: true

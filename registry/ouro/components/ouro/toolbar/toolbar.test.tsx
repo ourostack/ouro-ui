@@ -26,6 +26,18 @@ async function render(node: ReactNode, width?: number) {
   roots.push(root);
   await act(async () => root.render(node));
   await frame();
+  // A frame can pass before the row's first resize report (WebKit under load), and the component draws More only after
+  // it. Its observer was made first, so one made now reports after it in the same delivery.
+  await act(
+    () =>
+      new Promise<void>((done) => {
+        const after = new ResizeObserver(() => {
+          after.disconnect();
+          done();
+        });
+        after.observe(host.querySelector('[data-ouro="toolbar"]')!);
+      }),
+  );
   return {
     host,
     // Only the first measure waits for a frame: later ones are in the commit that asks for them.
@@ -669,12 +681,31 @@ describe("Toolbar overflow", () => {
   it("measures its entries again when a font loads that is narrower, so a control that was in More comes back into the row", async () => {
     const face = fontFace("OuroToolbarNarrow", "40%");
     const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
-    const view = await render(
-      <div lang="zxx" style={{ fontFamily: "OuroToolbarNarrow, sans-serif" }}>
+    const row = (family: string) => (
+      <div lang="zxx" style={{ fontFamily: `${family}, sans-serif` }}>
         <Toolbar label="Formatting" size="sm" items={items} />
-      </div>,
-      230,
+      </div>
     );
+    // The room is the row as the same face sets it, so it does not depend on how wide an app's buttons and gaps are.
+    const probe = fontFace("OuroToolbarNarrowProbe", "40%");
+    document.fonts.add(probe);
+    let room: number;
+    try {
+      await act(async () => {
+        await probe.load();
+        await document.fonts.ready;
+      });
+      const roomy = await render(row("OuroToolbarNarrowProbe"), 900);
+      const first = roomy.buttons[0]!.getBoundingClientRect();
+      const last = roomy.buttons.at(-1)!.getBoundingClientRect();
+      const style = getComputedStyle(roomy.toolbar);
+      const edges = ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((sum, key) => sum + parseFloat(style[key as "paddingLeft"]), 0);
+      // The host adds its own 24px of padding on each side to the width it is given.
+      room = Math.ceil(last.right - first.left + edges) + 4 + 48;
+    } finally {
+      document.fonts.delete(probe);
+    }
+    const view = await render(row("OuroToolbarNarrow"), room);
     expect(view.more).not.toBeNull();
     await act(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     document.fonts.add(face);
@@ -775,6 +806,86 @@ describe("Toolbar overflow", () => {
     expect(menu.element()).toBe(menuElement);
     expect(itemElement.isConnected).toBe(true);
     await expect.element(menu).toBeVisible();
+  });
+
+  it("gives focus back to More when the menu closes with Escape after a font's loading asked for a measure while it was open", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const { host, more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    await userEvent.click(more!);
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    await act(async () => {
+      document.fonts.dispatchEvent(new Event("loading"));
+      await document.fonts.ready;
+    });
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+    await frames();
+    await expect.poll(() => document.activeElement).toBe(host.querySelector("[data-ouro-toolbar-more]"));
+  });
+
+  it("leaves focus where a menu item's action put it when the menu closes after a font's loading asked for a measure", async () => {
+    const outside = document.createElement("input");
+    outside.setAttribute("aria-label", "Outside");
+    outside.setAttribute("data-test-harness", "");
+    document.body.append(outside);
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline"].map((label) => ({ label }));
+    items.push({ label: "Strike", onClick: () => requestAnimationFrame(() => outside.focus()) });
+    const { host, more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    try {
+      await userEvent.click(more!);
+      await expect.element(page.getByRole("menu")).toBeVisible();
+      await act(async () => {
+        document.fonts.dispatchEvent(new Event("loading"));
+        await document.fonts.ready;
+      });
+      await page.getByRole("menuitem", { name: "Strike" }).click();
+      await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+      await expect.poll(() => document.activeElement).toBe(outside);
+      await frames();
+      expect(document.activeElement).toBe(outside);
+      expect(host.querySelector("[data-ouro-toolbar-more]")).not.toBeNull();
+    } finally {
+      outside.remove();
+    }
+  });
+
+  it("draws the whole row without More when the entries a font's loading narrowed fit once the menu closes", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const { host, more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    const narrow = document.createElement("style");
+    try {
+      await userEvent.click(more!);
+      await expect.element(page.getByRole("menu")).toBeVisible();
+      // The face that finished loading is narrower: every entry now fits beside the others.
+      narrow.textContent = "[data-ouro-toolbar-entry] { width: 8px !important; min-width: 0 !important; padding: 0 !important; overflow: hidden !important; }";
+      document.head.append(narrow);
+      await act(async () => {
+        document.fonts.dispatchEvent(new Event("loading"));
+        await document.fonts.ready;
+      });
+      await userEvent.keyboard("{Escape}");
+      await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
+      await frames();
+      expect(host.querySelector("[data-ouro-toolbar-more]")).toBeNull();
+      expect(host.querySelectorAll("[data-ouro-toolbar-entry]")).toHaveLength(items.length);
+    } finally {
+      narrow.remove();
+    }
+  });
+
+  it("does not move focus to More when a font's loading measures the row while its menu is closed", async () => {
+    const items: ToolbarEntry[] = ["Bold", "Italic", "Underline", "Strike"].map((label) => ({ label }));
+    const { more } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 160);
+    expect(more).not.toBeNull();
+    // Mounting measures the row too, and no menu held that measure back: focus stays where it was.
+    await frames();
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => {
+      document.fonts.dispatchEvent(new Event("loading"));
+      await document.fonts.ready;
+    });
+    await frames();
+    expect(document.activeElement).toBe(document.body);
   });
 
   it("measures its entries again when any one of them changes size, not only when all do", async () => {
@@ -925,9 +1036,15 @@ describe("Toolbar overflow", () => {
       { label: "Insert link", onClick },
       { type: "group", label: "Lists", items: [{ label: "Bulleted list" }] },
     ];
-    const { more, rerender } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 130);
+    const bar = await render(<Toolbar label="Formatting" size="sm" items={items} />, 130);
+    const { more, rerender } = bar;
     expect(names([...more!.parentElement!.querySelectorAll("button")].filter((b) => b !== more))).toEqual(["Undo"]);
     await userEvent.click(more!);
+    // The menu's open state is committed before the face loads, so the re-measure waits for it to close.
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    // A face loading while the menu is open re-measures the row when it closes, which draws More anew.
+    document.fonts.dispatchEvent(new Event("loading"));
+    await document.fonts.ready;
     const bold = page.getByRole("menuitemcheckbox", { name: /Bold/ });
     await expect.element(bold).toHaveAttribute("aria-checked", "true");
     await expect.element(page.getByRole("menu").getByRole("group", { name: "Lists" })).toBeVisible();
@@ -941,7 +1058,7 @@ describe("Toolbar overflow", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
     // A wider row shows Bold again, still off.
     await rerender(<Toolbar label="Formatting" size="sm" items={items} />);
-    (more!.closest('[data-ouro="toolbar"]')!.parentElement as HTMLElement).style.width = "900px";
+    (bar.toolbar.parentElement as HTMLElement).style.width = "900px";
     await expect.poll(() => page.getByRole("button", { name: "Bold" }).query()).not.toBeNull();
     expect(page.getByRole("button", { name: "Bold" }).element().getAttribute("aria-pressed")).toBe("false");
   });

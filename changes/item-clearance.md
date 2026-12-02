@@ -1,0 +1,1 @@
+- Fix: [A plain linked Item keeps its text clear of its focus ring](registry/ouro/components/ouro/item/item.test.tsx "verify:testExists(registry/ouro/components/ouro/item/item.test.tsx::Item with href > keeps a plain linked row's text clear of its focus ring in %s)").

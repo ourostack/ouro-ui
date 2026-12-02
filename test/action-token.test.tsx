@@ -164,7 +164,7 @@ describe("the action token", () => {
   it("drives the Button's hover and press layer and its disabled look from the action's colours", async () => {
     const themed = await render(true);
     // The state layer is the label's colour, so hover and press wash the action in its own foreground.
-    expect(getComputedStyle(probe(themed, "solid button"), "::before").backgroundColor).toBe(onAction);
+    expect(getComputedStyle(probe(themed, "solid button")).color).toBe(onAction);
     const disabled = getComputedStyle(probe(themed, "disabled solid button"));
     expect(disabled.backgroundColor).toBe(action);
     expect(Number(disabled.opacity)).toBe(0.5);
@@ -194,11 +194,11 @@ describe("the action token", () => {
       button.addEventListener("click", (event) => event.preventDefault());
       await userEvent.hover(button);
       await expect.poll(() => getComputedStyle(button).backgroundColor).toBe("rgb(30, 40, 50)");
-      await expect.poll(() => getComputedStyle(button, "::before").opacity).toBe(String(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ouro-state-hover")) / 100));
+      await expect.poll(() => String(parseFloat(getComputedStyle(button).getPropertyValue("--ouro-state")) / 100)).toBe(String(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ouro-state-hover")) / 100));
       await commands.pointerPress({ selector: `[data-probe="${name}"]`, action: "down" });
       try {
         await expect.poll(() => getComputedStyle(button).backgroundColor).toBe("rgb(50, 40, 30)");
-        await expect.poll(() => getComputedStyle(button, "::before").opacity).toBe(String(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ouro-state-pressed")) / 100));
+        await expect.poll(() => String(parseFloat(getComputedStyle(button).getPropertyValue("--ouro-state")) / 100)).toBe(String(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ouro-state-pressed")) / 100));
       } finally {
         await commands.pointerPress({ action: "up" });
       }

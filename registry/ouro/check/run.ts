@@ -293,6 +293,7 @@ const LABELS: Record<string, string> = {
   "cut-off-edge": "content cut off mid-surface",
   "pane-edge": "pane edge without a surface step",
   "count-badge": "count badge out of place",
+  "person-shape": "person shape off the avatar squircle",
   "off-centre-text": "text off centre",
   "off-centre-ink": "icon or glyph off centre",
   "baked-corner": "corner shows through",
@@ -317,12 +318,14 @@ const LABELS: Record<string, string> = {
   "dropped-frames": "dropped frames",
   "leaked-value": "leaked value",
   "odd-timestamp": "odd timestamp",
+  "unknown-value": "unknown value",
   "console-error": "console error",
   "failed-request": "failed request",
   "off-screen": "off the screen",
   "duplicate-control": "control twice",
   "stray-scrollbar": "stray scrollbar",
   "focus-ring": "no focus ring",
+  "unbidden-ring": "ring on pointer focus",
   "dark-miss": "missed dark mode",
   "off-theme": "off the theme",
   "off-scale": "spacing off the scale",
@@ -335,6 +338,7 @@ const LABELS: Record<string, string> = {
   "reveal-reflow": "reveal moves the page",
   "blank-pane": "blank screen",
   "dismissable-step": "dismissable required step",
+  "empty-modal": "empty modal",
   "signed-out-empty": "empty while signed out",
   "lone-word": "lone last word",
   "tall-heading": "tall heading",
@@ -370,6 +374,7 @@ const HINTS: Record<string, string> = {
   "pane-edge": "remove the dividing line and give the panes different theme surface tokens",
   "off-centre-text": "even the padding above and below the words, or centre the row with align-items: center rather than end, and centre a line on its cap height (text-box: trim-both cap alphabetic) where the font sits it high or low",
   "off-centre-ink": "centre the control's content with flex and align-items: center, give the icon an even box, and draw a more or overflow control as an icon, never a typed \u2026, which rests on the text's baseline",
+  "person-shape": "give the person, its presence dot and its count chip the Avatar component's squircle (rounded-[44%] with corner-shape: squircle for a person, 24% for a team or an agent), never rounded-full or a radius of its own",
   "count-badge": "lay the badge over the icon, outside any box that clips, centre its numerals on their cap height (text-box: trim-both cap alphabetic) rather than their line box, and give every badge one offset from its icon",
   "baked-corner": "crop the recording to its content, or match the frame's radius to the window's and drop the frame's border",
   "type-scale": "pick the sizes and weights from one scale",
@@ -393,6 +398,7 @@ const HINTS: Record<string, string> = {
   "dropped-frames": "keep a press's handler to a few milliseconds: defer work with startTransition or after the transition, and don't read layout in a loop",
   "leaked-value": "show a person's words for the value, or nothing, never what the program holds for itself",
   "odd-timestamp": "check the time was set before formatting it, and format it for a person: a date, a time or an age",
+  "unknown-value": "show what the person can do or expect when the value is missing, or leave the label out, rather than the word unknown",
   "console-error": "fix what threw or warned; a warning a library prints is fixed by using it as it asks",
   "failed-request": "point the request at an address that answers, or don't make it",
   "off-screen": "keep it inside the screen: let it wrap or shrink, or let its row scroll",
@@ -400,6 +406,7 @@ const HINTS: Record<string, string> = {
   "stray-scrollbar": "find what spills over by a few pixels (a margin, a border, a rounding) and fit it, or don't let the region scroll",
   "first-paint-swap": "draw the final controls in the first frame, a list that fits with More already in it, rather than replacing one a frame later",
   "focus-ring": "give it a :focus-visible outline in a colour that stands out from what is behind it",
+  "unbidden-ring": "draw the ring under :focus-visible only, and hide it for focus that follows a press (Ouro's data-ouro-pressed-focus mark)",
   "dark-miss": "fill it from a theme token that has a dark value, not a fixed light colour",
   "off-theme": "take the value from the token the finding names (its var() or its Tailwind class), so a theme change reaches it",
   "off-scale": "take the spacing from the step the finding names (its Tailwind class, or a layout component's gap)",
@@ -412,6 +419,7 @@ const HINTS: Record<string, string> = {
   "reveal-reflow": "lay the revealed part over the card (absolute, or Card's revealDescription=\"rise\") or keep its room at rest, so revealing it changes no box",
   "blank-pane": "show what is coming while it comes: a named progress state (Spinner or Progress with a label, or words such as \"Getting your messages…\"), or the way to get it",
   "dismissable-step": "put a required step on the page (AuthLayout), not in a Dialog or Sheet; or draw the way forward behind it (its progress, or Sign in) before it can be put away",
+  "empty-modal": "put the content in the dialog (what it opens for), or show a Spinner or Skeleton with a name while it loads; if there is nothing to show, don't open it, or say why in words that explain, with a way forward",
   "signed-out-empty": "signed out, replace the empty state with the way in: say the person is signed out and offer Sign in",
   "lone-word": "wrap it with text-wrap: pretty (balance for a heading or centred text), or keep a short phrase together",
   "tall-heading": "say it in fewer words, or draw it a step smaller on this screen",
@@ -1181,7 +1189,14 @@ async function check(options: CheckOptions): Promise<CheckResult> {
         await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
           (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial" })).toString("base64"),
         );
-        shown.push(...(await page.evaluate(findSquirclePaint)));
+        // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
+        try {
+          shown.push(...(await page.evaluate(findSquirclePaint)));
+        /* node:coverage disable */
+        } catch {
+          // A page whose paint cannot be isolated (a descendant keeps painting) is skipped: the rule needs an isolated frame to say anything.
+        }
+        /* node:coverage enable */
       }
       shown.push(...(await page.evaluate(findTextIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));

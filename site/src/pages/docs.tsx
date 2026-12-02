@@ -34,7 +34,7 @@ const ThemeDots = lazy(() => import("../voyage/theme-dots").then((module) => ({ 
 // Only the patterns guide draws a pattern live, so the other pages' first JavaScript leaves the frame's code out.
 const PatternPreview = lazy(() => import("../components/pattern-preview").then((module) => ({ default: module.PatternPreview })));
 
-// The prerender links each page's Tailwind sheet in its head, the shared shell or the whole build (site/scripts/prerender.mts).
+// The prerender links each page's Tailwind sheet in its head (site/scripts/prerender.mts).
 // The dev server has no prerender, so it loads the whole build here.
 if (import.meta.env.DEV) void import("../styles.css");
 
@@ -366,7 +366,7 @@ function Door({ to, title, preview, children }: { to: string; title: string; pre
     return (
       <li className="relative flex items-center gap-4 border-t border-border/70 py-4">
         {preview}
-        <a data-test-harness="" href={href(to)} className="group grid min-w-0 flex-1 gap-1 rounded-sm no-underline outline-ring after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-4">
+        <a data-test-harness="" href={href(to)} className="group grid min-w-0 flex-1 gap-1 rounded-ouro-sm no-underline outline-ring after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-4">
           <span className="font-medium text-foreground transition-colors group-hover:text-primary">
             {title}{" "}
             <span aria-hidden="true" className="text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100">
@@ -380,7 +380,7 @@ function Door({ to, title, preview, children }: { to: string; title: string; pre
   }
   return (
     <li className="border-t border-border/70">
-      <a data-test-harness="" href={href(to)} className="group grid gap-1 rounded-sm py-4 no-underline outline-ring focus-visible:outline-2 focus-visible:outline-offset-4">
+      <a data-test-harness="" href={href(to)} className="group grid gap-1 rounded-ouro-sm py-4 no-underline outline-ring focus-visible:outline-2 focus-visible:outline-offset-4">
         <span className="font-medium text-foreground transition-colors group-hover:text-primary">
           {title}{" "}
           <span aria-hidden="true" className="text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100">

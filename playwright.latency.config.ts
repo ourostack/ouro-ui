@@ -22,7 +22,7 @@ export default defineConfig({
     { name: "patterns-latency", testMatch: /patterns\.latency\.spec\.ts$/, use: { ...devices["Desktop Chrome"], baseURL: "http://127.0.0.1:4183/" } },
     // The switch to still water's frames in WebKit too, where its costs were found (#667). Served as GitHub Pages serves
     // the site (site/scripts/serve-pages.mjs), as the site's other WebKit specs are: under Vite preview WebKit lost pages.
-    { name: "site-latency-webkit", testMatch: /stage-switch\.latency\.spec\.ts$/, use: { ...devices["Desktop Safari"], baseURL: "https://127.0.0.1:4181/", ignoreHTTPSErrors: true } },
+    { name: "site-latency-webkit", testMatch: /(stage-switch|tabs)\.latency\.spec\.ts$/, use: { ...devices["Desktop Safari"], baseURL: "https://127.0.0.1:4181/", ignoreHTTPSErrors: true } },
   ],
   // In order: the first builds the site, then the second serves that build; the third builds and serves the page
   // patterns' apps (scripts/pattern-size.mjs, whose own test holds their sizes, so a size over its ceiling still serves).

@@ -13,6 +13,9 @@ import type { PageIssue } from "./size-check.ts";
 //   dismissable-step   an open modal dialog that can be put away (a close control, or Escape, which every modal dialog
 //                      takes) over a page that would strand the person: behind it the main landmark is blank, or, signed
 //                      out, offers no way to sign in and no progress
+//   empty-modal        an open dialog (dialog[open], role dialog or alertdialog, aria-modal) whose body holds nothing beyond
+//                      its chrome (a title, a close control), or only fallback words ("No updates yet", "Coming soon"):
+//                      a What's new that opens onto its fallback. A modal that draws nothing at all is blank-pane's
 //   signed-out-empty   a signed-out page (data-ouro-session="signed-out" on it or around it, or `signedOut`) that shows
 //                      the empty state a signed-in person would see: an Ouro Empty, or words that say there is nothing
 //                      ("All caught up", "No messages yet"), which tell a signed-out person nothing is wrong
@@ -27,6 +30,8 @@ interface FirstRunOptions {
   signIn?: string;
   /** Words that say there is nothing here, beyond an Ouro Empty, as a regular expression's source, read without case. */
   empty?: string;
+  /** Words a modal shows in place of its content (an empty What's new), beyond the built-in ones, as a regular expression's source, read without case. */
+  fallback?: string;
   /** Words that name progress, beyond a progressbar or a busy region, as a regular expression's source, read without case. */
   progress?: string;
 }
@@ -35,6 +40,7 @@ function findFirstRunIssues({
   signedOut,
   signIn = "^(sign in|log in|sign up|get started|continue with)\\b",
   empty = "^(all caught up|inbox zero|nothing (here|new|to show|unread)( yet)?|no (chats|messages|conversations|activity|meetings|results|items|notifications|files|posts)( yet)?)\\b",
+  fallback = "^(nothing (here|new|to show|to see)( yet)?|no (updates|news|changes|content|items|results|notes|announcements|releases)( (available|to show))?( yet)?|(content )?(is )?(unavailable|not available)|coming soon|n/a|none|tbd|placeholder|lorem ipsum)\\b",
   progress = "(…|\\.\\.\\.)$|^(loading|signing|starting|getting|connecting|syncing|reading|preparing|setting up)\\b",
 }: FirstRunOptions = {}): PageIssue[] {
   const issues: PageIssue[] = [];
@@ -76,6 +82,7 @@ function findFirstRunIssues({
     const r = el.getBoundingClientRect();
     return r.width > 1 && r.height > 1 && shown(el);
   };
+  const fallbackWords = new RegExp(fallback, "i");
   const progressWords = new RegExp(progress, "i");
   const signInWords = new RegExp(signIn, "i");
   const emptyWords = new RegExp(empty, "i");
@@ -124,6 +131,28 @@ function findFirstRunIssues({
       const onto = blank ? "a blank page: nothing to read, press or wait for" : "a signed-out page with no way to sign in";
       issues.push({ ref: ref(top), rule: "dismissable-step", element: describe(top), detail: `${way} puts it away onto ${onto}` });
     }
+  }
+
+  // empty-modal: what a dialog holds beyond its chrome. Its title (a heading, or what aria-labelledby names) and its close
+  // control are chrome; a picture, a control, progress or words that aren't fallback words are content.
+  const pictures = "img[alt]:not([alt='']), svg[aria-label]:not([aria-label='']), [role=img][aria-label]:not([aria-label='']), canvas, video, iframe";
+  const closing = /^(close|dismiss|cancel|×|✕|x)$/i;
+  const dialogs = [...document.querySelectorAll("dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]")].filter((el) => drawn(el) && !el.matches("[popover]:not(:popover-open)"));
+  for (const dialog of dialogs) {
+    if (optedOut(dialog, "empty-modal") || dialogs.some((inner) => inner !== dialog && dialog.contains(inner)) || (dialog === pane && !holds(dialog))) continue;
+    const named = (dialog.getAttribute("aria-labelledby") ?? "").split(/\s+/).map((id) => (id ? document.getElementById(id) : null));
+    const chrome = [...dialog.querySelectorAll("h1, h2, h3, h4, h5, h6, [role=heading], [data-ouro-part=title], [data-ouro-part=close], [data-ouro-part=description]")];
+    for (const el of dialog.querySelectorAll("button, [role=button]")) if (closing.test(nameOf(el))) chrome.push(el);
+    for (const el of named) if (el && dialog.contains(el)) chrome.push(el);
+    // The words a title or description holds are not content; a description is the dialog's own lead-in, not its body.
+    const inChrome = (el: Element) => chrome.some((c) => c.contains(el));
+    const body = [dialog, ...dialog.querySelectorAll("*")].filter((el) => !inChrome(el) && drawn(el));
+    const content = body.filter((el) => isProgress(el) || isControl(el) || ownWords(el) !== "" || el.matches(pictures));
+    const real = content.filter((el) => !(ownWords(el) && !isControl(el) && !isProgress(el) && fallbackWords.test(ownWords(el)) && !el.matches(pictures)));
+    if (real.length) continue;
+    const said = tidy(content.map((el) => ownWords(el)).join(" "));
+    const detail = said ? `its body says only "${said.slice(0, 60)}", a fallback, and shows nothing else` : "it holds only its title and close control, with nothing to read or press";
+    issues.push({ ref: ref(dialog), rule: "empty-modal", element: describe(dialog), detail });
   }
 
   // Only a page that is signed out somewhere reads its headings and paragraphs, so a signed-in page pays nothing here.

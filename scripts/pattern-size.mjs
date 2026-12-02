@@ -59,9 +59,12 @@ const prefix = "ourostack/ouro-ui/";
 // hidden-spinner controller: 87,644 and 106,403 bytes with the pinned Node 24 runtime and its bundled zlib.
 // The controller pauses computed ancestor opacity and empty boxes, which CSS cannot select. Its registration
 // now waits for the native size report instead of forcing layout. No headroom or per-pull-request budget is added.
+// dashboard-page's JavaScript ceiling set to its measurement (87,462) for the page scroll hold's load listeners.
+// list-detail-page's JavaScript ceiling set to its measurement (87,657, 13 over 87,644) for the glass SegmentedControl's
+// fallback corners held closer to a circle (squircle-corners.ts), measured by CI over that pull request's tree (scripts 3/3).
 export const CEILINGS = {
-  "dashboard-page": { js: 86_430 + 1024, css: 11_127 + 256 },
-  "list-detail-page": { js: 87_644, css: 10_405 + 512 },
+  "dashboard-page": { js: 87_462, css: 11_127 + 256 },
+  "list-detail-page": { js: 87_657, css: 10_405 + 512 },
   "settings-page": { js: 106_403, css: 14_586 + 256 },
 };
 

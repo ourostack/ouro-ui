@@ -569,6 +569,14 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
   const probe = !measuring && layout.probe === true;
   const entries = useRef<ResizeObserver | null>(null);
   const refocus = useRef(false);
+  // A measure held back while the menu was open runs in the commit that closes it, which draws the row without More
+  // just as the menu hands focus back to it, so focus would fall to the page. The row gives it back once it has settled.
+  const heldForMenu = useRef(false);
+  // Stryker disable next-line BooleanLiteral: equivalent; the first commit always measures, and the measure sets it before it is read.
+  const returnToMore = useRef(false);
+  useLayoutEffect(() => {
+    if (deferred) heldForMenu.current = true;
+  }, [deferred]);
 
   // A row is measured with every entry and no More, so a row that fits is its final row from the first frame:
   // More is drawn only once a measure finds the row too narrow. The first measure waits for the observer's
@@ -593,6 +601,8 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
       return;
     }
     if (!measuring) return;
+    returnToMore.current = heldForMenu.current;
+    heldForMenu.current = false;
     if (measured.current) {
       if (plan()) settle(widths.current!.length);
       else toProbe();
@@ -648,6 +658,16 @@ function useOverflow(ref: Ref<HTMLDivElement> | undefined, items: readonly Toolb
     refocus.current = false;
     rootRef.current!.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-more]")!.focus();
   }, [shown]);
+  useLayoutEffect(() => {
+    // The next measure sets returnToMore again before this reads it, so it needs no reset here. While a measure
+    // runs More is not drawn, and while it is drawn to be measured it stays, so focusing it then ends the same way.
+    if (!returnToMore.current) return;
+    // Only focus that fell to the page, so this never takes focus from where something else put it. More is gone
+    // when the row fits once the menu has closed, and then focus stays where it fell.
+    const doc = rootRef.current!.ownerDocument;
+    // Stryker disable next-line ConditionalExpression: equivalent while the menu is modal; closing it leaves focus on the page or on More, as a click elsewhere lands on its backdrop and Base UI hands focus an item moved at once back to More.
+    if (doc.activeElement === doc.body) rootRef.current!.querySelector<HTMLElement>(":scope > [data-ouro-toolbar-more]")?.focus();
+  }, [measuring, probe]);
 
   // Made in the mounting commit, as the first measure's is: made in a passive effect, it could start during the
   // frame's first resize delivery (the measure's flushSync runs pending passive effects), after the row's depth was
@@ -1039,7 +1059,7 @@ function moreButton(moreLabel: string, size: ToolbarSize, disabled: boolean | un
 const floatingClass =
   "rounded-ouro-xl bg-card/75 [--ouro-scroller-surface:transparent] p-1 text-card-foreground shadow-(--shadow-lg) ring-1 ring-border/60 backdrop-blur-xl " +
   "[@media(prefers-reduced-transparency:reduce)]:bg-card [@media(prefers-reduced-transparency:reduce)]:backdrop-blur-none " +
-  "pointer-events-auto contrast-more:bg-card contrast-more:ring-2 contrast-more:ring-current contrast-more:backdrop-blur-none " +
+  "pointer-events-auto contrast-more:bg-card contrast-more:ring-current contrast-more:[outline:1px_solid_currentColor] contrast-more:outline-offset-1 contrast-more:backdrop-blur-none " +
   "forced-colors:border forced-colors:border-solid";
 
 // The auto-hide fade: opacity alone, so it is the same with reduced motion. Faded, it takes no

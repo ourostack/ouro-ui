@@ -1,0 +1,1 @@
+- Fix: Avatar's root takes its line height from its size's text class, which the root's own fixed line height used to override.

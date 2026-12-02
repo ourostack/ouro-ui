@@ -770,6 +770,8 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   // Whether the list has been scrolled since it mounted.
   const scrolled = useRef(false);
   const seenTop = useRef(0);
+  // Where the view's top was in the list when the pane's scroll was seenTop, so a commit reads no layout to find it.
+  const seenView = useRef(0);
   const viewSize = useRef("");
   const selectionFrame = useRef(0);
   // What every render, scroll and resize runs, from the latest render; set before any scroll or resize can call it.
@@ -909,6 +911,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     // Stryker disable next-line ConditionalExpression: the scroll event, the key path and a size change also set it.
     if (scroller.current!.scrollTop !== seenTop.current) scrolled.current = true;
     seenTop.current = scroller.current!.scrollTop;
+    seenView.current = top;
     let first = at.length;
     let last = 0;
     at.forEach((offset, index) => {
@@ -1035,7 +1038,29 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     };
   }, [windowed]);
   useLayoutEffect(() => {
+    const was = latest.current;
     latest.current = { keys, offsets, total, range: [start, end], heights };
+    // A row that comes or goes above the view leaves the rows in view where they show: the first slot in view that kept
+    // a neighbour, so did not move to another place in the list, keeps its place. A list at its top shows the rows that
+    // come above its first row.
+    if (windowed && was && was.keys !== keys && clips.current) {
+      const top = seenView.current;
+      if (top > 0) {
+        const anchor = was.keys.findIndex((key, at) => {
+          const now = indexes.get(key);
+          // Stryker disable next-line EqualityOperator: a slot that ends exactly at the view's top keeps the next one where it is too.
+          if ((was.offsets[at + 1] ?? was.total) <= top || now === undefined) return false;
+          if (keys[now - 1] === was.keys[at - 1]) return true;
+          // Stryker disable next-line ConditionalExpression,ArithmeticOperator: the slot after one that kept its next neighbour kept its previous one and moved by the same shift, so it anchors the same; only the last row has no slot after it.
+          return keys[now + 1] === was.keys[at + 1];
+        });
+        // Stryker disable next-line ConditionalExpression: with no anchor the shift reads no slot and is NaN, which scrolls nothing, as 0 does.
+        const shift = anchor < 0 ? 0 : offsets[indexes.get(was.keys[anchor]!)!]! - was.offsets[anchor]!;
+        // To the nearest whole pixel: WebKit drops a scroll's fraction, and a row measured next moves the view by another fraction.
+        // Stryker disable next-line ConditionalExpression: a shift of 0 sets the scroll to where it is.
+        if (shift) scroller.current!.scrollTop = Math.round(seenTop.current + shift);
+      }
+    }
     // The open row is tracked in a short list too, so a list that grows long, or long again, sees no row newly opened.
     const opened = revealed.current;
     revealed.current = current;
@@ -1204,7 +1229,21 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
 
   // Moving a section: the person's order shows at once, and the app hears of a landing in a new place. React keeps focus
   // on a header or handle it moves.
-  const [grabbed, setGrabbed] = useState<{ id: string; original: string[] } | null>(null);
+  const [grabbed, setGrabbedState] = useState<{ id: string; original: string[] } | null>(null);
+  // Keys can arrive before React renders again, so the handlers read these refs, which each handler updates at once.
+  const grabbedRef = useRef(grabbed);
+  const idsRef = useRef(ids);
+  useLayoutEffect(() => {
+    idsRef.current = ids;
+  });
+  const setGrabbed = (next: { id: string; original: string[] } | null) => {
+    grabbedRef.current = next;
+    setGrabbedState(next);
+  };
+  const setOrder = (next: string[]) => {
+    idsRef.current = next;
+    setReordered({ key: reorderKey, ids: next });
+  };
   const dragged = useRef(false);
   const labels = {
     pickedUp: reorderMessages?.pickedUp ?? "{label} picked up. Position {n} of {total}.",
@@ -1218,7 +1257,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
     announce(fillLabel(template, sections.find((section) => section.id === id)!.title, shownIds.indexOf(id) + 1, shownIds.length));
   };
   const land = (id: string, original: readonly string[], next: string[]) => {
-    setReordered({ key: reorderKey, ids: next });
+    setOrder(next);
     const from = original.indexOf(id);
     const to = next.indexOf(id);
     if (from !== to) onSectionsReorder?.(next, { id, from, to });
@@ -1231,18 +1270,19 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
   };
   const drop = (id: string, original: readonly string[]) => {
     setGrabbed(null);
-    land(id, original, ids);
-    say(labels.dropped, id, ids);
+    land(id, original, idsRef.current);
+    say(labels.dropped, id, idsRef.current);
   };
   const onHandleKey = (event: KeyboardEvent<HTMLButtonElement>, id: string) => {
     if (event.key === " ") {
       event.preventDefault();
       if (event.repeat) return;
-      if (grabbed === null) {
-        setGrabbed({ id, original: ids });
-        say(labels.pickedUp, id, ids);
-      } else drop(id, grabbed.original);
-    } else if (grabbed === null) {
+      const held = grabbedRef.current;
+      if (held === null) {
+        setGrabbed({ id, original: idsRef.current });
+        say(labels.pickedUp, id, idsRef.current);
+      } else drop(id, held.original);
+    } else if (grabbedRef.current === null) {
       // As on the … button: Left and Escape go back to the header, Right on to the … button.
       if (event.key === "ArrowLeft" || event.key === "Escape") {
         event.preventDefault();
@@ -1253,22 +1293,23 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
       }
     } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       event.preventDefault();
-      const next = step(id, ids, event.key === "ArrowUp" ? -1 : 1);
-      setReordered({ key: reorderKey, ids: next });
+      const next = step(id, idsRef.current, event.key === "ArrowUp" ? -1 : 1);
+      setOrder(next);
       say(labels.moved, id, next);
     } else if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      setReordered({ key: reorderKey, ids: grabbed.original });
+      const { original } = grabbedRef.current!;
+      setOrder(original);
       setGrabbed(null);
-      say(labels.putBack, id, grabbed.original);
+      say(labels.putBack, id, original);
     }
   };
   // Alt+Up and Alt+Down on a header move its section at once, open or closed.
   const nudge = (event: KeyboardEvent<HTMLButtonElement>, id: string) => {
     event.preventDefault();
-    const next = step(id, ids, event.key === "ArrowUp" ? -1 : 1);
-    land(id, ids, next);
+    const next = step(id, idsRef.current, event.key === "ArrowUp" ? -1 : 1);
+    land(id, idsRef.current, next);
     say(labels.moved, id, next);
   };
 
@@ -1569,7 +1610,7 @@ export function ConversationList(props: ConversationListProps): JSX.Element {
                     onFocus={() => setActive(key)}
                     onKeyDown={(event) => onHandleKey(event, section.id)}
                     // Focus the person moves elsewhere drops a picked-up section where it is.
-                    onBlur={() => grabbed !== null && drop(grabbed.id, grabbed.original)}
+                    onBlur={() => grabbedRef.current !== null && drop(grabbedRef.current.id, grabbedRef.current.original)}
                     className={cn(
                       "press absolute box-border flex h-ouro-5 w-ouro-7 cursor-grab touch-none items-center justify-center rounded-(--ouro-row-radius,var(--radius-ouro-md)) border-0 bg-transparent p-0 text-muted-foreground top-1/2 -translate-y-1/2",
                       withMore ? "end-[2.75rem]" : "end-3",

@@ -936,9 +936,12 @@ describe("docs", () => {
       await userEvent.fill(filter, own);
       await expect.element(nav.getByRole("status")).not.toBeInTheDocument();
     }
-    // An export's name (ResizablePanel) is not in the sidebar, so it doesn't hide the line.
+    // An export's name (ResizablePanel) is not in the sidebar, so it doesn't decide the line; a component one slip from the
+    // filter does: "panel" is a slip of PaneHeader's start, listed with Card, and no line sends you past it.
     await userEvent.fill(filter, "panel");
-    await expect.element(nav.getByRole("status")).toHaveTextContent("Looking for a panel? Here it's Card.");
+    expect(found()).toEqual(expect.arrayContaining(["PaneHeader", "Card"]));
+    expect(found()).not.toContain("ResizablePanel");
+    await expect.element(nav.getByRole("status")).not.toBeInTheDocument();
     // Never from the middle of a word: "own" is in "dropdown", but nobody means Menu by it.
     await userEvent.fill(filter, "own");
     expect(found()).not.toContain("Menu");

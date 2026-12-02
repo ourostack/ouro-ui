@@ -1,0 +1,13 @@
+main at 8fd4c57c4, node scripts/size-budget.mjs site/dist:
+ok   home CSS 57147 of 57344 gzip bytes
+ok   nautilus CSS 57147 of 57344 gzip bytes
+ok   docs CSS 58033 of 58368 gzip bytes
+ok   badge CSS 33356 of 38912 gzip bytes
+ok   docs-shell CSS 27842 of 28672 gzip bytes
+
+branch, node scripts/size-budget.mjs site/dist, with the raised ceilings:
+ok   home CSS 61086 of 61598 gzip bytes
+ok   nautilus CSS 61086 of 61598 gzip bytes
+ok   docs CSS 62198 of 62710 gzip bytes
+ok   badge CSS 36451 of 38912 gzip bytes
+ok   docs-shell CSS 30874 of 31386 gzip bytes

@@ -61,7 +61,7 @@ describe("Button's hover overlay", () => {
     const button = host.querySelector("button")!;
     await userEvent.hover(button);
     await settled(button);
-    expect(getComputedStyle(button, "::before").opacity).toBe("0.4");
+    expect(String(parseFloat(getComputedStyle(button).getPropertyValue("--ouro-state")) / 100)).toBe("0.4");
   });
 });
 
@@ -85,7 +85,7 @@ describe("Toggle hover overlay", () => {
     const toggle = host.querySelector("button")!;
     await userEvent.hover(toggle);
     await settled(toggle);
-    expect(getComputedStyle(toggle, "::before").opacity).toBe("0.4");
+    expect(String(parseFloat(getComputedStyle(toggle).getPropertyValue("--ouro-state")) / 100)).toBe("0.4");
   });
 });
 

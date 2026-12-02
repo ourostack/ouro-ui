@@ -617,6 +617,58 @@ describe("findDesignIssues: cut-off-edge", () => {
     expect(scroller.scrollTop).toBe(before);
   });
 
+  it("recognizes an adjacent visible divider without hiding an undivided scroll edge", () => {
+    render(`
+      <div style="width:340px;padding-top:20px;background:#eee">
+        <div id="header" style="width:320px;height:30px;border-bottom:1px solid transparent">Header</div>
+        <div id="list" style="width:320px;height:80px;overflow:auto;background:#eee">
+          <div style="height:60px">First</div><div style="height:60px">Second</div><div style="height:60px">Third</div>
+        </div>
+        <div id="footer" style="width:320px;height:30px;border-top:1px solid #888">Footer</div>
+      </div>`);
+    const list = host.querySelector<HTMLElement>("#list")!;
+    const header = host.querySelector<HTMLElement>("#header")!;
+    const footer = host.querySelector<HTMLElement>("#footer")!;
+    list.scrollTop = 30;
+    expect(of("cut-off-edge").map((issue) => issue.detail)).toEqual([
+      expect.stringMatching(/^content is clipped at the top into/),
+    ]);
+
+    header.style.borderBottomColor = "#888";
+    expect(of("cut-off-edge")).toEqual([]);
+    header.style.backgroundImage = "linear-gradient(#fff, #ddd)";
+    expect(of("cut-off-edge")).toEqual([]);
+    header.style.backgroundImage = "";
+    header.style.borderBottomColor = "transparent";
+    footer.style.borderTopColor = "transparent";
+    expect(of("cut-off-edge").map((issue) => issue.detail)).toEqual([
+      expect.stringMatching(/^content is clipped at the top and bottom into/),
+    ]);
+
+    footer.style.borderTopColor = "#888";
+    footer.style.width = "30px";
+    expect(of("cut-off-edge").map((issue) => issue.detail)).toEqual([
+      expect.stringMatching(/^content is clipped at the top and bottom into/),
+    ]);
+  });
+
+  it("recognizes adjacent dividers on both sides of a horizontal scroller", () => {
+    render(`
+      <div style="display:flex;width:400px;padding:20px;background:#eee">
+        <div style="width:20px;height:80px;border-right:1px solid #888"></div>
+        <div id="strip" style="flex:none;width:200px;height:80px;overflow:auto;background:#eee">
+          <div style="width:600px;height:80px">A long row of notes</div>
+        </div>
+        <div id="end" style="width:20px;height:80px;border-left:1px solid #888"></div>
+      </div>`);
+    host.querySelector<HTMLElement>("#strip")!.scrollLeft = 40;
+    expect(of("cut-off-edge")).toEqual([]);
+    host.querySelector<HTMLElement>("#end")!.style.borderLeftColor = "transparent";
+    expect(of("cut-off-edge").map((issue) => issue.detail)).toEqual([
+      expect.stringMatching(/^content is clipped at the right into/),
+    ]);
+  });
+
   it("finds a horizontal list cut off before the window edge", () => {
     render(`
       <div style="width:360px;height:180px;background:#eee">
@@ -2041,5 +2093,34 @@ describe("findDesignIssues: off-centre-ink", () => {
 <p><button aria-label="Profile" style="${BOX}">${DOTS}<img alt="" style="display:none" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></button></p>
 <p><button aria-label="More" style="${BOX}" data-ouro-allow="off-centre-ink" data-ouro-allow-why="a deliberate baseline mark">…</button></p>`);
     expect(of("off-centre-ink")).toEqual([]);
+  });
+});
+
+describe("findDesignIssues: person-shape", () => {
+  const css = "<style>.p{display:block;width:40px;height:40px;margin:8px;background:#555}</style>";
+  it("finds a person's picture, a presence dot and a count chip drawn as a circle or with a radius of their own", () => {
+    render(`${css}
+<span data-ouro="avatar" data-shape="circle"><span id="circle" data-ouro-avatar-surface class="p" style="border-radius:9999px"></span></span>
+<span data-ouro="avatar" data-shape="circle"><span id="custom" data-ouro-avatar-surface class="p" style="border-radius:8px"></span></span>
+<span data-ouro="avatar" data-shape="circle"><span id="dot" data-ouro-avatar-presence class="p" style="border-radius:9999px"></span></span>
+<span data-ouro="avatar-group"><span id="more" data-ouro-avatar-more class="p" style="border-radius:50%"></span></span>
+<span data-ouro="avatar" data-shape="agent"><span id="mark" data-ouro-avatar-agent class="p" style="border-radius:9999px"></span></span>
+<span id="own" data-ouro-person-shape class="p" style="border-radius:9999px"></span>`);
+    const issues = of("person-shape");
+    expect(issues.map(({ element }) => element.split(" ")[0]!.replace(".p", ""))).toEqual(["span#circle", "span#custom", "span#dot", "span#more", "span#mark", "span#own"]);
+    expect(issues[0]!.detail).toMatch(/^a circle where the avatar's squircle is 44%/);
+    expect(issues[1]!.detail).toMatch(/^a radius of 20% of its side where the avatar's squircle is 44%/);
+  });
+
+  it("passes the avatar's squircle for a person, a team and a dot, and what is opted out or hidden", () => {
+    render(`${css}
+<span data-ouro="avatar" data-shape="circle"><span data-ouro-avatar-surface class="p" style="border-radius:44%"></span><span data-ouro-avatar-presence class="p" style="border-radius:44%"></span></span>
+<span data-ouro="avatar" data-shape="agent"><span data-ouro-avatar-agent class="p" style="border-radius:44%"></span></span>
+<span data-ouro="avatar" data-shape="circle"><span data-ouro-avatar-presence class="p"><svg><path data-ouro-presence-shape d="M0 0"></path></svg></span></span>
+<span data-ouro="avatar"><span data-ouro-avatar-surface class="p" style="border-radius:44%"></span></span>
+<span data-ouro="avatar" data-shape="square"><span data-ouro-avatar-surface class="p" style="border-radius:24%"></span></span>
+<span data-ouro="avatar" data-shape="circle"><span data-ouro-avatar-surface class="p" style="border-radius:9999px" data-ouro-allow="person-shape" data-ouro-allow-why="a deliberate dot"></span></span>
+<span data-ouro="avatar" data-shape="circle"><span data-ouro-avatar-surface class="p" style="border-radius:9999px;display:none"></span></span>`);
+    expect(of("person-shape")).toEqual([]);
   });
 });

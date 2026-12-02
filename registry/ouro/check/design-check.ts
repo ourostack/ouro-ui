@@ -771,6 +771,12 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         const inside = document.elementFromPoint(ix, iy);
         const outside = document.elementFromPoint(ox, oy);
         if (!inside || !el.contains(inside) || !outside || el.contains(outside)) return false;
+        const opposite = side === "top" ? "bottom" : side === "bottom" ? "top" : side === "left" ? "right" : "left";
+        for (let neighbour: Element | null = outside; neighbour && !neighbour.contains(el); neighbour = neighbour.parentElement) {
+          const r = neighbour.getBoundingClientRect();
+          const border = side === "top" ? r.bottom : side === "bottom" ? r.top : side === "left" ? r.right : r.left;
+          if (Math.abs(border - edge) <= 1 && visibleBorder(neighbour, opposite, surfaceOf(neighbour) ?? surface)) return false;
+        }
         let painted: Element = inside;
         while (painted !== el) {
           const r = painted.getBoundingClientRect();
@@ -1272,6 +1278,24 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         detail: `${Math.round(mine)}px, larger than the ${describe(above)}${quoted(above)} it sits under at ${Math.round(theirs)}px`,
       });
     }
+  }
+
+  // person-shape: a person's picture, a presence dot, an agent's mark and a group's "+N" chip each take the avatar's standard squircle, read from the
+  // computed radius against the shorter side (a circle is a half; the avatar's squircle is 0.44 for a person and 0.24 for a team or an agent).
+  for (const el of document.querySelectorAll<HTMLElement>("[data-ouro-avatar-surface], [data-ouro-avatar-presence], [data-ouro-avatar-agent], [data-ouro-avatar-more], [data-ouro-person-shape]")) {
+    const box = el.getBoundingClientRect();
+    if (box.width <= 0 || box.height <= 0 || !el.checkVisibility({ visibilityProperty: true }) || optedOut(el, "person-shape")) continue;
+    // A presence dot the Avatar draws as its own squircle path has no radius to measure.
+    if (el.hasAttribute("data-ouro-avatar-presence") && el.querySelector("[data-ouro-presence-shape]") !== null) continue;
+    const owner = el.closest<HTMLElement>('[data-ouro="avatar"]');
+    const team = owner !== null && ["square", "agent"].includes(owner.dataset["shape"] ?? "") && el.hasAttribute("data-ouro-avatar-surface");
+    const wanted = team ? 0.24 : 0.44;
+    const s = getComputedStyle(el);
+    const side = Math.min(box.width, box.height);
+    const ratio = Math.max(...[s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].map((value) => (value.endsWith("%") ? parseFloat(value) / 100 : px(value) / side)));
+    if (Math.abs(ratio - wanted) <= 0.03) continue;
+    const what = ratio >= 0.49 ? "a circle" : `a radius of ${(ratio * 100).toFixed(0)}% of its side`;
+    issues.push({ ref: ref(el), rule: "person-shape", element: `${describe(el)}${quoted(el)}`, detail: `${what} where the avatar's squircle is ${(wanted * 100).toFixed(0)}%: take the Avatar component's corner shape (rounded-[${(wanted * 100).toFixed(0)}%] with corner-shape: squircle), not rounded-full or a radius of its own` });
   }
 
   // squircle-missing: only where the engine can't draw corner-shape itself.

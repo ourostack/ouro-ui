@@ -109,7 +109,7 @@ export interface MessageQuote {
   /** The app's own wording for the day of `at` ("Yesterday"), drawn in a `<time dateTime>` in place of the date. Needs `at`. */
   atText?: string | undefined;
   /**
-   * A line above the quote, such as "Replied in thread: " and a `Link` or `Button` with the thread's title. It
+   * Context above the quote, such as "Replied in thread: " and a `Link` or `Button` with the thread's title. It
    * is outside the quote, so the link is its own control even when the quote has `href` or `onOpen`.
    * @claim "is outside the quote, so the link" registry/ouro/components/ouro/message/message.quote-link.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.quote-link.test.tsx::Message quote link > keeps a linked thread context outside the linked quote and preserves a custom accessible label)
    */
@@ -974,7 +974,7 @@ export function Message(props: MessageProps): JSX.Element {
     const marked = role === "user" && statusMark !== undefined && statusMark !== null && statusMark !== false;
     const bubble = (
       // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: on a fine pointer the article is text-sm already; the touch tests hold the system note's smaller text.
-      <div data-ouro-message-content="" className={cn("relative max-w-full leading-relaxed [overflow-wrap:anywhere]", richBlockGap, bubbles[role], marked && "pb-6", role === "system" && "text-sm")}>
+      <div data-ouro-message-content="" style={primaryBubble && quote ? primaryQuoteColors : undefined} className={cn("relative max-w-full leading-relaxed [overflow-wrap:anywhere]", richBlockGap, bubbles[role], marked && "pb-6", role === "system" && "text-sm")}>
         {contextLine}
         {quoted}
         {body}
@@ -1252,7 +1252,7 @@ const quoteClass = "m-0 flex min-w-0 items-stretch gap-2 rounded-ouro-inner p-0"
 // with two lines of text it is taller than a touch target already.
 const quoteButtonClass =
   "box-border w-full cursor-pointer border-0 bg-transparent text-start font-[inherit] text-inherit pointer-fine:hover:bg-accent " +
-  "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid";
+  "outline-ring outline-offset-(--spacing) focus-visible:rounded-none focus-visible:outline-2 focus-visible:outline-solid";
 
 function quoteDay(quote: MessageQuote): { node: ReactNode } | undefined {
   // Stryker disable next-line ConditionalExpression: an undefined at makes an invalid date, which the next check drops too.
@@ -1280,13 +1280,23 @@ function QuoteDay({ date }: { date: Date }): JSX.Element {
   );
 }
 
-// On a default message's own primary bubble, which does not re-point the theme's colors as a filled chat bubble does,
-// the quote's text, rule and hover read as the bubble's: page colors on the primary fill fail 4.5:1.
+// The bubble resolves its colors before the quote re-points the primary token.
+const primaryQuoteColors = {
+  "--ouro-quote-fill": "var(--primary)",
+  "--ouro-quote-ink": "var(--primary-foreground)",
+} as CSSProperties;
+// On a default message's own primary bubble, the quote's text, actions, rule and hover read as the bubble's colors.
 const onPrimary = {
-  "--foreground": "var(--primary-foreground)",
-  "--muted-foreground": "var(--primary-foreground)",
-  "--accent": "color-mix(in oklab,var(--primary-foreground) 12%,var(--primary))",
-  "--ring": "var(--primary-foreground)",
+  "--primary": "var(--ouro-quote-ink)",
+  "--primary-foreground": "var(--ouro-quote-fill)",
+  "--foreground": "var(--ouro-quote-ink)",
+  "--muted-foreground": "var(--ouro-quote-ink)",
+  "--accent": "color-mix(in oklab,var(--ouro-quote-ink) 12%,var(--ouro-quote-fill))",
+  "--ring": "var(--ouro-quote-ink)",
+  "--ouro-action": "var(--ouro-quote-ink)",
+  "--ouro-action-foreground": "var(--ouro-quote-fill)",
+  "--ouro-action-hover": "color-mix(in oklab,var(--ouro-quote-ink) 88%,var(--ouro-quote-fill))",
+  "--ouro-action-active": "color-mix(in oklab,var(--ouro-quote-ink) 76%,var(--ouro-quote-fill))",
 } as CSSProperties;
 
 /**
@@ -1298,11 +1308,11 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
   const day = quoteDay(quote);
   const body = (
     <>
-      <span aria-hidden="true" data-ouro-message-quote-bar="" className={cn("w-0.5 shrink-0 self-stretch rounded-full forced-colors:bg-[Highlight]", primaryBubble ? "bg-primary-foreground/70" : "bg-primary/70")} />
+      <span aria-hidden="true" data-ouro-message-quote-bar="" className="w-0.5 shrink-0 self-stretch rounded-full bg-primary/70 forced-colors:bg-[Highlight]" />
       {quote.avatar}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="sr-only">{quote.label ?? (day ? <>Reply to {quote.author}, {day.node}</> : `Reply to ${quote.author}`)}: </span>
-        <span aria-hidden="true" data-ouro-message-quote-author="" className="truncate text-xs font-semibold text-foreground">
+        <span aria-hidden="true" data-ouro-message-quote-author="" className="min-w-0 truncate text-xs font-semibold text-foreground">
           {quote.author}
           {day ? (
             <span data-slot="message-quote-day" data-ouro-message-quote-day="" className="font-normal text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
@@ -1315,6 +1325,11 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
           {quote.excerpt}
         </span>
       </span>
+      {(quote.href !== undefined || onOpen) && (
+        <svg data-slot="message-quote-affordance" data-ouro-message-quote-affordance="" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-4 shrink-0 self-center text-foreground/70 forced-colors:text-inherit rtl:rotate-180">
+          <path d="m8 5 5 5-5 5" />
+        </svg>
+      )}
     </>
   );
   const why = "the quote rule is a 2px stroke, which cannot hold a concentric corner";
@@ -1350,8 +1365,12 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
   );
   if (alone) return box;
   return (
-    <div data-slot="message-quote-group" data-ouro-message-quote-group="" className="mb-2 flex min-w-0 flex-col gap-1" style={primaryBubble ? onPrimary : undefined}>
-      <div data-slot="message-quote-context" data-ouro-message-quote-context="" className="min-w-0 truncate text-xs leading-5 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
+    <div data-slot="message-quote-group" data-ouro-message-quote-group="" className="mb-2 flex min-w-0 flex-col gap-2" style={primaryBubble ? onPrimary : undefined}>
+      <div
+        data-slot="message-quote-context"
+        data-ouro-message-quote-context=""
+        className="ouro-inline-context -m-3 min-w-0 overflow-hidden break-words p-3 text-xs leading-7 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] decoration-current/40 decoration-1 underline-offset-2"
+      >
         {quote.context}
       </div>
       {box}

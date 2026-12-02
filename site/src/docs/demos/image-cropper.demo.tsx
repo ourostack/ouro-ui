@@ -14,7 +14,7 @@ export default function ImageCropperDemo(): JSX.Element {
   return (
     <div className="flex flex-wrap items-center gap-4">
       <Button onClick={() => setOpen(true)}>Crop the photo</Button>
-      {cropped ? <img src={cropped} alt="The cropped photo" width={80} className="rounded-lg" /> : null}
+      {cropped ? <img src={cropped} alt="The cropped photo" width={80} className="rounded-ouro-lg" /> : null}
       <ImageCropper open={open} onOpenChange={setOpen} image={landscape} aspect={4 / 3} outputWidth={320} onCrop={(file) => setCropped(URL.createObjectURL(file))} />
     </div>
   );

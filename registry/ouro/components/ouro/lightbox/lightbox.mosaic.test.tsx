@@ -492,6 +492,8 @@ describe("Lightbox full screen", () => {
 
   it("rings the image shown, not the stage, when the images have keyboard focus", async () => {
     const { host } = await render(mosaic(offsite.slice(0, 2), { fullScreen: true }));
+    // The page is in keyboard modality, as after any key that moves focus; a press earlier in the run would leave it on pointer.
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
     thumbnails(host)[0]!.focus();
     await userEvent.keyboard("{Enter}");
     await settled();

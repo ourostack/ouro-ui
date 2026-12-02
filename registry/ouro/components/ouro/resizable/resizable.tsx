@@ -22,8 +22,11 @@ import { useAppearanceClassNameCheck } from "@/registry/ouro/lib/ouro/class-name
 import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { devThrow } from "@/registry/ouro/lib/ouro/dev";
 import { TouchTarget } from "@/registry/ouro/lib/ouro/touch-target";
+import { rubberband, spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
 import { useDevWarnings } from "@/registry/ouro/lib/ouro/use-dev-messages";
+import { useSlide } from "@/registry/ouro/components/ouro/resizable/resizable-parts";
 import { useKeyboardScrollable } from "@/registry/ouro/lib/ouro/use-keyboard-scrollable";
+import { useReducedMotion } from "@/registry/ouro/lib/ouro/use-reduced-motion";
 import {
   clampSize,
   gripClass,
@@ -154,6 +157,7 @@ export function ResizableGroupFrame({
     maxSize: props.maxSize ?? 100,
     collapsible: props.collapsible === true,
     yieldBelow: props.yieldBelow,
+    hidden: props.hidden === true,
   }));
   const defaults = initialSizes(panels);
   const defined = panels.filter((panel) => panel.defaultSize !== undefined);
@@ -220,7 +224,7 @@ export function ResizableGroupFrame({
     return () => observer.disconnect();
   }, [orientation]);
   // Stryker disable next-line ConditionalExpression,LogicalOperator: an unset yieldBelow compares false and an unmeasured length is null, which compares false too, so each guard only short-circuits
-  const yielded = useByContent(panels.map((panel) => panel.yieldBelow !== undefined && length !== null && length < panel.yieldBelow));
+  const yielded = useByContent(panels.map((panel) => panel.hidden || (panel.yieldBelow !== undefined && length !== null && length < panel.yieldBelow)));
 
   // Compared by content, so a re-render with the same panels hands the context the same objects
   // and a memoized child reading it is not walked again.
@@ -350,6 +354,11 @@ export interface ResizablePanelProps {
    * This panel gives way before another drops under its `minSize`. The panel returns when the group is wide enough again. Leave it out and the panel always shows.
    */
   yieldBelow?: number | undefined;
+  /**
+   * Hides the panel, with its handle, and gives its room to the others: a sidebar's toggle. The panel slides out and back
+   * on transforms only (the group lays out once, then the frames are the compositor's), and it stays still under reduced motion.
+   */
+  hidden?: boolean | undefined;
   /** The panel's id, which the handle's `aria-controls` points at. One is made up when you leave it out. */
   id?: string | undefined;
   /** Layout only: padding (`p-4`). Appearance classes warn in development. */
@@ -403,16 +412,21 @@ export function ResizablePanel(props: ResizablePanelProps): JSX.Element {
   // A collapsed panel (size 0) takes no room and is inert, so its content cannot take focus; its scroll box is hidden (panelClass).
   const collapsed = group.sizes[index] === 0;
   const yielded = group.yielded[index] === true;
+  const hidden = props.hidden === true;
+  const panel = useRef<HTMLDivElement>(null);
+  const slide = useSlide(panel, hidden);
+  const away = yielded && !slide.leaving;
   // The panel is the flex item the group sizes; its scroll box fills it and takes the app's className (padding) and ref.
   // The focus ring is a sibling drawn over the scroll box, so content that sticks to an edge inside it never covers it.
   return (
     <div
+      ref={panel}
       id={group.ids[index]}
       data-ouro="resizable-panel"
       data-collapsed={collapsed ? "" : undefined}
       data-yielded={yielded ? "" : undefined}
       inert={collapsed || yielded}
-      style={{ flexGrow: group.sizes[index], flexShrink: 1, flexBasis: 0, display: yielded ? "none" : undefined }}
+      style={{ flexGrow: group.sizes[index], flexShrink: 1, flexBasis: 0, display: away ? "none" : undefined, ...slide.style }}
       className="relative box-border flex min-h-0 min-w-0 flex-col"
     >
       <div
@@ -453,6 +467,8 @@ export interface ResizableHandleProps {
  * Enter (collapse the panel to its smallest size and back; a `collapsible` panel's smallest
  * is 0). It has a 44px hit area on touch screens.
  *
+ * Dragged past the end of its range, the handle follows with resistance and springs back on release.
+ *
  * Use `Resizable` instead, which places these for you.
  *
  * @group Layout
@@ -461,6 +477,7 @@ export interface ResizableHandleProps {
  * @example
  * <ResizableHandle />
  * <ResizableHandle aria-label="Resize the preview" />
+ * @claim "Dragged past the end of its range" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable handle (window splitter) > stretches the handle with resistance past the end of its range, and springs it back on release)
  * @claim "The draggable line between two panels" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable handle (window splitter) > gives the handle a hit area wider than its line)
  * @claim "It has a 44px hit area on touch screens" registry/ouro/components/ouro/resizable/resizable.tsx verify:fileLine(registry/ouro/components/ouro/resizable/resizable.tsx, /<TouchTarget/)
  * @claim "a `collapsible` panel's smallest is 0" registry/ouro/components/ouro/resizable/resizable.test.tsx verify:testExists(registry/ouro/components/ouro/resizable/resizable.test.tsx::Resizable handle (window splitter) > lets the keys take a collapsible panel to 0 and back, and Home to 0)
@@ -495,7 +512,26 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
   // none. The moves are taken only once the finger has gone further across the handle than
   // along it: before that the browser may still take the touch for a scroll. The listener
   // must not be passive, which React's are.
+  const target = useRef<HTMLDivElement | null>(null);
+  const reduced = useReducedMotion();
+  // The handle's stretch past an end, in px, and the spring bringing it back.
+  // Stryker disable next-line ObjectLiteral: `write` sets the offset before `springBack` reads it, so its first value is never read
+  const stretch = useRef<{ offset: number; settle?: SpringHandle | undefined }>({ offset: 0 });
+  const write = (offset: number) => {
+    stretch.current.offset = offset;
+    // The handle is set before any pointer event can reach `write`.
+    const handle = target.current!;
+    handle.style.translate = offset === 0 ? "" : handle.getAttribute("aria-orientation") === "vertical" ? `${offset}px 0px` : `0px ${offset}px`;
+  };
+  const springBack = () => {
+    const now = stretch.current;
+    now.settle?.stop();
+    // Stryker disable next-line ConditionalExpression: springing from 0 to 0 draws nothing, so the early return only saves the call
+    if (now.offset === 0) return;
+    now.settle = spring({ from: now.offset, to: 0, element: target.current, reduced, onUpdate: write });
+  };
   const hold = useCallback((element: HTMLDivElement) => {
+    target.current = element;
     const take = (event: TouchEvent) => {
       if (drag.current?.taken && event.cancelable) event.preventDefault();
     };
@@ -539,6 +575,9 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
     const before = handle.previousElementSibling!.getBoundingClientRect();
     const after = handle.nextElementSibling!.getBoundingClientRect();
     handle.setPointerCapture(event.pointerId);
+    stretch.current.settle?.stop();
+    // Stryker disable next-line CallExpression: a press that lands mid-spring finds the handle off its seat, which timing keeps a test from setting up
+    write(0);
     // Keep the press from selecting text or starting a native drag.
     event.preventDefault();
     drag.current = {
@@ -561,6 +600,10 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
     const percent = (moved * (current.sizes[index]! + current.sizes[index + 1]!)) / current.pixels;
     current.latest = clampSize(current.sizes, index, current.sizes[index]! + percent, panels);
     preview(current.latest);
+    // Past an end (or with nothing to resize into), the handle follows with resistance, and springs back on release.
+    const over = ((current.sizes[index]! + percent - current.latest[index]!) * current.pixels) / (current.sizes[index]! + current.sizes[index + 1]!);
+    // Stryker disable next-line ArithmeticOperator: dividing by 1 or -1 gives what multiplying does
+    write(rubberband(over * (rtl(event.currentTarget) ? -1 : 1), current.pixels));
   };
 
   /** Ends the drag for the pointer that began it, and returns it. */
@@ -569,6 +612,7 @@ export function ResizableHandle({ "aria-label": ariaLabel, withHandle }: Resizab
     if (!current || event.pointerId !== current.pointerId) return undefined;
     drag.current = undefined;
     setResizing(false);
+    springBack();
     return current;
   };
 

@@ -64,6 +64,7 @@
 @source not "../../../registry/ouro/components/ouro/page-header";
 @source not "../../../registry/ouro/components/ouro/page-shell";
 @source not "../../../registry/ouro/components/ouro/pagination";
+@source not "../../../registry/ouro/components/ouro/pane-header";
 @source not "../../../registry/ouro/components/ouro/permission-prompt";
 @source not "../../../registry/ouro/components/ouro/plan-approval";
 @source not "../../../registry/ouro/components/ouro/popover/popover.tsx";
@@ -146,7 +147,6 @@
 @source not "../../../registry/ouro/lib/ouro/row-hover.ts";
 @source not "../../../registry/ouro/lib/ouro/share.ts";
 @source not "../../../registry/ouro/lib/ouro/spring.ts";
-@source not "../../../registry/ouro/lib/ouro/squircle-capsules.ts";
 @source not "../../../registry/ouro/lib/ouro/squircle-corners.ts";
 @source not "../../../registry/ouro/lib/ouro/stretched-link.ts";
 @source not "../../../registry/ouro/lib/ouro/testing";

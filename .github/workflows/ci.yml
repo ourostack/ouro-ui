@@ -45,7 +45,7 @@ env:
 # cache that missed cost 10 more to save.
 jobs:
   yield:
-    # Before the browser shards (16 runners) and the subsets (5) take runners, a pull request waits here, in one cheap
+    # Before the browser shards (18 runners) and the subsets (5) take runners, a pull request waits here, in one cheap
     # job beside the plan, while main's CI in the org's busy repositories has a job without a runner (the org shares
     # about 150 concurrent jobs). It never skips or fails: any API error proceeds at once, it stops waiting after 20
     # minutes, and it is fetched from ourostack/.github's main (tools/yield-to-default-branch). Pushes and merge
@@ -648,12 +648,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
-    name: browser (${{ matrix.shard }}/16)
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+    name: browser (${{ matrix.shard }}/18)
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
-      SHARD: ${{ matrix.shard }}/16
+      SHARD: ${{ matrix.shard }}/18
       HEADROOM_CHANGED: ${{ needs.plan.outputs.changed }}
       # Matches the Browser tests step's own timeout-minutes below, so a late-starting stall still fails with the
       # test's name before this fifteen-minute step hits its own hard timeout (ourostack/ouro-ui, run 45029884851).
@@ -759,7 +759,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: failures-browser-${{ matrix.shard }}
-          path: .vitest/attachments/
+          # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
+          path: |
+            .vitest/attachments/
+            .vitest/timelines/
+            .vitest/traces/
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
   quarantined-files:
@@ -1293,7 +1298,7 @@ jobs:
     env:
       FULL: ${{ needs.plan.outputs.full != 'false' }}
       COMPONENTS: ${{ needs.plan.outputs.components }}
-      BROWSER_SHARDS: 16
+      BROWSER_SHARDS: 18
       BROWSER_RUN: ${{ needs.plan.outputs.browser != 'false' }}
     steps:
       # A failed shard decides the ci check whatever the full suite would do, so it runs only after every shard passed.
@@ -1304,7 +1309,7 @@ jobs:
         run: |
           if [ "$BROWSER_RUN" = false ]; then
             if [ "$BROWSER" != skipped ]; then
-              echo "::error::The plan skipped the browser shards, but they report $BROWSER: see the browser (n/16) jobs."
+              echo "::error::The plan skipped the browser shards, but they report $BROWSER: see the browser (n/18) jobs."
               exit 1
             fi
             echo "Nothing the browser tests read changed, so the browser shards did not run and there is no coverage to measure."
@@ -1312,7 +1317,7 @@ jobs:
             exit 0
           fi
           if [ "$BROWSER" != success ]; then
-            echo "::error::The browser jobs did not pass ($BROWSER): see the browser (n/16) jobs."
+            echo "::error::The browser jobs did not pass ($BROWSER): see the browser (n/18) jobs."
             exit 1
           fi
           echo "ran=true" >> "$GITHUB_OUTPUT"
@@ -1368,18 +1373,38 @@ jobs:
           cache: pnpm
       - *node-stalled
       - *node-retry
+      # One artifact per shard, the newest: a rerun of the run uploads each shard's again under the same name,
+      # and download-artifact failed on the stale copy's 404 (#3933). The coverage and motion downloads need no
+      # packages, so they run detached while pnpm installs; each writes its log and exit status under $RUNNER_TEMP,
+      # and "Shard artifacts downloaded" waits for both. That keeps about 20 s off the end of every run.
+      - if: env.BROWSER_RUN == 'true'
+        name: Start the shard artifact downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for kind in coverage motion; do
+            nohup sh -c 'node scripts/download-newest-artifacts.mjs "$1-browser-" "$RUNNER_TEMP/$1" > "$RUNNER_TEMP/$1-download.log" 2>&1; echo $? > "$RUNNER_TEMP/$1-download.part"; mv "$RUNNER_TEMP/$1-download.part" "$RUNNER_TEMP/$1-download.status"' sh "$kind" > /dev/null 2>&1 &
+          done
       - if: env.BROWSER_RUN == 'true'
         id: install
         run: pnpm i --frozen-lockfile
         continue-on-error: true
       - *pnpm-install-stalled
       - *pnpm-install-retry
-      # One artifact per shard, the newest: a rerun of the run uploads each shard's again under the same name,
-      # and download-artifact failed on the stale copy's 404 (#3933).
       - if: env.BROWSER_RUN == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/download-newest-artifacts.mjs coverage-browser- "$RUNNER_TEMP/coverage"
+        name: Shard artifacts downloaded
+        timeout-minutes: 5
+        run: |
+          for kind in coverage motion; do
+            until [ -f "$RUNNER_TEMP/$kind-download.status" ]; do sleep 1; done
+            echo "::group::$kind-browser- artifacts"
+            cat "$RUNNER_TEMP/$kind-download.log"
+            echo "::endgroup::"
+            if [ "$(cat "$RUNNER_TEMP/$kind-download.status")" != 0 ]; then
+              echo "::error::The $kind-browser- artifacts did not download: see the log above."
+              exit 1
+            fi
+          done
       - id: tests
         if: env.BROWSER_RUN == 'true'
         name: Browser test coverage
@@ -1393,13 +1418,9 @@ jobs:
       # Unless the full suite decides in the fallback shards (the ci job's motion step then reads theirs),
       # the motion maps are held here, beside the merged coverage, so no job waits after this one for them.
       - if: env.BROWSER_RUN == 'true' && steps.tests.outputs.fallback != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/download-newest-artifacts.mjs motion-browser- "$RUNNER_TEMP/motion"
-      - if: env.BROWSER_RUN == 'true' && steps.tests.outputs.fallback != 'true'
         name: Motion coverage
         env:
-          MOTION_PARTITIONS: ouro-chromium:16,ouro-webkit:16,ouro-touch:16,site:16
+          MOTION_PARTITIONS: ouro-chromium:18,ouro-webkit:18,ouro-touch:18,site:18
           REDUCED: ${{ steps.tests.outputs.reduced }}
           STEMS: ${{ steps.tests.outputs.stems }}
         run: |
@@ -1515,7 +1536,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: failures-fallback-${{ matrix.shard }}
-          path: .vitest/attachments/
+          # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
+          path: |
+            .vitest/attachments/
+            .vitest/timelines/
+            .vitest/traces/
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
   attribution:
@@ -1582,6 +1608,7 @@ jobs:
           # The message that lands when the merge passes its own, so it is judged in place of the branch commits' messages.
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           QUEUE_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
@@ -1693,11 +1720,15 @@ jobs:
         with:
           node-version: 24
           cache: ""
+      # Leave time for the existing retry and the check if an install stops making progress (#5040).
       - id: install
+        timeout-minutes: 5
         run: pnpm i --frozen-lockfile
         continue-on-error: true
       - *pnpm-install-stalled
-      - *pnpm-install-retry
+      - if: steps.install.outcome == 'failure'
+        timeout-minutes: 5
+        run: pnpm i --frozen-lockfile
       - run: pnpm site:build
       - uses: ./.github/actions/check
         with:
@@ -2053,9 +2084,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Three shards on a pull request and two on main for every run that checks every story; one for a reduced pull request, whose
-        # few selected stories (or only the checks' proofs) the other two shards would idle through.
-        shard: ${{ fromJSON(needs.plan.outputs.full != 'false' && ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3]' || '[1,2]') || needs.plan.outputs.conformance_shards || '[1]') }}
+        # Four shards on a pull request and in the merge queue, and two on main, for every run that checks every story; one for a reduced pull request, whose
+        # few selected stories (or only the checks' proofs) the other shards would idle through.
+        shard: ${{ fromJSON(needs.plan.outputs.full != 'false' && ((github.event_name == 'pull_request' || github.event_name == 'merge_group') && '[1,2,3,4]' || '[1,2]') || needs.plan.outputs.conformance_shards || '[1]') }}
     name: conformance (${{ matrix.shard }}/${{ strategy.job-total }})
     steps:
       - id: checkout
@@ -2137,7 +2168,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: conformance-${{ matrix.shard }}
-          path: .vitest/attachments/
+          # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
+          path: |
+            .vitest/attachments/
+            .vitest/timelines/
+            .vitest/traces/
+          include-hidden-files: true
           if-no-files-found: ignore
   conformance:
     # The one check the rules require for the conformance matrix: it passes when every shard did,
@@ -2568,6 +2604,9 @@ jobs:
           path: |
             test/__screenshots__/**/__diff_output__/
             .vitest/attachments/
+            .vitest/timelines/
+            .vitest/traces/
+          include-hidden-files: true
           if-no-files-found: ignore
   registry:
     # registry.json is generated (scripts/registry.mts) and valid for the pinned shadcn CLI, from
@@ -2740,11 +2779,15 @@ jobs:
         with:
           node-version: 24
           cache: ""
+      # Leave time for the existing retry and the specs if an install stops making progress (#5064).
       - id: install
+        timeout-minutes: 5
         run: pnpm i --frozen-lockfile
         continue-on-error: true
       - *pnpm-install-stalled
-      - *pnpm-install-retry
+      - if: steps.install.outcome == 'failure'
+        timeout-minutes: 5
+        run: pnpm i --frozen-lockfile
       # Never fails: it takes the nearest report on main within 20 commits of the base, and with none the sizes are judged by their ceilings, and the step says why.
       - name: The base commit's page JavaScript and CSS sizes
         if: env.SIZE_GATE == 'pull'
@@ -2803,6 +2846,7 @@ jobs:
           # With what the server answered and the machine's load when a page load timed out (#1845).
           path: |
             playwright-report/
+            test-results/
             .tmp/e2e-stalls/
           include-hidden-files: true
           if-no-files-found: ignore
@@ -3582,7 +3626,17 @@ jobs:
         continue-on-error: true
       - *pnpm-install-stalled
       - *pnpm-install-retry
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # A blob read that is retried can hold the step for three minutes after the download finishes (actions/toolkit#2575, #4819), so the first try gets one minute.
+      - id: app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          path: ${{ runner.temp }}/prepared
+      - if: steps.app.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 3
         with:
           name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
           path: ${{ runner.temp }}/prepared
@@ -3603,6 +3657,8 @@ jobs:
           # starts late in the step still fails with the test's name before the job's own hard timeout
           # does (install (ouro, nova, 3/3), run 45307477177, cut off with nothing named).
           OURO_CI_JOB_BUDGET_MS: "1800000"
+          # How long each shipped file and spec took in this app (`node scripts/shard.mjs refresh`'s install times).
+          OURO_TIMINGS_DIR: ${{ runner.temp }}/timings
         run: |
           if [ "$FULL" != true ]; then export OURO_COMPONENTS="$COMPONENTS"; fi
           scripts/watchdog.sh 660 "$RUNNER_TEMP/watchdog/report.txt" scripts/install-test.sh "$VARIANT" "$OURO_APP" "$REF"
@@ -3613,6 +3669,13 @@ jobs:
           path: ${{ runner.temp }}/passed/
           if-no-files-found: error
           retention-days: 1
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: timings-install-${{ matrix.variant }}-${{ matrix.preset }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/timings/
+          if-no-files-found: ignore
+          retention-days: 7
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -3622,7 +3685,11 @@ jobs:
             ${{ env.OURO_APP }}/components.json
             ${{ env.OURO_APP }}/package.json
             ${{ env.OURO_APP }}/playwright-report/
+            ${{ env.OURO_APP }}/test-results/
+            ${{ env.OURO_APP }}/.vitest/attachments/
+            ${{ env.OURO_APP }}/.vitest/traces/
             ${{ runner.temp }}/watchdog/
+          include-hidden-files: true
           if-no-files-found: ignore
   install-checks:
     # The type check, the build and the install check of the prepared app with the shipped tests
@@ -3703,7 +3770,17 @@ jobs:
         continue-on-error: true
       - *pnpm-install-stalled
       - *pnpm-install-retry
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # A blob read that is retried can hold the step for three minutes after the download finishes (actions/toolkit#2575, #4819), so the first try gets one minute.
+      - id: app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
+          path: ${{ runner.temp }}/prepared
+      - if: steps.app.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 3
         with:
           name: install-app-${{ matrix.variant }}-${{ matrix.preset }}
           path: ${{ runner.temp }}/prepared
@@ -3739,8 +3816,19 @@ jobs:
             preset: vega
     name: install (${{ matrix.variant }}, ${{ matrix.preset }})
     steps:
-      - if: needs.plan.outputs.installs != 'skip'
+      # One minute for the first try, as the app download above (#4819).
+      - id: passed
+        if: needs.plan.outputs.installs != 'skip'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 1
+        continue-on-error: true
+        with:
+          pattern: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-*
+          path: ${{ runner.temp }}/passed
+          merge-multiple: true
+      - if: steps.passed.outcome == 'failure'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        timeout-minutes: 3
         with:
           pattern: install-passed-${{ matrix.variant }}-${{ matrix.preset }}-*
           path: ${{ runner.temp }}/passed
@@ -3907,6 +3995,7 @@ jobs:
             ${{ runner.temp }}/app/components.json
             ${{ runner.temp }}/app/package.json
             ${{ runner.temp }}/app/playwright-report/
+            ${{ runner.temp }}/app/test-results/
           if-no-files-found: ignore
   install-latest:
     # On a release branch only (release.yml dispatches CI there and tags only when it passes):

@@ -10,7 +10,7 @@ import { findOffendersInSource } from "../registry/ouro/source-rules/source-rule
 import { viewportClass } from "../registry/ouro/components/ouro/toast/toaster-styles.ts";
 import { cn } from "../registry/ouro/lib/ouro/cn.ts";
 import { squircleCorners } from "../registry/ouro/lib/ouro/squircle-corners.ts";
-import { alarmingFileName, alarmingTestTitle, comments, directTabPresses, duplicateTestNames, gradientKnown, gradients, hasClientDirective, leadingComment, namedRenderFunctions, needsClientDirective, numericSizes, layoutAnimationAllowed, physicalAllowed, physicalUtilities, pollTimeoutFiles, radiusSteps, realClockEscapeKeys, realClockEscapes, realClockProblems, shortPollTimeouts, testNames, timerBoundFiles, timerBoundReads, unpreservedHints } from "./source-rules.mjs";
+import { alarmingFileName, alarmingTestTitle, comments, directTabPresses, duplicateTestNames, gradientKnown, gradients, hasClientDirective, leadingComment, namedRenderFunctions, needsClientDirective, numericSizes, layoutAnimationAllowed, physicalAllowed, physicalUtilities, pollTimeoutFiles, radiusSteps, realClockEscapeKeys, realClockEscapes, realClockProblems, shortPollTimeouts, spreadRingCircles, spreadRings, testNames, timerBoundFiles, timerBoundReads, unpreservedHints } from "./source-rules.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tracked = (...globs) =>
@@ -754,6 +754,41 @@ test("no component or lib file rounds with a shadcn radius step, so every app ge
   );
   const offenders = runtime.map(read).flatMap(({ path, text }) => radiusSteps(path, text).map((found) => `${path}:${found}`));
   assert.deepEqual(offenders, [], "Round with Ouro's own step: rounded-ouro-lg (or var(--radius-ouro-lg) in a style). shadcn init's --radius-* steps keep shadcn's values in an app, so Ouro's corner shape and --ouro-radius-scale would not reach it.");
+});
+
+test("spreadRings finds a spread-only box-shadow ring, in a class or a style, and leaves real shadows alone", () => {
+  const source = 'const a = "shadow-[0_0_0_2px_var(--x)] aria-selected:shadow-[0_0_0_1.5px_red] [box-shadow:0_0_0_4px_red] shadow-(--shadow-lg) shadow-[0_1px_2px_red]";';
+  assert.deepEqual(spreadRings("x.tsx", source), [
+    "1: shadow-[0_0_0_2px_var(--x)]",
+    "1: aria-selected:shadow-[0_0_0_1.5px_red]",
+    "1: [box-shadow:0_0_0_4px_red]",
+  ]);
+});
+
+test("spreadRings also finds Tailwind's ring beyond the hairline, a gradient border drawn as a background, and an inline outline", () => {
+  const source = [
+    'const a = "ring-1 ring-border/60 ring-0 contrast-more:ring-2 ring-[1.5px] ring-offset-1 ring-offset-card ring-inset focus-visible:outline-2";',
+    'const b = "[background:linear-gradient(red,red)_padding-box,linear-gradient(blue,blue)_border-box]";',
+    'const c = "[background-image:repeating-linear-gradient(135deg,transparent_0_5px,red_5px_10px)]";',
+    "const d = <i style={{ outline: '2px solid red', color: 'red' }} />;",
+    "const e = <i style={{ outlineOffset: 2 }} className=\"outline-2\" />;",
+  ].join("\n");
+  assert.deepEqual(spreadRings("x.tsx", source), [
+    "1: contrast-more:ring-2",
+    "1: ring-[1.5px]",
+    "1: ring-offset-1",
+    "2: [background:linear-gradient(red,red)_padding-box,linear-gradient(blue,blue)_bord",
+    "4: style outline",
+    "5: style outlineOffset",
+  ]);
+});
+
+test("no component draws a ring as a spread-only box-shadow, which a squircle's fallback clip leaves circular, unless it rings circles", () => {
+  const runtime = tracked("registry/ouro/components/*.ts", "registry/ouro/components/*.tsx", "registry/ouro/lib/ouro/*.ts", "registry/ouro/lib/ouro/*.tsx").filter(
+    (path) => !/\.(test|test-d|stories)\.tsx?$|\.d\.ts$|\/lib\/ouro\/testing\/|\/e2e\/|\/theme\//.test(path) && !(path in spreadRingCircles),
+  );
+  const offenders = runtime.map(read).flatMap(({ path, text }) => spreadRings(path, text).map((found) => `${path}:${found}`));
+  assert.deepEqual(offenders, [], "Draw a ring on a squircle as a pseudo-element stroke clipped with squircle-stroke(): a box-shadow stays circular in Safari's fallback and the fill's squarer corner pokes out past it.");
 });
 
 test("numericSizes finds a size step after its variants, and leaves Ouro's sizes, keywords, arbitrary values and comments alone", () => {

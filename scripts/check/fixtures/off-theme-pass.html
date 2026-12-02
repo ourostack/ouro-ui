@@ -9,5 +9,7 @@ body{margin:0;background:var(--background);color:var(--foreground);font-family:v
 main{max-width:36rem;margin:0 auto;padding:calc(var(--spacing)*4)}
 .card{background:var(--card);color:var(--foreground);border-radius:var(--radius-lg);padding:calc(var(--spacing)*6);box-shadow:var(--shadow-md);border:1px solid transparent}
 .pill{border-radius:9999px;padding:0}
+/* squircleCorners() writes this layer at build time; its fallback's colours copy the host's own. */
+@layer squircle-corners{.card::before{content:"";background:var(--sq-bc,#123456);border-radius:7px}}
 </style>
 <main><h1>Off the theme</h1><div class="card">The card takes its fill, corners, padding, shadow and font from the theme. <span class="pill">A pill</span></div></main>

@@ -100,7 +100,10 @@ export const DiscardPrompt: Story = {
     const name = await frameUntil(() => page.querySelector<HTMLInputElement>('input[name="name"]'));
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(name, "Shakshuka with feta");
     name.dispatchEvent(new Event("input", { bubbles: true }));
-    (await frameUntil(() => [...page.querySelectorAll("button")].find((button) => button.textContent === "Cancel"))).click();
+    const cancel = await frameUntil(() => [...page.querySelectorAll("button")].find((button) => button.textContent === "Cancel"));
+    // A real press begins with pointerdown, which is what tells Ouro the focus that follows came from a pointer.
+    cancel.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
+    cancel.click();
     await frameUntil(() => [...page.querySelectorAll("button")].find((button) => button.textContent === "Discard"));
   },
 };

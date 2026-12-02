@@ -1,0 +1,1 @@
+- CI bounds a stalled end-to-end dependency install and its existing retry.
