@@ -1051,7 +1051,7 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
       title={name}
       data-ouro-control="emoji-picker"
       data-ouro-part="skin-tone"
-      className={cn("h-ouro-10 min-w-0 max-w-[50%] shrink-0 scroll-mb-[max(4px,var(--spacing))] gap-1 overflow-clip px-2 pointer-coarse:h-ouro-11 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]", expanded && "w-ouro-10 px-0 pointer-coarse:w-ouro-11")}
+      className={cn("h-ouro-10 min-w-0 max-w-[50%] shrink-0 scroll-mb-1 gap-1 overflow-clip px-2 pointer-coarse:h-ouro-11 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]", expanded && "w-ouro-10 px-0 pointer-coarse:w-ouro-11")}
       onFocus={(event) => {
         if (event.currentTarget.matches(":focus-visible")) event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
       }}
@@ -1344,7 +1344,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
         </div>
       </div>
       {/* Give the last control's focus ring scrollable room beyond the panel. */}
-      <div ref={previewRef} data-slot="emoji-picker-footer" className={cn(previewClass, asSheet && "relative box-border min-h-[calc(27*var(--spacing)+1px)] after:absolute after:top-full after:h-[max(4px,var(--spacing))] after:w-px after:content-[''] [@media(orientation:landscape)_and_(max-height:24rem)]:min-h-[calc(11.5*var(--spacing)+1px)] [@media(orientation:landscape)_and_(max-height:24rem)]:pt-0.5", !tonesShown && !preview && "invisible")}>
+      <div ref={previewRef} data-slot="emoji-picker-footer" className={cn(previewClass, asSheet && "relative box-border min-h-[calc(27*var(--spacing)+1px)] after:absolute after:top-full after:h-1 after:w-px after:content-[''] [@media(orientation:landscape)_and_(max-height:24rem)]:min-h-[calc(11.5*var(--spacing)+1px)] [@media(orientation:landscape)_and_(max-height:24rem)]:pt-0.5", !tonesShown && !preview && "invisible")}>
         {choosingTone ? (
           <ToneChoice tone={tone} setTone={setTone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onDone={doneChoosingTone} />
         ) : (
