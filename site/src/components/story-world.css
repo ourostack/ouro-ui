@@ -6,7 +6,7 @@
  * The layers are named in Tailwind's order first, as in voyage/voyage.css: the bundler can place this file ahead of the
  * page's Tailwind build, and a first @layer components would otherwise rank below Tailwind's base.
  */
-@layer properties, theme, base, components, utilities;
+@layer squircle-corners, properties, theme, base, components, utilities;
 
 @layer components {
   .story-world {
@@ -33,30 +33,6 @@
     padding-block: clamp(1.25rem, 3.6vw, 3rem) clamp(1rem, 2.4vw, 2rem);
     background: var(--background);
     color: var(--foreground);
-  }
-  .story-world-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.25rem;
-    color: var(--foreground);
-    border-radius: calc(var(--radius) * 0.222);
-    text-decoration-line: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.25em;
-  }
-  .story-world-link:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 3px;
-  }
-  @media (pointer: coarse) {
-    .story-world-link {
-      min-height: 2.75rem;
-    }
-  }
-  @media (hover: hover) {
-    .story-world-link:hover {
-      text-decoration-thickness: 2px;
-    }
   }
   /* One line above the scene: what is going on in the scene below, told as a story. */
   .story-world-line {
