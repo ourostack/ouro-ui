@@ -851,6 +851,8 @@ export function Command(props: CommandProps): JSX.Element {
       chipAt(to).focus();
     } else if (event.key === "ArrowUp" || event.key === "Escape" || event.key === "ArrowDown") {
       event.preventDefault();
+      // Escape is the way back to the search, so the dialog's own dismiss (a listener on the document) never sees it.
+      event.stopPropagation();
       if (event.key !== "ArrowDown") searchInputRef.current!.focus();
     }
   };
