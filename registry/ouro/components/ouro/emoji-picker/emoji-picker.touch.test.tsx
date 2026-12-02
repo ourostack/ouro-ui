@@ -50,6 +50,12 @@ describe("EmojiPicker on a phone", () => {
     const search = panel()!.querySelector<HTMLInputElement>('input[type="search"]')!;
     const scroller = panel()!.querySelector<HTMLElement>('[data-ouro-part="emoji"]')!.closest<HTMLElement>(".overflow-y-auto")!;
     const before = { search: search.getBoundingClientRect().top, height: scroller.getBoundingClientRect().height };
+    if (size === "many") {
+      expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+      expect(getComputedStyle(scroller).borderBottomStyle).toBe("solid");
+      expect(parseFloat(getComputedStyle(scroller).borderBottomWidth)).toBeGreaterThan(0);
+      expect(getComputedStyle(scroller).borderBottomColor).not.toBe(getComputedStyle(scroller).backgroundColor);
+    }
     await userEvent.click(panel()!.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!);
     expect(search.getBoundingClientRect().top).toBe(before.search);
     expect(scroller.getBoundingClientRect().height).toBe(before.height);
@@ -61,6 +67,10 @@ describe("EmojiPicker on a phone", () => {
       expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
       if (index > 0) expect(box.left).toBeGreaterThanOrEqual(controls[index - 1]!.right);
     }
+    const selected = panel()!.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')!;
+    const selectedRing = selected.querySelector<HTMLElement>('[data-slot="emoji-tone-ring"]') ?? selected;
+    expect(parseFloat(getComputedStyle(selectedRing).borderLeftWidth)).toBeGreaterThan(0);
+    expect(selectedRing.getBoundingClientRect().left - sheet.getBoundingClientRect().left).toBeGreaterThanOrEqual(8);
     await userEvent.click(panel()!.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!);
     expect(panel()!.querySelector('[role="radiogroup"]')).toBeNull();
   });
@@ -94,6 +104,7 @@ describe("EmojiPicker on a phone", () => {
     expect(document.activeElement).toBe(cells[11]);
     const quick = [...panel()!.querySelectorAll<HTMLElement>('[data-ouro-part="quick"]')].map((cell) => cell.getBoundingClientRect());
     for (let index = 1; index < 6; index++) expect(quick[index]!.left).toBeGreaterThanOrEqual(quick[index - 1]!.right);
+    for (let index = 0; index < 6; index++) expect(Math.abs(quick[index]!.left - cells[index]!.getBoundingClientRect().left)).toBeLessThanOrEqual(1);
     expect(quick[6]!.top).toBeGreaterThan(quick[5]!.top);
     await rotate(390, 844);
     await expect.poll(() => panel()!.querySelector('[role="row"]')!.querySelectorAll('[data-ouro-part="emoji"]').length).toBe(7);

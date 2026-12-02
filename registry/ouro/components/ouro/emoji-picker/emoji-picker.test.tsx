@@ -99,6 +99,13 @@ const trigger = (host: Element) => host.querySelector<HTMLButtonElement>("button
 const focused = () => document.activeElement as HTMLElement;
 
 describe("EmojiPicker surfaces", () => {
+  it("keeps an empty search result from gaining a one-pixel scrollbar", async () => {
+    await open({ categories: [{ label: "People", emoji: people.slice(0, 2) }] });
+    await userEvent.fill(search(), "no matching emoji");
+    const scroller = panel()!.querySelector("p")!.closest<HTMLElement>(".overflow-y-auto")!;
+    expect(scroller.scrollHeight).toBeLessThanOrEqual(scroller.clientHeight);
+  });
+
   it("keeps an exactly filled grid from gaining a scrollbar when choosing a tone", async () => {
     const first = [people[0]!, ...many[0]!.emoji.slice(0, 23)];
     await open({ categories: [{ label: "People", emoji: first }, many[1]!] });
@@ -110,14 +117,31 @@ describe("EmojiPicker surfaces", () => {
     ]).toEqual([0, 0]);
   });
 
-  it("keeps every column inside a scrolling grid when choosing a tone", async () => {
-    await open({ categories: [{ label: "People", emoji: people }, ...many] });
-    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
-    await userEvent.click(toneButton()!);
-    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
-    expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
-    const right = scroller.getBoundingClientRect().left + scroller.clientLeft + scroller.clientWidth;
-    for (const emoji of cells().slice(0, 8)) expect(emoji.getBoundingClientRect().right).toBeLessThanOrEqual(right);
+  it.each(["ltr", "rtl"] as const)("keeps every column inside a scrolling grid when choosing a tone (%s)", async (direction) => {
+    const root = document.documentElement;
+    const previous = root.getAttribute("dir");
+    root.setAttribute("dir", direction);
+    try {
+      await open({ categories: [{ label: "People", emoji: [...people, ...many[0]!.emoji] }, ...many], quick });
+      const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+      expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
+      for (const [index, quickCell] of quickCells().entries()) {
+        expect(Math.abs(quickCell.getBoundingClientRect().left - cells()[index]!.getBoundingClientRect().left)).toBeLessThanOrEqual(1);
+      }
+      await userEvent.click(toneButton()!);
+      expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+      expect(scroller.scrollWidth).toBeLessThanOrEqual(scroller.clientWidth);
+      const box = scroller.getBoundingClientRect();
+      const left = direction === "rtl" ? box.right - scroller.clientWidth : box.left;
+      const right = left + scroller.clientWidth;
+      for (const emoji of cells().slice(0, 8)) {
+        expect(emoji.getBoundingClientRect().left).toBeGreaterThanOrEqual(left);
+        expect(emoji.getBoundingClientRect().right).toBeLessThanOrEqual(right);
+      }
+    } finally {
+      if (previous === null) root.removeAttribute("dir");
+      else root.setAttribute("dir", previous);
+    }
   });
 
   it("keeps all three visible rows and the search in place while choosing a tone", async () => {
@@ -321,7 +345,8 @@ describe("EmojiPicker surfaces", () => {
     await open({ categories: [{ label: "People", emoji: people.slice(0, 2) }] });
     const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
     const last = cells().at(-1)!.getBoundingClientRect();
-    expect(scroller.getBoundingClientRect().bottom - last.bottom).toBeLessThanOrEqual(4.1);
+    const bottom = scroller.getBoundingClientRect().bottom - parseFloat(getComputedStyle(scroller).borderBottomWidth);
+    expect(bottom - last.bottom).toBeLessThanOrEqual(4.1);
     const place = () => ({ height: panel()!.getBoundingClientRect().height, search: search().getBoundingClientRect().y });
     const before = place();
     await type("no matches");
