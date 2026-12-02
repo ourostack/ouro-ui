@@ -146,14 +146,14 @@ export async function finishReveal(): Promise<void> {
   await current.finished.catch(() => undefined);
 }
 
+/** How long a view transition may take to start before the change is applied without it. */
+const CAPTURE_BUDGET_MS = 400;
+
 /**
  * Runs `change` inside a view transition where the browser has them, so the new theme spreads out
  * from `origin` in a circle (REVEAL_CSS); with reduced motion, or without view transitions, it
  * applies at once.
  */
-/** How long a view transition may take to start before the change is applied without it. */
-const CAPTURE_BUDGET_MS = 400;
-
 function transition(change: () => void, origin: Origin | undefined): void {
   const start = (document as Document & { startViewTransition?: (update: () => void) => unknown }).startViewTransition;
   if (!start || !origin || matchMedia("(prefers-reduced-motion: reduce)").matches) {
