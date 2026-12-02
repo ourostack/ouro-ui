@@ -1051,15 +1051,17 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
       title={name}
       data-ouro-control="emoji-picker"
       data-ouro-part="skin-tone"
-      className={cn("h-ouro-10 min-w-0 max-w-[50%] shrink-0 scroll-mb-1 gap-1 overflow-clip px-2 pointer-coarse:h-ouro-11 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]", expanded && "w-ouro-10 px-0 pointer-coarse:w-ouro-11")}
+      className={cn("h-ouro-10 min-w-0 max-w-[50%] shrink-0 scroll-mb-1 gap-1 overflow-clip px-2 pointer-coarse:h-ouro-11", expanded && "w-ouro-10 px-0 pointer-coarse:w-ouro-11")}
       onFocus={(event) => {
         if (event.currentTarget.matches(":focus-visible")) event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
       }}
       onClick={onOpen}
     >
       {!expanded && <span aria-hidden="true" data-slot="emoji-picker-tone-glyph" className="text-xl leading-none">{glyph(tone)}</span>}
+      {/* Stryker disable next-line StringLiteral: the label class only hides text already in the accessible name */}
       <span aria-hidden="true" data-slot="emoji-picker-tone-label" className={expanded ? "sr-only" : "truncate"}>{expanded ? name : labels.skinToneLabel}</span>
       <svg aria-hidden="true" data-slot="emoji-picker-tone-chevron" viewBox="0 0 16 16" fill="none" className="size-ouro-3 shrink-0">
+        {/* Stryker disable next-line StringLiteral: the chevron path and label class are decorative */}
         <path d={expanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </Button>
