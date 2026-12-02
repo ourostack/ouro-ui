@@ -621,6 +621,28 @@ describe("Combobox multiple", () => {
     expect(changed).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps cleared selections when a later document listener cancels a reset", async () => {
+    const changed = vi.fn();
+    const { host, button } = await render(
+      <form>
+        <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} />
+        <button type="reset">Reset</button>
+      </form>,
+    );
+    await userEvent.click(button("Clear all selections")!);
+    const cancel = vi.fn((event: Event) => event.preventDefault());
+    document.addEventListener("reset", cancel);
+    try {
+      await userEvent.click(button("Reset")!);
+      await act(async () => { await new Promise<void>((resolve) => setTimeout(resolve, 0)); });
+      expect(cancel).toHaveBeenCalledOnce();
+      expect(host.querySelectorAll("[data-ouro-combobox-chip]")).toHaveLength(0);
+      expect(changed.mock.calls).toEqual([[[]]]);
+    } finally {
+      document.removeEventListener("reset", cancel);
+    }
+  });
+
   it("reaches the multiple query clear action by Tab and keeps the selected chips", async () => {
     const { host, input } = await render(
       <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />,
