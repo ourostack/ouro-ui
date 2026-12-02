@@ -76,8 +76,7 @@ const typeDefaults: Readonly<Record<TextFieldType, TypeDefaults>> = {
  * @internal
  */
 const groupBaseClass =
-  "relative m-0 box-border flex w-full min-w-0 items-center gap-[max(var(--ouro-gap-min),var(--spacing)*2)] h-(--ouro-control-h) py-0 cursor-text " +
-  "has-[button]:min-h-ouro-7 " +
+  "relative m-0 box-border flex w-full min-w-0 items-center gap-(--ouro-gap-min) h-(--ouro-control-h) py-px cursor-text " +
   "rounded-ouro-control-md text-foreground " +
   "ouro-field-cue outline-ring outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid " +
   "has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-50";
@@ -112,11 +111,11 @@ const groupVariants = {
  */
 const groupSizes = {
   sm:
-    "[--ouro-control-h:calc(var(--spacing)*9)] sm:[--ouro-control-h:calc(var(--spacing)*8)] pointer-coarse:min-h-ouro-11 pointer-fine:min-h-ouro-6 " +
+    "[--ouro-control-h:calc(var(--spacing)*9)] sm:[--ouro-control-h:calc(var(--spacing)*8)] pointer-coarse:min-h-ouro-11 pointer-fine:min-h-ouro-7 " +
     "sm:[--ouro-control-px:calc(var(--spacing)*2.5)] text-sm [--ouro-field-icon:1.25em]",
-  md: "[--ouro-control-h:calc(var(--spacing)*11)] pointer-coarse:min-h-ouro-11 pointer-fine:min-h-ouro-5 sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*9)] text-base sm:pointer-fine:text-sm [--ouro-field-icon:1rem]",
+  md: "[--ouro-control-h:calc(var(--spacing)*11)] pointer-coarse:min-h-ouro-11 pointer-fine:min-h-ouro-7 sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*9)] text-base sm:pointer-fine:text-sm [--ouro-field-icon:1rem]",
   lg:
-    "[--ouro-control-h:calc(var(--spacing)*14)] pointer-coarse:min-h-ouro-11 pointer-fine:min-h-ouro-6 sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*12)] text-xl [--ouro-field-icon:1.25rem]",
+    "[--ouro-control-h:calc(var(--spacing)*14)] pointer-coarse:min-h-ouro-11 pointer-fine:min-h-ouro-7 sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*12)] text-xl [--ouro-field-icon:1.25rem]",
 } as const;
 
 /**
@@ -164,7 +163,7 @@ const adornmentClass = "flex shrink-0 items-center whitespace-nowrap text-muted-
  * @claim "A plain box has no padding" registry/ouro/components/ouro/text-field/text-field.tsx verify:fileLine(registry/ouro/components/ouro/text-field/text-field.tsx, /variant\s===\s"plain"\s&&\s"last:me-0"/)
  */
 const endSlotClass =
-  "flex h-full shrink-0 items-center gap-1 pointer-coarse:gap-3 *:max-h-[calc(100%-2px)] *:-outline-offset-2 " +
+  "flex h-full shrink-0 items-center gap-1 pointer-coarse:gap-3 *:max-h-full *:-outline-offset-2 " +
   "last:me-[calc(var(--ouro-gap-min)-var(--ouro-control-px))]";
 
 /** Types that are another component's job, with why and the fix. */
