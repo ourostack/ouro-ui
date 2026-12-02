@@ -1,0 +1,1 @@
+- Fixed: a tab's panel is drawn whole in the frame its tab is chosen, with no 200 ms fade, so a pointer switch no longer leaves the panel half transparent for 150 ms (the panel's `transition-opacity` is gone).

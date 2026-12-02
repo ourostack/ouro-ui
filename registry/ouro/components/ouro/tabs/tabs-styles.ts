@@ -177,12 +177,11 @@ const linkIndicatorClass =
   "data-[orientation=vertical]:inset-y-0 data-[orientation=vertical]:end-0 data-[orientation=vertical]:w-ouro-0_5";
 
 /**
- * A panel. It fades in when its tab is selected; the old panel leaves at once, so the
- * layout never holds two panels.
+ * A panel. It is drawn whole in the frame its tab is selected, with no fade, and the old
+ * panel leaves at once, so the layout never holds two panels.
  *
  * @internal
- * @claim "It fades in when its tab" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > switches by key without animating the indicator or the panel, and by pointer with both)
+ * @claim "It is drawn whole in the frame" registry/ouro/components/ouro/tabs/tabs.test.tsx verify:testExists(registry/ouro/components/ouro/tabs/tabs.test.tsx::Tabs > draws the chosen panel whole, with no fade, by key or by pointer)
  */
 const panelClass =
-  "min-w-0 flex-1 rounded-ouro-md outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid in-data-ouro-switching:[overflow-anchor:none] " +
-  "transition-opacity duration-(--ouro-duration-base) ease-(--ouro-ease-out) data-starting-style:opacity-0 data-ending-style:transition-none in-data-ouro-keyboard:transition-none";
+  "min-w-0 flex-1 rounded-ouro-md outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid in-data-ouro-switching:[overflow-anchor:none]";

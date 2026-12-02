@@ -421,23 +421,31 @@ describe("Tabs", () => {
     for (const tab of r.tabs) expect(getComputedStyle(tab).scale).toBe("none");
   });
 
-  it("switches by key without animating the indicator or the panel, and by pointer with both", async () => {
+  it("switches by key without animating the indicator, and by pointer with it", async () => {
     const r = await render(<Tabs label="Recipe" items={items} />);
     await expect.poll(() => r.indicator).not.toBeNull();
-    const panel = () => r.host.querySelector<HTMLElement>('[role="tabpanel"]')!;
     expect(r.root.hasAttribute("data-ouro-keyboard")).toBe(false);
-    expect(getComputedStyle(panel()).transitionProperty).toBe("opacity");
     r.tabs[0]!.focus();
     await userEvent.keyboard("{ArrowRight}");
     await userEvent.keyboard("{Enter}");
     expect(r.root.hasAttribute("data-ouro-keyboard")).toBe(true);
     expect(getComputedStyle(r.indicator!).transitionProperty).toBe("none");
-    expect(getComputedStyle(panel()).transitionProperty).toBe("none");
     await userEvent.click(r.tabs[2]!);
     expect(r.root.hasAttribute("data-ouro-keyboard")).toBe(false);
     expect(getComputedStyle(r.indicator!).transitionProperty).toBe("translate, scale");
-    // The leaving panel has no transition (data-ending-style), so wait for the new one to be the one read.
-    await expect.poll(() => getComputedStyle(panel()).transitionProperty).toBe("opacity");
+  });
+
+  it("draws the chosen panel whole, with no fade, by key or by pointer", async () => {
+    const r = await render(<Tabs label="Recipe" items={items} />);
+    const panel = () => r.host.querySelector<HTMLElement>('[role="tabpanel"]')!;
+    await userEvent.click(r.tabs[2]!);
+    expect(getComputedStyle(panel()).transitionProperty).toBe("all");
+    expect(getComputedStyle(panel()).transitionDuration).toBe("0s");
+    expect(getComputedStyle(panel()).opacity).toBe("1");
+    r.tabs[2]!.focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(getComputedStyle(panel()).transitionDuration).toBe("0s");
+    expect(getComputedStyle(panel()).opacity).toBe("1");
   });
 
   it("lets a pointer anywhere inside the tabs, such as a control in a panel, end the keyboard's quiet spell", async () => {

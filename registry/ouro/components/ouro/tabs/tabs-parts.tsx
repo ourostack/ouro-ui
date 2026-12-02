@@ -189,7 +189,7 @@ export type TabsListProps = Omit<BaseTabs.List.Props, "className"> & {
  * Part: the row (or column) of tabs. Name it with `aria-label` when the page has more than
  * one set of tabs. `activateOnFocus` selects a tab when the arrow keys focus it. A row that
  * overflows scrolls sideways, on a phone. A key that moves the
- * selection switches tabs without animation.
+ * selection switches tabs without animating the indicator.
  */
 export function TabsList({ className, ref, onKeyDownCapture, sticky, ...props }: TabsListProps): JSX.Element {
   useTabsPart("TabsList", '<TabsList aria-label="…">…</TabsList>');
@@ -197,7 +197,7 @@ export function TabsList({ className, ref, onKeyDownCapture, sticky, ...props }:
   const own = useRef<HTMLDivElement>(null);
   const merged = useMergedRef(ref, own);
   // The tabs say when a key moved the selection (the root clears it on a pointer), so switching
-  // by key doesn't animate the indicator or the panel.
+  // by key doesn't animate the indicator.
   return (
     <BaseTabs.List
       data-slot="tabs-list"
