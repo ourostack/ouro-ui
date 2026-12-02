@@ -455,6 +455,26 @@ describe("Message quote link", () => {
     expect(Math.abs(label.getBoundingClientRect().top - text.getClientRects()[0]!.top)).toBeLessThanOrEqual(1);
   });
 
+  it("leaves native thread-context controls' own layout alone", async () => {
+    const host = await render(
+      <>
+        <a href="#reference">Reference</a><button type="button">Reference</button>
+        <Message variant="chat" role="user" name="Robin Vale" quote={{
+          author: "Fern Moss",
+          excerpt: "The lanterns arrive at noon.",
+          context: <><a href="#thread">Thread</a><button type="button">Open</button></>,
+        }} />
+      </>,
+    );
+    const context = host.querySelector<HTMLElement>("[data-ouro-message-quote-context]")!;
+    const properties = ["display", "verticalAlign", "marginLeft", "marginRight", "paddingLeft", "paddingRight", "outlineOffset"] as const;
+    for (const tag of ["a", "button"]) {
+      const reference = getComputedStyle(host.querySelector<HTMLElement>(tag)!);
+      const control = getComputedStyle(context.querySelector<HTMLElement>(tag)!);
+      for (const property of properties) expect(control[property]).toBe(reference[property]);
+    }
+  });
+
   it.each(["Delivery", "Lantern delivery plans for Friday morning"])("aligns thread links and actions for %s", async (title) => {
     const context = (control: ReactNode) => <>Replied in thread: {control}</>;
     const host = await render(
