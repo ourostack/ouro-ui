@@ -16,7 +16,7 @@ export default function ChatHeaderDemo(): JSX.Element {
   return (
     <div className="grid w-full gap-4">
       <SegmentedControl label="Chat" value={chat} onValueChange={setChat} items={[{ value: "group", label: "Group chat" }, { value: "one", label: "One-to-one" }]} />
-      <div className="rounded-lg border border-border bg-background px-4 py-2">
+      <div className="rounded-ouro-lg border border-border bg-background px-4 py-2">
         {chat === "group" ? <ChatHeader title="Launch crew" members={crew} /> : <ChatHeader title="Grace Hopper" members={[crew[1]!]} />}
       </div>
     </div>

@@ -1,0 +1,1 @@
+- Changed: a `squircle-stroke()` clip path now names its four radii and four widths once as custom properties on the host, so the fallback's stroke rules are smaller in the built CSS; the stroke it draws is unchanged.

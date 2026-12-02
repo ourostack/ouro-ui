@@ -14,7 +14,8 @@ test("squircle corners: stroke macros inset each inner corner on its own axes an
   assert.equal((out.match(/shape\(evenodd from/g) ?? []).length, 2);
   // Two Bézier halves a corner, four corners, outer and inner, in each of the two declarations.
   assert.equal((out.match(/curve to/g) ?? []).length, 32);
-  assert.match(out, /0\.55995 \* min\(var\(--sq-tl, 0px\), 50%\)/);
+  assert.match(out, /--sq-sr-tl:min\(var\(--sq-tl, 0px\), 50%\)/);
+  assert.match(out, /0\.55995 \* var\(--sq-sr-tl\)/);
   for (const side of ["top", "right", "bottom", "left"]) assert.match(out, new RegExp(`clamp\\(0px, var\\(--ouro-squircle-stroke-${side}, 1px\\), 50%\\)`));
 });
 

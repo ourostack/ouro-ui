@@ -17,6 +17,7 @@ interface Node {
   walkDecls?: (cb: (decl: Node) => void) => void;
   append: (node: object) => unknown;
   insertAfter?: (old: Node, node: object) => unknown;
+  insertBefore?: (old: Node, node: object) => unknown;
   prepend: (node: object) => unknown;
   walkRules: (cb: (rule: Node) => void) => void;
 }
@@ -63,7 +64,10 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
       // The elements whose own rules set an outline the ring's layer redraws: only those hide their native outline.
       const ringed = new Set<string>();
       root.walkDecls?.((decl) => {
-        if (decl.value?.includes("squircle-stroke()")) decl.value = decl.value.replaceAll("squircle-stroke()", strokePath());
+        if (decl.value?.includes("squircle-stroke()")) {
+          decl.value = decl.value.replaceAll("squircle-stroke()", strokePath());
+          for (const [prop, value] of strokeVars()) decl.parent!.insertBefore!(decl, { prop, value });
+        }
         if (decl.parent?.type !== "rule" || skipped(decl.parent)) return;
         for (const [prop, value] of mirrored(decl.prop!, decl.value!)) {
           decl.parent!.insertAfter!(decl, { prop, value });
@@ -491,7 +495,7 @@ type Sides = [string, string, string, string];
  * edges sit `shift` outside the host's. A corner keeps its curve's centre: its box runs from `out` outside the edge to the
  * radius inside it, as an engine grows a squircle for an outline and shrinks it for a border's inner edge.
  */
-function squircle(out: Sides, shift = "0px", start = "move to", reverse = false): string {
+function squircle(out: Sides, shift = "0px", start = "move to", reverse = false, radiusOf?: (corner: string) => string): string {
   const [top, right, bottom, left] = out;
   // Each corner as [key, its vertical side's growth, its horizontal side's growth, right?, bottom?, the order of its own axes].
   const corners = [["tl", left, top, false, false], ["tr", right, top, true, false], ["br", right, bottom, true, true], ["bl", left, bottom, false, true]] as const;
@@ -505,7 +509,7 @@ function squircle(out: Sides, shift = "0px", start = "move to", reverse = false)
   const points = corners.flatMap(([k, ex, ey, far, low], i) => {
     // A radius past half the box is drawn at half, as the engines scale radii that overlap (exact for a square box), and one
     // shrunk past zero is a square corner.
-    const radius = `min(var(--sq-${k}, 0px), ${zero(shift) ? "50%" : `50% - ${shift}`})`;
+    const radius = radiusOf?.(k) ?? `min(var(--sq-${k}, 0px), ${zero(shift) ? "50%" : `50% - ${shift}`})`;
     const axis = (grow: string, t: number) => {
       const size = zero(grow) ? radius : `max(0px, ${radius} + ${grow})`;
       const scaled = t === 0 ? "" : t === 1 ? size : `${t} * ${size}`;
@@ -539,9 +543,21 @@ const RING_OUTER = `(var(--sq-oo) + ${RING_WIDTH})`;
 /** How far the ring's layer reaches outside the host's border box: room for any ring Ouro draws. */
 const REACH = "16px";
 
+const STROKE_SIDES = ["top", "right", "bottom", "left"] as const;
+const STROKE_CORNERS = ["tl", "tr", "br", "bl"] as const;
+
+// The stroke names its radii and widths once, as custom properties on the host, so its two long subpaths stay short.
+function strokeVars(): [string, string][] {
+  return [
+    ...STROKE_CORNERS.map((k): [string, string] => [`--sq-sr-${k}`, `min(var(--sq-${k}, 0px), 50%)`]),
+    ...STROKE_SIDES.map((side): [string, string] => [`--sq-sw-${side}`, `calc(-1 * clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%))`]),
+  ];
+}
+
 function strokePath(): string {
-  const width = (side: string) => `clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%)`;
-  return `shape(evenodd ${squircle(uniform("0px"), "0px", "from")}, ${squircle(negate([width("top"), width("right"), width("bottom"), width("left")]))})`;
+  const radius = (k: string) => `var(--sq-sr-${k})`;
+  const widths = STROKE_SIDES.map((side) => `var(--sq-sw-${side})`) as Sides;
+  return `shape(evenodd ${squircle(uniform("0px"), "0px", "from", false, radius)}, ${squircle(widths, "0px", "move to", false, radius)})`;
 }
 
 // The host's clip, nonzero: everything outside its box (a shadow, an outline, overflow), the squircle inside it, and the focus

@@ -10,7 +10,7 @@ export default function CarouselDemo(): JSX.Element {
     <div className="w-full max-w-md">
       <Carousel label="Featured recipes">
         {dishes.map((dish) => (
-          <div key={dish} className="grid h-40 place-items-center rounded-lg border border-border bg-muted text-lg font-medium">
+          <div key={dish} className="grid h-40 place-items-center rounded-ouro-lg border border-border bg-muted text-lg font-medium">
             {dish}
           </div>
         ))}

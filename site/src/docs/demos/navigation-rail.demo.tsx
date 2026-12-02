@@ -26,7 +26,7 @@ export default function NavigationRailDemo(): JSX.Element {
   // The demo's own views: each item is a button that shows its view.
   const [view, setView] = useState("chat");
   return (
-    <div className="flex h-80 w-full max-w-md overflow-hidden rounded-xl border border-border bg-muted">
+    <div className="flex h-80 w-full max-w-md overflow-hidden rounded-ouro-xl border border-border bg-muted">
       <NavigationRail
         label="Demo app"
         items={[
@@ -35,7 +35,7 @@ export default function NavigationRailDemo(): JSX.Element {
           ...pages.slice(3).map(({ id, label, path }) => ({ label, icon: line(path), currentIcon: solid(path), current: view === id, onClick: () => setView(id) })),
         ]}
       />
-      <div className="m-2 ms-0 flex-1 rounded-lg bg-card p-4 dark:bg-background">
+      <div className="m-2 ms-0 flex-1 rounded-ouro-lg bg-card p-4 dark:bg-background">
         <Text>{pages.find((page) => page.id === view)!.label}</Text>
       </div>
     </div>

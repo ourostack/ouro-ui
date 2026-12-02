@@ -774,7 +774,7 @@ export function Avatar(props: AvatarProps): JSX.Element {
           ))
         ) : nameLoading ? (
           // The avatar's own box and corners, so it is the avatar's exact shape; the presence dot stays whole outside it.
-          <Skeleton className="size-full [border-radius:inherit]" />
+          <Skeleton className="size-full rounded-[inherit]" />
         ) : (
           iconShown && glyph
         )}
