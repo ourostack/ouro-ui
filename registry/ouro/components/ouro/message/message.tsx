@@ -974,7 +974,7 @@ export function Message(props: MessageProps): JSX.Element {
     const marked = role === "user" && statusMark !== undefined && statusMark !== null && statusMark !== false;
     const bubble = (
       // Stryker disable next-line ConditionalExpression,EqualityOperator,LogicalOperator,StringLiteral: on a fine pointer the article is text-sm already; the touch tests hold the system note's smaller text.
-      <div data-ouro-message-content="" className={cn("relative max-w-full leading-relaxed [overflow-wrap:anywhere]", richBlockGap, bubbles[role], marked && "pb-6", role === "system" && "text-sm")}>
+      <div data-ouro-message-content="" style={primaryBubble && quote ? primaryQuoteColors : undefined} className={cn("relative max-w-full leading-relaxed [overflow-wrap:anywhere]", richBlockGap, bubbles[role], marked && "pb-6", role === "system" && "text-sm")}>
         {contextLine}
         {quoted}
         {body}
@@ -1280,13 +1280,23 @@ function QuoteDay({ date }: { date: Date }): JSX.Element {
   );
 }
 
-// On a default message's own primary bubble, which does not re-point the theme's colors as a filled chat bubble does,
-// the quote's text, rule and hover read as the bubble's: page colors on the primary fill fail 4.5:1.
+// The bubble resolves its colors before the quote re-points the primary token.
+const primaryQuoteColors = {
+  "--ouro-quote-fill": "var(--primary)",
+  "--ouro-quote-ink": "var(--primary-foreground)",
+} as CSSProperties;
+// On a default message's own primary bubble, the quote's text, actions, rule and hover read as the bubble's colors.
 const onPrimary = {
-  "--foreground": "var(--primary-foreground)",
-  "--muted-foreground": "var(--primary-foreground)",
-  "--accent": "color-mix(in oklab,var(--primary-foreground) 12%,var(--primary))",
-  "--ring": "var(--primary-foreground)",
+  "--primary": "var(--ouro-quote-ink)",
+  "--primary-foreground": "var(--ouro-quote-fill)",
+  "--foreground": "var(--ouro-quote-ink)",
+  "--muted-foreground": "var(--ouro-quote-ink)",
+  "--accent": "color-mix(in oklab,var(--ouro-quote-ink) 12%,var(--ouro-quote-fill))",
+  "--ring": "var(--ouro-quote-ink)",
+  "--ouro-action": "var(--ouro-quote-ink)",
+  "--ouro-action-foreground": "var(--ouro-quote-fill)",
+  "--ouro-action-hover": "color-mix(in oklab,var(--ouro-quote-ink) 88%,var(--ouro-quote-fill))",
+  "--ouro-action-active": "color-mix(in oklab,var(--ouro-quote-ink) 76%,var(--ouro-quote-fill))",
 } as CSSProperties;
 
 /**
@@ -1298,7 +1308,7 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
   const day = quoteDay(quote);
   const body = (
     <>
-      <span aria-hidden="true" data-ouro-message-quote-bar="" className={cn("w-0.5 shrink-0 self-stretch rounded-full forced-colors:bg-[Highlight]", primaryBubble ? "bg-primary-foreground/70" : "bg-primary/70")} />
+      <span aria-hidden="true" data-ouro-message-quote-bar="" className={cn("w-0.5 shrink-0 self-stretch rounded-full forced-colors:bg-[Highlight]", primaryBubble ? "bg-foreground/70" : "bg-primary/70")} />
       {quote.avatar}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="sr-only">{quote.label ?? (day ? <>Reply to {quote.author}, {day.node}</> : `Reply to ${quote.author}`)}: </span>
@@ -1355,7 +1365,7 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
   );
   if (alone) return box;
   return (
-    <div data-slot="message-quote-group" data-ouro-message-quote-group="" className="mb-2 flex min-w-0 flex-col gap-1" style={primaryBubble ? onPrimary : undefined}>
+    <div data-slot="message-quote-group" data-ouro-message-quote-group="" className="mb-2 flex min-w-0 flex-col gap-2" style={primaryBubble ? onPrimary : undefined}>
       <div
         data-slot="message-quote-context"
         data-ouro-message-quote-context=""

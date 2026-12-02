@@ -156,6 +156,42 @@ describe("Message quote link", () => {
     expect(onActivate).not.toHaveBeenCalled();
   });
 
+  it.each(["link", "button", "filled button"] as const)("keeps a default message's thread %s legible on its bubble", async (kind) => {
+    const dark = document.documentElement.classList.contains("dark");
+    try {
+      for (const scheme of ["light", "dark"] as const) {
+        document.documentElement.classList.toggle("dark", scheme === "dark");
+        const host = await render(
+          <Message role="user" name="Robin Vale" quote={{
+            author: "Fern Moss",
+            excerpt: "The lanterns arrive at noon.",
+            onOpen: () => {},
+            context: <>Replied in thread: {kind === "link"
+              ? <Link href="#delivery" inline>Delivery</Link>
+              : <Button size="inline" variant={kind === "button" ? "plain" : "solid"}>Delivery</Button>}</>,
+          }} />,
+        );
+        const bubble = host.querySelector<HTMLElement>("[data-ouro-message-content]")!;
+        const control = host.querySelector<HTMLElement>("[data-ouro-message-quote-context] a, [data-ouro-message-quote-context] button")!;
+        const ink = getComputedStyle(control).color;
+        if (kind === "filled button") {
+          expect(ink, scheme).toBe(getComputedStyle(bubble).backgroundColor);
+          expect(getComputedStyle(control).backgroundColor, scheme).toBe(getComputedStyle(bubble).color);
+        } else {
+          expect(ink, scheme).toBe(getComputedStyle(bubble).color);
+        }
+        const quote = host.querySelector<HTMLElement>("[data-ouro-message-quote]")!;
+        await userEvent.hover(quote);
+        expect(getComputedStyle(quote).backgroundColor, scheme).not.toBe(getComputedStyle(bubble).color);
+        await act(async () => root?.unmount());
+        root = undefined;
+        host.remove();
+      }
+    } finally {
+      document.documentElement.classList.toggle("dark", dark);
+    }
+  });
+
   it("opens and returns from the thread and the quoted message independently", async () => {
     function Journey() {
       const [place, setPlace] = useState<"message" | "thread" | "quote">("message");
