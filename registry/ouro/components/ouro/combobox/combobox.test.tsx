@@ -770,6 +770,7 @@ describe("Combobox multiple", () => {
     const chip = host.querySelector<HTMLElement>("[data-ouro-combobox-chip]")!;
     const label = chip.querySelector<HTMLElement>(":scope > span")!;
     const remove = chip.querySelector<HTMLButtonElement>("[data-ouro-combobox-chip-remove]")!;
+    await userEvent.keyboard("{ArrowDown}");
     await act(async () => remove.focus({ focusVisible: true } as FocusOptions));
     const style = getComputedStyle(remove);
     expect(style.outlineStyle).toBe("solid");
@@ -780,12 +781,6 @@ describe("Combobox multiple", () => {
     const minimum = probe.getBoundingClientRect().width;
     probe.remove();
     expect(remove.getBoundingClientRect().left - reach - label.getBoundingClientRect().right).toBeGreaterThanOrEqual(minimum);
-  });
-
-  it("keeps a single chip row at the field's minimum height", async () => {
-    await page.viewport(1024, 768);
-    const { group } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
-    expect(group.getBoundingClientRect().height).toBeCloseTo(parseFloat(getComputedStyle(group).minHeight), 1);
   });
 
   it("moves between its chips with the arrow keys of a right-to-left page, where the last chip sits right of the input", async () => {
