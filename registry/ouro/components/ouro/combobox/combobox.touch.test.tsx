@@ -83,7 +83,7 @@ describe("Combobox on a phone", () => {
     const panel = await opened();
     const summary = panel.querySelector<HTMLElement>("[data-ouro-combobox-selected]")!;
     const search = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
-    expect(getComputedStyle(summary).textOverflow).toBe("ellipsis");
+    expect(getComputedStyle(summary).getPropertyValue("-webkit-line-clamp")).toBe("1");
     expect(summary.scrollHeight).toBeGreaterThan(summary.clientHeight);
     expect(summary.textContent).toContain(longLabel);
     expect(summary.hasAttribute("tabindex")).toBe(false);
