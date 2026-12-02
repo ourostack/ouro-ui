@@ -15,7 +15,8 @@ import type { PageIssue } from "./size-check.ts";
 //               id, classes, type, role and inline style), up to `maxControls` kinds a page, each read unfocused first
 //               (one that already has focus is blurred), then focused without scrolling; focus goes back where it was
 //   unbidden-ring what holds focus while no key was pressed (the page is not in keyboard modality) draws a ring: its look
-//               changes when it loses focus. A dialog that hands first focus to a button after a click should not
+//               changes when it loses focus. What is already closing is left alone, since judging it finishes its exit and moves it off the
+//               screen for the rules that follow. A dialog that hands first focus to a button after a click should not
 //               ring it. A text field is left out, since the browser rings it whatever put focus there
 //   dark-miss   on a page whose own background is dark (its dark theme, or a page that is always dark), a surface of
 //               `minWidth` × `minHeight` or more still filled a light neutral: an opaque background as light as
@@ -138,7 +139,7 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
   const was = document.activeElement as HTMLElement | null;
   // Unbidden ring: what holds focus now, when no key was pressed (the page isn't in keyboard modality), draws a ring a mouse
   // or touch user didn't ask for. A text field is left out: the browser shows its caret and ring whatever put focus there.
-  if (was && was !== document.body && document.documentElement.getAttribute("data-ouro-modality") !== "keyboard" && !optedOut(was, "unbidden-ring") && drawn(was)) {
+  if (was && was !== document.body && document.documentElement.getAttribute("data-ouro-modality") !== "keyboard" && !was.closest("[data-ending-style]") && !optedOut(was, "unbidden-ring") && drawn(was)) {
     const textEntry = was.matches("textarea, select, input:not([type=button], [type=submit], [type=reset], [type=checkbox], [type=radio], [type=range], [type=file], [type=image], [type=color])") || was.isContentEditable;
     if (!textEntry) {
       settle(was);
