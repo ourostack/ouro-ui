@@ -200,6 +200,29 @@ describe("Message quote link", () => {
     expect(quotes[2]!.querySelector("[data-ouro-message-quote-affordance]")).toBeNull();
   });
 
+  it.each(["link", "button"] as const)("keeps a focused quote %s's leading rule inside its focus outline", async (kind) => {
+    const host = await render(
+      <Message variant="chat" role="user" name="Robin Vale" quote={{
+        author: "Fern Moss",
+        excerpt: "The lanterns arrive at noon.",
+        ...(kind === "link" ? { href: "#quoted" } : { onOpen: () => {} }),
+      }} />,
+    );
+    const quote = host.querySelector<HTMLElement>("[data-ouro-message-quote]")!;
+    const bar = quote.querySelector<HTMLElement>("[data-ouro-message-quote-bar]")!;
+    await focusByKeyboard(quote);
+    const css = getComputedStyle(quote);
+    const box = quote.getBoundingClientRect();
+    const rule = bar.getBoundingClientRect();
+    const offset = parseFloat(css.outlineOffset);
+    const radius = Math.min(parseFloat(css.borderTopLeftRadius), box.width / 2, box.height / 2);
+    const canvas = document.createElement("canvas").getContext("2d")!;
+    canvas.roundRect(box.left - offset, box.top - offset, box.width + 2 * offset, box.height + 2 * offset, Math.max(0, radius + offset));
+    expect(parseFloat(css.outlineWidth)).toBeGreaterThan(0);
+    expect(canvas.isPointInPath(rule.left + rule.width / 2, rule.top + 0.5)).toBe(true);
+    expect(canvas.isPointInPath(rule.left + rule.width / 2, rule.bottom - 0.5)).toBe(true);
+  });
+
   it("leaves navigation unprevented when href has no callback", async () => {
     await render(<Message role="assistant" name="Robin Vale" quote={{ author: "Fern Moss", excerpt: "The lanterns arrive at noon.", href: "#quote-native" }} />);
     const link = page.getByRole("link").element();

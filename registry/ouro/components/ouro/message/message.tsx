@@ -1252,7 +1252,7 @@ const quoteClass = "m-0 flex min-w-0 items-stretch gap-2 rounded-ouro-inner p-0"
 // with two lines of text it is taller than a touch target already.
 const quoteButtonClass =
   "box-border w-full cursor-pointer border-0 bg-transparent text-start font-[inherit] text-inherit pointer-fine:hover:bg-accent " +
-  "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid";
+  "outline-ring outline-offset-2 focus-visible:rounded-none focus-visible:outline-2 focus-visible:outline-solid";
 
 function quoteDay(quote: MessageQuote): { node: ReactNode } | undefined {
   // Stryker disable next-line ConditionalExpression: an undefined at makes an invalid date, which the next check drops too.
