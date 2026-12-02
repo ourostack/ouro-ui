@@ -6,7 +6,7 @@
  * The layers are named in Tailwind's order first, as in voyage/voyage.css: the bundler can place this file ahead of the
  * page's Tailwind build, and a first @layer components would otherwise rank below Tailwind's base.
  */
-@layer properties, theme, base, components, utilities;
+@layer squircle-corners, properties, theme, base, components, utilities;
 
 @layer components {
   .story-world {
