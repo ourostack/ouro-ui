@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { findTextIssues } from "@/registry/ouro/check/text-check";
 
-// Ouro check's text rules, leaked-value and odd-timestamp, in a real browser: for each kind a page that fails and the
+// Ouro check's text rules, leaked-value, odd-timestamp and unknown-value, in a real browser: for each kind a page that fails and the
 // near misses that pass, and the opt-outs. scripts/check/check.test.mts runs the whole check on their fixture pages.
 
 const state = window as unknown as { __ouroCheckRef?: number };
@@ -224,5 +224,19 @@ describe("findTextIssues: odd-timestamp", () => {
       <p><code>2026-11-09T13:17:00Z</code></p>
       <p data-ouro-allow="odd-timestamp" data-ouro-allow-why="a page about the Unix epoch">Unix time starts at 1 January 1970.</p>`);
     expect(of("odd-timestamp")).toEqual([]);
+  });
+});
+
+describe("findTextIssues: unknown-value", () => {
+  it("finds the word unknown where a value goes, and leaves a sentence and an opt-out alone", () => {
+    expect(details("unknown-value", ["Owner: unknown", "Status unknown", "State: Unknown!", "unknown unknown", "The unknown is part of the story", "Owner: Ari"])).toEqual([
+      `shows unknown after a label: "Owner: unknown"`,
+      `shows an unknown status: "Status unknown"`,
+      `shows unknown after a label: "State: Unknown"`,
+      `shows unknown twice: "unknown unknown"`,
+    ]);
+    host.remove();
+    render(`<p data-ouro-allow="unknown-value" data-ouro-allow-why="the record has none">Owner: unknown</p>`);
+    expect(of("unknown-value")).toEqual([]);
   });
 });

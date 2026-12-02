@@ -146,6 +146,9 @@ export async function finishReveal(): Promise<void> {
   await current.finished.catch(() => undefined);
 }
 
+/** How long a view transition may take to start before the change is applied without it. */
+const CAPTURE_BUDGET_MS = 400;
+
 /**
  * Runs `change` inside a view transition where the browser has them, so the new theme spreads out
  * from `origin` in a circle (REVEAL_CSS); with reduced motion, or without view transitions, it
@@ -161,8 +164,19 @@ function transition(change: () => void, origin: Origin | undefined): void {
   const root = document.documentElement;
   root.style.setProperty("--reveal-x", `${origin.x}px`);
   root.style.setProperty("--reveal-y", `${origin.y}px`);
-  const current = start.call(document, change) as NonNullable<typeof running>;
+  let applied = false;
+  const apply = () => {
+    applied = true;
+    change();
+  };
+  const current = start.call(document, apply) as NonNullable<typeof running>;
   running = current;
+  // A loaded browser can take seconds to capture the page before it calls `apply`; past the budget the
+  // transition is skipped, which runs the change at once, so the new look never waits on the capture.
+  const late = setTimeout(() => {
+    if (!applied) current.skipTransition();
+  }, CAPTURE_BUDGET_MS);
+  void current.finished.finally(() => clearTimeout(late));
   // A skipped transition rejects `ready`; that is expected, not an error.
   current.ready.catch(() => undefined);
   void current.finished.finally(() => {
