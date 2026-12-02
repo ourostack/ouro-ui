@@ -876,8 +876,7 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
         }
       }}
     >
-      <div className="flex min-w-0 items-center justify-between gap-2">
-        <span aria-hidden="true" className="min-w-0 truncate">{labels.skinToneNames[tone]}</span>
+      <div className="flex min-w-0 justify-end">
         <ToneButton tone={tone} labels={labels} glyph={glyph} buttonRef={buttonRef} expanded onOpen={() => onDone(true)} />
       </div>
       <div
@@ -1046,11 +1045,11 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
       title={name}
       data-ouro-control="emoji-picker"
       data-ouro-part="skin-tone"
-      className="h-ouro-10 min-w-0 max-w-[50%] shrink-0 gap-1 px-2 pointer-coarse:h-ouro-11"
+      className={cn("h-ouro-10 min-w-0 max-w-[50%] shrink-0 gap-1 px-2 pointer-coarse:h-ouro-11", expanded && "max-w-full")}
       onClick={onOpen}
     >
       {!expanded && <span aria-hidden="true" className="text-xl leading-none">{glyph(tone)}</span>}
-      <span aria-hidden="true" className="truncate">{labels.skinToneLabel}</span>
+      <span aria-hidden="true" className="truncate">{expanded ? name : labels.skinToneLabel}</span>
       <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-3 shrink-0">
         <path d={expanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>

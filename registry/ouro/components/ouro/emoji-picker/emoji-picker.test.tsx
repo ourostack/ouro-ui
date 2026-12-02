@@ -147,6 +147,15 @@ describe("EmojiPicker surfaces", () => {
     }
   });
 
+  it("makes a scrolling emoji grid discoverable while choosing a tone", async () => {
+    await open({ categories: [{ label: "People", emoji: people }, ...many] });
+    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    await userEvent.click(toneButton()!);
+    expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+    expect(getComputedStyle(scroller).scrollbarWidth).toBe("thin");
+    expect(getComputedStyle(scroller).scrollbarColor).not.toBe("auto");
+  });
+
   it("names the skin tone control without showing an unrelated emoji or idle count", async () => {
     await open();
     expect(toneButton()!.textContent).toContain("Skin tone");
@@ -868,6 +877,15 @@ describe("EmojiPicker keyboard", () => {
 });
 
 describe("EmojiPicker skin tones", () => {
+  it("keeps the selected tone beside the control that names it", async () => {
+    await open();
+    await userEvent.click(toneButton()!);
+    expect(toneButton()!.textContent).toBe("Skin tone: Default");
+    await userEvent.keyboard("{ArrowRight}");
+    expect(toneButton()!.textContent).toBe("Skin tone: Light");
+    expect(toneButton()!.getAttribute("aria-label")).toBe("Skin tone: Light");
+  });
+
   it("keeps a labelled collapse control and marks the chosen tone separately from hover and focus", async () => {
     await open();
     await userEvent.click(toneButton()!);
