@@ -72,14 +72,6 @@ export function knownProblems(entries: readonly KnownFinding[]): string[] {
 
 export const knownFindings: KnownFinding[] = [
   {
-    story: "Lightbox/Zoomed",
-    rule: "unbidden-ring",
-    issue: 5002,
-    reason:
-      "The carousel viewport takes focus from script and draws its focus ring with no key pressed; it stays until the focus hand-off draws the ring only for keyboard focus. It shows on the nova run and not always on the Ouro run.",
-    sometimes: true,
-  },
-  {
     story: "Emoji/Placeholder",
     rule: "broken-image",
     issue: 1959,
