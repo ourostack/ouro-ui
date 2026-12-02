@@ -636,6 +636,9 @@ describe("findDesignIssues: cut-off-edge", () => {
 
     header.style.borderBottomColor = "#888";
     expect(of("cut-off-edge")).toEqual([]);
+    header.style.backgroundImage = "linear-gradient(#fff, #ddd)";
+    expect(of("cut-off-edge")).toEqual([]);
+    header.style.backgroundImage = "";
     header.style.borderBottomColor = "transparent";
     footer.style.borderTopColor = "transparent";
     expect(of("cut-off-edge").map((issue) => issue.detail)).toEqual([
