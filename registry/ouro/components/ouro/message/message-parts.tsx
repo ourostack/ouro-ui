@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState, type CSSProperties, type FocusEvent, type JSX, type KeyboardEvent, type RefObject, type SVGProps } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type JSX, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject, type SVGProps } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Kbd } from "@/registry/ouro/components/ouro/kbd/kbd";
@@ -11,6 +11,8 @@ import { cn } from "@/registry/ouro/lib/ouro/cn";
 import { ariaKeyShortcuts } from "@/registry/ouro/lib/ouro/key-shortcuts";
 import { useRowHover, type RowLayer, type RowMenuAt } from "@/registry/ouro/lib/ouro/row-hover";
 import { usePlatform } from "@/registry/ouro/lib/ouro/use-platform";
+import { rubberband, spring, type SpringHandle } from "@/registry/ouro/lib/ouro/spring";
+import { useDrag } from "@/registry/ouro/lib/ouro/use-drag";
 
 // The action bar: a small raised pill above the bubble's top corner (over a post's top end)
 // or beside the bubble's top end, shown on hover (a mouse's only), while focus is in the message,
@@ -529,4 +531,238 @@ function MoreIcon(props: SVGProps<SVGSVGElement>): JSX.Element {
       <circle cx="19" cy="12" r="1.75" />
     </svg>
   );
+}
+
+// How far the messages slide to show their times, in px: past it they resist. The times stand in the column it opens,
+// their end at the list's own 16px padding.
+const SLIDE = 72;
+// Lines are 16px tall, so a time's middle is 8px below its top.
+const HALF_LINE = 8;
+// A swipe that has had no wheel event for this long, in ms, has ended: the fingers have lifted.
+const WHEEL_REST = 160;
+// A wheel's line mode counts lines, not px.
+const WHEEL_LINE = 16;
+
+/** One shown time: its words, where its middle meets its bubble's, and the side its bubble leaves open, for reduced motion. */
+interface ShownTime {
+  text: string;
+  top: number;
+  side: CSSProperties;
+}
+
+/**
+ * The handlers the list's scroller passes its own pointer and wheel events to, set once the slide has loaded.
+ * @internal
+ */
+export interface MessageTimeSlideHandle {
+  press(event: ReactPointerEvent<HTMLElement>): void;
+  wheel(event: WheelEvent): void;
+}
+
+/**
+ * Slide to see times: a horizontal drag, or a two-finger swipe, on the conversation slides every message aside together
+ * to show its time in the column it opens, resisting past it and springing back on release. With reduced motion the
+ * times fade in beside their bubbles and nothing slides. It adds no listener of its own until the first drag: the list's
+ * scroller hands it the events it gets anyway, and it lays out times only while they show.
+ * @claim "Slide to see times: a horizontal drag" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides every bubble aside with a drag to show its time in the trailing margin, resists past its width, and springs back)
+ * @claim "Slide to see times: a horizontal drag" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > slides with a horizontal two-finger swipe, never with a vertical one, and springs back once the swipe rests)
+ * @claim "It adds no listener of its own" registry/ouro/components/ouro/message/message-list.slide.test.tsx verify:testExists(registry/ouro/components/ouro/message/message-list.slide.test.tsx::MessageList slide to see times > adds no listener and draws no time until the reader slides)
+ * @internal
+ */
+export function MessageTimeSlide({ handleRef, scroller, content, reduced }: { handleRef: RefObject<MessageTimeSlideHandle | null>; scroller: RefObject<HTMLElement | null>; content: RefObject<HTMLElement | null>; reduced: () => boolean }): JSX.Element | null {
+  const [shown, setShown] = useState<ShownTime[] | null>(null);
+  const layerRef = useRef<HTMLDivElement | null>(null);
+  const [slide] = useState(() => {
+    let offset = 0;
+    let base = 0;
+    let sign = 1;
+    // Stryker disable next-line BooleanLiteral: show() sets it from reduced() before anything reads it.
+    let still = false;
+    let running: SpringHandle | null = null;
+    let wheelTotal = 0;
+    let wheelTimer = 0;
+    let held = false;
+    const list = () => content.current!;
+    // The times fade in as they show, and with reduced motion fade out on release.
+    const open = (on: boolean) => {
+      const layer = layerRef.current;
+      if (!layer) return;
+      layer.toggleAttribute("data-open", on);
+      // Stryker disable next-line StringLiteral: an empty opacity drops the inline 0 for the default, 1, the same as "1".
+      if (on) layer.style.opacity = "1";
+      else layer.style.opacity = "0";
+    };
+    const direction = () => (getComputedStyle(list()).direction === "rtl" ? -1 : 1);
+    const draw = (to: number) => {
+      offset = to;
+      // Stryker disable next-line ArithmeticOperator: sign is 1 or -1, so dividing by it is multiplying by it.
+      if (!still) list().style.transform = `translateX(${-to * sign}px)`;
+    };
+    // Stryker disable next-line EqualityOperator: at SLIDE both branches give SLIDE, as rubberband(0) is 0.
+    const shape = (pulled: number) => (pulled <= SLIDE ? pulled : SLIDE + rubberband(pulled - SLIDE, scroller.current!.clientWidth));
+    const hide = () => {
+      offset = 0;
+      running = null;
+      const element = list();
+      element.style.transform = "";
+      element.style.userSelect = "";
+      scroller.current!.style.overflowX = "";
+      setShown(null);
+    };
+    const show = () => {
+      if (running) {
+        offset = running.stop().value;
+        running = null;
+      }
+      // Already showing: a new drag or swipe takes them from where they are.
+      if (offset > 0) {
+        // Stryker disable next-line ConditionalExpression: sliding, the times stay open until they hide, so opening them again changes nothing.
+        if (still) open(true);
+        return;
+      }
+      const element = list();
+      still = reduced();
+      const view = scroller.current!.getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      const middle = (box.left + box.right) / 2;
+      const times: ShownTime[] = [];
+      // Only the messages in view: a long, windowed conversation lays out what the reader can see.
+      for (const message of element.querySelectorAll<HTMLElement>(':scope > [data-ouro-message-list-slot] > [data-ouro="message"]')) {
+        // A message of pictures or files alone hides its empty bubble: its time sits by the message.
+        const bubble = (message.querySelector<HTMLElement>("[data-ouro-part=bubble]:not([hidden])") ?? message).getBoundingClientRect();
+        const text = message.querySelector("[data-ouro-message-header] time")?.textContent;
+        // Stryker disable next-line EqualityOperator: a bubble that only touches the view's edge has its time centred beside it, wholly outside the view, where the scroller clips it.
+        if (!text || bubble.bottom < view.top || bubble.top > view.bottom) continue;
+        const top = bubble.top + bubble.height / 2 - box.top - HALF_LINE;
+        // Reduced motion: beside the bubble, on the side it leaves open; sliding, in the column past the list's end.
+        const side: CSSProperties = !still
+          ? { insetInlineEnd: 16 - SLIDE }
+          : // Stryker disable next-line EqualityOperator: a bubble sits against one edge of the list, never at its middle, where both sides are as near.
+            (bubble.left + bubble.right) / 2 < middle
+            ? { left: bubble.right - box.left + 8 }
+            : { right: box.right - bubble.left + 8 };
+        times.push({ text, top, side });
+      }
+      // The list's box holds the times, and the scroller clips them, while they show.
+      element.style.transform = "translateX(0px)";
+      scroller.current!.style.overflowX = "hidden";
+      setShown(times);
+    };
+    const release = (velocity: number) => {
+      if (still) {
+        open(false);
+        // Let go before the times were drawn: nothing to fade.
+        const layer = layerRef.current;
+        if (!layer) return hide();
+        // Gone once the fade has run. A new swipe that shows them meanwhile reverses the fade, which cancels it, so they stay.
+        void Promise.all(layer.getAnimations().map((animation) => animation.finished)).then(hide, () => undefined);
+        return;
+      }
+      running = spring({ from: offset, to: 0, velocity, element: list(), onUpdate: draw, onRest: hide, reduced: false });
+    };
+    // A drag that starts toward the list's end, with nothing showing, is not this gesture.
+    const begin = (delta: number) => {
+      sign = direction();
+      // Stryker disable next-line EqualityOperator,ArithmeticOperator: useDrag starts a drag only once it has moved its threshold along the axis, so delta is never 0, and sign is 1 or -1, so multiplying by it is dividing by it.
+      if (delta * sign >= 0 && offset === 0) return false;
+      show();
+      base = offset;
+      return true;
+    };
+    // Unmounted mid-slide: nothing is left to run against a list that is gone.
+    const stop = () => {
+      running?.stop();
+      window.clearTimeout(wheelTimer);
+    };
+    // A mouse's drag selects no text while it slides.
+    const grab = () => void (list().style.userSelect = "none");
+    return { open, stop, grab, draw, shape, show, release, begin, base: () => base, sign: () => sign, held: (on?: boolean) => (on === undefined ? held : (held = on)), wheel(event: WheelEvent) {
+      const scale = event.deltaMode === 1 ? WHEEL_LINE : 1;
+      if (!wheelTimer) {
+        // Stryker disable next-line ConditionalExpression: sign only ever comes from direction(), so reading it again while the slide is open gives the same value.
+        if (offset === 0) sign = direction();
+        // Mostly sideways, toward the list's end, and not inside something that scrolls sideways itself.
+        if (Math.abs(event.deltaX) <= Math.abs(event.deltaY) || Math.sign(event.deltaX) !== sign || sideways(event.target as Element, scroller.current!)) return;
+        show();
+        wheelTotal = offset;
+      }
+      window.clearTimeout(wheelTimer);
+      // Stryker disable next-line ArithmeticOperator: sign is 1 or -1, so multiplying by it is dividing by it.
+      const toward = event.deltaX * sign;
+      wheelTotal = Math.max(0, wheelTotal + toward * scale);
+      draw(shape(wheelTotal));
+      wheelTimer = window.setTimeout(() => {
+        wheelTimer = 0;
+        release(0);
+      }, WHEEL_REST);
+    } };
+  });
+  const drag = useDrag({
+    axis: "x",
+    onStart: ({ delta, event }) => {
+      if (!slide.begin(delta)) return false;
+      if (event.pointerType === "mouse") {
+        // Stryker disable next-line OptionalChaining: getSelection() is null only in a document with no browsing context, where no pointer event fires.
+        getSelection()?.removeAllRanges();
+        slide.grab();
+      }
+      return undefined;
+    },
+    onMove: ({ delta }) => {
+      // Stryker disable next-line ArithmeticOperator: sign is 1 or -1, so multiplying by it is dividing by it.
+      const pulled = delta * slide.sign();
+      slide.draw(slide.shape(Math.max(0, slide.base() - pulled)));
+    },
+    onEnd: ({ velocity }) => slide.release(slide.sign() === 1 ? -velocity : velocity),
+  });
+  useLayoutEffect(() => {
+    handleRef.current = {
+      press(event) {
+        const target = event.target as Element;
+        if (target.closest('[data-ouro="swipe-actions"]')) return;
+        if (event.pointerType === "mouse" && target.closest('[data-ouro-part=bubble], a, button, input, select, textarea, [contenteditable]')) return;
+        // A finger's moves are the drag's once it has begun, so the browser makes no fling of them: that listener joins at the first press.
+        if (!slide.held()) {
+          slide.held(true);
+          drag.ref(scroller.current);
+        }
+        drag.onPointerDown(event);
+      },
+      wheel: slide.wheel,
+    };
+  });
+  // Stryker disable next-line ArrayDeclaration: slide is made once, in useState, so the effect runs once either way.
+  useEffect(() => slide.stop, [slide]);
+  useLayoutEffect(() => {
+    if (!shown) return;
+    // Laid out at 0 first, so the opacity transitions in.
+    void layerRef.current!.offsetWidth;
+    slide.open(true);
+  }, [shown, slide]);
+  if (!shown) return null;
+  return createPortal(
+    <div
+      ref={layerRef}
+      aria-hidden="true"
+      data-slot="message-list-times"
+      data-ouro-part="times"
+      className="pointer-events-none absolute inset-x-0 top-0 h-0 text-xs leading-4 tabular-nums text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]"
+      style={{ opacity: 0, transition: "opacity var(--ouro-duration-fast) ease" }}
+    >
+      {shown.map((time, index) => (
+        <time key={index} data-slot="message-list-time" className="absolute whitespace-nowrap" style={{ top: time.top, ...time.side }}>
+          {time.text}
+        </time>
+      ))}
+    </div>,
+    content.current!,
+  );
+}
+
+/** Whether `target` is inside something that scrolls sideways itself (a wide table, code), below the list's scroller: its swipe is its own. */
+function sideways(target: Element, scroller: Element): boolean {
+  for (let at: Element | null = target; at && at !== scroller; at = at.parentElement) {
+    if (at.scrollWidth > at.clientWidth && /auto|scroll/.test(getComputedStyle(at).overflowX)) return true;
+  }
+  return false;
 }

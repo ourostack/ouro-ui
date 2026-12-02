@@ -17,6 +17,44 @@ afterEach(async () => {
   mounted = [];
 });
 
+/**
+ * Logs every scrollTo on the scroller and every scrollIntoView on the page, each with the time since the
+ * test's start and a short stack naming its caller, so a failed count says who scrolled.
+ */
+function logScrolls(scroller: HTMLElement) {
+  const startedAt = performance.now();
+  const lines: string[] = [];
+  const note = (kind: string, options?: unknown) => {
+    const stack = (new Error().stack ?? "").split("\n").slice(3, 8).map((line) => line.trim().replace(/^at /, ""));
+    lines.push(`${(performance.now() - startedAt).toFixed(0)} ms ${kind} ${JSON.stringify(options)}\n    ${stack.join("\n    ")}`);
+  };
+  const scrollTo = scroller.scrollTo.bind(scroller) as (options: ScrollToOptions) => void;
+  scroller.scrollTo = ((options: ScrollToOptions) => {
+    note("scrollTo", options);
+    scrollTo(options);
+  }) as typeof scroller.scrollTo;
+  const intoView = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (this: Element, options?: boolean | ScrollIntoViewOptions) {
+    note("scrollIntoView", options);
+    return intoView.call(this, options as ScrollIntoViewOptions);
+  };
+  return {
+    lines,
+    restore: () => {
+      Element.prototype.scrollIntoView = intoView;
+    },
+    /** Runs the assertions, and adds the call log to the failure they throw. */
+    async report(check: () => unknown) {
+      try {
+        await check();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new Error(`${message}\nScroll calls:\n${lines.join("\n") || "none"}`, { cause: error });
+      }
+    },
+  };
+}
+
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 function Chat({ current, hasOlder, twice, tall, at, shape, report }: { current: number; hasOlder?: boolean; twice?: boolean; tall?: boolean; at?: number; shape?: "pair" | "heading" | undefined; report: MessageListFindReport[] }) {
@@ -175,6 +213,108 @@ describe("MessageList find in a windowed list", () => {
     }).toBe(true);
   });
 
+  it("scrolls to the match again when another scroll lands over the find's own, once that scroll ends", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const report: MessageListFindReport[] = [];
+    await act(async () => root.render(<Chat tall current={0} report={report} />));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro='message-list']")!.querySelector<HTMLElement>("[data-ouro-message-list-scroller]") ?? host.querySelector<HTMLElement>("[data-ouro='message-list']")!;
+    const scrollTo = scroller.scrollTo.bind(scroller) as (options: ScrollToOptions) => void;
+    let landed = false;
+    let over = false;
+    scroller.scrollTo = ((options: ScrollToOptions) => {
+      scrollTo(options);
+      // Another scroll, such as the list's own reveal, lands once the find's has come to rest.
+      if (!landed && options.behavior === "smooth") {
+        landed = true;
+        void (async () => {
+          let still = 0;
+          for (let last = -1; still < 4; ) {
+            await frame();
+            still = scroller.scrollTop === last ? still + 1 : 0;
+            last = scroller.scrollTop;
+          }
+          scroller.scrollTop -= 150;
+          over = true;
+        })();
+      }
+    }) as typeof scroller.scrollTo;
+    await act(async () => root.render(<Chat tall current={1} report={report} />));
+    await expect.poll(() => over).toBe(true);
+    await expect.poll(async () => {
+      await frame();
+      const match = ([...(CSS.highlights.get("ouro-find-current") ?? [])][0] as Range | undefined)?.getBoundingClientRect();
+      const view = scroller.getBoundingClientRect();
+      return match !== undefined && match.top >= view.top + 46 && match.bottom <= view.bottom - 46;
+    }).toBe(true);
+  });
+
+  it("brings the match back at most four times when scrolls keep landing over it", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const report: MessageListFindReport[] = [];
+    await act(async () => root.render(<Chat tall current={0} report={report} />));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro='message-list']")!.querySelector<HTMLElement>("[data-ouro-message-list-scroller]") ?? host.querySelector<HTMLElement>("[data-ouro='message-list']")!;
+    const scrollTo = scroller.scrollTo.bind(scroller) as (options: ScrollToOptions) => void;
+    let calls = 0;
+    scroller.scrollTo = ((options: ScrollToOptions) => {
+      scrollTo(options);
+      calls += 1;
+      void (async () => {
+        let still = 0;
+        for (let last = -1; still < 4; ) {
+          await frame();
+          still = scroller.scrollTop === last ? still + 1 : 0;
+          last = scroller.scrollTop;
+        }
+        scroller.scrollTop -= 150;
+      })();
+    }) as typeof scroller.scrollTo;
+    await act(async () => root.render(<Chat tall current={1} report={report} />));
+    await expect.poll(() => calls).toBeGreaterThanOrEqual(5);
+    let quiet = 0;
+    for (let seen = calls, total = 0; quiet < 24 && total < 600; total += 1) {
+      await frame();
+      quiet = calls === seen ? quiet + 1 : 0;
+      seen = calls;
+    }
+    expect(quiet).toBe(24);
+  }, 40_000);
+
+  it("does not scroll again when the match is gone by the time its scroll has come to rest", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    mounted.push(host);
+    const root = createRoot(host);
+    roots.push(root);
+    const report: MessageListFindReport[] = [];
+    await act(async () => root.render(<Chat tall current={0} report={report} />));
+    const scroller = host.querySelector<HTMLElement>("[data-ouro='message-list']")!.querySelector<HTMLElement>("[data-ouro-message-list-scroller]") ?? host.querySelector<HTMLElement>("[data-ouro='message-list']")!;
+    const log = logScrolls(scroller);
+    const scrollTo = scroller.scrollTo;
+    let calls = 0;
+    scroller.scrollTo = ((options: ScrollToOptions) => {
+      scrollTo(options);
+      calls += 1;
+      // The match's text changes under the find, so nothing is drawn as the current match once the scroll rests.
+      for (const part of host.querySelectorAll("#m200 [data-ouro-message-content]")) part.textContent = "gone";
+    }) as typeof scroller.scrollTo;
+    try {
+      await act(async () => root.render(<Chat tall current={1} report={report} />));
+      await log.report(() => expect.poll(() => calls).toBe(1));
+      for (let count = 0; count < 40; count += 1) await frame();
+      await log.report(() => expect(calls).toBe(1));
+    } finally {
+      log.restore();
+    }
+  });
+
   it("does not scroll back to a match that was in the window, once the reader has moved away", async () => {
     const host = document.createElement("div");
     document.body.append(host);
@@ -185,7 +325,10 @@ describe("MessageList find in a windowed list", () => {
     await act(async () => root.render(<Chat at={398} current={2} report={report} />));
     const scroller = host.querySelector<HTMLElement>("[data-ouro='message-list']")!.querySelector<HTMLElement>("[data-ouro-message-list-scroller]") ?? host.querySelector<HTMLElement>("[data-ouro='message-list']")!;
     await expect.poll(() => [...(CSS.highlights.get("ouro-find-current") ?? [])].map((range) => range.toString())).toEqual(["needle"]);
-    await act(async () => scroller.scrollTo({ top: scroller.scrollTop - 200, behavior: "instant" }));
+    await act(async () => {
+      scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -200 }));
+      scroller.scrollTo({ top: scroller.scrollTop - 200, behavior: "instant" });
+    });
     await frame();
     const top = scroller.scrollTop;
     await act(async () => host.querySelector("[data-ouro-message-list-slot]")!.parentElement!.append(document.createElement("i")));

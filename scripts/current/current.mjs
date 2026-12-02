@@ -664,18 +664,18 @@ export async function keepRepo(gh, repo, releases, sources, { dryRun = false, li
  * silence, and the others still run.
  */
 export async function keepCurrent({ appId, privateKey, makeGitHub = createGitHub, publicToken = null, only = null, now = () => new Date(), log = console.log, unzip } = {}) {
-  const app = makeGitHub({ token: appJwt(appId, privateKey, now().getTime()), scheme: "Bearer" });
+  const app = () => makeGitHub({ token: appJwt(appId, privateKey, now().getTime()), scheme: "Bearer" });
   const publicGh = makeGitHub({ token: publicToken });
   const releases = await latestReleases(publicGh);
   const sources = createSources(publicGh, { unzip });
-  const installations = await app.all("app/installations");
+  const installations = await app().all("app/installations");
   const repos = [];
   for (const installation of installations) {
     const owner = installation.account?.login ?? String(installation.id);
     let gh;
     let list;
     try {
-      const { token } = await app.post(`app/installations/${installation.id}/access_tokens`, {});
+      const { token } = await app().post(`app/installations/${installation.id}/access_tokens`, {});
       gh = makeGitHub({ token });
       list = await gh.all("installation/repositories", "repositories");
     } catch (error) {
@@ -689,12 +689,33 @@ export async function keepCurrent({ appId, privateKey, makeGitHub = createGitHub
         if (!item.private) log(`${item.full_name}: ${kept.state}${kept.reason ? `: ${kept.reason}` : ""}${kept.pr ? ` ${kept.pr.url}` : ""}`);
         repos.push(kept);
       } catch (error) {
-        log(`${item.private ? "a private repository" : item.full_name}: failed${item.private ? "" : `: ${error.message}`}`);
-        repos.push({ repo: item.full_name, private: Boolean(item.private), state: "failed", error: error.message, pins: [] });
+        log(`${item.private ? "a private repository" : item.full_name}: failed: ${item.private ? privateReason(error, item.full_name) : error.message}`);
+        repos.push({ repo: item.full_name, private: Boolean(item.private), state: "failed", error: error.message, reason: item.private ? privateReason(error, item.full_name) : null, pins: [] });
       }
     }
   }
   return { schema: 1, generatedAt: now().toISOString(), releases, installations: installations.length, repos };
+}
+
+/**
+ * Why a call for a private repository failed, in words safe for a public log: the kind of call (`PUT repos/<repo>/contents`),
+ * GitHub's status and its message, with the repository's name and the file paths left out.
+ */
+export function privateReason(error, fullName) {
+  const [owner, name] = fullName.split("/");
+  const parts = /^(\w+) (\S+): (\d+) ([\s\S]*)$/.exec(error.message);
+  if (!parts) return `${error.status ?? "error"} (no further detail)`;
+  const [, method, path, status, body] = parts;
+  let text = body;
+  try {
+    text = JSON.parse(body).message ?? body;
+  } catch {
+    // not JSON: the body is the message
+  }
+  const route = path.replace(/^repos\/[^/]+\/[^/]+/, "repos/<repo>").split("/").slice(0, 3).join("/");
+  const word = (value) => new RegExp(`(?<![\\w.-])${value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w.-])`, "gi");
+  const hidden = text.replace(word(fullName), "<repo>").replace(word(name), "<repo>").replace(word(owner), "<owner>");
+  return `${method} ${route}: ${status} ${hidden.slice(0, 200)}`;
 }
 
 /** What the public page shows: a private repository is counted but never named. */
@@ -776,7 +797,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, { ma
   const failed = report.repos.filter((repo) => repo.state === "failed");
   const prs = report.repos.filter((repo) => repo.state === "pr").length;
   console.log(`${report.installations} installations, ${report.repos.length} repositories: ${prs} with an update pull request, ${failed.length} failed.`);
-  for (const repo of failed) console.log(`Failed: ${repo.private ? "a private repository (its error is left out of this public log)" : `${repo.repo}: ${repo.error}`}`);
+  for (const repo of failed) console.log(`Failed: ${repo.private ? `a private repository: ${repo.reason}` : `${repo.repo}: ${repo.error}`}`);
   return failed.length ? 1 : 0;
 }
 

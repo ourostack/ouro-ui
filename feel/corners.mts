@@ -17,7 +17,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import sharp from "sharp";
 import { gaps } from "./gaps.mts";
-import { judge as judgeKnown, readKnown, totals, writeKnown, type Verdict } from "./corners-known.mts";
+import { judge as judgeKnown, readKnown, storiesToMeasure, totals, writeKnown, type Verdict } from "./corners-known.mts";
 import { buildAll, engineNames, open, work, type EngineName, type Opened } from "./engines.mts";
 import { serveWithProbe, type ProbeService } from "./service.mts";
 import type { Corner, CornerMode, CornerState } from "./fixture/corners.tsx";
@@ -182,7 +182,7 @@ async function sweep(name: EngineName, requested: number, modes: CornerMode[], o
   try {
     await hello;
     const info = await call<{ stories: string[]; native: boolean; dpr: number }>(service, "info");
-    const firsts = info.stories.filter((story, i) => values.all || story.split("/")[0] !== info.stories[i - 1]?.split("/")[0] || alsoMeasured.includes(story));
+    const firsts = storiesToMeasure(info.stories, readKnown(resolve(values.known)), name, alsoMeasured, !!values.all);
     // --story takes a story (`button/Playground`) or a component's stories file (`button`).
     const named = values.story?.length ? info.stories.filter((story) => values.story!.some((part) => story === part || (firsts.includes(story) && story.split("/")[0] === part))) : firsts;
     const chosen = named.filter((_, i) => i % shardCount === shardIndex - 1);

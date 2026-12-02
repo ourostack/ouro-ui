@@ -479,7 +479,7 @@ const backgroundFillClass =
  * clears the bar, which fills it in its tone (`backgroundBarFillClass`) and widens under a mouse.
  * @claim "a press target as wide as the bar it draws" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid background events > names a week's thin bars in a tooltip, and labels them in a day)
  */
-const backgroundBarClass = "group/bar border-0 bg-transparent p-0 w-ouro-1 pointer-fine:hover:w-ouro-1_5 aria-expanded:w-ouro-1_5 aria-[current=true]:w-ouro-2";
+const backgroundBarClass = "group/bar rounded-[2px] border-0 bg-transparent p-0 w-ouro-1 pointer-fine:hover:w-ouro-1_5 aria-expanded:w-ouro-1_5 aria-[current=true]:w-ouro-2";
 
 /**
  * An event's hit area: at least 24px square to a mouse too, invisible, from its top start corner
@@ -498,7 +498,7 @@ const eventHitClass = "before:absolute before:top-0 before:start-0 before:-z-1 b
  * @claim "The slim bar a week draws" registry/ouro/components/ouro/time-grid/time-grid.test.tsx verify:testExists(registry/ouro/components/ouro/time-grid/time-grid.test.tsx::TimeGrid background events > names a week's thin bars in a tooltip, and labels them in a day)
  */
 const backgroundBarFillClass =
-  "pointer-events-none absolute inset-0 box-border rounded-full border-solid";
+  "pointer-events-none absolute inset-0 box-border rounded-[2px] border-solid";
 
 /**
  * Each tone as a solid swatch, the bar's colour: mixed toward the page so a column of bars stays quiet.

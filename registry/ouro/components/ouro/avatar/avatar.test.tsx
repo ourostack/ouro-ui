@@ -1065,7 +1065,7 @@ describe("Avatar presence", () => {
     );
     const glyphDrawn = (presence: "away" | "busy") =>
       [...host.querySelectorAll<HTMLElement>(`[data-ouro="avatar"][data-presence="${presence}"]`)].map(
-        (avatar) => avatar.querySelector("[data-ouro-avatar-presence] path") !== null,
+        (avatar) => avatar.querySelector("[data-ouro-avatar-presence] path:not([data-ouro-presence-shape])") !== null,
       );
     // Away's clock hand draws at every size now, with a thicker stroke at the smallest dots
     // (8 and 9px) so it stays crisp there instead of the old, thinner line that was hidden
@@ -1090,6 +1090,9 @@ describe("Avatar presence", () => {
         const fill = getComputedStyle(surface(avatar));
         expect(fill.maskImage).toBe("none");
         expect(fill.clipPath).toContain("shape(");
+        // The gap is the dot's squircle, eight curves, not a circle's two arcs.
+        expect(fill.clipPath).not.toContain("arc to");
+        expect(fill.clipPath.match(/(curve|smooth) by/g)?.length).toBe(4);
         const dot = avatar.querySelector<HTMLElement>("[data-ouro-avatar-presence]")!;
         const style = getComputedStyle(dot);
         expect(style.backgroundColor).toBe("rgba(0, 0, 0, 0)");
@@ -1171,7 +1174,7 @@ describe("Avatar presence", () => {
       const glyph = glyphs[index]!;
       expect(glyph.getAttribute("aria-hidden")).toBe("true");
       expect(glyph.getAttribute("focusable")).toBe("false");
-      const circle = glyph.querySelector("circle")!;
+      const circle = glyph.querySelector("[data-ouro-presence-shape]")!;
       const style = getComputedStyle(circle);
       const ring = style.fill === "none";
       expect(ring).toBe(presence === "offline" || presence === "out-of-office");
@@ -1184,7 +1187,7 @@ describe("Avatar presence", () => {
       // do not disturb's bar) is a rounded stroke too except do not disturb's bar, drawn as a
       // filled rect in the tone's foreground instead, since a stroke that thin would blur at a
       // rect's short, straight edges.
-      const marks = [...glyph.querySelectorAll("path"), ...glyph.querySelectorAll("rect")];
+      const marks = [...glyph.querySelectorAll<SVGPathElement>("path:not([data-ouro-presence-shape])"), ...glyph.querySelectorAll("rect")];
       for (const mark of marks) {
         const line = getComputedStyle(mark);
         const filled = mark.tagName.toLowerCase() === "rect";
@@ -1212,7 +1215,7 @@ describe("Avatar presence", () => {
         <Avatar name="Ben Ito" presence="busy" presenceLabel="Busy" />
       </div>,
     );
-    const [away, busy] = [...host.querySelectorAll<HTMLElement>("[data-ouro-avatar-presence] svg circle")];
+    const [away, busy] = [...host.querySelectorAll<HTMLElement>("[data-ouro-avatar-presence] svg [data-ouro-presence-shape]")];
     // The overridden state draws the app's color, not the shipped warning tone.
     expect(getComputedStyle(away!).fill).toBe(amber);
     expect(getComputedStyle(away!).fill).not.toBe(token("warning"));

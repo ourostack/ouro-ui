@@ -118,6 +118,18 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
           parent.append(wrap);
         }
       }
+      // A host that sets --sq-hold on itself holds its squircle by that share: only its own rule reads the variable, so every other host keeps the literal factor.
+      const holds = new Map<Node, Set<string>>();
+      root.walkRules((rule) => {
+        if (skipped(rule) || !(rule.nodes ?? []).some((d) => d.type === "decl" && d.prop === "--sq-hold")) return;
+        const set = holds.get(rule.parent!) ?? new Set<string>();
+        for (const s of rule.selectors ?? [rule.selector!]) set.add(s);
+        holds.set(rule.parent!, set);
+      });
+      for (const [parent, set] of holds) {
+        const radius = ["tl", "tr", "br", "bl"].map((k) => held(`var(--sq-${k})`, "var(--sq-hold)")).join(" ");
+        parent.append({ name: "supports", params: MISSING, nodes: [{ selector: [...set].join(","), nodes: [{ prop: "border-radius", value: radius }] }] });
+      }
       if (selectors.size + lone.size + native.size + nativeLone.size === 0) return;
       // A selector list is dropped whole by an engine that cannot parse one of its selectors (WebKit on ::-moz-color-swatch), so a vendor pseudo-element gets a rule of its own.
       const lists = [...(selectors.size ? [[...selectors].join(",\n")] : []), ...lone];
@@ -138,7 +150,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
             ] })),
             // Only an outline the plugin copied is redrawn by the ring's layer, so only a host that one of those rules selects hides
             // its own: an outline set anywhere else (inline, unprocessed CSS, the browser's focus ring) still draws.
-            ...(ringed.size ? guarded(lists, "after", ringed.has("") ? "" : `:where(${[...ringed].join(", ")})`, [{ prop: "outline-color", value: "transparent", important: true }]) : []),
+            ...(ringed.size ? guarded(lists, "after", ringed.has("") ? "" : `:where(${[...ringed].join(", ")})`, [{ prop: "outline-color", value: "color-mix(in srgb, var(--sq-oc) calc(var(--sq-oi) * 100%), transparent)", important: true }]) : []),
             { name: "container", params: DRAWS_BORDER, nodes: layered(lists, "before", borderLayer()) },
             { name: "container", params: DRAWS_RING, nodes: layered(lists, "after", ringLayer()) },
             ...(selectors.size ? [{ selector: `:is(${[...selectors].join(", ")}):is(${REPLACED}, ${SCROLLER}, ${CLIPPER})`, nodes: replacedHost() }] : []),
@@ -162,7 +174,7 @@ function squircleCorners(): { postcssPlugin: string; OnceExit(root: unknown): vo
 // The layers draw from the host's border and outline, which their pseudo-elements cannot read, so every rule that sets one also
 // sets a copy the layers can: widths, offset, colours, and whether the style draws at all (Tailwind's via --tw-*-style).
 const PROPERTIES: [string, string, string | null][] = [
-  ["--sq-ow", '"<length>"', "0px"], ["--sq-oo", '"<length>"', "0px"], ["--sq-on", '"<number>"', "0"], ["--sq-tw-on", '"<number>"', "1"], ["--sq-oc", '"*"', null],
+  ["--sq-ow", '"<length>"', "0px"], ["--sq-oo", '"<length>"', "0px"], ["--sq-oi", '"<number>"', "0"], ["--sq-on", '"<number>"', "0"], ["--sq-tw-on", '"<number>"', "1"], ["--sq-oc", '"*"', null],
   ["--sq-wt", '"<length>"', "0px"], ["--sq-wr", '"<length>"', "0px"], ["--sq-wb", '"<length>"', "0px"], ["--sq-wl", '"<length>"', "0px"],
   ["--sq-bon", '"<number>"', "0"], ["--sq-tw-bon", '"<number>"', "1"], ["--sq-bc", '"*"', null],
 ];
@@ -179,7 +191,7 @@ function mirrored(prop: string, value: string): [string, string][] {
   if (prop === "--tw-outline-style") return [["--sq-tw-on", on(v, "")]];
   if (prop === "--tw-border-style") return [["--sq-tw-bon", on(v, "")]];
   if (prop === "outline-width") return [["--sq-ow", WIDTHS[v] ?? v]];
-  if (prop === "outline-offset") return [["--sq-oo", v]];
+  if (prop === "outline-offset") return [["--sq-oo", v], ["--sq-oi", /^(-|calc\(.*\* *-1\))/.test(v) ? "1" : "0"]];
   if (prop === "outline-color") return [["--sq-oc", v]];
   if (prop === "outline-style") return [["--sq-on", on(v, "--sq-tw-on")]];
   if (prop === "outline") {
@@ -548,7 +560,7 @@ function clipPath(): string {
 // A layer takes its pseudo-element only while the host draws what the layer finishes (a pseudo-element queries the element it
 // belongs to), so a component's own ::before and ::after (an avatar's initials, a current-page bar) are left alone otherwise.
 const DRAWS_BORDER = "style(--sq-bon: 1) and (not (style(--sq-wt: 0px) and style(--sq-wr: 0px) and style(--sq-wb: 0px) and style(--sq-wl: 0px)))";
-const DRAWS_RING = "style(--sq-on: 1) and (not style(--sq-ow: 0px))";
+const DRAWS_RING = "style(--sq-on: 1) and style(--sq-oi: 0) and (not style(--sq-ow: 0px))";
 
 /** Replaced elements and SVG, which cannot carry the border and ring layers in a ::before or ::after. */
 const REPLACED = "input, textarea, select, img, video, iframe, canvas, svg";
@@ -567,7 +579,7 @@ const CLIPPER = [...["", "-x", "-y"].flatMap((axis) => ["hidden", "clip"].map((v
  * its fill is exact and what follows its radius (a shadow, an inset shadow, a box-shadow ring) stays close to the squircle.
  */
 const HOLDING = 0.55;
-const held = (radius: string) => `calc(${HOLDING} * min(${radius}, 50%))`;
+const held = (radius: string, hold: string = `${HOLDING}`) => `calc(${hold} * min(${radius}, 50%))`;
 
 /**
  * A replaced element keeps its own outline and border, rounded by the circle that holds the squircle, and clips its box to the
@@ -589,8 +601,8 @@ function ringHost(): object[] {
 }
 
 /**
- * The host's padding box, from its rounded border's inner edge: the layer starts SEAM short of where that border stops
- * (a negative SEAM leaves a sub-pixel gap, since a translucent border painted twice shows a lighter line), and stays inside the padding box, which an
+ * The host's padding box, from its rounded border's inner edge: the layer starts where that border stops, overlapping it by
+ * SEAM along the arcs (a host may shrink it with --sq-seam, as a state wash does so it is not painted twice there) so the background cannot show between them, and stays inside the padding box, which an
  * overflow: hidden host clips to.
  */
 function paddingBox(): string {
@@ -608,7 +620,7 @@ function paddingBox(): string {
   ].join(", ");
 }
 
-const SEAM = "-0.75px";
+const SEAM = "var(--sq-seam, 1px)";
 
 /** The border's inner corners: the border's colour between the rounded border's inner edge and the inner squircle. */
 function borderLayer(): object[] {

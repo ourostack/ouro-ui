@@ -1352,6 +1352,25 @@ describe("Resizable slide", () => {
     await screen.unmount();
   });
 
+  it("slides the others back in from where the hide left them, even before a frame has passed since it", async () => {
+    const screen = await render(tree(false));
+    await settle();
+    const right = screen.panels[2] as HTMLElement;
+    await screen.rerender(tree(true));
+    await vi.waitFor(() => expect(getComputedStyle(screen.panels[1] as HTMLElement).display).toBe("none"), { timeout: 10_000 });
+    // No frame callback runs from here, so only what the commit itself read can say where the others were.
+    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
+    try {
+      await screen.rerender(tree(false));
+      const [back, there] = slideOf(right);
+      expect(Math.abs(back as number)).toBeGreaterThan(1);
+      expect(there).toBe("none");
+    } finally {
+      frames.mockRestore();
+    }
+    await screen.unmount();
+  });
+
   it("keeps a positioned row where it is while the panel leaves", async () => {
     const screen = await render(tree(false));
     await settle();

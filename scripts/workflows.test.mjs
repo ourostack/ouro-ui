@@ -1618,6 +1618,34 @@ function runStep(script, env, { nodeStatus = 0 } = {}) {
   return { status: result.status, stdout: result.stdout, calls: result.stderr, output: Object.fromEntries(readFileSync(output, "utf8").trim().split("\n").filter(Boolean).map((line) => line.split(/=(.*)/).slice(0, 2))) };
 }
 
+test("the coverage job downloads the shards' coverage and motion while pnpm installs, and fails when either download does", () => {
+  const job = ciJobs().coverage;
+  const start = job.indexOf("name: Start the shard artifact downloads");
+  const install = job.indexOf("run: pnpm i --frozen-lockfile");
+  const waited = job.indexOf("name: Shard artifacts downloaded");
+  assert.ok(start !== -1 && start < install && install < waited && waited < job.indexOf("name: Browser test coverage"), "the downloads start before the install, and are waited for after it, before the merge");
+  assert.doesNotMatch(job, /run: node scripts\/download-newest-artifacts\.mjs/, "no download waits for the install to finish");
+  const scripts = stepScript(job, "Start the shard artifact downloads") + "\n" + stepScript(job, "Shard artifacts downloaded");
+  const scratch = scratchDir("ouro-coverage-downloads-");
+  const bin = join(scratch, "bin");
+  mkdirSync(bin);
+  // A stand-in for node: it records the download and fails it for the prefix in $FAIL_PREFIX.
+  writeFileSync(join(bin, "node"), `#!/usr/bin/env bash\nmkdir -p "$3"\necho "downloaded $2 into $3"\n[ "$2" != "\${FAIL_PREFIX-}" ]\n`);
+  chmodSync(join(bin, "node"), 0o755);
+  const run = (temp, env = {}) => mkdirSync(temp) ?? spawnSync("bash", ["-e", "-c", scripts], { cwd: root, encoding: "utf8", env: sandboxEnv({ ...env, RUNNER_TEMP: temp }, [bin]) });
+  const passed = run(join(scratch, "pass"));
+  assert.equal(passed.status, 0, passed.stderr);
+  for (const kind of ["coverage", "motion"]) {
+    assert.match(passed.stdout, new RegExp(`downloaded ${kind}-browser- into ${join(scratch, "pass", kind)}`));
+    assert.ok(existsSync(join(scratch, "pass", kind)));
+  }
+  for (const kind of ["coverage", "motion"]) {
+    const failed = run(join(scratch, `fail-${kind}`), { FAIL_PREFIX: `${kind}-browser-` });
+    assert.equal(failed.status, 1, kind);
+    assert.match(failed.stdout, new RegExp(`^::error::The ${kind}-browser- artifacts did not download`, "m"));
+  }
+});
+
 // A pull request runs the tests its change can affect (scripts/test-impact.mjs); everything else
 // runs every test, and every required check reports either way.
 for (const [event, ref, baseRef, headRef, expected] of [
@@ -2024,7 +2052,6 @@ test("the ci check passes only when its parts passed and the browser shards' mer
   const reduced = runStep(coverage, { FULL: "false", COMPONENTS: "checkbox", RUNNER_TEMP: "/r", BROWSER_SHARDS: "6" });
   assert.match(reduced.calls, /^CALL node scripts\/test-impact\.mjs coverage \/r\/coverage checkbox --shards 6$/m);
   assert.match(coverageJob, /^ {6}reduced: \$\{\{ steps\.tests\.outputs\.reduced \}\}\n {6}stems: \$\{\{ steps\.tests\.outputs\.stems \}\}\n {6}fallback: \$\{\{ steps\.tests\.outputs\.fallback \}\}$/m);
-  assert.match(coverageJob, /run: node scripts\/download-newest-artifacts\.mjs coverage-browser- "\$RUNNER_TEMP\/coverage"\n/);
   // After a fallback, the ci check merges the fallback shards' coverage, the full suite's, and holds it to 100%.
   assert.match(block, /^ {6}reduced: \$\{\{ needs\.coverage\.outputs\.reduced \}\}\n {6}stems: \$\{\{ needs\.coverage\.outputs\.stems \}\}\n {6}fallback: \$\{\{ needs\.coverage\.outputs\.fallback \}\}$/m);
   assert.equal(block.match(/^ {6}FALLBACK_SHARDS: (\d+)$/m)?.[1], String(shardCount(jobs["browser-fallback"])));
@@ -3807,11 +3834,11 @@ test("Docs pin points main's docs at the newest release through one pull request
   const push = stepScript(pin, "Commit the docs and push their branch");
   assert.match(push, /push-pin-branch\.sh "\$BRANCH"/);
   assert.match(push, /bash scripts\/pin-author\.sh/, "the commit's author comes from the shared script");
-  assert.match(pin, /PIN_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}/, "which reads the token's account from DOCS_PIN_TOKEN");
+  assert.doesNotMatch(push, /PIN_TOKEN|APP_SLUG/, "which no longer picks the author from a token or the app: the maintainer authors every pin");
   for (const name of ["core-pin.yml", "kit-pin.yml"]) {
     const text = workflow(name);
     assert.ok(text.includes("\n          token: ${{ secrets.DOCS_PIN_TOKEN || steps.app.outputs.token || github.token }}\n"), `${name} checks out with DOCS_PIN_TOKEN first`);
-    assert.match(text, /PIN_TOKEN: \$\{\{ secrets\.DOCS_PIN_TOKEN \}\}\n[^\n]*\n[^\n]*\n {10}bash scripts\/pin-author\.sh/, `${name} authors its commit through pin-author.sh`);
+    assert.match(text, /\n {10}bash scripts\/pin-author\.sh/, `${name} authors its commit through pin-author.sh`);
   }
   const open = stepScript(pin, "Open or update the pull request, and turn auto-merge on");
   assert.match(open, /gh pr list --head "\$BRANCH" --base main --state open/);
@@ -4456,7 +4483,7 @@ test("browser and fallback shards upload a failed test's screenshots, so a timeo
   for (const [id, kind] of [["browser", "browser"], ["browser-fallback", "fallback"]]) {
     assert.match(
       jobs[id],
-      new RegExp(`- if: failure\\(\\)\\n {8}uses: actions/upload-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}with:\\n {10}name: failures-${kind}-\\$\\{\\{ matrix\\.shard \\}\\}\\n {10}path: \\.vitest/attachments/\\n`),
+      new RegExp(`- if: failure\\(\\)\\n {8}uses: actions/upload-artifact@[0-9a-f]{40} # v[\\d.]+\\n {8}with:\\n {10}name: failures-${kind}-\\$\\{\\{ matrix\\.shard \\}\\}\\n(?: {10}#[^\\n]*\\n)? {10}path: \\|\\n {12}\\.vitest/attachments/\\n {12}\\.vitest/timelines/\\n {12}\\.vitest/traces/\\n {10}include-hidden-files: true\\n`),
       id,
     );
   }

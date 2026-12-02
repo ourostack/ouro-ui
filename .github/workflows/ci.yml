@@ -759,7 +759,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: failures-browser-${{ matrix.shard }}
-          path: .vitest/attachments/
+          # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
+          path: |
+            .vitest/attachments/
+            .vitest/timelines/
+            .vitest/traces/
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
   quarantined-files:
@@ -1368,18 +1373,38 @@ jobs:
           cache: pnpm
       - *node-stalled
       - *node-retry
+      # One artifact per shard, the newest: a rerun of the run uploads each shard's again under the same name,
+      # and download-artifact failed on the stale copy's 404 (#3933). The coverage and motion downloads need no
+      # packages, so they run detached while pnpm installs; each writes its log and exit status under $RUNNER_TEMP,
+      # and "Shard artifacts downloaded" waits for both. That keeps about 20 s off the end of every run.
+      - if: env.BROWSER_RUN == 'true'
+        name: Start the shard artifact downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for kind in coverage motion; do
+            nohup sh -c 'node scripts/download-newest-artifacts.mjs "$1-browser-" "$RUNNER_TEMP/$1" > "$RUNNER_TEMP/$1-download.log" 2>&1; echo $? > "$RUNNER_TEMP/$1-download.part"; mv "$RUNNER_TEMP/$1-download.part" "$RUNNER_TEMP/$1-download.status"' sh "$kind" > /dev/null 2>&1 &
+          done
       - if: env.BROWSER_RUN == 'true'
         id: install
         run: pnpm i --frozen-lockfile
         continue-on-error: true
       - *pnpm-install-stalled
       - *pnpm-install-retry
-      # One artifact per shard, the newest: a rerun of the run uploads each shard's again under the same name,
-      # and download-artifact failed on the stale copy's 404 (#3933).
       - if: env.BROWSER_RUN == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/download-newest-artifacts.mjs coverage-browser- "$RUNNER_TEMP/coverage"
+        name: Shard artifacts downloaded
+        timeout-minutes: 5
+        run: |
+          for kind in coverage motion; do
+            until [ -f "$RUNNER_TEMP/$kind-download.status" ]; do sleep 1; done
+            echo "::group::$kind-browser- artifacts"
+            cat "$RUNNER_TEMP/$kind-download.log"
+            echo "::endgroup::"
+            if [ "$(cat "$RUNNER_TEMP/$kind-download.status")" != 0 ]; then
+              echo "::error::The $kind-browser- artifacts did not download: see the log above."
+              exit 1
+            fi
+          done
       - id: tests
         if: env.BROWSER_RUN == 'true'
         name: Browser test coverage
@@ -1392,10 +1417,6 @@ jobs:
           fi
       # Unless the full suite decides in the fallback shards (the ci job's motion step then reads theirs),
       # the motion maps are held here, beside the merged coverage, so no job waits after this one for them.
-      - if: env.BROWSER_RUN == 'true' && steps.tests.outputs.fallback != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/download-newest-artifacts.mjs motion-browser- "$RUNNER_TEMP/motion"
       - if: env.BROWSER_RUN == 'true' && steps.tests.outputs.fallback != 'true'
         name: Motion coverage
         env:
@@ -1515,7 +1536,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: failures-fallback-${{ matrix.shard }}
-          path: .vitest/attachments/
+          # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
+          path: |
+            .vitest/attachments/
+            .vitest/timelines/
+            .vitest/traces/
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 14
   attribution:
@@ -2138,7 +2164,12 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: conformance-${{ matrix.shard }}
-          path: .vitest/attachments/
+          # Screenshots, each test's performance timeline, and Playwright traces (the Trace Viewer opens them).
+          path: |
+            .vitest/attachments/
+            .vitest/timelines/
+            .vitest/traces/
+          include-hidden-files: true
           if-no-files-found: ignore
   conformance:
     # The one check the rules require for the conformance matrix: it passes when every shard did,
@@ -2569,6 +2600,9 @@ jobs:
           path: |
             test/__screenshots__/**/__diff_output__/
             .vitest/attachments/
+            .vitest/timelines/
+            .vitest/traces/
+          include-hidden-files: true
           if-no-files-found: ignore
   registry:
     # registry.json is generated (scripts/registry.mts) and valid for the pinned shadcn CLI, from
@@ -2804,6 +2838,7 @@ jobs:
           # With what the server answered and the machine's load when a page load timed out (#1845).
           path: |
             playwright-report/
+            test-results/
             .tmp/e2e-stalls/
           include-hidden-files: true
           if-no-files-found: ignore
@@ -3642,7 +3677,11 @@ jobs:
             ${{ env.OURO_APP }}/components.json
             ${{ env.OURO_APP }}/package.json
             ${{ env.OURO_APP }}/playwright-report/
+            ${{ env.OURO_APP }}/test-results/
+            ${{ env.OURO_APP }}/.vitest/attachments/
+            ${{ env.OURO_APP }}/.vitest/traces/
             ${{ runner.temp }}/watchdog/
+          include-hidden-files: true
           if-no-files-found: ignore
   install-checks:
     # The type check, the build and the install check of the prepared app with the shipped tests
@@ -3948,6 +3987,7 @@ jobs:
             ${{ runner.temp }}/app/components.json
             ${{ runner.temp }}/app/package.json
             ${{ runner.temp }}/app/playwright-report/
+            ${{ runner.temp }}/app/test-results/
           if-no-files-found: ignore
   install-latest:
     # On a release branch only (release.yml dispatches CI there and tags only when it passes):

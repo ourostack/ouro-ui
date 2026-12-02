@@ -26,6 +26,18 @@ async function render(node: ReactNode, width?: number) {
   roots.push(root);
   await act(async () => root.render(node));
   await frame();
+  // A frame can pass before the row's first resize report (WebKit under load), and the component draws More only after
+  // it. Its observer was made first, so one made now reports after it in the same delivery.
+  await act(
+    () =>
+      new Promise<void>((done) => {
+        const after = new ResizeObserver(() => {
+          after.disconnect();
+          done();
+        });
+        after.observe(host.querySelector('[data-ouro="toolbar"]')!);
+      }),
+  );
   return {
     host,
     // Only the first measure waits for a frame: later ones are in the commit that asks for them.
@@ -1024,9 +1036,15 @@ describe("Toolbar overflow", () => {
       { label: "Insert link", onClick },
       { type: "group", label: "Lists", items: [{ label: "Bulleted list" }] },
     ];
-    const { more, rerender } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 130);
+    const bar = await render(<Toolbar label="Formatting" size="sm" items={items} />, 130);
+    const { more, rerender } = bar;
     expect(names([...more!.parentElement!.querySelectorAll("button")].filter((b) => b !== more))).toEqual(["Undo"]);
     await userEvent.click(more!);
+    // The menu's open state is committed before the face loads, so the re-measure waits for it to close.
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    // A face loading while the menu is open re-measures the row when it closes, which draws More anew.
+    document.fonts.dispatchEvent(new Event("loading"));
+    await document.fonts.ready;
     const bold = page.getByRole("menuitemcheckbox", { name: /Bold/ });
     await expect.element(bold).toHaveAttribute("aria-checked", "true");
     await expect.element(page.getByRole("menu").getByRole("group", { name: "Lists" })).toBeVisible();
@@ -1040,7 +1058,7 @@ describe("Toolbar overflow", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
     // A wider row shows Bold again, still off.
     await rerender(<Toolbar label="Formatting" size="sm" items={items} />);
-    (more!.closest('[data-ouro="toolbar"]')!.parentElement as HTMLElement).style.width = "900px";
+    (bar.toolbar.parentElement as HTMLElement).style.width = "900px";
     await expect.poll(() => page.getByRole("button", { name: "Bold" }).query()).not.toBeNull();
     expect(page.getByRole("button", { name: "Bold" }).element().getAttribute("aria-pressed")).toBe("false");
   });

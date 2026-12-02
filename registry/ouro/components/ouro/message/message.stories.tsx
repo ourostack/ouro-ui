@@ -12,6 +12,7 @@ import { MessageList } from "@/registry/ouro/components/ouro/message/message-lis
 import { ThreadSummary } from "@/registry/ouro/components/ouro/message/thread-summary";
 import { ReactionBar, type Reaction, type ReactionOption } from "@/registry/ouro/components/ouro/reaction-bar/reaction-bar";
 import { Table } from "@/registry/ouro/components/ouro/table/table";
+import { OuroProvider } from "@/registry/ouro/lib/ouro/ouro-provider";
 
 // Layout here uses inline styles and the theme's CSS variables (shadcn's names).
 
@@ -266,6 +267,40 @@ export const ChatLeaving: Story = {
     // pointerleave does not bubble, so it goes to each element the list may listen on.
     for (let up: HTMLElement | null = row; up !== null && up !== canvasElement.parentElement; up = up.parentElement) up.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
     while (row.querySelector('[data-ouro-part="bar"]') !== null) await frame();
+  },
+};
+
+/**
+ * The chat's times shown by a drag that is held, as an app set to reduce motion shows them: nothing
+ * slides, and each message's time fades in beside its bubble, until the drag lets go.
+ */
+export const ChatTimes: Story = {
+  render: () => (
+    <OuroProvider motion="reduced">
+      <ChatConversation />
+    </OuroProvider>
+  ),
+  play: async ({ canvasElement }) => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const shown = () => canvasElement.ownerDocument.querySelector('[data-ouro-part="times"][data-open]') !== null;
+    let scroller = canvasElement.querySelector<HTMLElement>('[data-ouro-part="scroller"]');
+    while (scroller === null || scroller.querySelector("[data-ouro-message-content]") === null) {
+      await frame();
+      scroller = canvasElement.querySelector<HTMLElement>('[data-ouro-part="scroller"]');
+    }
+    const box = scroller.getBoundingClientRect();
+    // A pointer of its own: the real mouse (pointer 1) stays free, uncaptured, for the tests that hover and press after.
+    const pointer = { bubbles: true, pointerId: 77, pointerType: "mouse", isPrimary: true, button: 0, buttons: 1, clientY: box.top + 4 };
+    const x = box.left + box.width / 2;
+    // Toward the list's start: left, or right in a right-to-left page.
+    const toward = getComputedStyle(scroller).direction === "rtl" ? 1 : -1;
+    // The slide's code may still be loading: press and drag again each frame until the times show, and keep the last drag held.
+    for (let tries = 0; !shown() && tries < 300; tries++) {
+      scroller.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, clientX: x }));
+      for (const step of [6, 12]) scroller.dispatchEvent(new PointerEvent("pointermove", { ...pointer, clientX: x + toward * step }));
+      await frame();
+      if (!shown()) scroller.dispatchEvent(new PointerEvent("pointerup", { ...pointer, buttons: 0, clientX: x + toward * 12 }));
+    }
   },
 };
 

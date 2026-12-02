@@ -37,14 +37,17 @@ const distanceFromBottom = (scroller: HTMLElement) => scroller.scrollHeight - sc
 
 /** Waits until the scroll position reads the same across two frames, and no message springs. */
 async function settle(scroller: HTMLElement) {
-  let last = -1;
+  let last = "";
+  let still = 0;
   await expect
     .poll(
       async () => {
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const same = scroller.scrollTop === last;
-        last = scroller.scrollTop;
-        return same;
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        const now = `${scroller.scrollTop}|${scroller.scrollHeight}`;
+        still = now === last ? still + 1 : 0;
+        last = now;
+        // A far jump can land a few frames late, so a short still run is not rest.
+        return still >= 4;
       },
       { interval: 0 },
     )
@@ -970,6 +973,9 @@ describe("MessageList switching conversations", () => {
     await settle(scroller);
     scroller.scrollTop = scroller.scrollHeight / 2;
     scroller.dispatchEvent(new Event("scroll"));
+    // A far scroll draws the view first and the rows above it a frame and a task later, which a loaded runner can hold past
+    // settle's frames: wait for the first drawn row to leave the view.
+    await expect.poll(() => messagesOf(scroller)[0]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().top);
     await settle(scroller);
     const before = firstVisible(scroller);
     const view = scroller.getBoundingClientRect();

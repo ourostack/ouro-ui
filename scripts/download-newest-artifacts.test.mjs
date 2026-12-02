@@ -66,9 +66,7 @@ test("newestPerName keeps the prefix's names only, newest first, and drops expir
 test("the coverage job reads the browser shards' coverage and motion through it, not through download-artifact", () => {
   const job = yml.split("\njobs:\n")[1].split(/\n(?= {2}[\w-]+:\n)/).find((block) => block.startsWith("  coverage:"));
   assert.match(job, /^ {4}permissions:\n {6}contents: read\n {6}actions: read\n/m);
-  for (const prefix of ["coverage-browser-", "motion-browser-"]) {
-    assert.match(job, new RegExp(`node scripts/download-newest-artifacts\\.mjs ${prefix} "\\$RUNNER_TEMP/`));
-  }
+  assert.match(job, /^ {10}for kind in coverage motion; do\n {12}nohup sh -c 'node scripts\/download-newest-artifacts\.mjs "\$1-browser-" "\$RUNNER_TEMP\/\$1"/m);
   assert.doesNotMatch(job, /pattern: (coverage|motion)-browser-/);
 });
 

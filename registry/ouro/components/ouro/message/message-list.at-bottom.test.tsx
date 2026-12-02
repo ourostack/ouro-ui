@@ -34,12 +34,14 @@ async function openAndLeaveEnd() {
   );
   const scroller = host.querySelector<HTMLElement>("[data-ouro-message-list-scroller]")!;
   let last = "";
+  let still = 0;
   await expect.poll(async () => {
     await frames();
     const now = `${scroller.scrollTop}|${scroller.scrollHeight}`;
-    const same = now === last;
+    still = now === last ? still + 1 : 0;
     last = now;
-    return same;
+    // The list measures what it drew for a few frames after it opens, so one still read is not rest.
+    return still >= 3;
   }).toBe(true);
   const end = scroller.scrollTop;
   scroller.scrollTop = end - 1000;

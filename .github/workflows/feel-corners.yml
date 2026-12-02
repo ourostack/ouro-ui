@@ -34,7 +34,7 @@ jobs:
           # A pull request's merge commit and the base it merges into, or a push and the commit before it.
           fetch-depth: 2
       # The measure reads the components, lib, the theme, app.css, its own files and the fallback the tests force. A merge
-      # group was checked on its pull request; a dispatch, and a diff that cannot be read, run it.
+      # group was checked on its pull request; a dispatch and every push to main run it (a push's single squash commit can reach a corner through a file this filter does not name, and a skip reports green), and so does a diff that cannot be read.
       - id: reach
         name: Can the change reach a corner?
         env:
@@ -42,10 +42,10 @@ jobs:
         run: |
           case "$EVENT" in
             merge_group) echo "Checked on the pull request."; echo "run=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
-            workflow_dispatch) echo "run=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
+            workflow_dispatch|push) echo "run=true" >> "$GITHUB_OUTPUT"; exit 0 ;;
           esac
           if ! changed=$(git diff --name-only HEAD^1 HEAD); then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if printf '%s\n' "$changed" | grep -qE '^(registry/ouro/components/.*\.tsx|registry/ouro/lib/ouro/.*|registry/ouro/theme/.*|app\.css|feel/.*|test/squircle-fallback\.ts|package\.json|pnpm-lock\.yaml|\.github/workflows/feel-corners\.yml)$'; then
+          if printf '%s\n' "$changed" | grep -qE '^(registry/ouro/components/.*\.(tsx|ts|css)|registry/ouro/lib/ouro/.*|registry/ouro/theme/.*|app\.css|feel/.*|test/squircle-fallback\.ts|package\.json|pnpm-lock\.yaml|\.github/workflows/feel-corners\.yml)$'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "Nothing the corner measure reads changed."

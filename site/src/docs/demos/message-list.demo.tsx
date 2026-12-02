@@ -66,12 +66,15 @@ function Conversation(): JSX.Element {
           </Message>,
         ])}
       </MessageList>
-      <Button className="justify-self-end" onClick={() => {
-          setAsked([...asked, askedAt(turns)]);
-          setTurns(turns + 1);
-        }}>
-        Ask another question
-      </Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">Drag the conversation to the side to see each message's time.</p>
+        <Button onClick={() => {
+            setAsked([...asked, askedAt(turns)]);
+            setTurns(turns + 1);
+          }}>
+          Ask another question
+        </Button>
+      </div>
     </div>
   );
 }

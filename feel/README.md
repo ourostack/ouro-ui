@@ -49,7 +49,7 @@ A measure whose source saw nothing reads as unmeasured, never as 0.[^unmeasured]
 
 Ouro HX draws its squircle corners with CSS `corner-shape`. Where an engine lacks it, as Safari and WKWebView may, the stylesheet takes the branch `squircleCorners()` writes, which draws the shape with clip paths. Ouro check's browsers draw `corner-shape` themselves, so they don't show that branch. The corner measure ([`corners.mts`](corners.mts), on the page [`fixture/corners.tsx`](fixture/corners.tsx)) compares them:
 
-- It renders a component's first story (with `--all`, all of its stories), built as an app builds it, with Tailwind and `squircleCorners()`.[^corner-build]
+- It renders a component's first story, and every story `feel/corners-known.json` lists, so no budget goes unmeasured (with `--all`, all of its stories), built as an app builds it, with Tailwind and `squircleCorners()`.[^corner-build]
 - It draws the story's controls at rest, hovered, focused, pressed and disabled, in light and dark.[^corner-states] Hover, focus and press come from turning the stylesheet's `:hover`, `:focus-visible` and `:active` into classes, as Storybook's pseudo-states addon does, so a host that sends no input can show them.[^corner-classes]
 - It pictures the page twice in one engine: with the engine's own `corner-shape`, the reference, and with the fallback forced, by the rewrite Ouro check's corner tests use.[^corner-force]
 - It crops each squircle corner from past the box's edge to past the radius, and counts the device pixels whose colour differs.[^corner-crop] Two pictures of the same corners match exactly, so a pixel it counts is paint.[^corner-noise]
@@ -64,6 +64,12 @@ node feel/corners.mts --engine wkwebview         # the system's WebKit, at its s
 ```
 
 It writes `corners-report.json`, `corners-report.md` and `crops/` to `.tmp/feel/corners/`. The [Feel corners workflow](../.github/workflows/feel-corners.yml) runs it on a pull request that changes a component, the theme or `app.css`, and [the Feel workflow](../.github/workflows/feel.yml) runs it nightly in WKWebView.[^corner-ci]
+
+## Modal bodies
+
+The modal-body check ([`checks/modal-body.ts`](checks/modal-body.ts)) opens the modals a story offers and reads the body as a person sees it: text or a control with a size, the title and close button left out. It faults a body that is empty, or one that shows a loading word, skeleton, spinner, busy region or alert, unless the story says so in `parameters.conformance.placeholderBody`.[^modal-body] A finding that stays for now goes in [`checks/modal-body-known.ts`](checks/modal-body-known.ts) with its reason and an open issue.
+
+[^modal-body]: test:test/feel-modal-body.test.tsx::modal body check proves it can fail > faults a body with no text and no control verify:testExists(test/feel-modal-body.test.tsx::modal body check proves it can fail > faults a body with no text and no control) verify:testExists(test/feel-modal-body.test.tsx::modal body check proves it can fail > lets a declared placeholder through, but never an empty body)
 
 ## Running it
 
@@ -90,7 +96,7 @@ npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#<tag>
 
 That writes `scripts/ouro/feel/ouro-feel-probe.js`, the probe built from [`probe/probe.ts`](probe/probe.ts), which `pnpm i` and `pnpm registry` build from it, and only a release commit commits; it runs as it is in a page, and keeps its own names out of the page's.[^built] The app puts it first in the page's `<head>`, or injects it into its web view before the page's own scripts. Served with `data-ouro-feel-bridge` on its script tag, it also polls that address for commands. `watch` takes the list as an element, or as a selector that the probe looks up again each frame, so an app that puts a new list in the old one's place (another conversation opened) is measured in the new list.[^watch-selector] Its own driver sends real input from outside the page, and calls `window.ouroFeel` from its own cases. An entry in `feel-report.json` carries the value of a measure in each run that reported it, so the app can take its own medians and bands.[^runs]
 
-[^corner-build]: feel/fixture/vite.config.ts verify:fileLine(feel/fixture/vite.config.ts, /css: \{ postcss: \{ plugins: \[squircleCorners\(\)/) verify:fileLine(feel/corners.mts, /story\.split\("\/"\)\[0\] !== info\.stories\[i - 1\]/)
+[^corner-build]: feel/fixture/vite.config.ts verify:fileLine(feel/fixture/vite.config.ts, /css: \{ postcss: \{ plugins: \[squircleCorners\(\)/) verify:fileLine(feel/corners-known.mts, /story\.split\("\/"\)\[0\] !== stories\[i - 1\]/) verify:fileLine(feel/corners-known.mts, /listed\.has\(story\)/)
 [^corner-states]: feel/corners.mts verify:fileLine(feel/corners.mts, /^const states: CornerState\[\] = \["rest", "hover", "focus", "active", "disabled"\];$/) verify:fileLine(feel/corners.mts, /^const schemes = \["light", "dark"\] as const;$/)
 [^corner-classes]: test:scripts/feel-corners.test.mjs::Ouro Feel's corner page draws hover, focus and active as classes, so a host with no pointer pictures them verify:testExists(scripts/feel-corners.test.mjs::Ouro Feel's corner page draws hover, focus and active as classes, so a host with no pointer pictures them)
 [^corner-force]: test:scripts/feel-corners.test.mjs::Ouro Feel's corner page forces the squircle fallback as an engine without corner-shape reads the stylesheet verify:testExists(scripts/feel-corners.test.mjs::Ouro Feel's corner page forces the squircle fallback as an engine without corner-shape reads the stylesheet) verify:fileLine(test/check-corners-in-page.test.ts, /from "\.\/squircle-fallback"/)

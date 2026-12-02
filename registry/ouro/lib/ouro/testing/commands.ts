@@ -1,8 +1,9 @@
 import type {} from "@vitest/browser-playwright";
-import type { CDPSession, Frame, Page } from "playwright";
+import type { BrowserContext, CDPSession, Frame, Page } from "playwright";
 import type { BrowserCommand } from "vitest/node";
 import { monitorEventLoopDelay, performance } from "node:perf_hooks";
 import { hrtime } from "node:process";
+import { mkdir, writeFile } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 
 export interface EmulateMediaOptions {
@@ -162,17 +163,68 @@ export interface EnvironmentState {
  * change this kit's cross-file reset (ourostack/ouro-ui#3300, #3319) added. Put both back with
  * `restoreEnvironment`.
  */
-export const snapshotEnvironment: BrowserCommand<[]> = async (ctx) => ({
-  media: currentMedia(ctx.page),
-  viewport: currentViewport(ctx),
-});
+export const snapshotEnvironment: BrowserCommand<[]> = async (ctx) => {
+  await startTrace(ctx);
+  return { media: currentMedia(ctx.page), viewport: currentViewport(ctx) };
+};
+
+/** Which test a trace chunk belongs to, and whether to keep it. */
+export interface TraceEnd {
+  id: string;
+  title: string;
+  file: string;
+  keep: boolean;
+}
+
+const traced = new WeakSet<object>();
+
+/**
+ * Starts a Playwright trace chunk for the test that is about to run. The kit traces by itself
+ * and names the file by the test's short id (see `endTrace`), because Vitest's own `trace` option
+ * names the file after the title, and a long title then fails with ENAMETOOLONG. The trace keeps
+ * DOM snapshots and leaves out screencast frames, which slow WebKit tests down a great deal.
+ */
+async function startTrace(ctx: Parameters<BrowserCommand<[]>>[0]): Promise<void> {
+  const tracing = (ctx as unknown as { context?: BrowserContext }).context?.tracing;
+  if (!tracing) return;
+  if (!traced.has(ctx.context)) {
+    traced.add(ctx.context);
+    await tracing.start({ screenshots: false, snapshots: true });
+  }
+  await tracing.startChunk();
+}
+
+/**
+ * Ends the test's trace chunk: kept as `.vitest/traces/<project>-<id>.zip` for a failed test, with
+ * `<project>-<id>.json` beside it naming the test in full, and dropped for a passed one.
+ */
+async function endTrace(ctx: Parameters<BrowserCommand<[]>>[0], end: TraceEnd): Promise<void> {
+  const tracing = (ctx as unknown as { context?: BrowserContext }).context?.tracing;
+  if (!tracing || !traced.has(ctx.context)) return;
+  if (!end.keep) return tracing.stopChunk();
+  const name = `${ctx.project.name.replace(/[^\w-]+/g, "-")}-${end.id.replace(/[^\w-]+/g, "")}`;
+  await mkdir(".vitest/traces", { recursive: true });
+  await tracing.stopChunk({ path: `.vitest/traces/${name}.zip` });
+  await writeFile(`.vitest/traces/${name}.json`, JSON.stringify({ project: ctx.project.name, file: end.file, title: end.title }, null, 1));
+}
 
 /**
  * `restoreMedia` and `restoreViewport` together, in one round trip; only the feature that actually
- * changed is touched.
+ * changed is touched. Passed the test's `TraceEnd`, it also ends the test's trace chunk first.
  */
-export const restoreEnvironment: BrowserCommand<[EnvironmentState]> = async (ctx, state) => {
+export const restoreEnvironment: BrowserCommand<[EnvironmentState, TraceEnd?]> = async (ctx, state, end) => {
+  if (end) await endTrace(ctx, end);
   await Promise.all([restoreMedia(ctx, state.media), restoreViewport(ctx, state.viewport)]);
+};
+
+/**
+ * Writes a failed test's performance timeline to `.vitest/timelines/`, which CI uploads with the
+ * trace and the screenshot. Vitest refuses an annotation once a test has failed, so the file is
+ * written here instead.
+ */
+export const saveTimeline: BrowserCommand<[name: string, json: string]> = async (_ctx, name, json) => {
+  await mkdir(".vitest/timelines", { recursive: true });
+  await writeFile(`.vitest/timelines/${name.replace(/[^\w.-]+/g, "-").slice(0, 150)}.json`, json);
 };
 
 /** `resetMedia` and `resetViewport` together, in one round trip, for the start of a test file. */
@@ -1402,9 +1454,10 @@ export const pointerPress: BrowserCommand<[PointerPressOptions]> = async (ctx, {
  * The browser re-checks hover after layout (WebKit late), and a button under the pointer then
  * fades to its hover colour. The point is outside the viewport, which the test frame fills, so the
  * move leaves the page's own pointer listeners quiet: a point inside it would count as the person's input.
- * The mouse projects call this before each test (testing/pointer-setup.ts).
+ * The mouse projects call this before each test (testing/pointer-setup.ts), and so does `ouro-touch` (testing/touch-setup.ts).
  * @claim "Moves the real mouse off the test frame, so a test starts with no hover from an earlier one." registry/ouro/components/ouro/button/button.test.tsx verify:testExists(registry/ouro/components/ouro/button/button.test.tsx::the pointer between tests > renders a button under the old pointer without hovering it, under a theme with a hover colour)
  * @claim "The mouse projects call this before each test" registry/ouro/lib/ouro/testing/pointer-setup.ts verify:fileLine(registry/ouro/lib/ouro/testing/pointer-setup.ts, /commands\.parkPointer/)
+ * @claim "and so does `ouro-touch`" registry/ouro/lib/ouro/testing/touch-setup.touch.test.ts verify:testExists(registry/ouro/lib/ouro/testing/touch-setup.touch.test.ts::the next test renders under the old pointer without hovering it)
  * @claim "leaves the page's own pointer listeners quiet" registry/ouro/lib/ouro/use-mounted-open.test.tsx verify:testExists(registry/ouro/lib/ouro/use-mounted-open.test.tsx::useMountedOpen > does not count an overlay open before anything was pressed)
  */
 export const parkPointer: BrowserCommand<[]> = async (ctx) => {
@@ -1694,6 +1747,7 @@ export const throttleCpu: BrowserCommand<[number]> = async (ctx, rate) => {
 };
 
 export const commands = {
+  saveTimeline,
   compositedLayers,
   emulateMedia,
   mediaState,
@@ -1732,7 +1786,8 @@ declare module "vitest/browser" {
     restoreViewport: (size: ViewportSize) => Promise<void>;
     resetViewport: () => Promise<void>;
     snapshotEnvironment: () => Promise<EnvironmentState>;
-    restoreEnvironment: (state: EnvironmentState) => Promise<void>;
+    saveTimeline: (name: string, json: string) => Promise<void>;
+    restoreEnvironment: (state: EnvironmentState, end?: TraceEnd) => Promise<void>;
     resetEnvironment: () => Promise<void>;
     parkPointer: () => Promise<void>;
     drag: (options: DragOptions) => Promise<void>;

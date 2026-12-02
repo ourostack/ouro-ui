@@ -1134,7 +1134,8 @@ function RichEditor({ acceptPicture, onPicturesChange, value, onValueChange, dis
         $fromMarkdown(held.current, reading, undefined, true);
       },
       // Stryker disable next-line ObjectLiteral,ArrayDeclaration,StringLiteral,BooleanLiteral: the history keeps nothing for the update that fills an empty editor, so no test can tell its tag, and an update that waits a microtask instead of running at once shows the same content by the time a test or a person looks.
-      { tag: [synced, "history-merge"], discrete: true },
+      // A box the person isn't in keeps out of the page's selection, which would move focus into it.
+      { tag: focused ? [synced, "history-merge"] : [synced, "history-merge", SKIP_DOM_SELECTION_TAG], discrete: true },
     );
     if (focused) {
       const [from, to] = [textOffsetOf(editor, copy(), before.start), textOffsetOf(editor, copy(), before.end)];

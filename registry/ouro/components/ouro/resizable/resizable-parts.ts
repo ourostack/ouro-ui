@@ -51,6 +51,8 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
   };
 }
 
+const leftsOf = (row: HTMLElement) => new Map([...row.children].filter((c) => c.getClientRects().length).map((c) => [c, c.getBoundingClientRect().left]));
+
 function place(element: HTMLElement, row: HTMLElement): Box {
   const r = element.getBoundingClientRect();
   const parent = row.getBoundingClientRect();
@@ -84,7 +86,11 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     const row = element.parentElement!;
     const at = boxRef.current;
     if (!at || reduced()) return;
-    if (leaving) return slide(element, row, at, lefts.current, true, () => setLeaving(false));
+    if (leaving) return slide(element, row, at, lefts.current, true, () => {
+        // The slide has ended, so the others are where the hide left them, and a return before the next frame must start from there.
+        lefts.current = leftsOf(row);
+        setLeaving(false);
+      });
     if (!hidden && wasHidden.current) return slide(element, row, at, lefts.current, false);
   }, [hidden, leaving, panel]);
 
@@ -94,7 +100,7 @@ export function useSlide(panel: RefObject<HTMLDivElement | null>, hidden: boolea
     if (leaving) return;
     wasHidden.current = hidden;
     requestAnimationFrame(() => {
-      lefts.current = new Map([...row.children].filter((c) => c.getClientRects().length).map((c) => [c, c.getBoundingClientRect().left]));
+      lefts.current = leftsOf(row);
     });
   });
 

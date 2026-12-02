@@ -1,14 +1,15 @@
 {
   "order": 2630,
   "components": ["lightbox"],
+  "modes": {"lightbox": ["default", "fit"]},
   "controls": {
     "lightbox": [
       {"part": "thumbnail", "role": "button", "portal": false},
-      {"part": "original", "role": "link", "portal": true},
-      {"part": "previous", "role": "button", "portal": true},
-      {"part": "next", "role": "button", "portal": true},
+      {"part": "original", "role": "link", "portal": true, "modes": ["default"]},
+      {"part": "previous", "role": "button", "portal": true, "modes": ["fit"]},
+      {"part": "next", "role": "button", "portal": true, "modes": ["fit"]},
       {"part": "zoom", "role": "button", "portal": true},
-      {"part": "zoom-view", "role": "group", "portal": true},
+      {"part": "zoom-view", "role": "group", "portal": true, "modes": ["default"]},
       {"part": "close", "role": "button", "portal": true}
     ]
   }

@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { URL } from "node:url";
 import { chromium, webkit } from "playwright";
 import postcss from "postcss";
 import { squircleCorners, squircleCornersDedupe } from "../registry/ouro/lib/ouro/squircle-corners.ts";
@@ -26,7 +28,7 @@ const dedupe = (source) => {
 test("squircle corners: a rounded rule gets a sibling that records its radii and shrinks its own, and one --sq-clip shape in the lowest layer, which and the fallback clip", async () => {
   const out = await run("@layer utilities{.card{border-radius:12px}.card:focus-visible{outline:2px solid blue}}");
   assert.match(out, /^@layer squircle-corners;@property --sq-notch/);
-  assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:calc\(0\.55 \* min\(12px, 50%\)\) calc\(0\.55 \* min\(12px, 50%\)\) calc\(0\.55 \* min\(12px, 50%\)\) calc\(0\.55 \* min\(12px, 50%\)\)\}/);
+  assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:(calc\(0\.55 \* min\(12px, 50%\)\) ?){4}\}/);
   assert.match(out, /@layer squircle-corners\{@supports \(corner-shape: squircle\)\{\.card\{corner-shape:squircle\}\}/);
   assert.match(out, /--sq-clip:shape\(nonzero from -9999px -9999px.*move to 0px calc\(\(min\(var\(--sq-tl, 0px\), 50%\)\)\), curve to/);
   assert.match(out, /close, var\(--sq-notch, move to 0 0, close\)\);clip-path:var\(--sq-clip\);/);
@@ -35,10 +37,8 @@ test("squircle corners: a rounded rule gets a sibling that records its radii and
   const free = (p) => `:where\\(\\.card\\):not\\(\\[class\\*="${p}:"\\], \\[class\\*="::${p}"\\], \\[class\\*="overflow-auto"\\][^)]*\\)`;
   assert.match(out, new RegExp(`@container style\\(--sq-bon: 1\\)[^{]*\\{${free("before")}::before\\{--sq-tl:inherit !important;[^}]*z-index:-1;[^}]*clip-path:shape\\(evenodd `));
   assert.match(out, new RegExp(`@container style\\(--sq-on: 1\\)[^{]*\\{${free("after")}::after\\{--sq-tl:inherit !important;[^}]*background:var\\(--sq-oc, currentColor\\);[^}]*clip-path:shape\\(evenodd `));
-  // The border layer stops short of the real border's inner edge, so a translucent border (a hover wash) is never painted twice.
-  assert.match(out, /max\(0px, [^;]*- -0\.75px\)/);
   // Only a host a rule with an outline selects hides its own, which the ring's layer redraws; any other outline still draws.
-  assert.match(out, new RegExp(`${free("after")}:where\\(\\.card\\)\\{outline-color:transparent !important\\}`));
+  assert.match(out, new RegExp(`${free("after")}:where\\(\\.card\\)\\{outline-color:color-mix\\(in srgb, var\\(--sq-oc\\) calc\\(var\\(--sq-oi\\) \\* 100%\\), transparent\\) !important\\}`));
   // An element with no pseudo-elements draws its own outline and border, and its clip leaves them be.
   assert.match(out, /:is\(\.card\):is\(input, textarea, select, img, video, iframe, canvas, svg, \[class\*="overflow-auto"\][^)]*\[class\*="overflow-y-scroll"\], \[class\*="overflow-hidden"\][^)]*\[class\*="line-clamp-"\]\)\{outline-color:var\(--sq-oc, currentColor\) !important;--sq-clip:shape/);
   // A scroll container's pseudo-elements would scroll with its content, so it is drawn as a replaced element is, and while
@@ -70,6 +70,13 @@ test("squircle corners: keyframes, nested rules, slash radii, longhands and var 
   assert.match(await run(".f{border-radius:var(--r) 4px}"), /--sq-tl:var\(--r\);--sq-tr:4px;--sq-br:var\(--r\);--sq-bl:4px/);
   assert.match(await run(".g{border-radius:4px 8px 12px}"), /--sq-tr:8px;--sq-br:12px;--sq-bl:8px/);
   assert.doesNotMatch(await run(".h{.i{border-radius:4px}}"), /--sq/);
+});
+
+test("squircle corners: only a host that sets --sq-hold reads it, so every other host keeps the literal factor", async () => {
+  const out = await run("@layer utilities{.card{border-radius:12px}.glass{--sq-hold:0.9}}");
+  assert.match(out, /\.card\{--sq-tl:12px;--sq-tr:12px;--sq-br:12px;--sq-bl:12px;border-radius:(calc\(0\.55 \* min\(12px, 50%\)\) ?){4}\}/);
+  assert.match(out, /\.glass\{border-radius:(calc\(var\(--sq-hold\) \* min\(var\(--sq-(?:tl|tr|br|bl)\), 50%\)\) ?){4}\}/);
+  assert.equal((out.match(/--sq-hold\)/g) ?? []).length, 4);
 });
 
 test("squircle corners: two rules in the same place that round to the same radii share one fallback sibling, written once", async () => {
@@ -130,7 +137,10 @@ test("squircle corners: a vendor pseudo-element selector gets a rule of its own,
 
 test("squircle corners: every outline and border declaration also sets the copy the fallback's layers read", async () => {
   const out = await run(".x{outline:2px solid blue;outline-offset:-1px}.y{border-width:2px 3px}.v{border-inline-start:4px solid red}.l{border-left:none}.w{outline-style:none}");
-  assert.match(out, /\.x\{outline:2px solid blue;--sq-oc:blue;--sq-on:1;--sq-ow:2px;outline-offset:-1px;--sq-oo:-1px\}/);
+  assert.match(out, /\.x\{outline:2px solid blue;--sq-oc:blue;--sq-on:1;--sq-ow:2px;outline-offset:-1px;--sq-oi:1;--sq-oo:-1px\}/);
+  const tw = await run(".i{outline-offset:calc(2px * -1)}.o{outline-offset:3px}");
+  assert.match(tw, /\.i\{[^}]*--sq-oi:1/);
+  assert.match(tw, /\.o\{[^}]*--sq-oi:0/);
   assert.match(out, /\.y\{border-width:2px 3px;--sq-wl:3px;--sq-wb:2px;--sq-wr:3px;--sq-wt:2px\}/);
   assert.match(out, /\.v\{border-inline-start:4px solid red;--sq-wl:4px;--sq-bon:1\}/);
   assert.match(out, /\.l\{border-left:none;--sq-wl:0px\}/);
@@ -160,7 +170,7 @@ test("squircle corners: in the fallback only a host whose rules set an outline h
         const own = getComputedStyle(el), after = getComputedStyle(el, "::after");
         return { style: own.outlineStyle, color: own.outlineColor, layer: after.content };
       }, id);
-      const transparent = /^(transparent|rgba\(0, 0, 0, 0\))$/;
+      const transparent = /^(transparent|rgba\(0, 0, 0, 0\)|color\(srgb 0 0 0 \/ 0\))$/;
       for (const id of ["plain", "offset"]) {
         const got = await read(id);
         assert.notEqual(got.style, "none", `${engine.name()}: #${id} keeps the browser's focus ring`);
@@ -185,4 +195,11 @@ test("squircle corners: in the fallback only a host whose rules set an outline h
       await browser.close();
     }
   }
+});
+
+test("squircle corners: the border layer's overlap with the padding box is --sq-seam, and a state wash mixes the state into the layer, and thins the overlap, only for a translucent outline border (bdw)", async () => {
+  const out = await run(".r{border:1px solid red;border-radius:12px}");
+  assert.match(out, /::before\{[^}]*clip-path:shape\(evenodd [^}]*var\(--sq-seam, 1px\)/);
+  const base = readFileSync(new URL("../registry/ouro/theme/ouro-base.css", import.meta.url), "utf8");
+  assert.match(base, /@utility state-wash \{[^}]*--sq-bc: var\(--sq-w, var\(--ouro-bd\)\);/);
 });

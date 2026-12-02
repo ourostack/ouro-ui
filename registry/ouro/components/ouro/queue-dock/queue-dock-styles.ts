@@ -60,7 +60,7 @@ const dockClass =
   "forced-colors:border-[CanvasText]";
 
 /** @internal */
-const listClass = "@container m-0 grid max-h-60 min-w-0 list-none gap-1 overflow-y-auto p-0";
+const listClass = "@container -m-1 grid max-h-60 min-w-0 list-none gap-1 overflow-y-auto p-1";
 
 /**
  * A message: its text, with its buttons beside it from 24rem and under it in a narrower dock.
