@@ -99,6 +99,17 @@ const trigger = (host: Element) => host.querySelector<HTMLButtonElement>("button
 const focused = () => document.activeElement as HTMLElement;
 
 describe("EmojiPicker surfaces", () => {
+  it("keeps all three visible rows and the search in place while choosing a tone", async () => {
+    await open({ categories: [{ label: "People", emoji: [people[0]!, ...many[0]!.emoji.slice(0, 23)] }] });
+    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    const before = { height: scroller.getBoundingClientRect().height, search: search().getBoundingClientRect().top };
+    expect(cells()[23]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom);
+    await userEvent.click(toneButton()!);
+    expect(scroller.getBoundingClientRect().height).toBe(before.height);
+    expect(search().getBoundingClientRect().top).toBe(before.search);
+    expect(cells()[23]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom);
+  });
+
   it.each(["ltr", "rtl"] as const)("keeps hovered emoji clear of the popup with a scrollbar (%s)", async (direction) => {
     const root = document.documentElement;
     const gap = root.style.getPropertyValue("--ouro-gap-min");
@@ -302,7 +313,7 @@ describe("EmojiPicker surfaces", () => {
     expect(toneOptions()).toHaveLength(6);
     expect(cells()[0]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom - 1);
     expect(place().search).toBe(before.search);
-    expect(place().height).toBeGreaterThan(before.height);
+    expect(place().height).toBe(before.height);
     await userEvent.click(toneOptions()[1]!);
     expect(place()).toEqual(before);
     expect(cell("thumbs up").textContent).toBe("👍🏻");
