@@ -85,6 +85,27 @@ afterEach(async () => {
 });
 
 describe("Combobox", () => {
+  it.each([
+    ["ltr", false],
+    ["rtl", false],
+    ["ltr", true],
+    ["rtl", true],
+  ] as const)("keeps its trailing icon clear of the field frame (%s, multiple %s)", async (direction, multiple) => {
+    const { host, group } = await render(multiple
+      ? <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />
+      : <Combobox label="Herb" items={herbs} defaultValue="Basil" />);
+    host.setAttribute("dir", direction);
+    host.style.setProperty("--ouro-gap-min", "12px");
+    const icon = host.querySelector<HTMLElement>("[data-ouro-combobox-icon]")!;
+    const box = group.getBoundingClientRect();
+    const end = icon.getBoundingClientRect();
+    const style = getComputedStyle(group);
+    const clearance = direction === "ltr"
+      ? box.right - parseFloat(style.borderRightWidth) - end.right
+      : end.left - box.left - parseFloat(style.borderLeftWidth);
+    expect(clearance).toBeGreaterThanOrEqual(11.9);
+  });
+
   it("pauses its loading animation while hidden and resumes when shown", async () => {
     const { input } = await render(<Combobox label="Herb" items={[]} loading />);
     await userEvent.click(input);
