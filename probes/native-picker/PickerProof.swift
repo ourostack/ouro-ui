@@ -104,6 +104,12 @@ final class PickerProof: XCTestCase {
         )).firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 15), safari.debugDescription)
         capture("Long selected labels expanded")
+        XCTAssertFalse(safari.keyboards.firstMatch.exists, safari.debugDescription)
+        let clear = web.buttons["Clear all selections"]
+        clear.tap()
+        XCTAssertTrue(clear.waitForNonExistence(timeout: 15), safari.debugDescription)
+        XCTAssertFalse(safari.keyboards.firstMatch.exists, safari.debugDescription)
+        capture("Selections cleared without opening the keyboard")
         done.tap()
     }
 }
