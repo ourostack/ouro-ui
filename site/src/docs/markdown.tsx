@@ -312,7 +312,7 @@ function Table({
       role="region"
       aria-label={label}
       tabIndex={0}
-      data-test-harness="" className="docs-scroll-x my-4 hidden overflow-x-auto rounded-sm outline-ring focus-visible:outline-2 focus-visible:outline-offset-4 sm:block [&_code]:[overflow-wrap:normal]"
+      data-test-harness="" className="docs-scroll-x my-4 hidden overflow-x-auto rounded-ouro-sm outline-ring focus-visible:outline-2 focus-visible:outline-offset-4 sm:block [&_code]:[overflow-wrap:normal]"
     >
       <table className="w-full border-collapse text-left text-sm">
         <thead>

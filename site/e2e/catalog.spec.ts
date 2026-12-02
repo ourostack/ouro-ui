@@ -258,7 +258,9 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // the squircle fallback of #4692 plus ThemePicker's chosen and focus rings and the floating hairline as squircle strokes.
 // Raised to what #4902's build measures (voyage 63,741 and docs 64,652 gzip bytes, 4 and 30 over): the glass segmented control's own hold
 // rule in the squircle fallback, 51 gzip bytes on the pages that carry it.
-const CSS_CEILINGS = { voyage: 63839, docs: 64787, docsShell: 33204, docsPage: 44288 } as const;
+// Lowered to what the CSS diet's build measures (voyage 63,423 and docs 64,412 gzip bytes): the squircle stroke names its radii and
+// widths once, and the site's plain rounded classes use their Ouro twins, so each list of rounded selectors loses entries.
+const CSS_CEILINGS = { voyage: 63440, docs: 64500, docsShell: 33204, docsPage: 44288 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,
