@@ -65,23 +65,6 @@ node feel/corners.mts --engine wkwebview         # the system's WebKit, at its s
 
 It writes `corners-report.json`, `corners-report.md` and `crops/` to `.tmp/feel/corners/`. The [Feel corners workflow](../.github/workflows/feel-corners.yml) runs it on a pull request that changes a component, the theme or `app.css`, and [the Feel workflow](../.github/workflows/feel.yml) runs it nightly in WKWebView.[^corner-ci]
 
-## Settle shift
-
-A screen that moves once its motion has ended reads as a glitch: a group that snaps into place after its transition finished. The settle-shift check ([`settled.mts`](settled.mts), on the page [`fixture/settled.tsx`](fixture/settled.tsx), with its comparison in [`transition-check.ts`](transition-check.ts)) looks for it:
-
-- It renders a component's story, then clicks the first control that opens or toggles something, presses a key on it, and clicks the second control, leaving motion on.
-- It waits until the animations and transitions have ended and the page holds the same elements for a few frames in a row, then reads the elements' boxes frame after frame for a short while. A box that changes by half a pixel or more without an input is a move, reported by element, change and frame.[^settle-shift]
-- A story it flags fails the run unless `feel/settled-known.json` lists the element with its reason and an open issue, and an entry that no longer shows fails it too.[^settle-known] A planted fixture that snaps after its transition proves the check catches it.[^settle-fixture]
-
-```sh
-node feel/settled.mts                       # each component's first story, in Playwright's WebKit and Chromium
-node feel/settled.mts --story sidebar       # one component's stories
-node feel/settled.mts --all --shard 2/4     # the stories of one even share
-node feel/settled.mts --fixtures            # the planted fixture and its control
-```
-
-It writes `settled-report.json` and `settled-report.md` to `.tmp/feel/settled/`.
-
 ## Modal bodies
 
 The modal-body check ([`checks/modal-body.ts`](checks/modal-body.ts)) opens the modals a story offers and reads the body as a person sees it: text or a control with a size, the title and close button left out. It faults a body that is empty, or one that shows a loading word, skeleton, spinner, busy region or alert, unless the story says so in `parameters.conformance.placeholderBody`.[^modal-body] A finding that stays for now goes in [`checks/modal-body-known.ts`](checks/modal-body-known.ts) with its reason and an open issue.
@@ -156,6 +139,3 @@ That writes `scripts/ouro/feel/ouro-feel-probe.js`, the probe built from [`probe
 [^unmeasured-report]: test:scripts/feel.test.mjs::Ouro Feel's report fails a case whose limited measure any run left unmeasured, and says why, never reading it as 0 or a pass verify:testExists(scripts/feel.test.mjs::Ouro Feel's report fails a case whose limited measure any run left unmeasured, and says why, never reading it as 0 or a pass)
 [^frame-time]: test:scripts/feel.test.mjs::Ouro Feel's probe times a wheel event that waited behind a long task as the page's own frames do, in Chromium and WebKit verify:testExists(scripts/feel.test.mjs::Ouro Feel's probe times a wheel event that waited behind a long task as the page's own frames do, in Chromium and WebKit)
 [^watch-scroll]: test:scripts/feel.test.mjs::Ouro Feel's probe still reads dead input when the page scrolled the list as it started watching, in Chromium and WebKit verify:testExists(scripts/feel.test.mjs::Ouro Feel's probe still reads dead input when the page scrolled the list as it started watching, in Chromium and WebKit)
-[^settle-shift]: test:scripts/feel-settled.test.mjs::settled stillness: a box that changes by half a pixel or more is a move, and less is rounding verify:testExists(scripts/feel-settled.test.mjs::settled stillness: a box that changes by half a pixel or more is a move, and less is rounding)
-[^settle-known]: test:scripts/feel-settled.test.mjs::settled stillness: a moved element's moved ancestor is the finding, and a listed finding passes while a stale entry fails verify:testExists(scripts/feel-settled.test.mjs::settled stillness: a moved element's moved ancestor is the finding, and a listed finding passes while a stale entry fails)
-[^settle-fixture]: test:scripts/feel-settled.test.mjs::Ouro Feel's settled check reports a group that snaps after its motion ends, and passes the same group without the snap verify:testExists(scripts/feel-settled.test.mjs::Ouro Feel's settled check reports a group that snaps after its motion ends, and passes the same group without the snap)
