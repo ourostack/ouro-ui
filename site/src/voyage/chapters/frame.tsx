@@ -225,7 +225,7 @@ export function Composition<S extends object>({ id, title, intro, file, sheet, c
               {sheet.hx.map((line, index) => (
                 <li key={line.text} className="grid gap-1.5">
                   <span>{line.text}</span>
-                  <pre className="site-mono site-code-line m-0 rounded-lg bg-muted px-3 py-2" data-chapter-code="">
+                  <pre className="site-mono site-code-line m-0 rounded-ouro-lg bg-muted px-3 py-2" data-chapter-code="">
                     <code>{code[index]}</code>
                   </pre>
                 </li>

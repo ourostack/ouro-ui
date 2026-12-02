@@ -5,7 +5,7 @@ import { Resizable, ResizablePanel } from "@/registry/ouro/components/ouro/resiz
 
 export default function ResizableDemo(): JSX.Element {
   return (
-    <div className="h-56 w-full max-w-lg overflow-hidden rounded-lg border border-border">
+    <div className="h-56 w-full max-w-lg overflow-hidden rounded-ouro-lg border border-border">
       <Resizable>
         <ResizablePanel label="Ingredients" defaultSize={40} minSize={20} className="p-4">
           Ingredients

@@ -18,7 +18,7 @@ export default function AgentPresenceDemo(): JSX.Element {
   const listening = (id: string) => agents.some((agent) => agent.id === id);
   return (
     <div className="grid w-full gap-4">
-      <div className="flex min-h-12 items-center gap-3 rounded-lg border border-border px-3 py-2">
+      <div className="flex min-h-12 items-center gap-3 rounded-ouro-lg border border-border px-3 py-2">
         <span className="flex-1 text-sm font-semibold">Design review</span>
         <AgentPresence
           label="Agents listening"

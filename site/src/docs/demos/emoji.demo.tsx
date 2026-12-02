@@ -107,7 +107,7 @@ export default function EmojiDemo(): JSX.Element {
         ))}
       </div>
       <p className="m-0 text-sm text-muted-foreground">{draft}</p>
-      <p className="m-0 rounded-lg bg-muted px-3 py-2 text-sm">
+      <p className="m-0 rounded-ouro-lg bg-muted px-3 py-2 text-sm">
         <EmojiText text={draft} catalogue={catalogue} />
       </p>
     </div>

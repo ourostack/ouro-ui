@@ -366,7 +366,7 @@ function Door({ to, title, preview, children }: { to: string; title: string; pre
     return (
       <li className="relative flex items-center gap-4 border-t border-border/70 py-4">
         {preview}
-        <a data-test-harness="" href={href(to)} className="group grid min-w-0 flex-1 gap-1 rounded-sm no-underline outline-ring after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-4">
+        <a data-test-harness="" href={href(to)} className="group grid min-w-0 flex-1 gap-1 rounded-ouro-sm no-underline outline-ring after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-4">
           <span className="font-medium text-foreground transition-colors group-hover:text-primary">
             {title}{" "}
             <span aria-hidden="true" className="text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100">
@@ -380,7 +380,7 @@ function Door({ to, title, preview, children }: { to: string; title: string; pre
   }
   return (
     <li className="border-t border-border/70">
-      <a data-test-harness="" href={href(to)} className="group grid gap-1 rounded-sm py-4 no-underline outline-ring focus-visible:outline-2 focus-visible:outline-offset-4">
+      <a data-test-harness="" href={href(to)} className="group grid gap-1 rounded-ouro-sm py-4 no-underline outline-ring focus-visible:outline-2 focus-visible:outline-offset-4">
         <span className="font-medium text-foreground transition-colors group-hover:text-primary">
           {title}{" "}
           <span aria-hidden="true" className="text-primary opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 pointer-coarse:opacity-100">
