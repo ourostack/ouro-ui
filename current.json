@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-02T07:13:59.354Z",
+  "generatedAt": "2026-12-02T07:43:04.428Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -157,6 +157,13 @@
       "repo": "ourostack/gatefold",
       "state": "current",
       "pins": [
+        {
+          "file": "Packages/GatefoldCloud/Package.resolved",
+          "follows": "apple",
+          "current": "1.12.1",
+          "latest": "v1.12.1",
+          "behind": false
+        },
         {
           "file": "project.yml",
           "follows": "apple",
