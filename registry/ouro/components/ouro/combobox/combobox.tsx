@@ -1280,6 +1280,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             open={open}
             onOpenChange={setOpen}
             finalFocus={triggerRef}
+            className={multiple ? "[&_[data-ouro-footer]]:border-t [&_[data-ouro-footer]]:border-solid [&_[data-ouro-footer]]:border-border" : undefined}
             footer={
               multiple ? (
                 <Button fullWidth data-ouro-control="combobox" data-ouro-part="done" onMouseDown={(event) => event.preventDefault()} onClick={() => setOpen(false)}>

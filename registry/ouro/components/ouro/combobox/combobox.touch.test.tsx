@@ -144,6 +144,23 @@ describe("Combobox on a phone", () => {
     expect(changed).not.toHaveBeenCalled();
   });
 
+  it("keeps the first four option labels whole above the footer on a short phone viewport", async () => {
+    await rotate(390, 445);
+    await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    await userEvent.type(input, "mi");
+    await commands.tap('[data-ouro-part="search-clear"]');
+    const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+    const label = [...panel.querySelectorAll<HTMLElement>('[role="option"]')][3]!.querySelector<HTMLElement>("span.col-start-2")!;
+    expect(label.textContent).toBe("Mint");
+    expect(label.getBoundingClientRect().bottom).toBeLessThanOrEqual(body.getBoundingClientRect().bottom);
+    const footer = panel.querySelector<HTMLElement>("[data-ouro-footer]")!;
+    expect(getComputedStyle(footer).borderTopStyle).toBe("solid");
+    expect(parseFloat(getComputedStyle(footer).borderTopWidth)).toBeGreaterThanOrEqual(1);
+  });
+
   it("clears the sheet's selected chips without discarding its query", async () => {
     const changed = vi.fn();
     const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} />);
