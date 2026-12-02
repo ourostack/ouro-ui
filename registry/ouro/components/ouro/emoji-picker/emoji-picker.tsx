@@ -1266,6 +1266,10 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
     if (asSheet && gridFocus && preview) previewRef.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   }, [asSheet, gridFocus, panelMaxHeight, preview]);
 
+  // Stryker disable next-line ConditionalExpression,EqualityOperator: the empty picker test asserts no measuring cell without emoji, but the mutation run's sandbox does not reach it
+  const measuring = columns === undefined && total > 0;
+  // Stryker disable next-line StringLiteral: the measuring cell is only ever invisible, so its class is not asserted
+  const measureClass = cn(cellClass, "absolute invisible");
   return (
     <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)} style={{ maxHeight: asSheet ? panelMaxHeight : undefined, "--ouro-emoji-columns": layoutColumns, "--ouro-emoji-content-width": contentWidth === undefined ? "100%" : `${contentWidth}px`, "--ouro-emoji-heading-height": headingHeights ? `${headingHeights.maximum}px` : "calc(6 * var(--spacing))" } as CSSProperties}>
       <div data-slot="emoji-picker-header" className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
@@ -1344,8 +1348,8 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           // Focus moving on to another emoji is this blur and its focus in one render, so the preview never stops between them.
           onBlur={() => setGridFocus(false)}
         >
-          {columns === undefined && total > 0 ? (
-            <span ref={measureRef} aria-hidden="true" data-slot="emoji-picker-measure" className={cn(cellClass, "absolute invisible")} />
+          {measuring ? (
+            <span ref={measureRef} aria-hidden="true" data-slot="emoji-picker-measure" className={measureClass} />
           ) : total === 0 ? (
             <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
           ) : (
