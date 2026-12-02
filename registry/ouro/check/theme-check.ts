@@ -138,7 +138,7 @@ function findThemeIssues({ maxControls = 60, minWidth = 48, minHeight = 24, ligh
   const was = document.activeElement as HTMLElement | null;
   // Unbidden ring: what holds focus now, when no key was pressed (the page isn't in keyboard modality), draws a ring a mouse
   // or touch user didn't ask for. A text field is left out: the browser shows its caret and ring whatever put focus there.
-  if (was && was !== document.body && document.documentElement.getAttribute("data-ouro-modality") !== "keyboard" && !optedOut(was, "unbidden-ring") && drawn(was)) {
+  if (was && was !== document.body && document.documentElement.getAttribute("data-ouro-modality") !== "keyboard" && was.matches(focusable) && !optedOut(was, "unbidden-ring") && drawn(was)) {
     const textEntry = was.matches("textarea, select, input:not([type=button], [type=submit], [type=reset], [type=checkbox], [type=radio], [type=range], [type=file], [type=image], [type=color])") || was.isContentEditable;
     if (!textEntry) {
       settle(was);
