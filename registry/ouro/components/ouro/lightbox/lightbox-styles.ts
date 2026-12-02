@@ -280,7 +280,7 @@ const figureClass =
  */
 const imageClass =
   "block min-h-0 max-h-full max-w-full object-contain rounded-ouro-lg ring-1 ring-border/60 outline-ring outline-offset-2 " +
-  "in-[[data-ouro-carousel-viewport]:focus-visible:not([data-ouro-pressed-focus])]:outline-2 in-[[data-ouro-carousel-viewport]:focus-visible:not([data-ouro-pressed-focus])]:outline-solid";
+  "in-[[data-ouro-carousel-viewport]:focus-visible:not([data-ouro-pressed-focus])]:outline-2";
 
 /**
  * A zoomed image's scroller, over the whole slide: one finger, a trackpad or the arrow keys move
