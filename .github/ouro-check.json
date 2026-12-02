@@ -39,9 +39,6 @@
     "/docs/porthole/": {
       "unknown-value": "Porthole's snapshot names its source as unknown on purpose when the source is unverified, and the demo shows that state (#4985); it stays until the line can carry an opt-out with its reason."
     },
-    "/docs/porthole-snapshot/": {
-      "unknown-value": "The snapshot page demos the unverified-source state, which names its source as unknown on purpose (#4985); it stays until the line can carry an opt-out with its reason."
-    },
     "/docs/avatar/": {
       "corners-nest": "A rule new on this site (#4077): this page's corner reports without failing while the component's corner is fixed."
     },
