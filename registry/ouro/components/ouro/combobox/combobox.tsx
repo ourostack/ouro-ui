@@ -39,7 +39,6 @@ import {
   sheetChipsTriggerClass,
   sheetFieldClass,
   sheetInputClass,
-  sheetItemClass,
   sheetListClass,
   statusClass,
   triggerClass,
@@ -1175,7 +1174,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   );
 
   const renderItem = (option: Option) => (
-    <BaseCombobox.Item key={option.value} value={option} disabled={option.disabled} data-ouro-control="combobox" data-ouro-part="option" className={cn(sheet ? sheetItemClass : itemClass, clearFocused && "data-highlighted:outline-none")}>
+    <BaseCombobox.Item key={option.value} value={option} disabled={option.disabled} data-ouro-control="combobox" data-ouro-part="option" data-ouro-sheet-item={sheet ? "" : undefined} className={cn(itemClass, clearFocused && "data-highlighted:outline-none")}>
       <BaseCombobox.ItemIndicator className="col-start-1 flex">
         <Icon>
           <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />

@@ -13,7 +13,6 @@ export {
   sheetChipsTriggerClass,
   sheetFieldClass,
   sheetInputClass,
-  sheetItemClass,
   sheetListClass,
   statusClass,
   triggerClass,
@@ -113,13 +112,6 @@ const itemClass =
   // Forced colours drop the fill, so the highlight takes the system's pair; its own outline still shows the option apart.
   "forced-colors:data-highlighted:bg-[Highlight] forced-colors:data-highlighted:text-[HighlightText] " +
   "data-disabled:cursor-not-allowed data-disabled:opacity-50";
-
-/** A sheet option hides the keyboard highlight while the last interaction was a press. @internal */
-const sheetItemClass =
-  itemClass +
-  " [[data-ouro-pressed-within]_&]:outline-none" +
-  " [[data-ouro-pressed-within]_&]:bg-transparent" +
-  " [[data-ouro-pressed-within]_&]:text-inherit";
 
 /**
  * The line that says nothing matched.
