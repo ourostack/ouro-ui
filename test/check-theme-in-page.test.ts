@@ -182,6 +182,12 @@ describe("findThemeIssues: unbidden-ring", () => {
     expect(document.activeElement).toBe(button);
   });
 
+  it("leaves a popup that is already closing alone", () => {
+    render(`${ring}<div class="u" data-ending-style><button id="loud">Rename</button></div>`);
+    host.querySelector<HTMLButtonElement>("#loud")!.focus();
+    expect(of("unbidden-ring")).toEqual([]);
+  });
+
   it("passes a quiet control, keyboard modality, a text field, an allowed control and a page with no focus", () => {
     render(`${ring}<div class="u"><button class="quiet">Quiet</button><button id="loud">Loud</button><input id="field" /></div>`);
     host.querySelector<HTMLElement>(".quiet")!.focus();

@@ -53,7 +53,7 @@ const thumbnailClass =
   "group press relative box-border block aspect-4/3 w-full m-0 p-0 overflow-hidden cursor-zoom-in " +
   "rounded-ouro-lg border border-solid border-border bg-muted [-webkit-tap-highlight-color:transparent] " +
   "motion-safe:active:scale-(--ouro-press-scale) " +
-  "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid";
+  "outline-ring outline-offset-2 focus-visible:outline-2";
 
 /**
  * A thumbnail with `framed={false}`: edge to edge with whatever it sits in (a message bubble's
@@ -67,7 +67,7 @@ const thumbnailFramelessClass =
   "group press relative box-border block aspect-4/3 w-full m-0 p-0 overflow-hidden cursor-zoom-in " +
   "rounded-ouro-inner forced-colors:border forced-colors:border-solid [-webkit-tap-highlight-color:transparent] " +
   "motion-safe:active:scale-(--ouro-press-scale) " +
-  "outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid";
+  "outline-ring outline-offset-2 focus-visible:outline-2";
 
 /** @internal */
 const thumbnailImageClass =
@@ -206,7 +206,7 @@ const mosaicThumbnailClass =
   "group press absolute inset-0 box-border grid grid-cols-1 grid-rows-1 m-0 p-0 overflow-hidden cursor-zoom-in border-0 bg-muted " +
   "[-webkit-tap-highlight-color:transparent] motion-safe:active:scale-(--ouro-press-scale) " +
   "outline-none after:pointer-events-none after:absolute after:inset-0 after:z-1 after:content-[''] " +
-  "after:outline-ring after:-outline-offset-2 focus-visible:after:outline-2 focus-visible:after:outline-solid";
+  "after:outline-ring after:-outline-offset-2 focus-visible:after:outline-2";
 
 /**
  * A mosaic's picture: stretched over its button's one grid cell, cropped to it, with no size of its own. @internal
@@ -270,7 +270,7 @@ const stageClass =
  * @claim "so the caption sits right under" registry/ouro/components/ouro/lightbox/lightbox.test.tsx verify:testExists(registry/ouro/components/ouro/lightbox/lightbox.test.tsx::Lightbox viewer > fits the image to the screen, uncropped, with the caption right under it, on a phone and on a desktop)
  */
 const figureClass =
-  "relative m-0 grid h-full min-h-0 grid-rows-[minmax(0,auto)] auto-rows-auto content-center justify-items-center gap-3 " +
+  "relative m-0 grid h-full min-h-0 grid-rows-[minmax(0,auto)] content-center justify-items-center gap-3 " +
   "touch-pan-x touch-pan-y";
 
 /**
@@ -280,7 +280,7 @@ const figureClass =
  */
 const imageClass =
   "block min-h-0 max-h-full max-w-full object-contain rounded-ouro-lg ring-1 ring-border/60 outline-ring outline-offset-2 " +
-  "in-[[data-ouro-carousel-viewport]:focus-visible]:outline-2 in-[[data-ouro-carousel-viewport]:focus-visible]:outline-solid";
+  "in-[[data-ouro-carousel-viewport]:focus-visible:not([data-ouro-pressed-focus])]:outline-2";
 
 /**
  * A zoomed image's scroller, over the whole slide: one finger, a trackpad or the arrow keys move
@@ -292,7 +292,7 @@ const imageClass =
  */
 const zoomViewClass =
   "absolute inset-0 flex overflow-auto overscroll-contain rounded-ouro-lg " +
-  "outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid " +
+  "outline-ring -outline-offset-2 focus-visible:outline-2 " +
   "forced-colors:border forced-colors:border-solid";
 
 /** The panel the zoomed image scrolls in: it holds the fill and clips the picture to the panel's corners in either theme, which the scroller's own scrolling cannot show. @internal */
