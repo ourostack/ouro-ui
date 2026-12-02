@@ -161,6 +161,12 @@ describe("TextField types", () => {
     expect(getComputedStyle(input).colorScheme).toBe("light");
   });
 
+  it.each(["date", "time"] as const)("lets the app override the native %s input's style", async (type) => {
+    const { input } = await render(<TextField label="Value" type={type} style={{ colorScheme: "dark", letterSpacing: "2px" }} />);
+    expect(getComputedStyle(input).colorScheme).toBe("dark");
+    expect(getComputedStyle(input).letterSpacing).toBe("2px");
+  });
+
   it("leaves the color scheme of a text input to the app", async () => {
     const { host, input } = await render(<TextField label="Value" />);
     host.classList.add("dark");
