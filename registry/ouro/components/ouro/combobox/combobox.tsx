@@ -1129,7 +1129,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const canClearSelections = () => selectionClearRef.current?.hasAttribute("data-visible") && !disabled;
   const selectedLabels = (tokens ? picked : selectedValues).map((selected) => toSelected(selected).label);
   const selectionAction = multiple && !readOnly && (
-    <div className={cn("flex items-center gap-2 empty:hidden", sheet ? "p-2" : "justify-end p-3")}>
+    <div className={cn("flex items-center gap-2 empty:hidden", sheet ? "p-2 ps-3" : "border-t border-solid border-border p-1")}>
       {sheet && selectedLabels.length > 0 && (
         <p data-ouro-combobox-selected="" data-ouro-control="combobox" data-ouro-part="selected" role="region" aria-label={selectedLabel} tabIndex={0} style={{ maxHeight: "calc(var(--spacing)*24)" }} className="m-0 min-w-0 flex-1 overflow-y-auto break-words rounded-ouro-sm text-sm text-muted-foreground outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid">
           {selectedLabel}: {selectedLabels.join(", ")}
@@ -1146,7 +1146,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           (searchClearRef.current ?? resetInputRef.current)?.focus();
           if (!event.shiftKey) setOpen(false);
         }}
-        render={<Button variant="plain" tone="secondary" size="sm" data-ouro-control="combobox" data-ouro-part="clear-selections"><span className="font-normal">{clearLabel}</span></Button>}
+        render={<Button variant="plain" size="sm" data-ouro-control="combobox" data-ouro-part="clear-selections" className={sheet ? undefined : "justify-start ps-8"}><span>{clearLabel}</span></Button>}
       />
     </div>
   );
@@ -1280,7 +1280,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             open={open}
             onOpenChange={setOpen}
             finalFocus={triggerRef}
-            className={multiple ? "[&_[data-slot=sheet-body]]:mb-(--ouro-gap-min) [&_[data-ouro-footer]]:border-t [&_[data-ouro-footer]]:border-solid [&_[data-ouro-footer]]:border-border" : undefined}
+            className={multiple ? "[&_[data-slot=sheet-header]]:pb-0 [&_[data-slot=sheet-body]]:border-b [&_[data-slot=sheet-body]]:border-solid [&_[data-slot=sheet-body]]:border-transparent [&_[data-slot=sheet-body]:has([data-ouro-sheet-content][tabindex='0'])]:border-border [&_[data-ouro-footer]]:pt-[max(calc(var(--spacing)*3),var(--ouro-gap-min))]" : undefined}
             footer={
               multiple ? (
                 <Button fullWidth data-ouro-control="combobox" data-ouro-part="done" onMouseDown={(event) => event.preventDefault()} onClick={() => setOpen(false)}>
@@ -1289,7 +1289,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
               ) : undefined
             }
           >
-            <div data-ouro-combobox-search="" className={sheetInputClass}>
+            <div data-ouro-combobox-search="" className={cn(sheetInputClass, multiple && "pb-0")}>
               <div ref={markDismiss} data-ouro-input-group="" className={groupClass}>
                 {input(inputClass, { "aria-label": label })}
                 {multiple && !readOnly && currentText !== "" && (

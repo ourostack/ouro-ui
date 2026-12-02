@@ -505,8 +505,9 @@ describe("Combobox multiple", () => {
     const clear = page.getByRole("button", { name: "Clear all selections" }).element() as HTMLElement;
     const footer = clear.parentElement!;
     const option = document.querySelector<HTMLElement>('[role="option"] span.col-start-2')!;
-    const label = clear.querySelector<HTMLElement>("span")!;
+    const label = clear.querySelector<HTMLElement>('[data-slot="button-label"] > span')!;
     expect(getComputedStyle(footer).borderTopStyle).toBe("solid");
+    expect(parseFloat(getComputedStyle(footer).borderTopWidth)).toBeGreaterThanOrEqual(1);
     expect(Math.abs(label.getBoundingClientRect().left - option.getBoundingClientRect().left)).toBeLessThanOrEqual(2);
     const reference = document.createElement("span");
     reference.style.color = "var(--primary)";
