@@ -1282,7 +1282,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             finalFocus={triggerRef}
             footer={
               multiple ? (
-                <Button fullWidth data-ouro-control="combobox" data-ouro-part="done" onClick={() => setOpen(false)}>
+                <Button fullWidth data-ouro-control="combobox" data-ouro-part="done" onMouseDown={(event) => event.preventDefault()} onClick={() => setOpen(false)}>
                   {doneLabel}
                 </Button>
               ) : undefined

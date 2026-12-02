@@ -116,6 +116,12 @@ describe("Combobox on a phone", () => {
       await userEvent.keyboard("{ArrowDown}");
       expect(getComputedStyle(highlighted()).outlineStyle).toBe("solid");
       expect(getComputedStyle(highlighted()).backgroundColor).not.toBe(getComputedStyle(other()).backgroundColor);
+      await userEvent.type(input, "mi");
+      await userEvent.keyboard("{ArrowDown}");
+      await pressTab();
+      expect(document.activeElement?.textContent).toBe("Clear search");
+      expect(getComputedStyle(document.activeElement!).outlineStyle).toBe("solid");
+      expect(getComputedStyle(panel.querySelector<HTMLElement>("[role=option]")!).outlineStyle).toBe("none");
     } finally {
       await commands.emulateMedia({ forcedColors: "none" });
     }
@@ -169,6 +175,23 @@ describe("Combobox on a phone", () => {
     await commands.tap('[data-ouro-part="done"]');
     await expect.poll(sheet).toBeNull();
     expect(document.activeElement).toBe(host.querySelector(TRIGGER));
+  });
+
+  it("keeps search focused while Done is pressed, then closes the sheet", async () => {
+    const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Mint"]} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    await commands.tap('[data-ouro="sheet"] input[role="combobox"]');
+    expect(document.activeElement).toBe(input);
+    try {
+      await commands.pointerPress({ selector: '[data-ouro-part="done"]', action: "down" });
+      expect(document.activeElement).toBe(input);
+    } finally {
+      await commands.pointerPress({ action: "up" });
+    }
+    await expect.poll(sheet).toBeNull();
+    expect(chipLabels(host)).toEqual(["Mint"]);
   });
 
   it("keeps the search and selection clear touch targets apart", async () => {
