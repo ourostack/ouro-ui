@@ -2052,9 +2052,10 @@ describe("findDesignIssues: person-shape", () => {
 <span data-ouro="avatar" data-shape="circle"><span id="custom" data-ouro-avatar-surface class="p" style="border-radius:8px"></span></span>
 <span data-ouro="avatar" data-shape="circle"><span id="dot" data-ouro-avatar-presence class="p" style="border-radius:9999px"></span></span>
 <span data-ouro="avatar-group"><span id="more" data-ouro-avatar-more class="p" style="border-radius:50%"></span></span>
+<span data-ouro="avatar" data-shape="agent"><span id="mark" data-ouro-avatar-agent class="p" style="border-radius:9999px"></span></span>
 <span id="own" data-ouro-person-shape class="p" style="border-radius:9999px"></span>`);
     const issues = of("person-shape");
-    expect(issues.map(({ element }) => element.split(" ")[0]!.replace(".p", ""))).toEqual(["span#circle", "span#custom", "span#dot", "span#more", "span#own"]);
+    expect(issues.map(({ element }) => element.split(" ")[0]!.replace(".p", ""))).toEqual(["span#circle", "span#custom", "span#dot", "span#more", "span#mark", "span#own"]);
     expect(issues[0]!.detail).toMatch(/^a circle where the avatar's squircle is 44%/);
     expect(issues[1]!.detail).toMatch(/^a radius of 20% of its side where the avatar's squircle is 44%/);
   });
@@ -2062,6 +2063,7 @@ describe("findDesignIssues: person-shape", () => {
   it("passes the avatar's squircle for a person, a team and a dot, and what is opted out or hidden", () => {
     render(`${css}
 <span data-ouro="avatar" data-shape="circle"><span data-ouro-avatar-surface class="p" style="border-radius:44%"></span><span data-ouro-avatar-presence class="p" style="border-radius:44%"></span></span>
+<span data-ouro="avatar" data-shape="agent"><span data-ouro-avatar-agent class="p" style="border-radius:44%"></span></span>
 <span data-ouro="avatar" data-shape="circle"><span data-ouro-avatar-presence class="p"><svg><path data-ouro-presence-shape d="M0 0"></path></svg></span></span>
 <span data-ouro="avatar"><span data-ouro-avatar-surface class="p" style="border-radius:44%"></span></span>
 <span data-ouro="avatar" data-shape="square"><span data-ouro-avatar-surface class="p" style="border-radius:24%"></span></span>

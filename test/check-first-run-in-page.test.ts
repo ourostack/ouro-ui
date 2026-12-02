@@ -180,3 +180,29 @@ describe("findFirstRunIssues: the app's own words", () => {
     expect(rules(`<main><span style="display:inline-block;width:40px;height:20px">Brewing</span></main>`, { progress: "^brewing$" })).toEqual([]);
   });
 });
+
+describe("findFirstRunIssues: empty-modal", () => {
+  const modal = (inner: string, attrs = "") => `<main><p>Inbox</p></main><div role="dialog" aria-modal="true" aria-labelledby="t" ${attrs}><h2 id="t">What's new</h2><button aria-label="Close">×</button>${inner}</div>`;
+
+  it("finds a dialog with only its title and close control, and one that shows only fallback words", () => {
+    render(modal(""));
+    expect(issues()).toEqual([["empty-modal", 'div "What\'s new ×"', "it holds only its title and close control, with nothing to read or press"]]);
+    host!.remove();
+    render(modal("<p>No updates yet</p><p>Coming soon</p>"));
+    expect(issues()).toEqual([["empty-modal", 'div "What\'s new × No updates yet Coming soon"', 'its body says only "No updates yet Coming soon", a fallback, and shows nothing else']]);
+  });
+
+  it("passes a dialog with words, a control, a picture or named progress, and takes the app's own fallback words", () => {
+    const cases = [
+      modal("<p>Search is faster.</p>"),
+      modal("<button>Got it</button>"),
+      modal('<img alt="Preview" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="40" height="40">'),
+      modal("<p>Getting the latest…</p>"),
+      modal("<p>No updates yet</p><button>Notify me</button>"),
+      modal("", 'data-ouro-allow="empty-modal" data-ouro-allow-why="a splash the app fills in"'),
+      `<main><p>Inbox</p></main><div role="dialog" aria-label="Hidden" style="display:none"><h2>Hi</h2></div>`,
+    ];
+    expect(cases.flatMap((html) => rules(html))).toEqual([]);
+    expect(rules(modal("<p>Zilch</p>"), { fallback: "^zilch$" })).toEqual(["empty-modal"]);
+  });
+});
