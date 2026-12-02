@@ -143,6 +143,14 @@ function shellBuild(): Promise<{ candidates: Set<string>; declarations: KnownRul
   })());
 }
 
+/** A reference build with every docs source, including the 404 and tables, for the split-sheet checks. */
+export async function fullDocsReferenceCss(): Promise<string> {
+  const excluded = unreached(reachable([entry, docsPage], docsPage, true));
+  const compiled = await compileWith(excluded);
+  const candidates = new Scanner({ sources: compiled.sources }).scan();
+  return tailwind.optimize(compiled.build(candidates), { minify: true }).code.toString();
+}
+
 /**
  * The minified CSS a page with this demo adds to the shell, or "" when the shell alone renders it. A
  * page without a demo renders what the shell renders, since its closure is the shell's.

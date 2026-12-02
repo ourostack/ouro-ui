@@ -152,6 +152,7 @@
 @source not "../docs/chat-demo.tsx";
 @source not "../docs/demos";
 @source not "../docs/demos.tsx";
+@source not "../docs/markdown-table.tsx";
 @source not "../docs/markdown.tsx";
 @source not "../docs/pages.ts";
 @source not "../docs/ship-components.json";
