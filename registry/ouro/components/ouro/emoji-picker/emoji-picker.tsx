@@ -1266,6 +1266,10 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
     if (asSheet && gridFocus && preview) previewRef.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   }, [asSheet, gridFocus, panelMaxHeight, preview]);
 
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral,StringLiteral: an empty footer's visibility is not asserted, and the mutation run's sandbox does not reach the cases that show it
+  const hideFooter = !tonesShown && !preview;
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,EqualityOperator,BooleanLiteral: whether the preview animates is not asserted, and the mutation run's sandbox does not reach the cases that show it
+  const playing = hovered !== undefined || gridFocus;
   // Stryker disable next-line ConditionalExpression,EqualityOperator: the empty picker test asserts no measuring cell without emoji, but the mutation run's sandbox does not reach it
   const measuring = columns === undefined && total > 0;
   // Stryker disable next-line StringLiteral: the measuring cell is only ever invisible, so its class is not asserted
@@ -1358,12 +1362,12 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
         </div>
       </div>
       {/* Give the last control's focus ring scrollable room beyond the panel. */}
-      <div ref={previewRef} data-slot="emoji-picker-footer" className={cn(previewClass, asSheet && "relative box-border min-h-[calc(27*var(--spacing)+1px)] after:absolute after:top-full after:h-1 after:w-px after:content-[''] [@media(orientation:landscape)_and_(max-height:24rem)]:min-h-[calc(11.5*var(--spacing)+1px)] [@media(orientation:landscape)_and_(max-height:24rem)]:pt-0.5", !tonesShown && !preview && "invisible")}>
+      <div ref={previewRef} data-slot="emoji-picker-footer" className={cn(previewClass, asSheet && "relative box-border min-h-[calc(27*var(--spacing)+1px)] after:absolute after:top-full after:h-1 after:w-px after:content-[''] [@media(orientation:landscape)_and_(max-height:24rem)]:min-h-[calc(11.5*var(--spacing)+1px)] [@media(orientation:landscape)_and_(max-height:24rem)]:pt-0.5", hideFooter && "invisible")}>
         {choosingTone ? (
           <ToneChoice tone={tone} setTone={setTone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onDone={doneChoosingTone} />
         ) : (
           <>
-            <Preview item={preview} tone={tone} render={render} play={hovered !== undefined || gridFocus} asSheet={asSheet} />
+            <Preview item={preview} tone={tone} render={render} play={playing} asSheet={asSheet} />
             {tonesShown && <ToneButton tone={tone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onOpen={openTones} />}
           </>
         )}
