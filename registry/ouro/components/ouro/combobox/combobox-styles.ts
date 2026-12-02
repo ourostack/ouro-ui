@@ -204,9 +204,10 @@ const sheetClearClass = "absolute inset-y-0 end-9 my-auto";
 
 /**
  * The search input pinned at the top of the sheet. Its opaque padding keeps the options
- * outside Base UI's 16px keyboard hit slop, including when the list scrolls under it.
+ * outside Base UI's 16px input-tap hit slop, including when the list scrolls under it.
  *
  * @internal
+ * @claim "Its opaque padding keeps the options" https://github.com/mui/base-ui/blob/47b40521eab921c2756bf9bdb0b0f07fbfdb8c8c/packages/react/src/drawer/virtual-keyboard-provider/DrawerVirtualKeyboardProvider.tsx#L41; registry/ouro/components/ouro/combobox/combobox.touch.test.tsx verify:urlOk(https://github.com/mui/base-ui/blob/47b40521eab921c2756bf9bdb0b0f07fbfdb8c8c/packages/react/src/drawer/virtual-keyboard-provider/DrawerVirtualKeyboardProvider.tsx#L41) verify:fileLine(registry/ouro/components/ouro/combobox/combobox-styles.ts, /pb-\[max\(16px/) verify:testExists(registry/ouro/components/ouro/combobox/combobox.touch.test.tsx::Combobox on a phone > keeps keyboard-highlighted options below the sticky search while scrolling upward)
  */
 const sheetInputClass =
   "sticky top-0 z-1 -mx-5 box-border flex flex-col bg-popover px-5 pb-[max(16px,var(--ouro-gap-min))]";

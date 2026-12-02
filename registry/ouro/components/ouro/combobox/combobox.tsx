@@ -174,6 +174,9 @@ export interface ComboboxBaseProps {
    * so a test's label lookup for the field finds the field alone. With `multiple`, it clears all
    * selections without clearing the search. Translate it with your app.
    * @default "Clear" (one value), "Clear all selections" (multiple)
+   * @claim "it clears all selections without clearing the search" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox multiple > clears all selected chips by an explicitly named action without clearing the query)
+   * @claim "Clear all selections" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox multiple > clears selected chips from the field in one press when there is no query)
+   * @claim "Clear all selections" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox > clears the value with the clear button and puts focus back in the input)
    */
   clearLabel?: string | undefined;
   /**
