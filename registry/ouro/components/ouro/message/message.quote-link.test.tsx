@@ -167,6 +167,26 @@ describe("Message quote link", () => {
     expect(underlineBottom).toBeLessThanOrEqual(context.getBoundingClientRect().bottom);
   });
 
+  it("leaves the thread context link's focus ring room inside its clipped line", async () => {
+    const host = await render(
+      <Message variant="chat" role="user" name="Robin Vale" quote={{
+        author: "Fern Moss",
+        excerpt: "The lanterns arrive at noon.",
+        href: "#quote-ring",
+        context: <>Replied in thread: <Link href="#delivery" inline>Lantern delivery</Link></>,
+      }} />,
+    );
+    const context = host.querySelector<HTMLElement>("[data-ouro-message-quote-context]")!;
+    const link = context.querySelector("a")!;
+    link.focus();
+    const css = getComputedStyle(link);
+    const reach = parseFloat(css.outlineOffset) + parseFloat(css.outlineWidth);
+    const pad = getComputedStyle(context);
+    expect(parseFloat(pad.paddingRight)).toBeGreaterThanOrEqual(reach);
+    expect(parseFloat(pad.paddingTop)).toBeGreaterThanOrEqual(reach);
+    expect(parseFloat(pad.paddingBottom)).toBeGreaterThanOrEqual(reach);
+  });
+
   it("uses the provider's router for an internal quote destination without restyling the quote", async () => {
     const Router: OuroLinkComponent = (props) => <a data-quote-router="" {...props} />;
     await render(
