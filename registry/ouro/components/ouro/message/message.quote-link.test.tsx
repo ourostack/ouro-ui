@@ -264,6 +264,36 @@ describe("Message quote link", () => {
     expect(getComputedStyle(label).textDecorationLine).toContain("underline");
   });
 
+  it("aligns a short thread link with its context label", async () => {
+    const host = await render(
+      <Message variant="chat" role="user" name="Robin Vale" quote={{
+        author: "Fern Moss",
+        excerpt: "The lanterns arrive at noon.",
+        context: <>Replied in thread: <Link href="#delivery" inline>Delivery</Link></>,
+      }} />,
+    );
+    const context = host.querySelector<HTMLElement>("[data-ouro-message-quote-context]")!;
+    const label = document.createRange();
+    label.selectNodeContents(context.firstChild!);
+    const text = document.createRange();
+    text.selectNodeContents(context.querySelector("a")!);
+    expect(Math.abs(label.getBoundingClientRect().top - text.getClientRects()[0]!.top)).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps a plain thread action's type as quiet as its context", async () => {
+    const host = await render(
+      <Message variant="chat" role="user" name="Robin Vale" quote={{
+        author: "Fern Moss",
+        excerpt: "The lanterns arrive at noon.",
+        context: <>Replied in thread: <Button size="inline" variant="plain">Lantern delivery plans for Friday morning</Button></>,
+      }} />,
+    );
+    host.style.width = "220px";
+    const context = host.querySelector<HTMLElement>("[data-ouro-message-quote-context]")!;
+    const button = context.querySelector<HTMLElement>("button")!;
+    expect(getComputedStyle(button).fontWeight).toBe(getComputedStyle(context).fontWeight);
+  });
+
   it("shows a visible focus outline around a thread context link", async () => {
     const host = await render(
       <Message variant="chat" role="user" name="Robin Vale" quote={{
@@ -277,9 +307,10 @@ describe("Message quote link", () => {
     const style = getComputedStyle(link);
     expect(style.outlineStyle).toBe("solid");
     expect(style.outlineColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(style.textDecorationLine).toBe("none");
   });
 
-  it("keeps a focused thread link's underline clear of its own outline", async () => {
+  it("keeps a focused thread link's text clear of its own outline", async () => {
     const host = await render(
       <Message variant="chat" role="user" name="Robin Vale" quote={{
         author: "Fern Moss",
@@ -291,18 +322,14 @@ describe("Message quote link", () => {
     const link = host.querySelector<HTMLElement>("[data-ouro-message-quote-context] a")!;
     link.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
     const css = getComputedStyle(link);
-    const canvas = document.createElement("canvas").getContext("2d")!;
-    canvas.font = css.font;
-    const descent = canvas.measureText(link.textContent!).fontBoundingBoxDescent;
     const text = document.createRange();
     text.selectNodeContents(link);
     const lines = [...text.getClientRects()];
     const lastLine = lines.at(-1)!;
-    const underlineBottom = lastLine.bottom - descent + parseFloat(css.textUnderlineOffset) + parseFloat(css.textDecorationThickness);
     const box = link.getBoundingClientRect();
     const offset = parseFloat(css.outlineOffset);
     const minimum = minimumSpacing(host);
-    expect(box.bottom + offset - underlineBottom).toBeGreaterThanOrEqual(minimum);
+    expect(box.bottom + offset - lastLine.bottom).toBeGreaterThanOrEqual(minimum);
     for (const line of lines) {
       expect(line.left - (box.left - offset)).toBeGreaterThanOrEqual(minimum);
       expect(box.right + offset - line.right).toBeGreaterThanOrEqual(minimum);
@@ -335,16 +362,16 @@ describe("Message quote link", () => {
       const css = getComputedStyle(control);
       const grow = parseFloat(css.outlineWidth) + parseFloat(css.outlineOffset);
       expect(css.outlineStyle).toBe("solid");
-      const neighbours = [prefix.getBoundingClientRect(), quote.getBoundingClientRect()];
+      const neighbours = [["context label", prefix.getBoundingClientRect()], ["quote", quote.getBoundingClientRect()]] as const;
       for (const fragment of control.getClientRects()) {
         const ring = {
           left: fragment.left - grow, top: fragment.top - grow,
           right: fragment.right + grow, bottom: fragment.bottom + grow,
         };
-        for (const neighbour of neighbours) {
+        for (const [name, neighbour] of neighbours) {
           const x = Math.max(neighbour.left - ring.right, ring.left - neighbour.right, 0);
           const y = Math.max(neighbour.top - ring.bottom, ring.top - neighbour.bottom, 0);
-          expect(Math.max(x, y), `${kind} ring must clear neighboring text by the smallest spacing step`).toBeGreaterThanOrEqual(minimum);
+          expect(Math.max(x, y), `${kind} ring must clear ${name} by the smallest spacing step`).toBeGreaterThanOrEqual(minimum);
         }
       }
     } finally {
