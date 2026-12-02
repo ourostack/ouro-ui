@@ -124,8 +124,10 @@ describe("Combobox on a phone", () => {
     expect(details.scrollWidth).toBeLessThanOrEqual(details.clientWidth);
     expect(details.getBoundingClientRect().height).toBeGreaterThan(40);
     expect(details.scrollHeight).toBeGreaterThan(details.clientHeight);
-    details.scrollTop = details.scrollHeight;
-    expect(details.scrollTop).toBeGreaterThan(0);
+    const detailsBox = details.getBoundingClientRect();
+    const x = (detailsBox.left + detailsBox.right) / 2;
+    await commands.touchDrag({ from: [x, detailsBox.bottom - 12], to: [x, detailsBox.top + 12], steps: 8, durationMs: 300 });
+    await expect.poll(() => details.scrollTop).toBeGreaterThan(0);
     const result = mode === "custom"
       ? [...panel.querySelectorAll<HTMLElement>('[role="option"]')].find((item) => item.textContent?.includes("Mint"))!
       : [...panel.querySelectorAll<HTMLElement>("*")].find((item) => item.textContent === "No results" && !item.firstElementChild)!;
@@ -152,6 +154,22 @@ describe("Combobox on a phone", () => {
     expect(panel.querySelector('[data-ouro-part="selected"]')).toBeNull();
     await userEvent.click(page.getByRole("option", { name: "Basil" }));
     panel = sheet()!;
+    expect(panel.querySelector('[data-ouro-part="selected"]')!.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("collapses selected details when a controlled selection is cleared and restored", async () => {
+    let update!: (values: string[]) => void;
+    function Picker() {
+      const [values, setValues] = useState(["Basil"]);
+      update = setValues;
+      return <Combobox label="Herbs" multiple items={herbs} value={values} onValueChange={setValues} />;
+    }
+    await render(<Picker />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    await commands.tap('[data-ouro-part="selected"]');
+    await act(async () => update([]));
+    await act(async () => update(["Basil"]));
     expect(panel.querySelector('[data-ouro-part="selected"]')!.getAttribute("aria-expanded")).toBe("false");
   });
 
