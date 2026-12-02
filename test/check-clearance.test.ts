@@ -56,6 +56,40 @@ async function changesOnHover(ref: string, fast = false) {
 }
 
 describe("Ouro check clearance", () => {
+  it.each([
+    ["direct text", "ltr", "A long thread title that must be truncated"],
+    ["nested text", "ltr", "<span>A long thread title that must be truncated</span>"],
+    ["right-to-left text", "rtl", "<span>A long thread title that must be truncated</span>"],
+  ] as const)("judges %s with ellipsis at the painted content edge, not its logical text range", (_name, direction, text) => {
+    const page = render(`
+      <style>#ellipsized:focus-visible { outline:2px solid blue; outline-offset:-2px }</style>
+      <a id="ellipsized" href="#thread" style="display:inline-block;box-sizing:border-box;width:140px;padding:4px;
+        overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:${direction};font:16px/24px monospace;
+        text-decoration:underline">${text}</a>`);
+    const link = page.querySelector<HTMLAnchorElement>("#ellipsized")!;
+    link.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const rings = () => clearance().filter((issue) => /focus ring/.test(issue.detail) && issue.element.includes("#ellipsized"));
+    expect(link.scrollWidth).toBeGreaterThan(link.clientWidth);
+    expect(rings()).toEqual([]);
+    link.style.paddingInline = "0";
+    expect(rings()).not.toEqual([]);
+  });
+
+  it.each([
+    ["positioned overflowing text", "position:relative;left:-4px", "A long thread title that must be truncated"],
+    ["text that does not overflow", "position:relative;left:-4px", "Short"],
+  ] as const)("still reports an inset ring crossed by %s", (_name, style, text) => {
+    const page = render(`
+      <style>#ringed:focus-visible { outline:2px solid blue; outline-offset:-2px }</style>
+      <a id="ringed" href="#thread" style="display:inline-block;box-sizing:border-box;width:140px;padding:4px;
+        overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:16px/24px monospace;text-decoration:underline">
+        <span id="shifted" style="${style}">${text}</span></a>`);
+    page.querySelector<HTMLAnchorElement>("#ringed")!.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    expect(clearance()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ element: expect.stringMatching(/shifted.*ringed/), detail: expect.stringContaining("focus ring") }),
+    ]));
+  });
+
   it("recognizes controls layered over their shared grid-cell button without hiding spills or focus-ring crossings", () => {
     const page = render(`
       <style>#remove-pick:focus-visible { outline:2px solid blue; outline-offset:0 }</style>

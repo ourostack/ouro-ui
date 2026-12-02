@@ -614,7 +614,29 @@ function findOverlaps({ slack = 2, maxSteps = 40, clearance = false, currentOnly
           });
         }
       }
-      const clip = clipOf(parent);
+      let clip = clipOf(parent);
+      const blockStyle = clearance ? getComputedStyle(block) : undefined;
+      if (block instanceof HTMLElement && blockStyle?.textOverflow === "ellipsis" &&
+        blockStyle.overflowX !== "visible" && blockStyle.writingMode === "horizontal-tb" &&
+        block.scrollWidth > block.clientWidth) {
+        let inlineFlow = true;
+        for (let node: Element | null = parent; node && node !== block; node = node.parentElement) {
+          const childStyle = getComputedStyle(node);
+          if (childStyle.position !== "static" || childStyle.transform !== "none" || childStyle.float !== "none") {
+            inlineFlow = false;
+            break;
+          }
+        }
+        if (inlineFlow) {
+          const bounds = rectOf(block);
+          const scale = block.offsetWidth ? bounds.width / block.offsetWidth : 1;
+          clip = {
+            ...clip,
+            left: Math.max(clip.left, bounds.left + (parseFloat(blockStyle.borderLeftWidth) + parseFloat(blockStyle.paddingLeft)) * scale),
+            right: Math.min(clip.right, bounds.right - (parseFloat(blockStyle.borderRightWidth) + parseFloat(blockStyle.paddingRight)) * scale),
+          };
+        }
+      }
       const cover = coverOf(parent);
       for (const [index, box] of boxes.entries()) {
         if (box.width <= 1 || box.height <= 1) continue;
