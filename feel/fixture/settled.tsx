@@ -28,6 +28,8 @@ const SAMPLE_MS = 300;
 const SETTLE_LIMIT_MS = 4000;
 /** Frames in a row the story must show nothing running and the same elements, to count as settled. */
 const QUIET_FRAMES = 3;
+/** How long a story is given to finish the timers it starts on arrival (a search that answers after 400 ms) before it is acted on. */
+const ARRIVAL_MS = 600;
 
 export type Interaction = "click" | "key";
 
@@ -50,6 +52,10 @@ let root: Root | undefined;
 // A link or a form in a story would leave the page the check measures, so a click on one does nothing but its handlers.
 document.addEventListener("click", (event) => (event.target as Element | null)?.closest?.("a[href]") && event.preventDefault());
 document.addEventListener("submit", (event) => event.preventDefault());
+
+// A smooth scroll is the browser's, not an animation the page lists, so a scroll event keeps the page from counting as quiet.
+let scrolled = false;
+document.addEventListener("scroll", () => (scrolled = true), true);
 
 const frame = () => new Promise<number>((done) => requestAnimationFrame(done));
 
@@ -147,6 +153,8 @@ const calls = {
     await document.fonts.ready;
     // The story's own arrival (an entrance, an async load) is not the interaction's, so it settles first.
     await settle();
+    await new Promise((done) => setTimeout(done, ARRIVAL_MS));
+    await settle();
     const target = controls()[index];
     const none = { story: name, interaction, settledMs: 0, settled: true, frames: 0, moves: [] };
     if (!target) return none;
@@ -180,7 +188,8 @@ async function settle(): Promise<{ ms: number; settled: boolean }> {
     if (performance.now() - begin > SETTLE_LIMIT_MS) return { ms: Math.round(performance.now() - begin), settled: false };
     await frame();
     const now = document.body.querySelectorAll("*").length;
-    quiet = running() === 0 && now === count ? quiet + 1 : 0;
+    quiet = running() === 0 && now === count && !scrolled ? quiet + 1 : 0;
+    scrolled = false;
     count = now;
   }
   return { ms: Math.round(performance.now() - begin), settled: true };
