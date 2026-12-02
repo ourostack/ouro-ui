@@ -579,6 +579,25 @@ describe("Combobox multiple", () => {
     expect(input.value).toBe("");
   });
 
+  it("keeps both multiple-field clear icons inside their controls at compact density", async () => {
+    const before = { width: window.innerWidth, height: window.innerHeight };
+    onTestFinished(() => page.viewport(before.width, before.height));
+    await page.viewport(1280, 800);
+    const { host, input } = await render(
+      <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />,
+    );
+    host.style.setProperty("--spacing", "2.4px");
+    const check = () => {
+      const clear = host.querySelector<HTMLElement>('[data-ouro-part="clear"]')!;
+      const icon = clear.querySelector<SVGElement>("svg")!;
+      expect(clear.getBoundingClientRect().height).toBeGreaterThanOrEqual(icon.getBoundingClientRect().height);
+      expect(clear.getBoundingClientRect().width).toBeGreaterThanOrEqual(icon.getBoundingClientRect().width);
+    };
+    check();
+    await userEvent.type(input, "mi");
+    check();
+  });
+
   it("clears controlled custom chips from the field after clearing a search", async () => {
     function Tags() {
       const [picked, setPicked] = useState(["Homemade", "Mint"]);
