@@ -82,10 +82,20 @@ final class PickerProof: XCTestCase {
         XCTAssertTrue(named("Skin tone: Light").waitForExistence(timeout: 15), safari.debugDescription)
         capture("Sheet light tone selected")
 
-        named("Food").tap()
+        let categories = named("Categories")
+        XCTAssertTrue(categories.waitForExistence(timeout: 15), safari.debugDescription)
+        func category(_ label: String) -> XCUIElement {
+            categories.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+        }
+        let food = category("Food")
+        let reactions = category("Reactions")
+        XCTAssertTrue(food.waitForExistence(timeout: 15), safari.debugDescription)
+        XCTAssertTrue(reactions.waitForExistence(timeout: 15), safari.debugDescription)
+        XCTAssertGreaterThan(food.frame.minX, reactions.frame.minX)
+        food.tap()
         XCTAssertTrue(named("coffee").waitForExistence(timeout: 15), safari.debugDescription)
         capture("Sheet category jump")
-        named("Reactions").tap()
+        reactions.tap()
         let grid = named("think")
         XCTAssertTrue(grid.waitForExistence(timeout: 15), safari.debugDescription)
         let start = grid.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
