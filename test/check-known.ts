@@ -509,11 +509,4 @@ export const knownFindings: KnownFinding[] = [
     reason:
       "The Find field and its button sit 0.8px apart at 390px in a run's layout, and not in another's, with nothing changed; the demo's spacing is tracked with the other near-misses.",
   },
-  {
-    story: "Porthole/Unknown",
-    rule: "unknown-value",
-    issue: 4985,
-    reason:
-      "The story shows Porthole's Status unknown on purpose, for an area that is unverified or whose heartbeat stops; it stays until the line can carry an opt-out with its reason.",
-  },
 ];
