@@ -124,10 +124,10 @@ function islandAssets(path: string): string[] {
 }
 
 /**
- * The docs pages that show any component, so link the whole Tailwind build: the components index (its previews draw as
- * they near the screen) the live demo page (its ?name= picks any demo) and the chat app page (it composes the chat components). Every other docs page links the shared shell.
+ * The standalone compositions need the whole docs build. The index and live demo each have a
+ * narrower sheet; every other docs page links the shared shell.
  */
-const WHOLE_BUILD = new Set(["/docs/", "/docs/demo/", "/docs/chat-demo/", "/docs/call-demo/", "/docs/calendar-demo/"]);
+const WHOLE_BUILD = new Set(["/docs/chat-demo/", "/docs/call-demo/", "/docs/calendar-demo/"]);
 const demoDir = join(repo, "site/src/docs/demos");
 const demoNames = new Set(readdirSync(demoDir).flatMap((file) => (file.endsWith(".demo.tsx") ? [file.slice(0, -".demo.tsx".length)] : [])));
 
@@ -138,14 +138,16 @@ function demoFile(path: string): string | undefined {
 }
 
 /**
- * A docs page's stylesheets, in the order a page imports them: the Tailwind sheet first (the shared shell, or the whole build),
+ * A docs page's stylesheets, in the order a page imports them: the Tailwind sheet first,
  * then the classes its own demo adds to the shell in a <style> (docs-css.mts), then its theme presets, so a page's theme rules come later and win.
  */
 async function docsAssets(path: string): Promise<string[]> {
   const whole = WHOLE_BUILD.has(path);
-  const sheet = manifest[whole ? "src/docs/full.css" : "src/docs/shell.css"];
-  if (!sheet) throw new Error(`The client build has no stylesheet for ${whole ? "src/docs/full.css" : "src/docs/shell.css"}`);
-  const inline = whole ? "" : await docsDelta(demoFile(path));
+  const source = path === "/docs/" ? "src/docs/index.css" : path === "/docs/demo/" ? "src/docs/demo.css" :
+    whole ? "src/docs/full.css" : "src/docs/shell.css";
+  const sheet = manifest[source];
+  if (!sheet) throw new Error(`The client build has no stylesheet for ${source}`);
+  const inline = source === "src/docs/shell.css" ? await docsDelta(demoFile(path)) : "";
   return [`<link rel="stylesheet" crossorigin href="/${sheet.file}" />`, ...(inline ? [`<style>${inline}</style>`] : []), ...pageAssets("docs")];
 }
 

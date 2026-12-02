@@ -1,0 +1,3 @@
+/* The components index draws only the demos that make previews. */
+@import "../styles.css";
+@import "./index-sources.generated.css";

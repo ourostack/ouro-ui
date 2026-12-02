@@ -2779,11 +2779,15 @@ jobs:
         with:
           node-version: 24
           cache: ""
+      # Leave time for the existing retry and the specs if an install stops making progress (#5064).
       - id: install
+        timeout-minutes: 5
         run: pnpm i --frozen-lockfile
         continue-on-error: true
       - *pnpm-install-stalled
-      - *pnpm-install-retry
+      - if: steps.install.outcome == 'failure'
+        timeout-minutes: 5
+        run: pnpm i --frozen-lockfile
       # Never fails: it takes the nearest report on main within 20 commits of the base, and with none the sizes are judged by their ceilings, and the step says why.
       - name: The base commit's page JavaScript and CSS sizes
         if: env.SIZE_GATE == 'pull'
