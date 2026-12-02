@@ -29,6 +29,34 @@ const reactions = [
 ];
 
 const small = new URLSearchParams(location.search).has("small");
+
+const report = (record: unknown) => navigator.sendBeacon("/proof-event", JSON.stringify(record));
+for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "focusin", "focusout"]) {
+  document.addEventListener(type, (event) => {
+    const target = event.target instanceof Element ? event.target.closest("[data-ouro-part]") : null;
+    if (!target || !["skin-tone", "tone"].includes(target.getAttribute("data-ouro-part") ?? "")) return;
+    queueMicrotask(() => {
+      const box = target.getBoundingClientRect();
+      const touchBox = target.querySelector("[data-ouro-touch-target]")?.getBoundingClientRect();
+      report({
+        type,
+        part: target.getAttribute("data-ouro-part"),
+        box: { x: box.x, y: box.y, width: box.width, height: box.height },
+        touch: touchBox && { x: touchBox.x, y: touchBox.y, width: touchBox.width, height: touchBox.height },
+        radios: document.querySelectorAll('[role="radio"]').length,
+      });
+    });
+  }, true);
+}
+let radios = 0;
+new MutationObserver(() => {
+  const next = document.querySelectorAll('[role="radio"]').length;
+  if (next !== radios) {
+    radios = next;
+    report({ type: "radios", count: radios });
+  }
+}).observe(document.documentElement, { childList: true, subtree: true });
+
 createRoot(document.getElementById("root")!).render(
   <main style={{ padding: 16 }}>
     <EmojiPicker

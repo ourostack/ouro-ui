@@ -24,7 +24,13 @@ final class PickerProof: XCTestCase {
         capture("Picker open")
         tone.tap()
         let light = named("Light")
-        XCTAssertTrue(light.waitForExistence(timeout: 15), safari.debugDescription)
+        let openedAtCenter = light.waitForExistence(timeout: 10)
+        if !openedAtCenter {
+            capture("Tone button center did not open")
+            tone.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        }
+        XCTAssertTrue(openedAtCenter, "The accessibility-frame center did not open skin tones")
+        XCTAssertTrue(light.waitForExistence(timeout: 10), safari.debugDescription)
         capture("Tones open at top")
         light.tap()
         let selected = named("Skin tone: Light")
