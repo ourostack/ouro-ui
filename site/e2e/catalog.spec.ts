@@ -260,7 +260,9 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // rule in the squircle fallback, 51 gzip bytes on the pages that carry it.
 // Lowered to what the CSS diet's build measures (voyage 63,423 and docs 64,412 gzip bytes): the squircle stroke names its radii and
 // widths once, and the site's plain rounded classes use their Ouro twins, so each list of rounded selectors loses entries.
-const CSS_CEILINGS = { voyage: 63440, docs: 64500, docsShell: 33204, docsPage: 44288 } as const;
+// Lowered again to what the next CSS diet's build measures (voyage 62,583, docs 63,968, docs shell 32,496): words in comments and
+// examples that spell a utility (lowercase, bg-red-500) no longer make the build emit it.
+const CSS_CEILINGS = { voyage: 62600, docs: 64000, docsShell: 32520, docsPage: 44288 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,

@@ -233,7 +233,7 @@ const arrows: readonly string[] = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowD
  * @see https://ui.ouroboros.bot/docs/snap-pip
  *
  * @example
- * <div className="relative h-dvh">
+ * <div className="relative min-h-dvh">
  *   <SpeakerStage />
  *   <SnapPiP label="Your camera" corner={corner} onCornerChange={setCorner} keepOut={[toolbarRef]}>
  *     <video ref={selfView} autoPlay muted playsInline className="size-full -scale-x-100 object-cover" />

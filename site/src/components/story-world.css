@@ -34,30 +34,6 @@
     background: var(--background);
     color: var(--foreground);
   }
-  .story-world-link {
-    display: inline-flex;
-    align-items: center;
-    min-height: 2.25rem;
-    color: var(--foreground);
-    border-radius: calc(var(--radius) * 0.222);
-    text-decoration-line: underline;
-    text-decoration-thickness: 1px;
-    text-underline-offset: 0.25em;
-  }
-  .story-world-link:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 3px;
-  }
-  @media (pointer: coarse) {
-    .story-world-link {
-      min-height: 2.75rem;
-    }
-  }
-  @media (hover: hover) {
-    .story-world-link:hover {
-      text-decoration-thickness: 2px;
-    }
-  }
   /* One line above the scene: what is going on in the scene below, told as a story. */
   .story-world-line {
     margin: 0;

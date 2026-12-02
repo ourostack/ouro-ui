@@ -455,11 +455,6 @@
     color: var(--muted-foreground);
     font-weight: 400;
   }
-  .apple-table-caption {
-    padding-block-end: calc(var(--spacing) * 3);
-    color: var(--foreground);
-    text-align: start;
-  }
   .apple-table td[data-state="partly"],
   .apple-table td[data-state="none"] {
     color: var(--muted-foreground);

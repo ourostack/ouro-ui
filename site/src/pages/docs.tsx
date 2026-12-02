@@ -509,7 +509,7 @@ Ouro components read shadcn's variables (\`--primary\`, \`--muted-foreground\`, 
 | \`disabled\` while saving | \`loading\`, which also shows a spinner and keeps focus |
 | An icon as a child | \`startIcon={Icon}\` or \`endIcon={Icon}\` |
 | \`className="w-full"\` | \`fullWidth\` |
-| Appearance classes (\`bg-red-500\`) | \`tone\`, \`variant\` and \`size\`; \`className\` is for layout |
+| Appearance classes (\`bg-destructive\`) | \`tone\`, \`variant\` and \`size\`; \`className\` is for layout |
 
 ## Dialog and Sheet props
 
