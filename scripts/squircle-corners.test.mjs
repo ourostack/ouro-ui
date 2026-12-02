@@ -47,6 +47,13 @@ test("squircle corners: a rounded rule gets a sibling that records its radii and
   assert.match(out, /\[class\*="overflow-y-scroll"\], \[class\*="overflow-hidden"\][^)]*\[class\*="line-clamp-"\]\):focus-visible\{border-top-left-radius:calc\(0\.5 \* min\(var\(--sq-tl\), 50%\)\) !important;/);
 });
 
+test("squircle corners: the layer is named ahead of a sheet's own layer order, so a utility's explicit round shape outranks it", async () => {
+  const out = await run("@layer theme, base, components, utilities;@layer base{.card{border-radius:12px}}@layer utilities{.keep{border-radius:12px;corner-shape:round}}");
+  const order = out.match(/@layer [^{;]*;/g);
+  assert.deepEqual(order, ["@layer squircle-corners;", "@layer theme, base, components, utilities;"]);
+  assert.doesNotMatch(out, /\.keep\{--sq/);
+});
+
 test("squircle corners: pills, circles, half a set height and corner-shape: round stay round, and a mixed rule squares only its squircle corners", async () => {
   const out = await run(".a{border-radius:9999px}.b{border-radius:50%}.c{height:2rem;border-radius:1rem}.d{border-radius:8px;corner-shape:round}.e{border-top-left-radius:8px;border-bottom-right-radius:calc(infinity * 1px)}");
   assert.doesNotMatch(out, /\.[abcd]\{--sq/);
