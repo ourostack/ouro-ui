@@ -2,6 +2,7 @@ import { type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { OuroProvider, type OuroLinkComponent } from "@/registry/ouro/lib/ouro/ouro-provider";
@@ -165,6 +166,32 @@ describe("Message quote link", () => {
     const underlineBottom = link.getBoundingClientRect().bottom - descent + parseFloat(css.textUnderlineOffset) + parseFloat(css.textDecorationThickness);
     expect(css.textDecorationLine).toBe("underline");
     expect(underlineBottom).toBeLessThanOrEqual(context.getBoundingClientRect().bottom);
+  });
+
+  it.each([
+    ["link", <Link key="l" href="#delivery" inline>Lantern delivery</Link>],
+    ["button", <Button key="b" size="inline" variant="plain">Lantern delivery</Button>],
+  ])("leaves the thread context's focus ring room inside its clipped line (%s)", async (_name, control) => {
+    const host = await render(
+      <Message variant="chat" role="user" name="Robin Vale" quote={{
+        author: "Fern Moss",
+        excerpt: "The lanterns arrive at noon.",
+        href: "#quote-ring",
+        context: <>Replied in thread: {control}</>,
+      }} />,
+    );
+    const context = host.querySelector<HTMLElement>("[data-ouro-message-quote-context]")!;
+    const target = context.querySelector<HTMLElement>("a, button")!;
+    target.focus();
+    const css = getComputedStyle(target);
+    const reach = parseFloat(css.outlineOffset) + parseFloat(css.outlineWidth);
+    const room = context.getBoundingClientRect();
+    const box = target.getBoundingClientRect();
+    const pad = getComputedStyle(context);
+    expect(box.top - reach).toBeGreaterThanOrEqual(room.top);
+    expect(box.bottom + reach).toBeLessThanOrEqual(room.bottom);
+    expect(box.right + reach).toBeLessThanOrEqual(room.right);
+    expect(parseFloat(pad.paddingTop)).toBeGreaterThan(0);
   });
 
   it("uses the provider's router for an internal quote destination without restyling the quote", async () => {

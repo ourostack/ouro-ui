@@ -5,7 +5,7 @@ The guardrail kits hold an app to Ouro UI. The **census** (`ouro-census`) measur
 Add them from the same place and release tag as your components:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.799 ourostack/ouro-ui/ouro-source-rules#v1.3.799
+npx shadcn@latest add ourostack/ouro-ui/ouro-census#v1.3.804 ourostack/ouro-ui/ouro-source-rules#v1.3.804
 ```
 
 `ouro-census` installs `e2e/ouro-census/` and names `@playwright/test` and `axe-core` as devDependencies. `ouro-source-rules` installs `scripts/ouro-source-rules.mjs` and names `typescript` and `postcss`. Like the test kit, they carry no version, so the CLI installs a package only when your app lacks it.[^kit-versions] The census reads names with axe-core and needs 4.13.0 or later: on an older one it throws before it loads axe into the page, naming the version it found.[^census-axe]
@@ -262,6 +262,7 @@ The check reads every drawn text, `title` and `aria-label` for words the program
 | --- | --- |
 | `leaked-value` | `[object Object]`, an unfilled template (`{{name}}`, `${name}`), a GUID or a hex id of 24 characters or more, a translation key (`settings.profile.saveButton`, the whole text), `lorem ipsum`, a developer's note (`TODO:`, `TODO(`, `FIXME`, `XXX:`), `console.log`, `NaN`, and `undefined` or `null` where a value goes: alone, after a label (`Owner: null`), twice, after a greeting's comma (`Hello, undefined`) or beside a number or a currency.[^check-text-kinds] In a sentence ("returns null") it is a word, a bare `TODO` is a board's column, and an id in a monospace font, or a GUID or a hash after its label (`Tenant`, `ID`, `commit`, `SHA-256`, `digest`, `@`) or in a link's text, is shown on purpose, so each passes.[^check-text-slot] Mark people's own words, such as a message list, with `data-ouro-allow="leaked-value"` and a reason.[^check-text] |
 | `odd-timestamp` | A time no person should read: `Invalid Date`, the Unix epoch (`1 January 1970`, or `31 December 1969` west of Greenwich), the year 0000, 0001 or 9999, a raw epoch number (10 or 13 digits, 2017 to 2033) as the whole text or after a time's label (`Updated`, `at`, `Last seen`; elsewhere it is an order or a message number), a machine timestamp (`2026-11-09T13:17`), `Date`'s own string (`GMT+0000 (…)`) or a negative age (`-3 minutes ago`, `in -2 days`).[^check-text-kinds] No date is judged against the clock, so a run gives the same answer on any day.[^check-text] |
+| `unknown-value` | The word `unknown` where a value goes: after a label (`Owner: unknown`), as a status (`Status unknown`) or twice. In a sentence it is a word, and a page that means it says so with `data-ouro-allow`.[^check-text] |
 
 ### Layout a person sees as broken
 
@@ -394,7 +395,7 @@ A new rule can start without failing a build: waive it on all pages, with the re
 Add it, build your app, run it on the built folder (or on URLs), and fix what it reports:
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.799
+npx shadcn@latest add ourostack/ouro-ui/ouro-check#v1.3.804
 node scripts/ouro/check/check.ts dist
 ```
 
@@ -478,7 +479,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out, install and build first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.799
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.804
         with:
           targets: dist
           shard: ${{ matrix.shard }}/4
@@ -488,7 +489,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # Check out and install first.
-      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.799
+      - uses: ourostack/ouro-ui/.github/actions/check@v1.3.804
         with:
           merge: "true"
 ```
@@ -508,7 +509,7 @@ It reads `.css`, `.scss`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, 
 A `blurry-image` finding means the screen draws a picture larger than its file. `ouro-images` writes each raster picture in a folder as AVIF and WebP at each of 320, 640, 960, 1280, 1920, 2560, 3840 and 5120 pixels wide that is narrower than the picture, and at its own width, with `images.json` listing the srcset of each.[^images] `images.json` records what each picture's files were made from, its bytes and the options, so a second run writes only what changed, and a new `--quality` writes them all again.[^images-kept] It turns a photo upright as its EXIF orientation says, and leaves out an animated picture, which would lose its frames; serve that one as it is.[^images-upright]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.799
+npx shadcn@latest add ourostack/ouro-ui/ouro-images#v1.3.804
 node scripts/ouro/images/images.ts pictures --out public/images --base /images/
 ```
 
@@ -589,7 +590,7 @@ Fix the findings that fail first, so a session is spent on the task and not on a
 [Ouro Feel](https://github.com/ourostack/ouro-ui/blob/main/feel/README.md) measures how a scrolling list feels while real input moves it: the reader's row jumping, blank frames, late frames and how long a wheel waits to move it. Its probe is `ouro-feel-probe`, one plain script the page runs first, before its own scripts.[^feel-probe]
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.799
+npx shadcn@latest add ourostack/ouro-ui/ouro-feel-probe#v1.3.804
 ```
 
 It installs `scripts/ouro/feel/ouro-feel-probe.js`. Put it first in the page's `<head>`, or inject it into your web view before the page loads, then call `window.ouroFeel.watch` from your own cases and `window.ouroFeel.stop` for the counts.

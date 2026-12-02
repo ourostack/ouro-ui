@@ -21,6 +21,10 @@ import type { PageIssue } from "./size-check.ts";
 //                  minutes ago", "in -2 days"). No date is judged against the clock, so a run gives the same answer on
 //                  any day.
 //
+//   unknown-value  "unknown" shown where a value goes: after a label ("Owner: unknown"), as a status ("Status unknown"), or
+//                  twice ("unknown unknown"); in a sentence ("the unknown") it is a word. A page that means it says so
+//                  with data-ouro-allow.
+//
 // An element opts out of a rule with data-ouro-allow="<rule ids>" and a reason in data-ouro-allow-why, as the other rules
 // do: a page about the Unix epoch may show 1 January 1970, and a message list shows people's own words. `element` names
 // the element by its words, the same at every size; `detail` says what it shows and where.
@@ -80,6 +84,11 @@ function findTextIssues(): PageIssue[] {
       ["a machine timestamp", /\b\d{4}-\d\d-\d\dT\d\d:\d\d/],
       ["Date's own string", /GMT[+-]\d{4} \([^)]*\)/],
       ["a negative age", new RegExp(`(?:^|[^\\w])[-−]\\d+(?:\\.\\d+)? ?(?:${units}) ago\\b|\\bin [-−]\\d`)],
+    ],
+    "unknown-value": [
+      ["unknown after a label", /^[^.!?:=]{1,40}[:=] ?unknown\W*$/i],
+      ["an unknown status", /^(?:status|state) unknown\W*$/i],
+      ["unknown twice", /\bunknown unknown\b/i],
     ],
   };
   const sources: { el: Element; text: string; where: string }[] = [];
