@@ -17,9 +17,10 @@ const timing: KeyframeAnimationOptions = { duration: SLIDE_MS, easing: SLIDE_EAS
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** The others in the row slide from where they were to where the change left them. */
-function slideOthers(row: HTMLElement, lefts: Map<Element, number>): Animation[] {
+function slideOthers(row: HTMLElement, lefts: Map<Element, number>, panel: HTMLElement): Animation[] {
   const moved: Animation[] = [];
   for (const sibling of row.children) {
+    if (sibling === panel) continue;
     const before = lefts.get(sibling);
     // Stryker disable next-line ConditionalExpression: a panel not seen before has no place to slide from, and NaN fails the distance check below the same way.
     const dx = before === undefined ? 0 : before - sibling.getBoundingClientRect().left;
@@ -37,7 +38,7 @@ function slide(element: HTMLElement, row: HTMLElement, box: Box, lefts: Map<Elem
     row.style.overflow = "clip";
   }
   const away = `translateX(${-(box.left + box.width)}px)`;
-  const animations = [...slideOthers(row, lefts), element.animate(out ? [{ transform: "none" }, { transform: away }] : [{ transform: away }, { transform: "none" }], timing)];
+  const animations = [...slideOthers(row, lefts, element), element.animate(out ? [{ transform: "none" }, { transform: away }] : [{ transform: away }, { transform: "none" }], timing)];
   const live = { on: true };
   void Promise.allSettled(animations.map((a) => a.finished)).then(() => {
     // Stryker disable next-line ConditionalExpression,OptionalChaining: the return slide has nothing to finish, and a stale done only sets leaving to false, which the change that stopped the slide has already done.
