@@ -17,7 +17,7 @@ const demoModules = Object.fromEntries(
 
 /** Client-renders a page and waits for real docs demo content, not its loading shell. */
 export async function renderPage(path: string): Promise<HTMLElement> {
-  const [Page] = await Promise.all([loadPage(path), loadPageStyles()]);
+  const [Page] = await Promise.all([loadPage(path), loadPageStyles(path)]);
   const name = /^\/docs\/([^/]+)\/$/.exec(path)?.[1];
   // A page's demo loads its module first, outside the wait below: the first time a run asks for it, Vite transforms
   // and instruments its whole module graph, which on a loaded runner took longer than a poll's 10 s (#1280). Loaded
@@ -53,9 +53,9 @@ const islandChunks: Record<string, () => Promise<unknown>[]> = {
   "/nautilus/": () => [import("../src/voyage/chapters/chapter-one"), import("../src/voyage/chapters/chapter-two"), import("../src/voyage/chapters/chapter-three")],
 };
 
-/** The pages' Tailwind sheet, loaded once up front: a page's first render then waits on no stylesheet transform, and a docs page is styled, as unstyled it scanned ten times slower at 1280 px. */
-function loadPageStyles(): Promise<unknown> {
-  return import("../src/voyage/voyage-tailwind.css");
+/** The sheet the built site links for a page, loaded up front: a page's first render then waits on no stylesheet transform, and a docs page is styled, as unstyled it scanned ten times slower at 1280 px. A docs page takes the whole docs build, which has every demo's classes, as the voyage's sheet leaves the docs demos out. */
+function loadPageStyles(path: string): Promise<unknown> {
+  return path.startsWith("/docs/") ? import("../src/docs/full.css") : import("../src/voyage/voyage-tailwind.css");
 }
 
 /**
@@ -67,7 +67,7 @@ function loadPageStyles(): Promise<unknown> {
  * @claim "most of that test's 6–13 s in CI" https://github.com/ourostack/ouro-ui/issues/545 verify:fileLine(site/test/render.tsx, /export async function loadPageCode/)
  */
 export async function loadPageCode(path: string): Promise<void> {
-  await Promise.all([loadPage(path), loadPageStyles(), ...(islandChunks[path]?.() ?? [])]);
+  await Promise.all([loadPage(path), loadPageStyles(path), ...(islandChunks[path]?.() ?? [])]);
 }
 
 /** A client-rendered fixture; caught-error callbacks belong only to explicit negative cases. */
