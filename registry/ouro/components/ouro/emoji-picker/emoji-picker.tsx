@@ -1051,7 +1051,10 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
       title={name}
       data-ouro-control="emoji-picker"
       data-ouro-part="skin-tone"
-      className={cn("h-ouro-10 min-w-0 max-w-[50%] shrink-0 scroll-mb-1 gap-1 overflow-clip px-2 pointer-coarse:h-ouro-11 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]", expanded && "w-ouro-10 px-0 pointer-coarse:w-ouro-11")}
+      className={cn("h-ouro-10 min-w-0 max-w-[50%] shrink-0 scroll-mb-[max(4px,var(--spacing))] gap-1 overflow-clip px-2 pointer-coarse:h-ouro-11 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]", expanded && "w-ouro-10 px-0 pointer-coarse:w-ouro-11")}
+      onFocus={(event) => {
+        if (event.currentTarget.matches(":focus-visible")) event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      }}
       onClick={onOpen}
     >
       {!expanded && <span aria-hidden="true" className="text-xl leading-none">{glyph(tone)}</span>}
@@ -1115,7 +1118,7 @@ function Preview({ item, tone, render, play, asSheet }: { item: EmojiPickerEmoji
     <span aria-hidden="true" data-slot="emoji-picker-preview" className="flex min-w-0 flex-1 items-center gap-2">
       {item && <span className={previewGlyphClass}>{glyphOf(item, tone, render, play)}</span>}
       {(item || asSheet) && (
-        <span className={cn("min-w-0 overflow-y-auto wrap-anywhere [scrollbar-width:thin]", asSheet ? "flex h-25" : "max-h-32")}>
+        <span key={item?.name} className={cn("min-w-0 overflow-y-auto wrap-anywhere [scrollbar-width:thin]", asSheet ? "flex h-25 [@media(orientation:landscape)_and_(max-height:24rem)]:h-10" : "max-h-32")}>
           {asSheet ? <span className="my-auto">{item?.name}</span> : item?.name}
         </span>
       )}
@@ -1246,7 +1249,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const preview = hovered ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
   useLayoutEffect(() => {
     if (asSheet && gridFocus && preview) previewRef.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
-  }, [asSheet, gridFocus, preview]);
+  }, [asSheet, gridFocus, panelMaxHeight, preview]);
 
   return (
     <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)} style={{ maxHeight: asSheet ? panelMaxHeight : undefined, "--ouro-emoji-columns": layoutColumns, "--ouro-emoji-content-width": contentWidth === undefined ? "100%" : `${contentWidth}px`, "--ouro-emoji-heading-height": headingHeights ? `${headingHeights.maximum}px` : "calc(6 * var(--spacing))" } as CSSProperties}>
@@ -1335,7 +1338,8 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           )}
         </div>
       </div>
-      <div ref={previewRef} className={cn(previewClass, asSheet && "box-border min-h-[calc(27*var(--spacing)+1px)]", !tonesShown && !preview && "invisible")}>
+      {/* Give the last control's focus ring scrollable room beyond the panel. */}
+      <div ref={previewRef} className={cn(previewClass, asSheet && "relative box-border min-h-[calc(27*var(--spacing)+1px)] after:absolute after:top-full after:h-[max(4px,var(--spacing))] after:w-px after:content-[''] [@media(orientation:landscape)_and_(max-height:24rem)]:min-h-[calc(11.5*var(--spacing)+1px)] [@media(orientation:landscape)_and_(max-height:24rem)]:pt-0.5", !tonesShown && !preview && "invisible")}>
         {choosingTone ? (
           <ToneChoice tone={tone} setTone={setTone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onDone={doneChoosingTone} />
         ) : (
