@@ -296,10 +296,17 @@ describe("Message quote link", () => {
     const descent = canvas.measureText(link.textContent!).fontBoundingBoxDescent;
     const text = document.createRange();
     text.selectNodeContents(link);
-    const lastLine = [...text.getClientRects()].at(-1)!;
+    const lines = [...text.getClientRects()];
+    const lastLine = lines.at(-1)!;
     const underlineBottom = lastLine.bottom - descent + parseFloat(css.textUnderlineOffset) + parseFloat(css.textDecorationThickness);
-    const ringBottom = link.getBoundingClientRect().bottom + parseFloat(css.outlineOffset);
-    expect(ringBottom - underlineBottom).toBeGreaterThanOrEqual(minimumSpacing(host));
+    const box = link.getBoundingClientRect();
+    const offset = parseFloat(css.outlineOffset);
+    const minimum = minimumSpacing(host);
+    expect(box.bottom + offset - underlineBottom).toBeGreaterThanOrEqual(minimum);
+    for (const line of lines) {
+      expect(line.left - (box.left - offset)).toBeGreaterThanOrEqual(minimum);
+      expect(box.right + offset - line.right).toBeGreaterThanOrEqual(minimum);
+    }
   });
 
   it.each([
