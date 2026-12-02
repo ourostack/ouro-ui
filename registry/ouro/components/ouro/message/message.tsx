@@ -1351,7 +1351,7 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
   if (alone) return box;
   return (
     <div data-slot="message-quote-group" data-ouro-message-quote-group="" className="mb-2 flex min-w-0 flex-col gap-1" style={primaryBubble ? onPrimary : undefined}>
-      <div data-slot="message-quote-context" data-ouro-message-quote-context="" className="min-w-0 break-words text-xs leading-5 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
+      <div data-slot="message-quote-context" data-ouro-message-quote-context="" className="min-w-0 break-words text-xs leading-5 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] [&_[data-ouro=button]]:max-w-full [&_[data-ouro=button]]:whitespace-normal [&_[data-ouro=button]>[data-ouro-label]]:min-w-0 [&_[data-ouro=button]>[data-ouro-label]]:[overflow-wrap:anywhere]">
         {quote.context}
       </div>
       {box}

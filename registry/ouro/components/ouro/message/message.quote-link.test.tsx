@@ -2,6 +2,7 @@ import { type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
+import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { OuroProvider, type OuroLinkComponent } from "@/registry/ouro/lib/ouro/ouro-provider";
@@ -218,6 +219,25 @@ describe("Message quote link", () => {
       expect(fragment.left).toBeGreaterThanOrEqual(clip.left);
       expect(fragment.right).toBeLessThanOrEqual(clip.right);
     }
+  });
+
+  it("keeps a long inline thread action inside a narrow message", async () => {
+    const host = await render(
+      <Message variant="chat" role="user" name="Robin Vale" quote={{
+        author: "Fern Moss",
+        excerpt: "The lanterns arrive at noon.",
+        context: <>Replied in thread: <Button size="inline" variant="plain">Lantern delivery plans for FridaySupercalifragilisticexpialidocious</Button></>,
+      }} />,
+    );
+    host.style.width = "180px";
+    const context = host.querySelector<HTMLElement>("[data-ouro-message-quote-context]")!;
+    const button = context.querySelector("button")!;
+    const bounds = context.getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    expect(box.left).toBeGreaterThanOrEqual(bounds.left);
+    expect(box.right).toBeLessThanOrEqual(bounds.right);
+    expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
+    expect(button.scrollHeight).toBeLessThanOrEqual(button.clientHeight);
   });
 
   it("uses the provider's router for an internal quote destination without restyling the quote", async () => {
