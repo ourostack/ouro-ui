@@ -30,6 +30,29 @@ const reactions = [
 
 const small = new URLSearchParams(location.search).has("small");
 
+if (new URLSearchParams(location.search).has("diagnostics")) {
+  const variants = [
+    ["baseline", ""],
+    ["no-touch-target", '[data-ouro-part="skin-tone"] [data-ouro-touch-target] { display: none !important; }'],
+    ["clip", '[data-ouro-part="skin-tone"] { overflow: clip !important; }'],
+    ["no-pseudos", '[data-ouro-part="skin-tone"]::before, [data-ouro-part="skin-tone"]::after { display: none !important; }'],
+    ["square", '[data-ouro-part="skin-tone"] { clip-path: none !important; border-radius: 0 !important; }'],
+    ["no-glyph", '[data-ouro-part="skin-tone"] [aria-hidden="true"]:first-child { display: none !important; }'],
+  ] as const;
+  const style = document.createElement("style");
+  document.head.append(style);
+  const next = document.createElement("button");
+  next.textContent = "Next diagnostic";
+  Object.assign(next.style, { position: "fixed", bottom: "8px", left: "8px", zIndex: "9999" });
+  let index = 0;
+  next.addEventListener("click", () => {
+    index = (index + 1) % variants.length;
+    style.textContent = variants[index]![1];
+    next.setAttribute("data-variant", variants[index]![0]);
+  });
+  document.body.append(next);
+}
+
 const report = (record: unknown) => navigator.sendBeacon("/proof-event", JSON.stringify(record));
 for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click", "focusin", "focusout"]) {
   document.addEventListener(type, (event) => {
@@ -41,6 +64,7 @@ for (const type of ["pointerdown", "pointerup", "mousedown", "mouseup", "click",
       report({
         type,
         part: target.getAttribute("data-ouro-part"),
+        point: event instanceof MouseEvent ? { x: event.clientX, y: event.clientY } : undefined,
         box: { x: box.x, y: box.y, width: box.width, height: box.height },
         touch: touchBox && { x: touchBox.x, y: touchBox.y, width: touchBox.width, height: touchBox.height },
         radios: document.querySelectorAll('[role="radio"]').length,

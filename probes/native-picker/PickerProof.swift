@@ -57,4 +57,35 @@ final class PickerProof: XCTestCase {
     func testSmallPickerTones() throws {
         try runPickerProof(full: false)
     }
+
+    func testSkinToneAccessibilityDiagnostics() throws {
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        safari.activate()
+        let web = safari.webViews.firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout: 30), safari.debugDescription)
+        func named(_ label: String) -> XCUIElement {
+            web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+        }
+        let react = named("React")
+        XCTAssertTrue(react.waitForExistence(timeout: 30), safari.debugDescription)
+        react.tap()
+        let next = named("Next diagnostic")
+        XCTAssertTrue(next.waitForExistence(timeout: 15), safari.debugDescription)
+        let variants = ["baseline", "no-touch-target", "clip", "no-pseudos", "square", "no-glyph"]
+        for (index, variant) in variants.enumerated() {
+            if index > 0 {
+                next.tap()
+                if !named("Skin tone: Default").exists { react.tap() }
+            }
+            let tone = named("Skin tone: Default")
+            XCTAssertTrue(tone.waitForExistence(timeout: 15), safari.debugDescription)
+            print("DIAGNOSTIC \(variant) before=\(tone.frame)")
+            tone.tap()
+            let choice = named("Default")
+            let opened = choice.waitForExistence(timeout: 3)
+            print("DIAGNOSTIC \(variant) after=\(tone.frame) opened=\(opened)")
+            capture("Diagnostic \(variant)")
+            if opened { choice.tap() }
+        }
+    }
 }
