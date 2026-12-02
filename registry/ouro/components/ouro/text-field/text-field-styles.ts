@@ -10,6 +10,7 @@ export {
   inputClass,
   nativeClearClass,
   nativeInputClass,
+  nativeInputStyle,
   textFieldTypes,
   typeDefaults,
   typeWarning,
@@ -135,7 +136,8 @@ const inputClass =
   "disabled:cursor-not-allowed [&::-webkit-date-and-time-value]:text-start";
 
 /** Centers native date and time values and sets their color scheme in a dark theme. @internal */
-const nativeInputClass = "grid items-center scheme-light dark:scheme-dark";
+const nativeInputClass = "grid items-center dark:[--ouro-native-scheme:dark]";
+const nativeInputStyle = { colorScheme: "var(--ouro-native-scheme, light)" };
 
 /**
  * The browser's own clear button on a search input, hidden when TextField draws its own.

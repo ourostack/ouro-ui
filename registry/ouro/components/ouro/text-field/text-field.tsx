@@ -23,6 +23,7 @@ import {
   inputClass,
   nativeClearClass,
   nativeInputClass,
+  nativeInputStyle,
   textFieldTypes,
   typeDefaults,
   typeWarning,
@@ -458,7 +459,7 @@ export function TextField(props: TextFieldProps): JSX.Element {
             enterKeyHint={rest.enterKeyHint ?? defaults.enterKeyHint}
             aria-describedby={describedBy}
             render={(controlProps) => (
-              <input data-slot="input" {...controlProps} data-ouro-control="text-field" data-ouro-part="input" className={cn(inputClass, (type === "date" || type === "time") && nativeInputClass, clearable && type === "search" && nativeClearClass)} />
+              <input data-slot="input" {...controlProps} data-ouro-control="text-field" data-ouro-part="input" style={type === "date" || type === "time" ? { ...nativeInputStyle, ...controlProps.style } : controlProps.style} className={cn(inputClass, (type === "date" || type === "time") && nativeInputClass, clearable && type === "search" && nativeClearClass)} />
             )}
           />
           {/* The buttons are named by visually hidden text, not `aria-label`: an aria-label is
