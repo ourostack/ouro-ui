@@ -5,7 +5,7 @@
 One setting as the manifest declares it: a name, what it does, the values it takes and the one it starts at. The manifest is plain JSON, so a Node CLI and an engine CLI in another language read the same file.
 
 ```sh
-npx shadcn@latest add ourostack/ouro-ui/ax-settings#v1.3.808
+npx shadcn@latest add ourostack/ouro-ui/ax-settings#v1.3.812
 ```
 
 It installs `lib/ouro/ax/settings.ts`, with `ax-problem`. Its tests are `ax-settings-tests`. Every item runs on Node 22.18 or later as it is copied: the files import each other as `./<file>.ts`. The [Ouro AX guide](../guides/ax.md) shows how they fit together.
