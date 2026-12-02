@@ -4,7 +4,6 @@ import { expect } from "vitest";
 import { act } from "@/registry/ouro/lib/ouro/testing/act";
 import { App, loadPage } from "../src/app";
 import { docsItems } from "../src/docs/items";
-import { pageKind } from "../src/paths";
 import { waitingIslands } from "../src/voyage/chapters/island";
 import { scrollPositions } from "../../test/scroll-rest";
 import { audit, axeExclude, describeFindings, type GateFinding } from "@/registry/ouro/lib/ouro/testing/axe";
@@ -18,7 +17,7 @@ const demoModules = Object.fromEntries(
 
 /** Client-renders a page and waits for real docs demo content, not its loading shell. */
 export async function renderPage(path: string): Promise<HTMLElement> {
-  const [Page] = await Promise.all([loadPage(path), loadPageStyles(path)]);
+  const [Page] = await Promise.all([loadPage(path), loadPageStyles()]);
   const name = /^\/docs\/([^/]+)\/$/.exec(path)?.[1];
   // A page's demo loads its module first, outside the wait below: the first time a run asks for it, Vite transforms
   // and instruments its whole module graph, which on a loaded runner took longer than a poll's 10 s (#1280). Loaded
@@ -54,16 +53,9 @@ const islandChunks: Record<string, () => Promise<unknown>[]> = {
   "/nautilus/": () => [import("../src/voyage/chapters/chapter-one"), import("../src/voyage/chapters/chapter-two"), import("../src/voyage/chapters/chapter-three")],
 };
 
-/**
- * The voyage sheet stays in the document once a voyage page has loaded it; a docs page's axe pass would otherwise
- * run against all of it, which held the event loop for seconds. A docs page switches it off, a voyage page back on.
- */
-async function loadPageStyles(path: string): Promise<void> {
-  const voyage = pageKind(path) === "voyage";
-  if (voyage) await import("../src/voyage/page.css");
-  for (const sheet of document.querySelectorAll<HTMLStyleElement>("style[data-vite-dev-id*='/src/voyage/'], style[data-vite-dev-id*='story-world']")) {
-    sheet.media = voyage ? "" : "not all";
-  }
+/** The pages' shared sheet, loaded once up front: a page's first render then waits on no stylesheet transform. */
+function loadPageStyles(): Promise<unknown> {
+  return import("../src/voyage/page.css");
 }
 
 /**
@@ -75,7 +67,7 @@ async function loadPageStyles(path: string): Promise<void> {
  * @claim "most of that test's 6–13 s in CI" https://github.com/ourostack/ouro-ui/issues/545 verify:fileLine(site/test/render.tsx, /export async function loadPageCode/)
  */
 export async function loadPageCode(path: string): Promise<void> {
-  await Promise.all([loadPage(path), loadPageStyles(path), ...(islandChunks[path]?.() ?? [])]);
+  await Promise.all([loadPage(path), loadPageStyles(), ...(islandChunks[path]?.() ?? [])]);
 }
 
 /** A client-rendered fixture; caught-error callbacks belong only to explicit negative cases. */
