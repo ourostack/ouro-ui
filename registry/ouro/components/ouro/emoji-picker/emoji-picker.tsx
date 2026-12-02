@@ -1176,7 +1176,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   }, [columns, sections, quick]);
   useLayoutEffect(() => {
     if (searching || columns === undefined) return;
-    const headings = sectionRefs.current.slice(0, sections.length).flatMap((section) => section?.firstElementChild instanceof HTMLElement ? [section.firstElementChild] : []);
+    const headings = sectionRefs.current.slice(0, sections.length).map((section) => section!.firstElementChild!);
     const measure = () => {
       const heights = headings.map((heading) => heading.getBoundingClientRect().height);
       const next = { total: heights.reduce((sum, height) => sum + height, 0), maximum: Math.max(0, ...heights) };
@@ -1227,7 +1227,10 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
     const allHeadings = headingHeights ? `${headingHeights.total}px` : `calc(${headings * 6} * var(--spacing))`;
     const minimum = `calc(max(calc(var(--ouro-emoji-row) + ${largestHeading}), calc(17 * var(--spacing))) + 1px)`;
     // Reserve the divider's pixel, so a grid that fits does not scroll.
-    return `max(${minimum}, min(calc(18rem + 1px), calc(${rows} * var(--ouro-emoji-row) + ${allHeadings} + 1px)))`;
+    return {
+      minimum,
+      height: `max(${minimum}, min(calc(18rem + 1px), calc(${rows} * var(--ouro-emoji-row) + ${allHeadings} + 1px)))`,
+    };
   }, [categories, frequent, layoutColumns, headingHeights]);
   // Whether there is a category bar, searching or not: while there is a search its row stays, unseen, and the results
   // take it, so the panel keeps its height and the search field stays where it is (a sheet is held at its foot, and lost
@@ -1277,9 +1280,17 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           bodyClass,
           "[--ouro-emoji-row:var(--ouro-size-10)]",
           "pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)]",
-          barShown ? "grid-rows-[auto_minmax(0,var(--ouro-emoji-grid-h))]" : "grid-rows-[minmax(0,var(--ouro-emoji-grid-h))]",
+          "[--ouro-emoji-bar:var(--ouro-size-8)]",
+          "pointer-coarse:[--ouro-emoji-bar:var(--ouro-size-11)]",
+          barShown ? "grid-rows-[auto_minmax(var(--ouro-emoji-grid-min),var(--ouro-emoji-grid-h))]" : "grid-rows-[minmax(var(--ouro-emoji-grid-min),var(--ouro-emoji-grid-h))]",
         )}
-        style={{ "--ouro-emoji-grid-h": gridHeight } as CSSProperties}
+        style={{
+          "--ouro-emoji-grid-min": gridHeight.minimum,
+          "--ouro-emoji-grid-h": gridHeight.height,
+          minHeight: barShown
+            ? "calc(var(--ouro-emoji-grid-min) + var(--ouro-emoji-bar) + var(--spacing) + 1px + var(--ouro-gap-min))"
+            : "var(--ouro-emoji-grid-min)",
+        } as CSSProperties}
       >
         {barShown &&
           (searching ? (

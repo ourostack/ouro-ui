@@ -154,8 +154,8 @@ const cellClass =
  * or under a mouse. @internal
  */
 const barButtonClass =
-  "press relative box-border flex size-ouro-8 shrink-0 cursor-pointer items-center justify-center m-0 p-0 " +
-  "pointer-coarse:size-ouro-11 rounded-ouro-md border-0 bg-transparent text-lg leading-none text-muted-foreground [-webkit-tap-highlight-color:transparent] " +
+  "press relative box-border flex size-(--ouro-emoji-bar) shrink-0 cursor-pointer items-center justify-center m-0 p-0 " +
+  "rounded-ouro-md border-0 bg-transparent text-lg leading-none text-muted-foreground [-webkit-tap-highlight-color:transparent] " +
   "[&_svg]:size-ouro-4 pointer-fine:hover:bg-accent pointer-fine:hover:text-accent-foreground motion-safe:active:scale-(--ouro-press-scale) " +
   "aria-current:bg-accent aria-current:text-accent-foreground " +
   "[&:not([aria-current])>*]:grayscale [&:not([aria-current])>*]:opacity-70 pointer-fine:hover:[&>*]:grayscale-0 pointer-fine:hover:[&>*]:opacity-100 " +
@@ -174,7 +174,7 @@ const toneOptionClass =
  * The category bar over the grid: while there is a search the grid lies over the bar's row too,
  * which keeps its height unseen, so the panel keeps its size and the search field stays put. @internal
  */
-const bodyClass = "relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-(--ouro-gap-min)";
+const bodyClass = "relative grid flex-1 grid-cols-[minmax(0,1fr)] gap-(--ouro-gap-min)";
 
 /** The grid's scrolling area, as tall as its rows. @internal */
 const scrollerClass =
