@@ -692,23 +692,45 @@ test("catalog previews keep their styles without unrelated demo CSS", async ({ p
     await frame.scrollIntoViewIfNeeded();
     await expect(frame.locator("[data-ouro]").first()).toBeAttached({ timeout: 15_000 });
   }
-  const styles = () => page.evaluate((previewNames) => {
-    const properties = ["display", "position", "width", "height", "color", "background-color", "border", "padding", "margin", "gap", "font", "outline", "overflow", "transform"];
-    return previewNames.map((name) => {
-      const frame = document.querySelector(`[data-site-preview="${name}"]`)!;
-      return [...frame.querySelectorAll("*")].map((element) => {
-        const computed = getComputedStyle(element);
-        return [element.tagName, ...properties.map((property) => computed.getPropertyValue(property))];
-      });
+  const differences = await page.locator('link[href*="/docs-index-"]').evaluate(async (link, { href, names: previewNames }) => {
+    const properties = ["display", "position", "width", "height", "color", "background-color", "background-image", "border", "padding", "margin", "gap", "font", "outline", "overflow", "transform", "content"];
+    const read = (element: Element, pseudo: string | null) => {
+      const computed = getComputedStyle(element, pseudo);
+      if (pseudo && ["none", "normal"].includes(computed.content)) return null;
+      const values = properties.map((property) => computed.getPropertyValue(property));
+      if (pseudo) return values;
+      const box = element.getBoundingClientRect();
+      return [...values, ...[box.x, box.y, box.width, box.height].map(String)];
+    };
+    const labels = [...properties, "box x", "box y", "box width", "box height"];
+    const pseudos = [null, "::before", "::after"] as const;
+    const reference = document.createElement("link");
+    reference.rel = "stylesheet";
+    reference.media = "not all";
+    reference.href = href;
+    await new Promise<void>((resolve, reject) => {
+      reference.addEventListener("load", () => resolve(), { once: true });
+      reference.addEventListener("error", () => reject(new Error(`Could not load ${href}`)), { once: true });
+      link.after(reference);
     });
-  }, names);
-  const before = await styles();
-  await page.locator('link[href*="/docs-index-"]').evaluate((link, href) => new Promise<void>((resolve, reject) => {
-    link.addEventListener("load", () => resolve(), { once: true });
-    link.addEventListener("error", () => reject(new Error(`Could not load ${href}`)), { once: true });
-    (link as HTMLLinkElement).href = href;
-  }), `/${sheet}`);
-  expect(await styles()).toEqual(before);
+    try {
+      const elements = previewNames.flatMap((name) => [...document.querySelectorAll(`[data-site-preview="${name}"] *`)]);
+      const before = new Map(elements.map((element) => [element, pseudos.map((pseudo) => read(element, pseudo))]));
+      (link as HTMLLinkElement).disabled = true;
+      reference.media = "all";
+      return elements.flatMap((element) => pseudos.flatMap((pseudo, index) => {
+        const was = before.get(element)![index];
+        const now = read(element, pseudo);
+        const name = `${element.tagName.toLowerCase()}${element.id ? `#${element.id}` : ""}.${[...element.classList].join(".")}${pseudo ?? ""}`;
+        if (!was || !now) return was === now ? [] : [`${name} generated content changed`];
+        return labels.flatMap((property, i) => was[i] === now[i] ? [] : [`${name} ${property}: ${was[i]} -> ${now[i]}`]);
+      }));
+    } finally {
+      reference.remove();
+      (link as HTMLLinkElement).disabled = false;
+    }
+  }, { href: `/${sheet}`, names });
+  expect(differences).toEqual([]);
 });
 
 test("the 404 compass and Markdown tables are styled before JavaScript", async ({ browser, baseURL }) => {
