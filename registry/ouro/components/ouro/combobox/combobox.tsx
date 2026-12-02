@@ -866,7 +866,7 @@ function SearchClear({ label, part, onClear, disabled, ref, onPointerDown, onKey
       size="sm"
       data-ouro-combobox-clear=""
       data-ouro-control="combobox"
-      data-ouro-part={part}
+      data-ouro-part={part === "clear" ? "clear" : "search-clear"}
       disabled={disabled}
       className={part === "clear" ? "size-ouro-8 px-0 sm:pointer-fine:size-ouro-6" : "aspect-square px-0"}
       onPointerDown={onPointerDown}
