@@ -53,6 +53,17 @@ async function opened() {
 }
 
 describe("Combobox on a phone", () => {
+  it("keeps the first result in place when the first selection is made", async () => {
+    await render(<Combobox label="Herbs" multiple items={herbs} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const option = page.getByRole("option", { name: "Basil" });
+    const top = option.element().getBoundingClientRect().top;
+    await userEvent.click(option);
+    expect(option.element().getBoundingClientRect().top).toBe(top);
+    expect(panel.querySelector("[data-ouro-combobox-selected]")?.textContent).toContain("Basil");
+  });
+
   it("keeps the selection action in place when the query filters the list", async () => {
     await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
     await commands.tap(TRIGGER);
@@ -87,7 +98,10 @@ describe("Combobox on a phone", () => {
     )).toBe(true);
   });
 
-  it.each(["custom", "remote"] as const)("shows a complete %s selection that is not in the results", async (mode) => {
+  it.each([
+    ["custom", 844], ["custom", 445], ["remote", 844], ["remote", 445],
+  ] as const)("shows a complete %s selection without hiding results at %spx", async (mode, height) => {
+    await rotate(390, height);
     const longLabel = "Lemon thyme from the garden ".repeat(40).trim();
     function Picker() {
       const [query, setQuery] = useState("");
@@ -109,12 +123,36 @@ describe("Combobox on a phone", () => {
     expect(details.textContent).toContain(longLabel);
     expect(details.scrollWidth).toBeLessThanOrEqual(details.clientWidth);
     expect(details.getBoundingClientRect().height).toBeGreaterThan(40);
-    expect(details.closest<HTMLElement>("[data-ouro-sheet-content]")!.scrollHeight).toBeGreaterThan(
-      details.closest<HTMLElement>("[data-ouro-sheet-content]")!.clientHeight,
-    );
+    expect(details.scrollHeight).toBeGreaterThan(details.clientHeight);
+    details.scrollTop = details.scrollHeight;
+    expect(details.scrollTop).toBeGreaterThan(0);
+    const result = mode === "custom"
+      ? [...panel.querySelectorAll<HTMLElement>('[role="option"]')].find((item) => item.textContent?.includes("Mint"))!
+      : [...panel.querySelectorAll<HTMLElement>("*")].find((item) => item.textContent === "No results" && !item.firstElementChild)!;
+    const viewport = details.closest<HTMLElement>("[data-ouro-sheet-content]")!.getBoundingClientRect();
+    const box = result.getBoundingClientRect();
+    expect(box.top).toBeGreaterThanOrEqual(viewport.top);
+    expect(box.bottom).toBeLessThanOrEqual(viewport.bottom);
     await commands.tap('[data-ouro-part="selected"]');
     expect(show.getAttribute("aria-expanded")).toBe("false");
     expect(details.hidden).toBe(true);
+  });
+
+  it("collapses selected details when the sheet closes or the selections are cleared", async () => {
+    await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    await commands.tap(TRIGGER);
+    await opened();
+    await commands.tap('[data-ouro-part="selected"]');
+    await commands.tap('[data-ouro-part="done"]');
+    await commands.tap(TRIGGER);
+    let panel = await opened();
+    expect(panel.querySelector('[data-ouro-part="selected"]')!.getAttribute("aria-expanded")).toBe("false");
+    await commands.tap('[data-ouro-part="selected"]');
+    await commands.tap('[data-ouro-part="clear-selections"]');
+    expect(panel.querySelector('[data-ouro-part="selected"]')).toBeNull();
+    await userEvent.click(page.getByRole("option", { name: "Basil" }));
+    panel = sheet()!;
+    expect(panel.querySelector('[data-ouro-part="selected"]')!.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("does not draw a keyboard outline on an option when a tap opened the sheet", async () => {

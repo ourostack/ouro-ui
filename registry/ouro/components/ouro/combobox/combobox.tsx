@@ -953,6 +953,10 @@ function ComboboxControl(props: ControlProps): JSX.Element {
 
   const [open, setOpen] = useState(false);
   const [showSelections, setShowSelections] = useState(false);
+  const changeOpen = (next: boolean) => {
+    if (!next) setShowSelections(false);
+    setOpen(next);
+  };
   const selectionDetailsId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const resetInputRef = useRef<HTMLInputElement>(null);
@@ -1132,7 +1136,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const selectedLabels = (tokens ? picked : selectedValues).map((selected) => toSelected(selected).label);
   const selectionAction = multiple && !readOnly && (
     <div className={cn("flex items-center gap-2 empty:hidden", sheet ? "px-2 pt-[max(calc(var(--spacing)*1.5),calc(4px+var(--spacing)*0.5))] pb-1 ps-3" : "border-t border-solid border-border p-2")}>
-      {sheet && selectedLabels.length > 0 && (
+      {sheet && (selectedLabels.length > 0 ? (
         <Button
           variant="plain"
           tone="secondary"
@@ -1149,7 +1153,9 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           </span>
           <span aria-hidden="true" className={cn("shrink-0", showSelections && "rotate-180")}><ChevronIcon /></span>
         </Button>
-      )}
+      ) : (
+        <span className="flex min-h-9 min-w-0 flex-1 items-center px-2 py-1 text-sm text-muted-foreground">{selectedLabel}: 0</span>
+      ))}
       <BaseCombobox.Clear
         ref={selectionClearRef}
         tabIndex={0}
@@ -1222,10 +1228,11 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           return;
         }
         // An inline trigger closes Base UI's always-open list; its own click opens our sheet.
-        if (!sheet || details.reason !== "trigger-press") setOpen(next);
+        if (!sheet || details.reason !== "trigger-press") changeOpen(next);
       }}
       {...(tokens ? { value: toBase(picked) } : queryAware ? { value: toBase(selected) } : value !== undefined ? { value: toBase(value) } : { defaultValue: toBase(defaultValue) })}
       onValueChange={(next: Option | Option[] | null) => {
+        if (!next || (Array.isArray(next) && next.length === 0)) setShowSelections(false);
         if (tokens) setTokens((next as Option[]).map((option) => option.value));
         else {
           const picked = Array.isArray(next) ? next.map((option) => option.value) : (next?.value ?? (custom ? "" : null));
@@ -1293,7 +1300,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             // search input stays where the thumb left it.
             snapPoints={[1]}
             open={open}
-            onOpenChange={setOpen}
+            onOpenChange={changeOpen}
             finalFocus={triggerRef}
             className={cn(
               "[&_[data-ouro-sheet-content]]:pt-0",
@@ -1301,7 +1308,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             )}
             footer={
               multiple ? (
-                <Button fullWidth data-ouro-control="combobox" data-ouro-part="done" onMouseDown={(event) => event.preventDefault()} onClick={() => setOpen(false)}>
+                <Button fullWidth data-ouro-control="combobox" data-ouro-part="done" onMouseDown={(event) => event.preventDefault()} onClick={() => changeOpen(false)}>
                   {doneLabel}
                 </Button>
               ) : undefined
@@ -1323,7 +1330,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                 id={selectionDetailsId}
                 data-ouro-combobox-selection-details=""
                 hidden={!showSelections}
-                className="m-0 list-none break-words px-3 py-2 text-sm text-foreground"
+                className="m-0 max-h-28 list-none overflow-y-auto overscroll-contain break-words px-3 py-2 text-sm text-foreground"
               >
                 {selectedLabels.map((selected, index) => <li key={index}>{selected}</li>)}
               </ul>
