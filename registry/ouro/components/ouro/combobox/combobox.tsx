@@ -885,19 +885,20 @@ function SearchClear({ label, part, onClear, disabled, ref, onPointerDown, onKey
 function useCustomReset(ref: RefObject<HTMLInputElement | HTMLButtonElement | null>, value: unknown, onReset: (() => void) | undefined) {
   const latest = useRef({ value, onReset });
   useLayoutEffect(() => { latest.current = { value, onReset }; });
+  const enabled = onReset !== undefined;
   useEffect(() => {
     const element = ref.current;
     const form = element?.form;
-    if (!form || !onReset) return;
+    if (!form || !enabled) return;
     const reset = (event: Event) => {
       const before = latest.current.value;
-      queueMicrotask(() => {
+      setTimeout(() => {
         if (!event.defaultPrevented && event.target === form && ref.current === element && latest.current.value === before) latest.current.onReset?.();
-      });
+      }, 0);
     };
     form.addEventListener("reset", reset);
     return () => form.removeEventListener("reset", reset);
-  }, [ref, onReset]);
+  }, [ref, enabled]);
 }
 
 function SelectionDetails({ id, label, values, show }: { id: string; label: string; values: string[]; show: boolean }) {
@@ -950,18 +951,24 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   // Every item seen so far, so a picked value keeps its label when search results change.
   // A map kept for the component's life (state that is never set), added to as items arrive.
   const [known] = useState(() => new Map<string, Option>());
-  for (const option of options) known.set(option.value, option);
-  const toSelected = (picked: string): Option => known.get(picked) ?? { value: picked, label: picked };
-  const toBase = (picked: unknown) =>
-    multiple
-      ? ((picked as string[] | undefined) ?? []).map(toSelected)
-      : picked == null || (custom && picked === "")
-        ? null
-        : toSelected(picked as string);
+  const knownOptions = useMemo(() => {
+    for (const option of options) known.set(option.value, option);
+    return { known };
+  }, [known, options]);
+  const toSelected = (picked: string): Option => knownOptions.known.get(picked) ?? { value: picked, label: picked };
   // A token input keeps its own chips unless the app controls them, so typed text can join them.
   const [ownTokens, setOwnTokens] = useState(() => (defaultValue as string[] | undefined) ?? []);
   // The chips: read only by a token input, the one mode whose value is the app's array or its own.
   const picked = (value as string[] | undefined) ?? ownTokens;
+  const baseInput = tokens ? picked : queryAware || multiple ? selected : value !== undefined ? value : defaultValue;
+  const baseValue = useMemo(() => {
+    const option = (item: string): Option => knownOptions.known.get(item) ?? { value: item, label: item };
+    return multiple
+      ? ((baseInput as string[] | undefined) ?? []).map(option)
+      : baseInput == null || (custom && baseInput === "")
+        ? null
+        : option(baseInput as string);
+  }, [baseInput, multiple, custom, knownOptions]);
   const typed = text.trim();
   // With allowCustomValue, typed text that is not an item gets a row of its own, first: on a
   // token input, only in the sheet, and only for text no item or chip already holds.
@@ -1307,7 +1314,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
         // An inline trigger closes Base UI's always-open list; its own click opens our sheet.
         if (!sheet || details.reason !== "trigger-press") changeOpen(next);
       }}
-      {...(tokens ? { value: toBase(picked) } : queryAware || multiple ? { value: toBase(selected) } : value !== undefined ? { value: toBase(value) } : { defaultValue: toBase(defaultValue) })}
+      {...(tokens || queryAware || multiple || value !== undefined ? { value: baseValue } : { defaultValue: baseValue })}
       onValueChange={(next: Option | Option[] | null) => {
         if (!next || (Array.isArray(next) && next.length === 0)) setShowSelections(false);
         if (tokens) setTokens((next as Option[]).map((option) => option.value));
