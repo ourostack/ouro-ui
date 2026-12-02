@@ -1036,9 +1036,15 @@ describe("Toolbar overflow", () => {
       { label: "Insert link", onClick },
       { type: "group", label: "Lists", items: [{ label: "Bulleted list" }] },
     ];
-    const { more, rerender } = await render(<Toolbar label="Formatting" size="sm" items={items} />, 130);
+    const bar = await render(<Toolbar label="Formatting" size="sm" items={items} />, 130);
+    const { more, rerender } = bar;
     expect(names([...more!.parentElement!.querySelectorAll("button")].filter((b) => b !== more))).toEqual(["Undo"]);
     await userEvent.click(more!);
+    // The menu's open state is committed before the face loads, so the re-measure waits for it to close.
+    await expect.element(page.getByRole("menu")).toBeVisible();
+    // A face loading while the menu is open re-measures the row when it closes, which draws More anew.
+    document.fonts.dispatchEvent(new Event("loading"));
+    await document.fonts.ready;
     const bold = page.getByRole("menuitemcheckbox", { name: /Bold/ });
     await expect.element(bold).toHaveAttribute("aria-checked", "true");
     await expect.element(page.getByRole("menu").getByRole("group", { name: "Lists" })).toBeVisible();
@@ -1052,7 +1058,7 @@ describe("Toolbar overflow", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
     // A wider row shows Bold again, still off.
     await rerender(<Toolbar label="Formatting" size="sm" items={items} />);
-    (more!.closest('[data-ouro="toolbar"]')!.parentElement as HTMLElement).style.width = "900px";
+    (bar.toolbar.parentElement as HTMLElement).style.width = "900px";
     await expect.poll(() => page.getByRole("button", { name: "Bold" }).query()).not.toBeNull();
     expect(page.getByRole("button", { name: "Bold" }).element().getAttribute("aria-pressed")).toBe("false");
   });

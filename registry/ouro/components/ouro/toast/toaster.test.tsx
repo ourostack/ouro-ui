@@ -21,6 +21,9 @@ async function render(node: ReactNode) {
   const host = document.createElement("div");
   document.body.append(host);
   mounted.push(host);
+  // A second render in a test reads its edge on a real frame too.
+  held?.release();
+  held = undefined;
   const root = createRoot(host);
   roots.push(root);
   // A Toaster's live regions take their first text 100ms after they appear (Safari drops it sooner),
@@ -32,6 +35,7 @@ async function render(node: ReactNode) {
   if (own) vi.useRealTimers();
   // The Toaster reads its edge on the page's next frame.
   if (viewport()) await until(() => viewport()!.hasAttribute("data-edge"), true);
+  if (holdAfterRender && !held) holdPageFrames();
   return { host, root, unmount: () => act(async () => root.unmount()) };
 }
 
@@ -43,14 +47,25 @@ const showing = (message: string) => {
   return Boolean(item && !item.hasAttribute("data-ending-style"));
 };
 
+let held: ReturnType<typeof holdFrames> | undefined;
 /**
- * Waits on real frames until `read()` equals `expected`. Unlike expect.poll it never moves a fake
+ * Holds the page's animation frames and performance.now for a test, so a spring that settles on frames settles as
+ * fast as the test steps it: `frame()` moves it on 16ms instead of waiting for a real frame.
+ */
+const holdPageFrames = () => void (held = holdFrames());
+/** Set by a describe that holds the page's frames once its Toaster has read its edge, which takes a real frame. */
+let holdAfterRender = false;
+/** One frame: a real one, or 16ms of the held ones. */
+const frame = () => (held ? act(async () => held!.step(16)) : new Promise((resolve) => requestAnimationFrame(resolve)));
+
+/**
+ * Waits on frames until `read()` equals `expected`. Unlike expect.poll it never moves a fake
  * clock on, so a test that took over the toasts' countdowns (`fakeClock`) decides alone when they run.
  */
 async function until<T>(read: () => T, expected: T) {
   const same = () => JSON.stringify(read()) === JSON.stringify(expected);
   const deadline = performance.now() + 10_000;
-  while (!same() && performance.now() < deadline) await new Promise((resolve) => requestAnimationFrame(resolve));
+  while (!same() && performance.now() < deadline) await frame();
   expect(read()).toEqual(expected);
 }
 
@@ -90,7 +105,7 @@ const titles = () => toasts().map((item) => item.querySelector("[data-ouro-toast
 /** Waits until the toast is gone from the page. */
 const gone = async (message: string) => {
   // Let the exit animation end now instead of waiting it out.
-  await new Promise((resolve) => requestAnimationFrame(resolve));
+  await frame();
   viewport()?.getAnimations({ subtree: true }).forEach((animation) => animation.finish());
   await until(() => toastNamed(message) === undefined, true);
 };
@@ -121,6 +136,9 @@ async function moveMouseAway() {
 }
 afterEach(async () => {
   vi.useRealTimers();
+  held?.release();
+  held = undefined;
+  holdAfterRender = false;
   await act(async () => toast.dismiss());
   vi.restoreAllMocks();
   await act(async () => roots.splice(0).forEach((root) => root.unmount()));
@@ -1251,6 +1269,7 @@ describe("toast()", () => {
   });
 
   it("waits for the Toaster when called before it mounts", async () => {
+    fakeClock();
     let early = "";
     await act(async () => {
       early = toast("Early", { duration: 0 });
@@ -1261,13 +1280,13 @@ describe("toast()", () => {
     toast("Early, replacing", { id: "dup", duration: 0 });
     expect(early).toMatch(/^ouro-toast-/);
     await render(<Toaster />);
-    await expect.poll(() => showing("Early")).toBe(true);
+    await until(() => showing("Early"), true);
     expect(showing("Early, replacing")).toBe(true);
     expect(toastNamed("Early and replaced")).toBeUndefined();
     expect(toastNamed("Early and gone")).toBeUndefined();
     await act(async () => toast.dismiss("ouro-toast-unknown"));
     // The check for a missing Toaster runs later, and finds this one.
-    await elapse(1200);
+    await advance(1200);
     expect(warnings()).toEqual([]);
   });
 
@@ -1386,6 +1405,7 @@ describe("pausing", () => {
 });
 
 describe("swiping", () => {
+  beforeEach(() => void (holdAfterRender = true));
   /**
    * A pointer on the toast's message whose events carry the times the test gives them, so
    * a release velocity is exact on any machine and in every browser. `send(type, dx, at)`
@@ -1425,7 +1445,7 @@ describe("swiping", () => {
     return release;
   }
   const offsetOf = (item: HTMLElement) => parseFloat(getComputedStyle(item).translate.replace("none", "0"));
-  const atRest = (item: HTMLElement) => expect.poll(() => !item.hasAttribute("data-ouro-settling") && item.style.translate === "").toBe(true);
+  const atRest = (item: HTMLElement) => expect.poll(() => (held?.step(16), !item.hasAttribute("data-ouro-settling")) && item.style.translate === "").toBe(true);
 
   it("dismisses with a swipe down, right or left", async () => {
     await render(<Toaster />);
@@ -1461,7 +1481,7 @@ describe("swiping", () => {
       // A mouse held still 150ms has no velocity: the distance decides.
       await act(async () => release?.(350));
     }
-    await expect.poll(() => !item.hasAttribute("data-ouro-settling") && item.style.translate === "").toBe(true);
+    await expect.poll(() => (held?.step(16), !item.hasAttribute("data-ouro-settling") && item.style.translate === "")).toBe(true);
     expect(showing("Follows")).toBe(true);
   });
 
@@ -1474,7 +1494,7 @@ describe("swiping", () => {
         return dx ? parseFloat(shiftX) : parseFloat(shiftY);
       } finally {
         await act(async () => release(400));
-        await expect.poll(() => !item.hasAttribute("data-ouro-settling") && item.style.translate === "").toBe(true);
+        await expect.poll(() => (held?.step(16), !item.hasAttribute("data-ouro-settling") && item.style.translate === "")).toBe(true);
       }
     };
     const { unmount } = await render(<Toaster />);
@@ -1628,6 +1648,8 @@ describe("swiping", () => {
   });
 
   it("fades a closed toast where it sat in a fanned-out stack, shrinking a little, not where a folded stack would put it", async () => {
+    // Its fades are CSS animations, which run on the real clock.
+    holdAfterRender = false;
     await render(<Toaster />);
     await show("Older", { duration: 0 });
     await show("Newer", { duration: 0 });
@@ -1647,6 +1669,8 @@ describe("swiping", () => {
   });
 
   it("throws a swiped toast on under OuroProvider's motion=\"full\", and lets it fade where it is under \"reduced\", whatever the device says", async () => {
+    // Its fades are CSS animations, which run on the real clock.
+    holdAfterRender = false;
     const swipeAway = async (item: HTMLElement) => {
       const send = pointerOn(item);
       send("pointerdown", 0, 0);

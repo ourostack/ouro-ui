@@ -1,0 +1,1 @@
+- New: Ouro check can focus controls as a keyboard does and report a focus ring that an overflow-hidden or rounded container, or the control's own clip-path, cuts, as `ring-nest`.

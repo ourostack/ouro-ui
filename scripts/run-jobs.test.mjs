@@ -22,6 +22,32 @@ test("listJobs follows the pages until it has every job, and stops on an empty p
   assert.deepEqual(listJobs(() => ({ total_count: 5, jobs: [] }), "r"), []);
 });
 
+test("a page GitHub will not answer is read in smaller slices, and the jobs still come back whole and in order", async () => {
+  const all = Array.from({ length: 151 }, (_, id) => ({ id }));
+  const slice = (url) => {
+    const perPage = Number(url.match(/per_page=(\d+)/)[1]);
+    const page = Number(url.match(/&page=(\d+)/)[1]);
+    return { total_count: all.length, jobs: all.slice((page - 1) * perPage, page * perPage) };
+  };
+  const asked = [];
+  const get = async (url) => {
+    asked.push(url);
+    if (/per_page=30&page=5$/.test(url) || /per_page=10&page=14$/.test(url) || /per_page=5&page=28$/.test(url)) throw new Error("502");
+    return slice(url);
+  };
+  const jobs = await listJobsAsync(get, "r");
+  assert.deepEqual(jobs.map((job) => job.id), all.map((job) => job.id));
+  assert.ok(asked.some((url) => /per_page=10&page=13$/.test(url)), "the failing page was asked again in slices of 10");
+});
+
+test("a single job that GitHub will not answer for still throws", async () => {
+  const get = async (url) => {
+    if (/per_page=(1|5|10|30)&/.test(url)) throw new Error("502");
+    return { total_count: 3, jobs: [] };
+  };
+  await assert.rejects(listJobsAsync(get, "r"), /502/);
+});
+
 test("no script or workflow reads a run's jobs in a page other than 30, or without the shared reader", () => {
   const files = execFileSync("git", ["ls-files", "scripts", ".github/workflows"], { encoding: "utf8" })
     .split("\n")
