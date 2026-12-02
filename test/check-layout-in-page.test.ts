@@ -155,6 +155,15 @@ describe("findLayoutIssues: near-miss", () => {
     `<div id="${id}" style="position:fixed;left:${left}px;top:${top}px;width:${width}px;height:${height}px;box-sizing:border-box;${style}"></div>`;
   const found = () => of("near-miss").map(({ element, detail }) => [element, detail.replace(/ apart.*$/, "")]);
 
+  it("does not mistake a transparent colored container for a painted surface", () => {
+    render(`
+      <div id="transparent" style="position:fixed;left:10px;top:10px;width:200px;height:60px;background:rgba(255,255,255,0)">
+        <div id="content" style="margin-left:2px;width:80px;height:40px;background:#cde"></div>
+      </div>`);
+    expect(found()).toEqual([]);
+    expect(findLayoutIssues({ clearance: true }).filter((issue) => /transparent/.test(issue.element))).toEqual([]);
+  });
+
   it("bounds geometry reads when many painted surfaces share a clip", () => {
     render(`<div id="shared-clip" style="position:relative;width:400px;height:400px;overflow:hidden">
       ${Array.from({ length: 40 }, (_, index) =>

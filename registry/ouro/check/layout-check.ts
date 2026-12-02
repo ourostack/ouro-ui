@@ -201,7 +201,8 @@ function findLayoutIssues({ cutPx = 2, minScroll = 1, maxScroll = 8, gapMin: gap
   const clearanceMin = probe.getBoundingClientRect().width;
   probe.remove();
   const touchPx = 0.5;
-  const clear = (c: string) => c === "rgba(0, 0, 0, 0)" || c.endsWith("/ 0)");
+  const clear = (c: string) => c === "transparent" || /\/\s*0(?:\.0+)?\s*\)$/.test(c) ||
+    /^rgba\([^,]*,[^,]*,[^,]*,\s*0(?:\.0+)?\s*\)$/.test(c);
   const behind = (el: Element) => {
     for (let n = el.parentElement; n; n = n.parentElement) if (!clear(getComputedStyle(n).backgroundColor)) return getComputedStyle(n).backgroundColor;
     return "";
