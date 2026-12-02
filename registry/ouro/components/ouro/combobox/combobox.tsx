@@ -866,7 +866,7 @@ function SearchClear({ label, part, onClear, disabled, ref, onPointerDown, onKey
       data-ouro-control="combobox"
       data-ouro-part={part}
       disabled={disabled}
-      className={part === "clear" ? "aspect-square h-8 min-h-ouro-6 px-0 sm:pointer-fine:h-6" : "aspect-square px-0"}
+      className={part === "clear" ? "size-ouro-8 px-0 sm:pointer-fine:size-ouro-6" : "aspect-square px-0"}
       onPointerDown={onPointerDown}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClear}
@@ -1466,7 +1466,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                                 if (event.relatedTarget !== resetInputRef.current) setOpen(false);
                               }}
                               render={
-                                <Button variant="plain" tone="secondary" size="sm" data-ouro-combobox-clear="" data-ouro-control="combobox" data-ouro-part="clear" className="aspect-square h-8 min-h-ouro-6 px-0 sm:pointer-fine:h-6">
+                                <Button variant="plain" tone="secondary" size="sm" data-ouro-combobox-clear="" data-ouro-control="combobox" data-ouro-part="clear" className="size-ouro-8 px-0 sm:pointer-fine:size-ouro-6">
                                   <CrossIcon />
                                   <span className="sr-only">{clearLabel}</span>
                                 </Button>
