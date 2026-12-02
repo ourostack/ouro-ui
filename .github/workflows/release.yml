@@ -356,34 +356,45 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Pages follows CI on a push to main, and no push happened here, so deploy it now.
-          before=$(gh run list --workflow pages.yml --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // 0')
-          gh workflow run pages.yml --ref main
-          run=
-          for _ in $(seq 24); do
-            run=$(gh run list --workflow pages.yml --event workflow_dispatch --limit 1 --json databaseId --jq '.[0].databaseId // 0')
-            [ "$run" != "$before" ] && break
-            sleep "${POLL_SECONDS:-5}"
-          done
-          [ "$run" != "$before" ] || { echo "::error::Pages did not start. Run it by hand: gh workflow run pages.yml --ref main"; exit 1; }
-          gh run watch "$run" --interval 30 || true
-          # gh run watch ends early when the API errors (a 502 mid-watch), with the run still going: wait for its conclusion.
-          conclusion=
-          for _ in $(seq "${CONCLUSION_TRIES:-120}"); do
-            conclusion=$(gh run view "$run" --json conclusion --jq .conclusion 2>/dev/null) || conclusion=
-            [ -n "$conclusion" ] && break
-            sleep "${POLL_SECONDS:-5}"
-          done
-          case "$conclusion" in
-            success) ;;
-            cancelled)
-              # GitHub keeps one pending run per concurrency group, so a newer Pages run for main (a push's) cancels this one
-              # while it waits. That run deploys main, which names this release, so verify-live below waits for its deploy.
-              newer=$(gh run list --workflow pages.yml --branch main --limit 10 --json databaseId --jq "[.[] | select(.databaseId > $run)] | length")
-              [ "$newer" -gt 0 ] || { echo "::error::Pages run $run was cancelled, and no newer Pages run replaced it. Run it by hand: gh workflow run pages.yml --ref main"; exit 1; }
-              echo "::notice::Pages run $run was replaced by a newer Pages run for main, so the namespace check waits for that deploy."
-              ;;
-            *) echo "::error::Pages run $run ended ${conclusion:-without a conclusion}. Run it by hand: gh workflow run pages.yml --ref main"; exit 1 ;;
-          esac
+          # Pages builds the @ouro namespace from GitHub's newest release, so only a successful Pages run created at or after this release's publish time can serve it: one from before is not the deploy, even for the same commit.
+          head=$(git rev-parse HEAD)
+          published=$(gh release view "$TAG" --json publishedAt --jq .publishedAt)
+          done_run=$(gh run list --workflow pages.yml --commit "$head" --status success --created ">=$published" --limit 1 --json databaseId --jq '.[0].databaseId // 0')
+          if [ "$done_run" != 0 ]; then
+            echo "::notice::Pages run $done_run started after $TAG was published, so no new Pages run is dispatched."
+          else
+            dispatched_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+            gh workflow run pages.yml --ref main
+            # GitHub can list the dispatched run minutes late: wait for a dispatch run created at or after the dispatch, every 10 seconds, up to 5 minutes.
+            run=0
+            for i in $(seq "${LIST_TRIES:-30}"); do
+              run=$(gh run list --workflow pages.yml --event workflow_dispatch --created ">=$dispatched_at" --limit 1 --json databaseId --jq '.[0].databaseId // 0')
+              [ "$run" != 0 ] && break
+              echo "Waiting for the dispatched Pages run to be listed (check $i)."
+              sleep "${LIST_SECONDS:-10}"
+            done
+            [ "$run" != 0 ] || { echo "::error::Pages did not start. Run it by hand: gh workflow run pages.yml --ref main"; exit 1; }
+            echo "Pages run $run was dispatched at $dispatched_at."
+            gh run watch "$run" --interval 30 || true
+            # gh run watch ends early when the API errors (a 502 mid-watch), with the run still going: wait for its conclusion.
+            conclusion=
+            for _ in $(seq "${CONCLUSION_TRIES:-120}"); do
+              conclusion=$(gh run view "$run" --json conclusion --jq .conclusion 2>/dev/null) || conclusion=
+              [ -n "$conclusion" ] && break
+              sleep "${POLL_SECONDS:-5}"
+            done
+            case "$conclusion" in
+              success) ;;
+              cancelled)
+                # GitHub keeps one pending run per concurrency group, so a newer Pages run for main (a push's) cancels this one
+                # while it waits. That run deploys main, which names this release, so verify-live below waits for its deploy.
+                newer=$(gh run list --workflow pages.yml --branch main --limit 10 --json databaseId --jq "[.[] | select(.databaseId > $run)] | length")
+                [ "$newer" -gt 0 ] || { echo "::error::Pages run $run was cancelled, and no newer Pages run replaced it. Run it by hand: gh workflow run pages.yml --ref main"; exit 1; }
+                echo "::notice::Pages run $run was replaced by a newer Pages run for main, so the namespace check waits for that deploy."
+                ;;
+              *) echo "::error::Pages run $run ended ${conclusion:-without a conclusion}. Run it by hand: gh workflow run pages.yml --ref main"; exit 1 ;;
+            esac
+          fi
           unset GH_TOKEN
           # The @ouro namespace Pages now serves is this release, every item byte for byte as built
           # from the tag.
