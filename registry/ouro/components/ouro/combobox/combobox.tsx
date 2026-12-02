@@ -1199,7 +1199,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const selectedLabels = (tokens ? picked : selectedValues).map((selected) => toSelected(selected).label);
   if (showSelections && selectedLabels.length === 0) setShowSelections(false);
   const selectionAction = multiple && !readOnly && (sheet || currentText !== "") && (
-    <div className={cn("flex items-center gap-2 empty:hidden", sheet ? "px-2 pt-[max(calc(var(--spacing)*1.5),calc(4px+var(--spacing)*0.5))] pb-1 ps-3" : "border-t border-solid border-border p-2")}>
+    <div className={cn("flex items-center gap-2 empty:hidden", sheet ? "px-2 pt-1.5 pb-1 ps-3" : "border-t border-solid border-border p-2")}>
       {sheet && (selectedLabels.length > 0 ? (
         <Button
           variant="plain"

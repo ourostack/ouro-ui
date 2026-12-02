@@ -56,7 +56,7 @@ const chipsInputClass =
  * @internal
  */
 const chipClass =
-  "inline-flex h-8 max-w-full min-w-0 items-center gap-[max(var(--spacing),calc(2px+var(--spacing)*0.5))] rounded-ouro-sm bg-secondary ps-2 text-sm text-secondary-foreground " +
+  "inline-flex h-8 max-w-full min-w-0 items-center gap-1 rounded-ouro-sm bg-secondary ps-2 text-sm text-secondary-foreground " +
   "sm:pointer-fine:h-6 outline-ring outline-offset-1 data-highlighted:outline-2 data-highlighted:outline-solid " +
   "[&>span]:truncate";
 
@@ -202,7 +202,7 @@ const sheetClearClass = "absolute inset-y-0 end-9 my-auto";
  * @claim "Its opaque padding keeps the options" https://github.com/mui/base-ui/blob/47b40521eab921c2756bf9bdb0b0f07fbfdb8c8c/packages/react/src/drawer/virtual-keyboard-provider/DrawerVirtualKeyboardProvider.tsx#L41; registry/ouro/components/ouro/combobox/combobox.touch.test.tsx verify:urlOk(https://github.com/mui/base-ui/blob/47b40521eab921c2756bf9bdb0b0f07fbfdb8c8c/packages/react/src/drawer/virtual-keyboard-provider/DrawerVirtualKeyboardProvider.tsx#L41) verify:fileLine(registry/ouro/components/ouro/combobox/combobox-styles.ts, /pb-\[max\(16px/) verify:testExists(registry/ouro/components/ouro/combobox/combobox.touch.test.tsx::Combobox on a phone > keeps keyboard-highlighted options below the sticky search while scrolling upward)
  */
 const sheetInputClass =
-  "sticky top-0 z-1 -mx-5 box-border flex flex-col bg-popover px-5 pb-[max(16px,var(--ouro-gap-min))]";
+  "sticky top-0 z-1 -mx-5 box-border flex flex-col bg-popover px-5 pb-4";
 
 /**
  * The sheet's list: items fill the width and scroll with the sheet's body.
