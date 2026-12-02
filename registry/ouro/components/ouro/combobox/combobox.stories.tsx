@@ -84,6 +84,16 @@ export const SearchWithChips: Story = {
   },
 };
 
+/** A phone's selected values can be expanded even when they are not in the results. */
+export const SelectedDetails: Story = {
+  render: () => <Combobox label="Tags" multiple allowCustomValue items={["Mint"]} defaultValue={["Lemon thyme from the garden"]} />,
+  play: async ({ canvasElement }) => {
+    if (!window.matchMedia(pickerSheetQuery).matches) return;
+    (await frameUntil(() => canvasElement.querySelector<HTMLElement>("[data-ouro-combobox-trigger]"))).click();
+    (await frameUntil(() => canvasElement.ownerDocument.querySelector<HTMLElement>('[data-ouro-part="selected"]'))).click();
+  },
+};
+
 /**
  * On a phone's touch screen: each tag is a chip with a Remove button, the chips wrap onto more
  * lines and the field grows, and a tap anywhere else on the field opens the sheet.

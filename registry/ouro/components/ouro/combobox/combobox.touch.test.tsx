@@ -72,7 +72,7 @@ describe("Combobox on a phone", () => {
     const panel = await opened();
     const summary = panel.querySelector<HTMLElement>("[data-ouro-combobox-selected]")!;
     const search = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
-    expect(getComputedStyle(summary).getPropertyValue("-webkit-line-clamp")).toBe("2");
+    expect(getComputedStyle(summary).getPropertyValue("-webkit-line-clamp")).toBe("1");
     expect(summary.scrollHeight).toBeGreaterThan(summary.clientHeight);
     expect(summary.textContent).toContain(longLabel);
     expect(summary.hasAttribute("tabindex")).toBe(false);
@@ -85,6 +85,36 @@ describe("Combobox on a phone", () => {
     expect([...panel.querySelectorAll<HTMLElement>('[role="option"]')].some((item) =>
       item.getAttribute("aria-selected") === "true" && item.textContent?.includes(longLabel),
     )).toBe(true);
+  });
+
+  it.each(["custom", "remote"] as const)("shows a complete %s selection that is not in the results", async (mode) => {
+    const longLabel = "Lemon thyme from the garden ".repeat(40).trim();
+    function Picker() {
+      const [query, setQuery] = useState("");
+      return mode === "custom" ? (
+        <Combobox label="Tags" multiple allowCustomValue items={["Mint"]} defaultValue={[longLabel]} />
+      ) : (
+        <Combobox label="Herbs" multiple defaultValue={["long"]} items={query ? [] : [{ value: "long", label: longLabel }]} inputValue={query} onInputChange={setQuery} resultsFor={query} />
+      );
+    }
+    await render(<Picker />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    if (mode === "remote") await userEvent.type(panel.querySelector<HTMLInputElement>('input[role="combobox"]')!, "mint");
+    const show = panel.querySelector<HTMLElement>('[data-ouro-part="selected"]')!;
+    expect(show.getAttribute("aria-expanded")).toBe("false");
+    await commands.tap('[data-ouro-part="selected"]');
+    expect(show.getAttribute("aria-expanded")).toBe("true");
+    const details = panel.querySelector<HTMLElement>("[data-ouro-combobox-selection-details]")!;
+    expect(details.textContent).toContain(longLabel);
+    expect(details.scrollWidth).toBeLessThanOrEqual(details.clientWidth);
+    expect(details.getBoundingClientRect().height).toBeGreaterThan(40);
+    expect(details.closest<HTMLElement>("[data-ouro-sheet-content]")!.scrollHeight).toBeGreaterThan(
+      details.closest<HTMLElement>("[data-ouro-sheet-content]")!.clientHeight,
+    );
+    await commands.tap('[data-ouro-part="selected"]');
+    expect(show.getAttribute("aria-expanded")).toBe("false");
+    expect(details.hidden).toBe(true);
   });
 
   it("does not draw a keyboard outline on an option when a tap opened the sheet", async () => {
@@ -146,6 +176,9 @@ describe("Combobox on a phone", () => {
     expect(chipLabels(host)).toEqual(["Basil", "Mint"]);
     await userEvent.type(input, "mi");
     await pressTab();
+    await pressTab();
+    expect(document.activeElement).toBe(panel.querySelector('[data-ouro-part="selected"]'));
+    expect(document.activeElement?.getAttribute("aria-expanded")).toBe("false");
     await pressTab();
     expect(document.activeElement?.textContent).toBe("Clear all selections");
     expect(getComputedStyle(document.activeElement!).outlineStyle).toBe("solid");

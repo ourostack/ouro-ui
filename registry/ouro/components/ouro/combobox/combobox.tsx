@@ -4,7 +4,7 @@ import "@/registry/ouro/lib/ouro/last-input";
 import { Autocomplete as BaseAutocomplete } from "@base-ui/react/autocomplete";
 import { Combobox as BaseCombobox } from "@base-ui/react/combobox";
 import { mergeProps } from "@base-ui/react/merge-props";
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent, type ReactNode, type Ref, type RefCallback, type RefObject } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FocusEvent as ReactFocusEvent, type JSX, type KeyboardEvent, type ReactNode, type Ref, type RefCallback, type RefObject } from "react";
 import { Button } from "@/registry/ouro/components/ouro/button/button";
 import { Field } from "@/registry/ouro/components/ouro/field/field";
 import { contractWarnings } from "@/registry/ouro/components/ouro/field/field-styles";
@@ -952,6 +952,8 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const shown = (option: Option) => (option.custom ? option.value : option.label);
 
   const [open, setOpen] = useState(false);
+  const [showSelections, setShowSelections] = useState(false);
+  const selectionDetailsId = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const resetInputRef = useRef<HTMLInputElement>(null);
   const searchClearRef = useRef<HTMLButtonElement>(null);
@@ -1129,11 +1131,24 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const canClearSelections = () => selectionClearRef.current?.hasAttribute("data-visible") && !disabled;
   const selectedLabels = (tokens ? picked : selectedValues).map((selected) => toSelected(selected).label);
   const selectionAction = multiple && !readOnly && (
-    <div className={cn("flex items-center gap-2 empty:hidden", sheet ? "px-2 py-[max(calc(var(--spacing)*1.5),calc(4px+var(--spacing)*0.5))] ps-3" : "border-t border-solid border-border p-2")}>
+    <div className={cn("flex items-center gap-2 empty:hidden", sheet ? "px-2 pt-[max(calc(var(--spacing)*1.5),calc(4px+var(--spacing)*0.5))] pb-1 ps-3" : "border-t border-solid border-border p-2")}>
       {sheet && selectedLabels.length > 0 && (
-        <p data-ouro-combobox-selected="" className="m-0 line-clamp-2 min-w-0 flex-1 break-words text-sm text-muted-foreground">
-          {selectedLabel}: {selectedLabels.join(", ")}
-        </p>
+        <Button
+          variant="plain"
+          tone="secondary"
+          size="sm"
+          aria-expanded={showSelections}
+          aria-controls={selectionDetailsId}
+          data-ouro-control="combobox"
+          data-ouro-part="selected"
+          className="h-auto min-h-9 min-w-0 flex-1 shrink justify-start gap-1 px-2 py-1 text-start whitespace-normal [&>[data-ouro-label]]:min-w-0"
+          onClick={() => setShowSelections((shown) => !shown)}
+        >
+          <span data-ouro-combobox-selected="" className="line-clamp-1 min-w-0 flex-1 break-words">
+            {selectedLabel}: {selectedLabels.join(", ")}
+          </span>
+          <span aria-hidden="true" className={cn("shrink-0", showSelections && "rotate-180")}><ChevronIcon /></span>
+        </Button>
       )}
       <BaseCombobox.Clear
         ref={selectionClearRef}
@@ -1303,6 +1318,16 @@ function ComboboxControl(props: ControlProps): JSX.Element {
               </div>
               {selectionAction}
             </div>
+            {multiple && !readOnly && selectedLabels.length > 0 && (
+              <ul
+                id={selectionDetailsId}
+                data-ouro-combobox-selection-details=""
+                hidden={!showSelections}
+                className="m-0 list-none break-words px-3 py-2 text-sm text-foreground"
+              >
+                {selectedLabels.map((selected, index) => <li key={index}>{selected}</li>)}
+              </ul>
+            )}
             {body(sheetListClass)}
           </SheetFrame>
         </div>
