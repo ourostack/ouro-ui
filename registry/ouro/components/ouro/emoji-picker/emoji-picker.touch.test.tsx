@@ -82,6 +82,43 @@ describe("EmojiPicker on a phone", () => {
     expect(onSelect).toHaveBeenCalledOnce();
   });
 
+  it("keeps a long-named emoji under a finger through a short-landscape tap", async () => {
+    await rotate(568, 320);
+    const onSelect = vi.fn();
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    const people = Array.from({ length: 16 }, (_, index) => ({
+      emoji: index === 1 ? "👋" : "👍",
+      name: index === 1 ? "a long emoji name that wraps over several lines on this phone" : `hand ${index}`,
+      skinTones: true,
+    }));
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={[{ label: "People", emoji: people }]} quick={people.slice(0, 8)} trigger={<Button>React</Button>} onSelect={onSelect} />));
+    await userEvent.click(host.querySelector("button")!);
+    const cell = () => document.querySelector<HTMLElement>('[data-ouro-part="emoji"][data-cell="1"]');
+    await expect.poll(cell).not.toBeNull();
+    const sheet = cell()!.closest<HTMLElement>('[data-ouro="sheet"]')!;
+    await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations({ subtree: true }).length === 0).toBe(true);
+    const first = document.querySelector<HTMLElement>('[data-ouro-part="emoji"][data-cell="0"]')!;
+    await act(async () => first.focus());
+    const before = cell()!.getBoundingClientRect();
+    const x = (before.left + before.right) / 2;
+    const y = (before.top + before.bottom) / 2;
+    expect(document.elementFromPoint(x, y)?.closest('[data-ouro-part="emoji"]')).toBe(cell());
+    try {
+      await commands.touchStep({ type: "touchStart", x, y });
+      await act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
+      const during = cell()!.getBoundingClientRect();
+      expect(during.top).toBe(before.top);
+      expect(during.left).toBe(before.left);
+      expect(document.elementFromPoint(x, y)?.closest('[data-ouro-part="emoji"]')).toBe(cell());
+    } finally {
+      await commands.touchStep({ type: "touchEnd" });
+    }
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ emoji: "👋" }), expect.anything());
+  });
+
   it.each(["few", "many"] as const)("keeps the %s-emoji sheet stable when a focused name wraps", async (size) => {
     await rotate(320, 568);
     const host = document.createElement("div");
