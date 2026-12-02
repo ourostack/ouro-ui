@@ -549,14 +549,14 @@ const STROKE_CORNERS = ["tl", "tr", "br", "bl"] as const;
 // The stroke names its radii and widths once, as custom properties on the host, so its two long subpaths stay short.
 function strokeVars(): [string, string][] {
   return [
-    ...STROKE_CORNERS.map((k): [string, string] => [`--sq-sr-${k}`, `min(var(--sq-${k}, 0px), 50%)`]),
-    ...STROKE_SIDES.map((side): [string, string] => [`--sq-sw-${side}`, `calc(-1 * clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%))`]),
+    ...STROKE_CORNERS.map((k): [string, string] => [`--sq-r-${k}`, `min(var(--sq-${k}, 0px), 50%)`]),
+    ...STROKE_SIDES.map((side): [string, string] => [`--sq-s-${side}`, `calc(-1 * clamp(0px, var(--ouro-squircle-stroke-${side}, 1px), 50%))`]),
   ];
 }
 
 function strokePath(): string {
-  const radius = (k: string) => `var(--sq-sr-${k})`;
-  const widths = STROKE_SIDES.map((side) => `var(--sq-sw-${side})`) as Sides;
+  const radius = (k: string) => `var(--sq-r-${k})`;
+  const widths = STROKE_SIDES.map((side) => `var(--sq-s-${side})`) as Sides;
   return `shape(evenodd ${squircle(uniform("0px"), "0px", "from", false, radius)}, ${squircle(widths, "0px", "move to", false, radius)})`;
 }
 
