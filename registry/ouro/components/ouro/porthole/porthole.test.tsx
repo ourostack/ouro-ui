@@ -1072,6 +1072,7 @@ describe("Porthole timing", () => {
     expect(commits).toBe(2);
     expect(view.state).toBe("rest-fresh");
     expect(view.porthole.hasAttribute("data-ouro-allow")).toBe(false);
+    expect(view.porthole.hasAttribute("data-ouro-allow-why")).toBe(false);
   });
 
   it("stops saying Up to date once, five seconds into an area's trouble", async () => {
