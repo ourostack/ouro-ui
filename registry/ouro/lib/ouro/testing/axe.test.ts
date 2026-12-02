@@ -33,6 +33,76 @@ describe("audit", () => {
     expect(describeFindings(await scanPage())).toBe("");
   });
 
+  it("keeps overlapping audits from changing what either one measures", async () => {
+    mountPage(
+      '<style>input::placeholder { opacity: 1; color: #595959; }</style>' +
+        '<label>Name <input placeholder="Your name" style="color:#111;background:#fff"></label>',
+    );
+    expect(await Promise.allSettled([scanPage(), scanPage()])).toEqual([
+      { status: "fulfilled", value: [] },
+      { status: "fulfilled", value: [] },
+    ]);
+  });
+
+  it("holds the next audit until a preceding screenshot has finished", async () => {
+    mountPage(
+      '<style>input::placeholder { opacity: 1; color: #595959; }</style>' +
+        '<label>Name <input placeholder="Your name" style="color:#111;background:#fff"></label>',
+    );
+    let release!: () => void;
+    let entered!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const shooting = new Promise<void>((resolve) => { entered = resolve; });
+    const take = page.screenshot.bind(page);
+    const shots = vi.spyOn(page, "screenshot").mockImplementationOnce(async (options) => {
+      entered();
+      await held;
+      return take(options);
+    });
+    const scans = vi.spyOn(axe, "run");
+    const first = scanPage();
+    let frames: ReturnType<typeof vi.spyOn> | undefined;
+    try {
+      await shooting;
+      frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+        queueMicrotask(() => callback(performance.now()));
+        return 0;
+      });
+      const second = scanPage();
+      const checkpoint = new MessageChannel();
+      await new Promise<void>((resolve) => {
+        checkpoint.port1.onmessage = () => resolve();
+        checkpoint.port2.postMessage(null);
+      });
+      checkpoint.port1.close();
+      checkpoint.port2.close();
+      const callsWhileHeld = scans.mock.calls.length;
+      release();
+      expect(await Promise.allSettled([first, second])).toEqual([
+        { status: "fulfilled", value: [] },
+        { status: "fulfilled", value: [] },
+      ]);
+      expect(callsWhileHeld).toBe(1);
+    } finally {
+      release();
+      frames?.mockRestore();
+      scans.mockRestore();
+      shots.mockRestore();
+    }
+  });
+
+  it("runs the next audit when the preceding audit throws", async () => {
+    mountPage("<p>Readable text</p>");
+    const scans = vi.spyOn(axe, "run").mockRejectedValueOnce(new Error("scan failed"));
+    try {
+      const [first, second] = await Promise.allSettled([scanPage(), scanPage()]);
+      expect(first).toMatchObject({ status: "rejected", reason: { message: "scan failed" } });
+      expect(second).toEqual({ status: "fulfilled", value: [] });
+    } finally {
+      scans.mockRestore();
+    }
+  });
+
   it("refuses an axe-core older than the kit's minimum, naming the version it needs and the version it found", async () => {
     mountPage("<p>Text</p>");
     const installed = axe.version;

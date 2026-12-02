@@ -34,7 +34,7 @@ interface RedactOptions {
   rules?: readonly RedactRule[];
 }
 
-/** A quoted value the text keeps: a lowercase code or version ("signed-in", "0.2.10", "mode=silent"). */
+/** A quoted value the text keeps: a lower-case code or version ("signed-in", "0.2.10", "mode=silent"). */
 const SAFE_VALUE = /^[a-z0-9._:/+=-]{0,40}$/;
 /** Keys whose values are what someone wrote, whatever they hold. */
 const CONTENT_KEYS = /^(title|text|body|content|preview|subject|summary|message|msg|topic|from|to|who)$/i;

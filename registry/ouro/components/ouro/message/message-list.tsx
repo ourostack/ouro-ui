@@ -1169,7 +1169,7 @@ interface Spoken {
  * @see https://ui.ouroboros.bot/docs/message-list
  *
  * @example
- * <MessageList label="Conversation with Ouro" className="h-[60dvh]">
+ * <MessageList label="Conversation with Ouro" className="h-96">
  *   {messages.map((message) => (
  *     <Message key={message.id} role={message.role} name={message.author} streaming={message.streaming}>
  *       {message.text}

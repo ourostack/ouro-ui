@@ -72,7 +72,7 @@ export interface SkeletonCircleShape {
   /** The outline of what is loading: `rect` (a block), `text` (lines), `circle` (an avatar), `row` (a list row) or `card`. */
   shape: "circle";
   /**
-   * Avatar's size, so it is the avatar's exact box. A layout class (`size-12`) sizes it instead.
+   * Avatar's size, so it is the avatar's exact box. A layout class (`size-*`) sizes it instead.
    * @default "md"
    */
   size?: SkeletonAvatarSize | (string & { 'Use Avatar\'s sizes: "xs", "sm", "md", "lg", "xl", "2xl" or "3xl"': never }) | undefined;
