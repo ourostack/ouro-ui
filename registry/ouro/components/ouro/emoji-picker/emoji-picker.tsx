@@ -910,7 +910,13 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
               onDone(true);
             }}
           >
-            <span aria-hidden="true" data-slot="emoji-tone-glyph" className="flex size-ouro-7 items-center justify-center rounded-full dark:bg-muted-foreground">{glyph(option)}</span>
+            <span
+              aria-hidden="true"
+              data-slot="emoji-tone-ring"
+              className={cn("box-border flex size-ouro-9 items-center justify-center rounded-full border-2 border-solid border-transparent", option === tone && "border-primary forced-colors:border-[Highlight]")}
+            >
+              <span data-slot="emoji-tone-glyph" className="flex size-ouro-7 items-center justify-center rounded-full dark:bg-muted-foreground">{glyph(option)}</span>
+            </span>
             {option === tone && (
               <svg aria-hidden="true" data-slot="emoji-tone-selected" viewBox="0 0 12 12" className="absolute end-2 bottom-2 size-3 text-primary forced-colors:text-[Highlight]">
                 <path d="m3 6 2 2 4-4" fill="none" stroke="var(--popover)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -1128,6 +1134,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const searchRef = useRef<HTMLInputElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [columns, setColumns] = useState(COLUMNS);
+  const [contentWidth, setContentWidth] = useState<number>();
   const resizeFocus = useRef<{ cell: string; element: Element } | null>(null);
   // Stryker disable next-line ArrayDeclaration: each section's ref callback fills its own entry before anything reads it.
   const sectionRefs = useRef<(HTMLElement | null)[]>([]);
@@ -1147,6 +1154,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
     if (!cell) return;
     const measure = () => {
       if (!cell.offsetWidth || !scroller.clientWidth) return;
+      setContentWidth(scroller.clientWidth);
       const next = Math.max(1, Math.min(COLUMNS, Math.floor(scroller.clientWidth / cell.offsetWidth)));
       if (next === columns) return;
       const active = document.activeElement;
@@ -1181,8 +1189,8 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
       rows += Math.ceil(category.emoji.length / columns);
       headings++;
     }
-    const minimum = "max(var(--ouro-emoji-row), calc(17 * var(--spacing)))";
-    // Reserve the divider's pixel before it appears, so a grid that fits does not scroll.
+    const minimum = "calc(max(var(--ouro-emoji-row), calc(17 * var(--spacing))) + 1px)";
+    // Reserve the divider's pixel, so a grid that fits does not scroll.
     return `max(${minimum}, min(calc(18rem + 1px), calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing) + 1px)))`;
   }, [categories, frequent, columns]);
   // Whether there is a category bar, searching or not: while there is a search its row stays, unseen, and the results
@@ -1198,7 +1206,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const preview = hovered ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
 
   return (
-    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)} style={{ "--ouro-emoji-columns": columns } as CSSProperties}>
+    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)} style={{ "--ouro-emoji-columns": columns, "--ouro-emoji-content-width": contentWidth === undefined ? "100%" : `${contentWidth}px` } as CSSProperties}>
       <div className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
         <TextField
           ref={searchRef}
@@ -1247,7 +1255,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           ))}
         <div
           ref={scrollerRef}
-          className={cn(scrollerClass, searching && barShown && "absolute inset-0", choosingTone && "border-0 border-b border-solid border-border")}
+          className={cn(scrollerClass, searching && barShown && "absolute inset-0")}
           onScroll={onScroll}
           onKeyDown={onGridKey}
           onClick={(event) => {
@@ -1274,7 +1282,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           )}
         </div>
       </div>
-      <div className={cn(previewClass, choosingTone && "border-transparent", !tonesShown && !preview && "invisible")}>
+      <div className={cn(previewClass, !tonesShown && !preview && "invisible")}>
         {choosingTone ? (
           <ToneChoice tone={tone} setTone={setTone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onDone={doneChoosingTone} />
         ) : (

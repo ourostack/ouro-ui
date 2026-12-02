@@ -132,7 +132,7 @@ const barClass =
  * @claim "on the grid's columns" registry/ouro/components/ouro/emoji-picker/emoji-picker-styles.ts verify:fileLine(registry/ouro/components/ouro/emoji-picker/emoji-picker-styles.ts, /grid-cols-\[repeat\(var\(--ouro-emoji-columns\),minmax\(0,1fr\)\)\]/)
  */
 const quickClass =
-  "grid shrink-0 grid-cols-[repeat(var(--ouro-emoji-columns),minmax(0,1fr))] justify-items-center border-0 border-b border-solid border-border pb-1";
+  "grid w-(--ouro-emoji-content-width) max-w-full shrink-0 self-start grid-cols-[repeat(var(--ouro-emoji-columns),minmax(0,1fr))] justify-items-center border-0 border-b border-solid border-border pb-1";
 
 /**
  * An emoji: a 40px square, 44px on touch screens, with the native glyph at 24px. Hover tints
@@ -166,10 +166,9 @@ const barButtonClass =
 /** A skin tone choice: the emoji in that tone, ringed while it is the chosen one. @internal */
 const toneOptionClass =
   "press relative box-border flex size-ouro-9 shrink-0 cursor-pointer items-center justify-center m-0 p-0 " +
-  "pointer-coarse:size-ouro-11 rounded-full border-2 border-solid border-transparent bg-transparent text-xl leading-none [-webkit-tap-highlight-color:transparent] " +
+  "pointer-coarse:size-ouro-11 rounded-full border-0 bg-transparent text-xl leading-none [-webkit-tap-highlight-color:transparent] " +
   "pointer-fine:hover:bg-accent motion-safe:active:scale-(--ouro-press-scale) " +
-  "aria-checked:border-primary forced-colors:aria-checked:border-[Highlight] " +
-  "outline-ring outline-offset-1 focus-visible:outline-2 focus-visible:outline-solid";
+  "outline-ring -outline-offset-6 focus-visible:outline-2 focus-visible:outline-solid";
 
 /**
  * The category bar over the grid: while there is a search the grid lies over the bar's row too,
@@ -179,8 +178,8 @@ const bodyClass = "relative grid min-h-0 grid-cols-[minmax(0,1fr)] gap-(--ouro-g
 
 /** The grid's scrolling area, as tall as its rows. @internal */
 const scrollerClass =
-  "relative box-border h-full min-h-0 overflow-y-auto overscroll-contain bg-popover [scrollbar-gutter:stable] " +
-  "[&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground";
+  "relative box-border h-full min-h-0 overflow-y-auto overscroll-contain border-0 border-b border-solid border-border bg-popover [scrollbar-gutter:stable] " +
+  "[&>*]:max-w-(--ouro-emoji-content-width) [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground";
 
 /** A category's heading, which stays at the top while its emoji scroll under it. @internal */
 const headingClass = "sticky top-0 z-1 m-0 bg-popover px-1 py-1 text-xs leading-4 font-medium text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
@@ -194,7 +193,7 @@ const gridClass = "grid grid-cols-[repeat(var(--ouro-emoji-columns),minmax(0,1fr
 
 /** The name of the emoji in focus, under the grid. @internal */
 const previewClass =
-  "flex min-h-10 min-w-0 shrink-0 items-center gap-(--ouro-gap-min) border-0 border-t border-solid border-border pt-2 text-sm leading-5 text-muted-foreground";
+  "flex min-h-10 min-w-0 shrink-0 items-center gap-(--ouro-gap-min) border-0 border-t border-solid border-transparent pt-2 text-sm leading-5 text-muted-foreground";
 
 /** The emoji in focus, drawn large beside its name. @internal */
 const previewGlyphClass = "text-2xl leading-none";
