@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "generatedAt": "2026-12-02T11:01:24.875Z",
+  "generatedAt": "2026-12-02T11:37:53.487Z",
   "releases": {
     "web": {
       "name": "Ouro UI",
@@ -341,8 +341,8 @@
         }
       ],
       "pr": {
-        "number": 2127,
-        "url": "https://github.com/ourostack/ouroboros/pull/2127"
+        "number": 2129,
+        "url": "https://github.com/ourostack/ouroboros/pull/2129"
       }
     },
     {
