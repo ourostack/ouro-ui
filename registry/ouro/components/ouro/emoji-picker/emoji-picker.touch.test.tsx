@@ -54,9 +54,60 @@ describe("EmojiPicker on a phone", () => {
     expect(box.top).toBeGreaterThanOrEqual(clip.top + heading.offsetHeight);
     expect(box.bottom).toBeLessThanOrEqual(clip.bottom);
     expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+    const preview = sheet.querySelector<HTMLElement>('[data-slot="emoji-picker-preview"]')!;
+    expect(preview.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
     const tone = sheet.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!;
-    await act(async () => tone.focus());
-    expect(tone.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+    await act(async () => tone.focus({ focusVisible: true } as FocusOptions));
+    const sheetContent = sheet.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+    const toneStyle = getComputedStyle(tone);
+    const toneRing = parseFloat(toneStyle.outlineWidth) + parseFloat(toneStyle.outlineOffset);
+    expect(toneRing).toBeGreaterThan(0);
+    expect(tone.getBoundingClientRect().bottom + toneRing).toBeLessThanOrEqual(sheetContent.getBoundingClientRect().bottom);
+    const search = sheet.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => search.focus({ focusVisible: true } as FocusOptions));
+    const searchBox = search.closest<HTMLElement>("[data-ouro-input-group]")!;
+    const searchStyle = getComputedStyle(searchBox);
+    const searchRing = parseFloat(searchStyle.outlineWidth) + parseFloat(searchStyle.outlineOffset);
+    expect(searchRing).toBeGreaterThan(0);
+    expect(searchBox.getBoundingClientRect().top - searchRing).toBeGreaterThanOrEqual(sheetContent.getBoundingClientRect().top);
+  });
+
+  it.each(["few", "many"] as const)("keeps the %s-emoji sheet stable when a focused name wraps", async (size) => {
+    await rotate(320, 568);
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    const emoji = Array.from({ length: size === "few" ? 2 : 30 }, (_, index) => ({
+      emoji: "👍",
+      name: index === (size === "few" ? 1 : 29) ? "a long emoji name that wraps over several lines on this phone" : `hand ${index}`,
+      skinTones: true,
+    }));
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={[{ label: "People", emoji }]} quick={size === "many" ? emoji.slice(0, 8) : undefined} trigger={<Button>React</Button>} onSelect={() => {}} />));
+    await userEvent.click(host.querySelector("button")!);
+    const cells = () => [...document.querySelectorAll<HTMLElement>('[data-ouro-part="emoji"]')];
+    await expect.poll(() => cells().length).toBe(emoji.length);
+    const sheet = cells()[0]!.closest<HTMLElement>('[data-ouro="sheet"]')!;
+    await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations({ subtree: true }).length === 0).toBe(true);
+    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    await act(async () => cells()[0]!.focus());
+    const preview = sheet.querySelector<HTMLElement>('[data-slot="emoji-picker-preview"]')!;
+    const glyph = preview.firstElementChild!.getBoundingClientRect();
+    const shortName = document.createRange();
+    shortName.selectNodeContents(preview.lastElementChild!);
+    const text = shortName.getBoundingClientRect();
+    expect(Math.abs((glyph.top + glyph.bottom - text.top - text.bottom) / 2)).toBeLessThanOrEqual(2);
+    const before = { height: scroller.getBoundingClientRect().height, top: sheet.getBoundingClientRect().top };
+    await act(async () => cells().at(-1)!.focus());
+    const name = sheet.querySelector<HTMLElement>('[data-slot="emoji-picker-preview"] > span:last-child')!;
+    expect(name.scrollHeight).toBeGreaterThan(parseFloat(getComputedStyle(name).lineHeight) * 2);
+    expect(scroller.getBoundingClientRect().height).toBe(before.height);
+    expect(sheet.getBoundingClientRect().top).toBe(before.top);
+    const cell = cells().at(-1)!.getBoundingClientRect();
+    const clip = scroller.getBoundingClientRect();
+    expect(cell.top).toBeGreaterThanOrEqual(clip.top);
+    expect(cell.bottom).toBeLessThanOrEqual(clip.bottom);
+    expect(cell.bottom).toBeLessThanOrEqual(window.innerHeight);
   });
 
   it.each(["small", "many"] as const)("keeps %s tones and the sheet in place at 320px", async (size) => {
@@ -203,7 +254,7 @@ describe("EmojiPicker on a phone", () => {
     expect(text.scrollHeight).toBeGreaterThan(text.clientHeight);
     const box = text.getBoundingClientRect();
     expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
-    expect(document.elementFromPoint((box.left + box.right) / 2, box.bottom - 8)).toBe(text);
+    expect(text.contains(document.elementFromPoint((box.left + box.right) / 2, box.bottom - 8))).toBe(true);
     await commands.touchDrag({ from: [(box.left + box.right) / 2, box.bottom - 8], to: [(box.left + box.right) / 2, box.top + 8], steps: 8, durationMs: 300 });
     await expect.poll(() => text.scrollTop).toBeGreaterThan(0);
   });
