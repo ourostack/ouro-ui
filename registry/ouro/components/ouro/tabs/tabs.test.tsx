@@ -358,12 +358,12 @@ describe("Tabs", () => {
     expect(under(r.tabs[2]!)).toEqual([0, 0]);
   });
 
-  it("slides the indicator with translate and resizes it with scale only, on the ease-in-out token in the base duration", async () => {
+  it("slides the indicator with translate and resizes it with scale only, on the ease-in-out token in the fast duration", async () => {
     const r = await render(<Tabs label="Recipe" items={items} />);
     await expect.poll(() => r.indicator).not.toBeNull();
     const style = getComputedStyle(r.indicator!);
     expect(style.transitionProperty).toBe("translate, scale");
-    expect(style.transitionDuration).toBe("0.2s");
+    expect(style.transitionDuration).toBe("0.15s");
     expect(style.transitionTimingFunction).toBe("cubic-bezier(0.77, 0, 0.175, 1)");
     // A fixed 1px box scaled to the tab: the layout width never changes.
     expect(style.width).toBe("1px");
@@ -421,23 +421,32 @@ describe("Tabs", () => {
     for (const tab of r.tabs) expect(getComputedStyle(tab).scale).toBe("none");
   });
 
-  it("switches by key without animating the indicator or the panel, and by pointer with both", async () => {
+  it("switches by key without animating the indicator, and by pointer slides it while the panel appears at once", async () => {
     const r = await render(<Tabs label="Recipe" items={items} />);
     await expect.poll(() => r.indicator).not.toBeNull();
     const panel = () => r.host.querySelector<HTMLElement>('[role="tabpanel"]')!;
     expect(r.root.hasAttribute("data-ouro-keyboard")).toBe(false);
-    expect(getComputedStyle(panel()).transitionProperty).toBe("opacity");
+    expect(getComputedStyle(panel()).transitionDuration).toBe("0s");
     r.tabs[0]!.focus();
     await userEvent.keyboard("{ArrowRight}");
     await userEvent.keyboard("{Enter}");
     expect(r.root.hasAttribute("data-ouro-keyboard")).toBe(true);
     expect(getComputedStyle(r.indicator!).transitionProperty).toBe("none");
-    expect(getComputedStyle(panel()).transitionProperty).toBe("none");
     await userEvent.click(r.tabs[2]!);
     expect(r.root.hasAttribute("data-ouro-keyboard")).toBe(false);
     expect(getComputedStyle(r.indicator!).transitionProperty).toBe("translate, scale");
-    // The leaving panel has no transition (data-ending-style), so wait for the new one to be the one read.
-    await expect.poll(() => getComputedStyle(panel()).transitionProperty).toBe("opacity");
+    expect(getComputedStyle(panel()).transitionDuration).toBe("0s");
+  });
+
+  it("shows the pressed tab's content fully opaque within two frames of the press, however heavy it is", async () => {
+    const heavy = Array.from({ length: 400 }, (_, i) => <p key={i}>Row {i}</p>);
+    const r = await render(<Tabs label="Recipe" items={[...items, { value: "heavy", label: "Heavy", content: <div>{heavy}</div> }]} />);
+    await expect.poll(() => r.indicator).not.toBeNull();
+    await userEvent.click(r.tabs[r.tabs.length - 1]!);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const panel = r.host.querySelector<HTMLElement>('[role="tabpanel"]')!;
+    expect(panel.textContent).toContain("Row 399");
+    expect(getComputedStyle(panel).opacity).toBe("1");
   });
 
   it("lets a pointer anywhere inside the tabs, such as a control in a panel, end the keyboard's quiet spell", async () => {

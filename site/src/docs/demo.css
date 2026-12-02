@@ -1,0 +1,3 @@
+/* The live demo page draws any demo, but not the standalone compositions. */
+@import "../styles.css";
+@import "./demo-sources.generated.css";

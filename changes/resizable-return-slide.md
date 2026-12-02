@@ -1,0 +1,1 @@
+- Resizable avoids overlapping slide animations when a hidden panel returns before the next frame.
