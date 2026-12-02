@@ -1041,6 +1041,10 @@ function useGridKeys(rows: readonly Row[], sectionCount: number, toSearch: () =>
 /** The skin tone button: the hand in the tone in use, beside its label. */
 function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }: { tone: EmojiSkinTone; labels: PanelLabels; glyph: (tone: EmojiSkinTone) => ReactNode; buttonRef: RefObject<HTMLButtonElement | null>; onOpen: () => void; expanded?: boolean }) {
   const name = `${labels.skinToneLabel}: ${labels.skinToneNames[tone]}`;
+  // Stryker disable next-line StringLiteral: the label class only hides text already in the accessible name.
+  const labelClass = expanded ? "sr-only" : "truncate";
+  // Stryker disable next-line StringLiteral: the chevron path is decorative.
+  const chevronPath = expanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4";
   return (
     <Button
       ref={buttonRef}
@@ -1058,11 +1062,9 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
       onClick={onOpen}
     >
       {!expanded && <span aria-hidden="true" data-slot="emoji-picker-tone-glyph" className="text-xl leading-none">{glyph(tone)}</span>}
-      {/* Stryker disable next-line StringLiteral: the label class only hides text already in the accessible name */}
-      <span aria-hidden="true" data-slot="emoji-picker-tone-label" className={expanded ? "sr-only" : "truncate"}>{expanded ? name : labels.skinToneLabel}</span>
+      <span aria-hidden="true" data-slot="emoji-picker-tone-label" className={labelClass}>{expanded ? name : labels.skinToneLabel}</span>
       <svg aria-hidden="true" data-slot="emoji-picker-tone-chevron" viewBox="0 0 16 16" fill="none" className="size-ouro-3 shrink-0">
-        {/* Stryker disable next-line StringLiteral: the chevron path and label class are decorative */}
-        <path d={expanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        <path d={chevronPath} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </Button>
   );
