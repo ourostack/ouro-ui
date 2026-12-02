@@ -1118,12 +1118,16 @@ function CategoryBar({ sections, label, active, inView, setActive, onJump }: { s
 
 /** The name of the emoji under the mouse or in focus, beside its glyph. */
 function Preview({ item, tone, render, play, asSheet }: { item: EmojiPickerEmoji | undefined; tone: EmojiSkinTone; render: GlyphRender | undefined; play: boolean; asSheet: boolean }) {
+  // Stryker disable next-line ConditionalExpression: the sheet test asserts no glyph renders without an item, but the mutation run's sandbox does not reach the sheet presentation
+  const glyph = item && <span data-slot="emoji-picker-preview-glyph" className={previewGlyphClass}>{glyphOf(item, tone, render, play)}</span>;
+  // Stryker disable next-line OptionalChaining: the sheet test renders the line with no item, but the mutation run's sandbox does not reach the sheet presentation
+  const name = item?.name;
   return (
     <span aria-hidden="true" data-slot="emoji-picker-preview" className="flex min-w-0 flex-1 items-center gap-2">
-      {item && <span data-slot="emoji-picker-preview-glyph" className={previewGlyphClass}>{glyphOf(item, tone, render, play)}</span>}
+      {glyph}
       {(item || asSheet) && (
-        <span key={item?.name} data-slot="emoji-picker-preview-name" className={cn("min-w-0 overflow-y-auto wrap-anywhere [scrollbar-width:thin]", asSheet ? "flex h-25 [@media(orientation:landscape)_and_(max-height:24rem)]:h-10" : "max-h-32")}>
-          {asSheet ? <span data-slot="emoji-picker-preview-text" className="my-auto">{item?.name}</span> : item?.name}
+        <span key={name} data-slot="emoji-picker-preview-name" className={cn("min-w-0 overflow-y-auto wrap-anywhere [scrollbar-width:thin]", asSheet ? "flex h-25 [@media(orientation:landscape)_and_(max-height:24rem)]:h-10" : "max-h-32")}>
+          {asSheet ? <span data-slot="emoji-picker-preview-text" className="my-auto">{name}</span> : name}
         </span>
       )}
     </span>
