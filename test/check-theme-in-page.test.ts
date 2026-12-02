@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { findThemeIssues } from "@/registry/ouro/check/theme-check";
 
-// Ouro check's theme rules, focus-ring, dark-miss and hero-dark-art, in a real browser: for each a page that fails it and the near
+// Ouro check's theme rules, focus-ring, unbidden-ring, dark-miss and hero-dark-art, in a real browser: for each a page that fails it and the near
 // misses that pass, and the opt-outs. scripts/check/check.test.mts runs the whole check on their fixture pages.
 
 const state = window as unknown as { __ouroCheckRef?: number };
@@ -168,6 +168,40 @@ describe("findThemeIssues: focus-ring", () => {
     expect(document.activeElement).toBe(document.body);
     host.innerHTML = `${reset}<div class="t"><button data-ouro-allow="focus-ring">No reason</button></div>`;
     expect(of("focus-ring").map((issue) => issue.element)).toEqual(['button "No reason"']);
+  });
+});
+
+describe("findThemeIssues: unbidden-ring", () => {
+  const ring = "<style>.u button:focus { outline: 2px solid #36f; } .u .quiet:focus { outline: none; }</style>";
+
+  it("finds the control holding focus that draws a ring when no key was pressed, and gives focus back", () => {
+    render(`${ring}<div class="u"><button id="first">Rename</button></div>`);
+    const button = host.querySelector<HTMLButtonElement>("#first")!;
+    button.focus();
+    expect(of("unbidden-ring").map(({ element }) => element)).toEqual(['button#first "Rename"']);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("passes a quiet control, keyboard modality, a text field, an allowed control and a page with no focus", () => {
+    render(`${ring}<div class="u"><button class="quiet">Quiet</button><button id="loud">Loud</button><input id="field" /></div>`);
+    host.querySelector<HTMLElement>(".quiet")!.focus();
+    expect(of("unbidden-ring")).toEqual([]);
+    host.querySelector<HTMLElement>("#field")!.focus();
+    expect(of("unbidden-ring")).toEqual([]);
+    const loud = host.querySelector<HTMLElement>("#loud")!;
+    loud.focus();
+    document.documentElement.setAttribute("data-ouro-modality", "keyboard");
+    try {
+      expect(of("unbidden-ring")).toEqual([]);
+    } finally {
+      document.documentElement.removeAttribute("data-ouro-modality");
+    }
+    loud.setAttribute("data-ouro-allow", "unbidden-ring");
+    loud.setAttribute("data-ouro-allow-why", "a vendor's widget");
+    loud.focus();
+    expect(of("unbidden-ring")).toEqual([]);
+    loud.blur();
+    expect(of("unbidden-ring")).toEqual([]);
   });
 });
 

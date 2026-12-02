@@ -72,6 +72,22 @@ export function knownProblems(entries: readonly KnownFinding[]): string[] {
 
 export const knownFindings: KnownFinding[] = [
   {
+    story: "EditSheet/DiscardPrompt",
+    rule: "unbidden-ring",
+    issue: 5008,
+    reason:
+      "The discard prompt's focused control draws its focus ring after script moved focus, with no key pressed; it stays until the ring draws only for keyboard focus.",
+    sometimes: true,
+  },
+  {
+    story: "Lightbox/Zoomed",
+    rule: "unbidden-ring",
+    issue: 5002,
+    reason:
+      "The carousel viewport takes focus from script and draws its focus ring with no key pressed; it stays until the focus hand-off draws the ring only for keyboard focus. It shows on the nova run and not always on the Ouro run.",
+    sometimes: true,
+  },
+  {
     story: "Emoji/Placeholder",
     rule: "broken-image",
     issue: 1959,
