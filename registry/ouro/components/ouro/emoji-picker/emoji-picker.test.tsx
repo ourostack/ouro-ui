@@ -94,26 +94,198 @@ const cell = (name: string) => cells().find((element) => element.getAttribute("a
 const names = (list: HTMLElement[]) => list.map((element) => element.getAttribute("aria-label"));
 const glyphs = (list: HTMLElement[]) => list.map((element) => element.textContent);
 const headings = () => [...panel()!.querySelectorAll('[role="grid"]')].map((grid) => document.getElementById(grid.getAttribute("aria-labelledby")!)!.textContent);
-const preview = () => panel()!.lastElementChild!.textContent;
+const preview = () => panel()!.querySelector('[data-slot="emoji-picker-preview"]')!.textContent;
 const trigger = (host: Element) => host.querySelector<HTMLButtonElement>("button")!;
 const focused = () => document.activeElement as HTMLElement;
 
 describe("EmojiPicker surfaces", () => {
-  it.each(["light", "dark"] as const)("steps the scrolling grid away from the surrounding popup (%s)", async (scheme) => {
-    document.documentElement.classList.toggle("dark", scheme === "dark");
+  it.each(["ltr", "rtl"] as const)("keeps hovered emoji clear of the popup with a classic scrollbar (%s)", async (direction) => {
+    const root = document.documentElement;
+    const gap = root.style.getPropertyValue("--ouro-gap-min");
+    const dir = root.getAttribute("dir");
+    const style = document.createElement("style");
+    style.textContent = ".test-classic-scrollbar::-webkit-scrollbar { width: 15px; }";
+    document.head.append(style);
+    root.style.setProperty("--ouro-gap-min", "12px");
+    root.setAttribute("dir", direction);
     try {
       await open({ categories: many });
       const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
-      const probe = document.createElement("div");
-      probe.style.backgroundColor = scheme === "dark" ? "var(--background)" : "var(--muted)";
-      panel()!.append(probe);
-      expect(getComputedStyle(scroller).backgroundColor).toBe(getComputedStyle(probe).backgroundColor);
+      scroller.classList.add("test-classic-scrollbar");
+      expect(scroller.offsetWidth - scroller.clientWidth).toBeGreaterThanOrEqual(15);
+      const frame = popup()!.getBoundingClientRect();
+      for (const emoji of cells().slice(0, 8)) {
+        await userEvent.hover(emoji);
+        const box = emoji.getBoundingClientRect();
+        expect(Math.min(box.left - frame.left, frame.right - box.right)).toBeGreaterThanOrEqual(11.99);
+      }
+    } finally {
+      style.remove();
+      if (gap) root.style.setProperty("--ouro-gap-min", gap);
+      else root.style.removeProperty("--ouro-gap-min");
+      if (dir === null) root.removeAttribute("dir");
+      else root.setAttribute("dir", dir);
+    }
+  });
+
+  it.each(["light", "dark"] as const)("marks the clipped grid edge when choosing a tone in %s", async (scheme) => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains("dark");
+    root.classList.toggle("dark", scheme === "dark");
+    try {
+      await open({ categories: [{ label: "People", emoji: people }, ...many] });
+      const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+      await userEvent.click(toneButton()!);
+      expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+      const edge = getComputedStyle(scroller);
+      expect(edge.borderBottomStyle).toBe("solid");
+      expect(parseFloat(edge.borderBottomWidth)).toBeGreaterThanOrEqual(1);
+      expect(edge.borderBottomColor).not.toBe(edge.backgroundColor);
+    } finally {
+      root.classList.toggle("dark", wasDark);
+    }
+  });
+
+  it("names the skin tone control without showing an unrelated emoji or idle count", async () => {
+    await open();
+    expect(toneButton()!.textContent).toContain("Skin tone");
+    expect(preview()).not.toContain("19 emoji");
+    await userEvent.keyboard("{ArrowRight}");
+    await act(async () => toneButton()!.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+    expect(toneButton()!.getAttribute("aria-label")).toBe("Skin tone: Default");
+    expect(preview()).not.toContain("19 emoji");
+  });
+
+  it.each(["ltr", "rtl"] as const)("keeps its controls and grid clear of the popup edge in %s", async (direction) => {
+    const root = document.documentElement;
+    const gap = root.style.getPropertyValue("--ouro-gap-min");
+    const dir = root.getAttribute("dir");
+    root.style.setProperty("--ouro-gap-min", "12px");
+    root.setAttribute("dir", direction);
+    try {
+      await open();
+      const frame = popup()!.getBoundingClientRect();
+      const field = search().closest<HTMLElement>("[data-ouro-input-group]")!.getBoundingClientRect();
+      const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!.getBoundingClientRect();
+      const tone = toneButton()!;
+      await userEvent.hover(tone);
+      const button = tone.getBoundingClientRect();
+      expect(field.top - frame.top).toBeGreaterThanOrEqual(11.9);
+      expect(scroller.left - frame.left).toBeGreaterThanOrEqual(11.9);
+      expect(frame.right - scroller.right).toBeGreaterThanOrEqual(11.9);
+      expect(direction === "ltr" ? frame.right - button.right : button.left - frame.left).toBeGreaterThanOrEqual(11.9);
+    } finally {
+      if (gap) root.style.setProperty("--ouro-gap-min", gap);
+      else root.style.removeProperty("--ouro-gap-min");
+      if (dir === null) root.removeAttribute("dir");
+      else root.setAttribute("dir", dir);
+    }
+  });
+
+  it.each(["ltr", "rtl"] as const)("keeps the focused close button clear of the picker edge in %s", async (direction) => {
+    const root = document.documentElement;
+    const gap = root.style.getPropertyValue("--ouro-gap-min");
+    const dir = root.getAttribute("dir");
+    root.style.setProperty("--ouro-gap-min", "12px");
+    root.setAttribute("dir", direction);
+    try {
+      await open();
+      const close = popup()!.querySelector<HTMLElement>("[data-ouro-popover-close]")!;
+      await userEvent.keyboard("{ArrowRight}");
+      await act(async () => close.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+      expect(close.matches(":focus-visible")).toBe(true);
+      const frame = popup()!.getBoundingClientRect();
+      const button = close.getBoundingClientRect();
+      const field = search().closest<HTMLElement>("[data-ouro-input-group]")!.getBoundingClientRect();
+      expect(direction === "ltr" ? frame.right - button.right : button.left - frame.left).toBeGreaterThanOrEqual(11.9);
+      expect(direction === "ltr" ? button.right : button.left).toBeCloseTo(direction === "ltr" ? field.right : field.left, 0);
+    } finally {
+      if (gap) root.style.setProperty("--ouro-gap-min", gap);
+      else root.style.removeProperty("--ouro-gap-min");
+      if (dir === null) root.removeAttribute("dir");
+      else root.setAttribute("dir", dir);
+    }
+  });
+
+  it.each(["ltr", "rtl"] as const)("keeps the skin tone button clear of the grid on hover and focus (%s)", async (direction) => {
+    const root = document.documentElement;
+    const gap = root.style.getPropertyValue("--ouro-gap-min");
+    const dir = root.getAttribute("dir");
+    root.style.setProperty("--ouro-gap-min", "12px");
+    root.setAttribute("dir", direction);
+    try {
+      await open();
+      const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+      const tone = toneButton()!;
+      const clearance = () => {
+        const gridBox = scroller.getBoundingClientRect();
+        const toneBox = tone.getBoundingClientRect();
+        return toneBox.top - gridBox.bottom;
+      };
+      await userEvent.hover(tone);
+      expect(clearance()).toBeGreaterThanOrEqual(11.9);
+      await act(async () => tone.focus({ preventScroll: true, focusVisible: true } as FocusOptions));
+      expect(tone.matches(":focus-visible")).toBe(true);
+      expect(clearance()).toBeGreaterThanOrEqual(11.9);
+    } finally {
+      if (gap) root.style.setProperty("--ouro-gap-min", gap);
+      else root.style.removeProperty("--ouro-gap-min");
+      if (dir === null) root.removeAttribute("dir");
+      else root.setAttribute("dir", dir);
+    }
+  });
+
+  it.each(["ltr", "rtl"] as const)("keeps the grid clear of the header and category bar with a wider theme gap (%s)", async (direction) => {
+    const root = document.documentElement;
+    const gap = root.style.getPropertyValue("--ouro-gap-min");
+    const dir = root.getAttribute("dir");
+    root.style.setProperty("--ouro-gap-min", "12px");
+    root.setAttribute("dir", direction);
+    try {
+      await open();
+      const field = search().closest<HTMLElement>("[data-ouro-input-group]")!;
+      const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+      const bar = categoryButtons()[0]!.parentElement!;
+      expect(scroller.getBoundingClientRect().top - bar.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(11.9);
+      await type("thumbs");
+      expect(scroller.getBoundingClientRect().top - field.getBoundingClientRect().bottom).toBeGreaterThanOrEqual(11.9);
+    } finally {
+      if (gap) root.style.setProperty("--ouro-gap-min", gap);
+      else root.style.removeProperty("--ouro-gap-min");
+      if (dir === null) root.removeAttribute("dir");
+      else root.setAttribute("dir", dir);
+    }
+  });
+
+  it.each(["light", "dark"] as const)("keeps the emoji grid on the picker surface in %s", async (scheme) => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains("dark");
+    root.classList.toggle("dark", scheme === "dark");
+    try {
+      await open({ categories: many });
+      const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+      expect(getComputedStyle(scroller).backgroundColor).toBe(getComputedStyle(popup()!).backgroundColor);
       const grid = scroller.querySelector('[role="grid"]')!;
       const heading = document.getElementById(grid.getAttribute("aria-labelledby")!)!;
       expect(getComputedStyle(heading).backgroundColor).toBe(getComputedStyle(scroller).backgroundColor);
     } finally {
-      document.documentElement.classList.remove("dark");
+      root.classList.toggle("dark", wasDark);
     }
+  });
+
+  it("fits a small catalogue without moving the search when its results change", async () => {
+    await open({ categories: [{ label: "People", emoji: people.slice(0, 2) }] });
+    const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    const last = cells().at(-1)!.getBoundingClientRect();
+    expect(scroller.getBoundingClientRect().bottom - last.bottom).toBeLessThanOrEqual(4.1);
+    const place = () => ({ height: panel()!.getBoundingClientRect().height, search: search().getBoundingClientRect().y });
+    const before = place();
+    await type("no matches");
+    const message = panel()!.querySelector("p")!.getBoundingClientRect();
+    expect(message.bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom);
+    expect(place()).toEqual(before);
+    await userEvent.clear(search());
+    expect(place()).toEqual(before);
   });
 });
 
@@ -200,20 +372,30 @@ describe("EmojiPicker content", () => {
     expect(art(cell("croissant"))).toBe("croissant/medium");
     expect(cell("croissant").textContent).toBe("");
     expect(art(quickCells()[0]!)).toBe("thumbs up/medium");
-    expect(art(panel()!.lastElementChild!)).toBe("hot beverage/medium");
+    await userEvent.hover(cell("hot beverage"));
+    await expect.poll(() => art(panel()!.querySelector('[data-slot="emoji-picker-preview"]')!)).toBe("hot beverage/medium");
   });
 
   it("shows the name of the emoji in focus, or under the mouse, large beside its glyph", async () => {
     await open();
-    expect(preview()).toBe("😀grinning face");
+    expect(preview()).toBe("");
+    const frame = popup()!.getBoundingClientRect();
     // React draws the preview after the pointer and focus events, so each read waits for the exact text.
     await userEvent.hover(cell("pizza"));
     await expect.poll(preview).toBe("🍕pizza");
+    const hovered = popup()!.getBoundingClientRect();
+    expect([hovered.x, hovered.y, hovered.width, hovered.height]).toEqual([frame.x, frame.y, frame.width, frame.height]);
     await userEvent.hover(search());
-    await expect.poll(preview).toBe("😀grinning face");
+    await expect.poll(preview).toBe("");
     await userEvent.keyboard("{ArrowDown}");
     await userEvent.keyboard("{ArrowRight}");
     await expect.poll(preview).toBe("😄grinning face with smiling eyes");
+  });
+
+  it("uses the supplied count label for search results", async () => {
+    await open({ resultsLabel: "{count} encontrados" });
+    await type("pizza");
+    expect(headings()).toEqual(["1 encontrados"]);
   });
 
   it("shows the quick row, the frequently used emoji and every category, each emoji named for screen readers", async () => {
@@ -246,7 +428,7 @@ describe("EmojiPicker content", () => {
     expect(panel()!.querySelector('[role="toolbar"]')).toBeNull();
     expect(panel()!.querySelector('[aria-hidden="true"][inert]')).toBeNull();
     const scroller = cells()[0]!.closest(".overflow-y-auto")!;
-    expect(scroller.parentElement!.className).toContain("grid-rows-[18rem]");
+    expect(getComputedStyle(scroller.parentElement!).gridTemplateRows.split(" ")).toHaveLength(1);
     expect(getComputedStyle(scroller).position).not.toBe("absolute");
   });
 
@@ -584,7 +766,7 @@ describe("EmojiPicker keyboard", () => {
     await open();
     await act(async () => cell("pizza").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "touch" })));
     await act(async () => cell("pizza").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "pen" })));
-    expect(preview()).toBe("😀grinning face");
+    expect(preview()).toBe("");
     await act(async () => cell("pizza").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })));
     expect(preview()).toBe("🍕pizza");
   });
@@ -639,7 +821,7 @@ describe("EmojiPicker keyboard", () => {
     await act(async () => heading.dispatchEvent(new FocusEvent("focusin", { bubbles: true })));
     await act(async () => heading.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })));
     expect(cells().filter((element) => element.tabIndex === 0)).toEqual([cells()[0]]);
-    expect(preview()).toBe("😀grinning face");
+    expect(preview()).toBe("");
   });
 
   it("swaps Left and Right in a right-to-left page", async () => {
@@ -677,6 +859,50 @@ describe("EmojiPicker keyboard", () => {
 });
 
 describe("EmojiPicker skin tones", () => {
+  it("keeps a labelled collapse control and marks the chosen tone separately from hover and focus", async () => {
+    await open();
+    await userEvent.click(toneButton()!);
+    expect(toneButton()!.getAttribute("aria-expanded")).toBe("true");
+    expect(panel()!.textContent).toContain("Default");
+    const selected = toneOptions()[0]!.querySelector<SVGElement>('[data-slot="emoji-tone-selected"]')!;
+    expect(selected).not.toBeNull();
+    const buttonBox = toneOptions()[0]!.getBoundingClientRect();
+    const markBox = selected.getBoundingClientRect();
+    const dx = Math.max(Math.abs(markBox.left - (buttonBox.left + buttonBox.width / 2)), Math.abs(markBox.right - (buttonBox.left + buttonBox.width / 2)));
+    const dy = Math.max(Math.abs(markBox.top - (buttonBox.top + buttonBox.height / 2)), Math.abs(markBox.bottom - (buttonBox.top + buttonBox.height / 2)));
+    expect(Math.hypot(dx, dy)).toBeLessThan(buttonBox.width / 2 - 2);
+    expect(toneOptions()[1]!.querySelector('[data-slot="emoji-tone-selected"]')).toBeNull();
+
+    await userEvent.keyboard("{ArrowRight}");
+    expect(panel()!.textContent).toContain("Light");
+    expect(toneOptions()[0]!.querySelector('[data-slot="emoji-tone-selected"]')).toBeNull();
+    expect(toneOptions()[1]!.querySelector('[data-slot="emoji-tone-selected"]')).not.toBeNull();
+
+    await userEvent.click(toneButton()!);
+    expect(toneOptions()).toEqual([]);
+    expect(toneButton()!.getAttribute("aria-expanded")).toBe("false");
+    expect(toneButton()!.getAttribute("aria-label")).toBe("Skin tone: Light");
+    expect(focused()).toBe(toneButton());
+    expect(panel()).not.toBeNull();
+  });
+
+  it("backs each skin tone glyph on a visible surface in dark mode", async () => {
+    const root = document.documentElement;
+    const wasDark = root.classList.contains("dark");
+    root.classList.add("dark");
+    try {
+      await open();
+      await userEvent.click(toneButton()!);
+      for (const option of toneOptions()) {
+        const backing = option.querySelector<HTMLElement>('[data-slot="emoji-tone-glyph"]')!;
+        expect(backing).not.toBeNull();
+        expect(getComputedStyle(backing).backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+      }
+    } finally {
+      if (!wasDark) root.classList.remove("dark");
+    }
+  });
+
   it("opens the tones as a radio group on the checked tone, and changes the tone live with the arrow keys", async () => {
     const changes: EmojiSkinTone[] = [];
     await open({ onSkinToneChange: (tone) => changes.push(tone), quick });
@@ -685,7 +911,7 @@ describe("EmojiPicker skin tones", () => {
     expect(names(toneOptions())).toEqual(["Default", "Light", "Medium-light", "Medium", "Medium-dark", "Dark"]);
     expect(glyphs(toneOptions())).toEqual(["✋", "✋🏻", "✋🏼", "✋🏽", "✋🏾", "✋🏿"]);
     expect(focused()).toBe(toneOptions()[0]);
-    expect(panel()!.querySelector('input[type="search"]')).toBeNull();
+    expect(panel()!.querySelector('input[type="search"]')).toBe(search());
     await userEvent.keyboard("{ArrowRight}{ArrowDown}");
     expect(changes).toEqual(["light", "medium-light"]);
     expect(focused()).toBe(toneOptions()[2]);
@@ -708,7 +934,7 @@ describe("EmojiPicker skin tones", () => {
     await open();
     expect(toneButton()!.getAttribute("aria-label")).toBe("Skin tone: Default");
     expect(toneButton()!.getAttribute("aria-expanded")).toBe("false");
-    expect(toneButton()!.textContent).toBe("✋");
+    expect(toneButton()!.textContent).toBe("✋Skin tone");
   });
 
   it("puts the tone into what it chooses, by Unicode's modifier or the toned forms the app listed", async () => {
@@ -799,13 +1025,17 @@ describe("EmojiPicker skin tones", () => {
     expect(toneButton()!.getAttribute("aria-label")).toBe("Skin tone: Default");
   });
 
-  it("chooses a tone with a press, which puts the search back", async () => {
+  it("chooses a tone with a press while keeping the search in place", async () => {
     await open();
+    const field = search();
+    const height = popup()!.getBoundingClientRect().height;
     await userEvent.click(toneButton()!);
+    expect(search()).toBe(field);
+    expect(popup()!.getBoundingClientRect().height).toBe(height);
     await userEvent.click(toneOptions()[3]!);
     expect(toneOptions()).toEqual([]);
-    expect(search()).toBeTruthy();
-    expect(toneButton()!.textContent).toBe("✋🏽");
+    expect(search()).toBe(field);
+    expect(toneButton()!.textContent).toBe("✋🏽Skin tone");
     expect(focused()).toBe(toneButton());
   });
 
@@ -1077,7 +1307,7 @@ describe("EmojiPicker opening and closing", () => {
   it("lets app layout classes win on the panel", async () => {
     await open({ className: "w-96" });
     expect(panel()!.className).toContain("w-96");
-    expect(panel()!.className).not.toContain("w-[21rem]");
+    expect(panel()!.className).not.toContain("w-[22rem]");
   });
 
   it("puts focus in the search after a keyboard open, and back on the trigger after Escape", async () => {
@@ -1102,7 +1332,7 @@ describe("EmojiPicker opening and closing", () => {
     await open();
     expect(popup()!.getAttribute("data-ouro")).toBe("sheet");
     expect(panel()!.className).toContain("w-full");
-    expect(panel()!.className).not.toContain("w-[21rem]");
+    expect(panel()!.className).not.toContain("w-[22rem]");
   });
 
   it("keeps the sheet's close control clear of the skin tone controls and their focus rings", async () => {
@@ -1137,7 +1367,7 @@ describe("EmojiPicker opening and closing", () => {
     await phone();
     await open({ presentation: "popover" });
     expect(popup()!.getAttribute("data-ouro")).toBe("popover");
-    expect(panel()!.className).toContain("w-[21rem]");
+    expect(panel()!.className).toContain("w-[22rem]");
     await act(async () => roots.splice(0).forEach((root) => root.unmount()));
     await open({ presentation: "drawer" } as unknown as EmojiPickerProps);
     expect(popup()!.getAttribute("data-ouro")).toBe("popover");
@@ -1164,6 +1394,7 @@ describe("EmojiPicker labels", () => {
     expect(page.getByRole("toolbar", { name: "Categorías" }).element()).toBeTruthy();
     expect(headings()[0]).toBe("Usados a menudo");
     expect(toneButton()!.getAttribute("aria-label")).toBe("Tono de piel: Predeterminado");
+    expect(toneButton()!.textContent).toContain("Tono de piel");
     await type("pizza");
     expect(headings()).toEqual(["1 encontrados"]);
     await type("x");

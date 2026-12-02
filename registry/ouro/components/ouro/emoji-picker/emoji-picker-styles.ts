@@ -119,7 +119,7 @@ function fillCount(template: string, count: number): string {
 }
 
 /** The panel inside the popover or the sheet. @internal */
-const panelClass = "box-border flex w-full min-w-0 flex-col gap-2 p-1";
+const panelClass = "box-border flex w-full min-w-0 flex-col gap-(--ouro-gap-min) p-1";
 
 /** The category bar: its buttons spread across the panel, or scrolling sideways when they do not fit, over a rule. @internal */
 const barClass =
@@ -172,16 +172,16 @@ const toneOptionClass =
   "outline-ring outline-offset-1 focus-visible:outline-2 focus-visible:outline-solid";
 
 /**
- * The category bar over the grid, in rows of a fixed height together: while there is a search the grid lies over the
- * bar's row too, which keeps its height unseen, so the panel keeps its size and the search field stays put. @internal
+ * The category bar over the grid: while there is a search the grid lies over the bar's row too,
+ * which keeps its height unseen, so the panel keeps its size and the search field stays put. @internal
  */
-const bodyClass = "relative grid min-h-0 grid-cols-[minmax(0,1fr)] gap-2";
+const bodyClass = "relative grid min-h-0 grid-cols-[minmax(0,1fr)] gap-(--ouro-gap-min)";
 
 /** The grid's scrolling area, as tall as its rows. @internal */
-const scrollerClass = "relative box-border h-full min-h-0 overflow-y-auto overscroll-contain bg-muted dark:bg-background [scrollbar-gutter:stable]";
+const scrollerClass = "relative box-border h-full min-h-0 overflow-y-auto overscroll-contain bg-popover [scrollbar-gutter:stable]";
 
 /** A category's heading, which stays at the top while its emoji scroll under it. @internal */
-const headingClass = "sticky top-0 z-1 m-0 bg-muted dark:bg-background px-1 py-1 text-xs leading-4 font-medium text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
+const headingClass = "sticky top-0 z-1 m-0 bg-popover px-1 py-1 text-xs leading-4 font-medium text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
 
 /**
  * A category's emoji, eight to a row. @internal
@@ -192,7 +192,7 @@ const gridClass = "grid grid-cols-[repeat(8,minmax(0,1fr))] justify-items-center
 
 /** The name of the emoji in focus, under the grid. @internal */
 const previewClass =
-  "flex min-h-10 min-w-0 shrink-0 items-center gap-2 border-0 border-t border-solid border-border pt-2 text-sm leading-5 text-muted-foreground";
+  "flex min-h-10 min-w-0 shrink-0 items-center gap-(--ouro-gap-min) border-0 border-t border-solid border-border pt-2 text-sm leading-5 text-muted-foreground";
 
 /** The emoji in focus, drawn large beside its name. @internal */
 const previewGlyphClass = "text-2xl leading-none";

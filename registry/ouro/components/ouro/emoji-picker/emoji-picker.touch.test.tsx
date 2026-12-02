@@ -70,8 +70,15 @@ describe("EmojiPicker on a phone", () => {
     expect(sizes("quick")).toEqual([44]);
     expect(sizes("category")).toEqual([44, 44]);
     expect(sizes("skin-tone")[0]).toBeGreaterThanOrEqual(44);
-    await userEvent.click(panel()!.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!);
+    const tone = panel()!.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!;
+    const search = panel()!.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const top = search.getBoundingClientRect().top;
+    expect(tone.textContent).toContain("Skin tone");
+    await userEvent.click(tone);
+    expect(search.getBoundingClientRect().top).toBe(top);
     expect(sizes("tone")).toEqual([44, 44, 44, 44, 44, 44]);
+    const scroller = panel()!.querySelector<HTMLElement>('[data-ouro-part="emoji"]')!.closest<HTMLElement>(".overflow-y-auto")!;
+    expect(scroller.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
     await userEvent.click(panel()!.querySelectorAll<HTMLElement>('[data-ouro-part="tone"]')[2]!);
     await userEvent.click(panel()!.querySelector<HTMLElement>('[aria-label="waving hand"]')!);
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ emoji: "👋🏼", skinTone: "medium-light" }), expect.anything());
@@ -89,6 +96,9 @@ describe("EmojiPicker on a phone", () => {
     const sheet = panel()!.closest<HTMLElement>('[data-ouro="sheet"]')!;
     await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations({ subtree: true }).length === 0).toBe(true);
     const search = panel()!.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const emoji = panel()!.querySelectorAll<HTMLElement>('[data-ouro-part="emoji"]');
+    const scroller = emoji[0]!.closest<HTMLElement>(".overflow-y-auto")!;
+    expect(scroller.getBoundingClientRect().bottom - emoji[emoji.length - 1]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(4.1);
     const place = () => ({ sheet: sheet.getBoundingClientRect().top, search: search.getBoundingClientRect().top });
     const before = place();
     // It lost the category bar's height on the first letter, and with it the bar's 57px of the screen (ourostack/ouro-ui#696).
