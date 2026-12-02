@@ -290,7 +290,7 @@ describe("Message quote link", () => {
     expect(prevented).toBe(false);
   });
 
-  it("keeps the thread context link's underline inside its line", async () => {
+  it("keeps the thread context link's underline inside its clipped line", async () => {
     const host = await render(
       <Message variant="chat" role="user" name="Robin Vale" quote={{
         author: "Fern Moss",
