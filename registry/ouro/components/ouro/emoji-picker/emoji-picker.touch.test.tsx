@@ -30,6 +30,35 @@ afterEach(async () => {
 });
 
 describe("EmojiPicker on a phone", () => {
+  it("keeps an emoji row usable in a short landscape sheet", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    const people = Array.from({ length: 16 }, (_, index) => ({ emoji: "👍", name: `hand ${index}`, skinTones: true }));
+    const food = [{ emoji: "☕", name: "coffee" }];
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={[{ label: "People", emoji: people }, { label: "Food", emoji: food }]} quick={people.slice(0, 8)} trigger={<Button>React</Button>} onSelect={() => {}} />));
+    await userEvent.click(host.querySelector("button")!);
+    const cell = () => document.querySelector<HTMLElement>('[data-ouro-part="emoji"]');
+    await expect.poll(cell).not.toBeNull();
+    await rotate(568, 320);
+    const sheet = cell()!.closest<HTMLElement>('[data-ouro="sheet"]')!;
+    await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations({ subtree: true }).length === 0).toBe(true);
+    const scroller = cell()!.closest<HTMLElement>(".overflow-y-auto")!;
+    const grid = cell()!.closest<HTMLElement>('[role="grid"]')!;
+    const heading = document.getElementById(grid.getAttribute("aria-labelledby")!)!;
+    await expect.poll(() => scroller.clientHeight).toBeGreaterThanOrEqual(heading.offsetHeight + cell()!.offsetHeight);
+    await act(async () => cell()!.focus());
+    const box = cell()!.getBoundingClientRect();
+    const clip = scroller.getBoundingClientRect();
+    expect(box.top).toBeGreaterThanOrEqual(clip.top + heading.offsetHeight);
+    expect(box.bottom).toBeLessThanOrEqual(clip.bottom);
+    expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+    const tone = sheet.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!;
+    await act(async () => tone.focus());
+    expect(tone.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+  });
+
   it.each(["small", "many"] as const)("keeps %s tones and the sheet in place at 320px", async (size) => {
     await rotate(320, 568);
     const host = document.createElement("div");
