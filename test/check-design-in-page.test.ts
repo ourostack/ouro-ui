@@ -737,6 +737,55 @@ describe("findDesignIssues: cut-off-edge", () => {
     expect(scroller.scrollTop).toBe(before);
   });
 
+  it("recognizes an adjacent visible divider without hiding an undivided scroll edge", () => {
+    render(`
+      <div style="width:340px;padding-top:20px;background:#eee">
+        <div id="header" style="width:320px;height:30px;border-bottom:1px solid transparent">Header</div>
+        <div id="list" style="width:320px;height:80px;overflow:auto;background:#eee">
+          <div style="height:60px">First</div><div style="height:60px">Second</div><div style="height:60px">Third</div>
+        </div>
+        <div id="footer" style="width:320px;height:30px;border-top:1px solid #888">Footer</div>
+      </div>`);
+    const list = host.querySelector<HTMLElement>("#list")!;
+    const header = host.querySelector<HTMLElement>("#header")!;
+    const footer = host.querySelector<HTMLElement>("#footer")!;
+    list.scrollTop = 30;
+    expect(of("cut-off-edge").map((issue) => issue.detail)).toEqual([
+      expect.stringMatching(/^content is clipped at the top into/),
+    ]);
+
+    header.style.borderBottomColor = "#888";
+    expect(of("cut-off-edge")).toEqual([]);
+    header.style.borderBottomColor = "transparent";
+    footer.style.borderTopColor = "transparent";
+    expect(of("cut-off-edge").map((issue) => issue.detail)).toEqual([
+      expect.stringMatching(/^content is clipped at the top and bottom into/),
+    ]);
+
+    footer.style.borderTopColor = "#888";
+    footer.style.width = "30px";
+    expect(of("cut-off-edge").map((issue) => issue.detail)).toEqual([
+      expect.stringMatching(/^content is clipped at the top and bottom into/),
+    ]);
+  });
+
+  it("recognizes adjacent dividers on both sides of a horizontal scroller", () => {
+    render(`
+      <div style="display:flex;width:400px;padding:20px;background:#eee">
+        <div style="width:20px;height:80px;border-right:1px solid #888"></div>
+        <div id="strip" style="flex:none;width:200px;height:80px;overflow:auto;background:#eee">
+          <div style="width:600px;height:80px">A long row of notes</div>
+        </div>
+        <div id="end" style="width:20px;height:80px;border-left:1px solid #888"></div>
+      </div>`);
+    host.querySelector<HTMLElement>("#strip")!.scrollLeft = 40;
+    expect(of("cut-off-edge")).toEqual([]);
+    host.querySelector<HTMLElement>("#end")!.style.borderLeftColor = "transparent";
+    expect(of("cut-off-edge").map((issue) => issue.detail)).toEqual([
+      expect.stringMatching(/^content is clipped at the right into/),
+    ]);
+  });
+
   it("finds a horizontal list cut off before the window edge", () => {
     render(`
       <div style="width:360px;height:180px;background:#eee">
