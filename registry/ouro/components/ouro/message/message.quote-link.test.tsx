@@ -20,6 +20,15 @@ async function render(node: ReactNode) {
   return host;
 }
 
+function minimumSpacing(host: HTMLElement) {
+  const probe = document.createElement("span");
+  probe.style.cssText = "display:inline-block;width:calc(var(--spacing, 0.25rem) * 0.5)";
+  host.append(probe);
+  const minimum = probe.getBoundingClientRect().width;
+  probe.remove();
+  return minimum;
+}
+
 afterEach(async () => {
   await act(async () => root?.unmount());
   host?.remove();
@@ -243,6 +252,56 @@ describe("Message quote link", () => {
     expect(button.scrollHeight).toBeLessThanOrEqual(button.clientHeight);
   });
 
+  it("makes a plain inline thread action recognizable as an action", async () => {
+    const host = await render(
+      <Message variant="chat" role="user" name="Robin Vale" quote={{
+        author: "Fern Moss",
+        excerpt: "The lanterns arrive at noon.",
+        context: <>Replied in thread: <Button size="inline" variant="plain">Delivery</Button></>,
+      }} />,
+    );
+    const label = host.querySelector<HTMLElement>("[data-ouro-message-quote-context] [data-ouro=button] [data-ouro-label]")!;
+    expect(getComputedStyle(label).textDecorationLine).toContain("underline");
+  });
+
+  it("shows a visible focus outline around a thread context link", async () => {
+    const host = await render(
+      <Message variant="chat" role="user" name="Robin Vale" quote={{
+        author: "Fern Moss",
+        excerpt: "The lanterns arrive at noon.",
+        context: <>Replied in thread: <Link href="#delivery" inline>Delivery</Link></>,
+      }} />,
+    );
+    const link = host.querySelector<HTMLElement>("[data-ouro-message-quote-context] a")!;
+    link.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const style = getComputedStyle(link);
+    expect(style.outlineStyle).toBe("solid");
+    expect(style.outlineColor).not.toBe("rgba(0, 0, 0, 0)");
+  });
+
+  it("keeps a focused thread link's underline clear of its own outline", async () => {
+    const host = await render(
+      <Message variant="chat" role="user" name="Robin Vale" quote={{
+        author: "Fern Moss",
+        excerpt: "The lanterns arrive at noon.",
+        context: <>Replied in thread: <Link href="#delivery" inline>Lantern delivery plans for Friday morning</Link></>,
+      }} />,
+    );
+    host.style.width = "220px";
+    const link = host.querySelector<HTMLElement>("[data-ouro-message-quote-context] a")!;
+    link.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+    const css = getComputedStyle(link);
+    const canvas = document.createElement("canvas").getContext("2d")!;
+    canvas.font = css.font;
+    const descent = canvas.measureText(link.textContent!).fontBoundingBoxDescent;
+    const text = document.createRange();
+    text.selectNodeContents(link);
+    const lastLine = [...text.getClientRects()].at(-1)!;
+    const underlineBottom = lastLine.bottom - descent + parseFloat(css.textUnderlineOffset) + parseFloat(css.textDecorationThickness);
+    const ringBottom = link.getBoundingClientRect().bottom + parseFloat(css.outlineOffset);
+    expect(ringBottom - underlineBottom).toBeGreaterThanOrEqual(minimumSpacing(host));
+  });
+
   it.each([
     ["link", "short"], ["link", "long"], ["action", "short"], ["action", "long"],
   ] as const)("keeps a %s thread control's %s-label focus ring clear of adjacent text", async (kind, length) => {
@@ -264,11 +323,7 @@ describe("Message quote link", () => {
       const quote = host.querySelector<HTMLElement>("[data-ouro-message-quote]")!;
       const prefix = document.createRange();
       prefix.selectNodeContents(context.firstChild!);
-      const probe = document.createElement("span");
-      probe.style.cssText = "display:inline-block;width:calc(var(--spacing, 0.25rem) * 0.5)";
-      host.append(probe);
-      const minimum = probe.getBoundingClientRect().width;
-      probe.remove();
+      const minimum = minimumSpacing(host);
       control.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
       const css = getComputedStyle(control);
       const grow = parseFloat(css.outlineWidth) + parseFloat(css.outlineOffset);
