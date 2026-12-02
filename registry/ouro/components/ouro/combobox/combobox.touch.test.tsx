@@ -859,7 +859,18 @@ describe("Combobox on a phone", () => {
     await commands.tap('[data-ouro="sheet"] input[role="combobox"]');
     await userEvent.type(panel.querySelector("input")!, "Picnic");
     await expect.poll(rows).toEqual(["Add as a new tag"]);
-    await commands.tap('[role="option"]:nth-child(1)');
+    const option = panel.querySelector<HTMLElement>('[role="option"]')!;
+    const search = panel.querySelector<HTMLElement>("[data-ouro-combobox-search]")!;
+    const optionBox = option.getBoundingClientRect();
+    expect(optionBox.top).toBeGreaterThanOrEqual(search.getBoundingClientRect().bottom);
+    const x = optionBox.left + optionBox.width / 2;
+    const y = optionBox.top + 1;
+    expect(document.elementFromPoint(x, y)?.closest('[role="option"]')).toBe(option);
+    try {
+      await commands.touchStep({ type: "touchStart", x, y });
+    } finally {
+      await commands.touchStep({ type: "touchEnd" });
+    }
     await expect.poll(() => onValueChange.mock.lastCall?.[0]).toEqual(["Picnic"]);
   });
 
