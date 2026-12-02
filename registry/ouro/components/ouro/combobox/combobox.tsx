@@ -935,6 +935,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const stale = queryAware && (resultsFor === null || normalized(resultsFor) !== normalized(currentText));
   const [pending, setPending] = useState<string | null>(null);
   const [ownValue, setOwnValue] = useState(defaultValue);
+  const [changedSelection, setChangedSelection] = useState(false);
   const selected = value === undefined ? ownValue : value;
   const selectedValues: string[] = Array.isArray(selected) ? selected : [];
   // With allowCustomValue the text is the value, so an item's label is what it submits, as in
@@ -1066,6 +1067,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
     if (!first) return;
     const next = multiple ? [...selectedValues, first.value] : first.value;
     setOwnValue(next);
+    if (multiple && value === undefined) setChangedSelection(true);
     setTyped(multiple ? "" : first.label);
     report(next);
     if (!multiple) setOpen(false);
@@ -1078,8 +1080,15 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const busy = loading || pending !== null;
   useCustomReset(
     sheet ? triggerRef : resetInputRef,
-    tokens ? picked : value,
-    tokens && value === undefined ? () => setTokens((defaultValue as string[] | undefined) ?? []) : props.onReset,
+    tokens ? picked : multiple ? selected : value,
+    tokens && value === undefined ? () => setTokens((defaultValue as string[] | undefined) ?? [])
+      : multiple && value === undefined && changedSelection ? () => {
+        const initial = (defaultValue as string[] | undefined) ?? [];
+        if (initial.length === selectedValues.length && initial.every((item, index) => item === selectedValues[index])) return;
+        setOwnValue(initial);
+        report(initial);
+      }
+      : props.onReset,
   );
   const tokenHandlers = tokens
     ? {
@@ -1217,6 +1226,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           if (tokens) setTokens([]);
           else {
             setOwnValue([]);
+            if (value === undefined) setChangedSelection(true);
             report([]);
           }
         }}
@@ -1297,13 +1307,14 @@ function ComboboxControl(props: ControlProps): JSX.Element {
         // An inline trigger closes Base UI's always-open list; its own click opens our sheet.
         if (!sheet || details.reason !== "trigger-press") changeOpen(next);
       }}
-      {...(tokens ? { value: toBase(picked) } : queryAware ? { value: toBase(selected) } : value !== undefined ? { value: toBase(value) } : { defaultValue: toBase(defaultValue) })}
+      {...(tokens ? { value: toBase(picked) } : queryAware || multiple ? { value: toBase(selected) } : value !== undefined ? { value: toBase(value) } : { defaultValue: toBase(defaultValue) })}
       onValueChange={(next: Option | Option[] | null) => {
         if (!next || (Array.isArray(next) && next.length === 0)) setShowSelections(false);
         if (tokens) setTokens((next as Option[]).map((option) => option.value));
         else {
           const picked = Array.isArray(next) ? next.map((option) => option.value) : (next?.value ?? (custom ? "" : null));
           setOwnValue(picked);
+          if (multiple && value === undefined) setChangedSelection(true);
           report(picked);
         }
       }}

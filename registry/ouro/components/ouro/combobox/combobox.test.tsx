@@ -570,6 +570,42 @@ describe("Combobox multiple", () => {
     expect(input.value).toBe("");
   });
 
+  it("clears controlled custom chips from the field after clearing a search", async () => {
+    function Tags() {
+      const [picked, setPicked] = useState(["Homemade", "Mint"]);
+      const [query, setQuery] = useState("");
+      return <Combobox label="Tags" multiple allowCustomValue items={herbs} value={picked} onValueChange={setPicked} inputValue={query} onInputChange={setQuery} />;
+    }
+    const { host, input, button } = await render(<Tags />);
+    await userEvent.click(input);
+    await userEvent.type(input, "di");
+    await userEvent.click(button("Clear search")!);
+    expect(host.querySelectorAll("[data-ouro-combobox-chip]")).toHaveLength(2);
+    await userEvent.click(button("Clear all selections")!);
+    expect(host.querySelectorAll("[data-ouro-combobox-chip]")).toHaveLength(0);
+    expect(input.value).toBe("");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("restores uncontrolled multiple selections when their form resets", async () => {
+    const changed = vi.fn();
+    const { host, button } = await render(
+      <form><Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} /></form>,
+    );
+    await userEvent.click(button("Clear all selections")!);
+    expect(host.querySelectorAll("[data-ouro-combobox-chip]")).toHaveLength(0);
+    await act(async () => host.querySelector("form")!.reset());
+    expect([...host.querySelectorAll("[data-ouro-combobox-chip]")].map((chip) => chip.textContent)).toEqual([
+      expect.stringContaining("Basil"), expect.stringContaining("Mint"),
+    ]);
+    expect(changed.mock.calls).toEqual([[[]], [["Basil", "Mint"]]]);
+    await userEvent.click(button("Clear all selections")!);
+    host.querySelector("form")!.addEventListener("reset", (event) => event.preventDefault(), { once: true });
+    await act(async () => host.querySelector("form")!.reset());
+    expect(host.querySelectorAll("[data-ouro-combobox-chip]")).toHaveLength(0);
+    expect(changed).toHaveBeenCalledTimes(3);
+  });
+
   it("reaches the multiple query clear action by Tab and keeps the selected chips", async () => {
     const { host, input } = await render(
       <Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />,
