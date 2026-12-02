@@ -205,9 +205,6 @@ async function endTrace(ctx: Parameters<BrowserCommand<[]>>[0], end: TraceEnd): 
   const name = `${ctx.project.name.replace(/[^\w-]+/g, "-")}-${end.id.replace(/[^\w-]+/g, "")}`;
   await mkdir(".vitest/traces", { recursive: true });
   await tracing.stopChunk({ path: `.vitest/traces/${name}.zip` });
-  const shot = `.vitest/attachments/failure-screenshots/${end.title.replace(/[^\w.-]+/g, "-").slice(0, 80)}-${name.slice(-40)}.png`;
-  await mkdir(".vitest/attachments/failure-screenshots", { recursive: true });
-  await ctx.page.screenshot({ path: shot }).catch(() => undefined);
   await writeFile(`.vitest/traces/${name}.json`, JSON.stringify({ project: ctx.project.name, file: end.file, title: end.title }, null, 1));
 }
 
