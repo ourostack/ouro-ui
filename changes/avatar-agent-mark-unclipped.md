@@ -1,0 +1,1 @@
+- Fixed: An Avatar's box is not clipped by the squircle fallback where its agent mark overhangs it, so engines without corner-shape draw the mark whole ([test](registry/ouro/components/ouro/avatar/avatar.test.tsx "verify:testExists(registry/ouro/components/ouro/avatar/avatar.test.tsx::Avatar agent mark > does not clip the avatar's box where the mark overhangs it)")).

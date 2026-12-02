@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 import { URL } from "node:url";
 import config from "../vite.config.ts";
-import { generate, generateDocsFull, generateDocsShell, globSpecifiers, specifiers } from "./page-css.mts";
+import { generate, generateDocsDemo, generateDocsFull, generateDocsIndex, generateDocsShell, globSpecifiers, specifiers } from "./page-css.mts";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 
@@ -48,6 +48,42 @@ test("the full docs' CSS sources are current and keep glob-loaded demos, but lea
   assert.doesNotMatch(css, /@source not "demos(?:\/[^"]*)?";/);
   assert.doesNotMatch(css, /@source not "(?:chat|call|calendar)-demo\.tsx";/);
   for (const name of ["accordion", "porthole"]) assert.doesNotMatch(css, new RegExp(`components/ouro/${name}";`), name);
+});
+
+test("the docs index keeps preview CSS but leaves out page-only and undrawn demos", () => {
+  const css = generateDocsIndex();
+  assert.equal(read("site/src/docs/index-sources.generated.css"), css);
+  for (const demo of ["level-meter", "swipe-actions", "timer", "toaster"]) {
+    assert.ok(css.includes(`@source not "demos/${demo}.demo.tsx";`), demo);
+  }
+  for (const demo of ["media-tile", "snap-pip", "toolbar"]) {
+    assert.ok(css.includes(`@source not "demos/${demo}.page-demo.tsx";`), demo);
+  }
+  for (const demo of ["accordion", "combobox", "emoji-picker", "message"]) {
+    assert.ok(!css.includes(`@source not "demos/${demo}.demo.tsx";`), demo);
+    assert.ok(!css.includes(`components/ouro/${demo}";`), demo);
+  }
+});
+
+test("the live demo keeps every selectable demo but leaves out standalone compositions", () => {
+  const css = generateDocsDemo();
+  assert.equal(read("site/src/docs/demo-sources.generated.css"), css);
+  for (const page of ["calendar-demo.tsx", "call-demo.tsx", "chat-demo.tsx"]) {
+    assert.ok(css.includes(`@source not "${page}";`), page);
+  }
+  for (const demo of ["timer.demo.tsx", "toolbar.page-demo.tsx"]) {
+    assert.ok(!css.includes(`@source not "demos/${demo}";`), demo);
+  }
+});
+
+test("the full docs build leaves out the 404 and the Markdown table renderer, which its pages never draw", () => {
+  const full = generateDocsFull();
+  const shell = generateDocsShell();
+  for (const path of ["../components/lost-at-sea.tsx", "markdown-table.tsx"]) {
+    assert.ok(full.includes(`@source not "${path}";`), path);
+    assert.ok(!shell.includes(`@source not "${path}";`), path);
+  }
+  assert.ok(!full.includes('@source not "markdown.tsx";'));
 });
 
 test("the docs' shell leaves out the demos and the components only a demo renders, and keeps the shell's own", () => {
@@ -112,10 +148,10 @@ test("glob imports find a typed loader's single path and an array of paths", () 
 });
 
 test("a scratch folder .gitignore ignores, made inside a component folder, changes no generated list", () => {
-  const before = [generate(), generateDocsShell(), generateDocsFull()];
+  const before = [generate(), generateDocsShell(), generateDocsIndex(), generateDocsDemo(), generateDocsFull()];
   mkdirSync(new URL("../../registry/ouro/components/ouro/message/.tmp", import.meta.url), { recursive: true });
   try {
-    assert.deepEqual([generate(), generateDocsShell(), generateDocsFull()], before);
+    assert.deepEqual([generate(), generateDocsShell(), generateDocsIndex(), generateDocsDemo(), generateDocsFull()], before);
   } finally {
     rmSync(new URL("../../registry/ouro/components/ouro/message/.tmp", import.meta.url), { recursive: true, force: true });
   }

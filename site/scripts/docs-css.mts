@@ -14,6 +14,8 @@ import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import postcss, { type AtRule, type Root } from "postcss";
+import { build } from "vite";
+import { siteCssPipeline } from "../vite.config.ts";
 import { dropColorMixFallbacks } from "./color-mix-fallbacks.mts";
 import { reachable, unreached } from "./page-css.mts";
 
@@ -47,8 +49,12 @@ const { Scanner } = fromTailwind("@tailwindcss/oxide") as Oxide;
 
 /** styles.css compiled with `@source not` for each excluded path, as shell.css and each page's build compile it. */
 async function compileWith(excluded: string[]): Promise<Compiled> {
+  return tailwind.compile(stylesWith(excluded), { base: site, from: styles, onDependency() {} });
+}
+
+function stylesWith(excluded: string[]): string {
   const extra = excluded.map((path) => `@source not "${relative(site, path).replaceAll("\\", "/")}";`).join("\n");
-  return tailwind.compile(`${readFileSync(styles, "utf8")}\n${extra}\n`, { base: site, from: styles, onDependency() {} });
+  return `${readFileSync(styles, "utf8")}\n${extra}\n`;
 }
 
 /** Blocks whose lines are descriptors, not declarations of a rule: their text is not deduplicated. */
@@ -141,6 +147,28 @@ function shellBuild(): Promise<{ candidates: Set<string>; declarations: KnownRul
     const built = (await compileWith(excluded)).build(candidates);
     return { candidates: new Set(candidates), declarations: declarationsByRule(built) };
   })());
+}
+
+/** A reference build with every docs source, including the 404 and tables, for the split-sheet checks. */
+export async function fullDocsReferenceCss(): Promise<string> {
+  const excluded = unreached(reachable([entry, docsPage], docsPage, true));
+  const { plugins, css } = siteCssPipeline();
+  const result = await build({
+    configFile: false,
+    root: join(repo, "site"),
+    logLevel: "error",
+    plugins: [
+      { name: "docs-reference-source", enforce: "pre", load: (id) => id === styles ? stylesWith(excluded) : undefined },
+      ...plugins,
+    ],
+    css,
+    build: { write: false, rollupOptions: { input: styles } },
+  });
+  const builds = Array.isArray(result) ? result : [result];
+  const asset = builds.flatMap((item) => "output" in item ? item.output : [])
+    .find((item) => item.type === "asset" && item.fileName.endsWith(".css"));
+  if (!asset || asset.type !== "asset") throw new Error("The docs reference build did not emit CSS.");
+  return typeof asset.source === "string" ? asset.source : new TextDecoder().decode(asset.source);
 }
 
 /**

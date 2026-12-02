@@ -1059,6 +1059,8 @@ describe("Porthole timing", () => {
     await run(1);
     expect(commits).toBe(1);
     expect(view.state).toBe("unknown");
+    expect(view.porthole.getAttribute("data-ouro-allow")).toBe("unknown-value");
+    expect(view.porthole.getAttribute("data-ouro-allow-why")).toMatch(/on purpose/);
     // While it waits for a beat it looks once a heartbeat timeout, with no tick, and renders nothing until one comes.
     await run(10 * SECOND);
     expect(commits).toBe(1);
@@ -1069,6 +1071,8 @@ describe("Porthole timing", () => {
     await run(1);
     expect(commits).toBe(2);
     expect(view.state).toBe("rest-fresh");
+    expect(view.porthole.hasAttribute("data-ouro-allow")).toBe(false);
+    expect(view.porthole.hasAttribute("data-ouro-allow-why")).toBe(false);
   });
 
   it("stops saying Up to date once, five seconds into an area's trouble", async () => {

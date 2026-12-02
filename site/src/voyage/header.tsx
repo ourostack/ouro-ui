@@ -277,7 +277,7 @@ export function VoyageHeader({
         brand={
           <a
             href={href("/")}
-            className="-ms-1 inline-flex min-h-11 items-center gap-2 rounded-[calc(var(--radius)*0.8)] px-1 font-[family-name:var(--font-heading)] text-lg font-semibold tracking-[-0.015em] text-foreground no-underline outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="-ms-1 inline-flex min-h-11 items-center gap-2 rounded-ouro-md px-1 font-[family-name:var(--font-heading)] text-lg font-semibold tracking-[-0.015em] text-foreground no-underline outline-ring focus-visible:outline-2 focus-visible:outline-offset-2"
             data-site-brand=""
             data-test-harness=""
           >
@@ -295,6 +295,7 @@ export function VoyageHeader({
         currentPath={href(pageNav ? `${path}~` : path)}
         menu={
           <SiteMenuFrame
+            wrapToolsOnNarrow={menu === undefined}
             tools={
               <>
                 {/* The docs' menu has its own search; elsewhere this opens the palette the bar's Search opens. */}

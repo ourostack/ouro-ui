@@ -152,6 +152,16 @@ describe("findLayoutIssues: near-miss", () => {
     `<div id="${id}" style="position:fixed;left:${left}px;top:${top}px;width:${width}px;height:${height}px;box-sizing:border-box;${style}"></div>`;
   const found = () => of("near-miss").map(({ element, detail }) => [element, detail.replace(/ apart.*$/, "")]);
 
+  it("does not mistake a transparent colored container for a painted surface", () => {
+    render(`
+      <div id="transparent" style="position:fixed;left:10px;top:10px;width:200px;height:60px;background:rgba(255,255,255,0)">
+        <div id="content" style="margin-left:2px;width:80px;height:40px;background:#cde"></div>
+      </div>`);
+    expect(found()).toEqual([]);
+    host.querySelector<HTMLElement>("#transparent")!.style.background = "rgba(255,255,255,0.5)";
+    expect(found()).toEqual([["div#transparent and div#content", "2px"]]);
+  });
+
   it.each(["x", "y"])("compares a partially clipped surface's painted %s edge outside its pane, retaining a genuinely small gap", (axis) => {
     for (const overflow of ["auto", "hidden", "clip"]) {
       render(`

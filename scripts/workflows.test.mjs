@@ -60,7 +60,7 @@ const pnpmFold = new RegExp(
   "gm",
 );
 const installFold = new RegExp(
-  String.raw`^ {6}- (?:(if: .*)\n {8})?id: install\n {8}run: pnpm i --frozen-lockfile\n {8}continue-on-error: true\n(?: {6}#.*\n)* {6}- name: pnpm install failed; trying it once more \(#1914\)\n {8}if: steps\.install\.outcome == 'failure'\n {8}run: .*\n(?: {6}#.*\n)* {6}- if: steps\.install\.outcome == 'failure'\n {8}run: pnpm i --frozen-lockfile\n`,
+  String.raw`^ {6}- (?:(if: .*)\n {8})?id: install\n(?: {8}timeout-minutes: \d+\n)? {8}run: pnpm i --frozen-lockfile\n {8}continue-on-error: true\n(?: {6}#.*\n)* {6}- name: pnpm install failed; trying it once more \(#1914\)\n {8}if: steps\.install\.outcome == 'failure'\n {8}run: .*\n(?: {6}#.*\n)* {6}- if: steps\.install\.outcome == 'failure'\n(?: {8}timeout-minutes: \d+\n)? {8}run: pnpm i --frozen-lockfile\n`,
   "gm",
 );
 // A setup-node that restores the pnpm cache: its first try, warning and retry (#2194), folded back into the one step.
@@ -345,7 +345,7 @@ test("every pnpm setup and dependency install in a workflow that reports a requi
         const [install, installWarning, installRetry] = steps.slice(index, index + 3);
         assert.match(install, /\n {8}continue-on-error: true$/m, `${file}: the first install must not fail the job:\n${install}`);
         assert.match(installWarning, /^ {6}- name: pnpm install failed; trying it once more \(#1914\)\n {8}if: steps\.install\.outcome == 'failure'\n {8}run: echo "::warning title=pnpm install failed::/, `${file}: the warning before the install retry:\n${installWarning}`);
-        assert.match(installRetry, /^ {6}- if: steps\.install\.outcome == 'failure'\n {8}run: pnpm i --frozen-lockfile$/m, `${file}: the install retry runs only after a failed first install:\n${installRetry}`);
+        assert.match(installRetry, /^ {6}- if: steps\.install\.outcome == 'failure'\n(?: {8}timeout-minutes: \d+\n)? {8}run: pnpm i --frozen-lockfile$/m, `${file}: the install retry runs only after a failed first install:\n${installRetry}`);
       }
     }
     assert.ok(setupJobs > 0, `${file} sets pnpm up`);
@@ -1993,6 +1993,24 @@ test("the full-suite fallback runs in shards, in the same Playwright image, runn
   assert.equal(runStep(passed, { BROWSER: "success" }).status, 0);
   for (const result of ["failure", "cancelled", "skipped"]) assert.equal(runStep(passed, { BROWSER: result }).status, 1, result);
   assert.match(stepScript(coverage, "Browser test coverage"), /node scripts\/test-impact\.mjs coverage /);
+});
+
+test("a stalled design install times out before its retry, and the retry is bounded too", () => {
+  const raw = rawWorkflows.find(({ file }) => file === "ci.yml").text;
+  const design = raw.split("\n  design:\n")[1].split("\n  ci:\n")[0];
+  assert.match(design, /- id: install\n {8}timeout-minutes: 5\n {8}run: pnpm i --frozen-lockfile\n {8}continue-on-error: true/);
+  assert.match(design, /- if: steps\.install\.outcome == 'failure'\n {8}timeout-minutes: 5\n {8}run: pnpm i --frozen-lockfile/);
+  const retry = design.split(/\n(?= {6}- )/).find((step) => /- if: steps\.install\.outcome == 'failure'/.test(step));
+  assert.doesNotMatch(retry, /continue-on-error:/);
+});
+
+test("a stalled e2e install leaves time for its bounded retry and fails if that retry fails", () => {
+  const raw = rawWorkflows.find(({ file }) => file === "ci.yml").text;
+  const shard = raw.split("\n  e2e-shard:\n")[1].split("\n  sweep-shard:\n")[0];
+  assert.match(shard, /- id: install\n {8}timeout-minutes: 5\n {8}run: pnpm i --frozen-lockfile\n {8}continue-on-error: true/);
+  assert.match(shard, /- if: steps\.install\.outcome == 'failure'\n {8}timeout-minutes: 5\n {8}run: pnpm i --frozen-lockfile/);
+  const retry = shard.split(/\n(?= {6}- )/).find((step) => /- if: steps\.install\.outcome == 'failure'/.test(step));
+  assert.doesNotMatch(retry, /continue-on-error:/);
 });
 
 test("the design shards run Ouro check on the site at a phone's, a laptop's and a 4K screen's size, light and dark, and a gated finding fails the ci check", () => {
@@ -3925,6 +3943,27 @@ test("Docs pin's pull request body asks no one for anything, since the workflow 
   assert.match(calls, /Release opened this pull request after it tagged v1\.3\.56/);
   assert.doesNotMatch(calls, /empty commit|DOCS_PIN_TOKEN/);
   assert.equal(result.output.number, "7");
+});
+
+test("Docs pin tries the pull request's create again after a server error, and goes on without auto-merge when there is no person's token", () => {
+  const script = stepScript(workflow("docs-pin.yml").split("\n  pin:\n")[1], "Open or update the pull request, and turn auto-merge on");
+  const dir = scratchDir("ouro-docs-pin-retry-");
+  writeFileSync(join(dir, "c"), "0");
+  const gh = `gh() {
+  printf 'gh %s\\n' "$*" >> "$LOG"
+  case "$*" in
+    "pr list"*) ;;
+    "pr create"*) n=$(cat "${dir}/c"); echo $((n + 1)) > "${dir}/c"; [ "$n" -ge 2 ] ;;
+    "pr view"*) echo 9 ;;
+    "issue list"*) ;;
+  esac
+}`;
+  const result = runStep(`${gh}\n${script}`, { TAG: "v1.3.56", BRANCH: "docs/point-at-release", GITHUB_REPOSITORY: "ourostack/ouro-ui", LOG: join(dir, "gh.log"), GITHUB_STEP_SUMMARY: join(dir, "summary.md"), PR_RETRY_SECONDS: "0", ARM_TOKEN: "", ISSUE_TOKEN: "actions" });
+  assert.equal(result.status, 0, result.stdout);
+  const calls = readFileSync(join(dir, "gh.log"), "utf8");
+  assert.equal((calls.match(/^gh pr create /gm) ?? []).length, 3);
+  assert.doesNotMatch(calls, /pr merge/);
+  assert.equal(result.output.number, "9");
 });
 
 test("Docs pin, Core pin and Kit pin enqueue its pull request with a person's token, and without one leaves it out of the queue and says so in one issue", () => {

@@ -771,6 +771,12 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
         const inside = document.elementFromPoint(ix, iy);
         const outside = document.elementFromPoint(ox, oy);
         if (!inside || !el.contains(inside) || !outside || el.contains(outside)) return false;
+        const opposite = side === "top" ? "bottom" : side === "bottom" ? "top" : side === "left" ? "right" : "left";
+        for (let neighbour: Element | null = outside; neighbour && !neighbour.contains(el); neighbour = neighbour.parentElement) {
+          const r = neighbour.getBoundingClientRect();
+          const border = side === "top" ? r.bottom : side === "bottom" ? r.top : side === "left" ? r.right : r.left;
+          if (Math.abs(border - edge) <= 1 && visibleBorder(neighbour, opposite, surfaceOf(neighbour) ?? surface)) return false;
+        }
         let painted: Element = inside;
         while (painted !== el) {
           const r = painted.getBoundingClientRect();
@@ -1274,9 +1280,9 @@ function findDesignIssues({ pictureShare = 0.55, pictureRatio = 1.25, pictureMin
     }
   }
 
-  // person-shape: a person's picture, a presence dot and a group's "+N" chip each take the avatar's standard squircle, read from the
+  // person-shape: a person's picture, a presence dot, an agent's mark and a group's "+N" chip each take the avatar's standard squircle, read from the
   // computed radius against the shorter side (a circle is a half; the avatar's squircle is 0.44 for a person and 0.24 for a team or an agent).
-  for (const el of document.querySelectorAll<HTMLElement>("[data-ouro-avatar-surface], [data-ouro-avatar-presence], [data-ouro-avatar-more], [data-ouro-person-shape]")) {
+  for (const el of document.querySelectorAll<HTMLElement>("[data-ouro-avatar-surface], [data-ouro-avatar-presence], [data-ouro-avatar-agent], [data-ouro-avatar-more], [data-ouro-person-shape]")) {
     const box = el.getBoundingClientRect();
     if (box.width <= 0 || box.height <= 0 || !el.checkVisibility({ visibilityProperty: true }) || optedOut(el, "person-shape")) continue;
     // A presence dot the Avatar draws as its own squircle path has no radius to measure.

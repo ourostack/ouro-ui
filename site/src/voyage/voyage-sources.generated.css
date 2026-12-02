@@ -130,6 +130,7 @@
 @source not "../apple/evidence/reins-cli-run.ndjson";
 @source not "../apple/evidence/reins-xcuitest-timing.txt";
 @source not "../ax/art/manifest.json";
+@source not "../components/catalog-preview-exclusions.ts";
 @source not "../components/catalog-preview.tsx";
 @source not "../components/demo-looks.tsx";
 @source not "../components/docs-filter.tsx";
@@ -152,6 +153,7 @@
 @source not "../docs/chat-demo.tsx";
 @source not "../docs/demos";
 @source not "../docs/demos.tsx";
+@source not "../docs/markdown-table.tsx";
 @source not "../docs/markdown.tsx";
 @source not "../docs/pages.ts";
 @source not "../docs/ship-components.json";
