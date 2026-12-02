@@ -1057,9 +1057,9 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
       }}
       onClick={onOpen}
     >
-      {!expanded && <span aria-hidden="true" className="text-xl leading-none">{glyph(tone)}</span>}
-      <span aria-hidden="true" className={expanded ? "sr-only" : "truncate"}>{expanded ? name : labels.skinToneLabel}</span>
-      <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" className="size-ouro-3 shrink-0">
+      {!expanded && <span aria-hidden="true" data-slot="emoji-picker-tone-glyph" className="text-xl leading-none">{glyph(tone)}</span>}
+      <span aria-hidden="true" data-slot="emoji-picker-tone-label" className={expanded ? "sr-only" : "truncate"}>{expanded ? name : labels.skinToneLabel}</span>
+      <svg aria-hidden="true" data-slot="emoji-picker-tone-chevron" viewBox="0 0 16 16" fill="none" className="size-ouro-3 shrink-0">
         <path d={expanded ? "m4 10 4-4 4 4" : "m4 6 4 4 4-4"} stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </Button>
@@ -1116,10 +1116,10 @@ function CategoryBar({ sections, label, active, inView, setActive, onJump }: { s
 function Preview({ item, tone, render, play, asSheet }: { item: EmojiPickerEmoji | undefined; tone: EmojiSkinTone; render: GlyphRender | undefined; play: boolean; asSheet: boolean }) {
   return (
     <span aria-hidden="true" data-slot="emoji-picker-preview" className="flex min-w-0 flex-1 items-center gap-2">
-      {item && <span className={previewGlyphClass}>{glyphOf(item, tone, render, play)}</span>}
+      {item && <span data-slot="emoji-picker-preview-glyph" className={previewGlyphClass}>{glyphOf(item, tone, render, play)}</span>}
       {(item || asSheet) && (
-        <span key={item?.name} className={cn("min-w-0 overflow-y-auto wrap-anywhere [scrollbar-width:thin]", asSheet ? "flex h-25 [@media(orientation:landscape)_and_(max-height:24rem)]:h-10" : "max-h-32")}>
-          {asSheet ? <span className="my-auto">{item?.name}</span> : item?.name}
+        <span key={item?.name} data-slot="emoji-picker-preview-name" className={cn("min-w-0 overflow-y-auto wrap-anywhere [scrollbar-width:thin]", asSheet ? "flex h-25 [@media(orientation:landscape)_and_(max-height:24rem)]:h-10" : "max-h-32")}>
+          {asSheet ? <span data-slot="emoji-picker-preview-text" className="my-auto">{item?.name}</span> : item?.name}
         </span>
       )}
     </span>
@@ -1158,8 +1158,8 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   }, [columns]);
   useLayoutEffect(() => {
     const scroller = scrollerRef.current!;
-    const cell = measureRef.current ?? scroller.querySelector<HTMLElement>('[data-ouro-part="emoji"]')
-      ?? scroller.closest('[data-ouro="emoji-picker"]')?.querySelector<HTMLElement>('[data-ouro-part="quick"]');
+    const cell = measureRef.current ?? scroller.querySelector<HTMLElement>('[data-ouro-part=emoji]')
+      ?? scroller.closest('[data-ouro="emoji-picker"]')?.querySelector<HTMLElement>('[data-ouro-part=quick]');
     if (!cell) return;
     const measure = () => {
       if (!cell.offsetWidth || !scroller.clientWidth) return;
@@ -1258,7 +1258,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
 
   return (
     <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)} style={{ maxHeight: asSheet ? panelMaxHeight : undefined, "--ouro-emoji-columns": layoutColumns, "--ouro-emoji-content-width": contentWidth === undefined ? "100%" : `${contentWidth}px`, "--ouro-emoji-heading-height": headingHeights ? `${headingHeights.maximum}px` : "calc(6 * var(--spacing))" } as CSSProperties}>
-      <div className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
+      <div data-slot="emoji-picker-header" className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
         <TextField
           ref={searchRef}
           type="search"
@@ -1335,7 +1335,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           onBlur={() => setGridFocus(false)}
         >
           {columns === undefined && total > 0 ? (
-            <span ref={measureRef} aria-hidden="true" className={cn(cellClass, "absolute invisible")} />
+            <span ref={measureRef} aria-hidden="true" data-slot="emoji-picker-measure" className={cn(cellClass, "absolute invisible")} />
           ) : total === 0 ? (
             <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
           ) : (
@@ -1344,7 +1344,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
         </div>
       </div>
       {/* Give the last control's focus ring scrollable room beyond the panel. */}
-      <div ref={previewRef} className={cn(previewClass, asSheet && "relative box-border min-h-[calc(27*var(--spacing)+1px)] after:absolute after:top-full after:h-[max(4px,var(--spacing))] after:w-px after:content-[''] [@media(orientation:landscape)_and_(max-height:24rem)]:min-h-[calc(11.5*var(--spacing)+1px)] [@media(orientation:landscape)_and_(max-height:24rem)]:pt-0.5", !tonesShown && !preview && "invisible")}>
+      <div ref={previewRef} data-slot="emoji-picker-footer" className={cn(previewClass, asSheet && "relative box-border min-h-[calc(27*var(--spacing)+1px)] after:absolute after:top-full after:h-[max(4px,var(--spacing))] after:w-px after:content-[''] [@media(orientation:landscape)_and_(max-height:24rem)]:min-h-[calc(11.5*var(--spacing)+1px)] [@media(orientation:landscape)_and_(max-height:24rem)]:pt-0.5", !tonesShown && !preview && "invisible")}>
         {choosingTone ? (
           <ToneChoice tone={tone} setTone={setTone} labels={labels} glyph={toneGlyph} buttonRef={toneButtonRef} onDone={doneChoosingTone} />
         ) : (
