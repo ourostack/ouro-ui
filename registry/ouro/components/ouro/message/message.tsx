@@ -109,7 +109,7 @@ export interface MessageQuote {
   /** The app's own wording for the day of `at` ("Yesterday"), drawn in a `<time dateTime>` in place of the date. Needs `at`. */
   atText?: string | undefined;
   /**
-   * A line above the quote, such as "Replied in thread: " and a `Link` or `Button` with the thread's title. It
+   * Context above the quote, such as "Replied in thread: " and a `Link` or `Button` with the thread's title. It
    * is outside the quote, so the link is its own control even when the quote has `href` or `onOpen`.
    * @claim "is outside the quote, so the link" registry/ouro/components/ouro/message/message.quote-link.test.tsx verify:testExists(registry/ouro/components/ouro/message/message.quote-link.test.tsx::Message quote link > keeps a linked thread context outside the linked quote and preserves a custom accessible label)
    */
@@ -1351,7 +1351,7 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
   if (alone) return box;
   return (
     <div data-slot="message-quote-group" data-ouro-message-quote-group="" className="mb-2 flex min-w-0 flex-col gap-1" style={primaryBubble ? onPrimary : undefined}>
-      <div data-slot="message-quote-context" data-ouro-message-quote-context="" className="min-w-0 truncate text-xs leading-5 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
+      <div data-slot="message-quote-context" data-ouro-message-quote-context="" className="min-w-0 break-words text-xs leading-5 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
         {quote.context}
       </div>
       {box}

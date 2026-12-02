@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { commands, page, userEvent } from "vitest/browser";
 import { Link } from "@/registry/ouro/components/ouro/link/link";
 import { Message } from "@/registry/ouro/components/ouro/message/message";
 import { OuroProvider, type OuroLinkComponent } from "@/registry/ouro/lib/ouro/ouro-provider";
@@ -147,7 +147,7 @@ describe("Message quote link", () => {
     expect(prevented).toBe(false);
   });
 
-  it("keeps the thread context link's underline inside its clipped line", async () => {
+  it("keeps the thread context link's underline inside its line", async () => {
     const host = await render(
       <Message variant="chat" role="user" name="Robin Vale" quote={{
         author: "Fern Moss",
@@ -165,6 +165,59 @@ describe("Message quote link", () => {
     const underlineBottom = link.getBoundingClientRect().bottom - descent + parseFloat(css.textUnderlineOffset) + parseFloat(css.textDecorationThickness);
     expect(css.textDecorationLine).toBe("underline");
     expect(underlineBottom).toBeLessThanOrEqual(context.getBoundingClientRect().bottom);
+  });
+
+  it("keeps the thread link's forced-colours focus ring clear of the context's clip", async () => {
+    await commands.emulateMedia({ forcedColors: "active" });
+    try {
+      const host = await render(
+        <Message variant="chat" role="user" name="Robin Vale" quote={{
+          author: "Fern Moss",
+          excerpt: "The lanterns arrive at noon.",
+          context: <>Replied in thread: <Link href="#delivery" inline>Lantern delivery</Link></>,
+        }} />,
+      );
+      const context = host.querySelector<HTMLElement>("[data-ouro-message-quote-context]")!;
+      const link = context.querySelector("a")!;
+      link.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+      const style = getComputedStyle(link);
+      const contextStyle = getComputedStyle(context);
+      const grow = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+      const box = link.getBoundingClientRect();
+      const clip = context.getBoundingClientRect();
+      expect(document.activeElement).toBe(link);
+      expect(grow).toBeGreaterThan(0);
+      if (contextStyle.overflowX !== "visible") {
+        expect(box.left - grow).toBeGreaterThanOrEqual(clip.left);
+        expect(box.right + grow).toBeLessThanOrEqual(clip.right);
+      }
+      if (contextStyle.overflowY !== "visible") {
+        expect(box.top - grow).toBeGreaterThanOrEqual(clip.top);
+        expect(box.bottom + grow).toBeLessThanOrEqual(clip.bottom);
+      }
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
+    }
+  });
+
+  it("keeps a long thread link readable at a narrow message width", async () => {
+    const host = await render(
+      <Message variant="chat" role="user" name="Robin Vale" quote={{
+        author: "Fern Moss",
+        excerpt: "The lanterns arrive at noon.",
+        context: <>Replied in thread: <Link href="#delivery" inline>Lantern delivery plans for FridaySupercalifragilisticexpialidocious</Link></>,
+      }} />,
+    );
+    host.style.width = "180px";
+    const context = host.querySelector<HTMLElement>("[data-ouro-message-quote-context]")!;
+    const link = context.querySelector("a")!;
+    const clip = context.getBoundingClientRect();
+    const fragments = [...link.getClientRects()];
+    expect(fragments.length).toBeGreaterThan(1);
+    for (const fragment of fragments) {
+      expect(fragment.left).toBeGreaterThanOrEqual(clip.left);
+      expect(fragment.right).toBeLessThanOrEqual(clip.right);
+    }
   });
 
   it("uses the provider's router for an internal quote destination without restyling the quote", async () => {
