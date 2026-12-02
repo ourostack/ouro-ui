@@ -1330,7 +1330,7 @@ describe("Combobox development messages", () => {
     ["onInputValueChange", { onInputValueChange: () => {} }, "onInputValueChange is not a prop", "<Combobox onInputChange={(text) => …}>"],
     ["onChange", { onChange: () => {} }, "onChange is not a prop", "<Combobox onValueChange={(value) => …}>"],
     ["noOptionsMessage", { noOptionsMessage: "None" }, "noOptionsMessage is not a prop", '<Combobox emptyLabel="None">'],
-    ["isClearable", { isClearable: true }, "isClearable is not a prop; the clear button shows whenever there is a value", "<Combobox>"],
+    ["isClearable", { isClearable: true }, "isClearable is not a prop; clear actions appear when there is something to clear", "<Combobox>"],
     ["inputValue", { inputValue: "Ba" }, "inputValue needs onInputChange, or the text can never change", "<Combobox inputValue={text} onInputChange={setText}>"],
   ])("warns for %s with the fix", async (name, extra, problem, fix) => {
     const props = { label: "Herb", items: herbs, ...extra } as unknown as ComboboxProps;
