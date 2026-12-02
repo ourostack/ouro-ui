@@ -1413,6 +1413,13 @@ describe("EmojiPicker opening and closing", () => {
     expect(panel()!.className).toContain("w-full");
   });
 
+  it("keeps the sheet's preview line, empty, before any emoji is chosen", async () => {
+    await open({ presentation: "sheet" });
+    const line = panel()!.querySelector('[data-slot="emoji-picker-preview"]')!;
+    expect(line.querySelector('[data-slot="emoji-picker-preview-name"]')).not.toBeNull();
+    expect(line.querySelector('[data-slot="emoji-picker-preview-glyph"]')).toBeNull();
+  });
+
   it("is a bottom sheet below 640px, filling its width, and a popover from 640px up", async () => {
     await phone();
     await open();
