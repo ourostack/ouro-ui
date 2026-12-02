@@ -25,7 +25,7 @@ export const LATENCY_SHARDS = [
   { files: ["chapter-one.latency.spec.ts"], seconds: 230 },
   { files: ["chapter-two.latency.spec.ts"], seconds: 224 },
   { files: ["stage.latency.spec.ts", "stage-switch.latency.spec.ts"], seconds: 226 },
-  { files: ["site-menu.latency.spec.ts", "patterns.latency.spec.ts"], seconds: 117 },
+  { files: ["site-menu.latency.spec.ts", "patterns.latency.spec.ts", "tabs.latency.spec.ts"], seconds: 160 },
 ];
 
 /** The spec files on disk, as the latency config matches them. */
