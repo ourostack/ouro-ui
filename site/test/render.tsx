@@ -54,8 +54,16 @@ const islandChunks: Record<string, () => Promise<unknown>[]> = {
   "/nautilus/": () => [import("../src/voyage/chapters/chapter-one"), import("../src/voyage/chapters/chapter-two"), import("../src/voyage/chapters/chapter-three")],
 };
 
-function loadPageStyles(path: string): Promise<unknown> {
-  return pageKind(path) === "voyage" ? import("../src/voyage/page.css") : Promise.resolve();
+/**
+ * The voyage sheet stays in the document once a voyage page has loaded it; a docs page's axe pass would otherwise
+ * run against all of it, which held the event loop for seconds. A docs page switches it off, a voyage page back on.
+ */
+async function loadPageStyles(path: string): Promise<void> {
+  const voyage = pageKind(path) === "voyage";
+  if (voyage) await import("../src/voyage/page.css");
+  for (const sheet of document.querySelectorAll<HTMLStyleElement>("style[data-vite-dev-id*='/src/voyage/'], style[data-vite-dev-id*='story-world']")) {
+    sheet.media = voyage ? "" : "not all";
+  }
 }
 
 /**
