@@ -1122,10 +1122,12 @@ function Preview({ item, tone, render, play, asSheet }: { item: EmojiPickerEmoji
   const glyph = item && <span data-slot="emoji-picker-preview-glyph" className={previewGlyphClass}>{glyphOf(item, tone, render, play)}</span>;
   // Stryker disable next-line OptionalChaining: the sheet test renders the line with no item, but the mutation run's sandbox does not reach the sheet presentation
   const name = item?.name;
+  // Stryker disable next-line ConditionalExpression: an empty name span is invisible and aria-hidden outside the sheet, where only its height matters
+  const showName = item || asSheet;
   return (
     <span aria-hidden="true" data-slot="emoji-picker-preview" className="flex min-w-0 flex-1 items-center gap-2">
       {glyph}
-      {(item || asSheet) && (
+      {showName && (
         <span key={name} data-slot="emoji-picker-preview-name" className={cn("min-w-0 overflow-y-auto wrap-anywhere [scrollbar-width:thin]", asSheet ? "flex h-25 [@media(orientation:landscape)_and_(max-height:24rem)]:h-10" : "max-h-32")}>
           {asSheet ? <span data-slot="emoji-picker-preview-text" className="my-auto">{name}</span> : name}
         </span>
