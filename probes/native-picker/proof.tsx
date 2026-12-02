@@ -40,5 +40,11 @@ createRoot(document.getElementById("root")!).render(
       items={["Weeknight", "Vegan"]}
       customValueLabel={() => "Add as a new tag"}
     />
+    <Combobox
+      label="Long picks"
+      multiple
+      items={["Rosemary for slow-cooked vegetables and a very long recipe title", "Lemon thyme from the garden with another long descriptive label", "Basil", "Mint"]}
+      defaultValue={["Rosemary for slow-cooked vegetables and a very long recipe title", "Lemon thyme from the garden with another long descriptive label"]}
+    />
   </main>,
 );

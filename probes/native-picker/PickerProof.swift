@@ -83,4 +83,19 @@ final class PickerProof: XCTestCase {
         XCTAssertTrue(web.buttons["Remove Picnic"].waitForExistence(timeout: 15), safari.debugDescription)
         capture("Custom tag selected")
     }
+
+    func testLongSelectedLabels() throws {
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        safari.activate()
+        let web = safari.webViews.firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout: 30), safari.debugDescription)
+        let trigger = web.otherElements.matching(NSPredicate(format: "label == %@", "Long picks")).element(boundBy: 1)
+        XCTAssertTrue(trigger.waitForExistence(timeout: 30), safari.debugDescription)
+        trigger.tap()
+        let done = web.buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 15), safari.debugDescription)
+        XCTAssertTrue(web.buttons["Clear all selections"].exists, safari.debugDescription)
+        capture("Long selected labels in sheet")
+        done.tap()
+    }
 }
