@@ -1,11 +1,38 @@
 import XCTest
 
 final class PickerProof: XCTestCase {
+    enum ProofError: Error {
+        case pageUnavailable
+    }
+
     func capture(_ name: String) {
         let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    func pickerTrigger(_ safari: XCUIApplication, _ web: XCUIElement) throws -> XCUIElement {
+        let react = web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "React")).firstMatch
+        if react.waitForExistence(timeout: 30) { return react }
+        let lost = web.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", "network connection was")).firstMatch
+        guard lost.exists else {
+            XCTFail("The picker did not load: \(safari.debugDescription)")
+            throw ProofError.pageUnavailable
+        }
+        capture("Safari lost the local connection")
+        print("Safari lost the local connection; refreshing the page once before testing the picker.")
+        let refresh = safari.buttons["ReloadButton"]
+        guard refresh.waitForExistence(timeout: 10) else {
+            XCTFail("Safari has no refresh button after losing the local connection: \(safari.debugDescription)")
+            throw ProofError.pageUnavailable
+        }
+        refresh.tap()
+        guard react.waitForExistence(timeout: 30) else {
+            XCTFail("The picker did not load after refreshing: \(safari.debugDescription)")
+            throw ProofError.pageUnavailable
+        }
+        return react
     }
 
     func runPickerProof(full: Bool) throws {
@@ -16,8 +43,7 @@ final class PickerProof: XCTestCase {
         func named(_ label: String) -> XCUIElement {
             web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
         }
-        let react = named("React")
-        XCTAssertTrue(react.waitForExistence(timeout: 30), safari.debugDescription)
+        let react = try pickerTrigger(safari, web)
         react.tap()
         let tone = named("Skin tone: Default")
         XCTAssertTrue(tone.waitForExistence(timeout: 15), safari.debugDescription)
@@ -66,8 +92,7 @@ final class PickerProof: XCTestCase {
         func named(_ label: String) -> XCUIElement {
             web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
         }
-        let react = named("React")
-        XCTAssertTrue(react.waitForExistence(timeout: 30), safari.debugDescription)
+        let react = try pickerTrigger(safari, web)
         react.tap()
         let tone = named("Skin tone: Default")
         XCTAssertTrue(tone.waitForExistence(timeout: 15), safari.debugDescription)
@@ -122,8 +147,7 @@ final class PickerProof: XCTestCase {
         func named(_ label: String) -> XCUIElement {
             web.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
         }
-        let react = named("React")
-        XCTAssertTrue(react.waitForExistence(timeout: 30), safari.debugDescription)
+        let react = try pickerTrigger(safari, web)
         react.tap()
         let next = named("Next diagnostic")
         XCTAssertTrue(next.waitForExistence(timeout: 15), safari.debugDescription)

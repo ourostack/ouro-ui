@@ -52,6 +52,7 @@ jobs:
                 url="http://127.0.0.1:4173/probes/native-picker/?theme=$theme&sheet"
                 method="testSheetSearchCategoriesAndTones"
               fi
+              curl -fsS http://127.0.0.1:4173/probes/native-picker/ > /dev/null
               xcrun simctl openurl "$device" "$url"
               result="$RUNNER_TEMP/picker-$theme-$size.xcresult"
               xcodebuild test -project PickerProof.xcodeproj -scheme PickerProof \
