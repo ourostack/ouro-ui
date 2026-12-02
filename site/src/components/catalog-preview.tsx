@@ -1,29 +1,12 @@
 import { Component, startTransition, Suspense, useEffect, useRef, useState, type JSX, type ReactNode } from "react";
 import { demos } from "../docs/demos";
 import { watchXray } from "../voyage/xray-store";
+import { NO_PREVIEW } from "./catalog-preview-exclusions";
 
 // The components index draws each component small, beside its name: its own live demo, scaled down, so the catalog shows
 // what each one looks like before you open it. The server draws the empty frames only, so nothing moves when one fills.
 
-/**
- * The demos that don't make a preview: one that mounts something for the whole page (a toast region, a bar fixed to the
- * screen, X-ray), keeps time or sound going while it is drawn (a timer, a meter), or shows nothing until it is used.
- */
-export const NO_PREVIEW: ReadonlySet<string> = new Set([
-  "inspector",
-  "toaster",
-  "swipe-actions",
-  "install-prompt",
-  "route-progress",
-  "tab-bar",
-  "level-meter",
-  "live-captions",
-  "timer",
-  "timer-tray",
-  "moment",
-  "sync-status",
-  "skip-link",
-]);
+export { NO_PREVIEW } from "./catalog-preview-exclusions";
 
 /** How far from the screen a frame starts to fill: about a screen ahead, so a preview is drawn by the time it is seen. */
 const AHEAD = "600px 0px";
