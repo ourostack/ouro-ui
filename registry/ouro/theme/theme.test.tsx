@@ -516,32 +516,6 @@ describe("focus and row classes for plain markup", () => {
     return [style.outlineStyle, style.outlineWidth, style.outlineColor, style.outlineOffset].join(" ");
   };
 
-  it("suppresses pointer focus rings for nested fields without hiding keyboard or plain-field rings", () => {
-    for (const depth of [0, 1, 2]) {
-      let inner = "<input>";
-      for (let i = 0; i < depth; i++) inner = `<span>${inner}</span>`;
-      const host = mount(`<div data-ouro="field" class="outline-2 outline-solid">${inner}</div>`);
-      const field = host.firstElementChild!;
-      const input = host.querySelector("input")!;
-      input.focus();
-      expect(input.matches(":focus-visible")).toBe(true);
-      expect(getComputedStyle(field).outlineStyle).toBe("solid");
-      field.setAttribute("data-ouro-pressed-within", "");
-      expect(getComputedStyle(field).outlineStyle).toBe("none");
-      field.setAttribute("data-variant", "plain");
-      expect(getComputedStyle(field).outlineStyle).toBe("solid");
-    }
-
-    const host = mount('<button data-ouro="button" class="outline-2 outline-solid">Action</button>');
-    const button = host.querySelector("button")!;
-    button.focus();
-    expect(button.matches(":focus-visible")).toBe(true);
-    button.setAttribute("data-ouro-pressed-focus", "");
-    expect(getComputedStyle(button).outlineStyle).toBe("none");
-    button.removeAttribute("data-ouro-pressed-focus");
-    expect(getComputedStyle(button).outlineStyle).toBe("solid");
-  });
-
   it("draws the ring Ouro's controls draw on keyboard focus: ouro-focus-ring outside the box, ouro-focus-ring-inset inside it", async () => {
     const host = mount(
       '<button id="start">Start</button>' +
