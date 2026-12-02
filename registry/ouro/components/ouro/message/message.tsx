@@ -1302,26 +1302,24 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
       {quote.avatar}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="sr-only">{quote.label ?? (day ? <>Reply to {quote.author}, {day.node}</> : `Reply to ${quote.author}`)}: </span>
-        <span className="flex min-w-0 items-center gap-1">
-          <span aria-hidden="true" data-ouro-message-quote-author="" className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
-            {quote.author}
-            {day ? (
-              <span data-slot="message-quote-day" data-ouro-message-quote-day="" className="font-normal text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
-                {" \u00b7 "}
-                {day.node}
-              </span>
-            ) : null}
-          </span>
-          {(quote.href !== undefined || onOpen) && (
-            <svg data-ouro-message-quote-affordance="" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-4 shrink-0 text-foreground/70 rtl:rotate-180">
-              <path d="m8 5 5 5-5 5" />
-            </svg>
-          )}
+        <span aria-hidden="true" data-ouro-message-quote-author="" className="min-w-0 truncate text-xs font-semibold text-foreground">
+          {quote.author}
+          {day ? (
+            <span data-slot="message-quote-day" data-ouro-message-quote-day="" className="font-normal text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
+              {" \u00b7 "}
+              {day.node}
+            </span>
+          ) : null}
         </span>
         <span data-ouro-message-quote-excerpt="" className="truncate text-sm text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]">
           {quote.excerpt}
         </span>
       </span>
+      {(quote.href !== undefined || onOpen) && (
+        <svg data-ouro-message-quote-affordance="" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-4 shrink-0 self-center text-foreground/70 forced-colors:stroke-current forced-colors:text-inherit rtl:rotate-180">
+          <path d="m8 5 5 5-5 5" />
+        </svg>
+      )}
     </>
   );
   const why = "the quote rule is a 2px stroke, which cannot hold a concentric corner";
@@ -1363,10 +1361,10 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
         data-ouro-message-quote-context=""
         className={cn(
           "min-w-0 break-words text-xs leading-6 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]",
-          "[&_[data-ouro=link]]:me-2 [&_[data-ouro=link]]:ms-0 [&_[data-ouro=link]]:inline-block [&_[data-ouro=link]]:box-border [&_[data-ouro=link]]:max-w-[calc(100%-3*var(--spacing))] [&_[data-ouro=link]]:px-1 [&_[data-ouro=link]]:pt-0.5 [&_[data-ouro=link]]:pb-1.5 [&_[data-ouro=link]]:align-top [&_[data-ouro=link]]:leading-5 [&_[data-ouro=link]]:underline-offset-2 [&_[data-ouro=link]]:-outline-offset-2 [&_[data-ouro=link]]:focus-visible:outline-ring",
-          "[&_[data-ouro=button]]:me-2 [&_[data-ouro=button]]:ms-0 [&_[data-ouro=button]]:my-0 [&_[data-ouro=button]]:max-w-[calc(100%-3*var(--spacing))] [&_[data-ouro=button]]:justify-start [&_[data-ouro=button]]:px-1 [&_[data-ouro=button]]:pt-0.5 [&_[data-ouro=button]]:pb-1.5 [&_[data-ouro=button]]:whitespace-normal [&_[data-ouro=button]]:text-start [&_[data-ouro=button]]:align-top [&_[data-ouro=button]]:leading-5 [&_[data-ouro=button]]:-outline-offset-2",
+          "[&_[data-ouro=link]]:me-2 [&_[data-ouro=link]]:ms-0 [&_[data-ouro=link]]:inline-block [&_[data-ouro=link]]:box-border [&_[data-ouro=link]]:max-w-[calc(100%-3*var(--spacing))] [&_[data-ouro=link]]:truncate [&_[data-ouro=link]]:px-1 [&_[data-ouro=link]]:pt-0.5 [&_[data-ouro=link]]:pb-1.5 [&_[data-ouro=link]]:align-top [&_[data-ouro=link]]:leading-5 [&_[data-ouro=link]]:underline-offset-2 [&_[data-ouro=link]]:-outline-offset-2 [&_[data-ouro=link]]:focus-visible:outline-ring",
+          "[&_[data-ouro=button]]:me-2 [&_[data-ouro=button]]:ms-0 [&_[data-ouro=button]]:my-0 [&_[data-ouro=button]]:max-w-[calc(100%-3*var(--spacing))] [&_[data-ouro=button]]:justify-start [&_[data-ouro=button]]:px-1 [&_[data-ouro=button]]:pt-0.5 [&_[data-ouro=button]]:pb-1.5 [&_[data-ouro=button]]:whitespace-nowrap [&_[data-ouro=button]]:text-start [&_[data-ouro=button]]:align-top [&_[data-ouro=button]]:leading-5 [&_[data-ouro=button]]:-outline-offset-2",
           "[&_[data-ouro=button][data-variant=plain]]:font-normal [&_[data-ouro=button][data-variant=plain]]:underline [&_[data-ouro=button][data-variant=plain]]:decoration-current/40 [&_[data-ouro=button][data-variant=plain]]:decoration-1 [&_[data-ouro=button][data-variant=plain]]:underline-offset-2",
-          "[&_[data-ouro=button]>[data-ouro-label]]:min-w-0 [&_[data-ouro=button]>[data-ouro-label]]:[overflow-wrap:anywhere]",
+          "[&_[data-ouro=button]>[data-ouro-label]]:block [&_[data-ouro=button]>[data-ouro-label]]:min-w-0 [&_[data-ouro=button]>[data-ouro-label]]:truncate",
         )}
       >
         {quote.context}

@@ -200,7 +200,7 @@ describe("Message quote link", () => {
     expect(quotes[2]!.querySelector("[data-ouro-message-quote-affordance]")).toBeNull();
   });
 
-  it("keeps the quote navigation cue alongside the author without narrowing the excerpt", async () => {
+  it("centers the quote navigation cue on the whole quote", async () => {
     const host = await render(
       <Message variant="chat" role="user" name="Robin Vale" quote={{
         author: "Fern Moss",
@@ -211,9 +211,26 @@ describe("Message quote link", () => {
     host.style.width = "220px";
     const quote = host.querySelector<HTMLElement>("[data-ouro-message-quote]")!;
     const cue = quote.querySelector<HTMLElement>("[data-ouro-message-quote-affordance]")!.getBoundingClientRect();
-    const excerpt = quote.querySelector<HTMLElement>("[data-ouro-message-quote-excerpt]")!.getBoundingClientRect();
-    expect(cue.bottom).toBeLessThanOrEqual(excerpt.top);
-    expect(excerpt.right).toBeGreaterThanOrEqual(cue.right);
+    const box = quote.getBoundingClientRect();
+    expect(Math.abs((cue.top + cue.bottom) / 2 - (box.top + box.bottom) / 2)).toBeLessThanOrEqual(1);
+  });
+
+  it("keeps the quote navigation cue visible in forced colours", async () => {
+    await commands.emulateMedia({ forcedColors: "active" });
+    try {
+      const host = await render(
+        <Message variant="chat" role="user" name="Robin Vale" quote={{
+          author: "Fern Moss",
+          excerpt: "The lanterns arrive at noon.",
+          href: "#quoted",
+        }} />,
+      );
+      const quote = host.querySelector<HTMLElement>("[data-ouro-message-quote]")!;
+      const cue = quote.querySelector<SVGElement>("[data-ouro-message-quote-affordance]")!;
+      expect(getComputedStyle(cue).stroke).toBe(getComputedStyle(quote).color);
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
+    }
   });
 
   it.each(["link", "button"] as const)("keeps a focused quote %s's leading rule inside its focus outline", async (kind) => {
@@ -327,45 +344,45 @@ describe("Message quote link", () => {
     }
   });
 
-  it("keeps a long thread link readable at a narrow message width", async () => {
+  it("truncates a long thread link without shortening its accessible name", async () => {
+    const title = "Lantern delivery plans for FridaySupercalifragilisticexpialidocious";
     const host = await render(
       <Message variant="chat" role="user" name="Robin Vale" quote={{
         author: "Fern Moss",
         excerpt: "The lanterns arrive at noon.",
-        context: <>Replied in thread: <Link href="#delivery" inline>Lantern delivery plans for FridaySupercalifragilisticexpialidocious</Link></>,
+        context: <>Replied in thread: <Link href="#delivery" inline>{title}</Link></>,
       }} />,
     );
     host.style.width = "180px";
     const context = host.querySelector<HTMLElement>("[data-ouro-message-quote-context]")!;
-    const link = context.querySelector("a")!;
-    const clip = context.getBoundingClientRect();
-    const text = document.createRange();
-    text.selectNodeContents(link);
-    const fragments = [...text.getClientRects()];
-    expect(fragments.length).toBeGreaterThan(1);
-    for (const fragment of fragments) {
-      expect(fragment.left).toBeGreaterThanOrEqual(clip.left);
-      expect(fragment.right).toBeLessThanOrEqual(clip.right);
-    }
+    const link = page.getByRole("link", { name: title, exact: true }).element() as HTMLAnchorElement;
+    expect(context.contains(link)).toBe(true);
+    expect(getComputedStyle(link).textOverflow).toBe("ellipsis");
+    expect(getComputedStyle(link).whiteSpace).toBe("nowrap");
+    expect(link.scrollWidth).toBeGreaterThan(link.clientWidth);
   });
 
-  it("keeps a long inline thread action inside a narrow message", async () => {
+  it("truncates a long thread action without shortening its accessible name", async () => {
+    const title = "Lantern delivery plans for FridaySupercalifragilisticexpialidocious";
     const host = await render(
       <Message variant="chat" role="user" name="Robin Vale" quote={{
         author: "Fern Moss",
         excerpt: "The lanterns arrive at noon.",
-        context: <>Replied in thread: <Button size="inline" variant="plain">Lantern delivery plans for FridaySupercalifragilisticexpialidocious</Button></>,
+        context: <>Replied in thread: <Button size="inline" variant="plain">{title}</Button></>,
       }} />,
     );
     host.style.width = "180px";
     const context = host.querySelector<HTMLElement>("[data-ouro-message-quote-context]")!;
-    const button = context.querySelector("button")!;
+    const button = page.getByRole("button", { name: title, exact: true }).element() as HTMLButtonElement;
+    const label = button.querySelector<HTMLElement>("[data-ouro-label]")!;
     const bounds = context.getBoundingClientRect();
     const box = button.getBoundingClientRect();
     expect(box.left).toBeGreaterThanOrEqual(bounds.left);
     expect(box.right).toBeLessThanOrEqual(bounds.right);
     expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
-    expect(button.scrollHeight).toBeLessThanOrEqual(button.clientHeight);
+    expect(getComputedStyle(label).textOverflow).toBe("ellipsis");
+    expect(getComputedStyle(label).whiteSpace).toBe("nowrap");
+    expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
   });
 
   it("marks a plain thread action as interactive without changing buttons outside the quote", async () => {
@@ -496,12 +513,14 @@ describe("Message quote link", () => {
     const box = link.getBoundingClientRect();
     const offset = parseFloat(css.outlineOffset);
     const minimum = minimumSpacing(host);
+    expect(css.overflowX).toBe("hidden");
     expect(box.bottom + offset - lastLine.bottom).toBeGreaterThanOrEqual(minimum);
     const underlineBottom = lastLine.bottom + parseFloat(css.textUnderlineOffset) + parseFloat(css.textDecorationThickness);
     expect(box.bottom + offset - underlineBottom).toBeGreaterThanOrEqual(minimum);
     for (const line of lines) {
       expect(line.left - (box.left - offset)).toBeGreaterThanOrEqual(minimum);
-      expect(box.right + offset - line.right).toBeGreaterThanOrEqual(minimum);
+      const paintedRight = Math.min(line.right, box.right - parseFloat(css.paddingRight));
+      expect(box.right + offset - paintedRight).toBeGreaterThanOrEqual(minimum);
     }
   });
 
