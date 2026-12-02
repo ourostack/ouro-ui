@@ -1051,7 +1051,7 @@ function ToneButton({ tone, labels, glyph, buttonRef, onOpen, expanded = false }
       title={name}
       data-ouro-control="emoji-picker"
       data-ouro-part="skin-tone"
-      className={cn("h-ouro-10 min-w-0 max-w-[50%] shrink-0 scroll-mb-1 gap-1 overflow-clip px-2 pointer-coarse:h-ouro-11", expanded && "w-ouro-10 px-0 pointer-coarse:w-ouro-11")}
+      className={cn("h-ouro-10 min-w-0 max-w-[50%] shrink-0 scroll-mb-1 gap-1 overflow-clip px-2 pointer-coarse:h-ouro-11 pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]", expanded && "w-ouro-10 px-0 pointer-coarse:w-ouro-11")}
       onFocus={(event) => {
         if (event.currentTarget.matches(":focus-visible")) event.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
       }}
