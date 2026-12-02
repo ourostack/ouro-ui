@@ -185,7 +185,7 @@ interface Gate {
   // Where long lines are checked, and against what: a page glob (two stars for all pages) holds the page's prose, a
   // CSS selector ("main .chat-message") holds what it matches. Without one the rule is off.
   measure?: Record<string, string>;
-  // Opt into both new corner checks; the existing nested-frame corner check runs otherwise.
+  // Kept for configs from the opt-in release; corner checks now run by default.
   cornerChecks?: true;
   // The host window's corner radius, in CSS pixels, when its edge lies outside the page.
   windowRadius?: number;
@@ -750,7 +750,6 @@ const HIDE_CORNER_SHAPE = `const supports = CSS.supports.bind(CSS); CSS.supports
 async function check(options: CheckOptions): Promise<CheckResult> {
   const { out, chromium, engine = "chromium", executablePath, install, sizes = SIZES, themes = ["light", "dark"], shard = [1, 1], before = [], config = {}, axe = false, measured = true, readyEvents = [], readyTimeout = 15000, log = console.log, fetch: ask = fetch } = options;
   const budgets: Budgets = { ...BUDGETS, ...config.budgets };
-  const cornerChecks = config.cornerChecks === true || config.windowRadius !== undefined;
   const repeats = config.pressRepeat ?? PRESS_REPEAT;
   const { list: opened, close } = await targetsOf(options.targets, options.pages);
   // Each page, then each state of it, named after the page and the state.
@@ -760,7 +759,7 @@ async function check(options: CheckOptions): Promise<CheckResult> {
   const [k, n] = shard;
   const unit = (size: number, page: number) => (size + page) % n === k - 1;
   const swept = list.filter((_, p) => sizes.some((_, s) => unit(s, p)));
-  const report: Report = { targets: options.targets, sizes, themes, cornerChecks, ...(n > 1 ? { shard: `${k}/${n}` } : {}), pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
+  const report: Report = { targets: options.targets, sizes, themes, cornerChecks: true, ...(n > 1 ? { shard: `${k}/${n}` } : {}), pages: swept.map(({ site, page, name }) => ({ site, page, name })), findings: [], fixed: [], candidates: [], shots: [], allowances: [] };
   if (!swept.length) {
     await close();
     // A shard with nothing to sweep still writes its report, so a merge of every shard's folder works.
@@ -1148,9 +1147,9 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       if (!ready) issues.push({ ref: "", rule: "not-ready", element: "the page", detail: `no ready signal in ${readyTimeout / 1000} s (ouro:ready, data-app-ready or a drawn h1)` });
       elements = await page.evaluate(`document.querySelectorAll("*").length`);
       // The rules that run at every page, size and theme below: overlap, size, image-fades, design, text, layout,
-      // theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners and hidden-animation (16), plus the
-      // corner checks when enabled and the ones that run only sometimes.
-      rulesRun = 16 + (cornerChecks ? 2 : 0) + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 2 : 0);
+      // theme, interaction, decision, wrap, panel, first-run, dead-zones, dark-art, image corners, hidden-animation and corner
+      // checks (18), plus the ones that run only sometimes.
+      rulesRun = 18 + (measured ? 1 : 0) + (axe && axeAt.has(`${width}x${height}`) ? 1 : 0) + (inpAt === `${width}x${height} ${theme}` ? 2 : 0);
       issues.push(...await page.evaluate(findHiddenAnimations));
       // The loading measures first, before any rule scrolls: a script's scroll doesn't end largest-contentful-paint as a
       // person's does, so a picture far down that a later rule scrolls to would otherwise read as the first content.
@@ -1179,25 +1178,23 @@ async function check(options: CheckOptions): Promise<CheckResult> {
       // A scrolled list shows other rows at its edges, so the edge rule reads every scroller at its start, however far
       // a script or an earlier step left it.
       await page.evaluate(resetScrollers);
-      shown.push(...(await page.evaluate(findDesignIssues, { legacyCorners: !cornerChecks })));
-      if (cornerChecks) {
-        shown.push(...(await page.evaluate(findCornerIssues, {
-          ...(config.windowRadius === undefined ? {} : { windowRadius: config.windowRadius }),
-          ...(config.windowBounds === undefined ? {} : { windowBounds: config.windowBounds }),
-          ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
-        })));
-        await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
-          (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial" })).toString("base64"),
-        );
-        // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
-        try {
-          shown.push(...(await page.evaluate(findSquirclePaint)));
-        /* node:coverage disable */
-        } catch {
-          // A page whose paint cannot be isolated (a descendant keeps painting) is skipped: the rule needs an isolated frame to say anything.
-        }
-        /* node:coverage enable */
+      shown.push(...(await page.evaluate(findDesignIssues, { legacyCorners: false })));
+      shown.push(...(await page.evaluate(findCornerIssues, {
+        ...(config.windowRadius === undefined ? {} : { windowRadius: config.windowRadius }),
+        ...(config.windowBounds === undefined ? {} : { windowBounds: config.windowBounds }),
+        ...(config.windowInsets === undefined ? {} : { windowInsets: config.windowInsets }),
+      })));
+      await page.exposeBinding("__ouroPaintCapture", async ({ page: current }, clip: PaintClip) =>
+        (await current.screenshot({ clip, scale: "device", animations: "disabled", caret: "initial" })).toString("base64"),
+      );
+      // A surface whose paint cannot be isolated is reported, never thrown: one page must not end the whole run.
+      try {
+        shown.push(...(await page.evaluate(findSquirclePaint)));
+      /* node:coverage disable */
+      } catch {
+        // A page whose paint cannot be isolated (a descendant keeps painting) is skipped: the rule needs an isolated frame to say anything.
       }
+      /* node:coverage enable */
       shown.push(...(await page.evaluate(findTextIssues)));
       shown.push(...(await page.evaluate(findLayoutIssues, {})));
       shown.push(...(await page.evaluate(findThemeIssues, {})));
@@ -1526,7 +1523,7 @@ function summary({ findings, fixed, pages, sizes, themes, shard, allowances, cor
     const count = (rule: string) => mine.filter((r) => r.rule === rule).length || "";
     lines.push(`| ${!mine.length ? "✓" : mine.some((r) => r.gated) ? "✗" : "·"} | \`${pageOf(ref)}\` | ${RULES.map(count).join(" | ")} |`);
   }
-  if (!cornerChecks) lines.push("", "Corner checks were not run on every visit; set `cornerChecks: true` in ouro-check.json to run them.", "");
+  if (!cornerChecks) lines.push("", "Corner checks were not run on every visit; run Ouro check again with the current version.", "");
   lines.push("", "This check proves the floor: states, focus, names, contrast, targets and motion work as measured. It can't tell you the screen is good for a person.", "", `Before a person sees it, pass the beauty gate: ${BEAUTY_GATE}`, "");
   lines.push("✗ fails; · is waived, or known, in ouro-check.json. Each finding has a captioned close-up in `findings/`, and each page a contact sheet in `sheets/`.", "");
   if (fixed.length) lines.push(`Fixed since the earlier report: ${fixed.length}, each with a before and after in \`pairs/\`.`, "");
@@ -1826,7 +1823,7 @@ function configProblem({ press, pressRepeat, pressAll, pressLimit, states, waive
   const waived = Object.entries(waive ?? {}).find(([, rules]) => Object.hasOwn(Object(rules), "blurry-image"));
   if (waived)
     return `"waive" > "${waived[0]}" waives blurry-image, which cannot be waived: remove it, and give each picture it reports a larger source, or a srcset whose largest file covers its drawn width at 2x.`;
-  if (cornerChecks !== undefined && cornerChecks !== true) return '"cornerChecks" takes true to enable the corner checks; omit it otherwise.';
+  if (cornerChecks !== undefined && cornerChecks !== true) return '"cornerChecks" takes true; omit it now that corner checks run by default.';
   if (windowRadius !== undefined && !(typeof windowRadius === "number" && Number.isFinite(windowRadius) && windowRadius >= 0)) return '"windowRadius" takes the native window corner radius as a non-negative number of CSS pixels.';
   if (windowBounds !== undefined && windowRadius === undefined) return '"windowBounds" also needs "windowRadius".';
   if (windowInsets !== undefined && windowRadius === undefined) return '"windowInsets" also needs "windowRadius".';

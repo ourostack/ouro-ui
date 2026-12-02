@@ -73,6 +73,14 @@
     "summary": "Remove the inner border and use a step between theme surface tokens."
   },
   {
+    "rule": "corners-nest",
+    "summary": "A painted surface near an outer corner whose radius is not the outer radius less its inset, or whose corner or outer corner is not a squircle."
+  },
+  {
+    "rule": "squircle-paint",
+    "summary": "Paint visible beyond a squircle's corner curve, including a descendant's fill, border, outline, shadow or pseudo-element."
+  },
+  {
     "rule": "count-badge",
     "summary": "A count badge on an icon that is clipped by a box around it, whose numerals sit off its middle, or that sits at another offset from its icon than the page's other badges."
   },
