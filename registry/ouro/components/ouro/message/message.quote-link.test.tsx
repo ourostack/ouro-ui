@@ -200,6 +200,22 @@ describe("Message quote link", () => {
     expect(quotes[2]!.querySelector("[data-ouro-message-quote-affordance]")).toBeNull();
   });
 
+  it("keeps the quote navigation cue alongside the author without narrowing the excerpt", async () => {
+    const host = await render(
+      <Message variant="chat" role="user" name="Robin Vale" quote={{
+        author: "Fern Moss",
+        excerpt: "The lanterns arrive at noon.",
+        href: "#quoted",
+      }} />,
+    );
+    host.style.width = "220px";
+    const quote = host.querySelector<HTMLElement>("[data-ouro-message-quote]")!;
+    const cue = quote.querySelector<HTMLElement>("[data-ouro-message-quote-affordance]")!.getBoundingClientRect();
+    const excerpt = quote.querySelector<HTMLElement>("[data-ouro-message-quote-excerpt]")!.getBoundingClientRect();
+    expect(cue.bottom).toBeLessThanOrEqual(excerpt.top);
+    expect(excerpt.right).toBeGreaterThanOrEqual(cue.right);
+  });
+
   it.each(["link", "button"] as const)("keeps a focused quote %s's leading rule inside its focus outline", async (kind) => {
     const host = await render(
       <Message variant="chat" role="user" name="Robin Vale" quote={{
@@ -221,6 +237,23 @@ describe("Message quote link", () => {
     expect(parseFloat(css.outlineWidth)).toBeGreaterThan(0);
     expect(canvas.isPointInPath(rule.left + rule.width / 2, rule.top + 0.5)).toBe(true);
     expect(canvas.isPointInPath(rule.left + rule.width / 2, rule.bottom - 0.5)).toBe(true);
+    expect(rule.left - (box.left - offset)).toBeGreaterThanOrEqual(minimumSpacing(host) * 2);
+  });
+
+  it("keeps the quote's focus outline clear of its leading rule in a spacious theme", async () => {
+    const host = await render(
+      <Message variant="chat" role="user" name="Robin Vale" quote={{
+        author: "Fern Moss",
+        excerpt: "The lanterns arrive at noon.",
+        href: "#quoted",
+      }} />,
+    );
+    host.style.setProperty("--spacing", "8px");
+    const quote = host.querySelector<HTMLElement>("[data-ouro-message-quote]")!;
+    const bar = quote.querySelector<HTMLElement>("[data-ouro-message-quote-bar]")!;
+    await focusByKeyboard(quote);
+    const offset = parseFloat(getComputedStyle(quote).outlineOffset);
+    expect(bar.getBoundingClientRect().left - (quote.getBoundingClientRect().left - offset)).toBeGreaterThanOrEqual(minimumSpacing(host) * 2);
   });
 
   it("leaves navigation unprevented when href has no callback", async () => {
@@ -335,7 +368,7 @@ describe("Message quote link", () => {
     expect(button.scrollHeight).toBeLessThanOrEqual(button.clientHeight);
   });
 
-  it("keeps a plain thread action distinct from a link", async () => {
+  it("marks a plain thread action as interactive without changing buttons outside the quote", async () => {
     const host = await render(
       <>
         <Button size="inline" variant="plain">Reference action</Button>
@@ -346,9 +379,11 @@ describe("Message quote link", () => {
         }} />
       </>,
     );
-    const label = host.querySelector<HTMLElement>("[data-ouro-message-quote-context] [data-ouro=button] [data-ouro-label]")!;
-    const reference = host.querySelector<HTMLElement>("[data-ouro=button] [data-ouro-label]")!;
-    expect(getComputedStyle(label).textDecorationLine).toBe(getComputedStyle(reference).textDecorationLine);
+    const button = host.querySelector<HTMLElement>("[data-ouro-message-quote-context] [data-ouro=button]")!;
+    const reference = host.querySelector<HTMLElement>("[data-ouro=button]")!;
+    expect(getComputedStyle(button).textDecorationLine).toContain("underline");
+    expect(getComputedStyle(reference).textDecorationLine).not.toContain("underline");
+    expect(button.tagName).toBe("BUTTON");
   });
 
   it("aligns a short thread link with its context label", async () => {
@@ -365,6 +400,28 @@ describe("Message quote link", () => {
     const text = document.createRange();
     text.selectNodeContents(context.querySelector("a")!);
     expect(Math.abs(label.getBoundingClientRect().top - text.getClientRects()[0]!.top)).toBeLessThanOrEqual(1);
+  });
+
+  it.each(["Delivery", "Lantern delivery plans for Friday morning"])("aligns thread links and actions for %s", async (title) => {
+    const context = (control: ReactNode) => <>Replied in thread: {control}</>;
+    const host = await render(
+      <>
+        <Message variant="chat" role="user" name="Robin Vale" quote={{ author: "Fern Moss", excerpt: "The lanterns arrive at noon.", context: context(<Link href="#delivery" inline>{title}</Link>) }} />
+        <Message variant="chat" role="user" name="Robin Vale" quote={{ author: "Fern Moss", excerpt: "The lanterns arrive at noon.", context: context(<Button size="inline" variant="plain">{title}</Button>) }} />
+      </>,
+    );
+    host.style.width = "220px";
+    const positions = [...host.querySelectorAll<HTMLElement>("[data-ouro-message-quote-context]")].map((element) => {
+      const control = element.querySelector<HTMLElement>("a, button")!;
+      const text = document.createTreeWalker(control, NodeFilter.SHOW_TEXT).nextNode()!;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const box = range.getClientRects()[0]!;
+      const parent = element.getBoundingClientRect();
+      return { x: box.left - parent.left, y: box.top - parent.top };
+    });
+    expect(Math.abs(positions[0]!.x - positions[1]!.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(positions[0]!.y - positions[1]!.y)).toBeLessThanOrEqual(1);
   });
 
   it("aligns the context label with the quote and keeps a short link close to the label", async () => {
@@ -387,7 +444,7 @@ describe("Message quote link", () => {
     expect(linkBox.left - labelBox.right).toBeLessThanOrEqual(minimumSpacing(host) * 3);
   });
 
-  it("keeps a plain thread action's own type weight", async () => {
+  it("gives a plain thread action the context's text weight", async () => {
     const host = await render(
       <>
         <Button size="inline" variant="plain">Reference action</Button>
@@ -401,8 +458,7 @@ describe("Message quote link", () => {
     host.style.width = "220px";
     const context = host.querySelector<HTMLElement>("[data-ouro-message-quote-context]")!;
     const button = context.querySelector<HTMLElement>("button")!;
-    const reference = host.querySelector<HTMLElement>("button")!;
-    expect(getComputedStyle(button).fontWeight).toBe(getComputedStyle(reference).fontWeight);
+    expect(getComputedStyle(button).fontWeight).toBe(getComputedStyle(context).fontWeight);
   });
 
   it("shows a visible focus outline around a thread context link", async () => {
