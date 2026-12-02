@@ -104,16 +104,18 @@ describe("EmojiPicker surfaces", () => {
     const gap = root.style.getPropertyValue("--ouro-gap-min");
     const dir = root.getAttribute("dir");
     const style = document.createElement("style");
-    style.textContent = ".test-classic-scrollbar::-webkit-scrollbar { width: 15px; }";
+    style.textContent = "[data-ouro='emoji-picker'] .overflow-y-auto::-webkit-scrollbar { width: 15px !important; }";
     document.head.append(style);
     root.style.setProperty("--ouro-gap-min", "12px");
     root.setAttribute("dir", direction);
     try {
       await open({ categories: many });
       const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
-      scroller.classList.add("test-classic-scrollbar");
       // Headless WebKit on Linux uses overlay scrollbars even with this styling.
-      if (server.browser === "chromium") expect(scroller.offsetWidth - scroller.clientWidth).toBeGreaterThanOrEqual(15);
+      if (server.browser === "chromium") {
+        expect(getComputedStyle(scroller, "::-webkit-scrollbar").width).toBe("15px");
+        expect(scroller.offsetWidth - scroller.clientWidth).toBeGreaterThanOrEqual(15);
+      }
       const frame = popup()!.getBoundingClientRect();
       for (const emoji of cells().slice(0, 8)) {
         await userEvent.hover(emoji);
@@ -147,13 +149,13 @@ describe("EmojiPicker surfaces", () => {
     }
   });
 
-  it("makes a scrolling emoji grid discoverable while choosing a tone", async () => {
+  it("styles the native scrollbar of an overflowing grid while choosing a tone", async () => {
     await open({ categories: [{ label: "People", emoji: people }, ...many] });
     const scroller = cells()[0]!.closest<HTMLElement>(".overflow-y-auto")!;
     await userEvent.click(toneButton()!);
     expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
-    expect(getComputedStyle(scroller).scrollbarWidth).toBe("thin");
-    expect(getComputedStyle(scroller).scrollbarColor).not.toBe("auto");
+    expect(parseFloat(getComputedStyle(scroller, "::-webkit-scrollbar").width)).toBeGreaterThan(0);
+    expect(getComputedStyle(scroller, "::-webkit-scrollbar-thumb").backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
   });
 
   it("names the skin tone control without showing an unrelated emoji or idle count", async () => {

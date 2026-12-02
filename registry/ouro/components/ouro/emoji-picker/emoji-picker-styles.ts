@@ -180,7 +180,7 @@ const bodyClass = "relative grid min-h-0 grid-cols-[minmax(0,1fr)] gap-(--ouro-g
 /** The grid's scrolling area, as tall as its rows. @internal */
 const scrollerClass =
   "relative box-border h-full min-h-0 overflow-y-auto overscroll-contain bg-popover [scrollbar-gutter:stable] " +
-  "[scrollbar-width:thin] [scrollbar-color:color-mix(in_oklab,var(--muted-foreground)_40%,transparent)_transparent]";
+  "[&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground";
 
 /** A category's heading, which stays at the top while its emoji scroll under it. @internal */
 const headingClass = "sticky top-0 z-1 m-0 bg-popover px-1 py-1 text-xs leading-4 font-medium text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]";
