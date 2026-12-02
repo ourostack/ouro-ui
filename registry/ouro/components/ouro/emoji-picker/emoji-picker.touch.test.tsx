@@ -41,7 +41,7 @@ describe("EmojiPicker on a phone", () => {
     }));
     const food = Array.from({ length: 24 }, (_, index) => ({ emoji: "🍕", name: `pizza ${index}` }));
     const choices = [{ label: "People", emoji: people }, ...(size === "many" ? [{ label: "Food", emoji: food }] : [])];
-    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={choices} trigger={<Button>React</Button>} onSelect={() => {}} />));
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={choices} quick={size === "many" ? people.slice(0, 8) : undefined} trigger={<Button>React</Button>} onSelect={() => {}} />));
     await userEvent.click(host.querySelector("button")!);
     const panel = () => document.querySelector<HTMLElement>('[data-ouro="emoji-picker"]');
     await expect.poll(() => panel()?.closest('[data-ouro="sheet"]')).toBeTruthy();
@@ -56,6 +56,7 @@ describe("EmojiPicker on a phone", () => {
       expect(parseFloat(getComputedStyle(scroller).borderBottomWidth)).toBeGreaterThan(0);
       expect(getComputedStyle(scroller).borderBottomColor).not.toBe(getComputedStyle(scroller).backgroundColor);
     }
+    expect(panel()!.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
     await userEvent.click(panel()!.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!);
     expect(search.getBoundingClientRect().top).toBe(before.search);
     expect(scroller.getBoundingClientRect().height).toBe(before.height);
@@ -112,6 +113,128 @@ describe("EmojiPicker on a phone", () => {
     expect(document.activeElement).toBe(resized[11]);
     await userEvent.keyboard("{Home}");
     expect(document.activeElement).toBe(resized[7]);
+  });
+
+  it("keeps a full emoji target below a wrapped category heading", async () => {
+    await rotate(320, 568);
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    const emoji = [{ emoji: "😀", name: "face" }];
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={[{ label: "A category heading long enough to wrap onto another line", emoji }]} trigger={<Button>React</Button>} onSelect={() => {}} />));
+    await userEvent.click(host.querySelector("button")!);
+    const cell = () => document.querySelector<HTMLElement>('[data-ouro-part="emoji"]');
+    await expect.poll(cell).not.toBeNull();
+    const scroller = cell()!.closest<HTMLElement>(".overflow-y-auto")!;
+    const grid = cell()!.closest<HTMLElement>('[role="grid"]')!;
+    const heading = document.getElementById(grid.getAttribute("aria-labelledby")!)!;
+    await act(async () => cell()!.focus());
+    const box = cell()!.getBoundingClientRect();
+    expect(heading.getBoundingClientRect().height).toBeGreaterThan(24);
+    expect(box.top).toBeGreaterThanOrEqual(heading.getBoundingClientRect().bottom);
+    expect(box.bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom);
+  });
+
+  it("shows a focused emoji's full name beside the tone control on a phone", async () => {
+    await rotate(320, 568);
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    const name = "a very long emoji name that needs more than one line";
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={[{ label: "People", emoji: [{ emoji: "👍", name, skinTones: true }] }]} trigger={<Button>React</Button>} onSelect={() => {}} />));
+    await userEvent.click(host.querySelector("button")!);
+    const cell = () => document.querySelector<HTMLElement>('[data-ouro-part="emoji"]');
+    await expect.poll(cell).not.toBeNull();
+    await act(async () => cell()!.focus());
+    const preview = document.querySelector<HTMLElement>('[data-slot="emoji-picker-preview"]')!;
+    const text = preview.lastElementChild as HTMLElement;
+    expect(text.textContent).toBe(name);
+    expect(text.scrollWidth).toBeLessThanOrEqual(text.clientWidth);
+    expect(text.scrollHeight).toBeLessThanOrEqual(text.clientHeight);
+    expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(preview.getBoundingClientRect().right);
+  });
+
+  it("lets a finger scroll an exceptionally long emoji name", async () => {
+    await rotate(320, 568);
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    const name = "an exceptionally long emoji name ".repeat(20);
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={[{ label: "People", emoji: [{ emoji: "👍", name, skinTones: true }] }]} trigger={<Button>React</Button>} onSelect={() => {}} />));
+    await userEvent.click(host.querySelector("button")!);
+    const cell = () => document.querySelector<HTMLElement>('[data-ouro-part="emoji"]');
+    await expect.poll(cell).not.toBeNull();
+    const sheet = cell()!.closest<HTMLElement>('[data-ouro="sheet"]')!;
+    await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations({ subtree: true }).length === 0).toBe(true);
+    await act(async () => cell()!.focus());
+    const text = document.querySelector<HTMLElement>('[data-slot="emoji-picker-preview"] > span:last-child')!;
+    expect(text.scrollHeight).toBeGreaterThan(text.clientHeight);
+    const box = text.getBoundingClientRect();
+    expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+    expect(document.elementFromPoint((box.left + box.right) / 2, box.bottom - 8)).toBe(text);
+    await commands.touchDrag({ from: [(box.left + box.right) / 2, box.bottom - 8], to: [(box.left + box.right) / 2, box.top + 8], steps: 8, durationMs: 300 });
+    await expect.poll(() => text.scrollTop).toBeGreaterThan(0);
+  });
+
+  it("follows the focused emoji's new column after a rotation", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    const emoji = Array.from({ length: 60 }, (_, index) => ({ emoji: "😀", name: `face ${index}` }));
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={[{ label: "People", emoji }]} trigger={<Button>React</Button>} onSelect={() => {}} />));
+    await userEvent.click(host.querySelector("button")!);
+    const cells = () => [...document.querySelectorAll<HTMLElement>('[data-ouro-part="emoji"]')];
+    await expect.poll(() => cells().length).toBe(60);
+    await expect.poll(() => document.querySelector('[role="row"]')!.querySelectorAll('[data-ouro-part="emoji"]').length).toBe(7);
+    cells()[4]!.focus();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(cells()[11]);
+    await rotate(320, 568);
+    await expect.poll(() => document.querySelector('[role="row"]')!.querySelectorAll('[data-ouro-part="emoji"]').length).toBe(6);
+    expect(document.activeElement).toBe(cells()[11]);
+    await userEvent.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(cells()[17]);
+  });
+
+  it("keeps a focused emoji visible when rotation moves it to another row", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    const emoji = Array.from({ length: 80 }, (_, index) => ({ emoji: "😀", name: `face ${index}` }));
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={[{ label: "People", emoji }]} trigger={<Button>React</Button>} onSelect={() => {}} />));
+    await userEvent.click(host.querySelector("button")!);
+    const cells = () => [...document.querySelectorAll<HTMLElement>('[data-ouro-part="emoji"]')];
+    await expect.poll(() => cells().length).toBe(80);
+    await expect.poll(() => document.querySelector('[role="row"]')!.querySelectorAll('[data-ouro-part="emoji"]').length).toBe(7);
+    await act(async () => cells()[36]!.focus());
+    await rotate(320, 568);
+    await expect.poll(() => document.querySelector('[role="row"]')!.querySelectorAll('[data-ouro-part="emoji"]').length).toBe(6);
+    const focused = cells()[36]!;
+    expect(document.activeElement).toBe(focused);
+    const scroller = focused.closest<HTMLElement>(".overflow-y-auto")!;
+    const grid = focused.closest<HTMLElement>('[role="grid"]')!;
+    const heading = document.getElementById(grid.getAttribute("aria-labelledby")!)!;
+    expect(focused.getBoundingClientRect().top).toBeGreaterThanOrEqual(heading.getBoundingClientRect().bottom);
+    expect(focused.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom);
+  });
+
+  it("draws each emoji once when the sheet first measures its columns", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    const emoji = Array.from({ length: 80 }, (_, index) => ({ emoji: "😀", name: `face ${index}` }));
+    const draw = vi.fn((item: { emoji: string }) => item.emoji);
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={[{ label: "People", icon: <span />, emoji }]} renderEmoji={draw} trigger={<Button>React</Button>} onSelect={() => {}} />));
+    await userEvent.click(host.querySelector("button")!);
+    await expect.poll(() => document.querySelectorAll('[data-ouro-part="emoji"]').length).toBe(80);
+    await expect.poll(() => document.querySelector('[role="row"]')!.querySelectorAll('[data-ouro-part="emoji"]').length).toBe(7);
+    expect(draw).toHaveBeenCalledTimes(emoji.length);
   });
 
   it("does not scroll a one-row grid when the tone divider appears", async () => {

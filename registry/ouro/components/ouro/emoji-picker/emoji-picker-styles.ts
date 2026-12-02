@@ -146,7 +146,7 @@ const quickClass =
 const cellClass =
   "press relative box-border flex size-ouro-10 shrink-0 cursor-pointer items-center justify-center m-0 p-0 " +
   "pointer-coarse:size-ouro-11 rounded-ouro-md border-0 bg-transparent text-2xl leading-none [-webkit-tap-highlight-color:transparent] " +
-  "pointer-fine:hover:bg-accent motion-safe:active:scale-(--ouro-press-scale) scroll-mt-6 scroll-mb-1 " +
+  "pointer-fine:hover:bg-accent motion-safe:active:scale-(--ouro-press-scale) scroll-mt-(--ouro-emoji-heading-height) scroll-mb-1 " +
   "outline-ring -outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid";
 
 /**
@@ -174,7 +174,7 @@ const toneOptionClass =
  * The category bar over the grid: while there is a search the grid lies over the bar's row too,
  * which keeps its height unseen, so the panel keeps its size and the search field stays put. @internal
  */
-const bodyClass = "relative grid min-h-0 grid-cols-[minmax(0,1fr)] gap-(--ouro-gap-min)";
+const bodyClass = "relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] gap-(--ouro-gap-min)";
 
 /** The grid's scrolling area, as tall as its rows. @internal */
 const scrollerClass =

@@ -1023,6 +1023,7 @@ function useCategoryScroll(scrollerRef: RefObject<HTMLDivElement | null>, sectio
 function useGridKeys(rows: readonly Row[], sectionCount: number, toSearch: () => void, focusCell: (index: number) => void) {
   // The column Up and Down keep while they cross shorter rows, for the cell they last moved to.
   const sticky = useRef<{ at: number; column: number } | null>(null);
+  useLayoutEffect(() => { sticky.current = null; }, [rows]);
   return (event: KeyboardEvent<HTMLDivElement>) => {
     const cell = cellOf(event);
     if (!cell) return;
@@ -1115,7 +1116,7 @@ function Preview({ item, tone, render, play }: { item: EmojiPickerEmoji | undefi
       {item && (
         <>
           <span className={previewGlyphClass}>{glyphOf(item, tone, render, play)}</span>
-          <span className="min-w-0 truncate">{item.name}</span>
+          <span className="min-w-0 max-h-32 overflow-y-auto wrap-anywhere [scrollbar-width:thin]">{item.name}</span>
         </>
       )}
     </span>
@@ -1133,23 +1134,27 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
 
   const searchRef = useRef<HTMLInputElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
-  const [columns, setColumns] = useState(COLUMNS);
+  const measureRef = useRef<HTMLSpanElement>(null);
+  const [columns, setColumns] = useState<number>();
   const [contentWidth, setContentWidth] = useState<number>();
+  const [headingHeights, setHeadingHeights] = useState<{ total: number; maximum: number }>();
+  const [panelMaxHeight, setPanelMaxHeight] = useState<number>();
   const resizeFocus = useRef<{ cell: string; element: Element } | null>(null);
   // Stryker disable next-line ArrayDeclaration: each section's ref callback fills its own entry before anything reads it.
   const sectionRefs = useRef<(HTMLElement | null)[]>([]);
 
-  const { searching, sections, rows, total } = useSections(categories, frequent, query, labels, render, columns);
+  const layoutColumns = columns ?? COLUMNS;
+  const { searching, sections, rows, total } = useSections(categories, frequent, query, labels, render, layoutColumns);
   useLayoutEffect(() => {
     const saved = resizeFocus.current;
     resizeFocus.current = null;
     if (saved && (document.activeElement === document.body || document.activeElement === saved.element)) {
-      scrollerRef.current?.querySelector<HTMLElement>(`[data-cell="${saved.cell}"]`)?.focus({ preventScroll: true });
+      scrollerRef.current?.querySelector<HTMLElement>(`[data-cell="${saved.cell}"]`)?.focus();
     }
   }, [columns]);
   useLayoutEffect(() => {
     const scroller = scrollerRef.current!;
-    const cell = scroller.querySelector<HTMLElement>('[data-ouro-part="emoji"]')
+    const cell = measureRef.current ?? scroller.querySelector<HTMLElement>('[data-ouro-part="emoji"]')
       ?? scroller.closest('[data-ouro="emoji-picker"]')?.querySelector<HTMLElement>('[data-ouro-part="quick"]');
     if (!cell) return;
     const measure = () => {
@@ -1169,6 +1174,35 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
     observer.observe(cell);
     return () => observer.disconnect();
   }, [columns, sections, quick]);
+  useLayoutEffect(() => {
+    if (searching || columns === undefined) return;
+    const headings = sectionRefs.current.slice(0, sections.length).flatMap((section) => section?.firstElementChild instanceof HTMLElement ? [section.firstElementChild] : []);
+    const measure = () => {
+      const heights = headings.map((heading) => heading.getBoundingClientRect().height);
+      const next = { total: heights.reduce((sum, height) => sum + height, 0), maximum: Math.max(0, ...heights) };
+      setHeadingHeights((previous) => previous?.total === next.total && previous.maximum === next.maximum ? previous : next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    for (const heading of headings) observer.observe(heading);
+    return () => observer.disconnect();
+  }, [columns, searching, sections]);
+  useLayoutEffect(() => {
+    if (!asSheet) return;
+    const sheet = scrollerRef.current!.closest<HTMLElement>('[data-ouro="sheet"]')!;
+    const content = scrollerRef.current!.closest<HTMLElement>("[data-ouro-sheet-content]")!;
+    const measure = () => {
+      const max = parseFloat(getComputedStyle(sheet).maxHeight);
+      const style = getComputedStyle(content);
+      const extra = sheet.getBoundingClientRect().height - content.getBoundingClientRect().height;
+      setPanelMaxHeight(max - extra - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(sheet);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [asSheet]);
   // Read as the panel mounts: it mounts only in the browser, as the picker opens, never on the server.
   const [saving] = useState(savingData);
   // The app can take emoji away while the picker is open; the Tab stop stays on the last one.
@@ -1182,17 +1216,19 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
 
   const tonesShown = offersTones(frequent) || offersTones(quick) || categories.some((category) => offersTones(category.emoji));
   const gridHeight = useMemo(() => {
-    let rows = frequent?.length ? Math.ceil(frequent.length / columns) : 0;
+    let rows = frequent?.length ? Math.ceil(frequent.length / layoutColumns) : 0;
     let headings = frequent?.length ? 1 : 0;
     for (const category of categories) {
       if (!category.emoji.length) continue;
-      rows += Math.ceil(category.emoji.length / columns);
+      rows += Math.ceil(category.emoji.length / layoutColumns);
       headings++;
     }
-    const minimum = "calc(max(var(--ouro-emoji-row), calc(17 * var(--spacing))) + 1px)";
+    const largestHeading = headingHeights ? `${headingHeights.maximum}px` : "calc(6 * var(--spacing))";
+    const allHeadings = headingHeights ? `${headingHeights.total}px` : `calc(${headings * 6} * var(--spacing))`;
+    const minimum = `calc(max(calc(var(--ouro-emoji-row) + ${largestHeading}), calc(17 * var(--spacing))) + 1px)`;
     // Reserve the divider's pixel, so a grid that fits does not scroll.
-    return `max(${minimum}, min(calc(18rem + 1px), calc(${rows} * var(--ouro-emoji-row) + ${headings * 6} * var(--spacing) + 1px)))`;
-  }, [categories, frequent, columns]);
+    return `max(${minimum}, min(calc(18rem + 1px), calc(${rows} * var(--ouro-emoji-row) + ${allHeadings} + 1px)))`;
+  }, [categories, frequent, layoutColumns, headingHeights]);
   // Whether there is a category bar, searching or not: while there is a search its row stays, unseen, and the results
   // take it, so the panel keeps its height and the search field stays where it is (a sheet is held at its foot, and lost
   // the bar's height on the first letter typed: ourostack/ouro-ui#696).
@@ -1206,7 +1242,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
   const preview = hovered ?? ((gridFocus || searching) && total ? itemAt(active) : undefined);
 
   return (
-    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)} style={{ "--ouro-emoji-columns": columns, "--ouro-emoji-content-width": contentWidth === undefined ? "100%" : `${contentWidth}px` } as CSSProperties}>
+    <div data-ouro="emoji-picker" data-ouro-tooltip-boundary="overlay" className={cn(panelClass, asSheet ? "w-full pt-ouro-7" : "w-[22rem] max-w-full", className)} style={{ maxHeight: asSheet ? panelMaxHeight : undefined, "--ouro-emoji-columns": layoutColumns, "--ouro-emoji-content-width": contentWidth === undefined ? "100%" : `${contentWidth}px`, "--ouro-emoji-heading-height": headingHeights ? `${headingHeights.maximum}px` : "calc(6 * var(--spacing))" } as CSSProperties}>
       <div className="flex min-w-0 shrink-0 items-center gap-(--ouro-gap-min)">
         <TextField
           ref={searchRef}
@@ -1241,7 +1277,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           bodyClass,
           "[--ouro-emoji-row:var(--ouro-size-10)]",
           "pointer-coarse:[--ouro-emoji-row:var(--ouro-size-11)]",
-          barShown ? "grid-rows-[auto_var(--ouro-emoji-grid-h)]" : "grid-rows-[var(--ouro-emoji-grid-h)]",
+          barShown ? "grid-rows-[auto_minmax(0,var(--ouro-emoji-grid-h))]" : "grid-rows-[minmax(0,var(--ouro-emoji-grid-h))]",
         )}
         style={{ "--ouro-emoji-grid-h": gridHeight } as CSSProperties}
       >
@@ -1275,7 +1311,9 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
           // Focus moving on to another emoji is this blur and its focus in one render, so the preview never stops between them.
           onBlur={() => setGridFocus(false)}
         >
-          {total === 0 ? (
+          {columns === undefined && total > 0 ? (
+            <span ref={measureRef} aria-hidden="true" className={cn(cellClass, "absolute invisible")} />
+          ) : total === 0 ? (
             <p className="m-0 px-1 py-6 text-sm leading-5 text-muted-foreground">{searching ? labels.noResultsLabel : null}</p>
           ) : (
             <Grids id={id} sections={sections} rows={rows} tone={tone} render={render} active={active} sectionRefs={sectionRefs} saving={saving} />
