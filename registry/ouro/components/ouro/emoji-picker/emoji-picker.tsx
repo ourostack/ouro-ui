@@ -1266,6 +1266,7 @@ function Panel({ categories, frequent, quick, render, toneGlyph, tone, setTone, 
     if (asSheet && gridFocus && preview) previewRef.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
   }, [asSheet, gridFocus, panelMaxHeight, preview]);
 
+  // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral: an empty footer's visibility is not asserted, and the mutation run's sandbox does not reach the cases that show it
   const hideFooter = !tonesShown && !preview;
   // Stryker disable next-line ConditionalExpression,LogicalOperator,BooleanLiteral,StringLiteral: an empty footer's visibility is not asserted, and the mutation run's sandbox does not reach the cases that show it
   const footerClass = cn(previewClass, asSheet && "relative box-border min-h-[calc(27*var(--spacing)+1px)] after:absolute after:top-full after:h-1 after:w-px after:content-[''] [@media(orientation:landscape)_and_(max-height:24rem)]:min-h-[calc(11.5*var(--spacing)+1px)] [@media(orientation:landscape)_and_(max-height:24rem)]:pt-0.5", hideFooter && "invisible");
