@@ -1356,7 +1356,7 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
         data-ouro-message-quote-context=""
         className={cn(
           "min-w-0 break-words pb-1 text-xs leading-6 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]",
-          "[&_[data-ouro=link]]:mx-1 [&_[data-ouro=link]]:inline-block [&_[data-ouro=link]]:max-w-[calc(100%-2*var(--spacing))] [&_[data-ouro=link]]:outline-offset-0",
+          "[&_[data-ouro=link]]:mx-2 [&_[data-ouro=link]]:inline-block [&_[data-ouro=link]]:max-w-[calc(100%-4*var(--spacing))] [&_[data-ouro=link]]:outline-offset-0",
           "[&_[data-ouro=button]]:mx-0.5 [&_[data-ouro=button]]:my-0.5 [&_[data-ouro=button]]:max-w-[calc(100%-var(--spacing))] [&_[data-ouro=button]]:justify-start [&_[data-ouro=button]]:whitespace-normal [&_[data-ouro=button]]:text-start [&_[data-ouro=button]]:-outline-offset-2",
           "[&_[data-ouro=button]>[data-ouro-label]]:min-w-0 [&_[data-ouro=button]>[data-ouro-label]]:[overflow-wrap:anywhere]",
         )}

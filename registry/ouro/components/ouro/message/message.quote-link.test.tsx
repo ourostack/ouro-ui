@@ -187,7 +187,8 @@ describe("Message quote link", () => {
       const box = link.getBoundingClientRect();
       const clip = context.getBoundingClientRect();
       expect(document.activeElement).toBe(link);
-      expect(grow).toBeGreaterThan(0);
+      expect(parseFloat(style.outlineWidth)).toBeGreaterThan(0);
+      expect(grow).toBeGreaterThanOrEqual(0);
       if (contextStyle.overflowX !== "visible") {
         expect(box.left - grow).toBeGreaterThanOrEqual(clip.left);
         expect(box.right + grow).toBeLessThanOrEqual(clip.right);
