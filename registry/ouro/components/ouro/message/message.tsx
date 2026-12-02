@@ -1252,7 +1252,7 @@ const quoteClass = "m-0 flex min-w-0 items-stretch gap-2 rounded-ouro-inner p-0"
 // with two lines of text it is taller than a touch target already.
 const quoteButtonClass =
   "box-border w-full cursor-pointer border-0 bg-transparent text-start font-[inherit] text-inherit pointer-fine:hover:bg-accent " +
-  "outline-ring outline-offset-[var(--spacing,0.25rem)] focus-visible:rounded-none focus-visible:outline-2 focus-visible:outline-solid";
+  "outline-ring outline-offset-(--spacing) focus-visible:rounded-none focus-visible:outline-2 focus-visible:outline-solid";
 
 function quoteDay(quote: MessageQuote): { node: ReactNode } | undefined {
   // Stryker disable next-line ConditionalExpression: an undefined at makes an invalid date, which the next check drops too.
@@ -1326,7 +1326,7 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
         </span>
       </span>
       {(quote.href !== undefined || onOpen) && (
-        <svg data-slot="message-quote-affordance" data-ouro-message-quote-affordance="" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-4 shrink-0 self-center text-foreground/70 forced-colors:stroke-current forced-colors:text-inherit rtl:rotate-180">
+        <svg data-slot="message-quote-affordance" data-ouro-message-quote-affordance="" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className="size-ouro-4 shrink-0 self-center text-foreground/70 forced-colors:text-inherit rtl:rotate-180">
           <path d="m8 5 5 5-5 5" />
         </svg>
       )}

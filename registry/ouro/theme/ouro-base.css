@@ -581,8 +581,8 @@
 /* Inline context actions share one selector instead of repeating it for each spacing utility. */
 @utility ouro-inline-context {
   & :is([data-ouro="link"], [data-ouro="button"]) {
-    margin-inline: var(--spacing) calc(var(--spacing) * 2);
-    max-width: calc(100% - 3 * var(--spacing));
+    margin-inline: var(--spacing);
+    max-width: calc(100% - 2 * var(--spacing));
     padding-inline: calc(var(--spacing) * 0.5);
     padding-block: var(--spacing);
     vertical-align: top;
@@ -600,10 +600,9 @@
   & [data-ouro="button"] {
     margin-block: 0px;
     justify-content: flex-start;
-    text-align: start;
   }
   & [data-ouro="button"][data-variant="plain"] {
-    border-width: 0px;
+    border-style: none;
     font-weight: var(--font-weight-normal);
     text-decoration-line: underline;
   }
