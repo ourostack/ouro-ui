@@ -30,6 +30,41 @@ afterEach(async () => {
 });
 
 describe("EmojiPicker on a phone", () => {
+  it.each(["small", "many"] as const)("keeps %s tones and the sheet in place at 320px", async (size) => {
+    await rotate(320, 568);
+    const host = document.createElement("div");
+    document.body.append(host);
+    nodes.push(host);
+    root = createRoot(host);
+    const people = Array.from({ length: size === "small" ? 2 : 24 }, (_, index) => ({
+      emoji: "👍", name: `hand ${index}`, skinTones: true,
+    }));
+    const food = Array.from({ length: 24 }, (_, index) => ({ emoji: "🍕", name: `pizza ${index}` }));
+    const choices = [{ label: "People", emoji: people }, ...(size === "many" ? [{ label: "Food", emoji: food }] : [])];
+    await act(async () => root!.render(<EmojiPicker label="Add a reaction" categories={choices} trigger={<Button>React</Button>} onSelect={() => {}} />));
+    await userEvent.click(host.querySelector("button")!);
+    const panel = () => document.querySelector<HTMLElement>('[data-ouro="emoji-picker"]');
+    await expect.poll(() => panel()?.closest('[data-ouro="sheet"]')).toBeTruthy();
+    const sheet = panel()!.closest<HTMLElement>('[data-ouro="sheet"]')!;
+    await expect.poll(() => !sheet.hasAttribute("data-starting-style") && sheet.getAnimations({ subtree: true }).length === 0).toBe(true);
+    const search = panel()!.querySelector<HTMLInputElement>('input[type="search"]')!;
+    const scroller = panel()!.querySelector<HTMLElement>('[data-ouro-part="emoji"]')!.closest<HTMLElement>(".overflow-y-auto")!;
+    const before = { search: search.getBoundingClientRect().top, height: scroller.getBoundingClientRect().height };
+    await userEvent.click(panel()!.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!);
+    expect(search.getBoundingClientRect().top).toBe(before.search);
+    expect(scroller.getBoundingClientRect().height).toBe(before.height);
+    expect(panel()!.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight);
+    const controls = [...panel()!.querySelectorAll<HTMLElement>('[data-ouro-part="tone"], [data-ouro-part="skin-tone"]')].map((element) => element.getBoundingClientRect());
+    for (const [index, box] of controls.entries()) {
+      expect(box.left).toBeGreaterThanOrEqual(0);
+      expect(box.right).toBeLessThanOrEqual(window.innerWidth);
+      expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
+      if (index > 0) expect(box.left).toBeGreaterThanOrEqual(controls[index - 1]!.right);
+    }
+    await userEvent.click(panel()!.querySelector<HTMLElement>('[data-ouro-part="skin-tone"]')!);
+    expect(panel()!.querySelector('[role="radiogroup"]')).toBeNull();
+  });
+
   it("fits separate touch targets in a narrow sheet and navigates its actual rows", async () => {
     await rotate(320, 568);
     const host = document.createElement("div");

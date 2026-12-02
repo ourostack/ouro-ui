@@ -864,7 +864,9 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
   useEffect(() => group.current!.querySelector<HTMLElement>('[aria-checked="true"]')!.focus(), []);
   return (
     <div
-      className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1"
+      className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-1 pointer-coarse:max-[359px]:-mx-5"
+      // Safari does not focus a pressed button; keep focus in the group until its click lands.
+      onMouseDown={(event) => event.preventDefault()}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onDone(false);
       }}
@@ -882,8 +884,6 @@ function ToneChoice({ tone, setTone, labels, glyph, buttonRef, onDone }: { tone:
         role="radiogroup"
         aria-label={labels.skinToneLabel}
         className="flex min-h-ouro-10 min-w-max max-w-full flex-1 items-center justify-between pointer-coarse:min-h-ouro-11"
-        // Safari does not focus a pressed button; keep focus in the group until its click lands.
-        onMouseDown={(event) => event.preventDefault()}
         onKeyDown={(event) => {
           const arrows: Record<string, string> = { ArrowDown: "ArrowRight", ArrowUp: "ArrowLeft" };
           const key = arrows[event.key] ?? event.key;
