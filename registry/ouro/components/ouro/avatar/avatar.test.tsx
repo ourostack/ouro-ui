@@ -173,6 +173,18 @@ describe("Avatar agent mark", () => {
     expect(one!.querySelectorAll("[data-ouro-avatar-agent] path")).toHaveLength(1);
     expect(two!.querySelectorAll("[data-ouro-avatar-agent] path")).toHaveLength(2);
   });
+
+  it("does not clip the avatar's box where the mark overhangs it", async () => {
+    const { host } = await render(
+      <>
+        <Avatar name="Ana Lind" agent="own" />
+        <Avatar name="Ana Lind" />
+      </>,
+    );
+    const [marked, plain] = Array.from(host.querySelectorAll<HTMLElement>('[data-ouro="avatar"]'));
+    expect(marked!.className).toContain("[clip-path:none]");
+    expect(plain!.className).not.toContain("[clip-path:none]");
+  });
 });
 
 describe("Avatar", () => {
