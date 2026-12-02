@@ -32,7 +32,7 @@ export {
  * @claim "The chips start past its corner's curve" registry/ouro/components/ouro/combobox/combobox.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.test.tsx::Combobox chips clear the field's corner > starts one chip and wrapped rows of chips past %s, with a gap between the rows)
  */
 const chipsGroupClass =
-  "relative m-0 box-border flex w-full min-w-0 flex-wrap items-center gap-2 py-2 ps-[max(calc(var(--spacing)*2),var(--ouro-sq-r))] pe-3 cursor-text " +
+  "relative m-0 box-border flex w-full min-w-0 flex-wrap items-center gap-(--ouro-gap-min) py-2 ps-[max(calc(var(--spacing)*2),var(--ouro-sq-r))] pe-3 cursor-text " +
   "min-h-(--ouro-control-h) [--ouro-control-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*9)] " +
   "rounded-ouro-control-md border border-solid border-input bg-transparent text-base text-foreground sm:pointer-fine:text-sm " +
   "ouro-field-cue outline-ring outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid " +
@@ -189,7 +189,7 @@ const sheetChipsTriggerClass =
  * @claim "They start past the button's corner" registry/ouro/components/ouro/combobox/combobox.touch.test.tsx verify:testExists(registry/ouro/components/ouro/combobox/combobox.touch.test.tsx::Combobox chips on a phone clear the field's corner > starts one chip and wrapped rows of chips past %s, with a gap between the rows)
  */
 const sheetChipsClass =
-  "pointer-events-none relative col-start-1 row-start-1 box-border flex min-w-0 flex-wrap items-center gap-1.5 self-center py-1.5 pe-9 " +
+  "pointer-events-none relative col-start-1 row-start-1 box-border flex min-w-0 flex-wrap items-center gap-(--ouro-gap-min) self-center py-1.5 pe-9 " +
   "ps-[max(calc(var(--spacing)*1.5),min(calc(var(--ouro-control-radius,var(--radius)*0.8)*var(--ouro-radius-scale,1)),calc(var(--ouro-control-h)/2)))] " +
   "empty:hidden [&_button]:pointer-events-auto";
 

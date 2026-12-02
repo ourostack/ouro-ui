@@ -1089,6 +1089,18 @@ describe("Combobox chips clear the field's corner", () => {
   const tags = ["Weeknight dinner", "Quick lunch", "Vegan", "One pot", "Make ahead", "Freezer friendly", "Kid approved"];
   const continuousCapsule = { "--ouro-control-radius": "9999px", "--ouro-control-corner-shape": "superellipse(1.05)" } as CSSProperties;
 
+  it("keeps adjacent chips at the theme's minimum gap", async () => {
+    const { host } = await render(
+      <div style={{ "--ouro-gap-min": "12px" } as CSSProperties}>
+        <Combobox label="Tags" multiple items={tags} defaultValue={["Vegan", "One pot"]} />
+      </div>,
+    );
+    const chips = [...host.querySelectorAll<HTMLElement>("[data-ouro-combobox-chip]")].map((chip) => chip.getBoundingClientRect());
+    expect(chips).toHaveLength(2);
+    expect(chips[1]!.top).toBe(chips[0]!.top);
+    expect(chips[1]!.left - chips[0]!.right).toBeGreaterThanOrEqual(12);
+  });
+
   it.each([
     ["Ouro's corner", {}],
     ["a continuous capsule", continuousCapsule],
