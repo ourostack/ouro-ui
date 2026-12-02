@@ -844,13 +844,14 @@ function EndButtons({ clearLabel, readOnly }: { clearLabel: string; readOnly: bo
 }
 
 /** Clears only the search, returning focus to its input. */
-function SearchClear({ label, part, onClear, disabled, ref, onKeyDown, onBlur }: {
+function SearchClear({ label, part, onClear, disabled, ref, onKeyDown, onFocus, onBlur }: {
   label: string;
   part: "clear" | "search-clear";
   onClear: () => void;
   disabled: boolean | undefined;
   ref?: Ref<HTMLButtonElement>;
   onKeyDown?: (event: KeyboardEvent<HTMLButtonElement>) => void;
+  onFocus?: (event: ReactFocusEvent<HTMLButtonElement>) => void;
   onBlur?: (event: ReactFocusEvent<HTMLButtonElement>) => void;
 }): JSX.Element {
   const button = (
@@ -867,6 +868,7 @@ function SearchClear({ label, part, onClear, disabled, ref, onKeyDown, onBlur }:
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClear}
       onKeyDown={onKeyDown}
+      onFocus={onFocus}
       onBlur={onBlur}
     >
       <CrossIcon />
@@ -959,6 +961,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const report = onValueChange as (value: string | string[] | null) => void;
   // The item highlighted in the list, so Enter knows whether to pick it or keep the typed text.
   const [highlighted, setHighlighted] = useState(false);
+  const [clearFocused, setClearFocused] = useState(false);
 
   /**
    * Sets a token input's chips, leaving out a chip whose label is already there ignoring case.
@@ -1102,7 +1105,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   );
 
   const renderItem = (option: Option) => (
-    <BaseCombobox.Item key={option.value} value={option} disabled={option.disabled} data-ouro-control="combobox" data-ouro-part="option" className={sheet ? sheetItemClass : itemClass}>
+    <BaseCombobox.Item key={option.value} value={option} disabled={option.disabled} data-ouro-control="combobox" data-ouro-part="option" className={cn(sheet ? sheetItemClass : itemClass, clearFocused && "data-highlighted:outline-none")}>
       <BaseCombobox.ItemIndicator className="col-start-1 flex">
         <Icon>
           <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
@@ -1135,6 +1138,8 @@ function ComboboxControl(props: ControlProps): JSX.Element {
       <BaseCombobox.Clear
         ref={selectionClearRef}
         tabIndex={0}
+        onFocus={() => setClearFocused(true)}
+        onBlur={() => setClearFocused(false)}
         onKeyDown={(event) => {
           if (sheet || event.key !== "Tab" || event.ctrlKey || event.metaKey) return;
           if (event.shiftKey) event.preventDefault();
@@ -1288,7 +1293,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                 {input(inputClass, { "aria-label": label })}
                 {multiple && !readOnly && currentText !== "" && (
                   <span className={endSlotClass}>
-                    <SearchClear label={clearSearchLabel} part="search-clear" onClear={clearSearch} disabled={disabled} />
+                    <SearchClear label={clearSearchLabel} part="search-clear" onClear={clearSearch} disabled={disabled} onFocus={() => setClearFocused(true)} onBlur={() => setClearFocused(false)} />
                   </span>
                 )}
               </div>
@@ -1329,6 +1334,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                               part="clear"
                               onClear={clearSearch}
                               disabled={disabled}
+                              onFocus={() => setClearFocused(true)}
                               onKeyDown={(event) => {
                                 if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey && open && canClearSelections() && selectionClearRef.current) {
                                   event.preventDefault();
@@ -1336,6 +1342,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                                 }
                               }}
                               onBlur={(event) => {
+                                setClearFocused(false);
                                 if (event.relatedTarget !== resetInputRef.current && event.relatedTarget !== selectionClearRef.current) setOpen(false);
                               }}
                             />
