@@ -1351,7 +1351,16 @@ function quoteBox(quote: MessageQuote, primaryBubble: boolean): JSX.Element {
   if (alone) return box;
   return (
     <div data-slot="message-quote-group" data-ouro-message-quote-group="" className="mb-2 flex min-w-0 flex-col gap-1" style={primaryBubble ? onPrimary : undefined}>
-      <div data-slot="message-quote-context" data-ouro-message-quote-context="" className="min-w-0 break-words text-xs leading-5 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))] [&_[data-ouro=button]]:max-w-full [&_[data-ouro=button]]:whitespace-normal [&_[data-ouro=button]>[data-ouro-label]]:min-w-0 [&_[data-ouro=button]>[data-ouro-label]]:[overflow-wrap:anywhere]">
+      <div
+        data-slot="message-quote-context"
+        data-ouro-message-quote-context=""
+        className={cn(
+          "min-w-0 break-words pb-1 text-xs leading-6 text-[color-mix(in_oklab,var(--muted-foreground)_80%,var(--foreground))]",
+          "[&_[data-ouro=link]]:mx-1 [&_[data-ouro=link]]:inline-block [&_[data-ouro=link]]:max-w-[calc(100%-2*var(--spacing))] [&_[data-ouro=link]]:outline-offset-0",
+          "[&_[data-ouro=button]]:mx-0.5 [&_[data-ouro=button]]:my-0.5 [&_[data-ouro=button]]:max-w-[calc(100%-var(--spacing))] [&_[data-ouro=button]]:justify-start [&_[data-ouro=button]]:whitespace-normal [&_[data-ouro=button]]:text-start [&_[data-ouro=button]]:-outline-offset-2",
+          "[&_[data-ouro=button]>[data-ouro-label]]:min-w-0 [&_[data-ouro=button]>[data-ouro-label]]:[overflow-wrap:anywhere]",
+        )}
+      >
         {quote.context}
       </div>
       {box}

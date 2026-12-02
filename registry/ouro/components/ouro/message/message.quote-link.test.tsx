@@ -213,7 +213,9 @@ describe("Message quote link", () => {
     const context = host.querySelector<HTMLElement>("[data-ouro-message-quote-context]")!;
     const link = context.querySelector("a")!;
     const clip = context.getBoundingClientRect();
-    const fragments = [...link.getClientRects()];
+    const text = document.createRange();
+    text.selectNodeContents(link);
+    const fragments = [...text.getClientRects()];
     expect(fragments.length).toBeGreaterThan(1);
     for (const fragment of fragments) {
       expect(fragment.left).toBeGreaterThanOrEqual(clip.left);
@@ -238,6 +240,53 @@ describe("Message quote link", () => {
     expect(box.right).toBeLessThanOrEqual(bounds.right);
     expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
     expect(button.scrollHeight).toBeLessThanOrEqual(button.clientHeight);
+  });
+
+  it.each([
+    ["link", "short"], ["link", "long"], ["action", "short"], ["action", "long"],
+  ] as const)("keeps a %s thread control's %s-label focus ring clear of adjacent text", async (kind, length) => {
+    await commands.emulateMedia({ forcedColors: "active" });
+    try {
+      const title = length === "short" ? "Delivery" : "Lantern delivery plans for Friday morning";
+      const host = await render(
+        <Message variant="chat" role="user" name="Robin Vale" quote={{
+          author: "Fern Moss",
+          excerpt: "The lanterns arrive at noon.",
+          context: <>Replied in thread: {kind === "link"
+            ? <Link href="#delivery" inline>{title}</Link>
+            : <Button size="inline" variant="plain">{title}</Button>}</>,
+        }} />,
+      );
+      host.style.width = "220px";
+      const context = host.querySelector<HTMLElement>("[data-ouro-message-quote-context]")!;
+      const control = context.querySelector<HTMLElement>("a, button")!;
+      const quote = host.querySelector<HTMLElement>("[data-ouro-message-quote]")!;
+      const prefix = document.createRange();
+      prefix.selectNodeContents(context.firstChild!);
+      const probe = document.createElement("span");
+      probe.style.cssText = "display:inline-block;width:calc(var(--spacing, 0.25rem) * 0.5)";
+      host.append(probe);
+      const minimum = probe.getBoundingClientRect().width;
+      probe.remove();
+      control.focus({ preventScroll: true, focusVisible: true } as FocusOptions);
+      const css = getComputedStyle(control);
+      const grow = parseFloat(css.outlineWidth) + parseFloat(css.outlineOffset);
+      expect(css.outlineStyle).toBe("solid");
+      const neighbours = [prefix.getBoundingClientRect(), quote.getBoundingClientRect()];
+      for (const fragment of control.getClientRects()) {
+        const ring = {
+          left: fragment.left - grow, top: fragment.top - grow,
+          right: fragment.right + grow, bottom: fragment.bottom + grow,
+        };
+        for (const neighbour of neighbours) {
+          const x = Math.max(neighbour.left - ring.right, ring.left - neighbour.right, 0);
+          const y = Math.max(neighbour.top - ring.bottom, ring.top - neighbour.bottom, 0);
+          expect(Math.max(x, y), `${kind} ring must clear neighboring text by the smallest spacing step`).toBeGreaterThanOrEqual(minimum);
+        }
+      }
+    } finally {
+      await commands.emulateMedia({ forcedColors: "none" });
+    }
   });
 
   it("uses the provider's router for an internal quote destination without restyling the quote", async () => {
