@@ -71,7 +71,7 @@ final class PickerProof: XCTestCase {
         react.tap()
         let next = named("Next diagnostic")
         XCTAssertTrue(next.waitForExistence(timeout: 15), safari.debugDescription)
-        let variants = ["baseline", "no-touch-target", "clip", "no-pseudos", "square", "no-glyph"]
+        let variants = ["baseline", "no-touch-target", "clip", "no-pseudos", "square", "no-scale", "no-glyph"]
         for (index, variant) in variants.enumerated() {
             if index > 0 {
                 next.tap()
