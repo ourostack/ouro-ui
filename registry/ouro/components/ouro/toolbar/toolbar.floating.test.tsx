@@ -215,8 +215,9 @@ describe("Toolbar floating", () => {
       const style = getComputedStyle(toolbar);
       expect(style.backgroundColor).toBe(computedBackground("var(--card)"));
       expect(style.backdropFilter).toBe("none");
-      // A 2px ring in the text colour, drawn outside the box, so nothing inside moves.
-      expect(style.boxShadow).toContain(`${style.color} 0px 0px 0px 2px`);
+      // A 1px ring and a 1px outline just outside it, both in the text colour and outside the box, so nothing inside moves.
+      expect(style.boxShadow).toContain(`${style.color} 0px 0px 0px 1px`);
+      expect([style.outlineWidth, style.outlineStyle, style.outlineOffset, style.outlineColor]).toEqual(["1px", "solid", "1px", style.color]);
       expect(style.borderTopWidth).toBe("0px");
       const now = toolbar.getBoundingClientRect();
       expect([now.width, now.height]).toEqual([size.width, size.height]);

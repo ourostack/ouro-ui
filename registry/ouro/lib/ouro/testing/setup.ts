@@ -68,9 +68,15 @@ beforeEach(async () => {
 afterEach(async (context) => {
   if (context.task.result?.state === "fail") {
     const entries = timeline.filter((entry) => (entry["startTime"] as number) + ((entry["duration"] as number) || 0) >= testStartedAt);
-    await commands.saveTimeline(context.task.name, JSON.stringify({ testStartedAt, endedAt: performance.now(), entries }, null, 1));
+    await commands.saveTimeline(`${context.task.name.slice(0, 100)}-${context.task.id}`, JSON.stringify({ testStartedAt, endedAt: performance.now(), entries }, null, 1));
   }
-  if (environmentBeforeTest) await commands.restoreEnvironment(environmentBeforeTest);
+  if (environmentBeforeTest) {
+    const { task } = context;
+    const names = [task.name];
+    for (let suite = task.suite; suite && suite.name; suite = suite.suite) names.unshift(suite.name);
+    const title = names.join(" > ");
+    await commands.restoreEnvironment(environmentBeforeTest, { id: task.id, title, file: task.file.name, keep: task.result?.state === "fail" });
+  }
   environmentBeforeTest = undefined;
   await leaveEvent();
 });

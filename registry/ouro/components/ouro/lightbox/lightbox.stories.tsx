@@ -222,4 +222,5 @@ export const MosaicOfOne: Story = {
 /** The picture alone, as large as fits, with Previous, its position, Next and Close in one glass group on its corner. */
 export const Fit: Story = {
   args: { fit: true },
+  parameters: { mode: "fit" },
 };
