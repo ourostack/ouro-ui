@@ -72,16 +72,19 @@ describe("Combobox on a phone", () => {
     const panel = await opened();
     const summary = panel.querySelector<HTMLElement>("[data-ouro-combobox-selected]")!;
     const search = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
-    expect(summary.getBoundingClientRect().height).toBeLessThanOrEqual(96);
-    summary.focus();
-    expect(document.activeElement).toBe(summary);
-    await userEvent.keyboard("{PageDown}");
-    await expect.poll(() => summary.scrollTop).toBeGreaterThan(0);
+    expect(getComputedStyle(summary).getPropertyValue("-webkit-line-clamp")).toBe("2");
+    expect(summary.scrollHeight).toBeGreaterThan(summary.clientHeight);
+    expect(summary.textContent).toContain(longLabel);
+    expect(summary.hasAttribute("tabindex")).toBe(false);
     await userEvent.type(search, "mi");
     const option = panel.querySelector<HTMLElement>('[role="option"]')!;
     const panelBox = panel.getBoundingClientRect();
     expect(option.textContent).toContain("Mint");
     expect(option.getBoundingClientRect().bottom).toBeLessThanOrEqual(panelBox.bottom);
+    await commands.tap('[data-ouro-part="search-clear"]');
+    expect([...panel.querySelectorAll<HTMLElement>('[role="option"]')].some((item) =>
+      item.getAttribute("aria-selected") === "true" && item.textContent?.includes(longLabel),
+    )).toBe(true);
   });
 
   it("does not draw a keyboard outline on an option when a tap opened the sheet", async () => {
@@ -144,10 +147,18 @@ describe("Combobox on a phone", () => {
     await userEvent.type(input, "mi");
     await pressTab();
     await pressTab();
-    expect(document.activeElement?.textContent).toContain("Selected:");
-    await pressTab();
     expect(document.activeElement?.textContent).toBe("Clear all selections");
     expect(getComputedStyle(document.activeElement!).outlineStyle).toBe("solid");
+    const clear = document.activeElement as HTMLElement;
+    const outline = getComputedStyle(clear);
+    const clearance = clear.getBoundingClientRect().top - parseFloat(outline.outlineOffset) -
+      parseFloat(outline.outlineWidth) - input.getBoundingClientRect().bottom;
+    const probe = document.createElement("span");
+    probe.style.cssText = "position:absolute;visibility:hidden;width:calc(var(--spacing)*0.5)";
+    panel.append(probe);
+    const minimum = probe.getBoundingClientRect().width;
+    probe.remove();
+    expect(clearance).toBeGreaterThanOrEqual(minimum);
     await userEvent.keyboard("{Enter}");
     expect(input.value).toBe("mi");
     expect(chipLabels(host)).toEqual([]);
@@ -226,7 +237,7 @@ describe("Combobox on a phone", () => {
     try {
       await rotate(390, 445);
       await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
-      await commands.tap(TRIGGER);
+      await commands.tap(`${TRIGGER} > svg`);
       const panel = await opened();
       const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
       const done = panel.querySelector<HTMLElement>('[data-ouro-part="done"]')!;
@@ -241,10 +252,11 @@ describe("Combobox on a phone", () => {
   it("clears the sheet's selected chips without discarding its query", async () => {
     const changed = vi.fn();
     const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} onValueChange={changed} />);
-    await commands.tap(TRIGGER);
+    await commands.tap(`${TRIGGER} > svg`);
     const panel = await opened();
     const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
-    await userEvent.type(input, "di");
+    await commands.tap('[data-ouro="sheet"] input[role="combobox"]');
+    await userEvent.keyboard("di");
     expect(panel.querySelector("[data-ouro-combobox-selected]")?.textContent).toContain("Selected: Basil, Mint");
     await commands.tap('[data-ouro-part="clear-selections"]');
     expect(chipLabels(host)).toEqual([]);

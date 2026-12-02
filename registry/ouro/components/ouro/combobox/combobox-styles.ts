@@ -209,7 +209,7 @@ const sheetClearClass = "absolute inset-y-0 end-9 my-auto";
  * @internal
  */
 const sheetInputClass =
-  "sticky top-0 z-1 -mx-5 box-border flex flex-col bg-popover px-5 pt-2 pb-[max(16px,var(--ouro-gap-min))]";
+  "sticky top-0 z-1 -mx-5 box-border flex flex-col bg-popover px-5 pb-[max(16px,var(--ouro-gap-min))]";
 
 /**
  * The sheet's list: items fill the width and scroll with the sheet's body.
