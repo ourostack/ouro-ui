@@ -1,31 +1,32 @@
-name: Windowing probe
-# Probe: runs message-list.windowing.test.tsx in ouro-chromium repeatedly, once on a quiet runner and once under controlled CPU
-# load (scripts/load.mjs, at most the runner's cores minus two, killed on every exit path), printing each run's time and, on a
-# hang, the wait that was in flight. Dispatch by hand only; never a push or a pull request. Remove it once the cause is fixed.
+name: Ouro check shard budget probe
 on:
   workflow_dispatch:
     inputs:
-      runs:
-        description: Runs in each mode
-        required: false
-        default: "30"
-        type: string
+      scope:
+        type: choice
+        options: [budget, codeblock]
+        default: budget
 permissions:
   contents: read
 jobs:
   measure:
+    if: inputs.scope == 'budget'
+    continue-on-error: true
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 20
     container:
       image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
       options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
       env:
         OURO_SYSTEM_PACKAGES: image
     strategy:
-      max-parallel: 2
       fail-fast: false
       matrix:
-        mode: [unloaded, loaded]
+        include:
+          - name: browser
+            shard: 1/48
+          - name: themes
+            shard: 12/48
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,9 +36,78 @@ jobs:
         with:
           node-version: 24
           cache: ""
-      - run: pnpm i --frozen-lockfile
-      - name: Measure
+      - id: install
+        run: pnpm i --frozen-lockfile
+      - id: tests
+        if: steps.install.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: bash
         env:
-          MODE: ${{ matrix.mode }}
-          RUNS: ${{ inputs.runs }}
-        run: node scripts/probe-windowing.mjs "$MODE" "$RUNS" 240
+          LANE: ${{ matrix.name }}
+          SHARD: ${{ matrix.shard }}
+          HEADROOM_CHANGED: test/stories.test.tsx
+          OURO_CI_STEP_BUDGET_MS: "900000"
+          OURO_STORY_STATE_DIR: .tmp/story-state
+        run: |
+          if [ "$LANE" = browser ]; then
+            export GITHUB_EVENT_NAME=pull_request
+            time pnpm exec vitest run --coverage --shard="$SHARD"
+          else
+            time pnpm test:themes --shard="$SHARD"
+          fi
+      - name: Record the budget verdict
+        if: always()
+        run: |
+          mkdir -p .tmp/budget-verdict
+          printf 'install=%s\ntests=%s\n' '${{ steps.install.outcome }}' '${{ steps.tests.outcome }}' | tee .tmp/budget-verdict/verdict.txt
+          cat .tmp/budget-verdict/verdict.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: budget-shard48-${{ matrix.name }}
+          path: |
+            .tmp/budget-verdict/verdict.txt
+            .tmp/story-state/records.jsonl
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
+  component:
+    if: inputs.scope == 'codeblock'
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    container:
+      image: mcr.microsoft.com/playwright@sha256:9beb546099e11f52d62e505537914870e01a67e0e6b00ae41da4775324e73dbe # v1.65.0-noble
+      options: --user 1001 -v /usr/bin/zstd:/usr/bin/zstd:ro
+      env:
+        OURO_SYSTEM_PACKAGES: image
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: ""
+      - id: install
+        run: pnpm i --frozen-lockfile
+      - id: tests
+        if: steps.install.outcome == 'success'
+        continue-on-error: true
+        run: pnpm exec vitest run registry/ouro/components/ouro/code-block/code-block.test.tsx --project ouro-chromium -t 'keeps the standalone copy button clear of its frame'
+      - name: Record the component verdict
+        if: always()
+        run: |
+          mkdir -p .tmp/component-verdict
+          printf 'install=%s\ntests=%s\n' '${{ steps.install.outcome }}' '${{ steps.tests.outcome }}' | tee .tmp/component-verdict/verdict.txt
+          cat .tmp/component-verdict/verdict.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: codeblock-component-verdict
+          path: .tmp/component-verdict/verdict.txt
+          include-hidden-files: true
+          if-no-files-found: warn
+          retention-days: 7
