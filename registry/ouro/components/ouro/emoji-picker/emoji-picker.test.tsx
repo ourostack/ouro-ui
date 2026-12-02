@@ -1420,6 +1420,23 @@ describe("EmojiPicker opening and closing", () => {
     expect(line.querySelector('[data-slot="emoji-picker-preview-glyph"]')).toBeNull();
   });
 
+  it("closes the open tones with the tone button, returning focus to it", async () => {
+    await open({ quick });
+    await userEvent.click(toneButton()!);
+    expect(page.getByRole("radiogroup", { name: "Skin tone" }).element()).toBeTruthy();
+    await userEvent.click(toneButton()!);
+    await expect.poll(() => document.querySelector('[role="radiogroup"]')).toBeNull();
+    expect(focused()).toBe(toneButton());
+  });
+
+  it("shows only the no-results line, with nothing measured or listed, when a search finds nothing", async () => {
+    await open();
+    await userEvent.type(search(), "zzzz");
+    await expect.poll(() => panel()!.querySelector("p")?.textContent).toBe("No emoji found");
+    expect(panel()!.querySelector('[data-slot="emoji-picker-measure"]')).toBeNull();
+    expect(panel()!.querySelectorAll("[data-cell]").length).toBe(0);
+  });
+
   it("is a bottom sheet below 640px, filling its width, and a popover from 640px up", async () => {
     await phone();
     await open();
