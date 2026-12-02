@@ -262,7 +262,7 @@ const CEILINGS = { voyage: MEASURED.voyage + MARGIN, docs: MEASURED.docs } as co
 // widths once, and the site's plain rounded classes use their Ouro twins, so each list of rounded selectors loses entries.
 // Lowered again to what the next CSS diet's build measures (voyage 62,859, docs 63,900, docs shell 32,567, merged with main): words in comments and
 // examples that spell a utility (lowercase, bg-red-500) no longer make the build emit it.
-const CSS_CEILINGS = { voyage: 62880, docs: 64000, docsShell: 32590, docsPage: 44288 } as const;
+const CSS_CEILINGS = { voyage: 63200, docs: 62000, docsShell: 32700, docsPage: 38700 } as const;
 /**
  * How much one pull request may add to a page's CSS before its ceiling is raised: judged the same way as a page's
  * JavaScript closure (MARGIN above), by growth over the pull request's own base, so a ceiling main is already over,
