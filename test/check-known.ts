@@ -72,6 +72,22 @@ export function knownProblems(entries: readonly KnownFinding[]): string[] {
 
 export const knownFindings: KnownFinding[] = [
   {
+    story: "EditSheet/DiscardPrompt",
+    rule: "unbidden-ring",
+    issue: 5008,
+    reason:
+      "The discard prompt's focused control draws its focus ring after script moved focus, with no key pressed; it stays until the ring draws only for keyboard focus.",
+    sometimes: true,
+  },
+  {
+    story: "Lightbox/Zoomed",
+    rule: "unbidden-ring",
+    issue: 5002,
+    reason:
+      "The carousel viewport takes focus from script and draws its focus ring with no key pressed; it stays until the focus hand-off draws the ring only for keyboard focus. It shows on the nova run and not always on the Ouro run.",
+    sometimes: true,
+  },
+  {
     story: "Emoji/Placeholder",
     rule: "broken-image",
     issue: 1959,
@@ -508,19 +524,5 @@ export const knownFindings: KnownFinding[] = [
     sometimes: true,
     reason:
       "The Find field and its button sit 0.8px apart at 390px in a run's layout, and not in another's, with nothing changed; the demo's spacing is tracked with the other near-misses.",
-  },
-  {
-    story: "Porthole/Unknown",
-    rule: "unknown-value",
-    issue: 4985,
-    reason:
-      "The story shows Porthole's Status unknown on purpose, for an area that is unverified or whose heartbeat stops; it stays until the line can carry an opt-out with its reason.",
-  },
-  {
-    story: "Porthole/States",
-    rule: "unknown-value",
-    issue: 4985,
-    reason:
-      "Porthole says Status unknown on purpose when an area is unverified or its heartbeat stops, and the story shows that state; it stays until the line can carry an opt-out with its reason.",
   },
 ];

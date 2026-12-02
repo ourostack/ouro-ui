@@ -2103,6 +2103,8 @@ export function MessageList(props: MessageListProps): JSX.Element {
     // The scroll a wheel started goes on until the browser says it ended (`scrollend`): WebKit animates a wheel's scroll after
     // its last event, over frames a loaded machine draws slowly, and a scroll position written meanwhile stops it.
     let wheelScrolling = false;
+    // When the list last scrolled: a scroll that goes on sends one each frame, so none for WHEEL_GAP means it has ended, scrollend or not.
+    let scrollAt = 0;
     // Whether the wheel turned since the last scroll that was not the list's own: the turn's scroll, which may not have begun yet.
     // Stryker disable next-line BooleanLiteral: before any turn, the last turn is never under WHEEL_START ago, so no scroll counts as one's either way.
     let wheelStarts = false;
@@ -2241,7 +2243,15 @@ export function MessageList(props: MessageListProps): JSX.Element {
       // Stryker disable next-line CallExpression: a second rest left waiting pays once the wheel rests, as this one does, and the later of the two then pays nothing.
       clearTimeout(resting);
       // Still turning, the space at the very top may already go (release), once the wheel's own scroll has ended.
-      resting = setTimeout(() => (restFrame = requestAnimationFrame(() => (turning() ? (release(), rest()) : pay()))), WHEEL_REST);
+      resting = setTimeout(
+        () =>
+          (restFrame = requestAnimationFrame(() => {
+            // Stryker disable next-line EqualityOperator: a clock reading exactly WHEEL_GAP past the last scroll is the one case the two differ in, and no frame lands on it.
+            if (wheelScrolling && performance.now() - scrollAt > WHEEL_GAP) wheelScrolling = false;
+            return turning() ? (release(), rest()) : pay();
+          })),
+        WHEEL_REST,
+      );
     };
     const carry = (by: number) => {
       carriedRef.current += by;
@@ -2418,6 +2428,7 @@ export function MessageList(props: MessageListProps): JSX.Element {
     });
     moves.observe(content, { childList: true, subtree: true });
     const onScroll = (event: Event) => {
+      scrollAt = performance.now();
       // Just after hold() kept the place, a native scroll with no input is feedback from that layout, not a new place
       // chosen by the reader or code. Chromium can coalesce several pixels of it into one event. The hold lasts through
       // its own scroll event, until the frame after next; input, focus and explicit writes always end it first.

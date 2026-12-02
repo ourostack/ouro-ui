@@ -387,6 +387,8 @@ export function Porthole(props: PortholeProps): JSX.Element {
       {...rest}
       data-ouro="porthole"
       data-porthole-state={view.state}
+      data-ouro-allow={view.state === "unknown" ? "unknown-value" : undefined}
+      data-ouro-allow-why={view.state === "unknown" ? "Porthole says Status unknown on purpose, once an area was never verified or the service's heartbeat stopped." : undefined}
       data-open={open ? "" : undefined}
       data-porthole-quiet={hushed ? "" : undefined}
       role="group"
