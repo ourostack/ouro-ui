@@ -1129,9 +1129,9 @@ function ComboboxControl(props: ControlProps): JSX.Element {
   const canClearSelections = () => selectionClearRef.current?.hasAttribute("data-visible") && !disabled;
   const selectedLabels = (tokens ? picked : selectedValues).map((selected) => toSelected(selected).label);
   const selectionAction = multiple && !readOnly && (
-    <div className={cn("flex items-center gap-2 empty:hidden", sheet ? "p-2 ps-3" : "border-t border-solid border-border p-1")}>
+    <div className={cn("flex items-center gap-2 empty:hidden", sheet ? "px-2 py-[max(calc(var(--spacing)*1.5),calc(4px+var(--spacing)*0.5))] ps-3" : "border-t border-solid border-border p-2")}>
       {sheet && selectedLabels.length > 0 && (
-        <p data-ouro-combobox-selected="" data-ouro-control="combobox" data-ouro-part="selected" role="region" aria-label={selectedLabel} tabIndex={0} style={{ maxHeight: "calc(var(--spacing)*24)" }} className="m-0 min-w-0 flex-1 overflow-y-auto break-words rounded-ouro-sm text-sm text-muted-foreground outline-ring outline-offset-2 focus-visible:outline-2 focus-visible:outline-solid">
+        <p data-ouro-combobox-selected="" className="m-0 line-clamp-2 min-w-0 flex-1 break-words text-sm text-muted-foreground">
           {selectedLabel}: {selectedLabels.join(", ")}
         </p>
       )}
@@ -1146,7 +1146,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
           (searchClearRef.current ?? resetInputRef.current)?.focus();
           if (!event.shiftKey) setOpen(false);
         }}
-        render={<Button variant="plain" size="sm" data-ouro-control="combobox" data-ouro-part="clear-selections" className={sheet ? undefined : "justify-start ps-8"}><span>{clearLabel}</span></Button>}
+        render={<Button variant="plain" size="sm" data-ouro-control="combobox" data-ouro-part="clear-selections" className={sheet ? undefined : "justify-start ps-7"}><span>{clearLabel}</span></Button>}
       />
     </div>
   );
@@ -1282,7 +1282,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             finalFocus={triggerRef}
             className={cn(
               "[&_[data-ouro-sheet-content]]:pt-0",
-              multiple && "[&_[data-slot=sheet-header]]:pb-0 [&_[data-slot=sheet-body]]:border-b [&_[data-slot=sheet-body]]:border-solid [&_[data-slot=sheet-body]]:border-transparent [&_[data-slot=sheet-body]:has([data-ouro-sheet-content][tabindex='0'])]:border-border [&_[data-ouro-footer]]:pt-[max(calc(var(--spacing)*3),var(--ouro-gap-min))]",
+              multiple && "[&_[data-slot=sheet-header]]:pb-0 [&_[data-slot=sheet-body]]:border-b [&_[data-slot=sheet-body]]:border-solid [&_[data-slot=sheet-body]]:border-transparent [&_[data-slot=sheet-body]:has([data-ouro-sheet-content][tabindex='0'])]:border-border [&_[data-ouro-footer]]:pt-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]",
             )}
             footer={
               multiple ? (
@@ -1318,7 +1318,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                 event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey &&
                 canClearSelections() && selectionClearRef.current) {
                 event.preventDefault();
-                selectionClearRef.current.focus();
+                selectionClearRef.current.focus({ focusVisible: true } as FocusOptions);
               }
             }}
           >
@@ -1342,7 +1342,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
                               onKeyDown={(event) => {
                                 if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.metaKey && open && canClearSelections() && selectionClearRef.current) {
                                   event.preventDefault();
-                                  selectionClearRef.current.focus();
+                                  selectionClearRef.current.focus({ focusVisible: true } as FocusOptions);
                                 }
                               }}
                               onBlur={(event) => {

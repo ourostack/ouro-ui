@@ -35,7 +35,7 @@ const chipsGroupClass =
   "relative m-0 box-border flex w-full min-w-0 flex-wrap items-center gap-(--ouro-gap-min) py-2 ps-[max(calc(var(--spacing)*2),var(--ouro-sq-r))] pe-3 cursor-text " +
   "min-h-(--ouro-control-h) [--ouro-control-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*9)] " +
   "rounded-ouro-control-md border border-solid border-input bg-transparent text-base text-foreground sm:pointer-fine:text-sm " +
-  "ouro-field-cue outline-ring outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid " +
+  "ouro-field-cue outline-ring outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid data-[ouro-pressed-within]:has-[input:focus-visible]:outline-none " +
   "transition-[border-color] duration-(--ouro-duration-fast) ease-[ease] " +
   "has-[input[aria-invalid=true]]:border-destructive has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-50 " +
   "dark:bg-input/30";
@@ -57,7 +57,7 @@ const chipsInputClass =
  * @internal
  */
 const chipClass =
-  "inline-flex h-8 max-w-full min-w-0 items-center gap-0.5 rounded-ouro-sm bg-secondary ps-2 text-sm text-secondary-foreground " +
+  "inline-flex h-8 max-w-full min-w-0 items-center gap-[max(var(--spacing),calc(2px+var(--spacing)*0.5))] rounded-ouro-sm bg-secondary ps-2 text-sm text-secondary-foreground " +
   "sm:pointer-fine:h-6 outline-ring outline-offset-1 data-highlighted:outline-2 data-highlighted:outline-solid " +
   "[&>span]:truncate";
 
@@ -209,7 +209,7 @@ const sheetClearClass = "absolute inset-y-0 end-9 my-auto";
  * @internal
  */
 const sheetInputClass =
-  "sticky top-0 z-1 -mx-5 box-border flex flex-col bg-popover px-5 pt-2 pb-[max(16px,var(--ouro-gap-min))]";
+  "sticky top-0 z-1 -mx-5 box-border flex flex-col bg-popover px-5 pb-[max(16px,var(--ouro-gap-min))]";
 
 /**
  * The sheet's list: items fill the width and scroll with the sheet's body.

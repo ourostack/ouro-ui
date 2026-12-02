@@ -516,6 +516,31 @@ describe("Combobox multiple", () => {
     reference.remove();
   });
 
+  it("keeps the selection action's focus ring clear of the popup and divider", async () => {
+    const { host, input } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    await userEvent.click(input);
+    await pressTab();
+    const clear = page.getByRole("button", { name: "Clear all selections" }).element() as HTMLElement;
+    expect(document.activeElement).toBe(clear);
+    const style = getComputedStyle(clear);
+    expect(style.outlineStyle).toBe("solid");
+    const reach = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    const box = clear.getBoundingClientRect();
+    const footer = clear.parentElement!;
+    const popup = footer.closest<HTMLElement>('[data-ouro="combobox-popup"]')!;
+    const popupBox = popup.getBoundingClientRect();
+    const popupStyle = getComputedStyle(popup);
+    const probe = document.createElement("span");
+    probe.style.cssText = "display:inline-block;width:calc(var(--spacing, 0.25rem) * 0.5)";
+    host.append(probe);
+    const minimum = probe.getBoundingClientRect().width;
+    probe.remove();
+    expect(box.top - reach - footer.getBoundingClientRect().top - parseFloat(getComputedStyle(footer).borderTopWidth)).toBeGreaterThanOrEqual(minimum);
+    expect(box.left - reach - popupBox.left - parseFloat(popupStyle.borderLeftWidth)).toBeGreaterThanOrEqual(minimum);
+    expect(popupBox.right - parseFloat(popupStyle.borderRightWidth) - box.right - reach).toBeGreaterThanOrEqual(minimum);
+    expect(popupBox.bottom - parseFloat(popupStyle.borderBottomWidth) - box.bottom - reach).toBeGreaterThanOrEqual(minimum);
+  });
+
   it("clears a query without removing the selected chips", async () => {
     const changed = vi.fn();
     const { host, input } = await render(
@@ -738,6 +763,24 @@ describe("Combobox multiple", () => {
     expect(getComputedStyle(removeIcon).pointerEvents).toBe("none");
     await userEvent.click(button("Remove Basil")!);
     expect(onValueChange).toHaveBeenLastCalledWith(["Dill"]);
+  });
+
+  it("keeps a focused chip remove ring clear of its label", async () => {
+    const { host } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    const chip = host.querySelector<HTMLElement>("[data-ouro-combobox-chip]")!;
+    const label = chip.querySelector<HTMLElement>(":scope > span")!;
+    const remove = chip.querySelector<HTMLButtonElement>("[data-ouro-combobox-chip-remove]")!;
+    await userEvent.keyboard("{ArrowDown}");
+    await act(async () => remove.focus({ focusVisible: true } as FocusOptions));
+    const style = getComputedStyle(remove);
+    expect(style.outlineStyle).toBe("solid");
+    const reach = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    const probe = document.createElement("span");
+    probe.style.cssText = "display:inline-block;width:calc(var(--spacing, 0.25rem) * 0.5)";
+    host.append(probe);
+    const minimum = probe.getBoundingClientRect().width;
+    probe.remove();
+    expect(remove.getBoundingClientRect().left - reach - label.getBoundingClientRect().right).toBeGreaterThanOrEqual(minimum);
   });
 
   it("moves between its chips with the arrow keys of a right-to-left page, where the last chip sits right of the input", async () => {
