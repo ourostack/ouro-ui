@@ -7,7 +7,6 @@ jobs:
   proof:
     runs-on: macos-15
     timeout-minutes: 35
-    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,12 +44,14 @@ jobs:
               if [ "$system" = dark ]; then theme=light; fi
               xcrun simctl openurl "$device" "http://127.0.0.1:4173/probes/native-picker/?theme=$theme&$version"
               result="$RUNNER_TEMP/picker-$system-$version.xcresult"
+              test_status=0
               xcodebuild test -project PickerProof.xcodeproj -scheme PickerProof \
                 -destination "platform=iOS Simulator,id=$device" -resultBundlePath "$result" \
-                CODE_SIGNING_ALLOWED=NO
+                CODE_SIGNING_ALLOWED=NO || test_status=$?
               mkdir -p "$RUNNER_TEMP/picker-evidence/$system-$version"
               xcrun xcresulttool export attachments --path "$result" \
                 --output-path "$RUNNER_TEMP/picker-evidence/$system-$version"
+              if [ "$test_status" -ne 0 ]; then exit "$test_status"; fi
             done
           done
       - name: Record verdict
