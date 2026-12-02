@@ -48,7 +48,7 @@ interface UseCounts {
   /**
    * Counts one moment on a screen and part, such as `{ screen: "checkout", part: "coupon-field" }`.
    * Pass fixed names from your code, not text from a person. As a safety net only, a value that
-   * is not a short lowercase name (letters, digits and hyphens) is counted under `other`; a short word passes. Does nothing while counting is off.
+   * is not a short lower-case name (letters, digits and hyphens) is counted under `other`; a short word passes. Does nothing while counting is off.
    */
   record(moment: UseMoment, where: { screen: string; part: string }): void;
   /** Hands the counts to `onReport` (when given), returns them and starts a fresh tally. Empty when the counter counted nothing. */

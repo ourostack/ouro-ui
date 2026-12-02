@@ -243,7 +243,7 @@ function Icon({ children }: { children: ReactNode }): JSX.Element {
  *
  * @example
  * // A hero search: the row draws the rules, the field has no frame and large text.
- * <form action="/recipes" className="flex items-center gap-3 border-y border-border font-serif">
+ * <form action="/recipes" className="flex items-center gap-3 border-y border-border font-mono">
  *   <SearchIcon aria-hidden="true" className="size-5 shrink-0" />
  *   <TextField label="Search recipes" hideLabel type="search" name="q" placeholder="tomato, beans, lemon" variant="plain" size="lg" className="flex-1" />
  *   <Button type="submit">Search</Button>

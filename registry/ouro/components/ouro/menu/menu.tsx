@@ -172,7 +172,7 @@ export interface MenuBaseProps {
   /** Called when the menu opens or closes. */
   onOpenChange?: ((open: boolean) => void) | undefined;
   /**
-   * Layout only, applied to the menu panel: width (`w-64`; at least 12rem by default) and
+   * Layout only, applied to the menu panel: width (`w-*`; at least 12rem by default) and
    * margins. The phone sheet keeps its full width. Appearance classes warn in development.
    * @claim "Layout only, applied to the menu" registry/ouro/components/ouro/menu/menu.test.tsx verify:testExists(registry/ouro/components/ouro/menu/menu.test.tsx::Menu dropdown > is at least 12rem wide, and className sets layout)
    */

@@ -98,7 +98,7 @@ export interface LiveCaptionsProps {
    * @claim "The band shows it in place" registry/ouro/components/ouro/live-captions/live-captions.test.tsx verify:testExists(registry/ouro/components/ouro/live-captions/live-captions.test.tsx::LiveCaptions > shows why captions are unavailable in place of the lines, at the same height, and reads nothing)
    */
   unavailable?: ReactNode;
-  /** Layout only: width, margins, placement (`max-w-3xl`, `mx-auto`). Appearance classes warn in development; use `size`. */
+  /** Layout only: width, margins, placement (`max-w-*`, `mx-auto`). Appearance classes warn in development; use `size`. */
   className?: string | undefined;
   /** The band's id, for `aria-describedby` or `aria-controls` elsewhere on the page. */
   id?: string | undefined;
