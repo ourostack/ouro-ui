@@ -154,6 +154,23 @@ describe("Combobox on a phone", () => {
     expect(panel.querySelector("[data-ouro-combobox-selected]")).toBeNull();
   });
 
+  it("finishes a selection after clearing the sheet's search and picks", async () => {
+    const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const input = panel.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    await userEvent.type(input, "mi");
+    await commands.tap('[data-ouro-part="search-clear"]');
+    await userEvent.type(input, "mi");
+    await commands.tap('[data-ouro-part="clear-selections"]');
+    expect(input.value).toBe("mi");
+    await commands.tap('[role="option"]');
+    await expect.poll(() => chipLabels(host)).toEqual(["Mint"]);
+    await commands.tap('[data-ouro-part="done"]');
+    await expect.poll(sheet).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector(TRIGGER));
+  });
+
   it("keeps the search and selection clear touch targets apart", async () => {
     await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
     await commands.tap(TRIGGER);

@@ -608,6 +608,27 @@ describe("Combobox multiple", () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it("shows only the selection action's focus when Tab reaches it from the search", async () => {
+    const { input } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+    await userEvent.click(input);
+    await userEvent.type(input, "mi");
+    await userEvent.keyboard("{ArrowDown}");
+    const option = document.querySelector<HTMLElement>('[role="option"][data-highlighted]')!;
+    expect(getComputedStyle(option).outlineStyle).toBe("solid");
+    await pressTab();
+    await pressTab();
+    expect(document.activeElement?.textContent).toBe("Clear all selections");
+    expect(getComputedStyle(document.activeElement!).outlineStyle).toBe("solid");
+    expect(getComputedStyle(option).outlineStyle).toBe("none");
+    await pressTab({ shift: true });
+    await pressTab({ shift: true });
+    expect(document.activeElement).toBe(input);
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await expect.poll(() => document.querySelector('[role="option"][data-highlighted]')).not.toBeNull();
+    const highlighted = document.querySelector<HTMLElement>('[role="option"][data-highlighted]')!;
+    expect(getComputedStyle(highlighted).outlineStyle).toBe("solid");
+  });
+
   it("returns from selection clear to the next control in page order", async () => {
     const { input } = await render(
       <><Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} /><button type="button">Next</button></>,

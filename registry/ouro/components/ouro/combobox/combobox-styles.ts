@@ -35,7 +35,7 @@ const chipsGroupClass =
   "relative m-0 box-border flex w-full min-w-0 flex-wrap items-center gap-2 py-2 ps-[max(calc(var(--spacing)*2),var(--ouro-sq-r))] pe-3 cursor-text " +
   "min-h-(--ouro-control-h) [--ouro-control-h:calc(var(--spacing)*11)] sm:pointer-fine:[--ouro-control-h:calc(var(--spacing)*9)] " +
   "rounded-ouro-control-md border border-solid border-input bg-transparent text-base text-foreground sm:pointer-fine:text-sm " +
-  "ouro-field-cue outline-ring outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid data-[ouro-pressed-within]:has-[input:focus-visible]:outline-none " +
+  "ouro-field-cue outline-ring outline-offset-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-solid " +
   "transition-[border-color] duration-(--ouro-duration-fast) ease-[ease] " +
   "has-[input[aria-invalid=true]]:border-destructive has-[input:disabled]:cursor-not-allowed has-[input:disabled]:opacity-50 " +
   "dark:bg-input/30";
@@ -85,7 +85,7 @@ const chipRemoveClass =
 const popupClass =
   "box-border flex w-(--anchor-width) max-w-(--available-width) max-h-[min(var(--available-height),22rem)] flex-col " +
   "origin-(--transform-origin) overflow-hidden rounded-ouro-md border border-solid border-border bg-popover text-popover-foreground [--ouro-scroller-surface:var(--popover)] [--ouro-message-list-bubble-default:var(--muted)] " +
-  "shadow-(--shadow-lg) outline-none " +
+  "shadow-(--shadow-lg) outline-none has-[button:focus]:[&_[data-highlighted]]:outline-none " +
   "[transition:opacity_var(--ouro-duration-fast)_var(--ouro-ease-out),scale_var(--ouro-duration-fast)_var(--ouro-ease-out)] " +
   "data-starting-style:transition-none data-ending-style:opacity-0 data-ending-style:scale-95 " +
   "motion-reduce:[transition:opacity_var(--ouro-duration-fast)_var(--ouro-ease-out)] motion-reduce:data-ending-style:scale-100";
@@ -117,9 +117,9 @@ const itemClass =
 /** A sheet option hides the keyboard highlight while the last interaction was a press. @internal */
 const sheetItemClass =
   itemClass +
-  " [:is([data-ouro-pressed-focus],[data-ouro-pressed-within])_&]:outline-none" +
-  " [:is([data-ouro-pressed-focus],[data-ouro-pressed-within])_&]:not-active:bg-transparent" +
-  " [:is([data-ouro-pressed-focus],[data-ouro-pressed-within])_&]:not-active:text-inherit";
+  " [[data-ouro-pressed-within]_&]:outline-none" +
+  " [[data-ouro-pressed-within]_&]:bg-transparent" +
+  " [[data-ouro-pressed-within]_&]:text-inherit";
 
 /**
  * The line that says nothing matched.
