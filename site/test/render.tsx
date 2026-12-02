@@ -53,9 +53,9 @@ const islandChunks: Record<string, () => Promise<unknown>[]> = {
   "/nautilus/": () => [import("../src/voyage/chapters/chapter-one"), import("../src/voyage/chapters/chapter-two"), import("../src/voyage/chapters/chapter-three")],
 };
 
-/** The pages' shared sheet, loaded once up front: a page's first render then waits on no stylesheet transform. */
+/** The pages' Tailwind sheet, loaded once up front: a page's first render then waits on no stylesheet transform, and a docs page is styled, as unstyled it scanned ten times slower at 1280 px. */
 function loadPageStyles(): Promise<unknown> {
-  return import("../src/voyage/page.css");
+  return import("../src/voyage/voyage-tailwind.css");
 }
 
 /**
