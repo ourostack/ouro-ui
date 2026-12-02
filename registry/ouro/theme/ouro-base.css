@@ -394,6 +394,9 @@
   :is([data-ouro], [data-ouro-control], [data-ouro-part], [data-ouro-input-group], [data-ouro-composer-frame], [data-ouro-number-field-group]):not([data-variant="plain"])[data-ouro-pressed-within]:has(> * > :is(input, textarea):focus-visible) {
     outline-style: none;
   }
+  [data-ouro-input-group][data-ouro-pressed-within]:has(input:focus-visible) {
+    outline: none;
+  }
   [data-ouro-sheet-item][data-ouro-pressed-within] {
     outline: none;
     background: transparent;
