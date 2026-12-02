@@ -161,6 +161,35 @@ describe("Combobox on a phone", () => {
     expect(parseFloat(getComputedStyle(footer).borderTopWidth)).toBeGreaterThanOrEqual(1);
   });
 
+  it("keeps the fourth result whole and marks the scroll edge with a keyboard-sized viewport", async () => {
+    await rotate(390, 435);
+    await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil", "Mint"]} />);
+    await commands.tap(TRIGGER);
+    const panel = await opened();
+    const body = panel.querySelector<HTMLElement>("[data-ouro-sheet-content]")!;
+    const fourth = [...panel.querySelectorAll<HTMLElement>('[role="option"]')][3]!;
+    expect(fourth.textContent).toContain("Mint");
+    expect(fourth.getBoundingClientRect().bottom).toBeLessThanOrEqual(body.getBoundingClientRect().bottom);
+    const edge = body.parentElement!;
+    expect(getComputedStyle(edge).borderBottomStyle).toBe("solid");
+  });
+
+  it("keeps the wide touch layout's search clear target away from the chevron", async () => {
+    await rotate(900, 600);
+    const host = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    const input = host.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    await userEvent.click(input);
+    await userEvent.type(input, "mi");
+    const clear = host.querySelector<HTMLElement>('[data-ouro-part="clear"]')!;
+    const target = clear.querySelector<HTMLElement>("[data-ouro-touch-target]")!.getBoundingClientRect();
+    const arrow = host.querySelector<HTMLElement>("[data-ouro-combobox-icon]")!.getBoundingClientRect();
+    expect(target.width).toBeGreaterThanOrEqual(44);
+    expect(target.height).toBeGreaterThanOrEqual(44);
+    expect(target.right).toBeLessThanOrEqual(arrow.left);
+    await commands.tap("[data-ouro-combobox-icon]");
+    expect(input.value).toBe("mi");
+  });
+
   it("keeps the scrolled options clear of the footer at the theme's gap", async () => {
     document.body.style.setProperty("--ouro-gap-min", "12px");
     try {

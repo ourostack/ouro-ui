@@ -498,6 +498,23 @@ describe("Combobox multiple", () => {
     await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("Clear search");
   });
 
+  it("groups the selection action beneath the results and aligns it with their labels", async () => {
+    const { input } = await render(<Combobox label="Herbs" multiple items={herbs} defaultValue={["Basil"]} />);
+    await userEvent.click(input);
+    await userEvent.type(input, "mi");
+    const clear = page.getByRole("button", { name: "Clear all selections" }).element() as HTMLElement;
+    const footer = clear.parentElement!;
+    const option = document.querySelector<HTMLElement>('[role="option"] span.col-start-2')!;
+    const label = clear.querySelector<HTMLElement>("span")!;
+    expect(getComputedStyle(footer).borderTopStyle).toBe("solid");
+    expect(Math.abs(label.getBoundingClientRect().left - option.getBoundingClientRect().left)).toBeLessThanOrEqual(2);
+    const reference = document.createElement("span");
+    reference.style.color = "var(--primary)";
+    footer.append(reference);
+    expect(getComputedStyle(clear).color).toBe(getComputedStyle(reference).color);
+    reference.remove();
+  });
+
   it("clears a query without removing the selected chips", async () => {
     const changed = vi.fn();
     const { host, input } = await render(
