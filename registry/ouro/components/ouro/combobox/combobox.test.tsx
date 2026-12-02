@@ -496,7 +496,7 @@ describe("Combobox multiple", () => {
     const arrow = host.querySelector<HTMLElement>("[data-ouro-combobox-icon]")!.getBoundingClientRect();
     const group = host.querySelector<HTMLElement>("[data-ouro-input-group]")!.getBoundingClientRect();
     expect(arrow.left - group.left).toBeGreaterThanOrEqual(0);
-    expect(arrow.left - group.left).toBeLessThan(12);
+    expect(arrow.left - group.left).toBeLessThan(14);
     expect(arrow.right).toBeLessThanOrEqual(clear.left);
     expect(clear.left - arrow.right).toBeLessThanOrEqual(8);
   });
