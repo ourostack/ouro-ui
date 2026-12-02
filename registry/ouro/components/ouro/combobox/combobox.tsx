@@ -1391,7 +1391,7 @@ function ComboboxControl(props: ControlProps): JSX.Element {
             finalFocus={triggerRef}
             className={cn(
               "[&_[data-ouro-sheet-content]]:pt-0",
-              multiple && "[&_[data-slot=sheet-header]]:pb-0 [&_[data-slot=sheet-body]]:[border-bottom:1px_solid_transparent] [&_[data-slot=sheet-body]:has([data-ouro-sheet-content][tabindex='0'])]:border-border [&_[data-ouro-footer]]:pt-2",
+              multiple && "[&_[data-slot=sheet-header]]:pb-0 [&_[data-slot=sheet-body]]:[border-bottom:1px_solid_transparent] [&_[data-slot=sheet-body]:has([data-ouro-sheet-content][tabindex='0'])]:border-border [&_[data-ouro-footer]]:pt-[max(calc(var(--spacing)*2),var(--ouro-gap-min))]",
             )}
             footer={
               multiple ? (
